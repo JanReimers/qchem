@@ -7,10 +7,11 @@ module;
 module qchem.SolidCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import qchem.PairRoutingNearNullPolicy;   // policy PairRoutingNearNull: the routing tolerance against the near-null directions (switches a derived route)
+import qchem.SamplerTightening;           // the rho-tilde sampler's audited error: one SCF's record, the run's one tightening
 import qchem.QuotientLadderPolicy;        // policy QuotientRange's setup ladder: rebuild a rung finer or refuse, and the fix
 import qchem.ConditioningVerdictPolicy;   // policy ConditioningVerdict: the raster and ball against the near-null directions
 import std.compat;
-import qchem.NanMax;   // NanMax: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
+import qchem.NanMax;   // NanMax / NanMin: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
 
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;   // tGPW_IBS<double>: the real Gamma block over it
@@ -444,17 +445,10 @@ struct SolidCalculation::Imp
     bool pilotPreflightDone = false;   //!< \c PilotPreflight ran (once per calculation, before its first SCF)
     //! The (reference, sizes, verdict) rows already filed: a reference judged the same twice (the preflight, then round 0) files once.
     mutable std::set<std::string> footprintRowsFiled;
-    //! \brief THE rho-tilde SAMPLER'S ONE TIGHTENING (step 2, user rulings 2026-11-04).  The sampler's tau is fixed from the seed and never
-    //! changes inside an SCF; what it delivers is the samp/τ column.  When an SCF of this run ends with a row over target (> 1), the NEXT
-    //! SCF BOUNDARY that rebuilds the Hamiltonian (\c BuildRun: the pilot's next round, a re-seat) scales tau by 1/(1.5 x worst) --
-    //! ONCE PER RUN and TIGHTEN-ONLY (the scale never rises back), so it can neither oscillate nor creep.  An annealed stage that keeps
-    //! its Hamiltonian, or the last SCF of the run, cannot be re-sized: its over-target is REPORTED (console + run report
-    //! `xcSamplingOverTarget`: the SCF's first over iteration, the worst delivered/tau, tau), never silent.
-    double samplingTauScale   = 1.0;    //!< applied to tau at every Hamiltonian build (the recipe's \c SamplingAccuracy::tauScale)
-    bool   samplingTightened  = false;  //!< the one tightening has happened
-    double samplingScfWorst   = 0.0;    //!< this SCF's worst samp/τ
-    size_t samplingScfFirstOver = 0;    //!< this SCF's first iteration over target (0 = none)
-    double samplingPending    = 0.0;    //!< a finished SCF's over-target worst awaiting the next boundary (0 = none)
+    //! \brief THE rho-tilde SAMPLER'S ONE TIGHTENING (step 2, user rulings 2026-11-04; the rule: qchem.SamplerTightening): each iteration's
+    //! samp/τ is read into it, the SCF's end reports its record (console + run report `xcSamplingOverTarget`, `xcSamplingNotMeasured`), and the
+    //! next SCF BOUNDARY that rebuilds the Hamiltonian (\c BuildRun: the pilot's next round, a re-seat) tightens tau once.
+    SamplerTightening samplerTightening;
 };
 
 SolidCalculation::Imp::XCPoints SolidCalculation::Imp::XCPointsFor(const qcMesh::MeshParams& xc, const qchem::Hamiltonian::XCRoute& route,
@@ -1224,20 +1218,16 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
         if (opts.accuracy.eps>0.0)
         {
             // THE ONE TIGHTENING, at this SCF boundary, when a finished SCF of the run measured the sampling over target (see the Impl).
-            if (itsImp->samplingPending>1.0 && !itsImp->samplingTightened)
+            if (const auto tightening=itsImp->samplerTightening.AtBoundary())
             {
-                const double old=itsImp->samplingTauScale;
-                itsImp->samplingTauScale=std::min(old, 1.0/(1.5*itsImp->samplingPending));
-                itsImp->samplingTightened=true;
-                std::cout<<"["<<Tag()<<" XC sampling] TIGHTENED once: the last SCF delivered "<<itsImp->samplingPending
-                         <<" x tau, so tau is scaled by "<<itsImp->samplingTauScale<<" (was "<<old<<") from this SCF on"<<std::endl;
+                std::cout<<"["<<Tag()<<" XC sampling] TIGHTENED once: the last SCF delivered "<<tightening->worst
+                         <<" x tau, so tau is scaled by "<<tightening->scaleNew<<" (was "<<tightening->scaleOld<<") from this SCF on"<<std::endl;
                 qchem::report::Scope here("xcSamplingTightened");
-                qchem::report::Set("worstDeliveredOverTau", itsImp->samplingPending);
-                qchem::report::Set("tauScaleOld", old);
-                qchem::report::Set("tauScaleNew", itsImp->samplingTauScale);
+                qchem::report::Set("worstDeliveredOverTau", tightening->worst);
+                qchem::report::Set("tauScaleOld", tightening->scaleOld);
+                qchem::report::Set("tauScaleNew", tightening->scaleNew);
             }
-            itsImp->samplingPending=0.0;
-            xc.sampling.tauScale=itsImp->samplingTauScale;
+            xc.sampling.tauScale=itsImp->samplerTightening.TauScale();
             const bool onH=itsImp->consumes==ClientConsumes::MatrixElements;
             xc.sampling.target        =opts.accuracy.Target(itsImp->consumes, itsImp->st->GetNumAtoms());
             xc.sampling.perElement    =onH;
@@ -1816,10 +1806,7 @@ void SolidCalculation::AttachProbes()
         itsImp->lastDensityChange = row.ValueOf("Δρ");
         KeepLastRow(row);   // the base keeps the last iterate (V-FACADE-HOIST): a run that misses its gates says by how much
         if (const auto& r=row.eb.charge.samplingOverTau; r)   // the rho-tilde sampler's audit (the samp/τ column)
-        {
-            itsImp->samplingScfWorst=std::max(itsImp->samplingScfWorst, *r);
-            if (*r>1.0 && itsImp->samplingScfFirstOver==0) itsImp->samplingScfFirstOver=row.iteration;
-        }
+            itsImp->samplerTightening.Read(row.iteration, *r);
         if (userObs) userObs(row);
     });   // the base wires run control too (qchem.RunControl): stop / save / threads at each iteration's end
 }
@@ -1989,7 +1976,7 @@ std::optional<policy::MinimumCheckReading> SolidCalculation::CheckMinimum(const 
         {.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi},
         std::numeric_limits<double>::quiet_NaN());
     double minGap=std::numeric_limits<double>::infinity();
-    for (const auto& r : ref.OrbitalRotations()) minGap=std::min(minGap, r.gap);
+    for (const auto& r : ref.OrbitalRotations()) minGap=NanMin(minGap, r.gap);   // a NaN gap reaches the screen, which then checks (std::min dropped it: +inf, screened out)
     const bool held=!Iterator()->DegenerateIntegerFills().levels.empty();
     const policy::MinimumCheckScreen screen=policy::ScreenMinimumCheck(minGap, held);
     if (!screen.check) { policy::ReportMinimumCheckScreened(screen); return std::nullopt; }
@@ -2150,7 +2137,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     itsImp->lastRecipe = std::string("accel=")+AccelName(itsImp->stageAccel)+" kT="+std::to_string(params.SmearingkT)
                        + " MOM="+(params.UseMOM?"on":"off")+" KerkerG0="+std::to_string(resolved.KerkerG0)
                        + " PulayDepth="+std::to_string(resolved.PulayDepth)+" NMaxIter="+std::to_string(params.NMaxIter);
-    itsImp->samplingScfWorst=0.0; itsImp->samplingScfFirstOver=0;
+    itsImp->samplerTightening.BeginSCF();
     // THE BASE'S STAGE ITERATE (CalculationImp::IterateGraph, every kind): the off-manifold watch on THIS stage's restored flag (policy
     // RestoredOffDirectMinManifold: a restored kT = 0 stage ends at the boundary of the iteration whose Ladder retreated off GDM, and
     // RunStage starts a NEW stage on the cold recipe after this one files its own result), the exact-resume Pulay policy, Iterate, the
@@ -2158,17 +2145,27 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     (void)IterateGraph(params, resolved, itsImp->stageRestored);
     qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")
     DropStandingGraph();   // it iterated: a schedule's stage 0 no longer finds this graph standing
-    if (itsImp->samplingScfWorst>1.0)   // never silent: reported here, acted on (once) at the next SCF boundary
+    const SamplerTightening::SCFRecord sampling=itsImp->samplerTightening.EndSCF();
+    if (sampling.HasFailedMeasurement())   // a NaN or an infinity is no error size: said here, and tau is never scaled by it
     {
-        std::cout<<"["<<Tag()<<" XC sampling] OVER TARGET in this SCF: worst delivered "<<itsImp->samplingScfWorst
-                 <<" x tau, first at iteration "<<itsImp->samplingScfFirstOver
-                 <<(itsImp->samplingTightened ? " (tau was already tightened once: not again)" : " (the next Hamiltonian build tightens tau once)")
+        std::cout<<"["<<Tag()<<" XC sampling] NOT MEASURED in this SCF: the sampler's delivered error was not finite in "<<sampling.failed
+                 <<" iteration(s), first at iteration "<<sampling.firstFailed<<": the sampled density or its check series went non-finite there, so"
+                 <<" the accuracy of the XC sampling is unknown (tau is not scaled by such a reading)"<<std::endl;
+        qchem::report::Scope here("xcSamplingNotMeasured");
+        qchem::report::Set("iterations", sampling.failed);
+        qchem::report::Set("firstIteration", sampling.firstFailed);
+        qchem::report::Set("worstFiniteDeliveredOverTau", sampling.worst);
+    }
+    if (sampling.IsOverTarget())   // never silent: reported here, acted on (once) at the next SCF boundary
+    {
+        std::cout<<"["<<Tag()<<" XC sampling] OVER TARGET in this SCF: worst delivered "<<sampling.worst
+                 <<" x tau, first at iteration "<<sampling.firstOver
+                 <<(sampling.alreadyTightened ? " (tau was already tightened once: not again)" : " (the next Hamiltonian build tightens tau once)")
                  <<std::endl;
         qchem::report::Scope here("xcSamplingOverTarget");
-        qchem::report::Set("worstDeliveredOverTau", itsImp->samplingScfWorst);
-        qchem::report::Set("firstIteration", itsImp->samplingScfFirstOver);
-        qchem::report::Set("alreadyTightened", itsImp->samplingTightened);
-        if (!itsImp->samplingTightened) itsImp->samplingPending=itsImp->samplingScfWorst;
+        qchem::report::Set("worstDeliveredOverTau", sampling.worst);
+        qchem::report::Set("firstIteration", sampling.firstOver);
+        qchem::report::Set("alreadyTightened", sampling.alreadyTightened);
     }
     itsImp->converged = Iterator()->Converged();
     itsImp->diag.itsConverged = itsImp->converged;
@@ -4403,7 +4400,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
             {
                 dS(i,j)=dcmplx(channelS[c](i,j))-dcmplx(refS[c](i,j)); D(i,j)=dcmplx(ctx[c].D(i,j)); H(i,j)=dcmplx(at.runH[c](i,j));
-                R.maxAbsΔS=std::max(R.maxAbsΔS, std::abs(dS(i,j)));
+                R.maxAbsΔS=NanMax(R.maxAbsΔS, double(std::abs(dS(i,j))));   // a NaN overlap never reads as a small one
             }
             const mat_t<dcmplx> DdS=D*dS, DH=D*H;
             for (size_t i=0;i<n;i++)
@@ -4534,7 +4531,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         }
     }
     std::cout<<"[grid audit]   max|ΔH_ij| "<<std::setw(10)<<R.maxAbsΔH<<"  ΔE "<<std::setw(11)<<R.ΔE<<" Ha  [ΔH,D] "<<R.fdΔ<<" worst block, "<<R.fdΔOcc<<" per occupied  TOTAL"<<std::endl;
-    if (R.maxAbsΔS>0.0)
+    if (R.maxAbsΔS!=0.0)   // != : a NaN prints
         std::cout<<"[grid audit]   max|ΔS_ij| "<<std::setw(10)<<R.maxAbsΔS<<"  Tr(D ΔS) "<<R.trDΔS<<" e  -Tr(W ΔS) "<<R.ΔEofS<<" Ha  the overlap (in no term above)"<<std::endl;
     for (const auto& [who,vs] : {std::pair<const char*,const rpt::json*>{"the run's own",&verdicts},{"the reference's",&refVerdicts}})
         for (auto it=vs->begin(); it!=vs->end(); ++it)
