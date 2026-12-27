@@ -12,6 +12,7 @@ target_sources(qcBasisSet PRIVATE
   Imp/PointImages.C
   Imp/IrrepFold.C
   Imp/PairWeights.C
+  Imp/CoulombMetricSolver.C
   Internal/Imp/Fit_IBS.C
   Internal/Imp/BasisSetImp.C            # the whole-basis S, T (cached) and V (counted) (rulings Q1/Q2/Q5 2026-12-13)
   Imp/DeltaFit_IBS.C
@@ -45,6 +46,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     IrrepFold.C                           # irrep blocks of one parent folding into one real-space pass, + the FoldPlan (D-KFOLDABLE-CAST, lane B 2026-12-04)
     PointCoulomb.C                        # a block's point-charge Coulomb integrals (ij|δ_g) (the δ-projection Hartree; lane S 2026-11-25)
   BasisSet.C
+  CoulombMetricSolver.C                 # the Coulomb fit's solve G c = p (Cholesky, or a truncated metric's kept modes), never an inverse
   Conditioning.C                        # the basis conditioning report, one phase on every facade (pin 7)
   GridResolution.C                      # 'how fine and how far must a grid over me reach' -- the grid builders' query (V-BS-RASTER; 2026-11-02)
   AoLMultipletSource.C                  # 'I am built from atom-centred shells' (+U manifolds, SALC induction; 2026-09-19)

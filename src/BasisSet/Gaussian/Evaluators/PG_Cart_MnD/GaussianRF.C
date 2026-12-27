@@ -251,6 +251,13 @@ inline double PairNuclear(double p, double Eij, const Hermite2& H2, const Polari
     return s * 2*Pi/p*Eij;
 }
 
+//! The prefactor of \c PairRepulsion2C, \f$(-1)^{l_b}\,2\pi^{5/2}/(ab\sqrt p)\f$.
+inline double PairRepulsion2CFactor(double ab, double p, int lb)
+{
+    const double factor = 1.0/(ab*std::sqrt(p));
+    return 2*Pi52*(lb%2 ? -factor : factor);
+}
+
 //! \brief THE 2-CENTRE COULOMB (a|b) OF ONE PRIMITIVE PAIR, exponents with product \a ab and sum \a p, from the two Hermite1 tables
 //! through \a Ha(NLM) (a's, at its component \a pa) and \a Hb(NLM') (b's, at \a pb) and the pair's self Hermite-Coulomb table through
 //! \a R(NLM) (\f$\alpha=ab/p\f$ at \f$A-B\f$, \c Ω::SelfRNLM): ONE definition, for the cached \c PrimGaussian::Repulsion2C and the cache-free
@@ -274,9 +281,7 @@ inline double PairRepulsion2C(double ab, double p, const std::vector<Polarizatio
                 }
         s += Ha(bNLM)*RR;
     }
-    double factor = 1.0/(ab*std::sqrt(p));
-    factor = (pb.GetTotalL()%2) ? -factor : factor;
-    return s * 2*Pi52*factor;
+    return s * PairRepulsion2CFactor(ab, p, pb.GetTotalL());
 }
 
 //! \brief THE THREE-CENTRE GAUSSIAN PRODUCT of primitives a at A, b at B, c at C: exponent sum, the shifts Q-A, Q-B, Q-C and the prefactor
@@ -491,9 +496,9 @@ public:
     double Repulsion2C(const PrimitiveStore& s, rf_t& rb, po_t& pa, po_t& pb                ) const;
     //! \brief A whole component block of \c Repulsion2C, STORE-FREE: \a out[a*nb+b] = (this pa[a] | rb pb[b]), radial coefficients applied, norms
     //! not.  One scratch RNLM per primitive pair serves every component pair, and nothing is kept, so its memory does not grow with the
-    //! number of primitive pairs (a store keeps one Ω each).  Same formula and summation order as \c Repulsion2C (\c PairRepulsion2C).  On ONE
+    //! number of primitive pairs (a store keeps one Ω each).  \c PairRepulsion2C's formula, equal to it to roundoff.  On ONE
     //! centre a component pair of unlike parity along any axis is zero by symmetry and is not evaluated.  Worker-safe.
-    //! CLIENT: the atomic Cholesky fit generator (PG_Cart/AtomicCholeskyFit.C), whose product LMultiplets carry many primitives each.
+    //! CLIENTS: the Coulomb-fit metric (PG_Cart::MakeRepulsion2C) and the atomic Cholesky fit generator, whose sets carry many primitives.
     void   Repulsion2CBlock(rf_t& rb, const Polarization* pa, size_t na, const Polarization* pb, size_t nb, double* out) const;
     double Grad2      (const PrimitiveStore& s, rf_t& rb, po_t& pa, po_t& pb                ) const;   // <p^2> block, no 1/2
     //! The three 2-centre kernels \c KetGradient differentiates: Overlap2C, Grad2 and Repulsion2C.

@@ -5,7 +5,7 @@
 // MoleculeSession::ConvergeAt builds a NEW MoleculeCalculation at R (a new basis, a new Hamiltonian, a new Coulomb-fit slot), carrying only
 // the previous point's coefficients.  So every integral a point uses, owned by that point or keyed by its exact geometry, is the point's
 // own.  If someone later RE-POINTS a live Calculation at a new Structure (or lets any cache outlive its geometry), THIS is the test that
-// must catch it: step 2's Coulomb-fit metric, its inverse, the orbital overlap and the orbital x fit 3-centre Coulomb tensor must DIFFER
+// must catch it: step 2's Coulomb-fit metric, its solve, the orbital overlap and the orbital x fit 3-centre Coulomb tensor must DIFFER
 // from step 1's and EQUAL a cold run's at step 2's geometry.
 //
 // Driven through MoleculeSession::ConvergeAt, the surface the optimizer steps, not through GeometryOptimizer itself: only a DFT run has
@@ -44,7 +44,8 @@ class GeometryCacheTests
 public:
     struct Snapshot
     {
-        rsmat_t                metric, inverse;   //!< the Coulomb fit's metric and its inverse
+        rsmat_t                metric;     //!< the Coulomb fit's metric
+        rvec_t                 solution;   //!< its solve on a fixed vector
         std::vector<rsmat_t>   overlap;           //!< per orbital block
         std::vector<rsmat_t>   repulsion3C;       //!< per orbital block: Σ_f a_f ⟨ij|f⟩ at a fixed a (the dense 3-centre tensor, contracted)
     };
@@ -62,15 +63,15 @@ public:
         const auto* slot=c.itsCoulombFit.Read();
         EXPECT_NE(slot, nullptr) << "the point's Coulomb fit slot was never filled";
         if (!slot || !*slot) return s;
-        // The Dunlap face (an abstract-to-abstract cross-cast): the metric, its inverse and the charges live there.
+        // The Dunlap face (an abstract-to-abstract cross-cast): the metric, its solve and the charges live there.
         const auto* nonOrtho=dynamic_cast<const BasisSet::FIT_CD_NonOrtho*>(slot->get());
         EXPECT_NE(nonOrtho, nullptr) << "the run's Coulomb fit is not the Dunlap (non-orthogonal) kind";
         if (!nonOrtho) return s;
         const BasisSet::FIT_CD_NonOrtho& fit=*nonOrtho;
         s.metric=fit.Repulsion().Ref();
-        s.inverse=fit.InvRepulsion().Ref();
         rvec_t a(fit.GetNumFunctions());
         for (size_t f=0;f<a.size();++f) a[f]=1.0/(1.0+f);
+        s.solution=fit.SolveRepulsion(a);
         for (auto ibs : c.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
             s.overlap.push_back(ibs->MakeOverlap());
@@ -103,7 +104,12 @@ Compared Compare(const GeometryCacheTests::Snapshot& x, const GeometryCacheTests
         for (size_t i=0;i<a.rows();++i) for (size_t j=0;j<a.columns();++j) c.scale=qchem::NanMax(c.scale, std::fabs(a(i,j)));
     };
     one(x.metric, y.metric);
-    one(x.inverse, y.inverse);
+    EXPECT_EQ(x.solution.size(), y.solution.size());
+    for (size_t k=0;k<std::min(x.solution.size(), y.solution.size());++k)
+    {
+        c.diff =qchem::NanMax(c.diff,  std::fabs(x.solution[k]-y.solution[k]));
+        c.scale=qchem::NanMax(c.scale, std::fabs(x.solution[k]));
+    }
     EXPECT_EQ(x.overlap.size(), y.overlap.size());
     EXPECT_EQ(x.repulsion3C.size(), y.repulsion3C.size());
     for (size_t b=0;b<std::min(x.overlap.size(), y.overlap.size());++b) one(x.overlap[b], y.overlap[b]);

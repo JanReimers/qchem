@@ -16,6 +16,7 @@ import qchem.SCFAccelerator.Factory;                // SCFAccelerators::Type, Fa
 import qchem.WaveFunction;                           // WaveFunction (MakeChargeDensity/GetOrbitals/OrbitalBlocks)
 import qchem.Orbitals;                               // Orbital, Orbitals
 import qchem.Types;                                  // Vector3D / rvec3_t
+import qchem.BasisSet.CoulombMetricSolver;           // CoulombMetricNotPositive: a fit basis with no solvable metric
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.Reporting;                              // report:: run sink + the scf-section writer
 import qchem.Timing;      // the timing ledger
@@ -737,6 +738,7 @@ void AtomCalculation::ResolveGrids()
 }
 
 qchem::Hamiltonian::rHamiltonian* AtomCalculation::MakeHamiltonianOn(const Grids& g, const Hamiltonian::CoulombFitSlot<double>& slot) const
+try
 {
     namespace H = qchem::Hamiltonian;
     qcMesh::MeshParams mesh=*itsSetup->opts.quadratureMesh;
@@ -763,6 +765,7 @@ qchem::Hamiltonian::rHamiltonian* AtomCalculation::MakeHamiltonianOn(const Grids
             : H::Factory(*itsSetup->opts.model, itsSetup->opts.spin, itsSetup->structure, mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), BasisView(), slot, itsSetup->opts.xalpha,
                          H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb);
 }
+catch (const BasisSet::CoulombMetricNotPositive& e) {policy::RefuseCoulombFitMetric(e.what());}   // building the Dunlap term factors the fit's metric
 
 // THE PILOT'S WARM START (policy AtomPilotWarmStart, approved by the user 2026-11-17): a pilot re-convergence starts its linear D step at
 // the run's relax CEILING (MaxRelaxRo), not at its cold-start StartingRelaxRo; the accelerator is the run's own, unchanged.  The carried D

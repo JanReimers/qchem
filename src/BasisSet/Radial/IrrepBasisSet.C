@@ -8,7 +8,6 @@ module;
 
 export module qchem.BasisSet.Radial.IBS;
 import std.compat;
-import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
 import qchem.BasisSet.Internal.Orbital_DHF_IBS;
@@ -25,7 +24,7 @@ import qchem.BasisSet.Internal.Cache4;
 import qchem.Symmetry.Factory;
 import qchem.Constants;
 import qchem.Blaze;
-import qchem.Reporting;   // a truncated Coulomb metric reports itself
+import qchem.BasisSet.CoulombMetricSolver;   // the factored Coulomb metric
 import qchem.Symmetry.Group;   // Forces: O(3) about the site, or {e} (Group face step 3)
 import qchem.BasisSet.Fit_Types;   // BasisSet::Forces(VxcFit, Frame): the one source of what a fit family forces
 import qchem.FaceMissing;   // RequireFace: a partner of another family is said, naming the method
@@ -36,6 +35,9 @@ namespace Radial
 {
 
     using namespace Evaluators;
+
+//! \a G on the span of its modes with \f$w\ge\f$ \a relTol \f$\times w_{max}\f$, reported (count and floor); null when every mode is kept.  THROWS on a NaN.
+std::optional<::qchem::BasisSet::CoulombMetricSolver> TruncatedMetricSolver(const rsmat_t& G, double relTol);
     using EvaluatorsBase = Evaluators::Evaluator;
 
 //  Atom-only identity face.  An atom's cache identity splits into a RADIAL part (exponents / contraction /
@@ -207,11 +209,11 @@ public:
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the radial fit block", "Coulomb-metric pullback");}
 
-    //! \brief The Coulomb metric's inverse, ROBUST to a near-singular metric.  A dense Slater s set (the atom pilot's raised Coulomb-fit rungs,
-    //! \c CoulombFitLadder) makes G near-singular, and a plain inverse then hands the Dunlap fit garbage (U, rung 2: |ΔE| 7e4 Ha, lane B
+    //! \brief The Coulomb metric's solver, ROBUST to a near-singular metric.  A dense Slater s set (the atom pilot's raised Coulomb-fit rungs,
+    //! \c CoulombFitLadder) makes G near-singular, and a plain inverse then handed the Dunlap fit garbage (U, rung 2: |ΔE| 7e4 Ha, lane B
     //! 2026-11-14).  So G = V diag(w) V^T, and the modes with w < \c kMetricRelTol x w_max are DROPPED: the fit then lives on the span G
     //! resolves, and Dunlap's robust energy, stationary in the coefficients, stays second order in the residual on that span.  A metric
-    //! with no such mode takes the plain inverse, unchanged to the bit.  MEASURED 2026-11-14 (Kr-U, High pools): it is not only the raised
+    //! with no such mode takes the Cholesky solve every other family takes.  MEASURED 2026-11-14 (Kr-U, High pools): it is not only the raised
     //! rungs -- the classic fit (rung 0) is near-singular too, 4-9 of 36-46 modes on Gaussian and 1 of 21-22 on Slater Au, Rn, U, which
     //! the plain inverse had been inverting silently; the dense Slater rungs drop most of theirs (U rung 4: 472 of 510).  Truncated, every
     //! Dunlap energy agrees with the radial-Poisson Hartree to a few μHa (A_DFT_heavy).  A truncation REPORTS itself (count and floor).
@@ -222,36 +224,10 @@ public:
     //! (pivoted Cholesky on G, pin 7) was measured and REJECTED: it keeps ~40 of 2022 functions on the dense rungs, its kept block
     //! is still cond 1e13, and its energies run 1.2 Ha below NIST (tol 1e-8) to blow-ups of 1e4-1e18 Ha (1e-10 .. 1e-14).
     static constexpr double kMetricRelTol=1e-12;
-    virtual rsmat_t MakeInvRepulsion() const override
+    virtual ::qchem::BasisSet::CoulombMetricSolver MakeRepulsionSolver() const override
     {
-        const rsmat_t G=MakeRepulsion();
-        const size_t n=G.rows();
-        rvec_t w; rmat_t V;
-        blazem::eigen(G, w, V);
-        double wmax=0.0;
-        for (size_t k=0;k<n;k++) wmax=qchem::NanMax(wmax, w[k]);
-        if (std::isnan(wmax))   // a NaN would drop no mode and invert G anyway (D-NAN-SWALLOW-PROD)
-            throw std::runtime_error("Radial IBS: the fit metric G has a NaN eigenvalue");
-        bool drop=false;
-        for (size_t k=0;k<n;k++) drop = drop || w[k]<kMetricRelTol*wmax;
-        if (!drop) return blazem::inv(G);
-        size_t dropped=0;
-        for (size_t k=0;k<n;k++) if (w[k]<kMetricRelTol*wmax) dropped++;
-        // A truncation is a choice the run must show (a silent one is a substitution): the count and the floor, one level in, under
-        // whatever scope the caller opened (the Hartree fit's), and on the console.
-        qchem::report::Set("coulombMetricModesDropped", (long)dropped);
-        qchem::report::Set("coulombMetricFloor", kMetricRelTol*wmax);
-        std::cout<<"[coulomb fit] the metric of "<<n<<" functions is near-singular: "<<dropped<<" mode(s) below the floor "
-                 <<kMetricRelTol*wmax<<" (= "<<kMetricRelTol<<" x the largest eigenvalue) are dropped"<<std::endl;
-        rsmat_t Ginv(n);
-        for (size_t i=0;i<n;i++)
-            for (size_t j=i;j<n;j++)
-            {
-                double s=0.0;
-                for (size_t k=0;k<n;k++) if (w[k]>=kMetricRelTol*wmax) s+=V(i,k)*V(j,k)/w[k];
-                Ginv(i,j)=s;
-            }
-        return Ginv;
+        auto truncated=TruncatedMetricSolver(Fit_IBS::Repulsion().Ref(), kMetricRelTol);
+        return truncated ? std::move(*truncated) : Fit_IBS::MakeRepulsionSolver();
     }
     virtual rsmat_t MakeRepulsion(                ) const override 
     {
