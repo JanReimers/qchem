@@ -154,5 +154,16 @@ any order; a library is reviewed only after everything it links.
 - **qcCommon, Mut** (user ruling 2026-12-27): reviewed before the step existed; a short pass is due.
 - **qcMath, Mut**: its eight errors (ModuleReview_qcMath.md) are all in SolidHarmonics, DIIS and PointSet.  The controller counts the step as done; the FFT, NUFFT, the r^k
   kernels, the special functions and the Blaze products had none planted.
+- **qcMesh** (lane B, 2026-12-27, from the independent read of qcAD's clients; each checked in `src/Mesh/BeckePartition.C`):
+  - Rules: a partition built with a size table never checks that it is asked about as many sites as the table holds.  A table for 2 atoms asked about 3 reads another pair's
+    shift, or past the end.  The factory calls take both from one structure, so nothing reaches it today; check once at the entry and throw.  `WeightGradient` reads `R[owner]`
+    unchecked too, while the periodic version checks.
+  - Exp: `BeckePartitionShares` and `PeriodicBeckeShares` have no caller, and five more wrappers only tests; the note "until the mesh recipe states a partition" is out of date.
+  - Imp: the partition classes, the differentiated functions and the factories are bodies in the interface unit.
+  - Face: `CellPartition` has ten pure virtuals, and a molecule's client uses three of them.
+- **qcHamiltonian** (the same): `SlaterExchange.C` writes the Slater energy twice, `SlaterEps` with `cbrt` and `SlaterE` with `pow` (each for its own underflow reason), so the
+  "written once" in its comments is not so; only the finite-difference test ties them.  The VWN kernel at a negative channel is an OpenWork §3 row.
+- **qcBasisSet, Work** (the same): `CentreJets` (`Jet`, `Density`, `AddDensityPullback`) has only the test `M_GeometryDerivatives` as a client, though its comments speak of
+  "what the force calls".  It is also the only library client of `qchem.AD.Jet`.  Wire it to the δ XC force, or say who will.
 - **qcCommon, stability** (lane B, 2026-12-27): run `scripts/interface-stability . src/Common 2026-12-28` about the end of February 2027 and compare with the 8 breaking changes a month
   of `doc/Records/ModuleReview_qcCommon.md` 8a.
