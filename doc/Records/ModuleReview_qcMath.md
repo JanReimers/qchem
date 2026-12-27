@@ -150,3 +150,73 @@ the four measured), `qchem.Math.DIIS` (qcDensityMixing and qcSCFAccelerator both
 partner of `qchem.Math.Gaussian`; a gradient over a whole mesh in `DifferentiableFunction` (one diagnostic loop would use it).
 
 Removed because nothing called it: `blasm::AddSlabProduct`, `FFT::IsPow2`, `FFT::NextPow2`, `col_t`, `rcol_t`.
+
+## The last steps: trackers, exports, bodies, rules, tests, threads (2026-12-27)
+
+- **3 OOD**: V4.2 (`SolveSPD`/NNLS to qcMath at a second consumer) has no second consumer, so it stays.  V-PROJECTIONS-HOME is new and waits for the
+  qcFitting / qcChargeDensity rows.
+- **4 Clean**: no row is about qcMath's own code.
+- **5 Work**: three rows touch it and stay: the FFT's single thread (a performance row: it needs a measured run), the expert knob for c, and the Blaze fork's `heevx`
+  (qcLASolver's workaround).
+- **Exp**: `NUFFT::Type2::GridSize` and `MidpointRasterSampling::Divisions` had no caller and are gone; `Type2::AxisErrorMax` is private; `uintpow_tail` is not exported.
+- **Imp**: fourteen bodies of `Projections.C` moved to `Imp/Projections.C`.  What is left in the interfaces is templates, `constexpr`, one-liners, and `intpow`,
+  which must be inlined (as a call it was 7% of the GPW box walk, `perf` 2026-08-26).
+- **Rules**, four defects:
+  - The error check of the Fourier sampler dropped a NaN (`std::max(e, NaN)` is `e`): a series with a NaN reported "delivered error 0".  It reports NaN now
+    (`NanMax` in `Imp/PointSet.C` and `Imp/NUFFT.C`).
+  - `YlmCartesian(l,m)` with |m| > l read outside its table before it reached the check in `RealYlm` (a segmentation fault in the mutation pass); it throws now.
+  - `GenerateSolidHarmonics(l<0)` was an assert, dead in Release; it throws.  So does `MultiplyR2(n<0)`, which returned its input unchanged.
+  - `Monomial::operator[]` stepped a pointer between members (undefined; the same as M11).
+  - The one mutable static (`CachedBound`) is justified and locked; no `getenv`, `void*` or pointer key.
+- **Tests**: Vector3D, Vector2D, Matrix2D, IntPow, DIIS and SolidHarmonics had no test in UTMath; 21 new ones, two of them moved here from UTGaussian_BS.  Eight
+  deliberate bugs, one at a time, were all caught.
+- **Threads**: qcMath has no OpenMP region of its own.  The weekly thread-sanitizer run of 2026-12-23 reports 0 races in 2742 tests.
+- **6 Face**: the user's read above.
+
+## Step 8b: the end (2026-12-27)
+
+![qcMath main sequence, end](../diagrams/ModuleReview_qcMath_8b_main_sequence.svg)
+
+Made as at 8a, on 1185 files.
+
+| module | importer files | Ca | Ce | I | A | D | a change recompiles |
+|---|---|---|---|---|---|---|---|
+| Types | 385 | 369 | 3 | 0.01 | -- | -- | 998 |
+| Blaze | 229 | 212 | 2 | 0.01 | 0.00 | 0.99 | 683 |
+| NanMax | 119 | 117 | 0 | 0.00 | -- | -- | 162 |
+| Constants | 90 | 85 | 0 | 0.00 | -- | -- | 396 |
+| Matrix3D | 40 | 39 | 1 | 0.03 | 0.00 | 0.97 | 1002 |
+| ScalarFunction | 37 | 37 | 2 | 0.05 | 0.67 | 0.28 | 551 |
+| Vector3D | 32 | 32 | 0 | 0.00 | -- | -- | 1009 |
+| Math.SolidHarmonics | 27 | 26 | 2 | 0.07 | -- | -- | 310 |
+| VectorFunction | 17 | 16 | 1 | 0.06 | 1.00 | 0.06 | 566 |
+| IntPow | 16 | 15 | 0 | 0.00 | -- | -- | 259 |
+| Math.Gaussian | 9 | 9 | 0 | 0.00 | -- | -- | 311 |
+| PointSet | 8 | 7 | 5 | 0.42 | 0.60 | 0.02 | 616 |
+| FFT | 7 | 7 | 1 | 0.12 | -- | -- | 11 |
+| Math.DIIS | 7 | 7 | 1 | 0.12 | -- | -- | 9 |
+| SpecialFunctions | 6 | 6 | 1 | 0.14 | -- | -- | 7 |
+| Projections | 6 | 6 | 3 | 0.33 | 0.50 | 0.17 | 529 |
+| Factorials | 5 | 5 | 0 | 0.00 | -- | -- | 28 |
+| Math.Rk_Gaussian | 5 | 5 | 2 | 0.29 | -- | -- | 6 |
+| Matrix2D | 4 | 3 | 1 | 0.25 | 0.00 | 0.75 | 7 |
+| Math.Rk_Slater | 4 | 4 | 2 | 0.33 | -- | -- | 5 |
+| BlasProducts | 3 | 3 | 1 | 0.25 | -- | -- | 4 |
+| NUFFT | 3 | 3 | 4 | 0.57 | 0.00 | 0.43 | 4 |
+| Blaze.Core | 2 | 2 | 0 | 0.00 | -- | -- | 999 |
+| Vector2D | 2 | 2 | 0 | 0.00 | -- | -- | 9 |
+| Math.Internal.RkDerivatives | 2 | 2 | 1 | 0.33 | -- | -- | 3 |
+
+Reading: as at 8a, the shape is that of a math leaf.  The modules everybody uses are concrete types (I = 0, A = 0 or none), and the abstract faces lie near the main
+sequence.  What the review changed is **how far a change reaches**:
+
+| module | 8a, of 1077 files | 8b, of 1185 files | why |
+|---|---|---|---|
+| Matrix2D, Vector2D | ~800 | 7, 9 | they left `qchem.Types` (M1) |
+| Factorials | ~805 | 28 | the umbrella `qchem.CMath` is gone |
+| IntPow | ~805 | 259 | the same |
+| Constants | ~805 | 396 | the same |
+
+8a counted the files a module reaches through re-exports only; 8b (`scripts/import-blast`) counts every chain of imports, which is more.  So the falls above are
+real, and at least as large as they look, but a rise may only be the counting: `qchem.PointSet` reads 478 at 8a and 616 here with the same importers.
+`qchem.Types` reaches 998 files and has to.
