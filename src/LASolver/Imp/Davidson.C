@@ -119,13 +119,20 @@ SolveDavidson(const LinearOperator<T>& A, const rvec_t* diagonal, const std::vec
 
         const double th1=theta[0], r1=sol.residuals[0];
         sol.sign = th1<-p.signMargin ? S::Negative : (r1<=p.tol && th1-r1>p.signMargin ? S::Positive : S::Undecided);
-        const bool converged = rmax<=p.tol || k==n;   // the whole space: Rayleigh-Ritz is exact
+        const bool wholeSpace = k==n;   // Rayleigh-Ritz is exact
+        const bool convergedButSignOpen = p.stop==DavidsonParams::Stop::Sign && sol.sign==S::Undecided && r1<=p.tol;
+        const bool goesOnToTheMargin = convergedButSignOpen && p.signMargin>0.0 && r1>p.signMargin && !wholeSpace;
+        sol.zeroToMargin = convergedButSignOpen && p.signMargin>0.0 && r1<=p.signMargin;
         if (sol.sign!=S::Undecided && sol.signIterations==0) sol.signIterations=sol.iterations;
         const bool negativeProven = p.stop==DavidsonParams::Stop::Sign && sol.sign==S::Negative;
         const bool vectorResolved = r1<=p.negativeResolution*std::abs(th1);
+        // What is known already stands (a proven sign, or a root converged to tol): these two only sharpen it past tol, so neither can fail.
+        const bool goesOnForTheVector = negativeProven && !vectorResolved && !wholeSpace;
+        const bool sharpensTheLowest = goesOnToTheMargin || goesOnForTheVector;
+        const bool converged = (rmax<=p.tol && !sharpensTheLowest) || wholeSpace;
         const bool signSettled = p.stop==DavidsonParams::Stop::Sign && sol.sign!=S::Undecided && (!negativeProven || vectorResolved);
         const bool outOfApplications = sol.iterations>=p.maxIter;
-        if (converged || signSettled || (negativeProven && outOfApplications))   // the last: the sign stands, the vector is as good as it got
+        if (converged || signSettled || (sharpensTheLowest && outOfApplications))   // the last: what is known stands, the vector is as good as it got
         {
             sol.vectors=std::move(X);
             return O::Ok(std::move(sol));
@@ -139,8 +146,9 @@ SolveDavidson(const LinearOperator<T>& A, const rvec_t* diagonal, const std::vec
         // away (the CG-like recurrence), which is what keeps a small subspace converging.  Everything is done on the COEFFICIENTS
         // (V only grows between restarts, so the previous Ritz vectors are the old y padded with zeros): Z is orthonormalised in
         // the small space and V, W both become V Z, W Z -- no subtraction of nearly equal long vectors, so W stays A V to roundoff.
+        auto needsWork=[&](size_t r) {return sol.residuals[r]>p.tol || (r==0 && sharpensTheLowest);};
         size_t unconverged=0;
-        for (size_t r=0; r<m; ++r) if (sol.residuals[r]>p.tol) unconverged++;
+        for (size_t r=0; r<m; ++r) if (needsWork(r)) unconverged++;
         if (k+unconverged>p.maxSubspace)   // the next expansion adds one direction per UNCONVERGED root
         {
             const size_t keep=std::min(k, 2*m);
@@ -178,13 +186,13 @@ SolveDavidson(const LinearOperator<T>& A, const rvec_t* diagonal, const std::vec
         size_t added=0;
         for (size_t r=0; r<m; ++r)
         {
-            if (sol.residuals[r]<=p.tol) continue;
+            if (!needsWork(r)) continue;
             const vec_t<T> res=AX[r]-T(theta[r])*X[r];
             if (add(Precondition(res, theta[r], diagonal))) added++;
             else if (add(res)) added++;   // the preconditioned direction fell inside V: try the raw residual
             if (sol.iterations>=p.maxIter) break;
         }
-        if (added==0 && negativeProven) { sol.vectors=std::move(X); return O::Ok(std::move(sol)); }   // no better vector to be had: the sign stands
+        if (added==0 && sharpensTheLowest) { sol.vectors=std::move(X); return O::Ok(std::move(sol)); }   // no better vector to be had: what is known stands
         if (added==0)
             return O::Fail({rmax, sol.iterations, std::format("Davidson STAGNATED: no new direction outside the subspace (dimension {}, residual {:.3g})", V.size(), rmax)});
     }

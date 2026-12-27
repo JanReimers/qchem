@@ -612,6 +612,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     itsUnphysicalStop.clear();      // set when iteration 1's energy is physically impossible (UnphysicalStop)
     itsNoDescentStop.clear();       // set when a line search finds E not following its own first-order slope (NoDescentStop)
     itsEnergyFloor={};              // set when a direct-min line search reaches GDM's energy floor (EnergyFloor)
+    itsFDAllBlocks=std::numeric_limits<double>::quiet_NaN();   // FDAllBlocks: no row yet
     itsFDFloorAtStop.reset(); itsLastFDFloor.reset(); itsContractionFloorSaid=false;   // FDFloorAtStop: set only by a stop the roundoff floor governed
     itsLineMemoryT=1.0; itsFloorMemoryT=0.0; itsStepCurvature=1.0; itsENoiseLimited=false;
     itsHeldE0.reset(); itsCDRefreshed=false; itsCDRefreshedWithBasis=false;   // a stage's first E(t=0) is measured, never carried (DirectMinStep)   // the line search's step memory and measured curvature are per stage (DirectMinStep)
@@ -812,13 +813,15 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         itsCDRefreshedWithBasis=false;   // the next geodesic's E(t=0) (DirectMinStep)
         itsAccelerator->SetEnergy(E); //the ladder gates its hand-off on the energy change
         FDmax=itsAccelerator->GetError();          // the worst block's [F,D]
-        FD   =itsAccelerator->GetErrorPerOccupied(); // the stop measure [F,D]_occ (0 exactly when FDmax is)
+        const SCFAccelerators::OccupiedNorm rowNorm=itsAccelerator->GetOccupiedNorm();
+        FD   =rowNorm.Value();                     // the stop measure [F,D]_occ (0 exactly when FDmax is)
+        itsFDAllBlocks=rowNorm.AllBlocks();
         // AN EXACT 0 IS "NOT MEASURED" (R2.7's reading; controller 2026-12-20): a rung that computed no error of its own -- the fresh
         // DIIS rung a Ladder retreats onto, the row it retreats in -- reports 0.0, a dead value that looks like a perfect one.  From here
         // on the row carries NaN: the trace prints "unmeas.", the observer row and the run report read NaN (no verdict, never "met"),
         // Meets() fails it, the adaptive mixer gets no signal, and FDold keeps the last MEASURED value.  (An empty irrep's exact 0 is
         // not this: WorstIrrep takes the occupied blocks' max, so the whole reading is 0 only when no block was computed.)
-        if (FDmax==0.0) FD=FDmax=std::numeric_limits<double>::quiet_NaN();
+        if (FDmax==0.0) FD=FDmax=itsFDAllBlocks=std::numeric_limits<double>::quiet_NaN();
         // THE FIRST ROW OF AN EXACT RESUME MEASURES ITS OWN [F,D] (OpenWork [G7], lane S's r007 finding, lane A 2026-12-06).  The saved
         // D_in drove this Fock, and the restored orbitals diagonalise F[D_in] itself, so the accelerator's [F',D'] above is F read in its
         // own eigenbasis: roundoff by construction (r007: 3.4e-14, then 7.1e-6 at iteration 2 against a saved 8.1e-6).  MEASURED as a
@@ -834,7 +837,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         {
             const double roundoff=FD;
             const SCFAccelerators::FDReading r=FDRefreshedAt(itsCD.get());
-            FD=r.perOccupied; FDmax=r.worstBlock;
+            FD=r.perOccupied; FDmax=r.worstBlock; itsFDAllBlocks=r.allBlocks;
             qchem::FormatGuard keep(cout);
             cout << "[exact resume] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD;
             if (roundoff!=0.0) cout << " (the accelerator read " << roundoff << ": F[D_in] against the restored orbitals, roundoff when they are F[D_in]'s own)";
@@ -853,7 +856,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (std::isnan(FD) && ipar.MinFD && !lineSearch && metBesideFD)
         {
             const SCFAccelerators::FDReading r=FDRefreshedAt(itsCD.get());
-            FD=r.perOccupied; FDmax=r.worstBlock;
+            FD=r.perOccupied; FDmax=r.worstBlock; itsFDAllBlocks=r.allBlocks;
             qchem::FormatGuard keep(cout);
             cout << "[F,D] iteration " << itsIterationCount << ": the accelerator (" << itsAccelerator->Tag() << ") computed none on this "
                  << "row, which meets every other gate: measured at D_out " << std::scientific << std::setprecision(3) << FD << endl;

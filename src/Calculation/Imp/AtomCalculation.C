@@ -456,7 +456,7 @@ std::optional<policy::MinimumCheckReading> AtomCalculation::CheckMinimum(const S
     // HF exchange sees the imaginary part of δD; J and the radial atom's semilocal XC do not (M5 (b) R1; the atom builds no hybrid, no +U)
     const bool aTermSeesAnImaginaryδD = model==Hamiltonian::Model::HF && !aDFTTermIsPresent;
     policy::RealBlockCheckContext ctx{.polarized=polarized,
-                                      .complexRotationsSeeOnlyTheirGap=!aTermSeesAnImaginaryδD};
+                                      .complexRotationsSeeOnlyTheirGap=!aTermSeesAnImaginaryδD, .zeroMargin=policy::ZeroModeMargin(Iterator()->FDAllBlocks())};
     ctx.scope="the INTERNAL check (each l block's rotations onto itself, real)";
     if (!polarized) ctx.scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are the external check (its own row)";
     ctx.scope+="; rotations that mix l (a lower symmetry) are not checked (doc/MinimumCheckPlan.md M5 (c))";

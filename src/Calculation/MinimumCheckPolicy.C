@@ -33,12 +33,14 @@ struct MinimumCheckReading
         Minimum,      //!< λ_min > 0, proven (the lowest root converged and its residual bound clears zero)
         Saddle,       //!< λ_min < 0, proven (Courant-Fischer: a Ritz value below zero bounds the lowest eigenvalue from above)
         Unreliable,   //!< the operator's asymmetry is comparable to |λ_min|, or Davidson failed: no verdict (pin 32a)
-        Undecided     //!< |λ_min| within its residual of zero after the applications allowed
+        Flat,         //!< λ_min is ZERO to the accuracy the SCF reached (\c ZeroModeMargin): usually a symmetry; no step, not a warning
+        Undecided     //!< the applications allowed ended before λ_min was told from zero, or resolved to the margin
     };
     Verdict     verdict=Verdict::Undecided;
     double      lambda=std::numeric_limits<double>::quiet_NaN();     //!< the lowest Ritz value (Hartree, scaled rotations y = sqrt(w) κ)
     double      residual=std::numeric_limits<double>::quiet_NaN();   //!< its residual norm
     double      asymmetry=std::numeric_limits<double>::quiet_NaN();  //!< ‖(G - G†)/2‖_F on Davidson's last subspace
+    double      margin=0.0;       //!< |λ_min| below this is not told from zero (\c ZeroModeMargin; 0: none was given)
     size_t      dimension=0;      //!< the number of rotations checked
     size_t      applications=0;   //!< Hessian applications (one induced-Fock build each)
     size_t      verdictApplications=0;   //!< of those, the ones the verdict took; the rest resolved a saddle's direction (0: no verdict)
@@ -62,10 +64,28 @@ struct MinimumCheckParams
     double unreliableRatio=0.1;
     size_t maxApplications=60;
     double directionRatio =std::numeric_limits<double>::infinity();
+    double zeroMargin     =0.0;   //!< \c ZeroModeMargin of the state's [F,D]; 0 (or NaN, unmeasured): no Flat verdict, the bare sign decides
     //! M4's SAFETY cap (user ruling 2026-12-20: "2 kicks per stage", like NMaxIter a net, never the recipe): steps off an internal saddle
     //! per stage.  A run that is still on a saddle after them says so (\c ReportSaddleKickCap).
     size_t maxKicks       =2;
 };
+
+//! \brief THE ZERO-MODE MARGIN: a lowest eigenvalue within this of zero cannot be told from a zero mode on a state the SCF left with
+//! \a fdAllBlocks \f$=\|[F,D]\|_F\f$ over all blocks (\c SCFIterator::FDAllBlocks).  It IS that norm: no fitted constant.
+//!
+//! DERIVATION (doc/Records/MinimumCheckDesign.md §8.7).  Where E does not change along a family of states (an open p shell turned in space),
+//! E(R(φ)x) = E(x) at every φ.  In the check's variables E = E0 + g·y + yᵀHy the family is a curve y(φ) = φ v + φ² a / 2, and its φ² terms must cancel:
+//!     vᵀHv + g·a / 2 = 0,   so the Ritz value along v has   |λ0| <= (‖g‖/2) (‖a‖ / ‖v‖²).
+//! At the exact stationary point g = 0 and λ0 = 0; at a CONVERGED one λ0 is what the SCF left over, of either sign.
+//!  * ‖g‖/2 <= ‖[F,D]‖_F / √2 where a rotation moves at least one electron (weight w >= 1): per pair g_ai = 2 √w F_ai and [F,D]_ai = w F_ai, twice.
+//!  * ‖a‖/‖v‖² is the turn's geometry alone (its generator over its occupied-virtual part), of order one for an open p shell.
+//! So the norm itself allows a geometric factor up to √2.  NOT A BOUND past that: a larger factor (a shell of high l) or a shared fill's w < 1 can exceed it.
+//! MEASURED (lane A 2026-12-27): 68 zero modes (B, C, O, F, singlet O₂, N₂; gates 1e-2 to 1e-7, GDM and Ladder): |λ0| <= 0.34 of it, over five
+//! decades, both signs.  The weakest TRUE saddle of 82 (H₂O stretched 1.37x, -1.2e-4 Ha) sits at tens of times it, so none is hidden.
+//! OPEN d SHELLS (Sc, Ti, V, Fe, Co, Ni; HF/DZVP, gates 1e-4 to 1e-7, both accelerators): at the run's lowest energy |λ0| <= 0.25 of it, but for Ni 3d8,
+//! which reads up to 1.25 below a gate of 1e-6 (then called a saddle; no step lowers E, so the energy is right and the row warns).  Ni and Fe also have
+//! REAL weak saddles, -2e-6 to -6e-5 Ha (E falls along them): seen once the gate puts the margin below them, flat before.  f shells: not measured.
+inline double ZeroModeMargin(double fdAllBlocks) {return fdAllBlocks;}
 
 //! \brief THE CALIBRATION of a saddle's direction: it is RESOLVED, fit to step along, when its residual ‖r‖ <= this * |θ|, θ its curvature.
 //! RIGOROUS PART: an eigenvalue lies within ‖r‖ of θ, so at the ratio c the direction has at least 1/(1+c) of that eigenvalue's curvature
@@ -82,7 +102,7 @@ inline constexpr double kSaddleDirectionRatio=0.3;
 struct SaddleStep
 {
     size_t kick=0;                       //!< 1-based, per stage
-    double t=0.0;                        //!< the chosen step along the unit soft direction y (scaled rotation units)
+    double t=0.0;                        //!< the chosen step along the unit soft direction y (scaled rotation units; < 0: along -y)
     double e0=0.0;                       //!< E at t = 0 (the saddle)
     double e=0.0;                        //!< E at the chosen t
     std::vector<std::pair<double,double>> trials;   //!< (t, E) for every trial, in order
@@ -138,18 +158,18 @@ MinimumCheckReading CheckExternalSpin(const Response::Reference& ref, const Resp
 
 //! \brief POLICY MinimumCheckExternal: file ONE row for an external check toward the widened model \a widened (e.g. "Polarized
 //! (UHF / UKS)").  Minimum -> Choose ("stable against ..."); Saddle -> Warn, naming the widened model, the soft rotation and that the run
-//! keeps the model it was given; Unreliable / Undecided -> Warn, with why.  \a scope says which rotations were checked.
+//! keeps the model it was given; Flat -> Choose (neither stable nor unstable to this accuracy); Unreliable / Undecided -> Warn, with why.  \a scope says which rotations were checked.
 void ReportExternalCheck(const MinimumCheckReading& r, const std::string& widened, const std::string& scope);
 //! \brief POLICY MinimumCheckExternal, not checked: why the check toward \a widened could not run (verdict Warn; silence would read as stable).
 void ReportExternalNotChecked(const std::string& widened, const std::string& why);
 
-//! \brief POLICY MinimumCheck: file ONE row.  Minimum -> verdict Choose ("the stage stopped on a minimum", λ_min); Saddle -> Warn, naming the
-//! soft rotation i -> a and that the run's answer is NOT the ground state of its model; Unreliable / Undecided -> Warn, with why.  \a scope
+//! \brief POLICY MinimumCheck: file ONE row.  Minimum -> verdict Choose ("the stage stopped on a minimum", λ_min); Flat -> Choose too
+//! (INFORMATION, user 2026-12-27: "Yes use it."; normal for an open-shell atom); Saddle -> Warn, naming the soft rotation in words and that the run's answer is NOT the ground state of its model; Unreliable / Undecided -> Warn, with why.  \a scope
 //! says which rotations were checked (the row's reason carries it: the internal check, and what it cannot see).
 void ReportMinimumCheck(const MinimumCheckReading& r, const std::string& scope);
 
 //! \brief THE ONE CHECK every real-block kind runs (molecule and atom, M3 + M5 (a); "no odd man out across kinds", user 2026-12-17): the
-//! internal check over \a ref's rotations, its row with \a scope, then -- only on a MINIMUM of an UNPOLARIZED run -- the external RHF -> UHF
+//! internal check over \a ref's rotations, its row with \a scope, then -- only on a MINIMUM or a FLAT point of an UNPOLARIZED run -- the external RHF -> UHF
 //! check and its row (\a externalScope; every term answers its spin-resolved δ, an UnPol XC term with f^{σσ'} at ζ = 0 since M5 (a)).  Returns the internal reading (the caller's step decision).
 struct RealBlockCheckContext
 {
@@ -161,21 +181,28 @@ struct RealBlockCheckContext
     //! basis), so J and a semilocal XC answer zero to it and the real -> complex Hessian IS its gap diagonal: λ_min = the smallest gap.
     //! False (HF, a hybrid, +U): K and the +U occupations see Im D, and the row says the direction is not checked yet.
     bool        complexRotationsSeeOnlyTheirGap=false;
+    double      zeroMargin=0.0;                           //!< \c ZeroModeMargin of the checked state, for both checks
 };
 MinimumCheckReading CheckAndReportRealBlocks(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
                                             const Hamiltonian::ResponseKernel<double>& kernel, const RealBlockCheckContext& ctx);
 
 //! \brief M4's LINE SEARCH along a saddle's soft direction, shared by every kind that steps: E(t) = E0 + λ_min t² + O(t³) falls, so t doubles
-//! from \c kFirstTrial while E keeps falling (a HOMO <-> LUMO swap sits near t = π/√(2w)), then the vertex of the parabola through the best
+//! from \c kFirstTrial (the other way, t < 0, when the first trial does not lower E) while E keeps falling (a HOMO <-> LUMO swap sits near t = π/√(2w)), then the vertex of the parabola through the best
 //! trial and its neighbours, kept only if it is lower still.  \a energyAt(t) is the kind's energy of the rotated density.
 //! \brief POLICY MinimumCheckExternal toward complex orbitals (M5 (b) R1), when no term responds to an imaginary δD
 //! (\c RealBlockCheckContext::complexRotationsSeeOnlyTheirGap): λ_min over the real -> complex rotations is the smallest gap ε_a - ε_i over
 //! \a ref's rotations (scaled variables).  STABLE BY CONSTRUCTION only when that gap is > 0 (verdict Choose).  A gap at or below zero (a
 //! degenerate frontier, a held or non-aufbau fill) is never called stable (Warn): a negative gap is the internal check's business.
 //! \a soft: the rotation with the smallest gap (\c SmallestGapRotation; \c nullopt: no rotation moves charge), of \a rotations in all.
-void ReportComplexByConstruction(const std::optional<Response::OrbitalRotation>& soft, size_t rotations);
+struct SmallestGap
+{
+    Response::RotationShare rotation;   //!< the pair, its block's irrep and its occupations (share 1: it IS the direction)
+    size_t block=0;                     //!< its stored block, for the row's detail
+    double gap=0.0;                     //!< ε_a - ε_i (Ha)
+};
+void ReportComplexByConstruction(const std::optional<SmallestGap>& soft, size_t rotations);
 //! \brief The \a ref rotation with the smallest gap (the real -> complex λ_min when no term sees an imaginary δD); \c nullopt with no rotations.
-std::optional<Response::OrbitalRotation> SmallestGapRotation(const Response::Reference& ref);
+std::optional<SmallestGap> SmallestGapRotation(const Response::Reference& ref);
 SaddleStep SearchAlongSoftDirection(const std::function<double(double)>& energyAt, size_t kick);
 
 //! \brief POLICY MinimumCheckStep (M4): the stage stepped off the saddle \a r along its soft rotation by \a step and runs again (verdict

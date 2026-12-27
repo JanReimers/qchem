@@ -158,9 +158,9 @@ TEST(Davidson, AProvenSaddleGoesOnUntilItsVectorIsResolvedAndACapKeepsTheSign)
     rvec_t w; mat_t<double> U; DenseEigen(A, w, U);
     ASSERT_LT(w[0], 0.0);
     const rvec_t d=Diagonal(A);
-    const auto solve=[&](double ratio, size_t cap)
+    const auto solve=[&](double ratio, size_t cap, double tol=1e-10)
     {
-        DavidsonParams p; p.tol=1e-10; p.stop=DavidsonParams::Stop::Sign; p.negativeResolution=ratio; p.maxIter=cap;
+        DavidsonParams p; p.tol=tol; p.stop=DavidsonParams::Stop::Sign; p.negativeResolution=ratio; p.maxIter=cap;
         DenseOperator<double> op(A);
         auto r=SolveDavidson<double>(op, &d, {}, p);
         EXPECT_TRUE(r.IsOk()) << r.Error().detail;
@@ -175,6 +175,9 @@ TEST(Davidson, AProvenSaddleGoesOnUntilItsVectorIsResolvedAndACapKeepsTheSign)
     EXPECT_GT(resolved.iterations, first.iterations);
     EXPECT_LE(resolved.residuals[0], 0.1*std::abs(resolved.values[0]));
     EXPECT_LT(resolved.values[0], first.values[0]) << "a Ritz value only falls as the subspace grows";
+    // A saddle WEAKER than tol: a residual below tol is not a resolved vector (Ni 3d8, lambda -6e-5 at tol 1e-4, lane A 2026-12-27)
+    const auto weak=solve(0.1, 200, 10.0);
+    EXPECT_LE(weak.residuals[0], 0.1*std::abs(weak.values[0])) << "tol ended the solve before the vector was resolved";
     const auto capped=solve(1e-9, first.iterations+1);
     EXPECT_EQ(capped.sign, S::Negative);
     EXPECT_EQ(capped.iterations, first.iterations+1);

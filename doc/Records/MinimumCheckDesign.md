@@ -241,7 +241,7 @@ Limits: small molecules in one basis, mostly HF; the DFT cases are all minima.  
 
 Data, scripts, driver and the instrument patch: `~/Code/qchem6-runs/MinimumCheck/lane-a-stop` (`run.sh`, `fresh.sh`, `study.py`, `danger.py`, `alt.py`, `confirm.py`, `pairs.py`, `hist.py`).
 
-### 8.7 The zero mode: the margin derived (PROPOSED, lane A 2026-12-27; not built, the verdict's wording is the user's)
+### 8.7 The zero mode: the margin derived, and the FLAT verdict (lane A 2026-12-27; BUILT d1b6e6c78, wording the user's: "Yes use it.", as information)
 
 **Where a zero mode comes from.**  Turning an open p shell in space leaves E unchanged: E(R(φ)x) = E(x) for every φ and every state x.  In the check's variables
 E = E₀ + g·y + yᵀHy, and the turn is a curve y(φ) = φv + ½φ²a.  The φ² terms must cancel:
@@ -254,7 +254,7 @@ At the exact stationary point g = 0 and λ₀ = 0.  At a CONVERGED one g is what
 
 **The margin: m = ‖[F,D]‖_F at the stop.**  No fitted constant: it takes the geometric factor as up to √2.
 MEASURED on 68 zero modes (B, C, O, F, singlet O₂, N₂ after its step; gates 1e-2 to 1e-7, GDM and Ladder): |λ₀| ≤ 0.34 m, over five decades of m, both signs.
-d and f shells are not measured; their generator is larger (l instead of 1), so the factor is to be re-read on the first one.
+d shells: below.  f shells are not measured.
 
 **The rule.**
 - θ₁ < -m: SADDLE, at once, as today.  The residual does NOT enter here: a Ritz value is an upper bound on λ_min whatever its residual.
@@ -273,3 +273,24 @@ d and f shells are not measured; their generator is larger (l instead of 1), so 
 
 **A weak true saddle is not hidden.**  The weakest found, water stretched to 1.37 × (λ = -1.3e-4 Ha), sits at 42 m; the next at 197 m and more.  On the
 runs of §8.2 the worst block's [F,D] was 6e-10 to 5e-5.  A saddle weaker than m cannot be told from a zero mode at that convergence by ANY rule; a tighter gate shrinks m, and the verdict says so.
+
+**Built (d1b6e6c78): what it does in the code.**  Old rule against new on 271 atom and molecule tests of the short tier (a throwaway print of both): 13 internal verdicts change, all
+to flat, all with |λ₀| < m: B (Ladder, GDM, exact resume, Xα), C and O (the new gates), the O₂ triplet on LOWQVB, smeared Si on SIPP.  No minimum and no saddle becomes
+flat, no external verdict changes.  Of the 255 tests that also stand in the land170 sweep no energy moves; O₂ on LOWQVB takes 12 iterations for 14 (1621ee1f7's).
+
+**Open d shells** (Sc, Ti, V, Fe, Co, Ni; HF/DZVP, unblocked, gates 1e-4 to 1e-7, Ladder and GDM; Cu 3d¹⁰ 4s is a plain minimum, 0.121 Ha).  At the run's lowest energy:
+
+| atom | |λ₀| / m, largest | reads |
+|---|---|---|
+| Sc 3d¹, Ti 3d², V 3d³, Co 3d⁷ | 0.17, 0.08, 0.12, 0.04 | flat at every gate |
+| Fe 3d⁶ | 0.23 | flat down to 5e-7; at 1e-7 GDM a real saddle of -2.0e-6 Ha (3.0 m; E falls 4e-8 Ha along it, then the run caps) |
+| Ni 3d⁸ | 1.25 (at 5e-7); 0.25 at the default gate | see below |
+
+- At the default gate no d-shell zero mode is misread.  Ni near its minimum at a gate of 5e-7 reads 1.25 m and is called a saddle; no step lowers E, so the energy is right
+  and the row warns.  The geometric factor there is at least 1.8, past the √2 the margin allows.  The margin is NOT widened for one reading at a gate nobody asks for by default.
+- Ni has a REAL weak saddle, -3.9e-5 to -6.3e-5 Ha, 6 to 7 μHa above its minimum -1506.44144342.  At gates of 1e-5 and looser the margin covers it and the run
+  stops there as flat: what the message's last sentence says.
+
+**Two gaps in the step, found on that saddle and fixed in d1b6e6c78.**  (1) Davidson returned at residual 1e-4 Ha whether or not a weaker saddle's direction was resolved to
+0.3 |θ₁|: it now goes on.  (2) The line search tried +y only.  At a weak saddle E's odd terms outweigh λt² at the first trial, and on Ni E rises one way and
+falls 1.7e-6 Ha the other: it now tries -y before giving up.  Ni ends at its minimum from both accelerators at the default gate.

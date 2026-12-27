@@ -110,7 +110,7 @@ template <class T> RotationShare OrbitalHessian<T>::Dominant(const vec_t<double>
         if (wk>bestW) { bestW=wk; best=k; }
     }
     const auto& r=itsRot[best];
-    return {itsRef.BlockIrrep(r.block), r.a, r.i, tot>0.0 ? bestW/tot : 0.0};
+    return {itsRef.BlockIrrep(r.block), r.a, r.i, tot>0.0 ? bestW/tot : 0.0, r.fa, r.fi};
 }
 
 template class OrbitalHessian<double>;
