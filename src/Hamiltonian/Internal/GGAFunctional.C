@@ -50,6 +50,11 @@ struct GGAOutput
 //! (\c rr: \f$\uparrow\uparrow,\uparrow\downarrow,\downarrow\downarrow\f$), \f$\partial^2e/\partial\rho_s\partial\sigma_c\f$ (\c rs, index \c RS(s,c): s = 0 up, 1 down;
 //! c = 0 \f$\sigma_{\uparrow\uparrow}\f$, 1 \f$\sigma_{\uparrow\downarrow}\f$, 2 \f$\sigma_{\downarrow\downarrow}\f$) and \f$\partial^2e/\partial\sigma_c\partial\sigma_{c'}\f$ (\c ss, index \c SS(c,c'), symmetric).
 //! A composite SUMS them, as \c GGAOutput.
+//!
+//! A CLAMPED CHANNEL (2026-12-27).  Every functional reads \f$\max(\rho_\sigma,0)\f$, so where \f$\rho_\sigma\le0\f$ no first derivative moves with
+//! \f$\rho_\sigma\f$; the arrays above are the derivatives in the CLAMPED density (at its zero: finite, up to 1e12).  They are symmetric, and
+//! \f$\partial v_\downarrow/\partial\rho_\uparrow\ne0=\partial v_\uparrow/\partial\rho_\downarrow\f$ there, so the clamp's own slope is kept beside them: a client
+//! multiplies \f$\delta\rho_\sigma\f$ by \c moves[s] (the chain rule through the clamp).  AT zero it is the slope from below, as an LDA's.
 struct GGAKernel
 {
     //! Zeroed, one entry per point of \a in: what an \c EvaluateKernel accumulates into.
@@ -58,6 +63,8 @@ struct GGAKernel
         for (auto& a : rr) a=rvec_t(in.size(),0.0);
         for (auto& a : rs) a=rvec_t(in.size(),0.0);
         for (auto& a : ss) a=rvec_t(in.size(),0.0);
+        for (auto& a : moves) a=rvec_t(in.size(),0.0);
+        for (size_t g=0; g<in.size(); g++) {moves[0][g]= in.up[g]>0.0 ? 1.0 : 0.0; moves[1][g]= in.dn[g]>0.0 ? 1.0 : 0.0;}
     }
     static constexpr size_t RS(size_t s, size_t c) {return 3*s+c;}
     static constexpr size_t SS(size_t c, size_t d) {return c<=d ? (c==0 ? d : c==1 ? 2+d : 5) : SS(d,c);}
@@ -65,6 +72,7 @@ struct GGAKernel
     rvec_t rr[3];   //!< v2rho2: uu, ud, dd
     rvec_t rs[6];   //!< v2rhosigma, \c RS(s,c)
     rvec_t ss[6];   //!< v2sigma2, \c SS(c,c'): uu_uu, uu_ud, uu_dd, ud_ud, ud_dd, dd_dd
+    rvec_t moves[2];   //!< \f$d\max(\rho_\sigma,0)/d\rho_\sigma\f$: 1, or 0 where the channel is clamped (up, down)
 };
 
 //! \brief A GGA exchange-correlation functional: ONE face, the batch over a \c GGAInput (GGA design note §2, revised 2026-11-20).

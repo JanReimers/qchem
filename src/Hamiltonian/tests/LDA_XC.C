@@ -477,3 +477,59 @@ TEST(XCKernel, VWN_KernelIsFiniteWhereverThePotentialIsAndSharesItsFloor)
             }
         }
 }
+
+//! THE KERNEL IS THE DERIVATIVE OF THE POTENTIAL AS CODED ON BOTH SIDES OF AN EMPTY CHANNEL (2026-12-27).  A represented spin density can
+//! dip below zero, and each functional's GetVxc maps such a point to a physical one; the kernel must differentiate that map, not the
+//! functional at some other point.  VWN5 once answered f^dd = +3.4e5 at (1+d,-d), where v^dn moves by -0.04.  The step is a fraction of
+//! |n_dn|, so the stencil never crosses zero; the tolerance is the stencil's roundoff on v plus a relative part.
+//! NOT covered, each stated where it lives: VWN's positive minority below kZetaThreshold (1e-10 n), and libxc's below 1e-9 n (it forms
+//! 1 - zeta from zeta).  libxc's relative part is 1e-3: its own zeta threshold moves v^dn's slope at (n,0) by up to 6e-4 (Teter93).
+TEST(XCKernel, FxcIsTheDerivativeOnBothSidesOfAnEmptyChannel)
+{
+    qchem::Hamiltonian::VWN_Correlation vwn;
+    qchem::Hamiltonian::SlaterExchange  x(2.0/3.0);
+    qchem::Hamiltonian::Libxc_LDA l1(1), l7(7), l12(12), l20(20);
+    struct Case {const char* name; const qchem::Hamiltonian::ExFunctional* f; double relative;};
+    for (const Case& c : {Case{"VWN",&vwn,1e-4}, Case{"Slater",&x,1e-6}, Case{"libxc Dirac",&l1,1e-6}, Case{"libxc VWN5",&l7,1e-3},
+                          Case{"libxc PW92",&l12,1e-3}, Case{"libxc Teter93",&l20,1e-3}})
+        for (double n : {1e-4, 0.01, 1.0})
+            for (double r : {-0.1, -1e-3, -1e-6, -1e-9, -1e-12, 1e-9, 1e-6, 1e-3, 0.1})   // n_minority / n
+                for (bool upIsMinority : {false, true})
+                {
+                    const double major=n*(1-r), minor=n*r;
+                    const double up = upIsMinority ? minor : major, dn = upIsMinority ? major : minor;
+                    for (Spin s : {Spin::Up, Spin::Down})
+                        for (Spin t : {Spin::Up, Spin::Down})
+                        {
+                            const double nt = t==Spin::Down ? dn : up;
+                            const double h  = nt<0.0 ? 0.25*std::fabs(nt) : 1e-2*nt;
+                            const double k=c.f->GetFxc(up,dn,s,t), ref=Dv(*c.f,up,dn,s,t,h);
+                            const double tol=c.relative*std::fabs(ref) + 4e-15*std::fabs(c.f->GetVxc(up,dn,s))/h + 1e-9;
+                            EXPECT_NEAR(k, ref, tol) << c.name << " n=" << n << " minority/n=" << r
+                                                     << (upIsMinority ? " (up is the minority)" : "") << " s,t=" << int(s) << int(t);
+                        }
+                }
+}
+
+//! AT an empty channel (n_dn = 0, n_up > 0) v^dn has a kink: v^dn - v^dn(n,0) ~ n_dn^{1/3}, so the slope from above is infinite, and the one
+//! from below, where GetVxc's map holds v^dn at the polarized point, is finite.  The kernel answers the one from BELOW (2026-12-27): the
+//! only finite one, and an exactly empty channel has no density change to multiply it.  So it equals the kernel just below zero.
+TEST(XCKernel, AtAnEmptyChannelTheKernelIsTheSlopeFromBelow)
+{
+    qchem::Hamiltonian::VWN_Correlation vwn;
+    qchem::Hamiltonian::SlaterExchange  x(2.0/3.0);
+    qchem::Hamiltonian::Libxc_LDA l1(1), l7(7);
+    for (const qchem::Hamiltonian::ExFunctional* f : std::initializer_list<const qchem::Hamiltonian::ExFunctional*>{&vwn, &x, &l1, &l7})
+        for (double n : {1e-4, 0.01, 1.0})
+            for (Spin s : {Spin::Up, Spin::Down})
+                for (Spin t : {Spin::Up, Spin::Down})
+                {
+                    const double below=f->GetFxc(n,-1e-12*n,s,t);
+                    EXPECT_NEAR(f->GetFxc(n,0.0,s,t), below, 1e-9*std::fabs(below)) << "n=" << n << " s,t=" << int(s) << int(t);
+                    const double mirror=f->GetFxc(-1e-12*n,n,s,t);
+                    EXPECT_NEAR(f->GetFxc(0.0,n,s,t), mirror, 1e-9*std::fabs(mirror)) << "up empty, n=" << n << " s,t=" << int(s) << int(t);
+                }
+    // The kink itself, on the real side: v^dn's difference quotient grows without bound as n_dn -> 0+.
+    auto quotient=[&](double d){return (vwn.GetVxc(1.0,d,Spin::Down)-vwn.GetVxc(1.0,0.0,Spin::Down))/d;};
+    EXPECT_GT(quotient(1e-9), 50.0*quotient(1e-6));   // d^{-2/3}: a factor of 100
+}

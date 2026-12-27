@@ -6178,3 +6178,30 @@ the magnitude screens derived from the target (35d46bef7, 1e-10 -> 2e-9); at 1e-
 The file's other `std::max` / `std::min` on measured values: the minimum-check screen's smallest gap and the grid audit's max|ΔS| dropped a NaN and are fixed; the raster pilot's maxima read audits whose `MakeFold` and energy guard already throw on a NaN.  Left: `RunDiagnostics::HartreeFloor` (an energy trace, not an error) keeps a NaN only when it is the first row.  The row as it stood:
 
 | **A solid drops a NaN sampling error when it keeps the SCF's worst one** (lane B 2026-12-27, qcMath review; controller: read, not run) | `SolidCalculation.C` keeps `samplingScfWorst=std::max(samplingScfWorst, *r)`, and `std::max(a, NaN)` returns a, so a broken ρ̃ sampler reading looks like no error.  `*r>1.0` just below is false for a NaN too, so "OVER TARGET" does not fire and the next stage does not tighten.  Matters more once lane B's qcMath stage lands: its Fourier error check then reports NaN where it gave 0 | `qchem::NanMax` for the worst, and write the over-target tests so a NaN counts as over; a unit test that a NaN row is reported · `src/Calculation/Imp/SolidCalculation.C` (`samplingScfWorst`, `samplingPending`) |
+
+✅ **CLOSED 2026-12-27 (lane A, 2f6ed09d0): VWN's f_xc is not the slope of its own v_xc where one spin density is negative** (found by lane B's
+qcAD review; the row itself was lane B's).
+
+THE FIX.  For n_dn < 0 `GetVxc` reads the polarized point (n, 0) of the same total, so its slope along EITHER channel is dv^s/dn at zeta = +-1.
+`GetFxc` answers that now, by Enzyme in (n, zeta): in (n_up, n_dn) the chain rule meets 0 x f''(1) = 0 x inf.  AT n_dn = 0, n_up > 0, the slope of
+v_dn from above is infinite (v_dn moves as n_dn^(1/3)); every LDA answers the one from BELOW, the only finite one.  An exactly empty channel has
+no density change to multiply it.
+
+THE OTHER KERNELS.  Slater exchange: right.  libxc LDA: right to its own zeta threshold (1e-5 relative, Teter93 6e-4), and changed only AT zero.
+PBE correlation (and PBEsol, LYP): the SAME fault, d v_dn / d rho_dn = 7e6 to -8e11 where nothing moves; exchange is clean.  A GGA record is
+symmetric and the clamped slopes are not, so the clamp's slope sits beside it (`GGAKernel::moves`) and the response multiplies delta rho by it.
+NOT fixed, inside libxc: how the EMPTY channel's own v moves with the live density at its threshold (PBE, PBEsol 1%, LYP the wrong sign).
+A tiny POSITIVE minority below 1e-10 n keeps VWN's floor: 20x too small at 1e-12 n.  A floor-free form gave the same O2 response.
+
+HOW MUCH IT MATTERED: nothing on any run measured.  The response samples rho from D, positive to roundoff, not a band-limited fit.
+
+| run | points | negative | effect |
+|---|---|---|---|
+| O2 triplet, 16-bohr box, raster | 216000 | 84 (0.04%), 5e-14 electrons | U(O 2p) 9.4835757 -> 9.4835756 eV; chi 5e-10 |
+| O2 triplet, 16-bohr box, Becke mesh | 16904 | 0 | none |
+| NiO AFM-II, Γ, Becke mesh | 85056 | 0 | none |
+| O2 relaxation, the seed's tolerance (`SizeFourierSampling`) | 49022 | 0 | none |
+| Fe+, V+, Co+ radial, Slater High | 50 to 75 | 0 (Fe: 4 floored, 1.6e-33 electrons) | none |
+
+THE MINIMUM CHECK.  Nickel's false saddle was measured under HF, which has no kernel.  The LDA Fe / Co / V checks without a verdict are
+bit-identical before and after, and HF fails the same way: the solver, not the kernel.  Not measured: a PBE response, a k-mesh, a surface.

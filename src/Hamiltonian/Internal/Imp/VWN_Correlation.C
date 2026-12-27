@@ -77,24 +77,40 @@ inline VWN_Point VWN_Physical(double up, double dn)
     return {up,dn};
 }
 
-//! The kernel's zeta threshold.  f''(zeta) ~ (1 -/+ zeta)^{-2/3} diverges at full polarization, and at EXACTLY zeta = +-1 the
-//! forward-over-reverse derivative reads 0 * inf = NaN (d zeta/d rho_majority is 0 there).  The kernel therefore floors the
-//! minority channel at kZetaThreshold * rho, keeping 1 -/+ zeta >= 2e-10, far above roundoff, so zeta never rounds to +-1
-//! and the kernel is large but finite (libxc's zeta_threshold, with a margin).  The potential and energy need no floor.
+//! The kernel's zeta threshold, for a POSITIVE minority channel (an empty or negative one takes VWN_FEdge).  f''(zeta) ~ (1 -/+ zeta)^{-2/3}
+//! diverges at full polarization, and 1 -/+ zeta, formed from zeta, loses its digits to roundoff on the way there.  So a minority channel
+//! below kZetaThreshold * rho is evaluated AT it: large, finite, and up to (kZetaThreshold rho/rho_minority)^{2/3} below the potential's own
+//! slope.  Measured 2026-12-27: a floor-free form changed no printed digit of O2 in a box or of the Fe, V, Co atoms' minimum check (Fe:
+//! 1.6e-33 electrons sit at such points).
 constexpr double kZetaThreshold = 1e-10;
-inline VWN_Point VWN_KernelPoint(double up, double dn)
+inline VWN_Point VWN_KernelPoint(double up, double dn)   // up, dn > 0
 {
-    VWN_Point p=VWN_Physical(up,dn);
     const double rho=up+dn, floor=kZetaThreshold*rho;
-    if (p.dn<floor) return {rho-floor,floor};
-    if (p.up<floor) return {floor,rho-floor};
-    return p;
+    if (dn<floor) return {rho-floor,floor};
+    if (up<floor) return {floor,rho-floor};
+    return {up,dn};
 }
 
 // ---- the derivatives (Enzyme) ------------------------------------------------------------------------------------------
 double VWN_VP(double rho) { return AD::Derivative<VWN_EP>(rho); }
 double VWN_Vup(double up, double dn) { return AD::Gradient2<VWN_E>(up,dn)[0]; }
 double VWN_Vdn(double up, double dn) { return AD::Gradient2<VWN_E>(up,dn)[1]; }
+
+//! THE EDGE: one channel empty or negative.  GetVxc reads v^s there at the fully polarized point (rho, zeta = +-1) of the same total
+//! (VWN_Physical), so v^s moves with EITHER channel only through rho = up + dn, and its slope is dv^s/drho at that fixed zeta: finite, the
+//! same for both channels.  Written in (rho, zeta) so that zeta is a constant of the differentiation: in (up, dn) the chain rule meets
+//! 0 * f''(+-1) = 0 * inf.  v^s = dE/drho|_zeta + dE/dzeta dzeta/drho_s, with dzeta/drho_up = (1-zeta)/rho, dzeta/drho_dn = -(1+zeta)/rho.
+//! NOT SYMMETRIC in (s, t): the mapped potential is not the gradient of an energy, so f^ud != f^du here.
+double VWN_EZ(double rho, double z) { return rho*VWN_Eps(rho,z); }
+double VWN_VZ(double rho, double z, int s)
+{
+    auto g=__enzyme_autodiff<enzyme::tuple<double,double>>(reinterpret_cast<void*>(VWN_EZ), enzyme_out, rho, enzyme_out, z);
+    return enzyme::get<0>(g) + enzyme::get<1>(g)*(s==0 ? 1.0-z : -(1.0+z))/rho;
+}
+double VWN_FEdge(double rho, double z, int s)
+{
+    return __enzyme_fwddiff<double>(reinterpret_cast<void*>(VWN_VZ), enzyme_dup, rho, 1.0, enzyme_const, z, enzyme_const, s);
+}
 
 // ---- the faces -----------------------------------------------------------------------------------------------------------
 //! ONE vanishing-density floor for EVERY face (energy, potential, kernel), so the kernel is exactly the derivative of the potential the SCF
@@ -127,6 +143,9 @@ double VWN_Correlation::GetVxc(double rup, double rdn, const Spin& s) const
 double VWN_Correlation::GetFxc(double rup, double rdn, const Spin& s, const Spin& t) const
 {
     if (!(rup+rdn>kVWN_DensityFloor)) return 0.0;         // the potential's own floor, no stricter (the base class's rule)
+    // AT an empty channel the slope from above is infinite, so the kernel is the one from below, the only finite one (GetFxc's header).
+    if (rdn<=0.0) return VWN_FEdge(rup+rdn,  1.0, s==Spin::Down ? 1 : 0);
+    if (rup<=0.0) return VWN_FEdge(rup+rdn, -1.0, s==Spin::Down ? 1 : 0);
     const VWN_Point p=VWN_KernelPoint(rup,rdn);
     if (s==Spin::Down) return t==Spin::Down ? AD::ForwardPartial<VWN_Vdn,1>(p.up,p.dn) : AD::ForwardPartial<VWN_Vdn,0>(p.up,p.dn);
     return                    t==Spin::Down ? AD::ForwardPartial<VWN_Vup,1>(p.up,p.dn) : AD::ForwardPartial<VWN_Vup,0>(p.up,p.dn);

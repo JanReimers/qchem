@@ -323,3 +323,36 @@ TEST(LibxcGGA, TheChunkedBatchIsIdenticalAtAnyThreadCount)
     for (size_t g : {size_t(0), size_t(4095), size_t(4096), in.size()-1})
         EXPECT_EQ(Eval(x, Input({ps[g]})).vUp[0]+Eval(c, Input({ps[g]})).vUp[0], ref.first.vUp[g]) << "point "<<g;
 }
+
+// A CLAMPED CHANNEL'S SLOPE (2026-12-27; the GGA twin of XCKernel.FxcIsTheDerivativeOnBothSidesOfAnEmptyChannel): where a channel is negative
+// Evaluate reads it as 0, so no first derivative moves with it.  libxc's second derivatives at that zero are finite and huge (PBE correlation's
+// ∂v_dn/∂ρ_dn: 7e6 at n = 1 with no gradient, -8e11 with one), so the density column counts only times GGAKernel::moves.  The columns in
+// the LIVE channel are the finite difference as everywhere, for the live channel's own v_rho and v_sigma.  NOT asserted: how the EMPTY
+// channel's derivatives move with the live density.  libxc evaluates them at its own density threshold, and its second derivative is not the
+// slope of its first there (measured at n = 1 and 0.01: PBE and PBEsol correlation 1%, LYP the wrong sign, -2.5 against 29.6).
+TEST(LibxcGGA, ANegativeChannelsDensityMovesNothing)
+{
+    for (int id : {101, 130, 116, 133, 106, 131})
+    {
+        const Libxc_GGA f(id);
+        for (double n : {1e-4, 0.01, 1.0})
+            for (double r : {-1e-3, -1e-9})
+                for (bool upIsMinority : {false, true})
+                {
+                    const double sig=0.1*std::pow(n, 8.0/3.0);
+                    P p{n*(1-r), n*r, sig, 1e-3*sig, 1e-6*sig};
+                    if (upIsMinority) {std::swap(p.up, p.dn); std::swap(p.uu, p.dd);}
+                    const GGAInput in=Input({p});
+                    GGAKernel k(in); f.EvaluateKernel(in, k);
+                    const double x[2]={p.up, p.dn};
+                    for (int a=0;a<2;++a) for (int b=0;b<5;++b)
+                    {
+                        const double h = x[a]<0.0 ? 0.25*std::abs(x[a]) : 1e-3*x[a];
+                        const double fd=(8.0*(VAt(f,p,b,a,h)-VAt(f,p,b,a,-h))-(VAt(f,p,b,a,2*h)-VAt(f,p,b,a,-2*h)))/(12.0*h);
+                        const double kk=KernelEntry(k, 0, b, a)*k.moves[a][0];
+                        if (x[a]<0.0) {EXPECT_EQ(fd, 0.0) << id; EXPECT_EQ(kk, 0.0) << "libxc id " << id << " n=" << n << " d v_" << b << " / d rho_" << a;}
+                        else if (b==a || b==(a==0 ? 2 : 4)) EXPECT_NEAR(kk, fd, 1e-2*std::abs(fd)+1e-9) << "libxc id " << id << " n=" << n << " r=" << r << " d v_" << b << " / d rho_" << a;
+                    }
+                }
+    }
+}

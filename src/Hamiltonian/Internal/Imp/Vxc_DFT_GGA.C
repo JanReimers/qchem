@@ -192,7 +192,7 @@ template <class T> std::unique_ptr<const TermResponse<T>> GGALinearisation<T>::F
         // ∇ρ_σ · δ∇ρ_τ (real · complex)
         auto dot=[&](const double* a, const std::array<vec_t<T>,3>& b){return a[0]*b[0][g]+a[1]*b[1][g]+a[2]*b[2][g];};
         const T dsig[3]={2.0*dot(gu,dgrad[0]), dot(gu,dgrad[1])+dot(gd,dgrad[0]), 2.0*dot(gd,dgrad[1])};
-        const T dr[2]={drho[0][g], drho[1][g]};
+        const T dr[2]={f.moves[0][g]*drho[0][g], f.moves[1][g]*drho[1][g]};   // a clamped channel's v does not move with its density
         // δv_σ = Σ_τ f_ρσρτ δρ_τ + Σ_c f_ρσσc δσ_c
         r.dv[0][g]=f.rr[0][g]*dr[0]+f.rr[1][g]*dr[1];
         r.dv[1][g]=f.rr[1][g]*dr[0]+f.rr[2][g]*dr[1];
