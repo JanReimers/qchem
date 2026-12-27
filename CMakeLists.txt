@@ -238,9 +238,14 @@ add_test(NAME InternalReexportAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-
 # library>`, read from the CMake FILE_SET lists (LibraryGroupAudit), and src/Libraries.dot is the CMake link graph, reduced (LibraryGraphCurrent).
 add_test(NAME LibraryGroupAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/library-groups ${PROJECT_SOURCE_DIR})
 add_test(NAME LibraryGraphCurrent COMMAND ${PROJECT_SOURCE_DIR}/scripts/library-graph ${PROJECT_SOURCE_DIR} --check)
+# ... and a library's own page shows its module graph (src/<dir>/<lib>.dot), read from the import lines.
+add_test(NAME ModuleGraphsCurrent COMMAND ${PROJECT_SOURCE_DIR}/scripts/module-graph ${PROJECT_SOURCE_DIR} --check)
 # A public module's Doxygen page shows a sample that is compiled and run (qchem_add_examples), and holds no project history.  The modules without a sample
 # yet are listed in scripts/doc-samples.todo, which only shrinks (user 2026-12-26; doc/ModuleReviewPlan.md, step Docs).
 add_test(NAME DocSampleAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-doc-samples ${PROJECT_SOURCE_DIR})
+# No NEW doxygen warning: the known ones, listed in scripts/doxygen-warnings.todo, wait for their library's review.  Skipped where doxygen 1.15.0 is missing.
+add_test(NAME DoxygenWarnings COMMAND ${PROJECT_SOURCE_DIR}/scripts/doxygen-warnings ${PROJECT_SOURCE_DIR})
+set_tests_properties(DoxygenWarnings PROPERTIES SKIP_RETURN_CODE 77)
 # The tier-1 abstract hubs are PROTECTED faces (V-INTERFACE-TIERS step 3): each one's exported declarations and re-exports against
 # the checked-in snapshot; a change fails until the snapshot is regenerated (--update) in a commit citing the design ruling.
 add_test(NAME HubInterfaceAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-hub-interfaces ${PROJECT_SOURCE_DIR}/src

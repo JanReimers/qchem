@@ -31,6 +31,9 @@ A library links only libraries in its own row or in the rows above it.
   wrong tag; `scripts/library-groups . --apply` writes the tags.
 - A changed link list changes the graph above.  ctest `LibraryGraphCurrent` fails until `scripts/library-graph .` regenerates
   `src/Libraries.dot`.
+- A library's own page can show its module graph: `scripts/module-graph . <library>` writes `src/<dir>/<library>.dot`, and `\dotfile` shows it (\ref qcCommon
+  "qcCommon" has one).  ctest `ModuleGraphsCurrent` fails when an import changed and the graph was not written again.
+- A NEW doxygen warning fails ctest `DoxygenWarnings`.  The known ones are listed in `scripts/doxygen-warnings.todo`, which only shrinks.
 - A NEW library gets a `\defgroup` page in `src/<dir>/<lib>.dox` (with `\ingroup libraries` and a `\dir` block) and a cell in the
   table above.
 */

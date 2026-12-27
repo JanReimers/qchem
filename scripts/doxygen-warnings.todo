@@ -1,0 +1,11 @@
+# The doxygen warnings that wait for their library's review (scripts/doxygen-warnings; doc/ModuleReviewPlan.md, step Docs).
+# THIS LIST ONLY SHRINKS: a new warning is fixed, never added here.
+src/BasisSet/Gaussian/Evaluators/PG_Spherical_MnD/Imp/Evaluator.C: no uniquely matching class member found for auto qchem::BasisSet::Gaussian::Evaluators::PG_Spherical_MnD::NR_Evaluator::MakeGroupPairΩ
+src/BasisSet/Gaussian/Evaluators/PG_Spherical_MnD/Imp/Evaluator.C: no uniquely matching class member found for auto qchem::BasisSet::Gaussian::Evaluators::PG_Spherical_MnD::NR_Evaluator::MakeGroupPairΩ
+src/LASolver/Imp/Factory.C: no matching file member found for template std::vector< size_t > qchem::PivotedCholeskyDrops< dcmplx >
+src/LASolver/Imp/Factory.C: no matching file member found for template std::vector< size_t > qchem::PivotedCholeskyDrops< double >
+src/LASolver/Imp/Factory.C: no matching file member found for template std::vector< size_t > qchem::PivotedCholeskyDropsBelow< dcmplx >
+src/LASolver/Imp/Factory.C: no matching file member found for template std::vector< size_t > qchem::PivotedCholeskyDropsBelow< double >
+src/SCFIterator/Imp/SCFIterator.C: no matching class member found for qchem::SCFIterator::SolidSCFIterator::SolidSCFIterator
+src/SCFIterator/Imp/SCFIterator.C: no uniquely matching class member found for qchem::SCFIterator::tSCFIterator< T >::tSCFIterator
+src/SCFIterator/Imp/SCFIterator.C: no uniquely matching class member found for qchem::SCFIterator::tSCFIterator< T >::tSCFIterator
