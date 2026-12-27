@@ -108,7 +108,7 @@ any order; a library is reviewed only after everything it links.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | · | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
 | qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcMath.md |
-| qcAD | ✓ | → | → | · | · | · | · | · | · | · | · | · | · | · | · | · | ModuleReview_qcAD.md |
+| qcAD | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcAD.md |
 | qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |

@@ -35,8 +35,62 @@ are all tests.
 - **F3 (Imp, Threads)**: the only bodies in `Imp/` and the only two OpenMP regions belong to the kernel of F1.
 - **F4 (Docs)**: `qchem.AD` has a `\file` block with insider notes and no sample; its two dates and a ruling move to `//` comments.
 
-## Plan
+## What was done, step by step
 
-1. Remove `qchem.AD.XCKernel` and its tests (F1).
-2. Add the typed wrapper as a module, and move the call sites to it one library at a time, each gated by its finite-difference tests (F2).
-3. Docs, tests, 8b.
+- **DAG**: qcAD links qcMath only.  Two libraries now link it directly: qcMesh (new, the Becke weights' gradient) and qcHamiltonian (it came by a chain before).  No cycle.
+- **Place** (F1): `qchem.AD.XCKernel` and its tests (`ADSpike` ×3, `BeckeAD` ×2, `XCKernelAD` ×1) are gone; the table above says which library test makes each claim.
+- **OOD, Work**: no open row names qcAD itself.  Three rows touch its clients and stay with them: the molecular force's heap use, directions per Enzyme pass, libcint as an oracle.
+- **Clean**: none in `doc/CleanCode.md`.
+- **Rules** (F2): `qchem.AD.Enzyme`, typed templates over Enzyme's entry points; all 17 call sites in qcMesh, qcHamiltonian and qcGaussian_BS use it.  `void*` stands in that one
+  module, because the plugin's interface demands it, and every template checks the function's signature first.  127 derivative and force tests print the same 2812 lines
+  before and after, timings aside; a GGA force costs 89.1 to 90.2e9 instructions against 89.5e9.
+- **Exp**: the templates and `NoGradient` have clients.  `Jet`'s operators beyond `+=` are used by its sample and tests only; they stay, because the class is the algebra the user
+  asked for by name (Rall's), and half an algebra is a trap.
+- **Imp**: templates and one struct: no body to move.
+- **Threads** (F3): no OpenMP region left.
+- **Face, Docs** (F4): each module has its page and a compiled sample; the library page has the module graph and the Martin plot.
+- **A name left alone**: `qchem.AD` holds only `NoGradient`, so `qchem.AD.NoGradient` would say more.  Three basis-set hubs re-export it, so a rename changes their snapshot and needs a ruling.
+
+## Step 7: the independent read (2026-12-27)
+
+An agent read the library and its five clients, without this review's conclusions.  Each finding was checked in the code.
+
+| # | finding | verdict and answer |
+|---|---|---|
+| 1 | VWN's kernel at a negative channel is not the slope of its potential | CONFIRMED and measured (3.4e5 against -0.04 at density 1): `doc/OpenWork.md` §3, lane A |
+| 2 | a partition does not check its site count | CONFIRMED, unreachable today: the plan's note for qcMesh |
+| 3 | the signature check accepted convertible types, and Enzyme converts nothing | CONFIRMED, fixed: exactly `double`, and the context is converted to the pointer the function takes |
+| 4 | "no way to a silent wrong number" is false: active data read through the constant context | CONFIRMED, the comment corrected; the page already told users, and asks for a finite-difference test |
+| 5 | Slater's energy is written twice | CONFIRMED: the plan's note for qcHamiltonian |
+| 6 | `CentreJets`, the only library client of `Jet`, is itself used by tests only | CONFIRMED: the plan's note for qcBasisSet |
+| 7, 8, 10 | `BeckePartition.C`: unused wrappers, bodies in the interface, a wide face | CONFIRMED: the plan's note for qcMesh |
+| 9 | `Jet::AddWeightedTo` threw after a partial write | CONFIRMED, fixed |
+
+Clean by its read: a jet combined with itself (now tested), the constant contexts of every client, the three-direction lengths.
+
+## Mut: planted errors (2026-12-27)
+
+`scripts/plant-errors` plants one at a time in a scratch worktree and runs UTAD.  32 errors, 0 equivalent: 23 caught by the tests as they stood, 9 missed.  After new tests all
+32 are caught (one by a crash).
+
+| module | error | caught by |
+|---|---|---|
+| Jet | the bound of `AddWeightedTo` (`>` for `>=`); store for add | `ThePullbackAccumulatesAWeightedDifferential`, sharpened |
+| Jet | `x/s`, `x-s`, `-x`, `s-x`, one error each | `ArithmeticWithAPlainNumber`, new |
+| Enzyme | each of the three lengths of `ForwardInto3` taken from another array | `ForwardInto3GivesThreeDirectionsInOnePass`, sharpened: three different lengths |
+| both | 23 others: signs, factors, indices, merge order, seeds, argument order | the tests as they stood |
+
+The independent read then found what no planted error had asked about: the loose signature check and the partial write.  The two steps see different things.
+
+## Step 8b: the end
+
+![qcAD main sequence, end](../diagrams/ModuleReview_qcAD_8b_main_sequence.svg)
+
+| module | importer files | Ca | Ce | I | A | D |
+|---|---|---|---|---|---|---|
+| AD | 5 | 3 | 0 | 0.00 | -- | -- |
+| AD.Jet | 3 | 3 | 1 | 0.25 | 0.00 | 0.75 |
+| AD.Enzyme | 6 | 5 | 0 | 0.00 | -- | -- |
+
+`AD.Jet` has not moved: a concrete value class that is stable, as a class this low should be.  `AD.Enzyme` holds templates only.  A change to it recompiles the few files that take a
+derivative and those that import the partitions, not the tree.
