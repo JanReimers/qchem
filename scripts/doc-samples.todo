@@ -18,6 +18,7 @@ qchem.BasisSet.BareCoulombSource
 qchem.BasisSet.BasisCache
 qchem.BasisSet.Conditioning
 qchem.BasisSet.CoulombDeltaFit_IBS
+qchem.BasisSet.CoulombMetricSolver   # landed on main before this audit did; the sample is lane H's
 qchem.BasisSet.DBCacheClient
 qchem.BasisSet.DeltaFit_IBS
 qchem.BasisSet.Fit_Types
