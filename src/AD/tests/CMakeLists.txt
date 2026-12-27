@@ -1,6 +1,7 @@
 # Tests for qcAD (the facade-level XC checks, which need a converged run, are in src/Calculation/tests/ForceFacade.C)
 add_executable(UTAD ../../Common/tests/gtestmain.C
     BeckeAD.C
+    Jet.C   # qchem.AD.Jet: the chain rule by arithmetic
     XCKernelAD.C
 )
 target_compile_definitions(UTAD PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})

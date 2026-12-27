@@ -92,7 +92,7 @@ TEST(KerkerMix, BatchedSamplerEqualsTheDirectSeries)
     for (size_t p=0; p<r.size(); p++) EXPECT_NEAR(batched[p], cd(r[p]), 1.7e-13*l1) << "point " << p;
     // ...and ON A POINT SET the set chooses: the cell's uniform raster answers with the exact inverse FFT (round-off).
     const qcMesh::Mesh raster=MakeMesh(cell, {.nUniform=8, .cellKind=qcMesh::UnitCellKind::Uniform});
-    const rvec_t onRaster=cd.SampleOn(raster);
+    const rvec_t onRaster=cd(raster);
     for (size_t p=0; p<raster.size(); p+=5) EXPECT_NEAR(onRaster[p], cd(raster.Points()[p]), 1.7e-14*l1) << "raster point " << p;
 }
 

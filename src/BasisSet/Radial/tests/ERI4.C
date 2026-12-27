@@ -69,12 +69,12 @@ TEST_F(ERI4Tests,Transpose)
     random(Dab);
     random(Dcd);
 
-    rsmat_t Jab1=blazem::zero<double>(Nab), Jab2=blazem::zero<double>(Nab);
+    rsmat_t Jab1(Nab, 0.0), Jab2(Nab, 0.0);
     MatMul(Jab1,Jabcd,Dcd);
     MatMul(Jab2,Dcd,Jcdab);
     EXPECT_EQ(Jab1,Jab2);
     
-    rsmat_t Jcd1=blazem::zero<double>(Ncd), Jcd2=blazem::zero<double>(Ncd);
+    rsmat_t Jcd1(Ncd, 0.0), Jcd2(Ncd, 0.0);
     MatMul(Jcd1,Dab,Jabcd);
     MatMul(Jcd2,Jcdab,Dab);
     EXPECT_EQ(Jcd1,Jcd2);
@@ -92,11 +92,11 @@ TEST_F(ERI4Tests,ScatterBoth)
     random(Di);
     random(Dj);
 
-    rsmat_t Si_ref=blazem::zero<double>(Nab), Sj_ref=blazem::zero<double>(Ncd);
+    rsmat_t Si_ref(Nab, 0.0), Sj_ref(Ncd, 0.0);
     MatMul(Si_ref,Jabcd,Dj);   // Si += J·Dj  (production free MatMul)
     MatMul(Sj_ref,Di,Jabcd);   // Sj += Jᵀ·Di (test-local whole-block-add MatMul)
 
-    rsmat_t Si=blazem::zero<double>(Nab), Sj=blazem::zero<double>(Ncd);
+    rsmat_t Si(Nab, 0.0), Sj(Ncd, 0.0);
     Jabcd.ScatterBoth(Si,Sj,Di,Dj);   // one pass, both targets
 
     EXPECT_EQ(Si,Si_ref);

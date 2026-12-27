@@ -58,3 +58,21 @@ TEST(Blaze, NarrowExactKeepsAnExactlyRealMatrixAndRefusesAnyImaginaryPart)
     m(0,1)=dcmplx(2.0, 1e-300);
     EXPECT_THROW(blazem::NarrowExact<double>(m), std::logic_error);
 }
+
+// blaze::conj of ONE complex number was the identity in Blaze until our pin c90b4a299, which silently dropped the conjugate of a matrix
+// element.  A later pin could bring that back, so the number is pinned here.
+TEST(Blaze, ConjConjugatesANumberAnElementAndAMatrix)
+{
+    const dcmplx z(1.5, -2.0);
+    EXPECT_EQ(blazem::conj(z), dcmplx(1.5, 2.0));
+    EXPECT_EQ(blazem::conj(-3.0), -3.0);
+    const mat_t<dcmplx> M{{z, dcmplx(0.0, 1.0)}};
+    EXPECT_EQ(blazem::conj(M(0,1)), dcmplx(0.0, -1.0));
+    const mat_t<dcmplx> C=blazem::conj(M);
+    EXPECT_EQ(C(0,0), dcmplx(1.5, 2.0));
+}
+TEST(Blaze, ASymmetricOrHermitianMatrixIsBuiltFilledWithZeros)   // hmat_t<T>(n) leaves the elements unset
+{
+    const hmat_t<double> S(5, 0.0); const hmat_t<dcmplx> H(5, 0.0);
+    for (size_t i=0;i<5;i++) for (size_t j=0;j<5;j++) { EXPECT_EQ(S(i,j), 0.0); EXPECT_EQ(dcmplx(H(i,j)), dcmplx(0.0)); }
+}

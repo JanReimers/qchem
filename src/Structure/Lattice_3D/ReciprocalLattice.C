@@ -4,6 +4,7 @@
 //! \ingroup qcStructure
 export module qchem.ReciprocalLattice;
 import std.compat;
+import qchem.Constants;   // FourPi
 export import qchem.UnitCell;
 import qchem.Vector3D;    // rvec3_t + its dot product (G*G)
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)

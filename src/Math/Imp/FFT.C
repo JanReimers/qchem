@@ -5,6 +5,7 @@ module;
 #include "pocketfft_hdronly.h"   // submodules/pocketfft (header-only; include path on qcMath, PRIVATE)
 module qchem.FFT;
 import std.compat;
+import qchem.Constants;   // Pi
 
 namespace qchem::FFT
 {

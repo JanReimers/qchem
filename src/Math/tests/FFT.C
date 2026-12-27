@@ -3,6 +3,7 @@
 #include <complex>
 #include <cmath>
 import qchem.FFT;
+import qchem.Constants;   // Pi
 import qchem.Types;
 import qchem.Blaze;   // scalar /= on cvec_t (the blaze operators live in Blaze's global fragment)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)

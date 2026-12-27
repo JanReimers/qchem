@@ -38,7 +38,7 @@ void SymmetryAdapted_IBS::AddAODensity(rsmat_t& Dao, const rsmat_t& D) const
 rsmat_t SymmetryAdapted_IBS::MakeAOFock(const rsmat_t& Dao, bool exchange) const
 {
     assert(itsRawHF);
-    rsmat_t M = blazem::zero<double>(itsO.rows());
+    rsmat_t M(itsO.rows(), 0.0);
     if (blazem::max(blazem::abs(Dao)) > 0.0)          // pre-screen (the raw basis asserts non-zero)
     {
         if (exchange) itsRawHF->AccumulateExchange(M, Dao, itsRawHF);
@@ -110,7 +110,7 @@ rsmat_t SymmetryAdapted_IBS::PairAOFock(const rsmat_t& Dcd, const Orbital_HF_IBS
                                       "face, so its density block cannot be folded up to the AO space.");
     if (!itsRawHF) throw FaceMissing(DemangledName(typeid(*this)), "an HF raw basis (Orbital_HF_IBS<double>)",
                                      "SymmetryAdapted_IBS::MakeFockFromPartner", itsLabel);
-    rsmat_t Dao = blazem::zero<double>(AODimension());
+    rsmat_t Dao(AODimension(), 0.0);
     ws->AddAODensity(Dao, Dcd);              // Dao = O_cd D_cd O_cd^T -- the partner uses its OWN columns
     return MakeAOFock(Dao, exchange);
 }
@@ -178,7 +178,7 @@ rsmat_t SymmetryAdapted_IBS::MakeProjectorMatrix(const Structure* st, const Spec
 // Every pullback is the RAW basis's on this block's density folded up to AO (see the header): Tr(D ∂(Oᵀ M O)) = Tr(O D Oᵀ ∂M), O fixed.
 rsmat_t SymmetryAdapted_IBS::FoldUp(const rsmat_t& D) const
 {
-    rsmat_t Dao=blazem::zero<double>(AODimension());
+    rsmat_t Dao(AODimension(), 0.0);
     AddAODensity(Dao, D);
     return Dao;
 }
@@ -209,7 +209,7 @@ SymmetryAdapted_IBS::Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_
 std::array<uint64_t,2> SymmetryAdapted_IBS::FoldDomain() const {return {itsRaw->Instance().Serial(), 0};}
 rsmat_t SymmetryAdapted_IBS::FoldUp(const std::vector<IrrepFoldTerm>& terms) const
 {
-    rsmat_t Dao=blazem::zero<double>(AODimension());
+    rsmat_t Dao(AODimension(), 0.0);
     for (const IrrepFoldTerm& t : terms)
     {
         if (!t.member || !t.D) throw std::logic_error("SymmetryAdapted_IBS::AdjointFolded: a fold term without its member or its D");
@@ -331,7 +331,7 @@ static Outcome<rvec3vec_t,AD::NoGradient> PairERI4(const SymmetryAdapted_IBS& se
     if (!self.CanPullbackERI4(other))
         return NoGeometryDerivativeYet<rvec3vec_t>("a symmetry-adapted (SALC) block against a partner it cannot fold into its AO space, or "
                                                    "over a raw basis with no ERI pullback", what);
-    rsmat_t Dao_b=blazem::zero<double>(self.AODimension());
+    rsmat_t Dao_b(self.AODimension(), 0.0);
     RequireFace<WholeSystemFock_IBS<double>>(*other, "SymmetryAdapted_IBS", "the raw basis").AddAODensity(Dao_b, Db);   // the partner uses its OWN columns
     return exchange ? rawHF->MakeExchangePullback(Dao_a, Dao_b, rawHF, st) : rawHF->MakeDirectPullback(Dao_a, Dao_b, rawHF, st);
 }

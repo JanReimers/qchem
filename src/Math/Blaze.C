@@ -1,8 +1,10 @@
 // File: Common/Convert.C
 //! \file Math/Blaze.C
 //! \ingroup qcMath
+module;
+#include <cassert>
 export module qchem.Blaze;
-import std.compat;   // std::conj (conjs below; blaze::conj is NOT scalar conjugation), <utility>, <type_traits> (NarrowExact)
+import std.compat;
 export import qchem.Blaze.Core;   // Blaze has ONE owner (BlazeCore.C)
 export import qchem.Types;
 //
@@ -11,13 +13,6 @@ export import qchem.Types;
 //
 export namespace qchem::blazem
 {
-    template <typename T> smat_t<T> zero(size_t N)
-    {
-        smat_t<T> z(N);
-        for ( size_t j=0; j<z.columns(); ++j) column(z,j)=0.0;
-        return z;
-    }
-
     //! \brief EXACT narrow of a Hermitian complex matrix to scalar \a U: identity for \c dcmplx, and for
     //! \c double the real part with the imaginary part CHECKED bitwise zero (throws std::logic_error otherwise).
     //!
@@ -48,15 +43,6 @@ export namespace qchem::blazem
                 }
             return r;
         }
-    }
-
-    //! Hermitian counterpart of zero(): an NxN zeroed hmat_t (SymmetricMatrix for real T, HermitianMatrix for complex T).  A zero
-    //! matrix is trivially Hermitian, so the per-column scalar zeroing keeps the adaptor's invariant.
-    template <typename T> hmat_t<T> zeroH(size_t N)
-    {
-        hmat_t<T> z(N);
-        for ( size_t j=0; j<z.columns(); ++j) column(z,j)=0.0;
-        return z;
     }
 
     //
@@ -126,20 +112,6 @@ export namespace qchem::blazem
     using blaze::conj;
     using blaze::real;
 
-    //! \brief SCALAR complex conjugate -- use this, NOT \c blazem::conj, on a single number.
-    //!
-    //! \warning \c blaze::conj conjugates a MATRIX or a VECTOR but is the IDENTITY on a \c std::complex
-    //! SCALAR.  Measured 2026-08-24 (clang 21, this submodule): \c blaze::conj(cx(1,2)) returns \c (1,2)
-    //! while \c blaze::conj(M)(0,0) returns \c (1,-2).  So the natural-looking \c blazem::conj(M(i,j)) --
-    //! conjugating an ELEMENT -- silently does nothing, and it did: it built the pivoted-Cholesky factor
-    //! as \f$L=PU^T\f$ instead of \f$PU^\dagger\f$, giving \f$LL^\dagger=\bar D\f$ and a wrong
-    //! \f$\rho\f$ on every block with a genuinely complex \f$\Phi\f$ (doc/CleanupCandidates.md R2.21).
-    //! It is invisible for real scalars and for \f$\Gamma\f$/TRIM blocks, which is why it survived.
-    //!
-    //! Overloaded rather than templated so the real case stays \c double -> \c double: \c std::conj(double)
-    //! returns \c std::complex<double>, which would not assign back into a real matrix.
-    inline double        conjs(double x)         {return x;}
-    inline dcmplx        conjs(const dcmplx& z)  {return std::conj(z);}
     using blaze::potrf;
     using blaze::pstrf;   // PIVOTED Cholesky (rank-revealing): rank + permutation for truncating ortho
     using blaze::blas_int_t;   // the LAPACK integer width (int32/int64) -- pstrf's pivot array element type
@@ -202,3 +174,59 @@ export namespace qchem
     using blaze::end;
 }
 
+export namespace qchem
+{
+
+//! \brief An owning, read-only, value-semantic handle on a dense Blaze matrix \a M (\c rmat_t, \c rsmat_t, ...).
+//!
+//! \a M must give its storage as \c data() / \c spacing() (DynamicMatrix and the dense numeric adaptors do).  An adaptor
+//! (SymmetricMatrix) keeps its type behind \c Ref().
+template <class M> class ReadOnly
+{
+public:
+    using ElementType = typename M::ElementType;
+    static constexpr bool storageOrder = M::storageOrder;
+
+    ReadOnly() = default;                                                       //!< 0 x 0, owns nothing
+    ReadOnly(const ReadOnly&) = default;                                        //!< one refcount increment, no element copied
+    ReadOnly& operator=(const ReadOnly&) = default;
+    //! Moves leave the source EMPTY (0 x 0), never holding a pointer into storage it no longer owns.
+    ReadOnly(ReadOnly&& o) noexcept : itsStore(std::move(o.itsStore)) {Bind(); o.Bind();}
+    ReadOnly& operator=(ReadOnly&& o) noexcept {if (this!=&o) {itsStore=std::move(o.itsStore); Bind(); o.Bind();} return *this;}
+    //! The NON-CACHING producer's path: \a m's storage moves in; this handle is its sole owner and no element is copied.
+    explicit ReadOnly(M&& m) : itsStore(std::make_shared<const M>(std::move(m))) {Bind();}
+    //! The CACHING producer's path: share the table the provider keeps (one refcount increment, no copy).
+    explicit ReadOnly(std::shared_ptr<const M> store) : itsStore(std::move(store)) {Bind();}
+
+    //! Full speed: inline, non-virtual, one load.  The bound is an assert (a hot-loop invariant; live in RelChecked).
+    const ElementType& operator()(size_t i, size_t j) const
+    {
+        assert(i<itsRows && j<itsCols && "ReadOnly: index out of range");
+        return storageOrder==blaze::columnMajor ? itsP[i+j*itsLd] : itsP[i*itsLd+j];
+    }
+    size_t rows   () const {return itsRows;}
+    size_t columns() const {return itsCols;}
+    //! The matrix itself, by \c const reference: for Blaze expressions and any API taking \c const M&.  It does NOT own:
+    //! keep this ReadOnly alive while it is used (lifetimebound, so the temporary case warns).  THROWS on an empty handle.
+    const M& Ref() const [[clang::lifetimebound]]
+    {
+        if (!itsStore) throw std::logic_error("ReadOnly::Ref: an empty handle");
+        return *itsStore;
+    }
+    //! How many handles (and the provider's cache, when it keeps one) share the storage.  A diagnostic: the sole-owner
+    //! path reads 1, a caching provider's hand-out reads 2 or more.
+    long Sharers() const {return itsStore.use_count();}
+    bool SharesStorageWith(const ReadOnly& o) const {return itsStore && itsStore==o.itsStore;}
+
+private:
+    void Bind()
+    {
+        if (!itsStore) {itsP=nullptr; itsRows=itsCols=itsLd=0; return;}
+        itsP=itsStore->data(); itsRows=itsStore->rows(); itsCols=itsStore->columns(); itsLd=itsStore->spacing();
+    }
+    std::shared_ptr<const M> itsStore;   // never handed out: clients see values, not the shared_ptr (user 2026-12-04)
+    const ElementType*       itsP=nullptr;
+    size_t                   itsRows=0, itsCols=0, itsLd=0;
+};
+
+} // namespace qchem

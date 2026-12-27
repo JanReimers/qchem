@@ -1,5 +1,5 @@
-// File: Math/PointSampling.C  A point set that answers how a Fourier series is best evaluated on its own points.
-//! \file Math/PointSampling.C
+// File: Math/PointSet.C  A point set that answers how a Fourier series is best evaluated on its own points.
+//! \file Math/PointSet.C
 //! \brief A point set that answers how a Fourier series is best evaluated on its own points.
 //! \ingroup qcMath
 //
@@ -16,10 +16,10 @@
 // A sampler is LOAD-ONCE, VALUE-PER-POINT: Load() does the per-coefficient-set work (deconvolve + FFT), ValueAt(p) is
 // const and independent per point, so the caller threads the point loop (this leaf library has no threading) and each
 // value is one thread's work -- bit-identical at any thread count.
-// The samplers themselves (the NUFFT and the raster's inverse FFT) are in Imp/PointSampling.C: a mesh face needs none of the FFT
+// The samplers themselves (the NUFFT and the raster's inverse FFT) are in Imp/PointSet.C: a mesh face needs none of the FFT
 // machinery, and every importer of qchem.Mesh imports this module (D-BUILD-BLAST, lane B 2026-11-18: FFT's blast 514 -> 5 TUs).
 module;
-export module qchem.PointSampling;
+export module qchem.PointSet;
 import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
 import qchem.Types;   // rvec3_t, rvec3vec_t, ivec3_t, dcmplx
 
@@ -75,10 +75,10 @@ struct SamplingTarget
 };
 
 //! \brief A set of points that knows how a Fourier series is best evaluated on it.
-class PointSampling
+class PointSet
 {
 public:
-    virtual ~PointSampling() = default;
+    virtual ~PointSet() = default;
     virtual const rvec3vec_t& Points() const =0;
     //! The CONSUMER'S sampling slot a sampling through this view is sized by: null on a point set itself (it holds none), the consumer's
     //! own on its \c SizedPoints view.  Null = the step-1 fixed tolerance.
@@ -92,18 +92,18 @@ public:
 
 //! \brief A point set seen by ONE CONSUMER: its points, sampled through the consumer's own slot.  The consumer (the XC sampler) owns the
 //! \c SamplingTarget and wraps the point set in this view for a sampling; the point set itself stays immutable and shareable.
-class SizedPoints : public PointSampling
+class SizedPoints : public PointSet
 {
 public:
     //! \a points must outlive the view; \a target may be null (the step-1 fixed tolerance).
-    SizedPoints(const PointSampling& points, SamplingTarget* target) : itsPoints(points), itsTarget(target) {}
+    SizedPoints(const PointSet& points, SamplingTarget* target) : itsPoints(points), itsTarget(target) {}
     const rvec3vec_t& Points() const override {return itsPoints.Points();}
     SamplingTarget* FourierTarget() const override {return itsTarget;}
-    using PointSampling::MakeFourierSampler;
+    using PointSet::MakeFourierSampler;
     std::unique_ptr<FourierSampler> MakeFourierSampler(const FourierBox& b, SamplingTarget* target) const override
         {return itsPoints.MakeFourierSampler(b, target);}
 private:
-    const PointSampling& itsPoints;
+    const PointSet& itsPoints;
     SamplingTarget*      itsTarget;
 };
 
@@ -114,9 +114,6 @@ inline constexpr double kNUFFTTolerance=1e-13;
 
 //! The NUFFT sampler on \a points (any set) at the fixed relative \a tol (bare points: no consumer to size by).
 std::unique_ptr<FourierSampler> MakeNUFFTSampler(const rvec3vec_t& points, const FourierBox&, double tol);
-//! The NUFFT sampler on \a points sized by \a target (see \c SamplingTarget); a null or unset target is the fixed step-1 tolerance.
-std::unique_ptr<FourierSampler> MakeNUFFTSampler(const rvec3vec_t& points, const FourierBox&, SamplingTarget* target);
-
 //! \brief How a point set's builder records a structure the series can exploit -- the uniform override, HELD rather than
 //! subclassed (a \c qcMesh::Mesh is a value type, returned and copied by value: a subclass would slice).
 class FourierSamplingStrategy

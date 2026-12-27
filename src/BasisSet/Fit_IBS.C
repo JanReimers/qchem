@@ -13,7 +13,7 @@ import qchem.Structure;               // Structure (the ctor builds the quadratu
 import qchem.Symmetry.Group;          // Symmetry::GroupPtr -- what a fit FORCES (Forces, Group face step 3)
 export import qchem.BasisSet.Orbital_1E_IBS;  // Orbital_1E_IBS<U> -- the block Integrals_Overlap3C takes
 export import qchem.BasisSet.PairProjection;  // PairProjection<U> -- the house CONTRACTIBLE 3-centre object
-export import qchem.Math.ReadOnly;            // ReadOnly<M>: the cached tables' owning read-only return (V-CACHED-TABLE-RETURN)
+export import qchem.Blaze;            // ReadOnly<M>: the cached tables' owning read-only return (V-CACHED-TABLE-RETURN)
 
 export namespace qchem::BasisSet
 {

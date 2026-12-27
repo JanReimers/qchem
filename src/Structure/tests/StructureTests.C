@@ -12,6 +12,7 @@ using std::cout;
 using std::endl;
 
 import qchem.Structure;
+import qchem.Constants;   // Pi
 import qchem.Symmetry.Group;   // HasLattice, kAdmissionTolerance (is the structure periodic?)
 import qchem.UnitCell;
 import qchem.Structure.Report;   // ReportStructure

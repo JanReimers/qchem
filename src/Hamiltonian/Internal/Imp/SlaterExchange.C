@@ -8,6 +8,7 @@ module;
 #include <enzyme/enzyme>
 module qchem.Hamiltonian.Internal.SlaterExchange;
 import std.compat;
+import qchem.Constants;   // FourPi
 
 namespace qchem::Hamiltonian
 {

@@ -20,6 +20,7 @@ module;
 #include <cassert>
 module qchem.Mesh.Angular;
 import std.compat;
+import qchem.Constants;   // FourPi
 
 namespace qchem::qcMesh
 {

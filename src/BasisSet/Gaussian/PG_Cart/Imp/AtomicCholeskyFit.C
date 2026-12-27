@@ -4,7 +4,7 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1::LMax: the Coulomb integrals' l limit
-import qchem.Math;
+import qchem.Constants;   // Pi
 import qchem.Blaze;
 
 namespace qchem::BasisSet::Gaussian::PG_Cart

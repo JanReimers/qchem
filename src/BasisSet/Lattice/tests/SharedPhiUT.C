@@ -16,6 +16,7 @@
 #include <stdexcept>
 
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;            // tGPW_IBS<T>: the Bloch blocks (and their BlochImageSource face)
+import qchem.Constants;   // Pi
 import qchem.Tests.GPW_TestBlock;   // a bare GPW block WITH the ladder its fits come from (S4c step 3: a block holds none)
 using qchem::tests::gpw::GpwTestBlock;
 using qchem::tests::gpw::tGpwTestBlock;

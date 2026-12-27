@@ -4,9 +4,10 @@ module;
 
 module qchem.BasisSet.PlaneWave.Evaluators;
 import std.compat;
+import qchem.Constants;   // Cube, FourPi, Pi
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs
-import qchem.FFT;                // NextPow2 (the XC grid geometry)
+import qchem.FFT;                // Next5Smooth (the XC grid geometry)
 import qchem.Vector3D;           // dot product (operator*) + vector arithmetic
 import qchem.Blaze;
 import qchem.Structure;          // the zero pullbacks' atom count
@@ -424,7 +425,7 @@ std::function<chmat_t(const std::function<dcmplx(const ivec3_t&)>&)> PW_Evaluato
     return [G=itsG](const std::function<dcmplx(const ivec3_t&)>& f) -> chmat_t
     {
         const size_t n=G.size();
-        chmat_t V=blazem::zeroH<dcmplx>(n);
+        chmat_t V(n, 0.0);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) V(i,j)=f(G[i]-G[j]);
         return V;
     };
@@ -434,7 +435,7 @@ std::function<chmat_t(const std::function<dcmplx(const ivec3_t&)>&)> PW_Evaluato
 chmat_t PW_Evaluator::OverlapMatrix() const
 {
     size_t n=size();
-    chmat_t S=blazem::zeroH<dcmplx>(n);   // hmat_t(n) does NOT zero the off-diagonals
+    chmat_t S(n, 0.0);   // hmat_t(n) does NOT zero the off-diagonals
     for (size_t i=0; i<n; i++) S(i,i)=1.0;
     return S;
 }
@@ -445,7 +446,7 @@ chmat_t PW_Evaluator::KineticMatrix() const
 {
     const CellGeometry& B=itsRecip.GetCell();
     size_t n=size();
-    chmat_t S=blazem::zeroH<dcmplx>(n);   // off-diagonals are exactly zero
+    chmat_t S(n, 0.0);   // off-diagonals are exactly zero
     for (size_t i=0; i<n; i++)
     {
         double kG=B.GetDistance(itsk+itsG[i]); // |k+G|
@@ -458,7 +459,7 @@ chmat_t PW_Evaluator::KineticMatrix() const
 chmat_t PW_Evaluator::OverlapMatrix(const std::function<dcmplx(const ivec3_t&)>& Vtilde) const
 {
     size_t n=size();
-    chmat_t V=blazem::zeroH<dcmplx>(n);
+    chmat_t V(n, 0.0);
     for (size_t i=0; i<n; i++)
         for (size_t j=i; j<n; j++)
             V(i,j)=Vtilde(itsG[i]-itsG[j]);

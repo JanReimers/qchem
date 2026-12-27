@@ -1,5 +1,6 @@
 # qcAD: automatic differentiation by Enzyme (doc/GeometryOptimizationPlan.md, the AD spike; lane B, 2026-11-08).
 #   - qchem.AD           : what a client sees -- NoGradient (the typed wrapper lives in the Imp TUs: see below)
+#   - qchem.AD.Jet       : a value and its first derivatives, carried through arithmetic (what a differentiable face returns)
 #   - qchem.AD.XCKernel  : the Becke-mesh delta XC energy at fixed D as a PURE kernel of (R, D), and its AD gradients
 #
 # WHY ONE LIBRARY HOLDS THE KERNELS.  Enzyme differentiates LLVM IR, so it sees only bodies in the TU that asks for the derivative
@@ -9,6 +10,7 @@ add_library(qcAD)
 target_sources(qcAD PRIVATE Imp/XCKernel.C)
 target_sources(qcAD PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     AD.C
+    Jet.C          # AD::Jet<T>: a value and its first derivatives, by arithmetic (no Enzyme)
     XCKernel.C
 )
 set_property(TARGET qcAD PROPERTY CXX_STANDARD 23)

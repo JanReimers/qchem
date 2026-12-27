@@ -10,7 +10,7 @@ module;
 export module qchem.BasisSet.Gaussian.Evaluators.Internal.Boys.AuxillaryFJ;
 import std.compat;
 import qchem.Types;
-import qchem.CMath;    // Pi
+import qchem.Constants;   // Pi
 import qchem.IntPow;   // uintpow
 
 export namespace qchem::BasisSet::Gaussian::Evaluators::Internal::Boys

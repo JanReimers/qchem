@@ -195,13 +195,13 @@ TEST(BlockedMatrix, AnIrrepLivesInExactlyOneScalarsMap)
 TEST(BlockedMatrix, ABuilderAccumulatesByIrrepAndFreezes)
 {
     tBlockedMatrixBuilder<double> b;
-    b.Insert(p_up, blazem::zeroH<double>(2));
-    b.Insert(s_up, blazem::zeroH<double>(3));
+    b.Insert(p_up, rhmat_t(2, 0.0));
+    b.Insert(s_up, rhmat_t(3, 0.0));
     b[s_up](0,1)+=1.5;   // the Hermitian partner follows
     b[p_up](1,1)+=2.0;
     b[s_up](0,1)+=0.5;
     EXPECT_THROW(b[d_up], std::logic_error);
-    EXPECT_THROW(b.Insert(s_up, blazem::zeroH<double>(3)), std::logic_error);
+    EXPECT_THROW(b.Insert(s_up, rhmat_t(3, 0.0)), std::logic_error);
     b*=3.0;
     const tBlockedMatrix<double> m=std::move(b).Freeze();
     EXPECT_EQ(b.size(), 0u);
@@ -231,7 +231,7 @@ TEST(BlockedMatrix, ItIsARangeOfIrrepBlockPairsInIrrepOrder)
     for (const auto& b : std::views::values(m)) corner+=b(0,0);
     EXPECT_EQ(corner, 6.0);
     tBlockedMatrixBuilder<double> w;                             // the builder's walk writes
-    w.Insert(s_up, blazem::zeroH<double>(2));
+    w.Insert(s_up, rhmat_t(2, 0.0));
     for (auto& [irr, b] : w) b(0,0)=7.0;
     EXPECT_EQ(std::move(w).Freeze()[s_up](0,0), 7.0);
 }
@@ -258,8 +258,8 @@ TEST(BlockedMatrix, IrrepsOfTwoFamiliesOrMeshesAreTwoKeys)
     both.Of<double>()[unit]=Block(2, 9.0);
     EXPECT_THROW(both.Of<double>()[p_up]=Block(2, 9.0), std::logic_error);
     tBlockedMatrixBuilder<double> w;
-    w.Insert(p_up, blazem::zeroH<double>(2));
-    w.Insert(unit, blazem::zeroH<double>(3));
+    w.Insert(p_up, rhmat_t(2, 0.0));
+    w.Insert(unit, rhmat_t(3, 0.0));
     EXPECT_EQ(w.size(), 2u);
 
     const Irrep k222(Spin::Up, std::make_shared<const Symmetry::Lattice_3D::BlochQN>(ivec3_t(2,2,2), ivec3_t(1,0,0)));

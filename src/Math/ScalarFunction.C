@@ -5,7 +5,7 @@
 module;
 export module qchem.ScalarFunction;
 export import qchem.Types;
-import qchem.PointSampling;   // PointSampling (SampleOn's argument)
+import qchem.PointSet;   // PointSet (SampleOn's argument)
 
 export namespace qchem
 {
@@ -26,11 +26,11 @@ public:
         for (size_t q=0;q<rs.size();q++) v[q]=(*this)(rs[q]);
         return v;
     }
-    //! \brief Sample me on a POINT SET -- the double dispatch that lets the point set choose HOW (qchem.PointSampling).
+    //! \brief Sample me on a POINT SET -- the double dispatch that lets the point set choose HOW (qchem.PointSet).
     //! The default evaluates me at its \c Points(), bit-identical to \c f(points); a field held as a Fourier series
     //! overrides it to ask the point set for its sampler (a NUFFT on any set, an exact inverse FFT on the uniform
     //! raster), so neither side ever asks what kind the other is.
-    virtual vec_t<T> SampleOn(const PointSampling& ps) const {return (*this)(ps.Points());}
+    virtual vec_t<T> operator()(const PointSet& ps) const {return (*this)(ps.Points());}
 };
 
 //! \brief THE GRADIENT FACE: a field that can differentiate itself (V-SCALARFUNCTION-GRADIENT, user ruling 2026-12-09: "H1: densities all
@@ -54,7 +54,7 @@ public:
     SizedField(const ScalarFunction<T>& f, SamplingTarget* target) : itsF(f), itsTarget(target) {}
     T         operator()(const rvec3_t& r)    const override {return itsF(r);}
     vec_t<T>  operator()(const rvec3vec_t& r) const override {return itsF(r);}
-    vec_t<T>  SampleOn(const PointSampling& ps) const override {return itsF.SampleOn(SizedPoints(ps, itsTarget));}
+    vec_t<T>  operator()(const PointSet& ps) const override {return itsF(SizedPoints(ps, itsTarget));}
 private:
     const ScalarFunction<T>& itsF;
     SamplingTarget*          itsTarget;

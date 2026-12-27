@@ -25,6 +25,7 @@ module;
 // private-buffer + critical-reduce pattern below needs no <omp.h> (no omp_*() calls), only the pragmas.
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;
 import std.compat;
+import qchem.Constants;   // Pi
 import qchem.NanMax;   // NanMax: the D-aware screen must not drop a NaN |D| (D-NAN-SWALLOW-PROD)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.BasisSet.Gaussian.Evaluators;                             // Evaluator + concepts
@@ -32,7 +33,7 @@ import qchem.Parallel;                                                // InnerTh
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;      // PGData
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;  // GaussianRF named kernels
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;// Polarization
-import qchem.Math.Angular;                                         // Monomial
+import qchem.Math.SolidHarmonics;                                         // Monomial
 import qchem.IntPow;                                             // uintpow (the monomial power tables of the collocation box walk)
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;               // the pair-loop tolerances (D-ENV step 5)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;                       // GaussianFunction (the <chi_i|g> seam type)

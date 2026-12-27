@@ -1,8 +1,9 @@
-// File: Math/Imp/PointSampling.C  The Fourier samplers a point set makes: the type-2 NUFFT (any point set) and the inverse FFT
-// (the uniform midpoint raster).  The interface (Math/PointSampling.C) declares the faces; nothing outside names these classes.
+// File: Math/Imp/PointSet.C  The Fourier samplers a point set makes: the type-2 NUFFT (any point set) and the inverse FFT
+// (the uniform midpoint raster).  The interface (Math/PointSet.C) declares the faces; nothing outside names these classes.
 module;
-module qchem.PointSampling;
+module qchem.PointSet;
 import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
+import qchem.Constants;   // Pi
 import qchem.NUFFT;
 import qchem.FFT;
 
@@ -132,14 +133,10 @@ std::unique_ptr<FourierSampler> MakeNUFFTSampler(const rvec3vec_t& points, const
 {
     return std::make_unique<NUFFTSampler>(points, b, nullptr, tol);
 }
-std::unique_ptr<FourierSampler> MakeNUFFTSampler(const rvec3vec_t& points, const FourierBox& b, SamplingTarget* target)
-{
-    return std::make_unique<NUFFTSampler>(points, b, target, kNUFFTTolerance);
-}
 
-std::unique_ptr<FourierSampler> PointSampling::MakeFourierSampler(const FourierBox& b, SamplingTarget* target) const
+std::unique_ptr<FourierSampler> PointSet::MakeFourierSampler(const FourierBox& b, SamplingTarget* target) const
 {
-    return MakeNUFFTSampler(Points(), b, target);
+    return std::make_unique<NUFFTSampler>(Points(), b, target, kNUFFTTolerance);
 }
 
 std::unique_ptr<FourierSampler> MidpointRasterSampling::Make(const rvec3vec_t& points, const FourierBox& b) const

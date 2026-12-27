@@ -1,6 +1,7 @@
 // File: Response/Imp/Probe.C  The amplitude probe and the channel response matrix.
 module qchem.Response.Probe;
 import std.compat;
+import qchem.Constants;   // Pi
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Blaze;
 import qchem.FormatGuard;   // FormatGuard

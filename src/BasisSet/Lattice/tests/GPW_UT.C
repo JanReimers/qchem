@@ -27,6 +27,7 @@
 #include <stdexcept>   // std::invalid_argument (the B2 foreign-bra refusal)
 
 import qchem.Structure;                         // Molecule, Atom
+import qchem.Constants;   // FourPi, Pi
 import qchem.UnitCell;                          // UnitCell
 import qchem.BasisSet;                          // Real_BS
 import qchem.BasisSet.Orbital_1E_IBS;           // Real_OIBS / Complex_OIBS + cached Overlap()/Kinetic(), MakeNuclear()

@@ -10,7 +10,7 @@
 export module qchem.Mesh.Recipe;
 import std.compat;
 export import qchem.Types;
-export import qchem.PointSampling;   // SamplingTarget, the math half of SamplingSlot
+export import qchem.PointSet;   // SamplingTarget, the math half of SamplingSlot
 import qchem.Symmetry.Group;         // Symmetry::GroupPtr / Frame: what a stated point set FORCES (pin 30)
 
 export namespace qchem

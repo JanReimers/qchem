@@ -11,6 +11,7 @@ module;
 #include <enzyme/enzyme>
 module qchem.Hamiltonian.Internal.VWN_Correlation;
 import std.compat;
+import qchem.Constants;   // FourPi
 
 namespace qchem::Hamiltonian
 {

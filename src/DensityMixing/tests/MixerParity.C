@@ -140,7 +140,7 @@ inline double MixJointly(const std::vector<tFieldExtrapolator*>& channels, const
     rvec_t c;                                            // empty = no extrapolation (priming / n<2)
     if (n>=2)
     {
-        rsmat_t B=blazem::zero<double>(n);
+        rsmat_t B(n, 0.0);
         for (const auto& s : staged)
         {
             assert(s.B.rows()==n && "MixJointly: the channels' histories are out of step");
@@ -250,7 +250,7 @@ public:
         const size_t n=itsResiduals.size();
         if (n>=2)                                           // n<2: not enough history yet → plain Kerker
         {
-            sr.B=blazem::zero<double>(n);                   // Bᵢⱼ = ⟨resᵢ,resⱼ⟩ (symmetric)
+            sr.B=rsmat_t(n, 0.0);                   // Bᵢⱼ = ⟨resᵢ,resⱼ⟩ (symmetric)
             for (size_t i=0;i<n;++i)
                 for (size_t j=i;j<n;++j) sr.B(i,j)=ResidualInnerRe(itsResiduals[i],itsResiduals[j]);
         }

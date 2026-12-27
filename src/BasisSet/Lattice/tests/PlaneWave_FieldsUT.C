@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 
 import qchem.Tests.PW_Fields;   // the direct-grid oracles + PWFixture
+import qchem.Constants;   // Pi
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS;
 import qchem.BasisSet.PlaneWave.Evaluators;   // PW_Grid_Evaluator -- a UNIT TEST may reach the internal
 import qchem.BasisSet.Lattice.BasisSet;   // Factory(Type::PW, lat, Ecut, loc, nl) -> Complex_BS*

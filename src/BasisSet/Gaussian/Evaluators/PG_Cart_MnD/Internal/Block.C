@@ -34,8 +34,8 @@ public:
     }
     size_t LMax() const;
 
-    virtual Block* Clone  (             ) const;
-    virtual Block* Clone  (const rvec3_t& ) const;
+    Block* Clone  (             ) const;
+    Block* Clone  (const rvec3_t& ) const;
 
     GaussianRF*           itsRadial; //Common radial function.
     std::vector<Polarization> itsPols;   //All polarizations for this block.

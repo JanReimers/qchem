@@ -3,7 +3,7 @@ module qchem.BasisSet.Gaussian.Point.PG_Spherical;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
-import qchem.Math.Angular;                                                   // SphericalLMultiplet, CartTerm
+import qchem.Math.SolidHarmonics;                                                   // SphericalLMultiplet, CartTerm
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;   // the auto fit-basis reader
 import qchem.BasisSet.Gaussian.Point.BasisFiles;           // A1_coul/A1_exch path (owned by BasisFiles)

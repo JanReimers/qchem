@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 import qchem.SolidCalculation;
+import qchem.Constants;   // Pi
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type (the fitted-potential cell refuses GDM / the Ladder)
 import qchem.SCFParams;
 import qchem.Lattice_3D;

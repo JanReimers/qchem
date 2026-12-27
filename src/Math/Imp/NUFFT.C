@@ -4,6 +4,7 @@ module;
 #include <cassert>
 module qchem.NUFFT;
 import std.compat;
+import qchem.Constants;   // Pi
 
 namespace qchem::NUFFT
 {

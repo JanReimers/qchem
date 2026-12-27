@@ -371,7 +371,7 @@ TEST(GPW_Force, EveryBasisAtThePointIsAViewOverThePointsBlocks)
             dLong=qchem::NanMax(dLong, std::abs(dcmplx(La(i,j))-dcmplx(Lb(i,j))));
         }
     EXPECT_GT(dLong, 0.0) << "each view's V_long is sampled on its own raster";
-    chmat_t sum=blazem::zeroH<dcmplx>(n);
+    chmat_t sum(n, 0.0);
     for (const auto& [l,m] : byL) sum+=m;
     for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) EXPECT_EQ(dcmplx(sum(i,j)), dcmplx(Hrun(i,j))) << "lumped == the sum of the shared channels";
 }

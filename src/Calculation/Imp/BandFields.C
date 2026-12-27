@@ -2,7 +2,7 @@
 module qchem.BandFields;
 import std.compat;
 import qchem.Policy;          // policy::Report: each choice made for the user reports itself where it fires
-import qchem.PointSampling;   // PointSampling: a band density samples each spin channel its own way
+import qchem.PointSet;   // PointSet: a band density samples each spin channel its own way
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
 namespace qchem::BandFields
@@ -88,10 +88,10 @@ public:
         return s;
     }
     //! Each channel sampled its own way (a G-space density asks the point set for its sampler).
-    vec_t<double> SampleOn(const PointSampling& ps) const override
+    vec_t<double> operator()(const PointSet& ps) const override
     {
         vec_t<double> s(ps.Points().size(), 0.0);
-        for (const auto& [f,a] : itsTerms) {const vec_t<double> v=f->SampleOn(ps); for (size_t q=0;q<s.size();q++) s[q]+=a*v[q];}
+        for (const auto& [f,a] : itsTerms) {const vec_t<double> v=(*f)(ps); for (size_t q=0;q<s.size();q++) s[q]+=a*v[q];}
         return s;
     }
 private:

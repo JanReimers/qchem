@@ -24,7 +24,7 @@ template <class T> tIrrepWF<T>::tIrrepWF(const tobs_t<T>* bs, ReadOnly<hmat_t<T>
     , itsOrbitals   (qchem::Orbitals::Factory(bs,std::move(S),qns.ms,maker))
     , itsIrrep      (qns)
     , itsAccelerator(acc)
-    , itsDPrime     (blazem::zeroH<T>(lasb.GetOrthoDim()))   // ORTHONORMAL D': m=n-k after truncation, not n
+    , itsDPrime     (lasb.GetOrthoDim(), 0.0)   // ORTHONORMAL D': m=n-k after truncation, not n
 {
     assert(itsOrbitals);
     assert(itsAccelerator);
@@ -96,7 +96,7 @@ template <class T> static hmat_t<T> HermPart(const mat_t<T>& B)
     hmat_t<T> H(n);
     for (size_t i=0;i<n;i++)
         for (size_t j=0;j<=i;j++)
-            H(i,j)=0.5*(B(i,j)+blazem::conjs(B(j,i)));
+            H(i,j)=0.5*(B(i,j)+blazem::conj(B(j,i)));
     return H;
 }
 template <class T> static void FDMeasures(const hmat_t<T>& Fp, const hmat_t<T>& Dp, const Irrep& irrep)

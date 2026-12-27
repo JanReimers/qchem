@@ -17,7 +17,7 @@
 import qchem.Hamiltonian.Internal.Hubbard;   // LowdinProjector, SlotTable (unit tests may import Internal)
 import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep (a d LMultiplet's operation rep)
 import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet
-import qchem.Math.Angular;                    // Math::SphericalLMultiplet(2)
+import qchem.Math.SolidHarmonics;                    // Math::SphericalLMultiplet(2)
 import qchem.Types;
 import qchem.Blaze;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)

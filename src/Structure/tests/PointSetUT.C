@@ -1,4 +1,4 @@
-// File: src/Structure/tests/PointSamplingUT.C  The point set chooses how a Fourier series is sampled on it (qchem.PointSampling).
+// File: src/Structure/tests/PointSetUT.C  The point set chooses how a Fourier series is sampled on it (qchem.PointSet).
 //
 // The rho-tilde sampler (doc/OpenWork.md §4, user rulings 2026-11-04): a Becke mesh takes the NUFFT default, the cell's uniform
 // midpoint raster overrides with the exact inverse FFT, and a field that is NOT a Fourier series is sampled exactly as before.
@@ -10,9 +10,9 @@
 #include <string>
 #include <utility>
 import qchem.Lattice_3D;      // UnitCell / FCCUnitCell
-import qchem.Mesh;            // qcMesh::Mesh (a PointSampling)
+import qchem.Mesh;            // qcMesh::Mesh (a PointSet)
 import qchem.Mesh.XCPolicy;   // BeckeXCParams
-import qchem.PointSampling;
+import qchem.PointSet;
 import qchem.ScalarFunction;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
@@ -73,7 +73,7 @@ struct Plain : ScalarFunction<double>   //!< a field that is not a Fourier serie
 }
 
 // A Becke (atom-centred) mesh takes the NUFFT default, to the series at its stated tolerance.
-TEST(PointSampling, ABeckeMeshSamplesTheSeriesByNUFFT)
+TEST(PointSet, ABeckeMeshSamplesTheSeriesByNUFFT)
 {
     const UnitCell cell=SiPrimitive();
     const qcMesh::Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11));
@@ -85,7 +85,7 @@ TEST(PointSampling, ABeckeMeshSamplesTheSeriesByNUFFT)
 
 // The uniform midpoint raster answers with the EXACT inverse FFT -- including a series wider than the raster's Nyquist,
 // which the bin-folding samples exactly (the phase is n-periodic in dm) -- and a copy keeps that sampling.
-TEST(PointSampling, TheUniformRasterSamplesTheSeriesByAnExactInverseFFT)
+TEST(PointSet, TheUniformRasterSamplesTheSeriesByAnExactInverseFFT)
 {
     const UnitCell cell=SiPrimitive();
     const qcMesh::Mesh m=MakeMesh(cell, {.nUniform=9, .cellKind=qcMesh::UnitCellKind::Uniform});
@@ -102,7 +102,7 @@ TEST(PointSampling, TheUniformRasterSamplesTheSeriesByAnExactInverseFFT)
 
 // The raster strategy is a statement about the points: moving them drops it (the NUFFT default answers), and a series
 // written on ANOTHER lattice is refused rather than sampled as a different function.
-TEST(PointSampling, TheRasterStrategyGuardsItsOwnPointsAndLattice)
+TEST(PointSet, TheRasterStrategyGuardsItsOwnPointsAndLattice)
 {
     const UnitCell cell=SiPrimitive();
     qcMesh::Mesh m=MakeMesh(cell, {.nUniform=6, .cellKind=qcMesh::UnitCellKind::Uniform});
@@ -114,14 +114,14 @@ TEST(PointSampling, TheRasterStrategyGuardsItsOwnPointsAndLattice)
 }
 
 // A field that is NOT a Fourier series is sampled on any point set exactly as f(points) -- BITWISE, on both meshes.
-TEST(PointSampling, ANonFourierFieldIsSampledBitwiseAsBefore)
+TEST(PointSet, ANonFourierFieldIsSampledBitwiseAsBefore)
 {
     const UnitCell cell=SiPrimitive();
     const Plain f;
     for (const qcMesh::Mesh& m : {MakeMesh(cell, {.nUniform=6, .cellKind=qcMesh::UnitCellKind::Uniform}),
                                   MakeMesh(cell, qcMesh::BeckeXCParams(6, 2.0, 7))})
     {
-        const rvec_t a=f.SampleOn(m), b=f(m.Points());
+        const rvec_t a=f(m), b=f(m.Points());
         ASSERT_EQ(a.size(), b.size());
         for (size_t p=0; p<a.size(); p++) ASSERT_EQ(a[p], b[p]) << "point " << p;
     }
@@ -130,7 +130,7 @@ TEST(PointSampling, ANonFourierFieldIsSampledBitwiseAsBefore)
 // STEP 2: a SIZED sampler on a Becke mesh, at the rigorous eta = 1, delivers within its tau (checked here against the direct series, and
 // by its own audit) with a narrower kernel than the fixed step-1 tolerance; a tighter tau never takes a narrower kernel.  The sampler
 // only MEASURES: its audit fills the per-iteration window and never changes its settings.  Unset tau = the step-1 width.
-TEST(PointSampling, ASizedNUFFTMeetsItsTauWithTheSmallestWidth)
+TEST(PointSet, ASizedNUFFTMeetsItsTauWithTheSmallestWidth)
 {
     const UnitCell cell=SiPrimitive();
     const Series s=Ball(cell, 6);
@@ -173,7 +173,7 @@ TEST(PointSampling, ASizedNUFFTMeetsItsTauWithTheSmallestWidth)
 
 // AN OPTIMISTIC CALIBRATION IS SEEN, NOT HIDDEN: with eta far below the truth the width is too narrow, and the audit reports a
 // delivered/tau over 1 -- while the sampler keeps its settings (tau, width) exactly as configured.
-TEST(PointSampling, AnOverTargetIsReportedNotActedOn)
+TEST(PointSet, AnOverTargetIsReportedNotActedOn)
 {
     const UnitCell cell=SiPrimitive();
     const Series s=Ball(cell, 6);

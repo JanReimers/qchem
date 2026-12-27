@@ -19,7 +19,7 @@ export module qchem.Hamiltonian.Internal.IonIon;
 import std.compat;
 import qchem.Hamiltonian.Internal.Term;   // tStatic_HT<T> / tStatic_HT_Imp<T> (+ Energy/Types via re-export)
 import qchem.Structure;                    // Structure::IonIonEnergy()/GetNumAtoms()
-import qchem.Blaze;                        // blazem::zeroH<T> (the zero matrix contribution)
+import qchem.Blaze;                        // hmat_t<T> (the zero matrix contribution)
 import qchem.Hamiltonian.Internal.GeometryGradient;   // the term's force face (GeometryOptimizationPlan §13.2)
 
 export namespace qchem::Hamiltonian
@@ -117,7 +117,7 @@ private:
     //! ONE body for both block scalars (V1.35): zero, the native block and on <dcmplx> the real TRIM block (Static_HT_RealBlock_Of).
     template <class U> hmat_t<U> MakeBlock(const tobs_t<U>* bs, const Spin&) const
     {
-        return blazem::zeroH<U>(bs->GetNumFunctions());
+        return hmat_t<U>(bs->GetNumFunctions(), 0.0);
     }
     friend class Static_HT_RealBlock_Of<IonIon<T>>;
 

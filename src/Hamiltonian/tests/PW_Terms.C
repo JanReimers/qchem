@@ -191,7 +191,7 @@ TEST(PW_Terms, PWDynamicTermsMatchBasis)
     PWFixture F;
     size_t n=F.pw.GetNumFunctions();
 
-    hmat_t<dcmplx> D=blazem::zeroH<dcmplx>(n);     // Hermitian density matrix
+    hmat_t<dcmplx> D(n, 0.0);     // Hermitian density matrix
     D(0,0)=1.0; D(0,1)=1.0; D(1,1)=1.0;            // sets D(1,0)=conj(D(0,1)) -> a non-uniform density
     Irrep irr=F.pw.GetIrrep(Spin::None);
     qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(D, &F.pw, ReadOnly<hmat_t<dcmplx>>(F.pw.MakeOverlap()), irr);
@@ -232,7 +232,7 @@ TEST(PW_Terms, ItemK_RelCutoffDensifiesAndConvergesVxc)
 {
     PWFixture F;
     size_t n=F.pw.GetNumFunctions();
-    hmat_t<dcmplx> D=blazem::zeroH<dcmplx>(n);
+    hmat_t<dcmplx> D(n, 0.0);
     D(0,0)=1.0; D(0,1)=1.0; D(1,1)=1.0;                       // non-uniform => nonlinear v_xc aliases on a coarse grid
     Irrep irr=F.pw.GetIrrep(Spin::None);
     qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(D, &F.pw, ReadOnly<hmat_t<dcmplx>>(F.pw.MakeOverlap()), irr);
@@ -292,8 +292,8 @@ TEST(PW_Terms, DynamicTermCacheFreshAcrossDensity)
     size_t  n=F.pw.GetNumFunctions();
     Irrep   irr=F.pw.GetIrrep(Spin::None);
 
-    hmat_t<dcmplx> D1=blazem::zeroH<dcmplx>(n);  D1(0,0)=2.0;                            // uniform density
-    hmat_t<dcmplx> D2=blazem::zeroH<dcmplx>(n);  D2(0,0)=1.0; D2(0,1)=1.0; D2(1,1)=1.0;  // modulated density
+    hmat_t<dcmplx> D1(n, 0.0);  D1(0,0)=2.0;                            // uniform density
+    hmat_t<dcmplx> D2(n, 0.0);  D2(0,0)=1.0; D2(0,1)=1.0; D2(1,1)=1.0;  // modulated density
     qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd1(D1,&F.pw, ReadOnly<hmat_t<dcmplx>>(F.pw.MakeOverlap()),irr), cd2(D2,&F.pw, ReadOnly<hmat_t<dcmplx>>(F.pw.MakeOverlap()),irr);
 
     std::unique_ptr<qchem::Hamiltonian::Vee_Fit<dcmplx>> hart(NewPWHartree(F.pw));
@@ -331,7 +331,7 @@ TEST(PW_Terms, HartreeFromFourierMatchesPointwise)
     Irrep irr=pw.GetIrrep(Spin::None);
 
     // A non-trivial Hermitian density matrix: a uniform base plus some off-diagonal (cross-G) structure.
-    hmat_t<dcmplx> D=blazem::zeroH<dcmplx>(n);
+    hmat_t<dcmplx> D(n, 0.0);
     for (size_t i=0;i<n;i++) D(i,i)=8.0/double(n);
     D(0,1)=dcmplx(0.10,0.05);
     D(0,2)=dcmplx(-0.07,0.02);

@@ -3,7 +3,7 @@ module;
 #include <cassert>
 module qchem.DensityMixing.Internal.FieldExtrapolators;
 import qchem.Math.DIIS;                             // the shared Pulay/DIIS bordered-solve engine
-import qchem.Blaze;                                 // rsmat_t + blazem::zero
+import qchem.Blaze;                                 // rsmat_t
 import qchem.Types;
 
 namespace qchem::DensityMixing
@@ -33,11 +33,11 @@ std::vector<ChannelStep> PulayExtrapolation::Extrapolate(std::vector<ChannelStep
     const size_t n=itsH[0].res.size();
     if (n<2) return staged;                                         // not enough history yet: the plain pairs
     // ONE B summed over the channels, in channel order (each channel's block built whole, then added).
-    rsmat_t B=blazem::zero<double>(n);
+    rsmat_t B(n, 0.0);
     for (const History& h : itsH)
     {
         assert(h.res.size()==n && "PulayExtrapolation: the channels' histories are out of step");
-        rsmat_t Bc=blazem::zero<double>(n);                         // B_ij = <res_i, res_j> (symmetric)
+        rsmat_t Bc(n, 0.0);                         // B_ij = <res_i, res_j> (symmetric)
         for (size_t i=0;i<n;++i)
             for (size_t j=i;j<n;++j) Bc(i,j)=ResidualInnerRe(h.res[i],h.res[j]);
         B+=Bc;

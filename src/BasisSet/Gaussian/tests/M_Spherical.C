@@ -12,7 +12,7 @@
 #include <vector>
 
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;      // GaussianRF (Cartesian kernels)
-import qchem.Math.Angular;                                            // SphericalLMultiplet, CartTerm
+import qchem.Math.SolidHarmonics;                                            // SphericalLMultiplet, CartTerm
 import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;            // NR_Evaluator (1E)
 import qchem.BasisSet;                                                // Real_BS / Real_OIBS iteration (view gates)
 import qchem.BasisSet.Orbital_1E_IBS;                                 // Real_OIBS faces

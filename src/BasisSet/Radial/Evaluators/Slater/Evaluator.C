@@ -6,6 +6,7 @@ module;
 #include "forward.H"
 export module qchem.BasisSet.Radial.Evaluators.Slater.IBS;
 import std.compat;
+import qchem.Constants;   // FourPi2
 import qchem.BasisSet.Radial.Evaluators.Internal.ExponentialEvaluator;   // a base, not vocabulary: plain import like the Gaussian sibling (V1.20d)
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators.Internal.RKBL_Angular;
@@ -84,19 +85,19 @@ public:
     double Repulsion(size_t i,size_t j, const Radial& c, size_t ic) const
     {
         const size_t mc=c.ChargeHalfPower(ic);
-        ::qchem::Slater::RkEngine cd(es[i]+es[j],c.es[ic],max(size_t(l),mc));
+        ::qchem::Slater::RkEngine cd(es[i]+es[j],c.es[ic],std::max(size_t(l),mc));
         return cd.DirectR0  (l,mc)*FourPi2*ns[i]*ns[j]*c.ns[ic];
     }
     double Repulsion(size_t i,size_t j) const
     {
         const size_t mi=ChargeHalfPower(i), mj=ChargeHalfPower(j);
-        ::qchem::Slater::RkEngine cd(es[i],es[j],max(mi,mj));
+        ::qchem::Slater::RkEngine cd(es[i],es[j],std::max(mi,mj));
         return cd.DirectR0  (mi,mj)*FourPi2*ns[i]*ns[j];
     }
     double Repulsion(size_t i,size_t j, const Radial& b) const
     {
         const size_t mi=ChargeHalfPower(i), mj=b.ChargeHalfPower(j);
-        ::qchem::Slater::RkEngine cd(es[i],b.es[j],max(mi,mj));
+        ::qchem::Slater::RkEngine cd(es[i],b.es[j],std::max(mi,mj));
         return cd.DirectR0  (mi,mj)*FourPi2*ns[i]*b.ns[j];
     }
     double Charge(size_t i) const

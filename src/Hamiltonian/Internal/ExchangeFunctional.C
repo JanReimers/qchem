@@ -188,7 +188,7 @@ public:
     {for (const auto& p : itsParts) p->Evaluate(in,out);}
     //! The DENSEST part wins: a GGA in the mix sets the fit grid for the whole sum.
     virtual double GridCutoffFactor() const
-    {double f=1.0; for (const auto& p : itsParts) f=max(f,p->GridCutoffFactor()); return f;}
+    {double f=1.0; for (const auto& p : itsParts) f=std::max(f,p->GridCutoffFactor()); return f;}
 
     //! The union of the parts' roles (Dirac exchange + VWN: {Exchange, Correlation}).
     virtual TermRoles Role() const {TermRoles r; for (const auto& p : itsParts) r|=p->Role(); return r;}

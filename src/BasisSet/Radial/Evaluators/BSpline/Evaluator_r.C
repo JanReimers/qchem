@@ -6,6 +6,7 @@ module;
 #include <cassert>
 export module qchem.BasisSet.Radial.Evaluators.BSpline.IBS_r;
 import std.compat;
+import qchem.Constants;   // FourPi
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.Common;
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.GLQuadrature;

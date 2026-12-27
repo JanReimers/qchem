@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.Orbitals.Internal.OrbitalsImp;
 import std.compat;
+import qchem.Constants;   // Square, c_light
 import qchem.Orbitals.Internal.OrbitalImp;
 import qchem.ChargeDensity.Factory;
 import qchem.Symmetry;
@@ -22,7 +23,7 @@ TOrbitalsImp(const tobs_t<T>* bs, ReadOnly<hmat_t<T>> S, Spin ms, const ChargeDe
     , itsS(std::move(S))
     , itsMaker(maker)
     , itsQNs(bs->GetIrrep(ms))
-    , itsD(blazem::zeroH<T>( bs->GetNumFunctions()))
+    , itsD(bs->GetNumFunctions(), 0.0)
     , itsM(bs->GetNumFunctions())   // default m=n (no truncation); UpdateOrbitals corrects it from U'
 {
     assert(itsBasisSet->GetNumFunctions()>0);
@@ -199,8 +200,8 @@ TOrbitalsImp<T>::SetFermiOccupationsAtMu(double mu, const Smearing& s, const rve
 // TakeElectrons paths (energy-order and MOM-order).  \a ne = leftover electrons, forwarded to the caller.
 template <class T> typename TOrbitalsImp<T>::ds_t TOrbitalsImp<T>::BuildDensity(double ne)
 {
-    itsD=blazem::zeroH<T>(itsD.rows());                  // AO density: full n x n
-    hmat_t<T> DPrime(blazem::zeroH<T>(itsM));            // orthonormal density: m x m (m=n-k after truncation)
+    itsD=hmat_t<T>(itsD.rows(), 0.0);                  // AO density: full n x n
+    hmat_t<T> DPrime(itsM, 0.0);            // orthonormal density: m x m (m=n-k after truncation)
     for (auto o:Iterate<TOrbital<T>>()) o->AddDensityMatrix(itsD,DPrime);   // was hardcoded TOrbital<double>
     return {ne, 0.0, std::move(DPrime)};
 }

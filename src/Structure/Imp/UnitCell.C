@@ -4,6 +4,7 @@ module;
 
 module qchem.UnitCell;
 import std.compat;
+import qchem.Constants;   // Pi, Rad
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Structure;      // Atom (AddAtom inserts atoms given in fractional coordinates)
 import qchem.Vector3D;       // norm(rvec3_t)

@@ -21,9 +21,8 @@ import std.compat;
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.BasisSet.Orbital_PP_IBS;            // the species-field service the PP mixin answers
-import qchem.Math;                                      // Pi
+import qchem.Constants;   // Pi
 import qchem.Math.SolidHarmonics;                       // CartGaussian, MultiplyR2, YlmCartesian
-import qchem.Math.Angular;                               // CartTerm, Monomial
 import qchem.BasisSet.Internal.Orbital_ERI4_IBS;
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
 import qchem.BasisSet.Internal.ERI4;

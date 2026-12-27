@@ -14,7 +14,7 @@ export import qchem.VectorFunction;   // Evaluatable_IBS's base (NOT IrrepBasisS
 export import qchem.Symmetry.Representation;   // every block IS a representation of its stabiliser (V-BS-SYMMETRY S3)
 export import qchem.InstanceToken;    // a block's identity as a cache PARTNER (IntegralCacheOwnershipPlan §3b)
 export import qchem.BasisSet.PairWeights;   // what the overlap derivatives read (user rulings 2026-12-19: PairWeights, "same ruling for the overlap pullback")
-export import qchem.Math.ReadOnly;    // ReadOnly<M>: the cached tables' owning read-only return (V-CACHED-TABLE-RETURN)
+export import qchem.Blaze;    // ReadOnly<M>: the cached tables' owning read-only return (V-CACHED-TABLE-RETURN)
 
 export namespace qchem::BasisSet
 {

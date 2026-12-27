@@ -2,7 +2,6 @@
 //! \ingroup qcMath
 export module qchem.Vector3D;
 import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
-export import qchem.CMath;
 
 
 //-----------------------------------------------------------------------------

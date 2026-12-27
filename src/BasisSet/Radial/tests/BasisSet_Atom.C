@@ -9,6 +9,7 @@ using std::cout;
 using std::endl;
 
 import qchem.BasisSet.Radial.Factory;
+import qchem.Constants;   // FourPi2, Pi12
 import qchem.BasisSet.Radial.Evaluators.Slater.IBS;
 import qchem.BasisSet.Radial.Evaluators.Gaussian.IBS; 
 import qchem.BasisSet.Radial.Evaluators.BSpline.IBS;

@@ -17,6 +17,7 @@ module;
 
 module qchem.BasisSet.Lattice.LAPW_IBS;
 import std.compat;
+import qchem.Constants;   // Cube, FourPi, Pi
 import qchem.Symmetry.Factory;   // BlochFactory
 import qchem.SpecialFunctions;   // SphericalBessel, SphericalBessel1, SphericalBesselPrime, LegendreP
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs
@@ -220,9 +221,9 @@ void LAPW_IBS::CombineBlocks(const std::vector<RadialBlock>& blocks, const std::
     size_t n=GetNumFunctions();
 
     PlaneWave::Internal::KPlusG kg(itsRecip.GetCell(), itsk, itsG);   // Cartesian k+G, |k+G|, cos gamma
-    itsOvlp=blazem::zeroH<dcmplx>(n);
-    itsKp2 =blazem::zeroH<dcmplx>(n);
-    itsVnuc=blazem::zeroH<dcmplx>(n);
+    itsOvlp=chmat_t(n, 0.0);
+    itsKp2 =chmat_t(n, 0.0);
+    itsVnuc=chmat_t(n, 0.0);
     for (size_t i=0;i<n;i++)
         for (size_t j=i;j<n;j++)
         {

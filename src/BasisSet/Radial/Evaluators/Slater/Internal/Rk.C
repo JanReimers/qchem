@@ -9,7 +9,7 @@ export import qchem.BasisSet.Radial.Evaluators.Internal.Rk;
 export namespace qchem::Slater
 {
 //
-// Store exponents and derivative tables for a 4 electron charge distribution ab|cd
+// Store exponents and R^k half tables (Math::Rk_SlaterHalves) for a 4 electron charge distribution ab|cd
 // formed from a product of slater orbitals.
 // eab = ea + eb
 // ecd = ec + ed
@@ -24,8 +24,6 @@ public:
 
     virtual size_t RAMsize() const;
 private:
-    static double fk(double a, double ab, size_t k,size_t n);
-
     double eab, ecd;
     size_t itsLMax;
     rmat_t Iab,Icd; //Derivative tables.

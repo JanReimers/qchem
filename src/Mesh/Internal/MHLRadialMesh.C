@@ -4,6 +4,7 @@
 // The r^2 jacobian is folded into w_i.
 module qchem.Mesh.Radial;
 import std.compat;
+import qchem.IntPow;   // intpow
 
 namespace qchem::qcMesh
 {

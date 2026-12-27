@@ -178,7 +178,7 @@ public:
         while ((int)itsIns.size()>itsDepth) { itsIns.pop_front(); itsResiduals.pop_front(); }
         const size_t n=itsIns.size();
         if (n<2) { mixed->MixIn(in, 1.0-itsRelax); Install(std::move(mixed), working); return dcd; }
-        rsmat_t B=blazem::zero<double>(n);                                           // B_ij = <R_i,R_j>
+        rsmat_t B(n, 0.0);                                           // B_ij = <R_i,R_j>
         for (size_t i=0;i<n;++i)
             for (size_t j=i;j<n;++j) B(i,j)=itsResiduals[i]->Dot(*itsResiduals[j]);
         const rvec_t c=qchem::Math::DIIS::Coefficients(qchem::Math::DIIS::Bordered(B));

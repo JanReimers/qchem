@@ -4,9 +4,8 @@
 #include "gtest/gtest.h"
 #include <memory>
 #include <stdexcept>
-import qchem.Math.ReadOnly;
-import qchem.Types;
 import qchem.Blaze;
+import qchem.Types;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;

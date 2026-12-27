@@ -32,6 +32,7 @@
 #include "forward.H"          // BandsTests: the band gate's door to the run's own basis and Hamiltonian at the converged D
 
 import qchem.Structure;                          // Molecule, Atom
+import qchem.Constants;   // Pi
 import qchem.SCFCap;                             // IterationBudget: the convergence PANEL's budget (doc/SCFRobustnessPlan.md §4)
 import qchem.UnitCell;                           // UnitCell, FCCUnitCell
 import qchem.Matrix3D;                           // Matrix3D<double> (the rhombohedral AFM-II cell matrix)

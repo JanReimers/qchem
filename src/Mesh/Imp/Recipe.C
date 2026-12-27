@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.Mesh.Recipe;
 import std.compat;
+import qchem.Constants;   // Pi
 import qchem.Symmetry.Group;
 
 namespace qchem::qcMesh
@@ -31,7 +32,7 @@ int UniformDivisions(double cellEdge, double eCut)
 {
     assert(cellEdge>0.0 && "UniformDivisions: a cell edge is a positive length");
     assert(eCut>0.0 && "UniformDivisions: a cutoff of 0 does not select a resolution (use nUniform)");
-    return max(1, int(ceil(2.0*cellEdge*sqrt(2.0*eCut)/Pi)));
+    return std::max(1, int(ceil(2.0*cellEdge*sqrt(2.0*eCut)/Pi)));
 }
 
 double UniformCutoff(double cellEdge, int n)

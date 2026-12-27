@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS;
+import qchem.Constants;   // Pi
 import qchem.Mesh.RasterGrid;   // qcMesh::RasterGridRegistry: the test is its own point (S3b)
 import qchem.BasisSet.Orbital_1E_IBS;        // the derivative methods on the 1E faces (GeometryOptimizationPlan §13.2)
 import qchem.BasisSet.Orbital_PP_IBS;        // the species-field / projector pullbacks (the structure-factor force)
@@ -24,7 +25,7 @@ import qchem.Pseudopotential.GTH_Potentials;   // GetGTH (H, Si pseudopotentials
 import qchem.Lattice_3D;     // UnitCell, Lattice_3D, ReciprocalLattice
 import qchem.Types;
 import qchem.Blaze;
-import qchem.Math.Angular;   // SphericalLMultiplet (the +U set's harmonic convention, the reference side of the PW-3 gates)
+import qchem.Math.SolidHarmonics;   // SphericalLMultiplet (the +U set's harmonic convention, the reference side of the PW-3 gates)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 

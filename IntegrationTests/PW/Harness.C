@@ -16,7 +16,6 @@ export import qchem.Lattice_3D;     // UnitCell, Lattice_3D, ReciprocalLattice
 export import qchem.Ewald;          // EwaldEnergy (ion-ion Madelung term -> physical total energy)
 export import qchem.Types;          // dcmplx, ivec3_t, rvec_t, mat_t, chmat_t
 export import qchem.Blaze;          // mat_t<dcmplx>
-export import qchem.Math;           // Pi
 import qchem.Hamiltonian.Factory;                  // CoulombFitSlot (the harness holds one beside its basis)
 import qchem.Hamiltonian.Internal.Terms;            // Vee_Fit<dcmplx> (the periodic Hartree term)
 import qchem.Fitting.CoulombOperator;               // MakeGSpaceDensityFitter

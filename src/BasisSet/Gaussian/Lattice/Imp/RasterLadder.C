@@ -8,7 +8,7 @@ import std.compat;
 import qchem.BasisSet.Orbital_1E_IBS;   // Real_OIBS (the molecular basis's one orbital block)
 import qchem.Reporting;                 // the grids facts and audit rows, written cursor-relative
 import qchem.Vector3D;                  // norm (the raster Nyquist radius, |G|)
-import qchem.Math;                      // Pi
+import qchem.Constants;   // Pi
 import qchem.FFT;                       // Next5Smooth (the rung multiple's FFT menu)
 import qchem.BasisSet.AoLMultipletSource;   // PrimitivePairSpectrum: the LMultiplets' centres, l and exponents
 

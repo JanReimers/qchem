@@ -27,7 +27,7 @@ export import qchem.BasisSet.RasterDensityProjector; // RasterValuedField: the m
 export import qchem.ReciprocalLattice;             // ReciprocalLattice (|G| for f_K, the Coulomb kernel for V_H)
 import qchem.BasisSet.Orbital_DFT_IBS;                      // cFIT_CD_ABS / cFIT_SF_ABS (the FourierDensity face args)
 import qchem.Types;                                 // dcmplx
-import qchem.PointSampling;                         // PointSampling, FourierSampler (SampleOn)
+import qchem.PointSet;                         // PointSet, FourierSampler
 
 namespace qchem::DensityMixing { using namespace qchem::ChargeDensity; }   // the density faces I mix (hub qchem.ChargeDensity)
 export namespace qchem::DensityMixing
@@ -93,13 +93,13 @@ public:
 
     // --- ρ ---
     virtual double  operator()(const rvec3_t&) const override;   //!< rho(r) via inverse FT (single point)
-    //! Batched \f$\rho(r_g)=\mathrm{Re}\sum_m c_m e^{iG_m\cdot r_g}\f$ on BARE points: the NUFFT sampler (qchem.PointSampling's
-    //! default, the series to \c kNUFFTTolerance).  A caller holding the point SET goes through \c SampleOn instead.
+    //! Batched \f$\rho(r_g)=\mathrm{Re}\sum_m c_m e^{iG_m\cdot r_g}\f$ on BARE points: the NUFFT sampler (qchem.PointSet's
+    //! default, the series to \c kNUFFTTolerance).  A caller holding the point SET calls the point-set overload instead.
     virtual rvec_t  operator()(const rvec3vec_t&) const override;
     //! \brief Sample me on a point set the way IT says (the ρ̃ sampler, OpenWork §4): I hand it my series and it makes the
     //! sampler -- a type-2 NUFFT on any set (Becke), an exact inverse FFT on the uniform cell raster.  Neither side asks
     //! what kind the other is.
-    virtual rvec_t  SampleOn(const PointSampling&) const override;
+    virtual rvec_t  operator()(const PointSet&) const override;
     //! \f$\nabla\rho(r)=\sum_m iG_m c_m e^{iG_m\cdot r}\f$: the pointwise series, differentiated term by term (the
     //! \c DifferentiableFunction face every density answers; FD-gated in UTChargeDensity).
     virtual rvec3_t Gradient  (const rvec3_t&) const override;

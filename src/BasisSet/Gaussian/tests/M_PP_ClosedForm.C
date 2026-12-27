@@ -12,7 +12,7 @@ import qchem.BasisSet;
 import qchem.BasisSet.Orbital_PP_IBS;
 import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet.Gaussian.Point.PG_Spherical;
-import qchem.Math;
+import qchem.Constants;   // Pi
 import qchem.Math.Gaussian;
 import qchem.Math.SolidHarmonics;
 import qchem.Mesh;
@@ -96,8 +96,8 @@ struct BetaOnMesh : public ScalarFunction<double>
     double operator()(const rvec3_t& r) const override
     {
         const rvec3_t d=r-R; const double rr=norm(d); const int l=v.L(Z,p);
-        if (rr<1e-12) return l==0 ? v.RadialR(Z,p,0.0)*Math::RealYlm(0,0,0,0,0) : 0.0;
-        return v.RadialR(Z,p,rr)*Math::RealYlm(l,m,d.x/rr,d.y/rr,d.z/rr);
+        if (rr<1e-12) return l==0 ? v.RadialR(Z,p,0.0)*Math::RealYlm(0, 0, {0,0,1}) : 0.0;
+        return v.RadialR(Z,p,rr)*Math::RealYlm(l, m, d/rr);
     }
     rvec3_t R; const TestProjectors& v; int Z; size_t p; int m;
 };

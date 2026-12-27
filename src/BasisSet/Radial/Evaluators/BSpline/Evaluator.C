@@ -5,6 +5,7 @@ module;
 #include <bspline/Core.h>
 export module qchem.BasisSet.Radial.Evaluators.BSpline.IBS;
 import std.compat;
+import qchem.Constants;   // FourPi
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.Common; 
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators;

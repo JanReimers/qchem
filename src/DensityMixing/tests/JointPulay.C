@@ -28,7 +28,7 @@ import qchem.DensityMixing.FourierMixCD;   // FourierMixCD
 import qchem.UnitCell;                     // UnitCell + MakeReciprocal
 import qchem.ReciprocalLattice;            // ReciprocalLattice
 import qchem.Math.DIIS;                    // the bordered solve (the reference's own calls)
-import qchem.Blaze;                        // rsmat_t / rvec_t / blazem::zero
+import qchem.Blaze;                        // rsmat_t, rvec_t
 import qchem.Types;                        // dcmplx, ivec3_t
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
@@ -73,7 +73,7 @@ double Inner(const ΔG_Map& x, const ΔG_Map& y)      // Re Sum_{G!=0} conj(x)*y
 rsmat_t Overlap(const std::vector<ΔG_Map>& res)
 {
     const size_t n=res.size();
-    rsmat_t Bm=blazem::zero<double>(n);
+    rsmat_t Bm(n, 0.0);
     for (size_t i=0;i<n;++i) for (size_t j=i;j<n;++j) Bm(i,j)=Inner(res[i],res[j]);
     return Bm;
 }

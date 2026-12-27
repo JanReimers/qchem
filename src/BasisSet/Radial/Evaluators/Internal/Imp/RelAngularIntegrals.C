@@ -4,6 +4,7 @@ module;
 
 module qchem.BasisSet.Radial.Evaluators.Internal.RelAngularIntegrals;
 import std.compat;
+import qchem.Constants;   // FourPi2
 import qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
 import qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j; //Wigner::wigner3j / clebschGordan (home-grown)
 import qchem.Symmetry.Atom.Spherical; //SphericalSpinor::j, l

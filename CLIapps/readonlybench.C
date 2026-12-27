@@ -18,7 +18,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-import qchem.Math.ReadOnly;
 import qchem.BasisSet;                          // Real_BS
 import qchem.BasisSet.Orbital_DFT_IBS;          // FIT_CD_NonOrtho (the Repulsion() face)
 import qchem.BasisSet.Gaussian.Point.Factory;   // Gaussian::Factory

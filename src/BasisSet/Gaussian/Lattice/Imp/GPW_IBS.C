@@ -165,7 +165,7 @@ template <class T> hmat_t<T> tGPW_IBS<T>::MakeProjectorMatrix(const Structure* c
     auto* sepR=dynamic_cast<const SpeciesProjectorSet_R*>(&nl);
     if (!sepR) throw std::invalid_argument("GPW MakeProjectorMatrix: the projector set must provide the real-space radial face (SpeciesProjectorSet_R)");
     // The lumped matrix == the exact sum of the per-channel decomposition (GPW_Evaluator::MakeSeparablePP's one assembly, two faces).
-    chmat_t H=blazem::zeroH<dcmplx>(this->GetNumFunctions());
+    chmat_t H(this->GetNumFunctions(), 0.0);
     for (const auto& [l,m] : *KBChannels(cl, *sepR)) H+=m;
     return Lattice::ToScalar<T>(H);
 }

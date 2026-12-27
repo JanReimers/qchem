@@ -1,14 +1,14 @@
-// File: src/Math/tests/PositionJet.C  PositionJet<T> (qchem.PositionJet, qcMath): the first-order jet in the atom positions.  Its arithmetic is
-// the chain rule, checked against analytic derivatives and central finite differences; it stays sparse in atoms; a translation-invariant
-// quantity's differential sums to zero; the pullback accumulates a weighted differential into a force array.
+// File: src/AD/tests/Jet.C  AD::Jet<T> (qchem.AD.Jet): its arithmetic is the chain rule, checked against analytic derivatives and central finite
+// differences; it holds only the variables it depends on; a translation-invariant quantity's derivatives sum to zero; AddWeightedTo
+// accumulates weighted derivatives into an array.
 #include <gtest/gtest.h>
 #include <cmath>
 #include <vector>
-import qchem.PositionJet;
+import qchem.AD.Jet;
 import qchem.Vector3D;
 
 using namespace qchem;
-using Jet=PositionJet<double>;
+using Jet=AD::Jet<double>;
 using V3=Vector3D<double>;
 
 namespace
@@ -38,18 +38,18 @@ double& C(V3& v, int k) {return k==0 ? v.x : k==1 ? v.y : v.z;}
 double  C(const V3& v, int k) {return k==0 ? v.x : k==1 ? v.y : v.z;}
 }
 
-TEST(PositionJet, ADistancesDifferentialIsTheUnitVectorAndTouchesOnlyItsTwoAtoms)
+TEST(Jet, ADistancesDifferentialIsTheUnitVectorAndTouchesOnlyItsTwoPoints)
 {
     const Jet r=Distance(kR,1,3);
     EXPECT_NEAR(r.Value(), norm(kR[1]-kR[3]), 1e-15);
-    ASSERT_EQ(r.Derivatives().size(), 2u) << "sparse: atoms 1 and 3 only";
+    ASSERT_EQ(r.Derivatives().size(), 2u) << "points 1 and 3 only";
     const V3 e=(1.0/norm(kR[1]-kR[3]))*(kR[1]-kR[3]);
     EXPECT_LT(norm(r.D(1)-e), 1e-15);
     EXPECT_LT(norm(r.D(3)+e), 1e-15);
-    EXPECT_EQ(norm(r.D(0)), 0.0) << "an absent atom has an exactly zero derivative";
+    EXPECT_EQ(norm(r.D(0)), 0.0) << "an absent point has an exactly zero derivative";
 }
 
-TEST(PositionJet, ACompositesDifferentialIsTheFiniteDifference)
+TEST(Jet, ACompositesDifferentialIsTheFiniteDifference)
 {
     const Jet f=Composite(kR);
     const double h=1e-6;
@@ -57,11 +57,11 @@ TEST(PositionJet, ACompositesDifferentialIsTheFiniteDifference)
         for (int k=0;k<3;k++)
         {
             auto p=kR, m=kR; C(p[A],k)+=h; C(m[A],k)-=h;
-            EXPECT_NEAR(C(f.D(A),k), (Composite(p).Value()-Composite(m).Value())/(2*h), 1e-9) << "atom " << A << " axis " << k;
+            EXPECT_NEAR(C(f.D(A),k), (Composite(p).Value()-Composite(m).Value())/(2*h), 1e-9) << "point " << A << " axis " << k;
         }
 }
 
-TEST(PositionJet, ATranslationInvariantQuantitysDifferentialSumsToZero)
+TEST(Jet, ATranslationInvariantQuantitysDifferentialSumsToZero)
 {
     const Jet f=Composite(kR);
     V3 sum(0,0,0);
@@ -69,24 +69,24 @@ TEST(PositionJet, ATranslationInvariantQuantitysDifferentialSumsToZero)
     EXPECT_LT(norm(sum), 1e-14);
 }
 
-TEST(PositionJet, ThePullbackAccumulatesAWeightedDifferential)
+TEST(Jet, ThePullbackAccumulatesAWeightedDifferential)
 {
     const Jet f=Distance(kR,0,2), g=Distance(kR,1,3);
     std::vector<V3> F(kR.size(), V3(0,0,0));
     f.AddWeightedTo(F, 2.0);
     g.AddWeightedTo(F, -0.5);
     const Jet sum=2.0*f-0.5*g;   // the same thing, by arithmetic
-    for (size_t A=0;A<kR.size();A++) EXPECT_LT(norm(F[A]-sum.D(A)), 1e-15) << "atom " << A;
+    for (size_t A=0;A<kR.size();A++) EXPECT_LT(norm(F[A]-sum.D(A)), 1e-15) << "point " << A;
     std::vector<V3> small(2);
-    EXPECT_THROW(g.AddWeightedTo(small, 1.0), std::out_of_range) << "atom 3 is past a two-atom force array";
+    EXPECT_THROW(g.AddWeightedTo(small, 1.0), std::out_of_range) << "point 3 is past a two-point array";
 }
 
-TEST(PositionJet, MergingKeepsTheAtomListSortedWithNoDuplicates)
+TEST(Jet, MergingKeepsTheListSortedWithNoDuplicates)
 {
     const Jet a=Jet::Coordinate(3,0,1.0)+Jet::Coordinate(1,1,2.0), b=Jet::Coordinate(2,2,0.5)*Jet::Coordinate(1,0,3.0);
     const Jet c=a*b+a;
     size_t last=0; bool first=true;
-    for (const auto& e : c.Derivatives()) { if (!first) EXPECT_LT(last, e.atom); last=e.atom; first=false; }
-    EXPECT_EQ(c.Derivatives().size(), 3u) << "atoms 1, 2, 3";
+    for (const auto& e : c.Derivatives()) { if (!first) EXPECT_LT(last, e.i); last=e.i; first=false; }
+    EXPECT_EQ(c.Derivatives().size(), 3u) << "points 1, 2, 3";
     EXPECT_THROW(Jet::Coordinate(0,3,1.0), std::invalid_argument);
 }

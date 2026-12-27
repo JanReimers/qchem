@@ -6,7 +6,7 @@ module;
 #include <cassert>
 export module qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.GaussianIntegrals; 
 import std.compat;
-import qchem.Math;
+import qchem.Constants;   // FourPi, Pi
 //###################################################################
 //
 //  Hand coded Gaussian integrals.

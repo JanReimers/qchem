@@ -17,7 +17,7 @@
 // Solve, then drop λ.  The caller owns the history + builds B with ITS OWN inner product.
 module;
 export module qchem.Math.DIIS;
-import qchem.Blaze;   // rsmat_t / rmat_t / rvec_t + blazem::{zero,svd,solve,subvector}
+import qchem.Blaze;   // rsmat_t / rmat_t / rvec_t + blazem::{svd,solve,subvector}
 
 export namespace qchem::Math::DIIS
 {
