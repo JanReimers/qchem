@@ -102,14 +102,14 @@ double VWN_Vdn(double up, double dn) { return AD::Gradient2<VWN_E>(up,dn)[1]; }
 //! 0 * f''(+-1) = 0 * inf.  v^s = dE/drho|_zeta + dE/dzeta dzeta/drho_s, with dzeta/drho_up = (1-zeta)/rho, dzeta/drho_dn = -(1+zeta)/rho.
 //! NOT SYMMETRIC in (s, t): the mapped potential is not the gradient of an energy, so f^ud != f^du here.
 double VWN_EZ(double rho, double z) { return rho*VWN_Eps(rho,z); }
-double VWN_VZ(double rho, double z, int s)
+template <int s> double VWN_VZ(double rho, double z)   // s = 0 up, 1 down
 {
-    auto g=__enzyme_autodiff<enzyme::tuple<double,double>>(reinterpret_cast<void*>(VWN_EZ), enzyme_out, rho, enzyme_out, z);
-    return enzyme::get<0>(g) + enzyme::get<1>(g)*(s==0 ? 1.0-z : -(1.0+z))/rho;
+    const auto [dRho,dZeta]=AD::Gradient2<VWN_EZ>(rho,z);
+    return dRho + dZeta*(s==0 ? 1.0-z : -(1.0+z))/rho;
 }
 double VWN_FEdge(double rho, double z, int s)
 {
-    return __enzyme_fwddiff<double>(reinterpret_cast<void*>(VWN_VZ), enzyme_dup, rho, 1.0, enzyme_const, z, enzyme_const, s);
+    return s==0 ? AD::ForwardDerivative<VWN_VZ<0>>(rho,z) : AD::ForwardDerivative<VWN_VZ<1>>(rho,z);   // zeta held constant
 }
 
 // ---- the faces -----------------------------------------------------------------------------------------------------------
