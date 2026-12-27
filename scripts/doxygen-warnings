@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""NO NEW DOXYGEN WARNING: run doxygen over the sources and compare its warnings with the known ones in scripts/doxygen-warnings.todo
+(user 2026-12-27: old warnings wait for their library's review, "as long as you are able spot any new warnings").
+
+usage: doxygen-warnings ROOT           report every difference, exit 1 if any (ctest DoxygenWarnings)
+       doxygen-warnings ROOT --todo    print the current warnings in the list's format
+
+A warning is known by its file, its text and the name of the function it is about, never by its line number or the argument list.
+THE LIST ONLY SHRINKS: a new warning is fixed, not listed, and one that is gone loses its line.
+The run draws no graphs (a third of the time) and writes only to a temporary directory.  Another doxygen version words its warnings differently,
+so without version PIN the check is skipped (exit 77)."""
+import collections, os, re, shutil, subprocess, sys, tempfile
+PIN = '1.15.0'
+
+root = os.path.abspath(sys.argv[1])
+have = subprocess.run(['doxygen', '--version'], capture_output=True, text=True).stdout.split()[:1] if shutil.which('doxygen') else ['none']
+if have != [PIN]: print(f'SKIPPED: this check needs doxygen {PIN}, found {have[0] if have else "none"}'); sys.exit(77)
+
+with tempfile.TemporaryDirectory(prefix='doxygen-warnings-') as tmp:
+    log = os.path.join(tmp, 'log')
+    with open(os.path.join(root, 'Doxyfile')) as f: config = f.read()
+    config += f'\nOUTPUT_DIRECTORY={tmp}\nWARN_LOGFILE={log}\nHAVE_DOT=NO\nGENERATE_LATEX=NO\nQUIET=YES\n'
+    r = subprocess.run(['doxygen', '-'], input=config, cwd=root, capture_output=True, text=True)
+    if r.returncode: print(r.stderr[-2000:]); sys.exit(f'doxygen failed (exit {r.returncode})')
+    with open(log) as f: lines = f.read().split('\n')
+
+found, where = collections.Counter(), {}
+for i, l in enumerate(lines):
+    m = re.match(r'(?:(.*?):(\d+): )?(warning|error): (.*)$', l)
+    if not m or 'HAVE_DOT is not set' in l: continue
+    path, text = (m.group(1) or '-').replace(root + '/', ''), m.group(4).strip()
+    if text.endswith(' for'):                          # the declaration it names is on the next lines: past any template header, up to its argument list
+        j = i + 1
+        while j < len(lines) and re.match(r'\s*template\s*<.*>\s*$', lines[j]): j += 1
+        if j < len(lines): text += ' ' + lines[j].split('(')[0].strip()
+    key = f'{path}: {re.sub(r"\s+", " ", text.replace(root + "/", ""))}'
+    found[key] += 1
+    where.setdefault(key, m.group(2))
+
+if '--todo' in sys.argv[2:]:
+    for k in sorted(found.elements()): print(k)
+    sys.exit(0)
+
+with open(os.path.join(root, 'scripts', 'doxygen-warnings.todo')) as f:
+    known = collections.Counter(l for l in f.read().split('\n') if l and not l.startswith('#'))
+new, gone = found - known, known - found
+for k in sorted(new):  print(f'NEW (line {where[k]}): {k}')
+for k in sorted(gone): print(f'GONE, delete its line from scripts/doxygen-warnings.todo: {k}')
+if new or gone: sys.exit(1)
+print(f'no new doxygen warning; {sum(known.values())} known ones wait for their library\'s review (scripts/doxygen-warnings.todo)')

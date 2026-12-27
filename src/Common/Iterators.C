@@ -7,6 +7,11 @@
 //! \c operator[] returns it; the \c D range casts each element to the face \c D, and an element without that face throws
 //! \c FaceMissing naming its index.  Both model \c std::forward_iterator, so they also drive the \c std::views adaptors.
 //!
+//! \par What a container must offer
+//! \c operator[](size_t) (\c Indexed), and for the \c D range one that returns a pointer to a class with virtual functions (\c IndexedFaces).
+//! Both are checked where the range is named, so the container must be complete there: inside its own class write <tt>auto Iterate() const
+//! {...}</tt>, as the sample does.  A spelled-out return type is refused, as if the container had no \c operator[].
+//!
 //! \anchor Iterators_usage
 //! \par Usage
 //! \include Common/examples/Iterators.C
@@ -16,6 +21,16 @@ import qchem.FaceMissing;   // RequireFace: Iterate<D> over an element that is n
 
 namespace qchem {
 
+// User 2026-12-27 ("Yes, include them").
+//! \brief A container read by position: \c c[i] takes a \c size_t and returns something.
+export template <class C> concept Indexed = requires(C& c, std::size_t i) { {c[i]} -> std::destructible; };
+
+// Whether an ELEMENT has the face is a fact about the object, so that check stays at run time (FaceMissing).
+//! \brief An \c Indexed container whose elements can be cast to the face \a D: \c c[i] is a pointer to a class with virtual functions.
+export template <class C, class D> concept IndexedFaces = Indexed<C> && std::is_class_v<D>
+    && std::is_pointer_v<std::remove_cvref_t<decltype(std::declval<C&>()[std::size_t{}])>>
+    && std::is_polymorphic_v<std::remove_pointer_t<std::remove_cvref_t<decltype(std::declval<C&>()[std::size_t{}])>>>;
+
 //! \brief The iterator \c IndexProxy hands out: position \a i in a container \a C, read through \c C::operator[](size_t).
 //!
 //! The container's storage stays private: this only ever calls \c operator[], so a Structure or a BasisSet can keep its elements in a
@@ -23,7 +38,7 @@ namespace qchem {
 //! (\c views::filter, \c views::transform, ...).  An element comes back by value (usually a pointer), so \c iterator_category is input.
 //!
 //! \ref Iterators_usage "Sample"
-export template <class C> class IndexIterator
+export template <Indexed C> class IndexIterator
 {
 public:
     using reference         = decltype(std::declval<C&>()[std::declval<std::size_t>()]);
@@ -49,7 +64,7 @@ private:
 //! Constness is carried by \a C (\c IndexProxy<const BasisSet>).  It borrows the container: use it while the container lives.
 //!
 //! \ref Iterators_usage "Sample"
-export template <class C> class IndexProxy
+export template <Indexed C> class IndexProxy
 {
 public:
     IndexProxy(C* c, std::size_t n) : itsC(c), itsN(n) {};
@@ -66,7 +81,7 @@ private:
 //! carried by \a C and \a D, so one template serves const iteration (C = const Foo, D = const Bar) and mutable (C = Foo, D = Bar).
 //!
 //! \ref Iterators_usage "Sample"
-export template <class D, class C> class D_IndexIterator
+export template <class D, IndexedFaces<D> C> class D_IndexIterator
 {
 public:
     using reference         = D*;
@@ -94,7 +109,7 @@ private:
 //! \brief A range over the \a n elements of a container, each as its face \a D: what \c Iterate<D>() returns.  It borrows the container.
 //!
 //! \ref Iterators_usage "Sample"
-export template <class D, class C> class D_IndexProxy
+export template <class D, IndexedFaces<D> C> class D_IndexProxy
 {
 public:
     D_IndexProxy(C* c, std::size_t n) : itsC(c), itsN(n) {};

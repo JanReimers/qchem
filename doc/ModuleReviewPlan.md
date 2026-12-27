@@ -55,6 +55,14 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
     missing, a sample that is not built, a hand-typed `\code` or a `\file` block, and a date, ruling, lane or tracker id in a `//!` line.  The
     modules not done yet are listed in `scripts/doc-samples.todo` (340 of 355 at the start); a review deletes its lines, and none is ever added.
 
+  Doxygen's own warnings (user 2026-12-27: they wait for their library's review, *"fine as long as you are able spot any new warnings"*): the ctest
+  `DoxygenWarnings` fails on a new one.  The known ones are in `scripts/doxygen-warnings.todo` (9 at the start); a review fixes its library's.
+
+  The library's own page (`src/<dir>/<lib>.dox`) shows two pictures at the end of the review (user 2026-12-27: *"We should put those diagrams on the qcCommon
+  group page"*): the module graph, `\dotfile <lib>.dot` from `scripts/module-graph . <lib>`, which the ctest `ModuleGraphsCurrent` keeps true to the import lines;
+  and the Martin plot of the present state, `\image html <lib>_main_sequence.svg`, redrawn by hand with `doc/diagrams/module_review_plots.py` (no `--before`: the
+  comparison with the start is history, and stays in the record).
+
 Suggested order inside a library: 8a → 1 → 2 → 7 → 3/4/5 → Exp/Imp/Rules/Tests/Threads → 6 → Docs → 8b.
 
 **Sweeps** (controller, 2026-12-21): a change that cannot move a number (moves, renames, links, docs, exports, bodies to Imp/) lands on
@@ -88,7 +96,7 @@ any order; a library is reviewed only after everything it links.
 
 | library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Threads | 6 Face | Docs | 8b | record |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ✓ | · | ModuleReview_qcCommon.md |
+| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
 | qcMath | ✓ | ✓ | ✓ | ✓ | · | · | · | · | → | · | · | · | · | · | · | ModuleReview_qcMath.md |
 | qcAD | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
@@ -129,3 +137,8 @@ any order; a library is reviewed only after everything it links.
   converged states"): restore a vendored D from `decks/states/` instead of converging one.
 - **qcRadial_BS, Tests** (lane B, 2026-12-21): `src/BasisSet/Radial/tests` carries its own copy of `gtestmain.C`, which UTLattice_BS and
   UTGaussian_BS use too; every other plain unit exe uses `src/Common/tests/gtestmain.C`.  One main, or say why not.
+- **qcSymmetry, DAG** (lane B, 2026-12-27, qcCommon 8b): a change to `qchem.Outcome` recompiles 734 of 1175 files, 664 of them because `qchem.Symmetry.Group`'s interface
+  imports it.  Can that import move to an `Imp/` unit or to a narrower module?  (`scripts/import-blast --module qchem.Outcome`)
+- **qcBasisSet, DAG** (the same): `qchem.InstanceToken` has 8 importing files and recompiles 530, 517 of them through `qchem.BasisSet.IrrepBasisSet`.
+- **qcCommon, stability** (the same): run `scripts/interface-stability . src/Common 2026-12-28` about the end of February 2027 and compare with the 8 breaking changes a month
+  of `doc/Records/ModuleReview_qcCommon.md` 8a.

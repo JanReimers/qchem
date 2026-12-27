@@ -114,6 +114,7 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
 | T1 (loose ends, 2026-12-23; user: "Tidy-ups first, then R4") | the export audit's last two names go: `PeriodicTable::GetDHFOrbitals` and `DHFOrbitalRecord` (no client anywhere; the data file keeps the orbital eigenvalues); the bodies left in interfaces with edit history move to `Imp/`: PeriodicTable's 10 accessors and `get`, Parallel's `InOuterLoop`, `OuterLoopScope`, `OuterThreads`, `InnerThreads` (the depth counter becomes Imp-private); `HDF5::ReadInt` says it is a test seam; doxygen `\file`/`\brief` for Streamable, stl_io, Json, Iterators, Strings and PeriodicTable (`stream.C`'s header named the wrong file) | d68dd8acb |
 | L1 (Clean, 2026-12-26; user: "Yes, delete it") | `qchem.stl_io` deleted: no importer left anywhere | 16f0b79cc |
 | D1 (Docs, 2026-12-26; user: "Adopt it") | 16 compiled and run sample programs in `src/Common/examples` replace the hand-typed `\code` blocks of the 15 modules, their members and the run-report page; the overview of each module sits on its module page (no `\file` block); project history moved from `//!` to `//` comments; `qchem_add_examples`, `scripts/audit-doc-samples` with its shrinking list, ctest `DocSampleAudit`.  Writing the samples found one Face defect: `MeasureDisplayWidth` was in the global namespace, now `qchem::` | 430c5392a |
+| C1 (concepts; user 2026-12-27 "Yes, add them", "Yes, include them") | SlotMap: `SlotKey`, `SlotValue`, `SlotBuilder`, `SlotMeasure`; Iterators: `Indexed`, `IndexedFaces`.  No use in the project needed a change.  New UTCommon tests/Iterators.C | ee0760928 |
 
 ## Placement questions put to the user (2026-12-21, through the controller)
 
@@ -275,3 +276,67 @@ a hot path) so that a later violation is loud in every build rather than found o
 The rest of qcCommon's thread surface, read: SlotMap (mutex; its threaded-fill test), the timing ledger (`g_timesMutex`), `Phase` (a
 per-thread stack), InstanceToken (atomic; G2's four-thread test), Parallel's overrides (F3: scope-only writes outside regions),
 `Diagnostics::Scoped` (calling thread, outside regions), FPTrap (process mask set in main before any region).  Nothing else to change.
+
+## Step 8b: the end of the review (2026-12-27, on ee0760928)
+
+The user's last look at the faces: *"Interfaces are fine, go ahead with the dependency diagram."*
+
+### Who imports whom
+
+![qcCommon dependencies](../diagrams/ModuleReview_qcCommon_8b_dependencies.svg)
+
+Fifteen modules (20 at the start), 12 arrows, no other qc* library.  `scripts/importprobe` on qcCommon's own files confirms ten of the arrows with the
+compiler: without that import the file does not compile.  The other two it cannot judge: Iterators -> FaceMissing is needed only when the template is used,
+and Reporting.Render -> Reporting is a re-export.  Five arrows are in an interface (solid); the other seven are in `Imp/` units only.
+
+The library's Doxygen page shows the same graph without the counts, generated and checked (`scripts/module-graph`, ctest `ModuleGraphsCurrent`).
+
+FaceMissing and InstanceToken stay modules of their own, though each has an arrow from one small module only (asked by the user, 2026-12-27).  RequireFace is used on about 150 lines
+outside qcCommon.  InstanceToken belongs to the OBJECT a cache is keyed by (IrrepBasisSet, RasterLadder), SlotMap to the cache's owner; merged, an edit to SlotMap would
+recompile 530 files, not 363.
+
+Two loops, both closed only through `Imp/` units, so C++ allows them and no rebuild runs around them:
+- Reporting <-> Reporting.Render: a section that completes is rendered on the console, and the renderer reads the report's types;
+- Reporting.Render <-> Timing: the renderer charges its own time to a bucket, and the timing table prints through the renderer.
+They are inside one library, one job split in three interfaces (doc/ReportingSplitDesign.md), so they stay.
+
+### Martin's metrics
+
+![qcCommon main sequence, start and end](../diagrams/ModuleReview_qcCommon_8b_main_sequence.svg)
+
+Made as at 8a (`scripts/importstatic` + `scripts/importtable`, every import line counted).
+
+| module | importer files | Ca | Ce | I | A | D | a change recompiles |
+|---|---|---|---|---|---|---|---|
+| Reporting | 141 (169) | 132 | 3 | 0.02 | 0.00 | 0.98 | 358 |
+| Parallel | 64 (59) | 61 | 0 | 0.00 | -- | -- | 258 |
+| FaceMissing | 56 (53) | 49 | 0 | 0.00 | 0.00 | 1.00 | 466 |
+| Timing | 46 (new) | 42 | 2 | 0.05 | 0.00 | 0.95 | 242 |
+| PeriodicTable | 44 (47) | 44 | 1 | 0.02 | 0.00 | 0.98 | 140 |
+| Outcome | 41 (38) | 41 | 0 | 0.00 | -- | -- | 734 |
+| Json | 34 (30) | 23 | 0 | 0.00 | -- | -- | 386 |
+| FormatGuard | 32 (new) | 32 | 0 | 0.00 | 0.00 | 1.00 | 37 |
+| Diagnostics | 26 (24) | 24 | 0 | 0.00 | -- | -- | 64 |
+| SlotMap | 18 (17) | 18 | 1 | 0.05 | 0.00 | 0.95 | 363 |
+| FPTrap | 9 (6) | 9 | 0 | 0.00 | -- | -- | 29 |
+| InstanceToken | 8 (5) | 8 | 0 | 0.00 | 0.00 | 1.00 | 530 |
+| Reporting.Render | 5 (new) | 5 | 4 | 0.44 | -- | -- | 6 |
+| Iterators | 4 (2) | 4 | 1 | 0.20 | 0.00 | 0.80 | 430 |
+| Strings | 4 (6) | 4 | 0 | 0.00 | -- | -- | 5 |
+
+(In brackets: importer files at 8a.  "A change recompiles" is `scripts/import-blast`: every file reached through any chain of imports, of 1175.
+-- = no A: no non-value class found.  The tool misses `class [[nodiscard]] Outcome`; it is concrete, so it would sit at A = 0 with the rest.)
+
+Reading: how far are the classes from the main sequence?  As far as they can be, D = 0.8 to 1.  The mean went from
+0.81 to 0.96, mostly because Streamable, the only abstract module (D = 0), was deleted.  That is the design of a utility library: concrete, and used by everyone.  What the review could change is what a concrete
+module costs the others, and there it moved: Reporting's importers went from 169 to 141, since its timing ledger, format guard and renderer are modules of their own.
+
+**The importer count hides the reach.**  InstanceToken has 8 importing files and recompiles 530, through `IrrepBasisSet`; Outcome has 41 and recompiles 734, 664 of them through
+`qchem.Symmetry.Group`.  8a's blast table multiplied by direct importers, so it understated these two.  The place to shorten the chain is the library that carries
+it, so both are banked in `doc/ModuleReviewPlan.md` for the qcSymmetry and qcBasisSet rows.
+
+### Interface stability
+
+No volatility plot: since 8a the edits ARE the review.  For the record, `scripts/interface-stability` from 2026-12-21 to this commit counts 73 interface landings on the 15 modules:
+3 only added declarations, 17 changed or removed one, 53 changed none (mostly documentation).  Whether the faces now stay still shows only over ordinary work: re-measure from
+about the end of February 2027 and compare with 8a's 8 breaking changes a month.

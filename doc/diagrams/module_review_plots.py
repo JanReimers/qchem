@@ -9,7 +9,10 @@
 Literal colours (an image viewer ignores CSS variables; doc/diagrams/library_dag.svg's lesson) with a class-level dark override.
   --files TSV: "module<TAB>count" per line overrides the importer-file count (e.g. the TUs a module REACHES through re-export
   chains, which is what an interface edit rebuilds when a widely imported module re-exports it; the table counts direct importers).
-Usage: doc/diagrams/module_review_plots.py TABLE.md STABILITY.txt LIB OUT_PREFIX [--compare LIB2] [--title TEXT] [--files TSV]"""
+  --before RECORD.md: step 8b.  The baseline's table in the library's review record (| module | files | libs | Ca | Ce | I | A | D |) is drawn as
+  hollow dots, with the modules that left the library since listed under the table.
+  STABILITY.txt may be - : no volatility plot (8b right after a review would measure the review's own edits).
+Usage: doc/diagrams/module_review_plots.py TABLE.md STABILITY.txt LIB OUT_PREFIX [--compare LIB2] [--title TEXT] [--files TSV] [--before RECORD.md]"""
 import re, sys, html
 a=sys.argv[1:]
 table, stab, lib, out = a[:4]
@@ -25,16 +28,21 @@ if '--files' in a:
     for l in open(a[a.index('--files')+1]):
         m,n=l.split()
         if m in rows: rows[m]['files']=int(n)
+before={}   # module (no qchem.) -> (I, A) at the baseline, A defined only
+if '--before' in a:
+    for l in open(a[a.index('--before')+1]):
+        c=[x.strip() for x in l.split('|')]
+        if len(c)==10 and c[2].isdigit() and c[7]!='--' and c[1] not in before: before[c[1]]=(float(c[6]),float(c[7]))
 st={}
-for l in open(stab):
+for l in (open(stab) if stab!='-' else ()):
     p=l.split()
     if not p: continue
     st[p[0]]={k:int(v) for k,v in re.findall(r'(\w+)=\s*(\d+)',l)}
 CSS='''<style>
  .bg{fill:#ffffff} .ink{fill:#191919} .ink2{fill:#666666} .grid{stroke:#e7e7e7} .axis{stroke:#c2c2c2} .seq{stroke:#9c9c9c}
- .s1{fill:#257de0} .s2{fill:#f47230} .s3{fill:#00b894} .s1l{stroke:#ffffff}
+ .s1{fill:#257de0} .s2{fill:#f47230} .s3{fill:#00b894} .s1l{stroke:#ffffff} .b0{stroke:#f47230}
  @media (prefers-color-scheme: dark){ .bg{fill:#191919} .ink{fill:#efefef} .ink2{fill:#9c9c9c} .grid{stroke:#303030}
-   .axis{stroke:#474747} .seq{stroke:#666666} .s1{fill:#338ced} .s2{fill:#e76624} .s3{fill:#00a888} .s1l{stroke:#191919} }
+   .axis{stroke:#474747} .seq{stroke:#666666} .s1{fill:#338ced} .s2{fill:#e76624} .s3{fill:#00a888} .s1l{stroke:#191919} .b0{stroke:#e76624} }
  text{font-family:system-ui,-apple-system,Segoe UI,sans-serif}
 </style>'''
 def esc(s): return html.escape(s)
@@ -61,6 +69,9 @@ undefined=sorted(m.replace('qchem.','') for m,r in rows.items() if r['lib']==lib
 if cmp_lib:
     for (I,A),ms in groups(cmp_lib).items():
         o.append(f'<circle class="s2" cx="{x(I)}" cy="{y(A)}" r="5" fill-opacity="0.55"><title>{esc(cmp_lib)}: {esc(", ".join(ms))} (I={I}, A={A})</title></circle>')
+for (I,A) in sorted(set(before.values())):
+    ms=[m for m in before if before[m]==(I,A)]
+    o.append(f'<circle class="b0" cx="{x(I)}" cy="{y(A)}" r="9" stroke-width="2" fill="none"><title>at the start: {esc(", ".join(ms))} (I={I}, A={A})</title></circle>')
 lab=[]
 for (I,A),ms in sorted(groups(lib).items()):
     o.append(f'<circle class="s1 s1l" cx="{x(I)}" cy="{y(A)}" r="6" stroke-width="2"><title>{esc(", ".join(ms))} (I={I}, A={A})</title></circle>')
@@ -72,9 +83,17 @@ rowsd=sorted(((abs(A+I-1),m,I,A) for (I,A),ms in groups(lib).items() for m in ms
 for k,(D,m,I,A) in enumerate(rowsd):
     yy=T+24+16*k
     o.append(f'<text class="ink" x="{tx}" y="{yy}" font-size="12">{esc(m)}</text><text class="ink2" x="{tx+170}" y="{yy}" font-size="12" text-anchor="end">{I:.2f}</text><text class="ink2" x="{tx+210}" y="{yy}" font-size="12" text-anchor="end">{A:.2f}</text><text class="ink" x="{tx+250}" y="{yy}" font-size="12" text-anchor="end">{D:.2f}</text>')
+gone=sorted(m for m in before if 'qchem.'+m not in rows or rows['qchem.'+m]['lib']!=lib)
+if gone:
+    yy=T+24+16*len(rowsd)+18
+    o.append(f'<text class="ink" x="{tx}" y="{yy}" font-size="12" font-weight="600">left {esc(lib)} (values at the start)</text>')
+    for k,m in enumerate(gone):
+        I,A=before[m]; yk=yy+20+16*k
+        o.append(f'<text class="ink2" x="{tx}" y="{yk}" font-size="12">{esc(m)}</text><text class="ink2" x="{tx+170}" y="{yk}" font-size="12" text-anchor="end">{I:.2f}</text><text class="ink2" x="{tx+210}" y="{yk}" font-size="12" text-anchor="end">{A:.2f}</text><text class="ink2" x="{tx+250}" y="{yk}" font-size="12" text-anchor="end">{abs(A+I-1):.2f}</text>')
 ly=T+P+58
 o.append(f'<circle class="s1" cx="{L+6}" cy="{ly-4}" r="6"/><text class="ink" x="{L+18}" y="{ly}" font-size="12">{esc(lib)}</text>')
 if cmp_lib: o.append(f'<circle class="s2" cx="{L+130}" cy="{ly-4}" r="5" fill-opacity="0.55"/><text class="ink" x="{L+142}" y="{ly}" font-size="12">{esc(cmp_lib)} (for comparison)</text>')
+if before: o.append(f'<circle class="b0" cx="{L+136}" cy="{ly-4}" r="8" stroke-width="2" fill="none"/><text class="ink" x="{L+150}" y="{ly}" font-size="12">at the start of the review (step 8a)</text>')
 und=', '.join(undefined); wrap=[]; cur=''
 for w in und.split(', '):
     if len(cur)+len(w)>110: wrap.append(cur); cur=''
@@ -82,6 +101,7 @@ for w in und.split(', '):
 wrap.append(cur)
 for k,s in enumerate(['No A (no non-value class): '+wrap[0]]+wrap[1:]): o.append(f'<text class="ink2" x="{L}" y="{ly+20+14*k}" font-size="11">{esc(s)}</text>')
 o.append('</svg>'); open(out+'_main_sequence.svg','w').write('\n'.join(o)+'\n')
+if stab=='-': print('wrote',out+'_main_sequence.svg'); sys.exit(0)
 # ---- volatility
 mods=[m for m in rows if rows[m]['lib']==lib and m in st and st[m].get('commits',0)>0]
 val=lambda m: st[m]['commits']*rows[m]['files']
