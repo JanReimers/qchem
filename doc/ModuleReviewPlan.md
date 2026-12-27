@@ -97,7 +97,7 @@ any order; a library is reviewed only after everything it links.
 | library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Threads | 6 Face | Docs | 8b | record |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
-| qcMath | ✓ | ✓ | ✓ | ✓ | · | · | · | · | → | · | · | · | · | · | · | ModuleReview_qcMath.md |
+| qcMath | ✓ | ✓ | ✓ | ✓ | · | · | · | · | → | · | · | · | · | ✓ | · | ModuleReview_qcMath.md |
 | qcAD | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
@@ -125,7 +125,7 @@ any order; a library is reviewed only after everything it links.
 
 - Coordinate with lane G's CleanCode D-COMMON-RUN-SPECIFIC step 1 (Climb, RunControl, SCFCap move up; the test main splits): lane B
   edits none of those files while it is open.  Also on this library: D-NANMAX-HOME, OOD-SOLID V-MIXER-HOME and V-RUNPOLICY-IN-LIBRARIES.
-- **Tests** (first look): `src/Common/tests` holds qcMath's tests too (BlasProducts, Blaze, FFT, GaussianSlater, NUFFT, PositionJet,
+- **Tests** (first look): `src/Common/tests` holds qcMath's tests too (BlasProducts, Blaze, FFT, GaussianSlater (now Rk_Gaussian), NUFFT, PositionJet (now qcAD's Jet),
   ReadOnly, SpecialFunctions): UTCommon reaches outside its purview, as UTMath does.
 - **DAG** (first look): qcCommon links no qc* library; it links OpenBLAS (`PinBlasToOneThread`, qchem.Parallel) and HDF5 privately.
   Fourteen libraries link it directly.

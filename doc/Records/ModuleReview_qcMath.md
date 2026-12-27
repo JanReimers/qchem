@@ -124,3 +124,29 @@ new UTMath cases); anchordiff 0 movers against land138 and against land139's rer
 (`LastTest.short.land139.rerun8.log`; the 5 "movers" against `land139.log` are those first-run failures).  So M3 (Matrix3D
 negation) and M5 (Bessel at small x) moved no anchor at 1e-10: no caller relied on the transposed negation, and the LAPW/APW
 gates did not move.  Log: `~/Code/qchem6-runs/laneB-blocked/LastTest.short.review-math-M39.log`.
+
+## The user's read of the pages (2026-12-27)
+
+The user went through every qcMath page and left comments module by module.  What each led to:
+
+| comment | what was done |
+|---|---|
+| pages by module, not by file; no history, no insider memos | each module has one page with a compiled sample (`src/Math/examples`, `src/AD/examples`); the history that is still useful is in plain `//` comments |
+| `blazem::zero`, `zeroH` | removed: `hmat_t<T>(n, 0.0)` says the same (the constructor is in our Blaze fork) |
+| `blazem::conjs` ("blazem is ours, should we not export blazem::conj ?") | removed: Blaze's own `conj` did nothing to a single complex number until our pin c90b4a299; it does now, so `blazem::conj` serves a number, a vector and a matrix (test `Blaze.ConjConjugatesANumberAnElementAndAMatrix`) |
+| the Blaze levels on one page | `src/Math/Blaze.dox`, page `blaze_levels`, linked from every level |
+| `qchem.Math.ReadOnly` "merge into one of the blaze modules?" | in `qchem.Blaze` |
+| `qchem.CMath`: do we still need it? `qchem.Math`: "more noise than convenience" | both removed; a file imports `std` and the module it uses (`qchem.Constants`, `qchem.IntPow`, ...) |
+| `qchem.Math.Angular` into SolidHarmonics; `RealYlm` to take an `rvec3` | done |
+| GaussianSlater → `Rk_Gaussian`, the same for Slater functions, `n` for the powers | `qchem.Math.Rk_Gaussian` and `qchem.Math.Rk_Slater` on one shared recursion; the radial Slater `RkEngine` fills its tables from it, so the factorial table no longer limits its l and `PascalTriangle.C` is gone |
+| FFT: any combination of 1-D / 3-D and size | one engine, PocketFFT, for every size; our radix-2 is gone (3 to 5 times slower on its own sizes, the powers of two) |
+| NUFFT into FFT?  PointSampling into FFT? | no: a change to `qchem.PointSet` recompiles 616 files (every mesh is a point set), a change to `qchem.FFT` 11 (`scripts/import-blast`) |
+| `PointSampling`: "I don't see a class or struct named PointSet"; `SampleOn` as an overload of `op()` | `qchem.PointSet`, class `PointSet`; `f(mesh)` |
+| `PositionJet`: "Why is it a PositionJet and not just a Jet?", "Does this belong in the qcAD library?" | `qchem::AD::Jet<T>`, module `qchem.AD.Jet`, in qcAD |
+| `Projections` out of place | OOD-SOLID V-PROJECTIONS-HOME, for the qcFitting or qcChargeDensity row |
+
+Kept, with the reason on the page: `qchem.IntPow` (`std::pow(double,int)` calls the general power; C23's `pown` is not in C++23; ours is also the fastest of
+the four measured), `qchem.Math.DIIS` (qcDensityMixing and qcSCFAccelerator both use it, and neither may link the other).  Not added, for want of a client: a Slater
+partner of `qchem.Math.Gaussian`; a gradient over a whole mesh in `DifferentiableFunction` (one diagnostic loop would use it).
+
+Removed because nothing called it: `blasm::AddSlabProduct`, `FFT::IsPow2`, `FFT::NextPow2`, `col_t`, `rcol_t`.
