@@ -21,6 +21,7 @@ import qchem.KindDefaultsPolicy;               // ReportKindDefaults: each unsta
 import qchem.DispersionPolicy;                 // ResolveSolidDispersion: the D3 model's parameters and refusals
 import qchem.BasisCoverage;                    // RequireBasisCovers: a basis lacking an element is refused before the build
 import qchem.PPBasisCorePolicy;                // ReportPPBasisCoreMismatch: a basis describing the core its PP removed (WARN)
+import qchem.BasisTrimPolicy;                  // RequireTrimKeepsOccupied: no trim empties an occupied channel
 import qchem.BasisKindPolicy;                  // JudgeBasisKind: the KIND the basis file states, judged against the run
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4); kMeshGeometryTol
 import qchem.Lattice_3D.SymmetrySnap; // SnapToSpaceGroup: the symmetry snap policy
@@ -1049,6 +1050,12 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     rec.tolerances.relCutoffSafety=opts.solid.accuracyCalibration.relCutoffSafety;   // the pair rule's stiffness is a calibration: Decide writes the same value
     GaussianBasisRecipe frozen=rec;
     std::shared_ptr<const BasisSet::Real_BS> mol;
+    // POLICY BasisTrim, the channel rule, for a stated trim and the vet loop's alike: no atom loses its last function of an l it occupies.
+    auto requireOccupiedKept=[&](const BasisSet::Gaussian::LMultipletTrim& t, const std::string& fix)
+    {
+        const std::string name=recipe.file.empty() ? BasisSet::Gaussian::BasisName(recipe.data) : recipe.file;
+        policy::RequireTrimKeepsOccupied(t, recipe.file.empty() ? name+".bsd" : recipe.file, name, pp.Species(*cell), fix);
+    };
     if (recipe.autoTrim)
     {
         if (!recipe.trim.empty())
@@ -1056,7 +1063,13 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
         if (opts.orthoTol<=0.0)
             policy::RefuseAs("BasisTrim", "basis.autoTrim with orthoTol 0: at 0 it would drop nothing -- To fix this, please state orthoTol > 0 to trim at");
         // THE VET-STAGE TRIM, ONCE, at the reference geometry (pin 22); frozen below so a geometry step rebuilds the SAME LMultiplets.
-        auto make=[&](const BasisSet::Gaussian::LMultipletTrim& t){ GaussianBasisRecipe r=rec; r.trim=t; return r.Make(*cell, lat.GetUnitCell(), pp); };
+        // Each pass's trim is judged before its basis is built: the loop stops at the cut that would empty an occupied channel.
+        auto make=[&](const BasisSet::Gaussian::LMultipletTrim& t)
+        {
+            requireOccupiedKept(t, "basis.autoTrim false (the basis runs as written, whatever its conditioning), a smaller orthoTol, or a basis "
+                                   "with fewer diffuse functions");
+            GaussianBasisRecipe r=rec; r.trim=t; return r.Make(*cell, lat.GetUnitCell(), pp);
+        };
         BasisSet::Lattice::VetTrimResult r;
         {
             qchem::report::Scope here("basisTrim");   // the vet stage files its passes and its verdict one level in
@@ -1073,6 +1086,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     }
     else
     {
+        requireOccupiedKept(recipe.trim, "a basis.trim that keeps at least one function of that l");
         if (!recipe.trim.empty()) { std::cout<<"[basis trim] STATED (no vet loop): "; recipe.trim.Write(std::cout); std::cout<<std::endl; }
         qchem::report::Scope basis("basis");   // the build files its rows (basis.elements) one level in, as the molecule's does
         mol=rec.Make(*cell, lat.GetUnitCell(), pp);
