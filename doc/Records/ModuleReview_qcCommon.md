@@ -289,6 +289,12 @@ Fifteen modules (20 at the start), 12 arrows, no other qc* library.  `scripts/im
 compiler: without that import the file does not compile.  The other two it cannot judge: Iterators -> FaceMissing is needed only when the template is used,
 and Reporting.Render -> Reporting is a re-export.  Five arrows are in an interface (solid); the other seven are in `Imp/` units only.
 
+The library's Doxygen page shows the same graph without the counts, generated and checked (`scripts/module-graph`, ctest `ModuleGraphsCurrent`).
+
+FaceMissing and InstanceToken stay modules of their own, though each has an arrow from one small module only (asked by the user, 2026-12-27).  RequireFace is used on about 150 lines
+outside qcCommon.  InstanceToken belongs to the OBJECT a cache is keyed by (IrrepBasisSet, RasterLadder), SlotMap to the cache's owner; merged, an edit to SlotMap would
+recompile 530 files, not 363.
+
 Two loops, both closed only through `Imp/` units, so C++ allows them and no rebuild runs around them:
 - Reporting <-> Reporting.Render: a section that completes is rendered on the console, and the renderer reads the report's types;
 - Reporting.Render <-> Timing: the renderer charges its own time to a bucket, and the timing table prints through the renderer.
