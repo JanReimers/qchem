@@ -761,6 +761,7 @@ void Hubbard_U::EnsureOccupations(const ρ* cd) const
         if (NoBlockSeen()) return;    // before any block: nothing to size n by (seed)
         // n = 0 in every channel; the version is NOT stamped so the first DM-backed density does the real work.
         for (auto& [s,ch] : itsChannels) { ch.n=rvec_t(NumCoefficients(),0.0); Analyse(s,ch); }
+        itsEU=0.0;   // of n = 0, never the previous density's
         return;
     }
     itsEU=0.0;
@@ -873,7 +874,7 @@ void Hubbard_U::RefreshForDensity(const ρ* cd) const
 {
     if (NoBlockSeen()) return;
     EnsureOccupations(cd);
-    itsRefreshedID=DensityID(cd);   // what the block path checks (V1.41 stage 2)
+    itsRefreshedID=DensityID(cd);   // what the blocks and the energy check (RequireRefreshedFor)
 }
 
 //------------------------------------------------------------------------------ HubbardProjection (ACBN0)
@@ -1019,12 +1020,16 @@ const rvec_t& Hubbard_U::Occupations(size_t M, const Spin& s) const
 }
 
 //------------------------------------------------------------------------------------------ the matrix
+// A miss (no refresh, or a U/alpha write since) is a caller that skipped the refresh, a broken contract no caller can act on.
+void Hubbard_U::RequireRefreshedFor(DensityID id) const
+{
+    if (id.IsNone() || !(id==itsRefreshedID))
+        throw std::logic_error("Hubbard_U: a block or an energy asked for a density the refresh did not see (RefreshForDensity first; the "
+                               "first refresh needs the basis, which gives the term its projectors)");
+}
 template <class U> hmat_t<U> Hubbard_U::MakeMatrixT(const tobs_t<U>* bs, const Spin& s, DensityID id) const
 {
-    // A READ (V1.41 stage 2, ruling C): the refresh built n and W for this density; a block only checks it did.  A miss (no refresh,
-    // or a U/alpha write since) is a caller that skipped the refresh, a broken contract no caller can act on.
-    if (id.IsNone() || !(id==itsRefreshedID))
-        throw std::logic_error("Hubbard_U: block asked for a density the refresh did not see (RefreshForDensity first)");
+    RequireRefreshedFor(id);   // a READ (V1.41 stage 2, ruling C): the refresh built n and W for this density
     const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<U,dcmplx>>(*bs, "Hubbard_U", "basis "+bs->GetID());
     const Spin chan = (itsGroup==SpinGroup::UnPolarized) ? Spin::None : s;
     auto it=itsChannels.find(chan);
@@ -1045,7 +1050,7 @@ rsmat_t Hubbard_U::MakeMatrix(const robs_t* bs, const Spin& s, DensityID id) con
 // oscillated for 80 iterations (2026-09-29).  Unfrozen, n0 = n and the correction is identically zero.
 void Hubbard_U::GetEnergy(EnergyBreakdown& te, const cDM_CD* cd) const
 {
-    EnsureOccupations(cd);                                        // the energy pass's density (rho_out)
+    RequireRefreshedFor(DensityID(cd));                           // a READ: the energy pass refreshed for this density (rho_out)
     double E=itsEU;
     if (itsFrozen && cd)
     {

@@ -143,15 +143,19 @@ public:
     //! MY sampling slot (the δ basis samples a field ON my mesh: \c DeltaFit_IBS::Overlap -> \c SampleOn, through \c SizedField).  Mine,
     //! not the mesh's: the mesh is a shared geometry value, the slot is this run's state (controller ruling 2026-11-30).
     SamplingSlot* FourierTarget() const override {return itsQuad.GetMesh() ? &itsTarget : nullptr;}
-    //! \f$\rho(r_g)\f$ for \a cd's current serial (cached across the pair; rebuilt on a new serial),
-    //! STAR-AVERAGED over the fold's orbits when one was supplied (exact projector on the invariant
+    void RefreshForDensity(const ρ* cd, bool polarized) const override
+    {
+        if (polarized) this->SampleOnce(cd, itsPolVersion, [&]{SampleChannels(cd);});
+        else           this->SampleOnce(cd, itsRhoVersion, [&]{SampleTotal(cd);});
+    }
+    //! \f$\rho(r_g)\f$ of the density the refresh sampled (a pure read), STAR-AVERAGED over the fold's orbits when one was supplied (exact projector on the invariant
     //! mesh -- §6a W1.  The E/H pair needs nothing else: on orbit-symmetric weights the projector is
     //! self-adjoint and \f$v(\rho_\mathrm{sym})\f$ is already symmetric, so \c Matrix below is the
     //! exact derivative untouched).
     //! ONE overload, since 2026-08-22: the density asks ME for each of its own blocks' tables (typed per
     //! block -- 3c-3), so there is no first-pass gap and no "ensure this block first" hint to pass.
     const rvec_t& Rho(const ρ* cd) const [[clang::lifetimebound]] override;
-    //! \brief Spin channel \f$\rho_\sigma(r_g)\f$ for \a cd's current serial -- the SPIN-NATIVE sibling of
+    //! \brief Spin channel \f$\rho_\sigma(r_g)\f$ of the density the refresh sampled -- the SPIN-NATIVE sibling of
     //! \c Rho (SymmetryUpgradePlan §4 tier 4b), cached as the {↑,↓} PAIR under ONE serial (a polarized
     //! density's \c Version() forwards to its Up child, so a single scalar cache would alias the channels).
     //! A polarized composite answers per channel (its views); a spin-agnostic density (the seed) collapses to
@@ -191,6 +195,11 @@ public:
     //! QTAIM zero-flux basin, a wanted future feature.  The consumer reports which partition produced it.
     rvec_t SiteIntegrals(const rvec_t& f) const override;
 protected:   // the periodic subclass contracts through the same fitter and tables
+    //! \name THE SAMPLING, one per shape (\c RefreshForDensity picks): the only writers of the rasters below.
+    //!@{
+    void SampleTotal   (const ρ* cd) const;   //!< \c itsRho
+    void SampleChannels(const ρ* cd) const;   //!< the {↑,↓} pair
+    //!@}
     //! Empty when my mesh can give the derivatives (free, owners, a weight response); otherwise why not.
     std::string MeshDerivativeGap() const;
     //! The block-generic bodies of the pullback and virial (U the block scalar): \a virial picks which.
@@ -427,8 +436,9 @@ public:
     //! block's {v, w}.
     Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const override;
     Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocksGGA  (const SampledBlocksGGA<T>& b, const Structure* st) const override;
-    //! Warms ρ AND ∇ρ, spin-resolved, whatever \a polarized says (the run's shape is the term's collapse, not this cache's).
-    void WarmForDensity(const ρ* cd, bool polarized) const override;
+    //! Samples ρ spin-resolved whatever \a polarized says (the run's shape is the term's collapse, not this cache's); the total is its sum.
+    void RefreshForDensity(const ρ* cd, bool polarized) const override;
+    void RefreshGradientForDensity(const ρ* cd) const override;
 protected:
     //! The {v, w} gather on a block of scalar \a U (a Bloch block, or the periodic run's real TRIM block).
     template <class U> hmat_t<U> MatrixVW(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w) const;
@@ -524,6 +534,7 @@ public:
     ~PairDensitySampler();
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
+    void RefreshForDensity(const ρ* cd, bool polarized) const override;
     const rvec_t& Rho(const ρ* cd) const [[clang::lifetimebound]] override;
     //! \brief \f$\rho_\sigma(r)\f$ on the raster — SPIN-NATIVE since 2026-08-28.
     //!
@@ -580,11 +591,10 @@ private:
     template <class U> hmat_t<U> MatrixT(const tobs_t<U>* bs, const rvec_t& v) const;
     //! The block's raw tensor when it carries the derivative realizations (null: it refuses).
     template <class U> const PairProjection<dcmplx>* RawDerivativeTensor(const tobs_t<U>* bs) const;
-    //! Ensure \c itsRho holds \f$\rho(r)\f$ on the raster for \a cd, recomputing only on a new density
-    //! serial -- so the XC pair's two terms and their energies share ONE collocation per iteration.
-    void Refresh(const ρ* cd) const;
-    //! The spin-resolved sibling: fill \c itsRhoUp / \c itsRhoDn for \a cd, once per density serial.
-    void RefreshPol(const ρ* cd) const;
+    //! THE SAMPLING, one per shape (\c RefreshForDensity picks, once per density serial): fill \c itsRho with \f$\rho(r)\f$ on the raster.
+    void SampleTotal(const ρ* cd) const;
+    //! The spin-resolved sibling: fill \c itsRhoUp / \c itsRhoDn for \a cd.
+    void SampleChannels(const ρ* cd) const;
     //! \brief Sample ONE density object onto the raster, RAW if it can collocate and BALL otherwise.
     //! The single place that decision is made, so the scalar and the two spin channels cannot diverge.
     rvec_t SampleOne(const ρ* cd, bool& isRaw) const;
@@ -671,7 +681,9 @@ public:
     //! the singles route (\c tSinglesGradientSampler::Rho).  Lane S 2026-12-13: without it the \f$\Delta\rho\f$ column re-collocated the scalar
     //! \f$\rho\f$ on the same engine (no number moved; RelChecked tripped the one-shape assert, nightly 2026-12-10..13).
     const rvec_t& Rho(const ρ* cd) const [[clang::lifetimebound]] override;
-    //! \f$\nabla\rho_\sigma\f$ on the raster: the spectral gradient of \c RhoPol (so the seed's \f$\rho/2\f$ collapse carries over), cached per serial.
+    void RefreshForDensity(const ρ* cd, bool polarized) const override;
+    void RefreshGradientForDensity(const ρ* cd) const override;
+    //! \f$\nabla\rho_\sigma\f$ on the raster: the spectral gradient of \c RhoPol (so the seed's \f$\rho/2\f$ collapse carries over), read off the refresh.
     const rvec3vec_t& GradRhoPol(const ρ* cd, const Spin& s) const [[clang::lifetimebound]] override;
     //! The raster route does not star-average (\c GroupResidual answers nothing), so neither is the adjoint audited here.
     std::optional<double> AdjointGroupResidual(const rvec3vec_t&, const rvec3vec_t&) const override {return std::nullopt;}
@@ -705,7 +717,6 @@ private:
     mutable size_t     itsGradVersion=size_t(-1);
     mutable rvec_t     itsRhoSum;                              //!< \f$\rho_\uparrow+\rho_\downarrow\f$ for \c itsRhoSumVersion
     mutable size_t     itsRhoSumVersion=size_t(-1);
-    qchem::LazyLock    itsGradLock;                            //!< k-block workers may ask for the same serial together (guards both caches)
 };
 
 //! \brief THE PROJECTED STRATEGY: XC sees \f$P\rho\f$, the projection of \f$\rho[D]\f$ onto the fit space, and \f$H\f$ is its exact
@@ -737,6 +748,7 @@ public:
     ~ProjectedDensitySampler();
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
+    void RefreshForDensity(const ρ* cd, bool polarized) const override;
     const rvec_t& Rho(const ρ* cd) const [[clang::lifetimebound]] override;
     const rvec_t& RhoPol(const ρ* cd, const Spin& s) const override;
     //! \c ExactFit when \f$P\f$ is exact (the ball holds every orbital pair), \c Fitted otherwise (pin 28).
@@ -775,8 +787,8 @@ private:
     const BasisSet::G_RasterTransform& Raster() const;
     //! \f$P\rho\f$ of ONE density object on my raster: its own projection onto the ball, then the inverse FFT.
     rvec_t SampleOne(const ρ* cd) const;
-    void Refresh   (const ρ* cd) const;
-    void RefreshPol(const ρ* cd) const;
+    void SampleTotal   (const ρ* cd) const;   //!< the refresh's scalar shape: \c itsRho
+    void SampleChannels(const ρ* cd) const;   //!< the refresh's spin shape: the {↑,↓} pair
 
     fbs_t itsFitBasis;                                          //!< the ball: fit space, raster, Overlap3C key
     bool  itsExact;                                             //!< does P hold every orbital pair (P rho = rho[D])?
@@ -940,7 +952,7 @@ public:
     const rvec_t& Rho(const ρ* cd) const override {return itsInnerT->Rho(cd);}
     const rvec_t& RhoPol(const ρ* cd, const Spin& s) const override {return itsInnerT->RhoPol(cd, s);}
     hmat_t<T> Matrix(const tobs_t<T>* bs, const rvec_t& v) const override {return itsInnerT->Matrix(bs, itsFit->OnRaster(v));}
-    void WarmForDensity(const ρ* cd, bool polarized) const override {itsInnerT->WarmForDensity(cd, polarized);}
+    void RefreshForDensity(const ρ* cd, bool polarized) const override {itsInnerT->RefreshForDensity(cd, polarized);}
 protected:
     std::shared_ptr<const FitSpace>             itsFit;
     std::shared_ptr<const tDensitySampler<T>>   itsInnerT;
@@ -992,8 +1004,8 @@ public:
     //! raster strategy.
     chmat_t Matrix(const cobs_t* bs, const rvec_t& v) const override;
     rsmat_t Matrix(const robs_t* bs, const rvec_t& v) const override;
-    //! The raster strategy's own warm-up (its tables), which this route samples through.
-    void WarmForDensity(const ρ* cd, bool polarized) const override {itsRaster->WarmForDensity(cd, polarized);}
+    //! The raster strategy samples, then the fit space synthesizes that sample at my points (only when it changed).
+    void RefreshForDensity(const ρ* cd, bool polarized) const override;
     //! ⛔ Not realized: a linear response on this route.  THROWS, naming the gap.
     cvec_t Sample(const TransitionDensity<dcmplx>& delta, const Spin& s) const override;
     mat_t<dcmplx> Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const rvec3_t& q) const override;
@@ -1011,6 +1023,7 @@ private:
     //! strategy's sample changed (a value compare, N_raster).
     mutable rvec_t itsRho, itsRhoUp, itsRhoDn;
     mutable rvec_t itsRhoFrom, itsUpFrom, itsDnFrom;
+    mutable size_t itsRhoVersion=size_t(-1), itsPolVersion=size_t(-1);   //!< the density serial each shape was synthesized for
     mutable bool   itsWarnedCharge=false, itsWarnedNegative=false, itsAnnounced=false;   //!< one console line per new condition
 };
 

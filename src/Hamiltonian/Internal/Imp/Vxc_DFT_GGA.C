@@ -54,7 +54,7 @@ template <class T> GGAInput tVxc_DFT_GGA<T>::InputAt(const ρ* cd) const
 template <class T> void tVxc_DFT_GGA<T>::RefreshForDensity(const ρ* cd) const
 {
     assert(cd);
-    itsSampler->WarmForDensity(cd, true);   // always spin-resolved: the sampler's collapse makes an unpolarized run its ζ = 0 case
+    itsSampler->RefreshGradientForDensity(cd);   // always spin-resolved: the sampler's collapse makes an unpolarized run its ζ = 0 case
     RequireGradientSampled(InputAt(cd), "the molecular delta route");   // the forgotten-gradient detector (user, 2026-11-20): live, per refresh
 }
 
@@ -230,7 +230,7 @@ template <class T> std::unique_ptr<const TermLinearisation<T>> tVxc_DFT_GGA<T>::
     if (std::string why=MissingδF_δD(); !why.empty()) throw std::logic_error("tVxc_DFT_GGA: "+why);
     auto ts=std::dynamic_pointer_cast<const ChargeDensity::tTransitionGradientSampler<T>>(itsSampler);   // abstract -> abstract: the capability
     qchem::report::Timed timed("response: GGA f_xc at rho0");
-    itsSampler->WarmForDensity(D0, true);
+    itsSampler->RefreshGradientForDensity(D0);   // the kernel samples the density it linearises about
     const GGAInput in=InputAt(D0);
     GGAOutput out(in);
     itsXc->Evaluate(in, out);
@@ -245,7 +245,7 @@ template <class T> std::unique_ptr<const TermLinearisation<T>> tVxc_DFT_GGA<T>::
 
 template <class T> void tVxc_DFT_GGA<T>::GetEnergy(EnergyBreakdown& te, const tDM_CD<T>* cd) const
 {
-    const GGAInput in=InputAt(cd);
+    const GGAInput in=InputAt(cd);   // a READ of what the refresh sampled: throws for any other density
     GGAOutput out(in);
     itsXc->Evaluate(in, out);
     te.AddXC(itsSampler->Integrate(out.e), std::nullopt,

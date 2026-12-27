@@ -100,24 +100,35 @@ void FitAtPointsDensitySampler::ReportHealth(const rvec_t& rhoP, double N) const
     }
 }
 
+void FitAtPointsDensitySampler::RefreshForDensity(const ρ* cd, bool polarized) const
+{
+    itsRaster->RefreshForDensity(cd, polarized);
+    auto synthesize=[&](const rvec_t& r, rvec_t& out, rvec_t& from)   // true when the raster's sample changed
+    {
+        if (r.size()==from.size() && r==from) return false;
+        out=itsFit->AtPoints(r); from=r;
+        return true;
+    };
+    if (polarized) SampleOnce(cd, itsPolVersion, [&]
+    {
+        synthesize(itsRaster->RhoPol(cd, Spin::Up), itsRhoUp, itsUpFrom);
+        // the health of the total: once both channels are synthesized for the same density
+        if (synthesize(itsRaster->RhoPol(cd, Spin::Down), itsRhoDn, itsDnFrom)) ReportHealth(rvec_t(itsRhoUp+itsRhoDn), cd->GetTotalCharge());
+    });
+    else SampleOnce(cd, itsRhoVersion, [&]
+    {
+        if (synthesize(itsRaster->Rho(cd), itsRho, itsRhoFrom)) ReportHealth(itsRho, cd->GetTotalCharge());
+    });
+}
 const rvec_t& FitAtPointsDensitySampler::Rho(const ρ* cd) const
 {
-    const rvec_t& r=itsRaster->Rho(cd);
-    if (r.size()!=itsRhoFrom.size() || r!=itsRhoFrom) {itsRho=itsFit->AtPoints(r); itsRhoFrom=r; ReportHealth(itsRho, cd->GetTotalCharge());}
+    RequireSampled(cd, itsRhoVersion, "FitAtPointsDensitySampler::Rho");
     return itsRho;
 }
 const rvec_t& FitAtPointsDensitySampler::RhoPol(const ρ* cd, const Spin& s) const
 {
-    const rvec_t& r=itsRaster->RhoPol(cd, s);
-    rvec_t& out =s==Spin::Up ? itsRhoUp : itsRhoDn;
-    rvec_t& from=s==Spin::Up ? itsUpFrom : itsDnFrom;
-    if (r.size()!=from.size() || r!=from)
-    {
-        out=itsFit->AtPoints(r); from=r;
-        // the health of the total: once both channels are synthesized for the same density
-        if (s==Spin::Down && itsRhoUp.size()==out.size()) ReportHealth(rvec_t(itsRhoUp+out), cd->GetTotalCharge());
-    }
-    return out;
+    RequireSampled(cd, itsPolVersion, "FitAtPointsDensitySampler::RhoPol");
+    return s==Spin::Up ? itsRhoUp : itsRhoDn;
 }
 
 chmat_t FitAtPointsDensitySampler::Matrix(const cobs_t* bs, const rvec_t& v) const {return itsRaster->Matrix(bs, itsFit->OnRaster(v));}

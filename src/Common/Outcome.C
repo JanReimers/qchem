@@ -1,48 +1,28 @@
-//! \file Common/Outcome.C
-//! \brief The project's vocabulary type for a call that can LEGITIMATELY fail.
+// File: Common/Outcome.C  The project's vocabulary type for a call that can LEGITIMATELY fail.
+//
+// HISTORY (user, 2026-08-25; doc/OpenWork.md N1).  Why not Barton & Nackman's Fallible, the obvious prior art: its value accessor ASSERTS
+// when invalid, and an assert is compiled out under NDEBUG.  That is exactly the mechanism that kept the imposed-mesh site-blocks defect
+// invisible in Release (doc/OpenWork.md item 3) until the assert was turned into a throw.
 
-//! \brief qchem.Outcome: \c Outcome<T,E>, the value of a call that can legitimately fail, a T or the reason E.
+//! \brief qchem.Outcome: \c Outcome<T,E>, the result of a call that can legitimately fail: a value T, or the reason E.
 //! \ingroup qcCommon
 //!
 //! \anchor Outcome_usage
 //! \par Usage
-//! \code
-//! import qchem.Outcome;
-//! using R = qchem::Outcome<double, std::string>;
-//! R Dispersion(const Geometry& g)
-//! {
-//!     if (g.Z.empty()) return R::Fail("Dispersion: the geometry has no atoms");
-//!     return R::Ok(sum);
-//! }
-//! // The caller must act on it:
-//! auto e = Dispersion(g);
-//! if (!e) return Refuse(e.Error());        // operator bool == IsOk()
-//! double ed3 = e.Value();                  // Value() on a failed Outcome THROWS, in every build
-//! \endcode
+//! \include Common/examples/Outcome.C
 //!
-//! \par Design
-//! THE RULE THIS ENCODES (user, 2026-08-25; doc/OpenWork.md N1).  Two different things get confused under
-//! the word "error", and they want opposite treatments:
+//! \par When to return an Outcome, and when to throw
+//!   - The call can fail on its INPUTS: a basis-set lookup that has no entry, a matrix that turns out not to be positive definite.  The
+//!     caller can do something about it, so return an \c Outcome that carries the reason.
+//!   - Something that must always hold does NOT: "the basis changed in the middle of the run".  No caller can do anything about it, so
+//!     throw.
 //!
-//!   * A call that can LEGITIMATELY fail on its inputs -- a basis-set lookup that has no entry, a
-//!     factorisation of a matrix that turns out not to be PSD, an SCF that does not converge.  The caller
-//!     can and must act on it.  ==> `Outcome<T,E>`.  No exception; the failure is a VALUE and carries WHY.
-//!   * A BROKEN INVARIANT -- "this atom-centred mesh has no site blocks", "the composite basis changed
-//!     mid-run".  No caller can act on it and there is no sensible value to return.  ==> throw.
+//! Reading the value of a failed \c Outcome throws, in every build.  An \c assert would not do: it is compiled out of a release build.
 //!
-//! ⛔ WHY NOT Barton & Nackman's Fallible, which is the obvious prior art.  Its value accessor ASSERTS when
-//! invalid, and an assert is COMPILED OUT under NDEBUG.  That is exactly the mechanism that kept the
-//! imposed-mesh site-blocks defect invisible in Release (doc/OpenWork.md item 3) until the assert was
-//! turned into a throw.  A vocabulary type whose safety evaporates in the build we ship is not safety.
-//! So: reading the value of a FAILED Outcome THROWS, in every build.
-//!
-//! ⚠ AND Outcome IS THE WRONG TOOL FOR A *PHASE*.  "Did the SCF converge?" is ONE fact governing a whole
-//! FAMILY of queries (energy, terms, density, moments).  Wrapping each accessor in `Outcome<T,E>` repeats
-//! that fact N times and asks the caller to check N times.  For a phase, hand back a type that only EXISTS
-//! on success and put the accessors on IT (SolidCalculation::Converged) -- then there is no check to
-//! forget, because the accessor is not reachable without the proof.  Outcome carries the WHY of the
-//! transition; the proof type carries the capability.  (CLAUDE.md: give capabilities only to types that
-//! have them.)
+//! \par Not for a whole phase
+//! "Did the SCF converge?" decides many later questions at once: the energy, the density, the moments.  Returning an \c Outcome from each
+//! of them would make the caller check the same fact every time.  Return one \c Outcome instead, holding an object that exists only on
+//! success, and put those questions on that object, as \c SolidCalculation::Converged does.
 export module qchem.Outcome;
 import std.compat;
 

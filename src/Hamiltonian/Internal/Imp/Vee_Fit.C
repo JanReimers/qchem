@@ -47,7 +47,7 @@ void Vee_FitDunlap::RefreshForDensity(const ρ* cd) const
 
 void Vee_FitDunlap::GetEnergy(EnergyBreakdown& te,const rDM_CD* cd) const
 {
-    if (newCD(cd)) Fit(*cd);
+    RequireFitFor(DensityID(cd));   // a READ, as MakeMatrix: the refresh fitted this density
     // The Dunlap combination of THIS term's two fit pieces is the contribution; the pieces themselves are
     // diagnostics (reported, never summed).  Tr(D V) is left ABSENT: under density mixing the fitted V_H's
     // expectation in the Fock is Tr(D_out V[rho_in]) -- the Harris-Foulkes subtlety -- not 2 eeeFit.
@@ -142,7 +142,7 @@ template <class T> void Vee_Fit<T>::RefreshForDensity(const ρ* cd) const
 
 template <class T> void Vee_Fit<T>::GetEnergy(EnergyBreakdown& te,const tDM_CD<T>* cd) const
 {
-    if (this->newCD(cd)) Fit(*cd);
+    this->RequireFitFor(DensityID(cd));   // a READ, as MakeBlock: the refresh fitted this density
     const double e=itsFit->HartreeEnergy();   // the fit's own E_H (no Tr(DV): X-a-2 retired its last reader, the multipole)
     te.Add("Eee", e, EnergyRole::Potential);   // Tr(D V_H[rho_mix]) under mixing is NOT 2e: not claimed
     if (itsNumElectrons>0.0)

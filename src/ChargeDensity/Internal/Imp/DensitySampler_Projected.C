@@ -61,13 +61,11 @@ rvec_t ProjectedDensitySampler::SampleOne(const ρ* cd) const
     return Raster().RhoOnGrid(cd->Project(*itsRhoProjector).GMap());
 }
 
-void ProjectedDensitySampler::Refresh(const ρ* cd) const
+void ProjectedDensitySampler::SampleTotal(const ρ* cd) const
 {
     assert(cd);
     assert(itsPolVersion==size_t(-1) && "ProjectedDensitySampler: this engine already served RhoPol -- the scalar and "
            "spin-resolved rho caches have no cross-invalidation, so one of them would go stale");
-    if (cd->Version()==itsRhoVersion) return;
-    itsRhoVersion=cd->Version();
     itsRho=SampleOne(cd);
     if (qchem::Diagnostics::Enabled("xc_route"))
     {
@@ -89,13 +87,11 @@ void ProjectedDensitySampler::Refresh(const ρ* cd) const
     ReportNegativeRho(*this, itsRho, "projected");
 }
 
-void ProjectedDensitySampler::RefreshPol(const ρ* cd) const
+void ProjectedDensitySampler::SampleChannels(const ρ* cd) const
 {
     assert(cd);
     assert(itsRhoVersion==size_t(-1) && "ProjectedDensitySampler: this engine already served the scalar Rho -- the two rho "
            "caches have no cross-invalidation, so one of them would go stale");
-    if (cd->Version()==itsPolVersion) return;
-    itsPolVersion=cd->Version();
     const ρ* up=ChannelOf(cd, Spin::Up);
     const ρ* dn=ChannelOf(cd, Spin::Down);
     qchem::report::Timed timed("scf: XC projected rho sampling (per channel)");
@@ -115,11 +111,20 @@ void ProjectedDensitySampler::RefreshPol(const ρ* cd) const
     ReportNegativeRho(*this, itsRhoDn, "projected(dn)");
 }
 
-const rvec_t& ProjectedDensitySampler::Rho(const ρ* cd) const {Refresh(cd); return itsRho;}
+void ProjectedDensitySampler::RefreshForDensity(const ρ* cd, bool polarized) const
+{
+    if (polarized) SampleOnce(cd, itsPolVersion, [&]{SampleChannels(cd);});
+    else           SampleOnce(cd, itsRhoVersion, [&]{SampleTotal(cd);});
+}
+const rvec_t& ProjectedDensitySampler::Rho(const ρ* cd) const
+{
+    RequireSampled(cd, itsRhoVersion, "ProjectedDensitySampler::Rho");
+    return itsRho;
+}
 const rvec_t& ProjectedDensitySampler::RhoPol(const ρ* cd, const Spin& s) const
 {
     assert(s!=Spin::None && "ProjectedDensitySampler::RhoPol: ask for a channel, not the total");
-    RefreshPol(cd);
+    RequireSampled(cd, itsPolVersion, "ProjectedDensitySampler::RhoPol");
     return s==Spin::Up ? itsRhoUp : itsRhoDn;
 }
 

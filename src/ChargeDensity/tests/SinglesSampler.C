@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <stdexcept>
 
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.DensitySampler;      // MakeDensitySampler (the real overload)
@@ -104,6 +105,7 @@ TEST(SinglesSampler, TheForwardRhoIsThePointwiseOneElementwise)
 {
     Rig rig;
     const auto sampler=MakeDensitySampler(rig.fb, rig.quad);
+    sampler->RefreshForDensity(rig.cd.get(), false);
     const rvec_t rho=sampler->Rho(rig.cd.get());
     const rvec_t ref=rig.PointwiseRho();
     const rvec_t w=rig.fb->Charge();   // a δ basis's own integrals are its weights
@@ -129,6 +131,7 @@ TEST(SinglesSampler, TheHxcFromTheForwardRhoIsThePointwiseOnesElementwise)
 {
     Rig rig;
     const auto sampler=MakeDensitySampler(rig.fb, rig.quad);
+    sampler->RefreshForDensity(rig.cd.get(), false);
     auto v=[](const rvec_t& rho)   // a Slater-shaped potential: nonlinear and pointwise, as v_xc is
     {
         rvec_t out(rho.size());
@@ -157,10 +160,12 @@ TEST(SinglesGradientSampler, TheGradientIsTheDensitysOwnByCentralDifference)
 {
     Rig rig;
     const auto sampler=MakeDensityGradientSampler(rig.fb, rig.quad);
+    sampler->RefreshGradientForDensity(rig.cd.get());
     const rvec3vec_t& gUp=sampler->GradRhoPol(rig.cd.get(), Spin::Up);   // a spin-agnostic density: ∇ρ/2 per channel
     const rvec3vec_t& gDn=sampler->GradRhoPol(rig.cd.get(), Spin::Down);
     const rvec3vec_t& pts=rig.quad.GetMesh()->Points();
     ASSERT_EQ(gUp.size(), pts.size());
+    sampler->RefreshForDensity(rig.cd.get(), false);
     const rvec_t rho=sampler->Rho(rig.cd.get());
     const double h=1e-5;   // Richardson below: the O(h²) term of a central difference is ~1e-5 relative at h = 1e-4 on the O 1s core
     size_t n=0;
@@ -194,6 +199,7 @@ TEST(SinglesGradientSampler, TheGradientHalfOfHIsTheAdjointOfTheGradient)
     Rig rig;
     const auto sampler=MakeDensityGradientSampler(rig.fb, rig.quad);
     const size_t N=sampler->NumPoints();
+    sampler->RefreshGradientForDensity(rig.cd.get());
     const rvec3vec_t& gUp=sampler->GradRhoPol(rig.cd.get(), Spin::Up);
     const rvec3vec_t& gDn=sampler->GradRhoPol(rig.cd.get(), Spin::Down);
     rvec3vec_t w(N);
@@ -220,6 +226,8 @@ TEST(SinglesGradientSampler, ItsRhoAndItsZeroWGatherAreTheLDAStrategys)
     Rig rig;
     const auto lda=MakeDensitySampler(rig.fb, rig.quad);
     const auto gga=MakeDensityGradientSampler(rig.fb, rig.quad);
+    lda->RefreshForDensity(rig.cd.get(), false);
+    gga->RefreshForDensity(rig.cd.get(), false);
     const rvec_t r0=lda->Rho(rig.cd.get()), r1=gga->Rho(rig.cd.get());
     ASSERT_EQ(r0.size(), r1.size());
     double worst=0.0;
@@ -261,6 +269,7 @@ struct ModelGGA
 double ModelEnergy(const tDensityGradientSampler<double>& s, const ρ* cd, const rvec_t& w8)
 {
     double E=0.0;
+    s.RefreshGradientForDensity(cd);
     for (Spin sp : {Spin::Up, Spin::Down})
     {
         const rvec_t& r=s.RhoPol(cd, sp);
@@ -290,6 +299,7 @@ TEST(SinglesGradientSampler, OnAFoldedMeshTheGatherIsTheEnergysDerivativeWithout
     const auto cd=CD(D);
 
     // the sampler's grad rho is invariant: its own health measure reads roundoff
+    s->RefreshGradientForDensity(cd.get());
     const rvec3vec_t& gu=s->GradRhoPol(cd.get(), Spin::Up);
     const rvec3vec_t& gd=s->GradRhoPol(cd.get(), Spin::Down);
     EXPECT_LT(quad.VectorGroupResidual(gu, gd), 1e-13);
@@ -340,6 +350,8 @@ TEST(SinglesGradientSampler, AMoleculesTransitionDensityIsSampledAsItsGroundStat
     const std::array<rvec_t,3> dgrad=ts->SampleGradient(*delta, Spin::None);
     // (1) the ground-state route on D = δD (Direct: δD is indefinite)
     const auto gs=std::unique_ptr<tDM_CD<double>>(IrrepCD_Factory<double>(dD, rig.block, S, ir, RhoRoute::Direct));
+    sampler->RefreshGradientForDensity(gs.get());
+    sampler->RefreshForDensity(gs.get(), false);
     const rvec_t rho=sampler->Rho(gs.get());
     const rvec3vec_t& gUp=sampler->GradRhoPol(gs.get(), Spin::Up);
     const rvec3vec_t& gDn=sampler->GradRhoPol(gs.get(), Spin::Down);
@@ -371,4 +383,46 @@ TEST(SinglesGradientSampler, AMoleculesTransitionDensityIsSampledAsItsGroundStat
     EXPECT_NEAR(lhs, rhs, 1e-12*mag) << "Σ δD h = Σ_g w_g (δρ v + ∇δρ . W)";
     // (3) a real pair at q != 0
     EXPECT_THROW((void)ts->Matrix(rig.block, rig.block, v, rvec3_t(0.25,0,0)), std::logic_error);
+}
+
+// ---- THE REFRESH IS THE ONLY SAMPLING ACT (V-ENERGY-LAZY-FIT, 2026-12-26) --------------------------------------------------------------
+// Each read answers the density its own refresh sampled and THROWS for any other.  The plain refresh samples no gradient (a caller that wants
+// ρ alone does not pay for ∇ρ), so ∇ρ is refused until RefreshGradientForDensity.  (Every strategy's Rho / RhoPol refusal is walked by
+// VxcProductSpace.EverySamplersPin28CertificateMatchesItsMeasuredDistanceFromRhoD.)
+TEST(SinglesGradientSampler, TheReadsRefuseWhatNoRefreshSampled)
+{
+    Rig rig, other;   // two densities of equal D: only their identities differ
+    const auto s=MakeDensityGradientSampler(rig.fb, rig.quad);
+    const ρ *a=rig.cd.get(), *b=other.cd.get();
+    EXPECT_THROW((void)s->RhoPol(a, Spin::Up),     std::logic_error);
+    EXPECT_THROW((void)s->GradRhoPol(a, Spin::Up), std::logic_error);
+    s->RefreshForDensity(a, true);
+    EXPECT_NO_THROW((void)s->RhoPol(a, Spin::Up));
+    EXPECT_THROW((void)s->Rho(a),                  std::logic_error) << "the total was not asked for";
+    EXPECT_THROW((void)s->GradRhoPol(a, Spin::Up), std::logic_error) << "nor the gradient";
+    s->RefreshGradientForDensity(a);
+    EXPECT_NO_THROW((void)s->GradRhoPol(a, Spin::Up));
+    s->RefreshGradientForDensity(b);
+    EXPECT_THROW((void)s->RhoPol(a, Spin::Up),     std::logic_error) << "one density per shape, the last refreshed";
+    EXPECT_THROW((void)s->GradRhoPol(a, Spin::Up), std::logic_error);
+    EXPECT_NO_THROW((void)s->GradRhoPol(b, Spin::Up));
+}
+
+// The refresh's bookkeeping: once per density, and a sampling that THROWS leaves the cache naming none, so the next read refuses instead of
+// answering a half-written raster.
+TEST(SinglesSampler, ASamplingThatThrowsLeavesNothingToRead)
+{
+    struct Bookkeeping : DensitySamplerBase {using DensitySamplerBase::SampleOnce; using DensitySamplerBase::RequireSampled;};
+    Rig rig;
+    const ρ* cd=rig.cd.get();
+    size_t sampled=size_t(-1);
+    int fills=0;
+    Bookkeeping::SampleOnce(cd, sampled, [&]{fills++;});
+    Bookkeeping::SampleOnce(cd, sampled, [&]{fills++;});
+    EXPECT_EQ(fills, 1) << "one sampling per density";
+    EXPECT_NO_THROW(Bookkeeping::RequireSampled(cd, sampled, "test"));
+    Rig next;
+    EXPECT_THROW(Bookkeeping::SampleOnce(next.cd.get(), sampled, []{throw std::runtime_error("refused");}), std::runtime_error);
+    EXPECT_THROW(Bookkeeping::RequireSampled(next.cd.get(), sampled, "test"), std::logic_error);
+    EXPECT_THROW(Bookkeeping::RequireSampled(cd, sampled, "test"), std::logic_error) << "the old raster may be half overwritten";
 }

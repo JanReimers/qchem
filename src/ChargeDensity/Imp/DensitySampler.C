@@ -17,6 +17,13 @@ import qchem.Types;
 namespace qchem::ChargeDensity
 {
 
+void DensitySamplerBase::RequireSampled(const ρ* cd, size_t sampled, const char* face)
+{
+    if (!cd) throw std::invalid_argument(std::string(face)+": no density");
+    if (cd->Version()!=sampled)
+        throw std::logic_error(std::string(face)+": asked for a density the refresh did not sample (RefreshForDensity first)");
+}
+
 // The grid-charge toggle lives WITH its declaration (module linkage): declared in the public interface
 // unit, defined here.  It used to sit in the Pair strategy's impl, which is where it is USED -- but that
 // unit now belongs to the Internal module, and a definition cannot cross modules.

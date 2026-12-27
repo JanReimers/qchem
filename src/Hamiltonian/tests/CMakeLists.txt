@@ -10,6 +10,7 @@ add_executable(UTHamiltonian ../../Common/tests/gtestmain.C
    GGA_XC.C             # the libxc GGAs: derivatives vs FD of e, the batch face vs the point face (GGA stage 1, 2026-11-20)
    EagerRefresh.C
    EnergyBreakdown.C
+   EnergyIsARead.C      # each term's energy reads what its refresh built and refuses another density (V-ENERGY-LAZY-FIT, 2026-12-26)
    RealComplexTerms.C   # the real/complex term twins on the GPW basis (from IntegrationTests 2026-09-15, TE phase 5)
    GPW_XC_FD.C          # the E_xc/H_xc FD-consistency probes (idem)
    Orthogonalize.C      # LASolver orthogonalization through a real atomic Hamiltonian (idem)

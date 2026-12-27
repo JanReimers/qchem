@@ -4061,6 +4061,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     const size_t n=raster->RasterSize();
     const double w=raster->Integral(rvec_t(n,1.0))/double(n);   // the uniform rule's one weight, Omega/N
     rvec_t upI(n), dnI(n), upD(n), dnD(n);
+    sampler->RefreshForDensity(d, pol);   // this audit's own sampler: it samples D here
     if (pol)
     {
         upI=sampler->RhoPol(d, Spin::Up);  dnI=sampler->RhoPol(d, Spin::Down);

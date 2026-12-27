@@ -1,9 +1,7 @@
 // File: Common/PeriodicTable.C  The periodic table: reference data per element.
-//! \file Common/PeriodicTable.C
-//! \brief qchem.PeriodicTable: per-element reference data read once from src/Common/Data (symbols and valence configurations,
-//! Saito's HF energies, NIST's LDA energies and first-cation configurations, Tatewaki's DHF energies, Bragg-Slater radii, Slater's
-//! alpha and Pauling electronegativities), through \c thePeriodicTable().  Pure data: the oracle printers that compare a run against
-//! it live in qcOracle (CLIapps/Oracle; user ruling 2026-12-22).
+//
+// HISTORY.  Pure data since the qcCommon review (user ruling 2026-12-22): the printers that compare a run against it are in qcOracle
+// (CLIapps/Oracle).  The class was in the global namespace and was named PeriodicTableSaito until 2026-12-25.
 module;
 
 //! \brief qchem.PeriodicTable: per-element reference data (symbols, valence configurations, reference atom energies, radii), read once.
@@ -11,16 +9,9 @@ module;
 //!
 //! \anchor PeriodicTable_usage
 //! \par Usage
-//! \code
-//! import qchem.PeriodicTable;
-//! const auto& pt = qchem::thePeriodicTable();      // the one shared, immutable table
-//! size_t Z  = pt.GetZ("Fe");                       // 26; 0 for an unknown symbol
-//! std::string s = pt.GetSymbol(8);                 // "O"
-//! double Ehf = pt.GetEnergyHF(Z);                  // Saito's HF energy (Ha), an oracle for the atom tests
-//! std::optional<double> r = pt.GetBraggSlaterRadius(Z);   // bohr; empty where the table has none
-//! \endcode
-//! A \a Z outside the table THROWS (it is a run-time value, so the table checks it at its entry).  Every query is a member of the class:
-//! \ref qchem::PeriodicTable "the member list".
+//! \include Common/examples/PeriodicTable.C
+//!
+//! An atomic number outside the table throws.  Every query is a member of the class: \ref qchem::PeriodicTable "the member list".
 export module qchem.PeriodicTable;
 import std.compat;
 // (no math import: the periodic table is pure data -- string/double -- so qcCommon stays math-free.  The json readers are the Imp's:
@@ -104,7 +95,7 @@ export namespace qchem   // was the global namespace (module review of qcCommon,
         const std::string& GetFirstCationConfiguration(size_t Z) const;
     private:
         //! The record of element \a Z.  THROWS on a Z outside 1..N: Z is a run-time value (a deck's species, \c GetZ's 0 for an unknown
-        //! symbol), so the table checks it at its entry, never with an assert that Release compiles out (CLAUDE.md, fixed-size tables).
+        //! symbol), so the table checks it at its entry, never with an assert that Release compiles out.
         const ElementRecordSaito& get(size_t Z) const;
         std::vector<ElementRecordSaito> elements;
         std::vector<double> braggSlater;   //!< bohr, Z-indexed (slot 0 a filler); 0 = not tabulated

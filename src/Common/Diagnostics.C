@@ -1,43 +1,31 @@
-//! \file Common/Diagnostics.C
-//! \brief ONE place for every diagnostic switch (D-ENV step 2, ruled 2026-10-03).
+// File: Common/Diagnostics.C  ONE place for every diagnostic switch.
+//
+// HISTORY (D-ENV step 2, ruled 2026-10-03).  Before this module each switch was its own getenv("GPW_...") in the leaf that used it: 22 of
+// them, with three readings of "set" (presence, !=0, a numeric argument) and no list anywhere, so a mistyped name silently did nothing.
+// Each id keeps its old environment name as a legacy alias, so no banked recipe broke.
 
-//! \brief qchem.Diagnostics: one registry of print-only switches, read from QCHEM_DIAGNOSTICS.
+//! \brief qchem.Diagnostics: one registry of print-only switches, read from the environment variable QCHEM_DIAGNOSTICS.
 //! \ingroup qcCommon
+//!
+//! A diagnostic prints or records something, and never changes a number: a trace, a census, a dump.
+//!
+//!     QCHEM_DIAGNOSTICS=dm_rank,rss_trace,mesh_ortho=4        a comma-separated list of `id` or `id=value`
+//!     QCHEM_DIAGNOSTICS=list                                   prints every id, its old name and what it does
 //!
 //! \anchor Diagnostics_usage
 //! \par Usage
-//! \code
-//! import qchem.Diagnostics;
-//! // In a leaf: print a trace only when the user asked for it (QCHEM_DIAGNOSTICS=nl_per_l).
-//! if (qchem::Diagnostics::Enabled("nl_per_l")) std::cout << "  [nl] l=" << l << " E=" << e << "\n";
-//! // A diagnostic with an argument (QCHEM_DIAGNOSTICS=mesh_ortho=4):
-//! if (auto v = qchem::Diagnostics::Value("mesh_ortho")) depth = std::stoi(*v);
-//! // In a test: switch one on for this scope only.
-//! qchem::Diagnostics::Scoped on("group");
-//! \endcode
+//! \include Common/examples/Diagnostics.C
 //!
-//! \par Design
-//! A DIAGNOSTIC prints or records something and NEVER changes a number: a trace, a census, a dump.  Before this module
-//! each lived as its own `getenv("GPW_...")` in the leaf that used it -- 22 of them, with three different readings of
-//! "set" (presence, `!=0`, a numeric argument) and no list anywhere, so a mistyped name silently did nothing.  Now:
-//!
-//!     QCHEM_DIAGNOSTICS=dm_rank,rss_trace,mesh_ortho=4        one variable, a comma list of `id` or `id=value`
-//!     QCHEM_DIAGNOSTICS=list                                   print the registry (id, legacy name, what it does)
-//!
-//! and each id keeps its OLD environment name as a LEGACY ALIAS (GPW_DM_RANK=1 still works), so no banked recipe breaks.
-//! An unknown id in QCHEM_DIAGNOSTICS is a WARNING naming the closest ids -- the typo catch the scattered getenvs could
-//! not give.  A legacy alias is ON when set to anything but "0"; its value (e.g. GPW_MESH_ORTHO=4) is the diagnostic's
-//! argument.
-//!
-//! ⚠ A GLOBAL, ON PURPOSE.  A trace in a leaf function must not need a flag threaded through every constructor, and the
-//! usual case against globals (hidden coupling in BEHAVIOUR) does not apply: nothing computed may depend on a diagnostic.
-//! That is the rule that keeps it honest -- if a switch changes a number it is a TYPED OPTION or an A/B hatch, not a
-//! diagnostic.  Read once at first use; \c Scoped overrides one id for a test (single-threaded; restore on destruction).
+//! \par Good to know
+//! - An unknown id in QCHEM_DIAGNOSTICS prints a warning naming the closest ones.
+//! - Some ids have an older environment name that still works.  It is on when set to anything but "0", and its value is the argument.
+//! - The switches are read once, at first use, and are global: a trace deep in the code needs no flag passed down to it.  That is safe
+//!   only because nothing computed depends on them.  A switch that changes a number is an option of the run, not a diagnostic.
 export module qchem.Diagnostics;
 import std.compat;
 
 //! \namespace qchem::Diagnostics
-//! \brief The one registry of diagnostic switches: `QCHEM_DIAGNOSTICS=id[=value],...`, legacy aliases, typo warning (D-ENV step 2).
+//! \brief The one registry of diagnostic switches: `QCHEM_DIAGNOSTICS=id[=value],...`, legacy aliases, typo warning.
 //! A diagnostic prints or records something and never changes a number; the rules are on the module page (\ref Diagnostics_usage "qchem.Diagnostics").
 export namespace qchem::Diagnostics
 {

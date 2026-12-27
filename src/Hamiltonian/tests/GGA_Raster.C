@@ -109,6 +109,7 @@ template <class U, class H> void ExpectGatherIsTheAdjoint(const Rig& rig, const 
     const auto* sd=dynamic_cast<const BasisSet::G_RasterSpectralDerivative*>(rig.fb.get());
     ASSERT_TRUE(sd);
     const size_t N=rig.sampler->NumPoints();
+    rig.sampler->RefreshGradientForDensity(&cd);
     const rvec_t&     ru=rig.sampler->RhoPol(&cd, Spin::Up);
     const rvec_t&     rd=rig.sampler->RhoPol(&cd, Spin::Down);
     const rvec3vec_t& gu=rig.sampler->GradRhoPol(&cd, Spin::Up);
@@ -176,6 +177,7 @@ TEST(GGARaster, TheGradientIsTheDensitysOwnToTheBandLimit)
     Rig rig(80.0);   // a raster fine enough to resolve this basis's density (at 20 the collocated rho is 10 % off band-limited)
     const hmat_t<dcmplx> D=SomeD<dcmplx>(rig.cx->GetNumFunctions());
     const auto cd=rig.Density<dcmplx>(D);
+    rig.sampler->RefreshGradientForDensity(cd.get());
     const rvec3vec_t& gu=rig.sampler->GradRhoPol(cd.get(), Spin::Up);
     const rvec3vec_t& gd=rig.sampler->GradRhoPol(cd.get(), Spin::Down);
     const rvec_t& ru=rig.sampler->RhoPol(cd.get(), Spin::Up);
@@ -287,14 +289,16 @@ TEST(GGARaster, EitherFaceIsRightWhateverTheOtherServed)
     auto diff=[](const rvec_t& a, const rvec_t& b){double d=0.0; for (size_t g=0; g<a.size(); g++) d=qchem::NanMax(d, std::fabs(a[g]-b[g])); return d;};
     for (const auto& [what, make] : kinds)
     {
-        auto freshRho=[&](const ChargeDensity::ρ* cd){return rvec_t(make()->Rho(cd));};
-        auto freshPol=[&](const ChargeDensity::ρ* cd, Spin s){return rvec_t(make()->RhoPol(cd, s));};
+        auto rho=[](const Sampler& q, const ChargeDensity::ρ* cd){q->RefreshForDensity(cd, false); return rvec_t(q->Rho(cd));};
+        auto pol=[](const Sampler& q, const ChargeDensity::ρ* cd, Spin s){q->RefreshForDensity(cd, true); return rvec_t(q->RhoPol(cd, s));};
+        auto freshRho=[&](const ChargeDensity::ρ* cd){return rho(make(), cd);};
+        auto freshPol=[&](const ChargeDensity::ρ* cd, Spin s){return pol(make(), cd, s);};
         const Sampler q=make();
-        const rvec_t a1=q->RhoPol(A.get(), Spin::Up);     // the term's face ...
-        const rvec_t b1=q->Rho(B.get());                  // ... the Δρ column on another density ...
-        const rvec_t b2=q->RhoPol(B.get(), Spin::Down);
-        const rvec_t a2=q->Rho(A.get());
-        const rvec_t a3=q->RhoPol(A.get(), Spin::Up);     // ... and back
+        const rvec_t a1=pol(q, A.get(), Spin::Up);      // the term's face ...
+        const rvec_t b1=rho(q, B.get());                // ... the Δρ column on another density ...
+        const rvec_t b2=pol(q, B.get(), Spin::Down);
+        const rvec_t a2=rho(q, A.get());
+        const rvec_t a3=pol(q, A.get(), Spin::Up);      // ... and back
         ASSERT_EQ(a1.size(), q->NumPoints()) << what;
         ASSERT_GT(blaze::max(a2), 1e-6) << what << ": a vacuous density would pass anything";
         EXPECT_EQ(diff(a1, freshPol(A.get(), Spin::Up)),   0.0) << what;
