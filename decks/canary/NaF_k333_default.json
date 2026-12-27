@@ -1,0 +1,36 @@
+{
+ "structure": "NaF_rocksalt",
+ "schema": 2,
+ "seed": "IonicSAD",
+ "ortho": "CholeskyPivoted",
+ "orthoTol": 0.0001,
+ "imposeSymmetry": true,
+ "accelerator": "Null",
+ "kmesh": [
+  3,
+  3,
+  3
+ ],
+ "basis": {
+  "data": "VALENCE_LOWQ_SR2"
+ },
+ "solid": {},
+ "scf": {
+  "NMaxIter": 200,
+  "minDeltaRhoPerElectron": 1e-08,
+  "deltaRhoMeasure": "MaxDeltaD",
+  "minDeltaE": "off",
+  "minDeltaFD": "off",
+  "minVirial": "off",
+  "minFD": "off",
+  "startingRelaxRo": 0.25,
+  "mergeTol": 0.0001,
+  "pulayDepth": 8,
+  "pulayStart": 5,
+  "kerkerG0": 1.0,
+  "useMOM": false
+ },
+ "state": {
+  "restartFrom": "../states/NaF_k333_Uni_SR2.h5"
+ }
+}
