@@ -2,9 +2,12 @@
 // serial one, a fill that asks another slot does not deadlock, and a density-dependent (Refresh) slot is never filled lazily.
 #include "gtest/gtest.h"
 #include <atomic>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
+#include <type_traits>
 #include <vector>
 import qchem.SlotMap;
 
@@ -22,6 +25,26 @@ template <class M> concept HasLazyFill=requires(const M& m) {m.GetOrFill(0, []{r
 template <class M> concept HasRefresh =requires(const M& m) {m.BeginRefresh();};
 static_assert( HasLazyFill<OnceMap>    && !HasRefresh<OnceMap>);
 static_assert(!HasLazyFill<RefreshMap> &&  HasRefresh<RefreshMap>);
+
+// What a map accepts is in its type (user 2026-12-27, "Yes, add them"): each misuse below compiled before.
+template <class K> concept CanKeyAMap  =requires {typename SlotMap<K,int,SlotDiscipline::FillOnce>;};
+template <class V> concept CanBeHeld   =requires {typename SlotMap<int,V,SlotDiscipline::FillOnce>;};
+template <class M, class F> concept TakesBuild  =requires(const M& m, F f) {m.GetOrFill(0,f);};
+template <class M, class F> concept TakesMeasure=requires(const M& m, F f) {m.Bytes(f);};
+struct OrderedOnly {int i; friend bool operator<(const OrderedOnly& a, const OrderedOnly& b) {return a.i<b.i;}};   // as Irrep is
+struct Unordered {int i;};
+struct Declared;                                                                                                   // never defined here
+static_assert( CanKeyAMap<OrderedOnly> && CanKeyAMap<std::string> && CanKeyAMap<std::tuple<int,size_t>>);
+static_assert(!CanKeyAMap<Unordered>);
+static_assert(!CanKeyAMap<const double*>);     // an address is reused after its object dies
+static_assert(!CanKeyAMap<double>);            // NaN matches every key
+static_assert( CanBeHeld<Declared> && !CanBeHeld<int&> && !CanBeHeld<const int>);
+static_assert( TakesBuild<OnceMap,std::vector<double>(*)()> && !TakesBuild<OnceMap,int(*)()>);   // int -> vector<double>: n zeros, silently
+static_assert( TakesMeasure<OnceMap,size_t(*)(const std::vector<double>&)> && !TakesMeasure<OnceMap,size_t(*)()>);
+using MoveOnlyMap=SlotMap<int,std::unique_ptr<int>,SlotDiscipline::FillOnce>;
+static_assert( std::is_copy_constructible_v<OnceMap>      &&  std::is_copy_assignable_v<OnceMap>);
+static_assert(!std::is_copy_constructible_v<MoveOnlyMap>  && !std::is_copy_assignable_v<MoveOnlyMap>);
+static_assert(!std::is_copy_constructible_v<InstanceSlotMap<std::unique_ptr<int>>>);
 
 TEST(SlotMap, AThreadedFillIsTheSerialOneAndEachSlotIsBuiltOnce)
 {

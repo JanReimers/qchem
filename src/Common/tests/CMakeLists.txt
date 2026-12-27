@@ -9,6 +9,7 @@ add_executable(UTCommon gtestmain.C
     Scratch.C   # qchem.Testing.Scratch (qcTesting): the per-test scratch directory (CleanCode D-TEST-TMP-LEAK)
     InstanceToken.C   # an object's instance identity: a serial never reused, a weak handle that expires with it
     SlotMap.C   # qchem.SlotMap: the owner-held keyed cache (cache-ownership S1)
+    Iterators.C   # qchem.Iterators: what the index ranges accept, and the face range that names the element without the face
     ConsoleWidth.C   # the console tables' display-width probe (cmake/tabulate-override): columns, not bytes, and no locale
     FPTrap.C   # QCHEM_FPTRAP (RelChecked): making a NaN aborts with a backtrace (the NaN-trap canary)
     Hardening.C   # RelChecked: an overrun of a C-array member or a std::array TRAPS (the hardening canary)
