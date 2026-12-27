@@ -245,8 +245,8 @@ TEST(MinimumCheck, TheFlatRowIsInformationAndSpellsOutItsRotation)
     EXPECT_NE(text.find("-6.0e-07 Ha, is zero to the accuracy this SCF reached (margin 6.2e-06 Ha)"), std::string::npos) << text;
     EXPECT_NE(text.find("mixing occupied orbital 2 with empty orbital 3 (spin up, 93% of the soft direction)"), std::string::npos) << text;
     r.soft.irrep=Irrep(Spin::Down, std::make_shared<const qchem::Symmetry::Atom::Internal::Yl>(1)); r.soft.i=0; r.soft.a=1; r.soft.fi=1.0/3.0; r.soft.share=1.0;
-    const std::string shell=rowOf(r)["decided"].get<std::string>();
-    EXPECT_NE(shell.find("mixing partly filled orbital 2p with empty orbital 3p (spin down)"), std::string::npos) << shell;
+    const std::string partlyFilled=rowOf(r)["decided"].get<std::string>();
+    EXPECT_NE(partlyFilled.find("mixing partly filled orbital 2p with empty orbital 3p (spin down)"), std::string::npos) << partlyFilled;
 }
 
 // THE STEP'S SIGN: y and -y are one eigenvector, but E's odd terms are not even in t.  E(t) = -a t^2 + c t^3 + q t^4 with c large rises at the first
