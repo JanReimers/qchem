@@ -1,14 +1,19 @@
-//! \file Math/vector2d.C
-//! \ingroup qcMath
-export module qchem.Vector2D;
-import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
+// File: Math/vector2d.C  A two-component vector.
 
-//------------------------------------------------------------------------
-//
-//  Light weight 2D vector, mirroring Vector3D.  Most algebraic operators are
-//  overloaded so a Vector2D behaves like an intrinsic type.  \c * is the dot product.
-//
+//! \brief qchem.Vector2D: a vector of two components, with the usual arithmetic.
+//! \ingroup qcMath
+//!
+//! The two-dimensional partner of \ref Vector3D_usage "Vector3D", with the same conventions: \c * between two vectors is the dot product, \c norm is the
+//! length, \c normalize the unit vector, and \c conj, \c real and \c imag work for complex components.  For a point in space or a direction use \c Vector3D.
+//!
+//! \anchor Vector2D_usage
+//! \par Usage
+//! \include Math/examples/Vector2D.C
+export module qchem.Vector2D;
+import std.compat;
+
 export namespace qchem {
+//! \brief Two components \c x and \c y of type \a T.  A new one is zero.
 template <class T> class Vector2D
 {
 public:
@@ -20,8 +25,8 @@ public:
   Vector2D& operator =(const Vector2D& v) {x=v.x;y=v.y;return *this;}
   template <class T1> Vector2D& operator =(const Vector2D<T1>& v) {x=v.x;y=v.y;return *this;}
 
-  T x; //!< \a x coordinate.
-  T y; //!< \a y coordinate.
+  T x; //!< the first component
+  T y; //!< the second component
 };
 
 
@@ -31,7 +36,7 @@ auto operator +(const Vector2D<T1>& a,const Vector2D<T2>& b) {return Vector2D(a.
 template <class T1, class T2> inline
 auto operator -(const Vector2D<T1>& a,const Vector2D<T2>& b) {return Vector2D(a.x-b.x,a.y-b.y);}
 
-//! Dot product.
+//! The dot product \f$\mathbf{a}\cdot\mathbf{b}=a_xb_x+a_yb_y\f$.  No complex conjugate is taken.
 template <class T1, class T2> inline
 auto operator *(const Vector2D<T1>& a,const Vector2D<T2>& b) {return a.x*b.x+a.y*b.y;}
 
@@ -52,10 +57,9 @@ Vector2D<T1>& operator +=(Vector2D<T1>& a,const Vector2D<T2>& b) {a.x+=b.x;a.y+=
 template <class T1, class T2> inline
 Vector2D<T1>& operator -=(Vector2D<T1>& a,const Vector2D<T2>& b) {a.x-=b.x;a.y-=b.y;return a;}
 
-//
-//  Magnitude.
-//
+//! The length \f$\sqrt{\mathbf{a}\cdot\mathbf{a}}\f$.
 template <class T> inline T          norm     (const Vector2D<T>& a) {return (T)sqrt(a*a);}
+//! \f$\mathbf{a}/|\mathbf{a}|\f$.
 template <class T> inline Vector2D<T> normalize(const Vector2D<T>& a) {return a/norm(a);}
 
 //

@@ -102,11 +102,7 @@ qchem.BasisSet.RasterDensityProjector
 qchem.BasisSet.Transition_DFT_IBS
 qchem.BasisUsageHistory
 qchem.BeckeMeshClimb
-qchem.BlasProducts
-qchem.Blaze
-qchem.Blaze.Core
 qchem.Blocked_CD
-qchem.CMath
 qchem.Calculation
 qchem.ChargeDensity
 qchem.ChargeDensity.AtomicDensity
@@ -143,8 +139,6 @@ qchem.Energy
 qchem.EnergyLevel
 qchem.Environment
 qchem.Ewald
-qchem.FFT
-qchem.Factorials
 qchem.Factory
 qchem.Fitting.CoulombOperator
 qchem.Fitting.FitOperations
@@ -170,7 +164,6 @@ qchem.Hamiltonian.TransitionFock
 qchem.Hamiltonian.Types
 qchem.Hamiltonian.XCQuadrature
 qchem.HandOff
-qchem.IntPow
 qchem.KMesh
 qchem.KindDefaultsPolicy
 qchem.LASolver
@@ -186,15 +179,6 @@ qchem.Lattice_3D
 qchem.Lattice_3D.Imposition
 qchem.Lattice_3D.SymmetrySnap
 qchem.Materials
-qchem.Math
-qchem.Math.Angular
-qchem.Math.DIIS
-qchem.Math.Gaussian
-qchem.Math.GaussianSlater
-qchem.Math.ReadOnly
-qchem.Math.SolidHarmonics
-qchem.Matrix2D
-qchem.Matrix3D
 qchem.Mesh
 qchem.Mesh.Angular
 qchem.Mesh.BeckeClimb
@@ -217,8 +201,6 @@ qchem.MinimumCheckPolicy
 qchem.MoleculeCalculation
 qchem.MoleculeGeometryModel
 qchem.MoleculeSetup
-qchem.NUFFT
-qchem.NanMax
 qchem.NearNullTracePolicy
 qchem.Optimize
 qchem.Optimize.BFGS_RFO
@@ -234,11 +216,8 @@ qchem.PPBasisCorePolicy
 qchem.PairRoutingNearNullPolicy
 qchem.PartitionPolicy
 qchem.PhiTablesPolicy
-qchem.PointSampling
 qchem.Policy
-qchem.PositionJet
 qchem.PotentialEnergySurface
-qchem.Projections
 qchem.PseudoAtomOrbital
 qchem.Pseudopotential.GTH_Potentials
 qchem.Pseudopotential.LocalPotential
@@ -272,7 +251,6 @@ qchem.SCFParams
 qchem.SCFRecipe
 qchem.SCFRecipeReport
 qchem.SCFState
-qchem.ScalarFunction
 qchem.SeedPolicy
 qchem.Setup
 qchem.SetupDecisions
@@ -282,7 +260,6 @@ qchem.SolidCalculation
 qchem.SolidGeometryModel
 qchem.SolidSetup
 qchem.SolidState
-qchem.SpecialFunctions
 qchem.StateDensity
 qchem.StateSink
 qchem.StateSink.HDF5
@@ -326,12 +303,8 @@ qchem.Symmetry.Spin
 qchem.Symmetry.StarGroup
 qchem.Symmetry.SymOp
 qchem.Symmetry.Unit
-qchem.Types
 qchem.UnitCell
 qchem.ValenceBasisGen
-qchem.Vector2D
-qchem.Vector3D
-qchem.VectorFunction
 qchem.WaveFunction
 qchem.WaveFunction.EigenRows
 qchem.WaveFunction.Factory

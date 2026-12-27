@@ -1,41 +1,55 @@
-// File: Math/SolidHarmonics.C  Real spherical harmonics and their Cartesian-Gaussian forms.
-//! \file Math/SolidHarmonics.C
-//! \brief Real spherical harmonics and their Cartesian-Gaussian forms.
-//! \ingroup qcMath
+// File: Math/SolidHarmonics.C  Real spherical harmonics and their expansions in Cartesian monomials.
 //
-// A separable or local field on a Gaussian basis is integrated analytically by writing it as Cartesian
-// Gaussians, so the same polynomials serve every structure: the periodic KB and +U projections
-// (GPW_Evaluator) and the molecular PP integrals (Gaussian::EOrbital_PP_IBS).  Moved here from
-// GPW_Evaluator.C so the two cannot drift.
-module;
+// In qcMath because two libraries that may not see each other share it: qcSymmetry's rep builders and the basis sets' integral evaluators.
+// qchem.Math.Angular (Monomial, CartTerm, the generators) was merged in here 2026-12-27.  A separable or local field on a Gaussian basis is
+// integrated analytically by writing it as Cartesian Gaussians, so the same polynomials serve every structure: the periodic KB and +U
+// projections (GPW_Evaluator) and the molecular PP integrals (Gaussian::EOrbital_PP_IBS).
+
+//! \brief qchem.Math.SolidHarmonics: real spherical harmonics, and their expansions in the monomials \f$x^{l_x}y^{l_y}z^{l_z}\f$.
+//! \ingroup qcMath
+//!
+//! A *solid* harmonic is \f$r^l\f$ times a spherical harmonic, and is a polynomial in \f$x\f$, \f$y\f$ and \f$z\f$ in which every term has degree \f$l\f$:
+//! \f[ r^l\,Y_{lm}(\hat{\mathbf{r}})=\sum_{l_x+l_y+l_z=l}c(l,m,l_x,l_y,l_z)\;x^{l_x}y^{l_y}z^{l_z}. \f]
+//! The letter \f$c\f$ and its five arguments follow Schlegel and Frisch, Int. J. Quantum Chem. 54, 83 (1995).  In the code one harmonic is a list of
+//! \ref qchem::Math::CartTerm "CartTerm", each a monomial and its \f$c\f$; the terms with \f$c=0\f$ are left out.
+//!
+//! \par The harmonics are real
+//! \f$m<0\f$ goes with \f$\sin|m|\phi\f$ and \f$m\ge0\f$ with \f$\cos m\phi\f$.  Lists over \f$m\f$ run from \f$-l\f$ to \f$+l\f$, so \f$m\f$ is at index \f$l+m\f$.  For \f$l=1\f$ that is the order
+//! \f$y,z,x\f$, and for \f$l=2\f$ it is \f$xy,\;yz,\;3z^2-r^2,\;xz,\;x^2-y^2\f$.
+//!
+//! \par Which function
+//! | you want | call |
+//! |---|---|
+//! | the value of \f$Y_{lm}\f$ in one direction, \f$l\le3\f$ | \c RealYlm |
+//! | the expansion, normalised, \f$l\le3\f$ | \c YlmCartesian |
+//! | all \f$2l+1\f$ expansions for any \f$l\f$, not normalised | \c SphericalLMultiplet |
+//! | a polynomial times \f$r^{2n}\f$ | \c MultiplyR2 |
+//!
+//! \anchor SolidHarmonics_usage
+//! \par Usage
+//! \include Math/examples/SolidHarmonics.C
 export module qchem.Math.SolidHarmonics;
-import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
+import std.compat;
 import qchem.Types;           // rvec3_t
 
 export namespace qchem::Math
 {
 
-//! \brief The exponents \f$(n_x,n_y,n_z)\f$ of a Cartesian monomial \f$x^{n_x}y^{n_y}z^{n_z}\f$.
+//! \brief The powers of a monomial \f$x^{l_x}y^{l_y}z^{l_z}\f$, as \c Monomial{lx,ly,lz}.
 //!
-//! A plain aggregate (so \c Monomial{2,0,0} works) carrying only the pure index operations the two consumers
-//! share: axis access (the rep builders' \c e[i] / \c te[j]+=1), equality, and a strict-weak order for use as
-//! a \c std::map key.  The order is LEXICOGRAPHIC in (n,l,m); for valid exponents \f$\in[0,64)\f$ this is
-//! identical to the old \c std::array order (qcSymmetry rep builders) AND to \c Polarization's former
-//! \f$n\cdot64^2+l\cdot64+m\f$ radix order (the PG_Cart_MnD Hermite index cache), so both maps' iteration
-//! order is preserved. \c Polarization derives from this, adding the evaluator-coupled parts (arithmetic,
-//! real-space evaluation, the Hermite-index conversion).
+//! It can be the key of a \c std::map; the order is by \c n, then \c l, then \c m.
 struct Monomial
 {
-    int n = 0, l = 0, m = 0;   //!< the three Cartesian exponents \f$(n_x,n_y,n_z)\f$
+    int n = 0;   //!< \f$l_x\f$
+    int l = 0;   //!< \f$l_y\f$
+    int m = 0;   //!< \f$l_z\f$
 
-    int  operator[](int i) const {return (&n)[i];}   //!< axis access, 0->n(x) 1->l(y) 2->m(z)
+    int  operator[](int i) const {return (&n)[i];}   //!< the power along axis \a i: 0, 1, 2 for x, y, z
     int& operator[](int i)       {return (&n)[i];}
 
     bool operator==(const Monomial& p) const {return n==p.n && l==p.l && m==p.m;}
     bool operator!=(const Monomial& p) const {return !(*this==p);}
-
-    //! Lexicographic ordering (n, then l, then m).  See the class note: byte-compatible with the two
-    //! former orderings for valid (non-negative, <64) exponents.
+    // Lexicographic: identical to the two orders it replaced (a std::array key, and Polarization's n 64^2 + l 64 + m), so every map iterates as before.
     bool operator<(const Monomial& p) const
     {
         if (n != p.n) return n < p.n;
@@ -44,70 +58,52 @@ struct Monomial
     }
 };
 
-//! Compact unambiguous stream form \c xNyLzM (used e.g. in geometry-aware integral-cache keys).
+//! Writes \c xNyLzM, a different text for each monomial: usable in a cache key.
 inline std::ostream& operator<<(std::ostream& os, const Monomial& p)
 {
     return os << 'x' << p.n << 'y' << p.l << 'z' << p.m;
 }
 
-//! \brief One term of a function's Cartesian-monomial expansion: a monomial and its coefficient.  An
-//! aggregate, so \c CartTerm{ {n,l,m}, c } (and the c2s literals in the qcSymmetry rep tests) work.
+//! One term \f$c\,x^{l_x}y^{l_y}z^{l_z}\f$ of an expansion.
 struct CartTerm
 {
-    Monomial p;   //!< the Cartesian monomial \f$x^{p.n} y^{p.l} z^{p.m}\f$
-    double   c;   //!< its coefficient
+    Monomial p;   //!< the powers
+    double   c;   //!< the coefficient
 };
 
-//! \brief A "Cartesian-to-spherical" map: a list of harmonics, each expressed as its Cartesian-monomial
-//! expansion.  \c c2s[m] is the m-th harmonic of an LMultiplet, ordered by the basis's own m-convention.
+//! The expansions of a set of harmonics: element \f$l+m\f$ is the list of terms of harmonic \f$m\f$.
 using HarmonicC2S = std::vector<std::vector<CartTerm>>;
 
-//! \brief The \f$2l+1\f$ real regular solid harmonics \f$R_{l,m}\f$ of ANY \a l, generated (not tabulated):
-//! \f$r^lP_l^{|m|}(\cos\theta)\{\cos,\sin\}(|m|\phi) = \mathrm{Re/Im}\,(x+iy)^{|m|}\sum_k a_k z^{l-|m|-2k}r^{2k}\f$
-//! with \f$a_k=(-1)^k(2l-2k)!/(k!(l-k)!(l-|m|-2k)!)\f$ (the Rodrigues coefficients of
-//! \f$d^{|m|}P_l/dt^{|m|}\f$ up to the common \f$2^{-l}\f$), ordered \f$m=-l..+l\f$ (sin for \f$m<0\f$, cos for
-//! \f$m\ge0\f$).  Each harmonic equals \c SphericalLMultiplet's table for \f$l\le3\f$ up to a POSITIVE scale (gated in
-//! M_Spherical), which is all the callers rely on.  Zero terms (cancellations) are dropped.
+//! \brief The expansions of all \f$2l+1\f$ solid harmonics of any \a l, from the formula.
+//!
+//! \f[ \left.\begin{matrix}\mathrm{Re}\\\mathrm{Im}\end{matrix}\right\}(x+iy)^{|m|}\;\sum_k a_k\,z^{\,l-|m|-2k}\,r^{2k},
+//!     \qquad a_k=\frac{(-1)^k\,(2l-2k)!}{k!\,(l-k)!\,(l-|m|-2k)!}, \f]
+//! real part for \f$m\ge0\f$, imaginary part for \f$m<0\f$.  Each is \f$r^lY_{lm}\f$ times a positive number that depends on \f$l\f$ and \f$m\f$.
 HarmonicC2S GenerateSolidHarmonics(int l);
 
-//! \brief The \f$2l+1\f$ real regular solid harmonics \f$R_{l,m}\f$ (homogeneous degree-\f$l\f$ harmonic
-//! polynomials, \f$\nabla^2 R=0\f$) for an LMultiplet of \a l, ordered \f$m=-l..+l\f$, each as its Cartesian-monomial
-//! expansion (\c l=0..3 = s,p,d,f tabulated; \c l>=4 = \c GenerateSolidHarmonics -- until 2026-10-21 an assert,
-//! compiled out in Release, so a g LMultiplet came back EMPTY and broke the spherical lattice view three ways).  RAW coefficients: only the RELATIVE weights within
-//! each \f$m\f$ matter (the overall per-harmonic scale is fixed elsewhere by unit self-overlap).  Shared by
-//! the spherical-Gaussian basis evaluator (which folds in normalisation) and the qcSymmetry spherical
-//! operation-rep builder (which projects the Cartesian rep through this map).
+//! The same set for any \a l, from a table of small integers for \f$l\le3\f$.  Its harmonics are not normalised either, and their positive factors differ from
+//! those of \c GenerateSolidHarmonics.
 HarmonicC2S SphericalLMultiplet(int l);
 
-//! \brief A primitive Cartesian-Gaussian scalar function,
-//! \f$g(r)=\sum_t c_t\,(r-C)^{m_t}\,e^{-\alpha|r-C|^2}\f$ (one shared exponent, a finite Cartesian-
-//! monomial polynomial \f$(r-C)^{m}=x^{m_x}y^{m_y}z^{m_z}\f$ about the centre \f$C\f$) -- the family of
-//! scalar functions a Gaussian basis can integrate ANALYTICALLY.  Pure function-language: the caller may
-//! think of \f$g\f$ as a projector, a moment, anything.
+//! \brief A polynomial times a Gaussian about one centre,
+//! \f[ g(\mathbf{r})=e^{-\alpha|\mathbf{r}-\mathbf{C}|^2}\sum_tc_t\,(x-C_x)^{l_x}(y-C_y)^{l_y}(z-C_z)^{l_z}. \f]
+//! A basis of Gaussian functions integrates any such function in closed form.
 struct CartGaussian
 {
-    rvec3_t center;               //!< \f$C\f$
-    double  alpha;                //!< the shared exponent \f$\alpha\f$
-    std::vector<CartTerm> terms;  //!< \f$\{(m_t,c_t)\}\f$ -- the polynomial about \f$C\f$
+    rvec3_t center;               //!< \f$\mathbf{C}\f$
+    double  alpha;                //!< \f$\alpha\f$
+    std::vector<CartTerm> terms;  //!< the polynomial
 };
 
-//! \brief Real (tesseral) spherical harmonic \f$Y_{lm}(\hat r)\f$, unit-normalised on the sphere, from the
-//! UNIT vector \a x,y,z.  Only \f$\sum_m|Y_{lm}\rangle\langle Y_{lm}|\f$ enters a KB term, so any orthonormal
-//! real degree-\a l set is equivalent; these are the standard Cartesian forms.  GTH/HGH projectors reach
-//! \f$l=3\f$ at most, and a larger \a l throws.
+//! The value of \f$Y_{lm}\f$ in the direction \a unit, which must have length 1.  Normalised: \f$\int|Y_{lm}|^2d\Omega=1\f$.  Throws \c std::runtime_error for
+//! \f$l>3\f$ or an \f$m\f$ outside \f$-l\dots l\f$.
 double RealYlm(int l, int m, const rvec3_t& unit);
 
-//! \brief The Cartesian-monomial expansion of \f$r^lY_{lm}(\hat r)\f$, a homogeneous degree-\a l polynomial.
-//! \c SphericalLMultiplet supplies the RAW monomial shape; the absolute scale is fixed NUMERICALLY against
-//! \c RealYlm (evaluate both at a generic unit direction and take the ratio, exact to machine precision
-//! since they are the same polynomial, and checked at a second direction).  POSITIVE scale: the harmonic is
-//! \c SphericalLMultiplet's raw polynomial times a positive unit-sphere norm, the convention an atom-centred set
-//! declares and a \c SphericalLMultipletRep describes; so this is \c RealYlm up to a sign per \a m, which
-//! the KB sum \f$|b|^2\f$ over \a m cannot see.
+//! The expansion of \f$r^lY_{lm}\f$ with the size of \c RealYlm, for \f$l\le3\f$.  Its sign is that of \c SphericalLMultiplet; an expression with
+//! \f$|Y_{lm}|^2\f$ does not depend on it.
 std::vector<CartTerm> YlmCartesian(int l, int m);
 
-//! Multiply a Cartesian polynomial by \f$(x^2+y^2+z^2)^n\f$ (the \f$r^{2n}\f$ factor of a higher radial
-//! term), combining duplicate monomials.
+//! The polynomial \a terms multiplied by \f$r^{2n}=(x^2+y^2+z^2)^n\f$, with equal monomials added up.
 std::vector<CartTerm> MultiplyR2(std::vector<CartTerm> terms, int n);
 
 } //namespace

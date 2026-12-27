@@ -1,7 +1,32 @@
-// File: AD/Jet.C  Jet<T>: a value and its first derivatives, held only for the variables it depends on.
+// File: AD/Jet.C  A value and its first derivatives, held only for the variables it depends on.
+//
+// It was qchem.PositionJet in qcMath until 2026-12-27; its clients are the basis functions as functions of their centres (qchem.BasisSet.CentreJets).
 
-//! \brief qchem.AD.Jet: \c AD::Jet<T>, a value and its first derivatives, carried together through arithmetic.
+//! \brief qchem.AD.Jet: `AD::Jet<T>`, a value and its first derivatives, carried together through arithmetic.
 //! \ingroup qcAD
+//!
+//! A jet of a function \f$f(\mathbf{x}_1,\mathbf{x}_2,\dots,\mathbf{x}_n)\f$ is the list
+//! \f[ \mathrm{Jet}(f)=\left[\,f,\;\frac{\partial f}{\partial\mathbf{x}_1},\;\frac{\partial f}{\partial\mathbf{x}_2},\;\dots,\;\frac{\partial f}{\partial\mathbf{x}_n}\right]. \f]
+//! Here each variable \f$\mathbf{x}_i\f$ is a 3-vector, for example the position of an atom, so each derivative is one too.
+//!
+//! \par The arithmetic is Rall's algebra
+//! The rules for the derivatives are built into the operators:
+//! \f[ [u,u']+[v,v']=[u+v,\;u'+v'],\qquad [u,u']\,[v,v']=[uv,\;u'v+uv'],\qquad h([u,u'])=[h(u),\;h'(u)\,u']. \f]
+//! Write a formula with jets where it had numbers, start from the variables themselves (\c Coordinate), and the derivatives come out exact, without finite differences.
+//! This is the Rall algebra of Barton and Nackman, *Scientific and Engineering C++*; other names for it are dual numbers and forward-mode automatic differentiation.
+//!
+//! \par It is sparse
+//! A jet stores a derivative only for the variables it depends on.  A function of two positions in a cluster of a thousand keeps two 3-vectors, not a thousand.
+//!
+//! \par Jet or Enzyme?
+//! Enzyme, the compiler plugin behind \c qchem.AD.XCKernel, differentiates code that is written for plain numbers, and is fast when one result depends on very many
+//! variables.  A jet needs no plugin.  It suits many results that each depend on a few variables, such as basis functions as functions of their atoms' positions.
+//!
+//! \tparam T the number type, \c double or \c dcmplx.
+//!
+//! \anchor ADJet_usage
+//! \par Usage
+//! \include AD/examples/Jet.C
 export module qchem.AD.Jet;
 import std.compat;
 export import qchem.Vector3D;
@@ -9,6 +34,7 @@ export import qchem.Vector3D;
 export namespace qchem::AD
 {
 
+//! \brief A value and its derivatives with respect to some of many 3-vector variables: see \ref ADJet_usage "qchem.AD.Jet".
 template <class T> class Jet
 {
 public:
@@ -75,12 +101,15 @@ public:
         x.itsValue=hx;
         return x;
     }
+    //! \f$1/x\f$.
     friend Jet Reciprocal(const Jet& x) {return Chain(x, T(1)/x.itsValue, -T(1)/(x.itsValue*x.itsValue));}
+    //! \f$e^x\f$.
     friend Jet exp (const Jet& x) {const T e=std::exp(x.itsValue); return Chain(x, e, e);}
+    //! \f$\sqrt x\f$.
     friend Jet sqrt(const Jet& x) {const T s=std::sqrt(x.itsValue); return Chain(x, s, T(0.5)/s);}
 
 private:
-    //! this ← sa this + sb b on the derivatives: a merge of the two sorted lists.
+    // this ← sa this + sb b on the derivatives: a merge of the two sorted lists.
     void Merge(const Jet& b, T sa, T sb)
     {
         std::vector<Entry> out;
@@ -96,7 +125,7 @@ private:
     }
 
     T                  itsValue{};
-    std::vector<Entry> itsD;   //!< sorted by i, each i once
+    std::vector<Entry> itsD;   // sorted by i, each i once
 };
 
 } // namespace qchem::AD

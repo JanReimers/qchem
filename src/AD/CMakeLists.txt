@@ -24,3 +24,4 @@ target_link_libraries(qcAD PUBLIC qcMath)   # its TUs import qchem.Types (qcMath
 qchem_enzyme_sources(qcAD Imp/XCKernel.C AD.C XCKernel.C)
 
 add_subdirectory(tests)
+add_subdirectory(examples)

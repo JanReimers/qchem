@@ -1,32 +1,48 @@
-// File: Common/Convert.C
-//! \file Math/Blaze.C
-//! \ingroup qcMath
+// File: Math/Blaze.C  The Blaze level client code imports: arithmetic, Blaze's functions, and our own helpers.
+//
+// ReadOnly was its own module, qchem.Math.ReadOnly (V-CACHED-TABLE-RETURN, user 2026-12-04: "one return type for caching and non caching
+// implementations of DB_Cache"), merged here 2026-12-27.  blazem::zero / zeroH (Blaze's symmetric matrices gained a (n, value) constructor) and
+// blazem::conjs (Blaze's conj of one complex number was the identity until our pin c90b4a299) went the same day.
 module;
 #include <cassert>
+
+//! \brief qchem.Blaze: matrices and vectors you can compute with.
+//! \ingroup qcMath
+//!
+//! This is the level of \ref blaze_levels that most code imports.  It re-exports \ref Types_usage "qchem.Types" (the type names) and adds:
+//! - the arithmetic operators, visible from the global namespace and from \c qchem;
+//! - the Blaze functions we use, in the namespace \c qchem::blazem: \c trans, \c ctrans, \c conj, \c sum, \c dot, \c inv, \c solve, \c eigen, \c svd,
+//!   \c submatrix, ...  They are Blaze's own, so Blaze's documentation describes them;
+//! - \ref qchem::Schur "Schur(A, B)", the element-by-element product, because \ref blaze_levels_percent "there is no operator%";
+//! - three things of our own: \c qchem::blazem::VecBuilder, \c qchem::blazem::NarrowExact and \c qchem::ReadOnly.
+//!
+//! A Blaze function that is missing here is added in two places: the list in \c qchem.Blaze.Core and the list in this file.
+//!
+//! \anchor Blaze_usage
+//! \par Usage
+//! \include Math/examples/Blaze.C
+//!
+//! \anchor ReadOnly_usage
+//! \par Handing out a table: ReadOnly
+//! \include Math/examples/ReadOnly.C
 export module qchem.Blaze;
 import std.compat;
-export import qchem.Blaze.Core;   // Blaze has ONE owner (BlazeCore.C)
+export import qchem.Blaze.Core;   // the one copy of Blaze (BlazeCore.C)
 export import qchem.Types;
-//
-//  Export some blaze functions into a new namespace qchem::blazem in order get them into a module BMI file.
-//  This is basically a way of making a pre-compiled header for some blaze function we need.
-//
+
+//! \brief The Blaze functions qchem uses, under one name, and two helpers of our own.
+//!
+//! Listing them here is what makes them part of the compiled module.
 export namespace qchem::blazem
 {
-    //! \brief EXACT narrow of a Hermitian complex matrix to scalar \a U: identity for \c dcmplx, and for
-    //! \c double the real part with the imaginary part CHECKED bitwise zero (throws std::logic_error otherwise).
+    // The real-TRIM-block faces need it (doc/RealComplexPlan.md Step 3c; gate GPW.TRIM_RealBlockMatchesComplexBitwise).  The check was an assert,
+    // dead in Release, where a non-zero imaginary part was dropped silently (qcMath review M7).  Clients: qcHamiltonian's periodic terms, the
+    // XC quadrature engine, BasisSet::Lattice::ToScalar.
+
+    //! \brief A complex Hermitian matrix as an `hmat_t<U>`: itself when \a U is \c dcmplx, its real part when \a U is \c double.
     //!
-    //! The real-TRIM-block faces need it (doc/RealComplexPlan.md Step 3c): at a TRIM k every Bloch phase is
-    //! exactly ±1, so a complex-assembled block's imaginary part is 0.0 EXACTLY, not merely small -- and the
-    //! check is what keeps that a THEOREM rather than a hope (gate: \c GPW.TRIM_RealBlockMatchesComplexBitwise).  It was an
-    //! assert, dead in Release, where a non-zero imaginary part was dropped silently; one compare per element beside the copy
-    //! (once per block, not in a hot loop; qcMath review M7).
-    //!
-    //! It lives here because it now has THREE call sites in two libraries -- \c qcHamiltonian's periodic
-    //! terms, the XC quadrature engine, and \c BasisSet::Lattice::ToScalar -- which is exactly the
-    //! condition its own comment named for promotion ("consolidate into qcMath if a third copy ever
-    //! appears", 2026-08).  Duplicating it a third time inside a module that cannot see the other two
-    //! would have been the wrong answer twice over.
+    //! Throws \c std::logic_error if \a U is \c double and any imaginary part is not exactly zero.  A Bloch sum at a \f$\mathbf{k}\f$ with
+    //! \f$2\mathbf{k}=\mathbf{G}\f$ has phases \f$\pm1\f$ only, so its imaginary part is zero exactly, not just small; the check keeps it that way.
     template <class U> hmat_t<U> NarrowExact(const hmat_t<dcmplx>& m)
     {
         if constexpr (std::is_same_v<U,dcmplx>) return m;
@@ -45,25 +61,22 @@ export namespace qchem::blazem
         }
     }
 
-    //
-    //  Accumulate a blaze vector when the final length is not known up front.  push_back() grows by
-    //  doubling, so N appends cost O(N) total -- a naive resize-by-1 each time would be O(N^2) since
-    //  blaze resize copies the whole vector.  take() shrinks to the logical length and hands over the
-    //  vector (the builder is empty afterwards).  If you DO know the length, just size the vector once
-    //  (`vec_t<T> v(N); v[i]=...;`) -- no builder needed.
-    //  NOTE: this is a convenience for setup/parse paths.  It is NOT for hot code.
-    //
+    //! \brief Collects a vector whose length is not known in advance.
+    //!
+    //! \c push_back doubles the storage when it is full, so \f$N\f$ of them cost \f$O(N)\f$, where resizing by one each time would cost \f$O(N^2)\f$.
+    //! \c take shortens the storage to the values collected and hands the vector over; the builder is empty afterwards.  For setup and input code: when
+    //! you know the length, size the vector once.
     template <typename T> class VecBuilder
     {
     public:
-        explicit VecBuilder(size_t reserve=8) : itsVec(reserve<1?1:reserve), itsN(0) {}
-        void     Append(const T& x)
+        explicit VecBuilder(size_t reserve=8) : itsVec(reserve<1?1:reserve), itsN(0) {}   //!< storage for \a reserve values to begin with
+        void     Append(const T& x)   //!< adds \a x at the end; so does \c push_back(builder,x)
         {
             if (itsN>=itsVec.size()) itsVec.resize(itsVec.size()*2,true);
             itsVec[itsN++]=x;
         }
-        vec_t<T> take()       { itsVec.resize(itsN,true); return std::move(itsVec); }
-        size_t   size() const { return itsN; }
+        vec_t<T> take()       { itsVec.resize(itsN,true); return std::move(itsVec); }   //!< the vector, at its final length
+        size_t   size() const { return itsN; }   //!< how many values so far
     private:
         vec_t<T> itsVec;
         size_t   itsN;
@@ -177,28 +190,32 @@ export namespace qchem
 export namespace qchem
 {
 
-//! \brief An owning, read-only, value-semantic handle on a dense Blaze matrix \a M (\c rmat_t, \c rsmat_t, ...).
+//! \brief A matrix you may read, and that stays valid as long as you hold this object.
 //!
-//! \a M must give its storage as \c data() / \c spacing() (DynamicMatrix and the dense numeric adaptors do).  An adaptor
-//! (SymmetricMatrix) keeps its type behind \c Ref().
+//! A class that computes a table on request and a class that keeps the table in a cache can both return a \c ReadOnly.  The caller cannot tell, and does
+//! not need to: no element is copied in either case, and the caller's table survives if the cache is cleared or its owner destroyed.  Copying a
+//! \c ReadOnly costs one counter increment.
+//!
+//! Read elements with \c R(i,j).  For arithmetic, or a function that takes the matrix itself, use \c R.Ref().  See \ref ReadOnly_usage "the sample".
+//!
+//! \tparam M the matrix type: \c rmat_t, \c rsmat_t, ...
 template <class M> class ReadOnly
 {
 public:
     using ElementType = typename M::ElementType;
     static constexpr bool storageOrder = M::storageOrder;
 
-    ReadOnly() = default;                                                       //!< 0 x 0, owns nothing
-    ReadOnly(const ReadOnly&) = default;                                        //!< one refcount increment, no element copied
+    ReadOnly() = default;                                                       //!< empty: 0 x 0
+    ReadOnly(const ReadOnly&) = default;                                        //!< shares the table; no element is copied
     ReadOnly& operator=(const ReadOnly&) = default;
-    //! Moves leave the source EMPTY (0 x 0), never holding a pointer into storage it no longer owns.
-    ReadOnly(ReadOnly&& o) noexcept : itsStore(std::move(o.itsStore)) {Bind(); o.Bind();}
+    ReadOnly(ReadOnly&& o) noexcept : itsStore(std::move(o.itsStore)) {Bind(); o.Bind();}   //!< leaves \a o empty
     ReadOnly& operator=(ReadOnly&& o) noexcept {if (this!=&o) {itsStore=std::move(o.itsStore); Bind(); o.Bind();} return *this;}
-    //! The NON-CACHING producer's path: \a m's storage moves in; this handle is its sole owner and no element is copied.
+    //! For a producer that does not keep the table: \a m moves in, and this object is its only owner.
     explicit ReadOnly(M&& m) : itsStore(std::make_shared<const M>(std::move(m))) {Bind();}
-    //! The CACHING producer's path: share the table the provider keeps (one refcount increment, no copy).
+    //! For a producer that keeps the table: share it.
     explicit ReadOnly(std::shared_ptr<const M> store) : itsStore(std::move(store)) {Bind();}
 
-    //! Full speed: inline, non-virtual, one load.  The bound is an assert (a hot-loop invariant; live in RelChecked).
+    //! Element (\a i, \a j), as fast as the matrix's own.  The range is checked by an \c assert only.
     const ElementType& operator()(size_t i, size_t j) const
     {
         assert(i<itsRows && j<itsCols && "ReadOnly: index out of range");
@@ -206,17 +223,14 @@ public:
     }
     size_t rows   () const {return itsRows;}
     size_t columns() const {return itsCols;}
-    //! The matrix itself, by \c const reference: for Blaze expressions and any API taking \c const M&.  It does NOT own:
-    //! keep this ReadOnly alive while it is used (lifetimebound, so the temporary case warns).  THROWS on an empty handle.
+    //! The matrix itself.  It is valid while this object lives, so do not call it on a temporary.  Throws \c std::logic_error when empty.
     const M& Ref() const [[clang::lifetimebound]]
     {
         if (!itsStore) throw std::logic_error("ReadOnly::Ref: an empty handle");
         return *itsStore;
     }
-    //! How many handles (and the provider's cache, when it keeps one) share the storage.  A diagnostic: the sole-owner
-    //! path reads 1, a caching provider's hand-out reads 2 or more.
-    long Sharers() const {return itsStore.use_count();}
-    bool SharesStorageWith(const ReadOnly& o) const {return itsStore && itsStore==o.itsStore;}
+    long Sharers() const {return itsStore.use_count();}   //!< how many objects share the table, a producer's cache included; for tests
+    bool SharesStorageWith(const ReadOnly& o) const {return itsStore && itsStore==o.itsStore;}   //!< true if both read the same table
 
 private:
     void Bind()

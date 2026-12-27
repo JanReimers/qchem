@@ -1,23 +1,25 @@
-// File: NanMax.C  A max (and a min) that PROPAGATES a NaN, for every max-error gate (CleanCode D-NAN-SWALLOW-GATE, lane A 2026-12-20;
-//! \file Math/NanMax.C
-//! \brief A max (and a min) that PROPAGATES a NaN, for every max-error gate (CleanCode D-NAN-SWALLOW-GATE, lane A 2026-12-20; production
-//! gates D-NAN-SWALLOW-PROD).
-//! \ingroup qcMath
-// production gates D-NAN-SWALLOW-PROD).
+// File: NanMax.C  A max (and a min) that keeps a NaN (CleanCode D-NAN-SWALLOW-GATE, D-NAN-SWALLOW-PROD).
 //
-// std::max(m, x) is (m < x) ? x : m, and every comparison with a NaN is false, so std::max(m, NaN) returns m: a gate written
-// `diff = std::max(diff, std::abs(a-b))` DROPS a NaN element, and a NaN quantity reads as a perfect 0 that passes EXPECT_LT(diff, tol).
-// It bit once: VWN's atom kernel went NaN in the far tail and ResponseKernel.Ne_LDA_* printed max|analytic-FD| 0 and passed.  Write
-// `diff = NanMax(diff, std::abs(a-b))` instead: a NaN on either side gives NaN, which then fails any EXPECT_LT / EXPECT_NEAR.
-// Header-only (a template, no Imp/): any test exe reaches it through qcMath with no heavy import.  It lives in qcMath, not qcCommon
-// (CleanCode D-NANMAX-HOME, user 2026-12-21): it is numerics, not run-time machinery.
+// It bit once: VWN's atom kernel went NaN in the far tail and ResponseKernel.Ne_LDA_* printed max|analytic-FD| 0 and passed.  It lives in
+// qcMath, not qcCommon (CleanCode D-NANMAX-HOME, user 2026-12-21): it is numerics, not run-time machinery.
+
+//! \brief qchem.NanMax: the larger (or smaller) of two numbers, where a NaN always wins.
+//! \ingroup qcMath
+//!
+//! A test often keeps the largest error it has seen: `diff = std::max(diff, error);`.  If one error is NaN, that line throws it away, because every
+//! comparison with a NaN is false: the test reports a small error and passes.  With \c NanMax the result becomes NaN, stays NaN, and fails every
+//! later `diff < tolerance`.  Use it wherever a largest or smallest value decides something.
+//!
+//! \anchor NanMax_usage
+//! \par Usage
+//! \include Math/examples/NanMax.C
 export module qchem.NanMax;
 import std;
 
 export namespace qchem
 {
 
-//! max(m, x), except that a NaN on either side gives NaN (std::max(m, NaN) returns m).  Integral types behave as std::max.
+//! The larger of \a m and \a x, or NaN if either is NaN.  For integers this is \c std::max.
 template <class T> constexpr T NanMax(T m, T x)
 {
     if constexpr (std::is_floating_point_v<T>)
@@ -31,8 +33,7 @@ template <class T> constexpr T NanMax(T m, T x)
     else return std::max(m, x);
 }
 
-//! min(m, x), except that a NaN on either side gives NaN (std::min(m, NaN) returns m): a running SMALLEST gap / eigenvalue / trial energy
-//! (CleanCode D-NAN-SWALLOW-PROD).  Integral types behave as std::min.
+//! The smaller of \a m and \a x, or NaN if either is NaN: for a running smallest gap, eigenvalue or energy.  For integers this is \c std::min.
 template <class T> constexpr T NanMin(T m, T x)
 {
     if constexpr (std::is_floating_point_v<T>)

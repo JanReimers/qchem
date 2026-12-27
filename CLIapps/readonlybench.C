@@ -1,5 +1,5 @@
 // File: readonlybench.C  V-CACHED-TABLE-RETURN prototype: the hot loops a cached-table client runs, through today's
-// `const rsmat_t&` and through the owning read-only handle `ReadOnly<rsmat_t>` (qchem.Math.ReadOnly), on
+// `const rsmat_t&` and through the owning read-only handle `ReadOnly<rsmat_t>` (qchem.Blaze), on
 // Fit_IBS::Repulsion()-sized tables.  The real accessor (a ReadOnly since V-CACHED-TABLE-RETURN batch 1) is copied once into both faces.
 //
 //   OPENBLAS_NUM_THREADS=1 build/Release/CLIapps/readonlybench          (serial: the honest comparison)

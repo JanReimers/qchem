@@ -1,8 +1,4 @@
-# qcMath: the math leaf library (pulled out of qcCommon).  Independent of qcCommon.
-#   - qchem.CMath  : <cmath> + Constants/IntPow/Factorials (the leaf the math core imports)
-#   - qchem.Math   : lean umbrella for outside consumers (re-exports CMath)
-#   - Types/Blaze, fixed Vector/Matrix 2D+3D, SpecialFunctions, FFT,
-#     ScalarFunction, VectorFunction
+# qcMath: the math leaf library; it links no other qchem library.  Its modules, by purpose: qcMath.dox.
 add_library(qcMath)
 # Module implementation units (no module interface; not part of the BMI file set).
 target_sources(qcMath PRIVATE
@@ -58,3 +54,4 @@ target_link_libraries(qcMath PUBLIC)
 target_link_libraries(qcMath PRIVATE openblas)   # qchem.BlasProducts calls cblas_* whatever QCHEM_BLAZE_BLAS says (OpenBLAS is required)
 
 add_subdirectory(tests)
+add_subdirectory(examples)

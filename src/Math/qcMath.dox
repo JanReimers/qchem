@@ -1,15 +1,55 @@
 /*!
 \defgroup qcMath qcMath: linear algebra, vectors, special functions and FFTs
 \ingroup libraries
-\brief The numeric vocabulary every other library speaks: the Blaze types and the small fixed-size vectors and matrices.
+\brief The numbers and functions every other library computes with.  It links no other qchem library.
 
-What it holds:
-- the Blaze matrices and vectors (`qchem.Blaze`, `qchem.Types`: `rvec_t`, `rmat_t`, ...) and BLAS products;
-- `Vector3D`, `Matrix3D`, `Vector2D`, `Matrix2D`, position jets;
-- special functions, factorials, Gaussian and Slater integrals, solid harmonics and angular algebra;
-- FFT and NUFFT, DIIS, scalar and vector functions, point sampling.
+\section qcMath_modules The modules
+Each name leads to a page that says what the module is for and shows a small program that uses it.
 
-What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+<b>Matrices and vectors of any size</b> (overview: \ref blaze_levels)
+- \ref Types_usage "qchem.Types": the names `rvec_t`, `rmat_t`, `hmat_t<T>`, `rvec3_t`, `dcmplx`, ...
+- \ref Blaze_usage "qchem.Blaze": the arithmetic, and Blaze's functions
+- \ref BlasProducts_usage "qchem.BlasProducts": products that always call BLAS, for a small result with a very long sum
+- \ref BlazeCore_usage "qchem.Blaze.Core": the one copy of Blaze's headers, for the two modules above
+- \ref DIIS_usage "qchem.Math.DIIS": Pulay's extrapolation from earlier iterates
+
+<b>Small vectors and matrices of fixed size</b>
+- \ref Vector3D_usage "qchem.Vector3D", \ref Matrix3D_usage "qchem.Matrix3D": in space
+- \ref Vector2D_usage "qchem.Vector2D", \ref Matrix2D_usage "qchem.Matrix2D": two components
+
+<b>Numbers and special functions</b>
+- \ref Constants_usage "qchem.Constants": \f$\pi\f$, its powers, the speed of light
+- \ref IntPow_usage "qchem.IntPow": \f$x^n\f$ for an integer \f$n\f$
+- \ref Factorials_usage "qchem.Factorials": \f$n!\f$
+- \ref NanMax_usage "qchem.NanMax": a maximum that does not lose a NaN
+- \ref SpecialFunctions_usage "qchem.SpecialFunctions": spherical Bessel functions, Legendre polynomials
+
+<b>Functions of atoms</b>
+- \ref SolidHarmonics_usage "qchem.Math.SolidHarmonics": real spherical harmonics, and their expansions in \f$x^{l_x}y^{l_y}z^{l_z}\f$
+- \ref Gaussian_usage "qchem.Math.Gaussian": one term \f$c\,r^{2n}e^{-\alpha r^2}\f$
+- \ref Rk_Gaussian_usage "qchem.Math.Rk_Gaussian", \ref Rk_Slater_usage "qchem.Math.Rk_Slater": Slater integrals \f$R^k\f$ over Gaussian and over Slater functions
+
+<b>Functions of position, and Fourier series</b>
+- \ref ScalarFunction_usage "qchem.ScalarFunction", \ref VectorFunction_usage "qchem.VectorFunction": the abstract faces of \f$f(\mathbf{r})\f$ and of \f$\phi_1(\mathbf{r})\dots\phi_n(\mathbf{r})\f$
+- \ref FFT_usage "qchem.FFT": the fast Fourier transform, any size, one and three dimensions
+- \ref NUFFT_usage "qchem.NUFFT": the same for points that are not on a regular grid
+- \ref PointSet_usage "qchem.PointSet": a set of points that picks the right one of the two
+- \ref Projections_usage "qchem.Projections": the integrals \f$\langle f_a|\rho\rangle\f$ in the form that suits the functions \f$f_a\f$
+
+Derivatives are in another library, \ref qcAD "qcAD".
+
+\section qcMath_graph Which module imports which
+A solid arrow A → B: the interface of A imports B, so a change to B's interface also recompiles everything that imports A.  A dashed arrow: only
+the implementation of A imports B.  Click a module for its page.
+\dotfile qcMath.dot "The modules of qcMath, from their import lines"
+
+What the library links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\section qcMath_main_sequence How stable, and how abstract
+\image html qcMath_main_sequence.svg "Each module's abstractness against its instability"
+The two measures are Robert Martin's; the page of \ref qcCommon "qcCommon" explains them.  A design in balance lies on the dashed line \f$A+I=1\f$.
+Most modules here hold only functions or type names, so they have no abstractness and are listed under the plot.  The abstract faces
+(`ScalarFunction`, `VectorFunction`, `PointSet`) lie near the line: many modules use them, and they contain little that can change.
 
 \dir src/Math
 \brief qcMath: linear algebra, vectors, special functions and FFTs (library page: \ref qcMath "qcMath").

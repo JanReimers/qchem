@@ -1,4 +1,7 @@
 // File: Math/Internal/RkDerivatives.C  The one recursion under Rk_Gaussian and Rk_Slater.
+//! \file Math/Internal/RkDerivatives.C
+//! \brief The one recursion under Rk_Gaussian and Rk_Slater.
+//! \ingroup qcMath
 export module qchem.Math.Internal.RkDerivatives;
 import std.compat;
 import qchem.Types;   // rvec_t

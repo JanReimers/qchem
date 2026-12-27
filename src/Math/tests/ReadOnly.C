@@ -1,4 +1,4 @@
-// File: ReadOnly.C  qchem.Math.ReadOnly (qcMath): the owning read-only matrix a cached OR a non-caching accessor returns
+// File: ReadOnly.C  qchem.Blaze (qcMath): the owning read-only matrix a cached OR a non-caching accessor returns
 // by value (OOD-SOLID-Cleanup V-CACHED-TABLE-RETURN prototype).  What it must do: outlive its provider, take a fresh
 // table with no copy, share a cached one with no copy, read like the matrix, and work in Blaze expressions.
 #include "gtest/gtest.h"
