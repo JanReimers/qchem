@@ -6205,6 +6205,11 @@ HOW MUCH IT MATTERED: nothing on any run measured.  The response samples rho fro
 
 THE MINIMUM CHECK.  Nickel's false saddle was measured under HF, which has no kernel.  The LDA Fe / Co / V checks without a verdict are
 bit-identical before and after, and HF fails the same way: the solver, not the kernel.  Not measured: a PBE response, a k-mesh, a surface.
+
+The row as it stood:
+
+· **VWN's f_xc is not the slope of its own v_xc where one spin density rings negative: +3.4e5 where the potential moves by −0.04** (lane B 2026-12-27, found by the qcAD review's independent read, then measured).  For n↓ < 0 `VWN_Correlation::GetVxc` evaluates at the fully polarized point (n, 0) of the same total, so it moves with n↓ only through n.  `GetFxc` floors the minority to 1e-10 n instead (`VWN_KernelPoint`), where f''(ζ) ~ (1−ζ)^(−2/3) is huge.  Measured at (n↑, n↓) = (n+δ, −δ), any δ, f↓↓ against the finite difference of v↓: n = 1: 3.4e5 / −0.041; n = 0.01: 1.7e7 / −2.9; n = 1e-4: 6.5e8 / −145; f↑↓ is wrong by a factor of 10 too.  It is reachable: `PWTerms_XC.C` `Linearise` evaluates the kernel at every raster point, and a band-limited spin density rings below zero in the vacuum and near a fully polarized atom.  So a polarized linear response (Hubbard U, dielectric, Hessian) can be wrong or ill-conditioned there; how much on a real system is NOT measured.  `XCKernel.VWN_FxcIsFiniteAtFullPolarization` checks only that the value is finite.  `Libxc_LDA::GetFxc` answers the slope of its own clamp, which is the rule in `ExchangeFunctional.C`.  Next: for a negative channel return the derivative of `GetVxc` as coded, gate it with the finite difference on both sides of n↓ = 0, then compare one polarized response (NiO or O₂ in a box) before and after · `src/Hamiltonian/Internal/Imp/VWN_Correlation.C` · fits lane A (linear response)
+
 ## autoTrim REMOVES AN OCCUPIED CHANNEL: refused at setup (lane S, 2026-12-27, `188eccc06`)
 
 The row as it stood:
