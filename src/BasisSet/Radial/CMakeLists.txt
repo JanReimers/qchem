@@ -1,6 +1,7 @@
 add_library(qcRadial_BS) 
 target_sources(qcRadial_BS PRIVATE 
     Imp/Factory.C
+    Imp/IrrepBasisSet.C
 )
 target_sources(qcRadial_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES 
     Factory.C

@@ -20,8 +20,8 @@ ConstrainedFF(fbs_t& fbs, const vec_t<T>& theg, bool constrained)
     : itsBasisSet(fbs)
     , itsFitCoeff(fbs->GetNumFunctions(),0.0)
     , g  (theg)
-    , gS (blazem::trans(g)*fbs->InvRepulsion().Ref())
-    , gSg(gS*g)
+    , itsGinvg(fbs->SolveRepulsion(g))
+    , gSg(blazem::trans(g)*itsGinvg)
     , itsConstrained(constrained)
 {
     itsFitCoeff[0]=1.0/itsBasisSet->Charge()[0]; // wild guess with the correct total charge
@@ -46,18 +46,18 @@ ConstrainedFF<T>::Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) c
 template <class T> void ConstrainedFF<T>::Constrain(vec_t<T>& c, T N) const
 {
     T lambda = (blazem::trans(g)*c - N) / gSg;
-    c -= lambda * blazem::trans(gS);                // enforce g.c = N exactly
+    c -= lambda * itsGinvg;                // enforce g.c = N exactly
 }
 
 // The density's Coulomb projections (a matrix density's forward, or a seed's ProjectField) and its charge.  Robust / variational
 // density fitting with a linear (charge) constraint, after
 //   B. I. Dunlap, J. W. D. Connolly & J. R. Sabin, J. Chem. Phys. 71(8), 3396 (1979):
 // the unconstrained Coulomb-metric fit c0 = G^-1 p, then g.c = N enforced exactly by one Lagrange correction,
-//   c = c0 - lambda G^-1 g,  lambda = (g.c0 - N)/(g.G^-1 g) = (g.c0 - N)/gSg,  G^-1 g = trans(gS).
+//   c = c0 - lambda G^-1 g,  lambda = (g.c0 - N)/(g.G^-1 g) = (g.c0 - N)/gSg,  G^-1 g = itsGinvg.
 // It minimizes the Coulomb self-energy of the residual at exact charge, so the fitted Vee is variational (second order in the fit error).
 template <class T> void ConstrainedFF<T>::DoFit(const Projections& rho, double charge)
 {
-    itsFitCoeff = itsBasisSet->InvRepulsion().Ref() * rho.Vector();   // c0 = G^-1 <f|1/r12|rho>
+    itsFitCoeff = itsBasisSet->SolveRepulsion(rho.Vector());   // c0 = G^-1 <f|1/r12|rho>
     if (itsConstrained) Constrain(itsFitCoeff, charge);   // the constraint axis (V-FIT-AXES); off: the plain Coulomb least-squares fit
 }
 
@@ -75,7 +75,7 @@ private:
 
 template <class T> std::unique_ptr<const DensityResponseFit> ConstrainedFF<T>::FitResponse(const Projections& dp) const
 {
-    vec_t<T> dc=itsBasisSet->InvRepulsion().Ref() * dp.Vector();   // δc0 = G^-1 <f|1/r12|δρ>
+    vec_t<T> dc=itsBasisSet->SolveRepulsion(dp.Vector());   // δc0 = G^-1 <f|1/r12|δρ>
     if (itsConstrained) Constrain(dc, 0.0);                          // ΔN = 0: the fixed electron count carries no first-order change
     return std::make_unique<Response>(*this, std::move(dc));
 }

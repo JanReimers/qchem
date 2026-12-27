@@ -323,3 +323,18 @@ TEST(MoleculeSession, ItsRunControlReachesEveryPointItBuilds)
     EXPECT_TRUE(std::ifstream(saved).good()) << "the point saved its state where the command said: " << saved;
     EXPECT_TRUE(control->Poll().empty()) << "the point drained the queue";
 }
+
+// A Coulomb-fit metric with no solve reaches the user as an Outcome naming the policy, never as a throw: two H atoms on top of each other make
+// every fit function of one a copy of the other's.
+TEST(MoleculeSession, ACoulombFitWithNoSolvableMetricIsARefusalWithAReason)
+{
+    Molecule h2;
+    h2.Insert(Site{.Z=1, .R={0,0,0}});
+    h2.Insert(Site{.Z=1, .R={0,0,1e-7}});
+    const RunOptions o{.model=Model::LDA, .coulomb={.fit=Hamiltonian::CoulombFit::Auxiliary}, .molecule={.basis="dzvp"}};
+    const auto run=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2, o));
+    ASSERT_FALSE(run);
+    std::printf("  %s: %s\n", run.Error().policy.c_str(), run.Error().reason.c_str());
+    EXPECT_EQ(run.Error().policy, "CoulombFitMetric");
+    EXPECT_NE(run.Error().reason.find("not positive definite"), std::string::npos);
+}

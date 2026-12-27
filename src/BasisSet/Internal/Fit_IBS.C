@@ -15,7 +15,7 @@
 // Molecule and Lattice_3D sub-libraries, and by nothing above them.  The abstract faces it implements
 // stay public in qchem.BasisSet.Orbital_DFT_IBS:Fit_IBS -- consumers depend on those and never on this.
 //
-// What it provides: the cached metric accessors (Repulsion / InvRepulsion / InvOverlap / Norm / Charge), all
+// What it provides: the cached metric accessors (Repulsion / SolveRepulsion / InvOverlap / Norm / Charge), all
 // ANALYTIC, and -- on a Vxc fit only -- the projection of a scalar function over the quadrature mesh it owns.
 // A Gaussian auxiliary basis is a family of FUNCTIONS.  The Coulomb (rho) fit owns no mesh at all (user
 // 2026-11-11: "The rho fit should be 100% analytic, no grid"): every integral it serves is analytic, and the
@@ -24,6 +24,7 @@ export module qchem.BasisSet.Internal.Fit_IBS;
 import std.compat;
 export import qchem.BasisSet.Orbital_DFT_IBS;   // FIT_CD_NonOrtho / FIT_SF_NonOrtho -- the faces it implements
 export import qchem.Mesh;                       // qcMesh::Mesh -- a Vxc fit's projection mesh
+import qchem.BasisSet.CoulombMetricSolver;      // the factored Coulomb metric behind SolveRepulsion
 import qchem.SlotMap;                           // OnceSlot: this basis's own integrals (cache-ownership S2)
 
 export namespace qchem::BasisSet
@@ -50,7 +51,7 @@ public:
     ReadOnly<rsmat_t> Repulsion() const override;                   //!< shares itsRepulsion (one refcount)
     ReadOnly< rmat_t> Repulsion(const rFIT_CD_ABS& b) const override;
     ReadOnly<rsmat_t> InvOverlap() const override;
-    ReadOnly<rsmat_t> InvRepulsion() const override;
+    rvec_t SolveRepulsion(const rvec_t& p) const override;
 
 protected:
     //! \brief A COULOMB (rho) fit: analytic, no mesh (user 2026-11-11, "The rho fit should be 100% analytic, no grid").
@@ -83,7 +84,9 @@ protected:
     virtual rsmat_t MakeRepulsion   () const=0;
     virtual  rmat_t MakeRepulsion   (const rFIT_CD_ABS&) const=0;
     virtual rsmat_t MakeInvOverlap  () const;
-    virtual rsmat_t MakeInvRepulsion() const;
+    //! The Coulomb metric, factored: Cholesky.  A family whose metric is near-singular by construction (the radial atoms) overrides it.
+    //! THROWS \c CoulombMetricNotPositive, naming the fit.
+    virtual CoulombMetricSolver MakeRepulsionSolver() const;
 
     virtual  rvec_t MakeNorm   () const; //!< analytic: 1/sqrt(diag of the overlap metric)
 
@@ -95,7 +98,8 @@ private:
     OnceSlot<rvec_t>  itsCharge, itsNorm;
     //! The matrix tables are held as the storage the returned ReadOnly shares (V-CACHED-TABLE-RETURN).
     template <class M> using Shared=std::shared_ptr<const M>;
-    OnceSlot<Shared<rsmat_t>> itsRepulsion, itsInvOverlap, itsInvRepulsion;
+    OnceSlot<Shared<rsmat_t>> itsRepulsion, itsInvOverlap;
+    OnceSlot<CoulombMetricSolver> itsRepulsionSolver;
     OnceSlot<Shared< rmat_t>> itsSelfRepulsion;   //!< Repulsion(b) with b this basis (ConstrainedFF's only call)
     InstanceSlotMap<Shared<rmat_t>> itsCrossRepulsion;   //!< Repulsion(b) with b ANOTHER fit: keyed by b's instance token, freed when b dies (S6)
 };

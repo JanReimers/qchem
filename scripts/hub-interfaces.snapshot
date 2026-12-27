@@ -93,7 +93,7 @@ namespace qchem::BasisSet {
         virtual bool CanPullbackRepulsion() const=0;
         virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const=0;
         virtual ReadOnly< rmat_t> Repulsion (const rFIT_CD_ABS& g) const=0;
-        virtual ReadOnly<rsmat_t> InvRepulsion() const=0;
+        virtual rvec_t SolveRepulsion(const rvec_t& p) const=0;
     };
     template <class T> class FIT_SF_Ortho;
     class FIT_SF_NonOrtho;

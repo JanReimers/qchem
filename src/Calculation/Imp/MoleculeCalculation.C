@@ -9,6 +9,7 @@ import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Gaussian.Point.Factory;             // BasisSet::Gaussian::Factory
 import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFileChecksum: a stated basis file's identity (report, fingerprint)
+import qchem.BasisSet.CoulombMetricSolver;           // CoulombMetricNotPositive: a fit basis with no solvable metric
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // PG::SymmetryAdapt (the SALC builder)
 import qchem.ElectronConfiguration.Molecule;        // Molecule_EC (global aufbau)
@@ -873,6 +874,7 @@ qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const q
                                                                          const qchem::Hamiltonian::CoulombFitSlot<double>& fit,
                                                                          const qcMesh::SymmetrySource* symmetry,
                                                                          std::shared_ptr<qchem::Hamiltonian::MolecularXCShare> share) const
+try
 {
     const RunOptions& opts=itsSetup->opts;
     const qcMesh::SymmetrySource& sym = symmetry ? *symmetry : *itsMeshSymmetry;
@@ -898,6 +900,7 @@ qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const q
     return qchem::Hamiltonian::Factory(*opts.model, opts.spin, itsStructure, mesh, *itsMeshMaker, sym, BasisView(), fit, opts.xalpha,
                                        {opts.vxcFit, opts.xcRho}, coulomb, std::move(share), itsNuclear);   // the point's one V (itsNuclear)
 }
+catch (const BasisSet::CoulombMetricNotPositive& e) {policy::RefuseCoulombFitMetric(e.what());}   // building the Dunlap term factors the fit's metric
 
 // THE COULOMB-FIT CHECK (policy CoulombFitResidual; OpenWork "The Coulomb-fit default is a hidden policy", lane S 2026-11-21; the
 // controller's ruling the same day: warn BEFORE the SCF on the seed, confirm on the converged density).  A Dunlap (robust) fit's energy

@@ -27,6 +27,7 @@ namespace
 {
     double BytesOf(const rvec_t& v) {return double(v.size())*sizeof(double);}
     template <class M> double BytesOf(const M& m) {return double(m.rows())*double(m.columns())*sizeof(double);}
+    double BytesOf(const CoulombMetricSolver& s) {return s.Bytes();}
     template <class M> double BytesOf(const std::shared_ptr<const M>& m) {return BytesOf(*m);}
     //! A cached table as the storage a ReadOnly shares: built by \a make, moved in, never copied.
     template <class F> auto AsShared(F&& make) {return [make=std::forward<F>(make)]() mutable {return std::make_shared<const decltype(make())>(make());};}
@@ -45,7 +46,7 @@ namespace
 rvec_t         Fit_IBS::Charge      () const {return itsCharge      .GetOrFill(Reported("fitCharge",       [this]{return MakeCharge      ();}));}
 ReadOnly<rsmat_t> Fit_IBS::Repulsion   () const {return ReadOnly<rsmat_t>(itsRepulsion   .GetOrFill(Reported("fitRepulsion",    AsShared([this]{return MakeRepulsion   ();}))));}
 ReadOnly<rsmat_t> Fit_IBS::InvOverlap  () const {return ReadOnly<rsmat_t>(itsInvOverlap  .GetOrFill(Reported("fitInvOverlap",   AsShared([this]{return MakeInvOverlap  ();}))));}
-ReadOnly<rsmat_t> Fit_IBS::InvRepulsion() const {return ReadOnly<rsmat_t>(itsInvRepulsion.GetOrFill(Reported("fitInvRepulsion", AsShared([this]{return MakeInvRepulsion();}))));}
+rvec_t Fit_IBS::SolveRepulsion(const rvec_t& p) const {return itsRepulsionSolver.GetOrFill(Reported("fitRepulsionSolver", [this]{return MakeRepulsionSolver();})).Solve(p);}
 // Norm() is ANALYTIC (2026-11-11): a property of the functions alone.  It was a mesh quadrature, keyed by the mesh as well after the same
 // fit basis built on a coarse seed mesh served its Norm to a later run on a finer one (a 585 ppm drift).
 const rvec_t&  Fit_IBS::Norm        () const {return itsNorm        .GetOrFill(Reported("fitNorm",         [this]{return MakeNorm        ();}));}
@@ -81,9 +82,13 @@ rsmat_t Fit_IBS::MakeInvOverlap  () const
 {
     return blazem::inv(MakeOverlap());
 }
-rsmat_t Fit_IBS::MakeInvRepulsion() const
+CoulombMetricSolver Fit_IBS::MakeRepulsionSolver() const
 {
-    return blazem::inv(MakeRepulsion());
+    auto factored=CoulombMetricSolver::Cholesky(Repulsion().Ref());
+    if (!factored)
+        throw CoulombMetricNotPositive("the Coulomb metric of the fit basis '"+Name()+"' ("+std::to_string(GetNumFunctions())+" functions) is not positive "
+                                       "definite: "+factored.Error());
+    return factored.TakeValue();
 }
 
 } //namespace
