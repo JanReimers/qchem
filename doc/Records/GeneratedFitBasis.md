@@ -292,33 +292,47 @@ orbital LMultiplets, τ and the l cap.  Output: fit LMultiplets, in the conventi
   densities agrees to 1e-9 Ha on H₂O AE (173 and 192 functions) and H₂O PP (224).
 - **Cost per element**, serial: under 0.1 s for the light all-electron ones, 0.2 to 1.4 s for the PP ones, 5.4 s for Te all-electron.
 
-## 5b. The metric solve: the explicit inverse is not good enough
+## 5b. The metric solve: no explicit inverse
 
-Our Coulomb fit solves G c = p as c = G⁻¹p with an explicit inverse (`Fit_IBS::MakeInvRepulsion`, `blazem::inv`), and takes E = ½cᵀGc.  That solve and three others were
-run on the same G and p and judged against an 80-bit Cholesky of the same matrix.  Error of ½cᵀGc in Ha, the worse of two runs (PySCF's G and ours, which differ by roundoff only):
+Until 2026-12-26 our Coulomb fit solved G c = p as c = G⁻¹p with an explicit inverse (`Fit_IBS::MakeInvRepulsion`, `blazem::inv`), and the table took E = ½cᵀGc.  **That is not the energy we report** (corrected below).  That solve and three others were
+run on the same G and p and judged against an 80-bit Cholesky of the same matrix.  Errors in Ha, the worse of two runs (PySCF's G and ours, which differ by roundoff only):
 
-| set | functions | cond (our normalization) | **explicit inverse (today)** | Cholesky solve |
-|---|---|---|---|---|
-| tabulated A2, H₂O AE | 70 | 3.8e6 | 9e-10 | < 1e-13 |
-| tabulated A2, SF₆ AE | 309 | 1.5e7 | 2e-8 | 1e-13 |
-| tabulated A1, TeF₆ AE | 259 | 1.3e8 | 2e-8 | 6e-13 |
-| generated τ 1e-6, H₂O AE | 192 | 1.9e8 | 4e-8 | 1e-14 |
-| generated τ 1e-6, SF₆ AE | 981 | 1.2e10 | **1.7e-5** | 5e-14 |
-| generated τ 1e-6, TeF₆ PP | 895 | 1.5e10 | **9e-6** | 5e-14 |
-| generated τ 1e-6, TeF₆ AE | 1177 | 4.7e11 | **1.4e-3** | 2e-12 |
-| generated τ 1e-7, TeF₆ PP | 904 | 2.9e12 | **6e-3** | 2e-12 |
-| generated τ 1e-7, TeF₆ AE | 1259 | 2.2e14 | **0.50** | 6e-13 |
+| set | functions | cond (our normalization) | inverse: robust energy (what we report) | inverse: ½cᵀGc | Cholesky: ½cᵀGc |
+|---|---|---|---|---|---|
+| tabulated A2, H₂O AE | 70 | 3.8e6 | < 1e-14 | 9e-10 | < 1e-13 |
+| tabulated A2, SF₆ AE | 309 | 1.5e7 | < 1e-14 | 2e-8 | 1e-13 |
+| tabulated A1, TeF₆ AE | 259 | 1.3e8 | < 1e-14 | 2e-8 | 6e-13 |
+| generated τ 1e-6, H₂O AE | 192 | 1.9e8 | < 1e-14 | 4e-8 | 1e-14 |
+| generated τ 1e-6, SF₆ AE | 981 | 1.2e10 | 7e-13 | 1.7e-5 | 5e-14 |
+| generated τ 1e-6, TeF₆ PP | 895 | 1.5e10 | 1e-13 | 9e-6 | 5e-14 |
+| generated τ 1e-6, TeF₆ AE | 1177 | 4.7e11 | 2e-10 | 1.4e-3 | 2e-12 |
+| generated τ 1e-7, TeF₆ PP | 904 | 2.9e12 | 4e-8 | 6e-3 | 2e-12 |
+| generated τ 1e-7, TeF₆ AE | 1259 | 2.2e14 | **3e-5** | 0.50 | 6e-13 |
 
-- **Today's tabulated sets are safe** (2e-8 at worst).  **The generated sets are not**: at the τ we need, the inverse alone spends the whole ε = 1e-5 on SF₆ and TeF₆, with either sign.
-- **The matrix is fine; the inverse is the defect.**  A Cholesky solve of the same G is right to 2e-12 at every condition number met, and needs no dropped directions.  An inverse
-  made from the Cholesky factor (`dpotri`) is as bad as today's, so it is the act of inverting, not which routine does it.
+- **CORRECTION (lane H 2026-12-26, after the change).**  This section first said the inverse "spends the whole ε" at τ 1e-6, with errors of 1e-5 to 0.5 Ha.  Those are errors of ½cᵀGc.
+  `Vee_FitDunlap::GetEnergy` reports Dunlap's robust pᵀc − ½cᵀGc, which is second order in the error of c.  At fixed D and with no charge constraint, the inverse cost it at most
+  2e-10 Ha at τ 1e-6, and passed ε = 1e-5 on one set only, TeF₆ AE at τ 1e-7.  SF₆ all-electron on A2 gives the same SCF energy to 1e-10 Ha before and after the change.
+- **What the solve does buy**: c itself.  The inverse's c is off by up to 2e-5 at τ 1e-6 and 8e-3 at τ 1e-7 in the Coulomb norm, and the Fock matrix is first order in it; Cholesky's is
+  off by 5e-9 at worst.  No SCF on a generated set was run with the inverse, so the effect on convergence is not measured.
+- **The matrix is fine; the inverse is the defect.**  A Cholesky solve of the same G gives ½cᵀGc to 2e-12 at every condition number met, and needs no dropped directions.  An inverse
+  made from the Cholesky factor (`dpotri`) is as bad, so it is the act of inverting, not which routine does it.
 - **Our G is as good as PySCF's**: solved properly, the two energies agree to 1.4e-11 Ha.  Normalizing the functions in the Coulomb metric instead lowers cond by up to 17×, and changes nothing for the Cholesky solve.
 - **PySCF is not the better solver by default**: this study's own eigenvalue solve, cut at 1e-13, drops one direction on TeF₆ AE at τ 1e-7 and is then 2e-9 off (harmless here).
-- **Proposed change, not made, and it needs a hub ruling**: replace `FIT_CD_NonOrtho::InvRepulsion()` by a solve, `SolveRepulsion(p)`.  It cannot live in `ConstrainedFF` alone:
-  atoms use the same fitter, and `Radial::IrrepBasisSet::MakeInvRepulsion` drops the modes of a near-singular metric (floor 1e-12, bracketed), which a Cholesky of the bare
-  `Repulsion()` would lose.  Each family keeps its own solve: Cholesky for Gaussians, the truncated spectrum for atoms.  `InvOverlap` is built the same way as today's inverse and was not measured.
+- **DONE (lane H 2026-12-26; user ruling on the hub face the same day: "Yes, replace it")**: `FIT_CD_NonOrtho::InvRepulsion()` is now `SolveRepulsion(p)`, and no inverse of
+  the Coulomb metric is formed anywhere.  `Fit_IBS` caches a `CoulombMetricSolver` (`qchem.BasisSet.CoulombMetricSolver`): the Cholesky factor, or the kept modes X = V w^(-1/2)
+  of a truncated metric, answering X(Xᵀp).  Atoms keep their truncation (floor 1e-12, the same report lines); an atom that drops no mode takes Cholesky like every other family.
+- **A metric with no solve is a refusal**: a pivot not above n·ε·G_kk is linear dependence, and the facades answer with policy `CoulombFitMetric`, naming the fit set.
+  The smallest pivot of the sets above is 1.1e-9 of its G_kk, against a floor of 2.8e-13, so no measured set is near it.
+- **A trap for anyone re-measuring this**: Blaze turns the expression `inv(G)*p` into a solve.  The inverse's error shows only when the inverse is a named matrix, as it was in the code.
+- `InvOverlap` (the Vxc fit) is still an explicit inverse and was not measured.
+- **Cost**, one thread, random matrices of the size (ms): at 309 functions the inverse took 2.8 to form and 0.016 to apply, Cholesky 0.5 and 0.067 to solve; at 895, 43 and 0.13 against 9 and 0.55.
+  So the factor is about 5× cheaper once per geometry and each fit 4× dearer, under 1 ms either way.  Whole run, SF₆ AE dzvp LDA (7 iterations): SCF 2.1-2.2 s before, 1.9 s after,
+  with other jobs on the box, and "before" is main, without §5c's metric build too: no measurable cost.
+- **Short tier against land169** (2812/2812 pass): ten tests moved.  Energies: SL_U +5.0e-10 (on −25658 Ha) and SL_Xe −1.0e-10, two tests each, whose gap to the independent radial
+  Poisson J is unchanged (−4.50 and −2.70 μHa).  Iteration counts only: SG_U 28→27 (two tests, gap −5.18 μHa unchanged), DZVP O₂ triplet LDA (13→14 in two tests, 26→23 in the panel case)
+  and SavedDensity's O₂ (40→35), energies the same to 1e-10 Ha.  The atoms' truncation lines are identical, count and floor.
 
-Data and scripts: `~/Code/qchem6-runs/Q2/fitbasis/metric/` (`dump.py`, `judge.py`, `judge.log`, the scratch probe `ZZ_MetricProbe.C`).
+Data and scripts: `~/Code/qchem6-runs/Q2/fitbasis/metric/` (`dump.py`, `judge.py`, `judge.log`, `robust.py`, `robust.log`, the scratch probe `ZZ_MetricProbe.C`).
 
 ## 5c. The metric's build: no primitive-pair store
 
