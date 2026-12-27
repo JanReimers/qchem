@@ -1741,6 +1741,13 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& c
     std::ostringstream what;
     const std::shared_ptr<const qcMesh::CellPartition> part=qcMesh::MakeCellPartition(mp.partition, k, SiteNumbers(cell));
     what<<"the periodic partition ("<<part->Name()<<", image eps "<<eps<<"), summed over each cell atom's images, at the points";
+    if (R.size()==1)
+    {   // ONE ATOM IN THE CELL: every competitor is an image of it, so its share is sum_L P_L / sum_L P_L = 1 at every point, whatever images
+        // the gather keeps (qcMesh::PeriodicPartitionShares forms the two sums from the same terms: 1 to the last bit).  No gather, no
+        // orbit rule.  Gate: SitePartition.AOneAtomCellsShareIsOneWithNoGather.
+        what<<": one atom in the cell, share 1 everywhere";
+        return MakePointwise(1, what.str(), [](const rvec3_t&, std::vector<double>& out){out.assign(1, 1.0); return size_t(0);});
+    }
     auto sharesAt=[cell,R,dPlane,part,eps](const rvec3_t& r, std::vector<double>& out)
     {
         thread_local std::vector<qcMesh::BeckeImage> im;

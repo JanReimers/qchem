@@ -74,6 +74,14 @@ double DPlane(const UnitCell& c)
     Matrix3D<double> Minv=Invert(Transpose(A)*A);
     return 1.0/std::sqrt(std::max(Minv(1,1),std::max(Minv(2,2),Minv(3,3))));
 }
+//! The structure's own space-group ops, fractional.
+std::vector<Symmetry::SymOp> OpsOf(const UnitCell& c)
+{
+    Lattice_3D lat(c, ivec3_t(1,1,1));
+    std::vector<Symmetry::SymOp> ops;
+    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
+    return ops;
+}
 //! The shares as a dense (point, site) table, from the CSR record: integrate an indicator field per point.
 std::vector<std::vector<double>> Dense(const qcMesh::SiteShares& sh)
 {
@@ -185,6 +193,61 @@ TEST(SitePartition, AnAtomHasOneSiteWithShareOne)
     EXPECT_EQ(sh.MaxUnitDeviation(), 0.0);
 }
 
+// ONE ATOM IN THE CELL (lane A 2026-12-27; GPW_LiBox's 2,985,984 voxels cost 792 s of gathers for a share that is 1): every competitor is an
+// image of the one atom, so its share is 1 by the partition of unity.  Three routes to that 1, on a cubic box, an FCC cell and a skewed one:
+//   - the full competitor sum the shortcut replaces (PeriodicPartitionShares): numerator and denominator are the same sum, so exactly 1;
+//   - INDEPENDENTLY, the mesh build's weights of the atom's images, each from its own gather centred elsewhere: 1 to the image eps;
+//   - the factory's partition, which gathers nothing and lets no op set start the orbit rule.
+TEST(SitePartition, AOneAtomCellsShareIsOneWithNoGather)
+{
+    UnitCell box(8.0);  box.AddAtom(3, {0.0,0.0,0.0});
+    FCCUnitCell fcc(7.6); fcc.AddAtom(13, {0.0,0.0,0.0});
+    Matrix3D<double> A;   // columns: a skewed cell, its atom off every special position
+    A(1,1)=6.0; A(1,2)=1.5; A(1,3)=0.7;
+    A(2,1)=0.0; A(2,2)=7.0; A(2,3)=2.0;
+    A(3,1)=0.0; A(3,2)=0.0; A(3,3)=5.5;
+    UnitCell skew(A);   skew.AddAtom(26, {0.21,0.37,0.45});
+    for (const UnitCell& c : {box, UnitCell(fcc), skew})
+    {
+        const qcMesh::MeshParams mp=qcMesh::BeckeXCParams();
+        const rvec3vec_t pts=Raster(c, 3);
+        const std::vector<rvec3_t> R=Positions(c);
+        const double dPlane=DPlane(c);
+        std::vector<int> Z;
+        for (const Site& s : c.Sites()) Z.push_back(s.Z);
+        const auto cellPart=qcMesh::MakeCellPartition(mp.partition, mp.beckeOrder, Z);
+        std::vector<qcMesh::BeckeImage> im;
+        std::vector<double> share;
+        double worst=0.0;
+        for (size_t g=0; g<pts.size(); g++)
+        {
+            const rvec3_t r=pts[g];
+            qcMesh::PeriodicPartitionShares(c, R, dPlane, r, *cellPart, mp.beckeEps, im, share);
+            ASSERT_EQ(share.size(), 1u);
+            EXPECT_GT(im.size(), 1u) << "the full sum has competitors to sum";
+            EXPECT_EQ(share[0], 1.0) << "the full competitor sum";
+            double sum=0.0;
+            for (int i=-3;i<=3;i++) for (int j=-3;j<=3;j++) for (int k=-3;k<=3;k++)
+            {
+                long target=-1; qcMesh::BeckePointCost pc;
+                sum+=qcMesh::PeriodicPartitionWeight(c, R, dPlane, 0, r-c.ToCartesian(rvec3_t(i,j,k)), *cellPart, mp.beckeEps, im, target, pc, false);
+            }
+            worst=qchem::NanMax(worst, std::fabs(sum-1.0));
+        }
+        std::cout << "[one-atom cell] |sum of the images' weights - 1| <= " << worst << " at image eps " << mp.beckeEps << std::endl;
+        EXPECT_LT(worst, mp.beckeEps);
+
+        const report::Run run("SitePartitionOneAtom");
+        const auto part=MakeSitePartition(c, mp, OpsOf(c));
+        EXPECT_NE(part->Describe().find("one atom in the cell"), std::string::npos) << part->Describe();
+        const qcMesh::SiteShares sh=part->Shares(pts);
+        EXPECT_EQ(sh.NSites(), 1u);
+        EXPECT_EQ(sh.Entries(), pts.size());
+        EXPECT_EQ(sh.MaxUnitDeviation(), 0.0);
+        EXPECT_FALSE(report::CurrentRunReport().contains("sitePartitionRoute")) << "no orbit rule ran";
+    }
+}
+
 // The SAME OBSERVABLE: integral w_a over all space, by the Becke mesh (site block a's weight sum) and by the raster (sum_g s_a Omega/N).
 // Both cells here have two sites the unweighted partition treats alike (Si's pair by inversion, the CsCl pair by the body-centre
 // translation), so each true volume is Omega/2.  The raster tiles the cell exactly and meets that to roundoff; the atom-centred mesh is
@@ -238,13 +301,6 @@ UnitCell MnOAFM2()
     c.AddAtom( 8, {0.25,0.25,0.25});
     c.AddAtom( 8, {0.75,0.75,0.75});
     return c;
-}
-std::vector<Symmetry::SymOp> OpsOf(const UnitCell& c)
-{
-    Lattice_3D lat(c, ivec3_t(1,1,1));
-    std::vector<Symmetry::SymOp> ops;
-    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
-    return ops;
 }
 //! The partition's shares at \a pts with and without \a ops, and how many points the ops-route computed (its report key).
 struct TwoRoutes {qcMesh::SiteShares full, withOps; long computed=0; std::string route;};
