@@ -202,3 +202,13 @@ TEST(AtomSetup, ADiracRunSeededFromASuperpositionIsRefusedNamingTheSeedToState)
     RunOptions hf; hf.model=Model::HF; hf.seed=SeedStrategy::SAD;
     EXPECT_TRUE(AtomSetup::Admit(Atom(10), hf)) << "non-relativistic HF bootstraps a SAD seed through its LDA sibling";
 }
+
+//! ltrim drops 3 x ltrim exponents from EVERY l's list ((3-l) x ltrim smallest, l x ltrim largest).  A list it uses up leaves the occupied l
+//! with no function: refused by the setup (it was an assert alone, dead in Release).
+TEST(AtomSetup, AnLtrimThatUsesUpTheExponentListIsRefused)
+{
+    RunOptions o; o.atom.exponents={0.1, 0.4, 1.6, 6.4}; o.atom.ltrim=1;
+    EXPECT_NO_THROW(AtomSetup::Resolve(3, 0, o)) << "one exponent is left";
+    o.atom.exponents.pop_back();
+    EXPECT_THROW(AtomSetup::Resolve(3, 0, o), policy::Refused);
+}

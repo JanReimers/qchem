@@ -4,6 +4,7 @@ module;
 
 module qchem.ValenceBasisGen;
 import std.compat;
+import qchem.Constants;   // Pi
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.PeriodicTable;                    // thePeriodicTable (symbol <-> Z)

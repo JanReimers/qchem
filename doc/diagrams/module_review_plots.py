@@ -99,6 +99,7 @@ for w in und.split(', '):
     if len(cur)+len(w)>110: wrap.append(cur); cur=''
     cur=(cur+', ' if cur else '')+w
 wrap.append(cur)
+if len(wrap)>2: o=[s.replace(f'{H}"',f'{H+14*(len(wrap)-2)}"') if k in (0,2) else s for k,s in enumerate(o)]   # room for the list under the plot
 for k,s in enumerate(['No A (no non-value class): '+wrap[0]]+wrap[1:]): o.append(f'<text class="ink2" x="{L}" y="{ly+20+14*k}" font-size="11">{esc(s)}</text>')
 o.append('</svg>'); open(out+'_main_sequence.svg','w').write('\n'.join(o)+'\n')
 if stab=='-': print('wrote',out+'_main_sequence.svg'); sys.exit(0)

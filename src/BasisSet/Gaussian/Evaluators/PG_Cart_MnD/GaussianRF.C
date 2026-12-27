@@ -17,7 +17,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Her
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD;                   // RNLM (Ω self-auxiliary)
 import qchem.BasisSet.Internal.Cache2;                                    // Cacheable2 (Ω is cached)
 import qchem.BasisSet.Internal.PrimitiveStore;                            // the owner's Ω / RNLM / H3 caches every looking-up kernel takes (S5; imported, never re-exported)
-import qchem.CMath;                                                        // Pi (the 2-centre kernels below)
+import qchem.Constants;   // Pi, Pi52
 
 import qchem.ScalarFunction;
 import qchem.Structure;

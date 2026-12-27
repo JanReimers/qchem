@@ -3,7 +3,7 @@ module;
 #include <cassert>
 module qchem.BasisSet.Radial.Evaluators.Slater.Internal.Rk; 
 import std.compat;
-import qchem.BasisSet.Radial.Internal.PascalTriangle;
+import qchem.Math.Rk_Slater;   // Rk_SlaterHalves
 import qchem.Blaze;
 
 namespace qchem::Slater
@@ -16,43 +16,19 @@ namespace qchem::Slater
 //    3 <= Lab_m=la+lb+1-k <= 4LMax+3
 //    1 <= Lcd_p=lc+ld+3+k <= 2LMax+1
 //
-//  Build up the derivative look up tables.
+//  The look-up tables come from Math::Rk_SlaterHalves (its declaration carries the derivation).
 //
 RkEngine::RkEngine(double _eab, double _ecd, size_t _LMax)
  : eab(_eab), ecd(_ecd), itsLMax(_LMax), Iab(2*itsLMax+2,4*itsLMax+4,0.0), Icd(2*itsLMax+2,4*itsLMax+4,0.0)
- {
-    // The loops below index qchem::Fact up to (4*LMax+3)-1 (the L2 loop) and 2*LMax+1 (fk's k): checked HERE, once, and thrown --
-    // a raw table read past NMax is garbage in Release (CLAUDE.md "Where to check"; qcMath review M4).
-    if (4*itsLMax+2 > size_t(qchem::NMax))
-        throw std::out_of_range("Slater::RkEngine: LMax="+std::to_string(itsLMax)+" needs factorials to "+std::to_string(4*itsLMax+2)
-                                +", past the table's NMax="+std::to_string(qchem::NMax));
-    rvec_t f(2*itsLMax+1,0.0);
-    const PascalTriangle& c1(PascalTriangle::thePascalTriangle); //Binomial coefficients.
-    double eabcd=eab+ecd;
-    for (size_t L2:iv_t(3,4*itsLMax+4))
-    {
-        double fL2=qchem::Fact[L2-1]; //(L2-1)!
-        for (auto ik:iv_t(0,2*itsLMax+1)) f[ik]=fk(eab,eabcd,ik,L2);
-        Iab(0,L2)=fL2/(eab*pow(eabcd,L2)); //This is what gets differentiated.
-        for (size_t ik=1;ik<=2*itsLMax+1;ik++)
-            for (size_t jk=0;jk<=ik-1;jk++)
-                Iab(ik,L2)+=c1(ik-1,jk)*Iab(jk,L2)*f[ik-1-jk];  
-            
-        for (auto ik:iv_t(0,2*itsLMax+1)) f[ik]=fk(ecd,eabcd,ik,L2);
-        Icd(0,L2)=fL2/(ecd*pow(eabcd,L2)); //This is what gets differentiated.
-        for (size_t ik=1;ik<=2*itsLMax+1;ik++)
-            for (size_t jk=0;jk<=ik-1;jk++)
-                Icd(ik,L2)+=c1(ik-1,jk)*Icd(jk,L2)*f[ik-1-jk];  
-    }
-        
- }
- 
- double RkEngine::fk(double a, double ab, size_t k,size_t n)
 {
-    assert(n>0);
-    assert(k>=0);
-    assert(k<=qchem::NMax);
-    return qchem::Fact[k]*(n/pow(ab,k+1)+1/pow(a,k+1));
+    // Column L (3..4LMax+3) of Iab is the s<r half with ab OUTSIDE and the inner power q=L-1, for outer powers p = the row; Icd the
+    // same with cd outside.  Columns below 3 are never read: every density carries r^2.
+    for (size_t L=3;L<Iab.columns();L++)
+    {
+        const rvec_t hab=Math::Rk_SlaterHalves(eab, ecd, int(L-1), int(Iab.rows()-1));
+        const rvec_t hcd=Math::Rk_SlaterHalves(ecd, eab, int(L-1), int(Icd.rows()-1));
+        for (size_t p=0;p<Iab.rows();p++) { Iab(p,L)=hab[p]; Icd(p,L)=hcd[p]; }
+    }
 }
 
 double RkEngine::DirectR0  (size_t la,size_t lc) const

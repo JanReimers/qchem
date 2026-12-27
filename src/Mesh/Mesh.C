@@ -6,7 +6,7 @@
 // A Mesh is a concrete VALUE type = quadrature points + weights, stored SEPARATELY (SoA).
 // Points are streamed by evaluators (phi(r)); weights by integrators.  They live in totally
 // different algorithms, so they get totally separate arrays.  No Clone, and no subclasses.
-// ONE abstract face since 2026-11-04 (user ruling): a Mesh IS a qchem::PointSampling -- the point set a
+// ONE abstract face since 2026-11-04 (user ruling): a Mesh IS a qchem::PointSet -- the point set a
 // Fourier-series field asks HOW to be sampled on it (a NUFFT by default; an exact inverse FFT on the uniform
 // cell raster).  The uniform override is a HELD STRATEGY the builder installs, not a subclass, because a Mesh
 // is returned and copied by value everywhere and a subclass would slice; so it stays a value type -- a copy
@@ -20,7 +20,7 @@ module;
 export module qchem.Mesh;
 import std.compat;
 export import qchem.Types;
-export import qchem.PointSampling;   // the face a Mesh implements (MakeFourierSampler)
+export import qchem.PointSet;   // the face a Mesh implements (MakeFourierSampler)
 import qchem.Symmetry.Group;        // Symmetry::GroupPtr: what a point set FORCES on the field it samples (Group face step 3b)
 
 export namespace qchem::qcMesh
@@ -44,8 +44,8 @@ public:
 //!
 //! \f$\intop f\,d^3r\approx\sum_i w_i f(r_i)\f$.  A value type: builders \c Append points, consumers read
 //! \c Points() (in op(r) evaluators) and \c Weights() (in the integration algorithms) independently.  Its one
-//! virtual face is \c PointSampling (see the file header): how a Fourier series is sampled on these points.
-class Mesh : public virtual PointSampling
+//! virtual face is \c PointSet (see the file header): how a Fourier series is sampled on these points.
+class Mesh : public virtual PointSet
 {
 public:
     Mesh() = default;
@@ -57,9 +57,9 @@ public:
     Mesh(rvec3vec_t r, rvec_t w, std::vector<size_t> siteStart, rvec3vec_t ownerOffset={});
 
     const rvec3vec_t& Points () const [[clang::lifetimebound]] override; //!< r_i, for the phi(r) evaluators.
-    //! \copydoc PointSampling::MakeFourierSampler
+    //! \copydoc PointSet::MakeFourierSampler
     //! The builder's installed strategy when there is one (the uniform raster's exact inverse FFT), else the NUFFT default at \a target.
-    using PointSampling::MakeFourierSampler;
+    using PointSet::MakeFourierSampler;
     std::unique_ptr<FourierSampler> MakeFourierSampler(const FourierBox& b, SamplingTarget* target) const override;
     //! A BUILDER records a structure of its points the series can exploit.  \c Append and \c ShiftOrigin drop it (the
     //! points are then no longer the ones it described).

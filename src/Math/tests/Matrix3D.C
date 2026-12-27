@@ -122,9 +122,26 @@ TEST(Matrix3D, SymEigen3KeepsEqualEigenvaluesInAFixedOrder)
     EXPECT_EQ(d.evec[2].x, 1.0);
 }
 
+TEST(Matrix3D, SymEigen3LeavesAMatrixAloneThatIsDiagonalToRoundoff)
+{
+    // A molecule in its own principal frame gives an inertia tensor like this.  Its axes must come back as the exact unit vectors, because the point-group code matches the
+    // symmetry operations against them; a rotation by 1e-17 broke that once.
+    const Eigen3 e=SymEigen3(M3(1,1e-17,-1e-17, 1e-17,2,1e-17, -1e-17,1e-17,4));
+    EXPECT_TRUE(e.evec[0]==Vector3D<double>(1,0,0));
+    EXPECT_TRUE(e.evec[1]==Vector3D<double>(0,1,0));
+    EXPECT_TRUE(e.evec[2]==Vector3D<double>(0,0,1));
+}
+
 TEST(Matrix3D, SymEigen3RefusesANonFiniteMatrix)
 {
     const double nan=std::numeric_limits<double>::quiet_NaN(), inf=std::numeric_limits<double>::infinity();
     EXPECT_THROW(SymEigen3(M3(1,nan,0, nan,1,0, 0,0,1)), std::invalid_argument);
     EXPECT_THROW(SymEigen3(M3(inf,0,0, 0,1,0, 0,0,1)),  std::invalid_argument);
+}
+
+TEST(Matrix3D, RowsAndColumnsCountFromOne)
+{
+    const M3 m(1,2,3, 4,5,6, 7,8,9);
+    EXPECT_TRUE(m.GetRow(1)==Vector3D<double>(1,2,3) && m.GetRow(3)==Vector3D<double>(7,8,9));
+    EXPECT_TRUE(m.GetCol(1)==Vector3D<double>(1,4,7) && m.GetCol(3)==Vector3D<double>(3,6,9));
 }

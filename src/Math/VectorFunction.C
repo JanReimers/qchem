@@ -1,35 +1,45 @@
-// File: VectorFunction.C  Mixin interface for real-space vector (basis) functions.
-//! \file Math/VectorFunction.C
-//! \brief Mixin interface for real-space vector (basis) functions.
-//! \ingroup qcMath
+// File: VectorFunction.C  The face of a set of functions of position.
 //
-// When evaluated at a point r it returns a vector of values
-// [phi_i(r)].  
-module;
+// The batch forms exist because a pointwise loop cannot share work.  A periodic (Bloch) basis sums over lattice images per point, so a
+// TRANSFORMED view of one (the spherical lattice view) applied its cart->sphere transform once per IMAGE where once per POINT would do, and the caller
+// holds an abstract basis and cannot know a transform is inside it.  Gradients: lane S 2026-12-01, the GGA tables, 442 s per k-block on
+// LiCoO₂'s 255k-point Becke mesh when taken pointwise, ~19x its Φ build.
+
+//! \brief qchem.VectorFunction: the abstract face of a vector function of position, \f$\mathbf{f}:\mathbb{R}^3\to\mathbb{R}^n\f$ or \f$\mathbb{C}^n\f$.
+//! \ingroup qcMath
+//!
+//! In practice the \f$n\f$ components are the functions of a basis set, \f$\phi_1(\mathbf{r})\dots\phi_n(\mathbf{r})\f$, or a set of orbitals.  They are evaluated together because they share
+//! most of the work.
+//!
+//! | call | returns |
+//! |---|---|
+//! | \c f(r) | the vector \f$\phi_i(\mathbf{r})\f$ |
+//! | \c f.Gradient(r) | the vector \f$\nabla\phi_i(\mathbf{r})\f$ |
+//! | \c f(points) | the matrix \f$\Phi_{pi}=\phi_i(\mathbf{r}_p)\f$: a row for each point, a column for each function |
+//! | \c f.Gradients(points) | three such matrices, \f$\partial_x\phi_i\f$, \f$\partial_y\phi_i\f$ and \f$\partial_z\phi_i\f$ |
+//!
+//! With \f$\Phi\f$ in hand, an integral over a mesh is a matrix product: \f$S_{ij}=\sum_pw_p\,\overline{\Phi_{pi}}\,\Phi_{pj}\f$.
+//!
+//! \anchor VectorFunction_usage
+//! \par Usage
+//! \include Math/examples/VectorFunction.C
 export module qchem.VectorFunction;
 export import qchem.Types;
 
 namespace qchem {
 
+//! \brief A set of \f$n\f$ functions of position, with values of type \a T: \c double or \c dcmplx.
 export template <class T> class VectorFunction
 {
 public:
     virtual ~VectorFunction()  {};
 
-    virtual size_t       GetVectorSize()             const=0;
-    virtual vec_t<T>     operator() (const rvec3_t&) const=0;
-    virtual vec3vec_t<T> Gradient   (const rvec3_t&) const=0;
+    virtual size_t       GetVectorSize()             const=0;   //!< \f$n\f$
+    virtual vec_t<T>     operator() (const rvec3_t&) const=0;   //!< \f$\phi_i(\mathbf{r})\f$ for every \f$i\f$
+    virtual vec3vec_t<T> Gradient   (const rvec3_t&) const=0;   //!< \f$\nabla\phi_i(\mathbf{r})\f$ for every \f$i\f$
 
-    //! \brief Batch evaluation: \f$[\phi_i(r_q)]\f$ at every point at once, as an
-    //! (\a rs.size() \f$\times\f$ \c GetVectorSize()) table -- the MATRIX mirror of
-    //! \c ScalarFunction::operator()(const rvec3vec_t&), which returns a vector because its pointwise
-    //! form returns a scalar where this one returns a vector.  The default just loops the pointwise
-    //! \c op(); an overrider that can beat \f$O(N_\text{pts})\f$ pointwise cost does so here.
-    //! THE CASE THAT MOTIVATED IT: a periodic (Bloch) basis sums over lattice images per point, so a
-    //! TRANSFORMED view of one (the spherical lattice view) applies its cart->sphere transform once per
-    //! IMAGE where the transform is linear and once per POINT would do -- unfixable pointwise, because
-    //! the caller holds an abstract basis and cannot know a transform is inside it (doc/OpenWork.md
-    //! Step 3).  It is also the seam the \f$\Phi\f$-SPARSITY increment extends.
+    //! \f$\Phi_{pi}=\phi_i(\mathbf{r}_p)\f$ for every position in \a rs.  The default goes point by point; a basis set that can share work between points
+    //! overrides it.
     virtual mat_t<T> operator()(const rvec3vec_t& rs) const
     {
         mat_t<T> P(rs.size(), GetVectorSize());
@@ -40,12 +50,8 @@ public:
         }
         return P;
     }
-    //! \brief Batch GRADIENT: \f$[\partial_a\phi_i(r_q)]\f$ at every point at once, one (\a rs.size() \f$\times\f$ \c GetVectorSize()) table per
-    //! Cartesian direction a -- the derivative beside the batch \c op() above, for the same reason (lane S 2026-12-01, the GGA \f$\nabla\Phi\f$
-    //! tables: pointwise, a periodic basis paid its image sum, a spherical view its transform, and the reach screen nothing, once per IMAGE per
-    //! point -- 442 s per k-block on LiCoO₂'s 255k-point Becke mesh, ~19x its \f$\Phi\f$ build).  The default loops the pointwise
-    //! \c Gradient; an overrider that can beat it does so here.  Named apart from \c Gradient so an overrider of the pointwise form does not
-    //! hide it.
+    //! \f$\partial_a\phi_i(\mathbf{r}_p)\f$, one matrix for each direction \f$a=x,y,z\f$.  The default goes point by point, and throws \c std::logic_error if \c Gradient does not return
+    //! \f$n\f$ values.
     virtual std::array<mat_t<T>,3> Gradients(const rvec3vec_t& rs) const
     {
         const size_t n=GetVectorSize();

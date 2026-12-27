@@ -5,6 +5,7 @@ module;
 #include <cassert>
 module qchem.Mesh.Angular;
 import std.compat;
+import qchem.Constants;   // Pi
 import qchem.Mesh.GaussLegendre;
 
 namespace qchem::qcMesh

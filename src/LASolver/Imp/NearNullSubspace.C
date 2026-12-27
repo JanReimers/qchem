@@ -93,12 +93,12 @@ template <class U> double NearNullSubspace::Weight(const SpatialIrrep& g, const 
     for (size_t k=0;k<b.lambda.size();k++)
     {
         U p(0.0);
-        for (size_t r=0;r<C.size();r++) p+=blazem::conjs(b.u(r,k))*C[r];
+        for (size_t r=0;r<C.size();r++) p+=blazem::conj(b.u(r,k))*C[r];
         num+=b.lambda[k]*std::norm(p);
     }
     const vec_t<U> SC=b.S*C;
     U den(0.0);
-    for (size_t r=0;r<C.size();r++) den+=blazem::conjs(C[r])*SC[r];
+    for (size_t r=0;r<C.size();r++) den+=blazem::conj(C[r])*SC[r];
     const double d=std::real(den);
     if (!(d>0.0)) throw std::invalid_argument(std::format("NearNullSubspace::Weight: an orbital of the block {} has C^H S C = {:.3g}", g.Label(), d));
     return num/d;

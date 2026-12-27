@@ -16,7 +16,7 @@ export import qchem.Hamiltonian;
 import qchem.Hamiltonian.Types;
 
 import qchem.Symmetry.Irrep;
-import qchem.Blaze;        // blazem::conjs (AuditAlong: blaze::conj is a no-op on a scalar)
+import qchem.Blaze;        // blazem::conj (AuditAlong: blaze::conj is a no-op on a scalar)
 import qchem.SlotMap;      // every block cache below (doc/IntegralCacheOwnershipPlan.md S1)
 
 export namespace qchem::Hamiltonian
@@ -278,7 +278,7 @@ template <class U> TermRangeAudit AuditAlong(const hmat_t<U>& A, double lower, d
         {
             U Av=U(0);
             for (size_t k=0;k<n;k++) Av+=A(i,k)*v(k,j);
-            q+=std::real(blazem::conjs(v(i,j))*Av);
+            q+=std::real(blazem::conj(v(i,j))*Av);
         }
         TermRangeAudit c=r;
         c.quotient=q/lambda[j]; c.lambda=lambda[j]; c.scale=normF/lambda[j]; c.direction=j;

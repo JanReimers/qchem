@@ -61,8 +61,8 @@ template <class U> void ACBN0::AccumulateT(const BasisSet::Orbital_DFT_IBS<U,dcm
                 const double wf=w*f[i]*share;
                 for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++)
                 {
-                    const double x=std::real(coef[M](a,i)*blazem::conjs(coef[M](b,i)));   // on the manifold's functions; Hermitian after the k-sum
-                    const double y=std::real(ell[M](a,i)*blazem::conjs(ell[M](b,i)));             // Löwdin basis
+                    const double x=std::real(coef[M](a,i)*blazem::conj(coef[M](b,i)));   // on the manifold's functions; Hermitian after the k-sum
+                    const double y=std::real(ell[M](a,i)*blazem::conj(ell[M](b,i)));             // Löwdin basis
                     ch.Pbare[M](a,b)+=wf*x;  ch.Lbare[M](a,b)+=wf*y;
                     if (perOrbital) { ch.P[M](a,b)+=wf*Nbar*x;  ch.L[M](a,b)+=wf*Nbar*y; }
                 }
@@ -74,7 +74,7 @@ template <class U> void ACBN0::AccumulateT(const BasisSet::Orbital_DFT_IBS<U,dcm
         for (size_t K : eq[M])
             for (size_t i=0;i<nOrb;i++) for (size_t j=0;j<nOrb;j++)
             {
-                U t(0); for (size_t a=0;a<ell[K].rows();a++) t+=blazem::conjs(ell[K](a,i))*ell[K](a,j);
+                U t(0); for (size_t a=0;a<ell[K].rows();a++) t+=blazem::conj(ell[K](a,i))*ell[K](a,j);
                 N(i,j)+=t;
             }
         auto sandwich=[&](rmat_t& R, const mat_t<U>& X, const mat_t<U>& W)
@@ -82,7 +82,7 @@ template <class U> void ACBN0::AccumulateT(const BasisSet::Orbital_DFT_IBS<U,dcm
             const mat_t<U> T=X*W;                                                      // m x nOrb
             for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++)
             {
-                U t(0); for (size_t j=0;j<nOrb;j++) t+=T(a,j)*blazem::conjs(X(b,j));
+                U t(0); for (size_t j=0;j<nOrb;j++) t+=T(a,j)*blazem::conj(X(b,j));
                 R(a,b)+=std::real(t);                                                  // Hermitian after the k-sum, as the per-orbital form
             }
         };

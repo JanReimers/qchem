@@ -6,15 +6,19 @@ add_executable(UTMath ../../Common/tests/gtestmain.C
     BlasProducts.C   # qchem.BlasProducts: the explicit BLAS products against the plain Blaze product
     FFT.C
     NUFFT.C
+    SolidHarmonics.C   # qchem.Math.SolidHarmonics: orthonormality, value against expansion, tables against the generator
+    SmallVectors.C   # qchem.Vector3D, Vector2D, Matrix2D
+    IntPow.C   # qchem.IntPow against exact powers of two and std::pow
+    DIIS.C   # qchem.Math.DIIS: closed-form weights, the minimum property, a dependent pair
     NanMax.C   # qchem.NanMax: the NaN-propagating max of every max-error gate
-    PositionJet.C   # qchem.PositionJet: the first-order jet in the atom positions
     SpecialFunctions.C   # qchem.SpecialFunctions: SphericalBessel against a hard-coded reference table
     Constants.C   # qchem.Constants: constexpr, bit-identical to the old runtime initialisers (qcMath review M9)
     Factorials.C   # qchem.Factorials: the n! table and its checked runtime lookup (qcMath review M4)
     Matrix3D.C   # qchem.Matrix3D: layout, negation, transpose, products, inverse, SymEigen3 (qcMath review M3)
-    GaussianSlater.C   # qchem.Math.GaussianSlater: the Gaussian R^k kernel against a hard-coded reference table (D-RK-ONCE)
+    Rk_Gaussian.C   # qchem.Math.Rk_Gaussian against a hard-coded reference table
+    Rk_Slater.C     # qchem.Math.Rk_Slater against a hard-coded reference table
     Projections.C   # qchem.Projections: the MaxAbs norm in each realization, NaN kept (qcMath review finding 3)
-    ReadOnly.C   # qchem.Math.ReadOnly: the owning read-only matrix a cached or a direct accessor returns (V-CACHED-TABLE-RETURN)
+    ReadOnly.C   # ReadOnly (qchem.Blaze): the owning read-only matrix a cached or a direct accessor returns (V-CACHED-TABLE-RETURN)
 )
 
 target_compile_definitions(UTMath PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})

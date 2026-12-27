@@ -15,7 +15,7 @@ import qchem.Energy;
 import qchem.ChargeDensity;
 import qchem.BasisSet.Orbital_DFT_IBS;         // cast bs UP to the reciprocal-space DFT capability (Hartree/XC)
 import qchem.Fitting.FunctionFitter;        // Fitting::Factory (both PW fitters) + ProjectedDensity_G / ProjectedScalar_R
-import qchem.Blaze;                            // blazem::zeroH<dcmplx> (the null-PP V_long block)
+import qchem.Blaze;                            // chmat_t (the null-PP V_long block)
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
 import qchem.Reporting;                       // Timed (the setup/scf timing ledger)
 import qchem.Timing;      // the timing ledger

@@ -10,7 +10,7 @@ export namespace qchem::Gaussian
 {
 //
 // Store exponents and the two half-integral tables for a 4 electron charge distribution ab|cd formed from a product of Gaussian
-// orbitals: a cache over Math::SlaterHalves (the one Gaussian R^k kernel, CleanCode D-RK-ONCE), Iab with ab outside, Icd with cd.
+// orbitals: a cache over Math::Rk_GaussianHalves (the one Gaussian R^k kernel, CleanCode D-RK-ONCE), Iab with ab outside, Icd with cd.
 // eab = ea + eb
 // ecd = ec + ed
 //

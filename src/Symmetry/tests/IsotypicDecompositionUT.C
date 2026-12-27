@@ -14,7 +14,7 @@
 import qchem.Symmetry.IsotypicDecomposition;
 import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep (a d LMultiplet's operation rep)
 import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet, BuildOnSiteRep
-import qchem.Math.Angular;                    // Math::SphericalLMultiplet(2)
+import qchem.Math.SolidHarmonics;                    // Math::SphericalLMultiplet(2)
 import qchem.Vector3D;                        // norm(rvec3_t)
 import qchem.Types;
 import qchem.Blaze;

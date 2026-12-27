@@ -124,3 +124,125 @@ new UTMath cases); anchordiff 0 movers against land138 and against land139's rer
 (`LastTest.short.land139.rerun8.log`; the 5 "movers" against `land139.log` are those first-run failures).  So M3 (Matrix3D
 negation) and M5 (Bessel at small x) moved no anchor at 1e-10: no caller relied on the transposed negation, and the LAPW/APW
 gates did not move.  Log: `~/Code/qchem6-runs/laneB-blocked/LastTest.short.review-math-M39.log`.
+
+## The user's read of the pages (2026-12-27)
+
+The user went through every qcMath page and left comments module by module.  What each led to:
+
+| comment | what was done |
+|---|---|
+| pages by module, not by file; no history, no insider memos | each module has one page with a compiled sample (`src/Math/examples`, `src/AD/examples`); the history that is still useful is in plain `//` comments |
+| `blazem::zero`, `zeroH` | removed: `hmat_t<T>(n, 0.0)` says the same (the constructor is in our Blaze fork) |
+| `blazem::conjs` ("blazem is ours, should we not export blazem::conj ?") | removed: Blaze's own `conj` did nothing to a single complex number until our pin c90b4a299; it does now, so `blazem::conj` serves a number, a vector and a matrix (test `Blaze.ConjConjugatesANumberAnElementAndAMatrix`) |
+| the Blaze levels on one page | `src/Math/Blaze.dox`, page `blaze_levels`, linked from every level |
+| `qchem.Math.ReadOnly` "merge into one of the blaze modules?" | in `qchem.Blaze` |
+| `qchem.CMath`: do we still need it? `qchem.Math`: "more noise than convenience" | both removed; a file imports `std` and the module it uses (`qchem.Constants`, `qchem.IntPow`, ...) |
+| `qchem.Math.Angular` into SolidHarmonics; `RealYlm` to take an `rvec3` | done |
+| GaussianSlater → `Rk_Gaussian`, the same for Slater functions, `n` for the powers | `qchem.Math.Rk_Gaussian` and `qchem.Math.Rk_Slater` on one shared recursion; the radial Slater `RkEngine` fills its tables from it, so the factorial table no longer limits its l and `PascalTriangle.C` is gone |
+| FFT: any combination of 1-D / 3-D and size | one engine, PocketFFT, for every size; our radix-2 is gone (3 to 5 times slower on its own sizes, the powers of two) |
+| NUFFT into FFT?  PointSampling into FFT? | no: a change to `qchem.PointSet` recompiles 616 files (every mesh is a point set), a change to `qchem.FFT` 11 (`scripts/import-blast`) |
+| `PointSampling`: "I don't see a class or struct named PointSet"; `SampleOn` as an overload of `op()` | `qchem.PointSet`, class `PointSet`; `f(mesh)` |
+| `PositionJet`: "Why is it a PositionJet and not just a Jet?", "Does this belong in the qcAD library?" | `qchem::AD::Jet<T>`, module `qchem.AD.Jet`, in qcAD |
+| `Projections` out of place | OOD-SOLID V-PROJECTIONS-HOME, for the qcFitting or qcChargeDensity row |
+
+Kept, with the reason on the page: `qchem.IntPow` (`std::pow(double,int)` calls the general power; C23's `pown` is not in C++23; ours is also the fastest of
+the four measured), `qchem.Math.DIIS` (qcDensityMixing and qcSCFAccelerator both use it, and neither may link the other).  Not added, for want of a client: a Slater
+partner of `qchem.Math.Gaussian`; a gradient over a whole mesh in `DifferentiableFunction` (one diagnostic loop would use it).
+
+Removed because nothing called it: `blasm::AddSlabProduct`, `FFT::IsPow2`, `FFT::NextPow2`, `col_t`, `rcol_t`.
+
+## The last steps: trackers, exports, bodies, rules, tests, threads (2026-12-27)
+
+- **3 OOD**: V4.2 (`SolveSPD`/NNLS to qcMath at a second consumer) has no second consumer, so it stays.  V-PROJECTIONS-HOME is new and waits for the
+  qcFitting / qcChargeDensity rows.
+- **4 Clean**: no row is about qcMath's own code.
+- **5 Work**: three rows touch it and stay: the FFT's single thread (a performance row: it needs a measured run), the expert knob for c, and the Blaze fork's `heevx`
+  (qcLASolver's workaround).
+- **Exp**: `NUFFT::Type2::GridSize` and `MidpointRasterSampling::Divisions` had no caller and are gone; `Type2::AxisErrorMax` is private; `uintpow_tail` is not exported.
+- **Imp**: fourteen bodies of `Projections.C` moved to `Imp/Projections.C`.  What is left in the interfaces is templates, `constexpr`, one-liners, and `intpow`,
+  which must be inlined (as a call it was 7% of the GPW box walk, `perf` 2026-08-26).
+- **Rules**, four defects:
+  - The error check of the Fourier sampler dropped a NaN (`std::max(e, NaN)` is `e`): a series with a NaN reported "delivered error 0".  It reports NaN now
+    (`NanMax` in `Imp/PointSet.C` and `Imp/NUFFT.C`).
+  - `YlmCartesian(l,m)` with |m| > l read outside its table before it reached the check in `RealYlm` (a segmentation fault in the mutation pass); it throws now.
+  - `GenerateSolidHarmonics(l<0)` was an assert, dead in Release; it throws.  So does `MultiplyR2(n<0)`, which returned its input unchanged.
+  - `Monomial::operator[]` stepped a pointer between members (undefined; the same as M11).
+  - The one mutable static (`CachedBound`) is justified and locked; no `getenv`, `void*` or pointer key.
+- **Tests**: Vector3D, Vector2D, Matrix2D, IntPow, DIIS and SolidHarmonics had no test in UTMath; 21 new ones, two of them moved here from UTGaussian_BS.  Eight
+  deliberate bugs, one at a time, were all caught.
+- **Threads**: qcMath has no OpenMP region of its own.  The weekly thread-sanitizer run of 2026-12-23 reports 0 races in 2742 tests.
+- **6 Face**: the user's read above.
+
+**The short tier on the finished library** (7ab545c35, 2026-12-27, against land171's): 2897 tests, 0 failed, the 5 usual skips.  Of 2788 compared, no energy moved by more
+than 1e-10 Ha, and one iteration count changed: `ResponsePolarizability.GPW_Si_k222_Imposed_RefusesByName`, 29 → 28.  It did not move in the run before the new FFT, so it is
+the FFT's roundoff: in the raster pilot's re-convergence the GDM line search weighs an energy difference of 1.8e-15 Ha, below the energy's noise, and so changes to the
+[F,D] rule one step earlier.  Both runs meet the gate at the same energy.
+
+## Mut: planted errors, the second pass (2026-12-27)
+
+The eight above were all in SolidHarmonics, DIIS and PointSet.  This pass took the rest with `scripts/plant-errors`: 119 errors that compiled, 109 caught in the end (2 by a crash),
+10 equivalent.  When first tried, 41 were missed.
+
+| file | caught | equivalent | what the new tests add |
+|---|---|---|---|
+| NUFFT | 18 | 2 | the bound is reached by the worst plane wave (a bound cut to a tenth passed before), a repeated coefficient, every face of the box |
+| SpecialFunctions | 17 | 2 | Bessel functions at a tiny argument, Legendre polynomials |
+| Projections | 14 | 2 | the arithmetic, the empty record, the refusals, the key order |
+| Matrix3D, matrix3d, vector3d | 23 | 1 | a nearly diagonal matrix, rows and columns |
+| FFT | 10 | 0 | wrong grid sizes |
+| BlasProducts | 9 | 0 | the slab product overwrites what was there |
+| RkDerivatives, Rk_Gaussian, Rk_Slater | 18 | 3 | the refusals on both sides of each limit |
+
+The equivalent ten, and why no test can see them: the complex conjugate of a transform read only by its absolute value; a `floor` before an index that is wrapped anyway; a rescaling
+factor normalised at the end; a value set twice, the same to roundoff; a guard for a length no caller passes; two limits the next function checks again; the transposed read of a symmetric
+matrix; two size checks that Blaze repeats with an exception of the same family.
+
+No planted error was a real one.
+
+## Step 8b: the end (2026-12-27)
+
+![qcMath main sequence, end](../diagrams/ModuleReview_qcMath_8b_main_sequence.svg)
+
+Made as at 8a, on 1185 files.
+
+| module | importer files | Ca | Ce | I | A | D | a change recompiles |
+|---|---|---|---|---|---|---|---|
+| Types | 385 | 369 | 3 | 0.01 | -- | -- | 998 |
+| Blaze | 229 | 212 | 2 | 0.01 | 0.00 | 0.99 | 683 |
+| NanMax | 119 | 117 | 0 | 0.00 | -- | -- | 162 |
+| Constants | 90 | 85 | 0 | 0.00 | -- | -- | 396 |
+| Matrix3D | 40 | 39 | 1 | 0.03 | 0.00 | 0.97 | 1002 |
+| ScalarFunction | 37 | 37 | 2 | 0.05 | 0.67 | 0.28 | 551 |
+| Vector3D | 32 | 32 | 0 | 0.00 | -- | -- | 1009 |
+| Math.SolidHarmonics | 27 | 26 | 2 | 0.07 | -- | -- | 310 |
+| VectorFunction | 17 | 16 | 1 | 0.06 | 1.00 | 0.06 | 566 |
+| IntPow | 16 | 15 | 0 | 0.00 | -- | -- | 259 |
+| Math.Gaussian | 9 | 9 | 0 | 0.00 | -- | -- | 311 |
+| PointSet | 8 | 7 | 5 | 0.42 | 0.60 | 0.02 | 616 |
+| FFT | 7 | 7 | 1 | 0.12 | -- | -- | 11 |
+| Math.DIIS | 7 | 7 | 1 | 0.12 | -- | -- | 9 |
+| SpecialFunctions | 6 | 6 | 1 | 0.14 | -- | -- | 7 |
+| Projections | 6 | 6 | 3 | 0.33 | 0.50 | 0.17 | 529 |
+| Factorials | 5 | 5 | 0 | 0.00 | -- | -- | 28 |
+| Math.Rk_Gaussian | 5 | 5 | 2 | 0.29 | -- | -- | 6 |
+| Matrix2D | 4 | 3 | 1 | 0.25 | 0.00 | 0.75 | 7 |
+| Math.Rk_Slater | 4 | 4 | 2 | 0.33 | -- | -- | 5 |
+| BlasProducts | 3 | 3 | 1 | 0.25 | -- | -- | 4 |
+| NUFFT | 3 | 3 | 4 | 0.57 | 0.00 | 0.43 | 4 |
+| Blaze.Core | 2 | 2 | 0 | 0.00 | -- | -- | 999 |
+| Vector2D | 2 | 2 | 0 | 0.00 | -- | -- | 9 |
+| Math.Internal.RkDerivatives | 2 | 2 | 1 | 0.33 | -- | -- | 3 |
+
+Reading: as at 8a, the shape is that of a math leaf.  The modules everybody uses are concrete types (I = 0, A = 0 or none), and the abstract faces lie near the main
+sequence.  What the review changed is **how far a change reaches**:
+
+| module | 8a, of 1077 files | 8b, of 1185 files | why |
+|---|---|---|---|
+| Matrix2D, Vector2D | ~800 | 7, 9 | they left `qchem.Types` (M1) |
+| Factorials | ~805 | 28 | the umbrella `qchem.CMath` is gone |
+| IntPow | ~805 | 259 | the same |
+| Constants | ~805 | 396 | the same |
+
+8a counted the files a module reaches through re-exports only; 8b (`scripts/import-blast`) counts every chain of imports, which is more.  So the falls above are
+real, and at least as large as they look, but a rise may only be the counting: `qchem.PointSet` reads 478 at 8a and 616 here with the same importers.
+`qchem.Types` reaches 998 files and has to.

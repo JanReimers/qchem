@@ -7,7 +7,7 @@ namespace qchem::Math::DIIS
 rsmat_t Bordered(const rsmat_t& B)
 {
     size_t n=B.rows();
-    rsmat_t Bb=blazem::zero<double>(n+1);
+    rsmat_t Bb(n+1, 0.0);
     for (size_t i=0;i<n;++i)
     {
         Bb(i,n)=1.0;                             // the border of 1 (symmetric storage mirrors Bb(n,i))

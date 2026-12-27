@@ -1,6 +1,7 @@
 // File: Symmetry/Imp/StarGroup.C  The star-average group: its star tables, the per-op protocol, and the G-space requests.
 module qchem.Symmetry.StarGroup;
 import std.compat;
+import qchem.Constants;   // Pi
 import qchem.Symmetry.Lattice_3D.Fold;         // FoldGVectors (the general fold), IsClosedGroup
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // ImageOfGIndex: the one plane-wave rule (m -> W^T m, e^{+2πi m·τ})
 import qchem.Vector3D;    // KeyString (KeyFragment: exact, never a printed double)

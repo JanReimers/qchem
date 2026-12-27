@@ -6,6 +6,7 @@ module;
 #include "forward.H"
 export module qchem.BasisSet.Radial.Evaluators.Gaussian.IBS;
 import std.compat;
+import qchem.Constants;   // FourPi2
 import qchem.BasisSet.Radial.Evaluators.Internal.ExponentialEvaluator;
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators.Internal.RKBL_Angular;
@@ -73,7 +74,7 @@ public:
     }
     double Repulsion(size_t i,size_t j, const Radial& c, size_t ic) const
     {
-        ::qchem::Gaussian::RkEngine cd(es[i]+es[j],c.es[ic],max(l,c.l));
+        ::qchem::Gaussian::RkEngine cd(es[i]+es[j],c.es[ic],std::max(l,c.l));
         return cd.DirectR0  (l,c.l)*FourPi2*ns[i]*ns[j]*c.ns[ic];
     }
     double Repulsion(size_t i,size_t j) const
@@ -83,7 +84,7 @@ public:
     }
     double Repulsion(size_t i,size_t j, const Radial& b) const
     {
-        ::qchem::Gaussian::RkEngine cd(es[i],b.es[j],max(l,b.l));
+        ::qchem::Gaussian::RkEngine cd(es[i],b.es[j],std::max(l,b.l));
         return cd.DirectR0  (l,b.l)*FourPi2*ns[i]*b.ns[j];
     }
 

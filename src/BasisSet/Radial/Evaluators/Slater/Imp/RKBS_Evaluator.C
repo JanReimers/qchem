@@ -1,6 +1,7 @@
 // File: BasisSet/Radial/radial/Imp/Evaluator.C
 module qchem.BasisSet.Radial.Evaluators.Slater.IBS;
 import std.compat;
+import qchem.Constants;   // c_light
 import qchem.Types;
 
 namespace qchem::BasisSet::Radial::Evaluators::Slater

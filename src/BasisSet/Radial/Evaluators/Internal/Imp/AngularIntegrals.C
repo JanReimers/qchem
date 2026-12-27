@@ -3,6 +3,8 @@ module;
 #include <cassert>
 module qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
 import std.compat;
+import qchem.Constants;   // FourPi2
+import qchem.IntPow;   // intpow
 import qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j;
 
 using std::cout;

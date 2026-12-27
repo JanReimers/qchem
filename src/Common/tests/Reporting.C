@@ -2,10 +2,14 @@
 //   render tests that stand in for the compile-time key-safety we trade for json).
 #include "gtest/gtest.h"
 #include <algorithm>
+#include <chrono>
+#include <ctime>
 #include <sstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <sys/resource.h>
+#include <thread>
 #include <vector>
 #include <nlohmann/json.hpp>
 import qchem.Reporting;
@@ -989,5 +993,166 @@ TEST(Reporting, AReportWriteFromInsideAParallelRegionIsRefused)
     EXPECT_EQ(run.at("tally").at("events"), 2.0);
     EXPECT_FALSE(run.contains("fromAWorker"));
     EXPECT_EQ(run.at("fromTheRunThread"), 1);
+    ClearGlobal();
+}
+
+// A bucket is charged its own time only: what a Timed inside it took is the inner bucket's.  Every bound below holds on a loaded machine.
+TEST(Reporting, ATimedBlockIsChargedItsOwnTimeNotItsChildrens)
+{
+    using clock=std::chrono::steady_clock;
+    const auto sleep=[]{std::this_thread::sleep_for(std::chrono::milliseconds(20));};
+    TimingWindow w("nested", /*driver*/false);
+    const auto t0=clock::now();
+    {
+        const Timed outer("nest: outer");
+        {const Timed a("nest: child"); sleep();}
+        {const Timed b("nest: child"); sleep();}
+    }
+    const double elapsed=std::chrono::duration<double>(clock::now()-t0).count();
+    const json j=w.Breakdown();
+    const double child=j.at("nest: child").at("seconds").get<double>(), outer=j.at("nest: outer").at("seconds").get<double>();
+    EXPECT_GE(child, 0.04) << "both sleeps";
+    EXPECT_LE(outer+child, elapsed+1e-6) << "nothing is counted twice";
+    EXPECT_LE(j.at("UNBUCKETED (wall - buckets, s)").get<double>()+child+outer, j.at("WALL (s)").get<double>()+1e-9);
+}
+
+TEST(Reporting, AParentsProcessorTimeExcludesItsChilds)
+{
+    const auto burn=[]{const std::clock_t c0=std::clock(); while (double(std::clock()-c0)<0.03*CLOCKS_PER_SEC) {}};
+    TimingWindow w("cpu", /*driver*/false);
+    const std::clock_t c0=std::clock();
+    {
+        const Timed outer("cpu: outer");
+        {const Timed a("cpu: child"); burn();}
+        {const Timed b("cpu: child"); burn();}
+    }
+    const double used=double(std::clock()-c0)/CLOCKS_PER_SEC;
+    const json j=w.Breakdown();
+    const double child=j.at("cpu: child").at("cpu").get<double>();
+    EXPECT_GE(child, 0.06);
+    const json& c=j.at("cpu: child");
+    EXPECT_NEAR(c.at("cores").get<double>(), child/c.at("seconds").get<double>(), 1e-9) << "processor seconds for each second of the clock";
+    if (j.at("cpu: outer").contains("cpu")) EXPECT_LE(j.at("cpu: outer").at("cpu").get<double>()+child, used+1e-6);
+}
+
+TEST(Reporting, TheLedgerListsTheDearestFirstAndCountsNoEmptyEntry)
+{
+    TimingWindow w("order", /*driver*/false);
+    AddTime("order: a", 1.0); AddTime("order: b", 3.0); AddTime("order: c", 2.0);
+    AddTime("order: b", 0.0);                                   // passed through: no work, so no call
+    const json j=w.Breakdown();
+    std::vector<std::string> names;
+    for (const auto& [k,v] : j.items()) if (k.starts_with("order: ")) names.push_back(k);
+    EXPECT_EQ(names, (std::vector<std::string>{"order: b","order: c","order: a"}));
+    EXPECT_EQ(j.at("order: b").at("calls").get<size_t>(), 1u);
+    EXPECT_DOUBLE_EQ(j.at("UNBUCKETED (wall - buckets, s)").get<double>(), j.at("WALL (s)").get<double>()-6.0);
+}
+
+TEST(Reporting, AfterAPhaseClosesACallIsSetupAgain)
+{
+    TimingWindow w("phases", /*driver*/false);
+    {const Phase p("scf"); AddTime("phase: x", 1.0);}
+    AddTime("phase: x", 1.0);
+    const json p=w.Breakdown().at("phase: x").at("phases");
+    EXPECT_TRUE(p.contains("scf") && p.contains("setup")) << p.dump();
+}
+
+TEST(Reporting, ADriverWindowIsOpenOnlyWhileItLives)
+{
+    EXPECT_FALSE(TimingWindow::DriverOpen()) << "an earlier window is still counted";
+    {const TimingWindow w("driver", /*driver*/true); EXPECT_TRUE(TimingWindow::DriverOpen());}
+    EXPECT_FALSE(TimingWindow::DriverOpen());
+}
+
+TEST(Reporting, ThePeakMemoryIsInMegabytes)
+{
+    const std::vector<char> block(size_t(64)<<20, 1);           // 64 MB, every page written
+    rusage u{};
+    ASSERT_EQ(getrusage(RUSAGE_SELF, &u), 0);
+    EXPECT_GE(PeakRSS_MB(), 64.0) << int(block.back());
+    EXPECT_NEAR(PeakRSS_MB(), u.ru_maxrss/1024.0, 0.1*PeakRSS_MB()) << "the kernel's own count, in kilobytes there";
+}
+
+// What a reader sees in a table: the unit once, in the heading; "-" where a row has no such entry; a list's items apart.
+TEST(Reporting, ATableShowsTheUnitInItsHeadingAndADashForAMissingEntry)
+{
+    json rows=json::array();
+    rows.push_back(WithUnits(json{{"irrep","A1"},{"gap",1.25}}, {{"gap",Unit{"eV",3,false}}}));
+    rows.push_back(json{{"irrep","B2"},{"note","x"}});
+    std::ostringstream os;
+    RenderConsole(rows, os, Detail::Normal);
+    const std::string out=os.str();
+    EXPECT_NE(out.find("gap (eV)"), std::string::npos) << out;
+    EXPECT_EQ(out.find("1.25 eV"), std::string::npos) << out;
+    std::istringstream in(out);
+    bool dashed=false;
+    for (std::string line; std::getline(in,line); )
+        if (line.find("B2")!=std::string::npos) dashed=line.find(" - ")!=std::string::npos;
+    EXPECT_TRUE(dashed) << out;
+
+    std::ostringstream list;
+    RenderConsole(json{{"moments",json::array({1,2,3})}}, list, Detail::Normal);
+    EXPECT_NE(list.str().find("1, 2, 3"), std::string::npos) << list.str();
+}
+
+// Rows that share their first entry read as one block: a rule stands between the blocks and nowhere else.
+TEST(Reporting, ATableRulesOffItsGroups)
+{
+    const auto lines=[](std::vector<std::string> lead)
+    {
+        json rows=json::array();
+        for (const auto& l : lead) rows.push_back(json{{"l",l},{"n",1}});
+        std::ostringstream os;
+        RenderConsole(rows, os, Detail::Normal);
+        const std::string out=os.str();
+        return std::count(out.begin(), out.end(), '\n');
+    };
+    EXPECT_EQ(lines({"s","s","p","p"}), lines({"s","p","d","f"})+1) << "one boundary, one rule more than a table without groups";
+}
+
+TEST(Reporting, TheRawBlocksPrintOnlyWhenAskedForInFull)
+{
+    for (const char* key : {"exponents","usage","result"})
+    {
+        const json node{{key,json{{"inside",7}}},{"shown",1}};
+        std::ostringstream normal, full;
+        RenderConsole(node, normal, Detail::Normal);
+        RenderConsole(node, full,   Detail::Verbose);
+        EXPECT_EQ(normal.str().find("inside"), std::string::npos) << key;
+        EXPECT_NE(full  .str().find("inside"), std::string::npos) << key;
+    }
+}
+
+TEST(Reporting, AConsoleScopeRestoresTheDetailToo)
+{
+    ClearGlobal();
+    std::ostringstream outer, inner;
+    const ConsoleScope quiet(outer, Detail::Normal);
+    {const ConsoleScope full(inner, Detail::Verbose);}
+    Begin("detail", "t0");
+    {const Section s("basis"); Set("shown", 1); Set("usage", json{{"inside",7}});}
+    End();
+    EXPECT_NE(outer.str().find("shown"),  std::string::npos);
+    EXPECT_EQ(outer.str().find("inside"), std::string::npos) << "the inner scope's detail stayed";
+    ClearGlobal();
+}
+
+// Tallies in two rows of one array are two tallies, and each prints once however often it was added to.
+TEST(Reporting, EachRowsTallyPrintsOnceAtTheEndOfTheRun)
+{
+    ClearGlobal();
+    std::ostringstream os;
+    const ConsoleScope console(os, Detail::Normal);
+    Begin("tallies", "t0");
+    for (int row=0; row<2; row++)
+    {
+        const Row r("points");
+        for (int i=0; i<3; i++) Accumulate("calls", row==0 ? "first" : "second", 1.0, TallyConsole::AtRunEnd);
+    }
+    End();
+    const std::string out=os.str();
+    const auto count=[&out](const std::string& what) {size_t n=0; for (size_t at=out.find(what); at!=std::string::npos; at=out.find(what,at+1)) n++; return n;};
+    EXPECT_EQ(count("first"),  1u) << out;
+    EXPECT_EQ(count("second"), 1u) << out;
     ClearGlobal();
 }

@@ -102,6 +102,41 @@ TEST(NUFFT, Type2BoundCoversTheDeliveredError)
     }
 }
 
+// AND IT IS SHARP.  The sampler takes its width from Bound(), so a bound that is a little too small gives a wrong density without a word.  The bound is the worst case over all
+// series with sum |c| = 1, which is a single plane wave at a corner of the index box; here each corner's error is looked for at 2000 evenly spread points.
+TEST(NUFFT, Type2BoundIsReachedByTheWorstPlaneWave)
+{
+    const ivec3_t lo(-5,-3,-7), hi(4,6,7);
+    for (int w=2; w<=7; w++)
+    {
+        const NUFFT::Type2 plan=NUFFT::Type2::OfWidth(lo,hi,w);
+        double worst=0.0;
+        for (int x : {lo.x,hi.x}) for (int y : {lo.y,hi.y}) for (int z : {lo.z,hi.z})
+        {
+            const Terms t{{ivec3_t(x,y,z),dcmplx(1.0)}};
+            const cvec_t g=plan.Grid(t);
+            for (int p=0; p<2000; p++)                            // steps by irrational numbers: no two points at the same place in a grid cell
+            {
+                const rvec3_t s(p*0.8191725133961645, p*0.6710436067037893, p*0.5497004779019703);
+                worst=qchem::NanMax(worst, std::abs(plan.Interpolate(g,s)-Direct(t,s)));
+            }
+        }
+        std::cout << "[NUFFT bound] w " << w << "  bound " << plan.Bound() << "  worst plane wave " << worst << "  ratio " << plan.Bound()/worst << std::endl;
+        EXPECT_GE(plan.Bound()*(1.0+1e-9), worst) << "w " << w;
+        EXPECT_LE(plan.Bound(), 1.6*worst) << "w " << w;   // the three axes need not reach their worst together
+    }
+}
+
+// Two coefficients of one plane wave add.
+TEST(NUFFT, Type2AddsARepeatedCoefficient)
+{
+    const ivec3_t k(1,-2,2);
+    const NUFFT::Type2 plan(ivec3_t(-2,-2,-2), ivec3_t(2,2,2), 1e-10);
+    const rvec3_t s(0.1,0.2,0.3);
+    const dcmplx twice=plan.Interpolate(plan.Grid(Terms{{k,dcmplx(0.25,1.0)},{k,dcmplx(0.5,-0.25)}}), s);
+    EXPECT_NEAR(std::abs(twice-Direct(Terms{{k,dcmplx(0.75,0.75)}}, s)), 0.0, 1e-9);
+}
+
 // qcMath review M7: what were asserts (dead in Release) are entry throws: a tolerance <= 0 (int(inf) is UB), an empty box, a
 // coefficient outside the box (it read past the deconvolution table) and a grid of the wrong size.
 TEST(NUFFT, Type2RefusesWhatItCannotComputeAtItsEntry)
@@ -111,6 +146,10 @@ TEST(NUFFT, Type2RefusesWhatItCannotComputeAtItsEntry)
     EXPECT_THROW(NUFFT::Type2(lo,hi,-1e-8), std::invalid_argument);
     EXPECT_THROW(NUFFT::Type2(hi,lo,1e-8), std::invalid_argument);
     const NUFFT::Type2 plan(lo,hi,1e-8);
-    EXPECT_THROW(plan.Grid(Terms{{ivec3_t(3,0,0), dcmplx(1.0)}}), std::invalid_argument);
-    EXPECT_THROW(plan.Interpolate(cvec_t(7, dcmplx(0.0)), rvec3_t(0.1,0.2,0.3)), std::invalid_argument);
+    for (const ivec3_t k : {ivec3_t(3,0,0),ivec3_t(0,3,0),ivec3_t(0,0,3),ivec3_t(-3,0,0),ivec3_t(0,-3,0),ivec3_t(0,0,-3)})   // one past each face of the box
+        EXPECT_THROW(plan.Grid(Terms{{k, dcmplx(1.0)}}), std::invalid_argument) << k.x << " " << k.y << " " << k.z;
+    const size_t N=plan.Grid(Terms{}).size();
+    for (size_t wrong : {size_t(7),N-1,N+1})
+        EXPECT_THROW(plan.Interpolate(cvec_t(wrong, dcmplx(0.0)), rvec3_t(0.1,0.2,0.3)), std::invalid_argument) << wrong;
+    EXPECT_THROW(NUFFT::Type2(ivec3_t(0,0,0),ivec3_t(0,0,-1),1e-8), std::invalid_argument) << "hi one below lo: an empty box";
 }

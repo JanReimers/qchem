@@ -31,6 +31,16 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
   user-reachable paths, NaN-dropping maxima, root-anchored report writes.
 - **Tests** -- the library's UT exe tests ITS OWN modules (user 2026-12-21: *"UTMath is reaching outside it's purview"*), its faces are
   covered, no vacuous test (CleanCode D-VACUOUS-TEST), inside its time budget.
+- **Mut** -- planted errors (mutation testing; user 2026-12-27, relayed by the controller: *"Robert Martin also recommends Mutation testing."*, and *"Good idea.  Yes, make it
+  a standard step in the reviews."*).  Coverage says a line ran; this says a test would notice if the line were wrong.
+  - **What to plant**: one small error at a time, where a wrong answer is a wrong number: a sign, a factor, an index or a loop bound, a `<` for a `<=`, a dropped term, a
+    dropped guard.  At least one in every formula, branch and refusal of that kind; messages, report text and forwarders get none.  The code sets the count, there is no target.
+  - **What must catch it**: the library's OWN short tests, nothing above it.  Caught means a test fails (or crashes; an error that does not compile is not counted).
+  - **A miss** gets a short test, or a written reason.  An error that cannot change a result (an equivalent mutant) is listed apart, with why; it is not a miss.
+  - **Where**: a scratch worktree under `~/Code` with its own build of that one UT exe, removed afterwards.  A mutation is never committed.
+  - **When**: after Tests, so it measures the finished tests, and after Exp and Imp, so nothing is planted in code about to go.
+  - **The record** gives a table: the module, the error, and the test that caught it, or the miss and its answer.
+  - Lane H measures the same thing for the fast tier (CleanCode D-FAST-TIER); this step follows what that teaches.
 - **Threads** -- its OpenMP regions checked against the weekly TSan summary (`~/Code/qchem6-runs/tsan-weekly.d/`).
 - **Docs** -- the Doxygen pages (user 2026-12-26):
   1. *"Focus on modules rather than files."*  The overview is a `//!` block directly above `export module X;`, which Doxygen 1.15 puts on
@@ -63,7 +73,7 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
   and the Martin plot of the present state, `\image html <lib>_main_sequence.svg`, redrawn by hand with `doc/diagrams/module_review_plots.py` (no `--before`: the
   comparison with the start is history, and stays in the record).
 
-Suggested order inside a library: 8a → 1 → 2 → 7 → 3/4/5 → Exp/Imp/Rules/Tests/Threads → 6 → Docs → 8b.
+Suggested order inside a library: 8a → 1 → 2 → 7 → 3/4/5 → Exp/Imp/Rules/Tests → Mut → Threads → 6 → Docs → 8b.
 
 **Sweeps** (controller, 2026-12-21): a change that cannot move a number (moves, renames, links, docs, exports, bodies to Imp/) lands on
 the SHORT tier plus RelChecked and anchordiff at 0 movers.  Long or panel only when a change touches an SCF path, a grid or a routing
@@ -94,38 +104,38 @@ any order; a library is reviewed only after everything it links.
 
 `·` = not started, `→` = in progress, `✓` = done (the record says what changed), `–` = nothing applies.
 
-| library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Threads | 6 Face | Docs | 8b | record |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
-| qcMath | ✓ | ✓ | ✓ | ✓ | · | · | · | · | → | · | · | · | · | · | · | ModuleReview_qcMath.md |
-| qcAD | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcStructure | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcBasisSet | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcSCFAccelerator | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcFitting | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcPlaneWave_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcPseudopotential | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcRadial_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcChargeDensity | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcGaussian_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcFactory | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcLattice_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcOrbitals | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcHamiltonian | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcWaveFunction | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcResponse | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qchem | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Mut | Threads | 6 Face | Docs | 8b | record |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
+| qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcMath.md |
+| qcAD | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcAD.md |
+| qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcStructure | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcBasisSet | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcSCFAccelerator | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcFitting | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcPlaneWave_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcPseudopotential | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcRadial_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcChargeDensity | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcGaussian_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcFactory | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcLattice_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcOrbitals | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcHamiltonian | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcWaveFunction | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcResponse | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qchem | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 
 ## qcCommon: what is already known at the start
 
 - Coordinate with lane G's CleanCode D-COMMON-RUN-SPECIFIC step 1 (Climb, RunControl, SCFCap move up; the test main splits): lane B
   edits none of those files while it is open.  Also on this library: D-NANMAX-HOME, OOD-SOLID V-MIXER-HOME and V-RUNPOLICY-IN-LIBRARIES.
-- **Tests** (first look): `src/Common/tests` holds qcMath's tests too (BlasProducts, Blaze, FFT, GaussianSlater, NUFFT, PositionJet,
+- **Tests** (first look): `src/Common/tests` holds qcMath's tests too (BlasProducts, Blaze, FFT, GaussianSlater (now Rk_Gaussian), NUFFT, PositionJet (now qcAD's Jet),
   ReadOnly, SpecialFunctions): UTCommon reaches outside its purview, as UTMath does.
 - **DAG** (first look): qcCommon links no qc* library; it links OpenBLAS (`PinBlasToOneThread`, qchem.Parallel) and HDF5 privately.
   Fourteen libraries link it directly.
@@ -140,5 +150,16 @@ any order; a library is reviewed only after everything it links.
 - **qcSymmetry, DAG** (lane B, 2026-12-27, qcCommon 8b): a change to `qchem.Outcome` recompiles 734 of 1175 files, 664 of them because `qchem.Symmetry.Group`'s interface
   imports it.  Can that import move to an `Imp/` unit or to a narrower module?  (`scripts/import-blast --module qchem.Outcome`)
 - **qcBasisSet, DAG** (the same): `qchem.InstanceToken` has 8 importing files and recompiles 530, 517 of them through `qchem.BasisSet.IrrepBasisSet`.
-- **qcCommon, stability** (the same): run `scripts/interface-stability . src/Common 2026-12-28` about the end of February 2027 and compare with the 8 breaking changes a month
+- **qcMesh** (lane B, 2026-12-27, from the independent read of qcAD's clients; each checked in `src/Mesh/BeckePartition.C`):
+  - Rules: a partition built with a size table never checks that it is asked about as many sites as the table holds.  A table for 2 atoms asked about 3 reads another pair's
+    shift, or past the end.  The factory calls take both from one structure, so nothing reaches it today; check once at the entry and throw.  `WeightGradient` reads `R[owner]`
+    unchecked too, while the periodic version checks.
+  - Exp: `BeckePartitionShares` and `PeriodicBeckeShares` have no caller, and five more wrappers only tests; the note "until the mesh recipe states a partition" is out of date.
+  - Imp: the partition classes, the differentiated functions and the factories are bodies in the interface unit.
+  - Face: `CellPartition` has ten pure virtuals, and a molecule's client uses three of them.
+- **qcHamiltonian** (the same): `SlaterExchange.C` writes the Slater energy twice, `SlaterEps` with `cbrt` and `SlaterE` with `pow` (each for its own underflow reason), so the
+  "written once" in its comments is not so; only the finite-difference test ties them.  The VWN kernel at a negative channel is an OpenWork §3 row.
+- **qcBasisSet, Work** (the same): `CentreJets` (`Jet`, `Density`, `AddDensityPullback`) has only the test `M_GeometryDerivatives` as a client, though its comments speak of
+  "what the force calls".  It is also the only library client of `qchem.AD.Jet`.  Wire it to the δ XC force, or say who will.
+- **qcCommon, stability** (lane B, 2026-12-27): run `scripts/interface-stability . src/Common 2026-12-28` about the end of February 2027 and compare with the 8 breaking changes a month
   of `doc/Records/ModuleReview_qcCommon.md` 8a.

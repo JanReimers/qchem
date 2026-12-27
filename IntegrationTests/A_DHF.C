@@ -11,6 +11,7 @@
 #include <tuple>
 #include <cmath>
 import qchem.AtomCalculation;        // AtomCalculation, AtomType, BasisSetAccuracy, Model, SpinGroup
+import qchem.Constants;   // c_light
 import qchem.SCFIterator;            // SCFParams, EnergyBreakdown
 import qchem.Oracle;                 // RelativeError, RelativeDHFError (Z-keyed oracle)
 import qchem.Orbitals;              // Orbital, TOrbital

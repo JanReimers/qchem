@@ -3,10 +3,9 @@ module;
 #include <cassert>
 module qchem.BasisSet.Gaussian.Lattice.GPW_OrbitalCore;
 import std.compat;
-import qchem.Blaze;                                    // blazem::zeroH<dcmplx>, mat_t
+import qchem.Blaze;                                    // chmat_t, mat_t
 import qchem.Vector3D;                                 // KeyString (exact keys, never a printed double)
 import qchem.Math.SolidHarmonics;                      // YlmCartesian, MultiplyR2 (the closed-Gaussian projector polynomials)
-import qchem.Math.Angular;                             // Monomial / CartTerm
 import qchem.Symmetry.Lattice_3D.BlochOperationRep;    // BlochPhase (exact ±1 at TRIM)
 import qchem.Timing;                                   // report::Timed (the setup ledger's buckets)
 import qchem.Parallel;                                 // InnerThreads (the KB columns' threaded overlaps)
@@ -255,7 +254,7 @@ GPW_OrbitalCore::Channels GPW_OrbitalCore::BuildKB(const Structure* cl, const Sp
     Channels out;                                    // each channel projected to Hermitian (upper; real diagonal)
     for (auto& [l, V] : Vl)
     {
-        chmat_t H=blazem::zeroH<dcmplx>(n);
+        chmat_t H(n, 0.0);
         for (size_t i=0;i<n;i++)
         {
             H(i,i)=dcmplx(std::real(V(i,i)),0.0);

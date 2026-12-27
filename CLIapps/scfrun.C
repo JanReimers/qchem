@@ -25,7 +25,7 @@ import qchem.Reporting;                    // report::SetConsole -- render the r
 import qchem.Symmetry.Irrep;              // Irrep
 import qchem.Symmetry.Spin;               // Spin
 import qchem.Orbitals;                    // Orbital (valence-density build)
-import qchem.Math;                        // Pi
+import qchem.Constants;   // Pi
 import qchem.Types;                       // rvec3_t
 import qchem.ScalarFunction;              // ScalarFunction<double> (density / orbital evaluation)
 import qchem.Mesh.Quadrature;             // qcMesh::RadialMesh, MakeRadial, Integrate (radial quadrature)

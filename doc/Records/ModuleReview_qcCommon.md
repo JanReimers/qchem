@@ -277,6 +277,32 @@ The rest of qcCommon's thread surface, read: SlotMap (mutex; its threaded-fill t
 per-thread stack), InstanceToken (atomic; G2's four-thread test), Parallel's overrides (F3: scope-only writes outside regions),
 `Diagnostics::Scoped` (calling thread, outside regions), FPTrap (process mask set in main before any region).  Nothing else to change.
 
+## Mut: planted errors (2026-12-27)
+
+The step was added after this library's review (user, 2026-12-27: *"Good idea.  Yes, make it a standard step in the reviews."*).  `scripts/plant-errors` plants one error at a
+time in a scratch worktree and runs UTCommon.  120 errors: 117 caught in the end, 3 equivalent (they change no result).
+
+113 of them were tried on the tests as they stood: 49 caught, **64 missed**.  The other 7 were reworded or added later and ran only against the new tests.
+
+| module | planted | missed at first | new tests |
+|---|---|---|---|
+| Parallel | 23 | 18 | `tests/Parallel.C`, new: this module had no test of its own here |
+| Timing | 18 | 9 | a bucket's own time without its children's, processor time, order, peak memory, the open windows |
+| SlotMap | 15 | 12 | assignment, `EraseIf`, `Filled`, `Bytes`; all of `InstanceSlotMap`, which had no test |
+| PeriodicTable | 13 | 11 | textbook values in every column, the ends of each table, the refusals |
+| Reporting, Reporting.Render | 31 | 8 | a table's units, dashes and rules, the raw blocks, the detail a console scope restores, tallies in rows |
+| Iterators | 6 | 3 | both ranges element by element, the postfix step |
+| Diagnostics | 5 | 3 | nested scopes, `off`, empty items |
+| FaceMissing, InstanceToken, Outcome, Strings | 9 | 0 | |
+
+The equivalent three: `OuterFor`'s dynamic schedule made static (only the speed changes); `SlotMap::Read` leaving an empty slot behind (no reader counts it); `Begin` not clearing a
+cursor it has just moved away.
+
+No planted error was a real one: the pass found no defect in the library, only what its tests did not say.  Two lessons for the next lists.  A test of threaded code must hold its
+items long enough for a second thread to arrive, or one thread does all the work and the test proves nothing.  A bound stated loosely ("less than 100000 MB") does not test the unit.
+
+Not planted: RunPolicy, FPTrap, Json, stl_io, Accuracy (names, switches and re-exports), and HDF5, which now lives in qcState.
+
 ## Step 8b: the end of the review (2026-12-27, on ee0760928)
 
 The user's last look at the faces: *"Interfaces are fine, go ahead with the dependency diagram."*

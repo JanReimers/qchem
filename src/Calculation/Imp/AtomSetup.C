@@ -3,6 +3,7 @@ module qchem.AtomSetup;
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
+import qchem.BasisTrimPolicy;   // RequireLtrimLeavesExponents
 import qchem.Policy;            // policy::Refuse / Report: each policy files its row where it fires
 import qchem.SCFRecipe;          // ResolveStageMixer: policies DensityMixerGSpace / DensityMixer at Admit
 import qchem.SetupDecisions;    // AcceleratorTypeByName, DIISEngageGate, ResolveAcceleratorParams: the decisions every setup shares
@@ -377,6 +378,8 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
         policy::Refuse("AtomBasisDFT", "a density-functional atom on a basis without DFT integrals",
             "this basis (atom.type) provides no DFT integrals face, so the density cannot be fitted or sampled on it -- To fix this, please "
             "state a basis that supports DFT, or HF");
+    // POLICY BasisTrim: the list atom.ltrim cuts must keep an exponent for each occupied l (exponentsByL outranks the list, and is not cut).
+    if (!o.atom.exponents.empty() && o.atom.exponentsByL.empty()) policy::RequireLtrimLeavesExponents(o.atom.exponents.size(), o.atom.ltrim);
     // The Vxc product space's admission (pin 30), asked HERE, before the basis and the Hamiltonian are built, as the molecule and the cell
     // ask it (Group face step 3b): until then the atom met it only as the Hamiltonian factory's throw, after the work was done.
     if (densityFock) RequireVxcAdmitted(*s->structure, o.vxcFit, s->quadratureMesh, "atom");

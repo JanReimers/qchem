@@ -1,8 +1,9 @@
-// File: src/Math/tests/FFT.C  Tests for the radix-2 Cooley-Tukey FFT (qchem.FFT).
+// File: src/Math/tests/FFT.C  Tests for qchem.FFT: any length, one and three dimensions, against the direct sum.
 #include "gtest/gtest.h"
 #include <complex>
 #include <cmath>
 import qchem.FFT;
+import qchem.Constants;   // Pi
 import qchem.Types;
 import qchem.Blaze;   // scalar /= on cvec_t (the blaze operators live in Blaze's global fragment)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
@@ -10,8 +11,6 @@ using namespace qchem;
 
 using qchem::FFT::FFT1D;
 using qchem::FFT::FFT3D;
-using qchem::FFT::IsPow2;
-using qchem::FFT::NextPow2;
 
 namespace
 {
@@ -48,31 +47,21 @@ double MaxAbsDiff(const cvec_t& a, const cvec_t& b)
 }
 } //anon
 
-TEST(FFT, Pow2Helpers)
-{
-    EXPECT_TRUE (IsPow2(1)); EXPECT_TRUE(IsPow2(2)); EXPECT_TRUE(IsPow2(16));
-    EXPECT_FALSE(IsPow2(0)); EXPECT_FALSE(IsPow2(3)); EXPECT_FALSE(IsPow2(13));
-    EXPECT_EQ(NextPow2(1), 1u); EXPECT_EQ(NextPow2(13), 16u); EXPECT_EQ(NextPow2(16), 16u);
-    EXPECT_EQ(NextPow2(17), 32u);
-}
-
 TEST(FFT, Forward1DMatchesDirectDFT)
 {
-    for (size_t n : {2u,4u,8u,16u,32u})
+    for (size_t n : {1u,2u,4u,16u,32u, 3u,12u,45u, 7u,22u,97u})   // powers of two, 5-smooth, and other lengths, a prime included
     {
-        cvec_t x=Ramp(n), X=x;
-        FFT1D(X,-1);
-        EXPECT_LT(MaxAbsDiff(X, DirectDFT1(x,-1)), 1e-10) << "n="<<n;
+        const cvec_t x=Ramp(n);
+        for (int sign : {-1,+1}) EXPECT_LT(MaxAbsDiff(FFT1D(x,sign), DirectDFT1(x,sign)), 1e-10) << "n="<<n<<" sign="<<sign;
     }
 }
 
 TEST(FFT, RoundTrip1D)
 {
-    for (size_t n : {2u,8u,64u})
+    for (size_t n : {2u,64u, 45u, 97u})
     {
-        cvec_t x=Ramp(n), y=x;
-        FFT1D(y,-1);          // forward
-        FFT1D(y,+1);          // inverse (unnormalised)
+        const cvec_t x=Ramp(n);
+        cvec_t y=FFT1D(FFT1D(x,-1),+1);   // forward, then inverse (unnormalised)
         y/=double(n);         // normalise
         EXPECT_LT(MaxAbsDiff(y,x), 1e-10) << "n="<<n;
     }
@@ -109,8 +98,6 @@ TEST(FFT, Forward3DMatchesDirect)
     }
 }
 
-// ---------------- Mixed-radix (PocketFFT) path: arbitrary N (doc/GPWPlan.md mixed-radix increment) -----
-
 TEST(FFT, Next5Smooth)
 {
     using qchem::FFT::Next5Smooth;
@@ -122,11 +109,15 @@ TEST(FFT, Next5Smooth)
     EXPECT_EQ(Next5Smooth(41), 45u);   // 3^2*5
     EXPECT_EQ(Next5Smooth(129),135u);  // 3^3*5  (vs pow2 padding's 256 -- the raster-volume lever)
     EXPECT_EQ(Next5Smooth(73), 75u);   // 3*5^2
+    auto smooth=[](size_t m) {for (size_t p : {2,3,5}) while (m%p==0) m/=p; return m==1;};
+    for (size_t n=1; n<=1000; n++)     // against the definition: the first smooth number from n on, n itself included
+    {
+        size_t m=n;
+        while (!smooth(m)) m++;
+        EXPECT_EQ(Next5Smooth(n), m) << n;
+    }
 }
 
-// The PocketFFT path (any non-pow2 axis) against the same brute-force reference the radix-2 path is held
-// to -- the two engines are cross-validated through one oracle, and the convention (sign, unnormalised)
-// is pinned identical.
 TEST(FFT, Forward3DMixedRadixMatchesDirect)
 {
     ivec3_t n(6,10,9);                 // 2*3, 2*5, 3^2 -- all three axes non-pow2
@@ -158,10 +149,7 @@ TEST(FFT, RoundTrip3DMixedRadix)
     }
 }
 
-// A MIXED shape with pow2 axes present (only one axis non-pow2) still routes the WHOLE call through
-// PocketFFT -- pin that the per-axis convention agrees with the radix-2 engine by comparing a pow2-only
-// transform (radix-2 path) against the same data zero-extended... simplest honest check: a (8,12,8)
-// shape against the direct sum (covers pocketfft's pow2 kernels alongside radix-3).
+// Powers of two along two axes and not along the third.
 TEST(FFT, Forward3DMixedPow2AxesMatchesDirect)
 {
     ivec3_t n(8,12,8);
@@ -180,10 +168,10 @@ TEST(FFT, Forward3DMixedPow2AxesMatchesDirect)
     }
 }
 
-// qcMath review M7: the radix-2 length and the 3-D size are checked at the entry and thrown (were asserts, dead in Release).
-TEST(FFT, AWrongLengthOrSizeThrows)
+// Checked at the entry and thrown (qcMath review M7: they were asserts, dead in Release).
+TEST(FFT, AWrongSizeOrSignThrows)
 {
-    cvec_t a(6, dcmplx(0.0));
-    EXPECT_THROW(FFT1D(a, +1), std::invalid_argument);
-    EXPECT_THROW(FFT3D(cvec_t(7, dcmplx(0.0)), ivec3_t(2,2,2), +1), std::invalid_argument);
+    for (size_t wrong : {7,9}) EXPECT_THROW(FFT3D(cvec_t(wrong, dcmplx(0.0)), ivec3_t(2,2,2), +1), std::invalid_argument) << wrong;
+    EXPECT_THROW(FFT1D(cvec_t(6, dcmplx(0.0)), 0), std::invalid_argument);
+    EXPECT_EQ(FFT1D(cvec_t(), +1).size(), 0u);
 }

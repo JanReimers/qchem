@@ -21,7 +21,6 @@ target_sources(qcRadial_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Internal/Grouper.C
     Internal/Exponential_Evaluator.C
     Internal/FillPower.C
-    Internal/PascalTriangle.C
 )
 
 add_subdirectory(BSpline)

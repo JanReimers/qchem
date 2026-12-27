@@ -59,7 +59,7 @@ template <class T> hmat_t<T> tSCFIrrepAcceleratorDIIS<T>::Project()
             cout << "Warning: tSCFIrrepAcceleratorDIIS::Project() fabs(Sum(itsCs)-1.0)<>e-13 ." << endl;
         assert(itsCs.size()==itsFPrimes.size());
         // Now do the projection for the Fock matrix (real coefficients * Hermitian F' = Hermitian).
-        hmat_t<T> Fproj=blazem::zeroH<T>(itsFPrime.rows()) ;
+        hmat_t<T> Fproj(itsFPrime.rows(), 0.0) ;
         size_t  i=0;
         for (const auto& f:itsFPrimes) Fproj+=itsCs[i++]*f;
         return Fproj;
@@ -131,7 +131,7 @@ size_t SCFAcceleratorDIIS::GetNProj() const
 SCFAcceleratorDIIS::md_t SCFAcceleratorDIIS::BuildB() const
 {
     size_t  N=GetNProj();
-    rsmat_t Braw=blazem::zero<double>(N);           // raw error-overlap Bᵢⱼ = Σ_irreps ⟨Eᵢ,Eⱼ⟩ (upper-tri)
+    rsmat_t Braw(N, 0.0);           // raw error-overlap Bᵢⱼ = Σ_irreps ⟨Eᵢ,Eⱼ⟩ (upper-tri)
     double  scale=0.0;                              // the history's own error scale: max_i ⟨Eᵢ,Eᵢ⟩
     for (size_t  i=0;i<N;i++)
         for (size_t  j=i;j<N;j++)

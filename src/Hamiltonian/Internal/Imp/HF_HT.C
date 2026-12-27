@@ -149,7 +149,7 @@ std::optional<tBlockedMatrix<double>> Dynamic_HF_HT_Imp::MakeRoundoffBound(const
     for (auto* ob:wb->Iterate<robs_t>())   //   spin group (a polarized total sweeps two into one block: counted twice), plus the Scale
     {
         const size_t n=ob->GetNumFunctions();
-        X.Insert(ob->GetIrrep(Spin::None), blazem::zero<double>(n));
+        X.Insert(ob->GetIrrep(Spin::None), rsmat_t(n, 0.0));
         M+=2.0*double(n*n);
     }
     if (!AccumulateBoundAll(X,*sys)) return std::nullopt;
@@ -168,7 +168,7 @@ const tBlockedMatrix<double>& Dynamic_HF_HT_Imp::Contract(Blocks& b, const Charg
     if (version==b.version && !b.jk.empty()) return b.jk;   // already current for this operand
     tBlockedMatrixBuilder<double> X;                         // one zeroed block per SPATIAL irrep of the whole basis, keyed by it
     for (auto* ob:itsWholeBasis->Iterate<robs_t>())
-        X.Insert(ob->GetIrrep(Spin::None), blazem::zero<double>(ob->GetNumFunctions()));   // a repeated irrep THROWS
+        X.Insert(ob->GetIrrep(Spin::None), rsmat_t(ob->GetNumFunctions(), 0.0));   // a repeated irrep THROWS
     AccumulateAll(X,sweep);                                 // canonical-pair scatter (diagonal + off-diagonal), each block by its irrep
     if (const double w=Scale(s); w!=1.0) X*=w;              // no-op multiply skipped for Coulomb (w==1)
     b.jk=std::move(X).Freeze();                             // ReadOnly storage: a GetMatrix share taken earlier keeps its old block

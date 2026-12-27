@@ -1,6 +1,7 @@
 // File: Symmetry/Imp/PointGroup.C  Implementation of point-group operations + primitives.
 module qchem.Symmetry.Molecule.PointGroup;
 import std.compat;
+import qchem.Constants;   // Pi, Square
 import qchem.Matrix3D;      // Matrix3D, Eigen3 + SymEigen3 (real symmetric 3x3 eigensolve)
 
 namespace qchem::Symmetry::Molecule

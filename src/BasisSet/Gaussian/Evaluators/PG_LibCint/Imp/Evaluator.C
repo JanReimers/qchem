@@ -29,7 +29,6 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Structure;
 import qchem.Types;
 import qchem.Math.SolidHarmonics;   // Math::CartGaussian
-import qchem.Math.Angular;          // Math::CartTerm / Monomial (the charge Gaussian's one term)
 
 namespace qchem::BasisSet::Gaussian::Evaluators::PG_LibCint
 {

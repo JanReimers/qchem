@@ -13,7 +13,7 @@ import qchem.Structure;   // DM_Pullback: the atoms a force is taken in
 export import qchem.BasisSet.PairProjector;   // the one projection face a density answers (V-ONE-OF-N 3a)
 export import qchem.Fitting.FunctionFitter;   // the scalar fitter faces this hub's consumers reach through it (no hub
                                               // declaration names it since V-ONE-OF-N 3c: trimming it is a follow-up)
-export import qchem.Math.ReadOnly;    // ReadOnly<M>: the cached blocks' owning read-only return (V-CACHED-TABLE-RETURN batch 3)
+export import qchem.Blaze;    // ReadOnly<M>: the cached blocks' owning read-only return (V-CACHED-TABLE-RETURN batch 3)
 export import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix / its builder: the irrep-keyed blocks DM_ContractBlocks and the HF sweeps take (V-BLOCKED-MATRIX step B, user 2026-12-12)
 export import qchem.ChargeDensity.Carry;   // CarryRule, MoveRefusal: what tDM_CD::MoveOnto speaks (V-PES-ISP 5b, user 2026-12-18)
 import qchem.StateSink;                   // where a density saves itself (tDM_CD::SaveBlock)

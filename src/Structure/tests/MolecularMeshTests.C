@@ -11,6 +11,7 @@
 #include <stdexcept>
 
 import qchem.Structure;                 // Molecule, Atom, Structure
+import qchem.Constants;   // Pi, Pi32
 import qchem.UnitCell;                   // UnitCell (uniform periodic mesh)
 import qchem.Mesh.Quadrature;          // qcMesh::Integrate (over qcMath ScalarFunction)
 import qchem.Reporting;                 // report::Scope: the mesh files its fields one level into the caller's scope

@@ -21,7 +21,7 @@ import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.BasisSet.PlaneWave.Evaluators;        // PW_Grid_Evaluator, CubeRaster, NyquistRaster (a unit test may reach the grid)
 import qchem.ReciprocalLattice;                    // the cell's reciprocal (the level G sets)
-import qchem.Math;                                 // Pi
+import qchem.Constants;   // Pi
 import qchem.Vector3D;                             // norm, * (the dot product)
 
 using namespace qchem;

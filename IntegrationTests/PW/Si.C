@@ -183,7 +183,7 @@ TEST(PW_Si, Γ_eqPrototype)
     chmat_t S=pw.MakeOverlap();
 
     // Seed a UNIFORM density (Hartree+XC present from iteration 0, as real PW codes do): D = (N/n) I.
-    hmat_t<dcmplx> Dprev=blazem::zeroH<dcmplx>(n);
+    hmat_t<dcmplx> Dprev(n, 0.0);
     for (size_t i=0;i<n;i++) Dprev(i,i)=double(Nelec)/double(n);
     auto cd=std::make_unique<qchem::ChargeDensity::PeriodicIrrepCD<dcmplx>>(Dprev, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);
 
@@ -204,7 +204,7 @@ TEST(PW_Si, Γ_eqPrototype)
         for (size_t i=0;i<idx.size();i++) idx[i]=i;
         std::sort(idx.begin(),idx.end(),[&](size_t aa,size_t bb){return e[aa]<e[bb];});
 
-        hmat_t<dcmplx> D=blazem::zeroH<dcmplx>(n);                // density matrix D = Sum_occ 2 c c^H (Hermitian)
+        hmat_t<dcmplx> D(n, 0.0);                // density matrix D = Sum_occ 2 c c^H (Hermitian)
         for (int k=0;k<Nocc;k++)
         {
             size_t c=idx[k];

@@ -175,26 +175,26 @@ TEST(PGSymmetry, decorator_coulomb_matches_AO_slice)
         Ob.push_back(Or);
         sad.push_back(new SymmetryAdapted_IBS(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()),
                                               ReadOnly<rsmat_t>(ibs.MakeKinetic()), Or, salc.irrep[start], ibs.GetSymt()));
-        rsmat_t D = blazem::zero<double>(dG);
+        rsmat_t D(dG, 0.0);
         for (size_t a=0;a<dG;a++) D(a,a)=0.5;        // 0.5 * I  (symmetric, non-zero)
         Db.push_back(D);
     }
     size_t nIrr = sad.size();
 
     // Total AO density and its AO Coulomb (the reference).
-    rsmat_t Dtot = blazem::zero<double>(nAO);
+    rsmat_t Dtot(nAO, 0.0);
     for (size_t r=0;r<nIrr;r++)
     {
         rmat_t t = Ob[r]*Db[r]*blazem::trans(Ob[r]);
         for (size_t i=0;i<nAO;i++) for (size_t j=0;j<=i;j++) Dtot(i,j) += 0.5*(t(i,j)+t(j,i));
     }
-    rsmat_t Jao = blazem::zero<double>(nAO);
+    rsmat_t Jao(nAO, 0.0);
     ibs.AccumulateDirect(Jao, Dtot, &ibs);
 
     // Each irrep's decorator J, summed over cd irreps, equals O_Gamma^T J_AO O_Gamma.
     for (size_t G=0; G<nIrr; ++G)
     {
-        rsmat_t Jg = blazem::zero<double>(sad[G]->GetNumFunctions());
+        rsmat_t Jg(sad[G]->GetNumFunctions(), 0.0);
         for (size_t C=0; C<nIrr; ++C) sad[G]->AccumulateDirect(Jg, Db[C], sad[C]);
         rmat_t Jref = blazem::trans(Ob[G]) * Jao * Ob[G];
         for (size_t a=0;a<Jg.rows();a++) for (size_t b=0;b<Jg.rows();b++)
@@ -229,9 +229,9 @@ TEST(PGSymmetry, eri4_basis_rejects_a_substrate_free_partner)
     rmat_t Or = blazem::submatrix(salc.O, 0, start, nAO, dG);
     SymmetryAdapted_IBS sa(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()), ReadOnly<rsmat_t>(ibs.MakeKinetic()), Or, salc.irrep[start], ibs.GetSymt());
 
-    rsmat_t D = blazem::zero<double>(dG);
+    rsmat_t D(dG, 0.0);
     for (size_t a=0;a<dG;a++) D(a,a)=0.5;          // non-zero, so nothing short-circuits before the cast
-    rsmat_t J = blazem::zero<double>(nAO);
+    rsmat_t J(nAO, 0.0);
 
     // Check the DIAGNOSTIC, not merely that something threw: the mismatched block dimensions would also
     // throw further in, and that failure mode would not tell the reader what is actually wrong.

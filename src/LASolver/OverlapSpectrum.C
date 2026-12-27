@@ -11,7 +11,7 @@
 export module qchem.LASolver.OverlapSpectrum;
 import std.compat;
 export import qchem.Types;
-export import qchem.Math.ReadOnly;
+export import qchem.Blaze;
 
 export namespace qchem
 {

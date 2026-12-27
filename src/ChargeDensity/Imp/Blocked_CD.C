@@ -186,7 +186,7 @@ template <class T, class Blocks> static bool WholeSystemAll(const Blocks& cds, s
     if (begin==end) return false;
     const BasisSet::WholeSystemFock_IBS<T>* ws0=SameT<T>(cds[begin].cd).WholeSystemFock();
     if (!ws0) return false;
-    hmat_t<T> Dao=blazem::zeroH<T>(ws0->AODimension());
+    hmat_t<T> Dao(ws0->AODimension(), 0.0);
     for (size_t k=begin;k<end;++k)
     {
         assert(SameT<T>(cds[k].cd).WholeSystemFock() && "mixed whole-system/pair bases in one composite density");
@@ -267,7 +267,7 @@ template <class Blocks> static bool WholeSystemPullback(const Blocks& cds, const
     if (cds.empty()) return false;
     const BasisSet::WholeSystemFock_IBS<double>* ws0=SameT<double>(cds[0].cd).WholeSystemFock();
     if (!ws0) return false;
-    hmat_t<double> Dao=blazem::zeroH<double>(ws0->AODimension());
+    hmat_t<double> Dao(ws0->AODimension(), 0.0);
     for (const auto& b:cds)
     {
         if (!SameT<double>(b.cd).WholeSystemFock())

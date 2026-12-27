@@ -61,7 +61,7 @@ template <class T> void tMixedChildren<T>::BuildBlocks(const tbs_t<T>* bs, const
 template <class T> hmat_t<T> tMixedChildren<T>::Sum(const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>* wholeBasis, bool energy) const
 {
     if (!itsHF.empty() && !wholeBasis) throw std::logic_error("Hamiltonian mixer: an HF child needs the whole (composite) basis");
-    hmat_t<T> H=blazem::zeroH<T>(bs->GetNumFunctions());
+    hmat_t<T> H(bs->GetNumFunctions(), 0.0);
     for (const auto& c : itsStatic)  H+=c.w*c.t->GetMatrix(bs,s).Ref();
     for (const auto& c : itsDynamic) H+=c.w*(energy ? c.t->GetEMatrix(bs,s,id).Ref() : c.t->GetMatrix(bs,s,id).Ref());
     for (const auto& c : itsHF)      H+=c.w*c.t->GetMatrix(bs,s,id,wholeBasis).Ref();

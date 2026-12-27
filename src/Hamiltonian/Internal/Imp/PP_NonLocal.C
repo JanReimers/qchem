@@ -9,6 +9,7 @@ module;
 
 module qchem.Hamiltonian.Internal.Terms;
 import std.compat;
+import qchem.Constants;   // FourPi
 import qchem.Energy;
 import qchem.Mesh.Quadrature;           // qcMesh::Overlap(mesh, VectorFunction, ScalarFunction) -> projection vector
 import qchem.VectorFunction;            // the orbital basis IS-A VectorFunction (passed direct)
@@ -35,8 +36,8 @@ public:
     double operator()(const rvec3_t& r) const override
     {
         rvec3_t d=r-R; double rr=norm(d);
-        if (rr<1e-12) return l==0 ? v.RadialR(Z,p,0.0)*RealYlm(0,0,0,0,0) : 0.0;
-        return v.RadialR(Z,p,rr) * RealYlm(l,m, d.x/rr, d.y/rr, d.z/rr);
+        if (rr<1e-12) return l==0 ? v.RadialR(Z,p,0.0)*RealYlm(0, 0, {0,0,1}) : 0.0;
+        return v.RadialR(Z,p,rr) * RealYlm(l, m, d/rr);
     }
 };
 

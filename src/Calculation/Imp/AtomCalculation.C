@@ -31,9 +31,8 @@ import qchem.BasisSet.Radial.Factory;                // CoulombFitLadder: the Du
 import qchem.Climb;                                  // ClimbTailEstimate: a rung's error from its difference to the rung above
 import qchem.Accuracy;                               // AccuracyTarget, ClientConsumes
 import qchem.ERI4MemoryPolicy;                       // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
-import qchem.Math;                                   // std::fabs, std::max (the pilot's distances)
+import qchem.Constants;   // FourPi
 import qchem.Math.SolidHarmonics;                    // RealYlm / YlmCartesian: a level's m partner in 3-D and its gradient (MakeOrbitalField)
-import qchem.Math.Angular;                           // CartTerm: the solid harmonic's monomials
 import qchem.Symmetry.Atom.Spherical;                // Getl / Getmls: a level's l and the m partners its block holds
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
@@ -1020,8 +1019,8 @@ public:
     AtomicOrbitalField(const DifferentiableFunction<double>& radial, int l, int m) : itsRadial(radial), itsL(l), itsTerms(Math::YlmCartesian(l, m))
     {
         const rvec3_t u1=rvec3_t(0.3, 0.5, 0.81)/norm(rvec3_t(0.3, 0.5, 0.81)), u2=rvec3_t(-0.6, 0.2, 0.77)/norm(rvec3_t(-0.6, 0.2, 0.77));
-        itsScale=Math::RealYlm(l, m, u1.x, u1.y, u1.z)/S(u1);
-        const double check=Math::RealYlm(l, m, u2.x, u2.y, u2.z)/S(u2);
+        itsScale=Math::RealYlm(l, m, u1)/S(u1);
+        const double check=Math::RealYlm(l, m, u2)/S(u2);
         if (std::abs(check-itsScale)>1e-12*std::abs(itsScale))
             throw std::logic_error("AtomicOrbitalField: YlmCartesian("+std::to_string(l)+","+std::to_string(m)+") is not RealYlm's harmonic");
     }

@@ -4,7 +4,7 @@ import std.compat;
 import qchem.UnitCell;        // CellGeometry: the box, when the structure has one
 import qchem.PeriodicTable;   // the element symbols
 import qchem.Reporting;
-import qchem.Math;
+import qchem.Constants;   // Pi
 
 namespace qchem
 {

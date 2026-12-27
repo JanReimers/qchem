@@ -1,6 +1,7 @@
 // File: Response/Imp/Solver.C  The self-consistent linear response by GMRES.
 module qchem.Response.Solver;
 import std.compat;
+import qchem.Constants;   // Pi
 import qchem.NanMax;   // NanMax: the unit-scale guard must not read a NaN dD as zero (D-NAN-SWALLOW-PROD)
 import qchem.FormatGuard;   // FormatGuard
 import qchem.Blaze;

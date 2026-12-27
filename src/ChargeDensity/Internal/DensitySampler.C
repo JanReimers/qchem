@@ -140,7 +140,7 @@ public:
     vec_t<T> Sample(const TransitionDensity<T>& delta, const Spin& s) const override;
     //! Its adjoint on the same tables (\a q unused: the point route samples the Bloch-q function itself; a real pair must have q = 0).
     mat_t<T> Matrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const vec_t<T>& v, const rvec3_t& q) const override;
-    //! MY sampling slot (the δ basis samples a field ON my mesh: \c DeltaFit_IBS::Overlap -> \c SampleOn, through \c SizedField).  Mine,
+    //! MY sampling slot (the δ basis samples a field ON my mesh: \c DeltaFit_IBS::Overlap -> \c f(mesh), through \c SizedField).  Mine,
     //! not the mesh's: the mesh is a shared geometry value, the slot is this run's state (controller ruling 2026-11-30).
     SamplingSlot* FourierTarget() const override {return itsQuad.GetMesh() ? &itsTarget : nullptr;}
     void RefreshForDensity(const ρ* cd, bool polarized) const override

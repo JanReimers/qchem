@@ -25,7 +25,8 @@ module;
 export module qchem.Pseudopotential.LocalPotential;
 import std.compat;
 export import qchem.BasisSet.Orbital_PP_IBS;   // SpeciesRadialField(+_Gaussian), FieldRange, Math::Gaussian
-import qchem.Math; // FourPi, Pi
+import qchem.Constants;   // FourPi, Pi
+import qchem.Math.Gaussian;   // the closed-form terms the potentials hand out
 import qchem.FaceMissing;   // RequireFace: a species model without the view the basis needs is said loudly, with its Z
 
 export namespace qchem::Pseudopotential

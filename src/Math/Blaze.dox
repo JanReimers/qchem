@@ -1,0 +1,33 @@
+/*!
+\page blaze_levels Blaze in qchem: which module to import
+
+[Blaze](https://bitbucket.org/blaze-lib/blaze) is the C++ library that supplies our matrices and vectors.  It is made of headers, and it has no C++ modules of its own, so
+qchem wraps it.  The wrapping has three levels, and a fourth module stands beside them:
+
+| module | what it exports | import it when | size of the compiled module |
+|---|---|---|---|
+| \ref BlazeCore_usage "qchem.Blaze.Core" | the names we use from Blaze, still in the namespace `blaze`, and \ref qchem::Schur "Schur(A, B)" | never: only the next two levels do | 79 MB |
+| \ref Types_usage "qchem.Types" | the type names: `rvec_t`, `rmat_t`, `hmat_t<T>`, `rvec3_t`, `dcmplx` ... | your file only *names* the types, for example in a function's signature | 1 MB |
+| \ref Blaze_usage "qchem.Blaze" | both levels above, the arithmetic (`+`, `*`, `+=` ...), Blaze's functions in the namespace `qchem::blazem`, and our own helpers | your file *computes* with matrices or vectors | 0.3 MB |
+| \ref BlasProducts_usage "qchem.BlasProducts" | a few matrix products that call BLAS directly | the result is small and the sum behind it is very long | 0.03 MB |
+
+Not sure?  Import `qchem.Blaze`: it is always enough.
+
+\section blaze_levels_core Why the first level exists
+A module that includes a header keeps a compiled copy of everything in that header.  For Blaze that copy is large: 79 MB, twice the size of the whole standard
+library's.  The size is not the problem, because the compiler reads from it only what a file uses.  Two copies are the problem: `qchem.Types` and `qchem.Blaze` both need
+Blaze, a file that imports both would see every Blaze template twice, and the compiler cannot tell which one to use.  So Blaze is included once, in
+`qchem.Blaze.Core`, and everything else imports that one copy.
+
+The same reason forbids `#include <blaze/Math.h>` in a file that also imports one of these modules.
+
+\section blaze_levels_percent There is no operator%
+Blaze gives `%` two meanings: for two matrices `A % B` is the element-by-element product, and for two vectors `u % v` is the *cross* product.  A C++ module can export
+an operator only with all its meanings.  So we export none of them, and use names: \ref qchem::Schur "Schur(A, B)" for two matrices and `Cross(a, b)` for two
+\ref Vector3D_usage "Vector3D"s.
+
+\section blaze_levels_expression Blaze's operators return expressions
+`A + B` computes nothing yet.  It returns a small object that remembers the two operands.  The elements are computed when the whole expression is assigned or
+summed, in one loop and without a temporary matrix: `sum(Schur(A, B))` makes a single pass over A and B.  The price is a trap: `auto C = A + B;` keeps the
+expression, not the matrix, and it reads A and B again each time it is used.  Write the type: `rmat_t C = A + B;`.
+*/

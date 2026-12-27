@@ -1,23 +1,27 @@
-// File: AD/AD.C  Automatic differentiation by Enzyme: what a client of a geometry gradient sees (lane B, 2026-11-08).
-//! \file AD/AD.C
-//! \brief Automatic differentiation by Enzyme: what a client of a geometry gradient sees (lane B, 2026-11-08).
+// File: AD/AD.C  NoGradient: the reason a function gives when it has no derivative.
+
+//! \brief qchem.AD: \c NoGradient, the reason a function gives when it has no derivative to return.
 //! \ingroup qcAD
-//
-// Enzyme (an LLVM plugin) differentiates a function's IR at compile time.  It is REQUIRED (user ruling 2026-11-09; the root
-// CMakeLists.txt stops configure without it), so an AD derivative never refuses for want of it.  No hand-coded derivative is kept
-// beside an AD one as a fallback.
-//
-// THE TYPED WRAPPER is not exported: Enzyme's entry point takes the function as an untyped pointer (its own header hides that behind
-// enzyme::autodiff), and the plugin must compile the TU that instantiates it, so the wrapper lives in qcAD's Imp TUs beside the kernels
-// it differentiates (src/AD/Imp/XCKernel.C).  A client asks a KERNEL module (qchem.AD.XCKernel) for its gradient.
+//!
+//! The force on an atom is a sum over many terms, and each term is made of integrals over some family of basis functions.  Not every family can give every derivative.
+//! A function that cannot must say so, because a zero in its place would be a wrong force that looks right.  So a function that returns derivatives returns a
+//! \c qchem::Outcome: the derivatives, or a \c NoGradient that says why there are none.
+//!
+//! The derivatives themselves come from \ref ADJet_usage "qchem.AD.Jet" or \ref ADEnzyme_usage "qchem.AD.Enzyme".
+//!
+//! \anchor AD_usage
+//! \par Usage
+//! \include AD/examples/NoGradient.C
 export module qchem.AD;
 import std.compat;
 
 export namespace qchem::AD
 {
 
-//! Why a geometry gradient is not available: the refusal of a derivative face whose basis or term has none (an Outcome's error).
-//! \c why reads as a sentence ("LAPW gives no overlap pullback yet").
-struct NoGradient { std::string why; };
+//! \brief Why there is no derivative: see \ref AD_usage "qchem.AD".
+struct NoGradient
+{
+    std::string why;   //!< the reason, as a sentence: "LAPW gives no overlap pullback yet"
+};
 
 } // namespace qchem::AD

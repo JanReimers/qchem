@@ -90,7 +90,7 @@ private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs, const Spin& s) const override {return MakeBlock<T>(bs,s);}
     template <class U> hmat_t<U> MakeBlock(const tobs_t<U>* bs, const Spin&) const
     {
-        return blazem::zeroH<U>(bs->GetNumFunctions());
+        return hmat_t<U>(bs->GetNumFunctions(), 0.0);
     }
     friend class Static_HT_RealBlock_Of<Edisp_D3<T>>;
 

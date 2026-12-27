@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Mutation testing, the Mut step of doc/ModuleReviewPlan.md: plant one small error at a time and see whether the library's own unit tests notice.
+
+usage: plant-errors TREE LIST [--only TEXT]     TREE: a scratch worktree with a configured build/Release; never the tree you work in
+
+LIST is text.  A line `@ EXE FILE` names the unit-test target that must notice, and the source file.  Each following line is one error,
+`old text ==> new text`; the old text must stand in the file exactly once.  `#` starts a comment.  Example:
+
+    @ UTAD src/AD/Jet.C
+    T(0.5)/s ==> T(0.5)*s
+
+Each error is planted, EXE built and run, and the file restored.  The verdict: CAUGHT (with the tests that failed), CRASHED (the exe died: also a catch), HUNG (over
+the time limit: also a catch), MISSED, or no compile (not counted).  TREE must be a detached worktree whose only changes are new tests, so that an error can never be committed."""
+import argparse, os, re, subprocess, sys
+
+ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+ap.add_argument("tree"); ap.add_argument("list"); ap.add_argument("--only", default="")
+a = ap.parse_args()
+tree = os.path.abspath(a.tree)
+git = lambda *c: subprocess.run(["git", "-C", tree, *c], capture_output=True, text=True)
+if git("symbolic-ref", "-q", "HEAD").returncode == 0: sys.exit(f"{tree} is on a branch: use a detached scratch worktree (git worktree add --detach)")
+if [l for l in git("status", "--porcelain", "-uno").stdout.splitlines() if "/tests/" not in l]: sys.exit(f"{tree} has changes outside tests: start from a clean scratch worktree")
+
+lock = os.path.expanduser("~/Code/qchem6-runs/.build.lock")
+def build(exe):
+    return subprocess.run(["flock", lock, "ninja", "-C", os.path.join(tree, "build/Release"), "-j3", exe], capture_output=True, text=True).returncode == 0
+def find(exe):
+    for d, _, fs in os.walk(os.path.join(tree, "build/Release/src")):
+        if exe in fs and os.access(os.path.join(d, exe), os.X_OK): return os.path.join(d, exe)
+def run(exe):
+    """(verdict, the failed tests)"""
+    try: r = subprocess.run([find(exe), "--gtest_filter=-*_Long:FPTrap*:Hardening*"], capture_output=True, text=True, errors="replace", timeout=300)
+    except subprocess.TimeoutExpired: return "HUNG", []
+    failed = sorted(set(re.findall(r"^\[  FAILED  \] (\S+?)(?:,.*)?(?: \(\d+ ms\))?$", r.stdout, re.M)) - {""})
+    failed = [f for f in failed if "." in f]
+    if r.returncode < 0: return "CRASHED", failed
+    return ("CAUGHT" if r.returncode else "MISSED"), failed
+
+exe = path = None; tally = {}; clean = set()
+for line in open(a.list, encoding="utf-8"):
+    line = line.rstrip("\n")
+    if not line.strip() or line.startswith("#"): continue
+    if line.startswith("@ "):
+        exe, path = line[2:].split(); continue
+    if a.only not in line and a.only not in path: continue
+    old, new = line.split(" ==> ") if " ==> " in line else (line[:-4], "")
+    if exe not in clean:                                    # the unchanged exe must be green, or nothing below means anything
+        if not build(exe) or run(exe)[0] != "MISSED": sys.exit(f"{exe} does not build or is red before any error is planted")
+        clean.add(exe)
+    full = os.path.join(tree, path); text = open(full, encoding="utf-8").read()
+    if text.count(old) != 1: print(f"{path}: BAD ENTRY, {text.count(old)} matches: {old}", flush=True); continue
+    try:
+        open(full, "w", encoding="utf-8").write(text.replace(old, new))
+        verdict, failed = run(exe) if build(exe) else ("no compile", [])
+    finally:
+        open(full, "w", encoding="utf-8").write(text)
+    tally[verdict] = tally.get(verdict, 0)+1
+    print(f"{verdict:10} {path}: {old} ==> {new}" + (f"   [{len(failed)}: {failed[0]}]" if failed else ""), flush=True)
+for e in clean: build(e)
+print("total:", ", ".join(f"{k} {v}" for k, v in sorted(tally.items())))

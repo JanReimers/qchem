@@ -58,7 +58,7 @@ template <class T> void BlochPairWeights<T>::Fill(size_t i0, size_t ni, size_t j
 }
 
 // --- SALCPairWeights: O D Oᵀ on the raw basis ------------------------------------------------------------------------------------
-SALCPairWeights::SALCPairWeights(const hmat_t<double>& D, const rmat_t& O) : itsD(D), itsDao(blazem::zero<double>(O.rows()))
+SALCPairWeights::SALCPairWeights(const hmat_t<double>& D, const rmat_t& O) : itsD(D), itsDao(O.rows(), 0.0)
 {
     if (O.columns()!=D.rows())
         throw std::logic_error("SALCPairWeights: "+std::to_string(O.columns())+" SALC columns for a "+std::to_string(D.rows())+"-square D");

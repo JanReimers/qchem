@@ -2,7 +2,7 @@
 module qchem.DensityMixing.FourierMixCD;
 import std.compat;
 import qchem.Types;        // rvec3_t, dcmplx
-import qchem.PointSampling; // FourierSampler, MakeNUFFTSampler (the batched sampler)
+import qchem.PointSet; // FourierSampler, MakeNUFFTSampler (the batched sampler)
 import qchem.Parallel;     // WorkerThreads (QCHEM_OPENMP_THREADS -- the batched inverse FT over mesh points)
 
 namespace qchem::DensityMixing
@@ -41,7 +41,7 @@ double FourierMixCD::operator()(const rvec3_t& r) const
 }
 
 // THE rho-tilde SAMPLER (doc/OpenWork.md §4, step 1, user 2026-11-03/04).  rho(r) = Sum_dm c(dm) e^{iG.r} with G = B dm is
-// evaluated by a sampler the POINT SET makes (qchem.PointSampling): a type-2 NUFFT on any set, the exact inverse FFT on
+// evaluated by a sampler the POINT SET makes (qchem.PointSet): a type-2 NUFFT on any set, the exact inverse FFT on
 // the uniform cell raster.  No lattice sum is cut (pin 1).
 //
 // WHY: the direct per-point G-sum this replaces was O(N_G * N_r) and grew with the density ball though the mesh does not
@@ -80,7 +80,7 @@ static rvec_t SampleWith(FourierSampler& s, const ΔG_Map& rho, size_t n, double
     return ro;
 }
 
-rvec_t FourierMixCD::SampleOn(const PointSampling& ps) const
+rvec_t FourierMixCD::operator()(const PointSet& ps) const
 {
     const size_t n=ps.Points().size();
     if (itsRho.empty()) return rvec_t(n, 0.0);

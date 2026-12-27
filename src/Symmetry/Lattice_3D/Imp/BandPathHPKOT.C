@@ -8,7 +8,6 @@
 // read 2026-12-11 from raw.githubusercontent.com/materialscloud-org/seekpath/main (lane G, with the user's approval of the source).
 module qchem.Symmetry.Lattice_3D.BandPathHPKOT;
 import std.compat;
-import qchem.Math;
 
 namespace qchem::Symmetry::Lattice_3D
 {

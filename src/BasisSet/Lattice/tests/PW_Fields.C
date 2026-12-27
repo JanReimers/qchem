@@ -15,7 +15,7 @@ export import qchem.Mesh;                           // qcMesh::MeshParams (the H
 export import qchem.Lattice_3D;     // UnitCell, Lattice_3D, ReciprocalLattice
 export import qchem.Ewald;          // EwaldEnergy (ion-ion Madelung term -> physical total energy)
 export import qchem.Types;          // dcmplx, ivec3_t, rvec_t, mat_t, chmat_t
-export import qchem.Math;           // Pi
+import qchem.Constants;   // Pi
 export import qchem.Pseudopotential.GTH_Potentials;    // GetGTH (CP2K GTH/HGH database reader)
 export import qchem.Fitting.FunctionFitter;                // Factory / ProjectedDensity_G / FunctionFitter_Density (item B)
 export import qchem.BasisSet.G_FieldEvaluator;             // the grid-engine seam (GridPoints/RhoOnGrid/Integral) for the item-K probe

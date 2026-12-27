@@ -171,10 +171,10 @@ public:
             {
                 const double c=cij(a,b);
                 if (c==0.0) continue;                                   // absent: no weight, no term
-                const double e=max(itsEps, itsEps/fabs(c));
+                const double e=std::max(itsEps, itsEps/fabs(c));
                 if (pf>=-log(e)) continue;                         // whole box below THIS term's eps
                 plan.Keep(a,b);
-                epsUnion = epsUnion==0.0 ? e : min(epsUnion,e);
+                epsUnion = epsUnion==0.0 ? e : std::min(epsUnion,e);
             }
         plan.SetTolerance(epsUnion);
     }
