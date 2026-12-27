@@ -9,6 +9,7 @@
 #include <tuple>
 #include <type_traits>
 #include <vector>
+import qchem.InstanceToken;
 import qchem.SlotMap;
 
 using namespace qchem;
@@ -142,4 +143,64 @@ TEST(SlotMap, AOnceSlotIsBuiltOnceAndReadsPurely)
     EXPECT_EQ(builds, 1);
     EXPECT_EQ(&a, &b) << "the same object every time (a reference a caller holds stays valid)";
     EXPECT_EQ(a, Build(4));
+}
+
+TEST(SlotMap, AssigningAMapReplacesWhatItHeld)
+{
+    OnceMap a, b;
+    a.GetOrFill(1, []{return Build(1);});
+    b.GetOrFill(1, []{return Build(5);});
+    b.GetOrFill(2, []{return Build(2);});
+    a=b;
+    EXPECT_EQ(*a.Read(1), Build(5));
+    EXPECT_EQ(*a.Read(2), Build(2));
+    OnceMap c;
+    c.GetOrFill(3, []{return Build(3);});
+    a=c;
+    EXPECT_EQ(a.Read(1), nullptr) << "a key the new map lacks is gone";
+    EXPECT_EQ(a.Filled(), 1u);
+    const OnceMap& self=a;
+    a=self;
+    ASSERT_NE(a.Read(3), nullptr) << "assigning a map to itself keeps it";
+}
+
+TEST(SlotMap, OnlyFilledSlotsCount)
+{
+    OnceMap m;
+    EXPECT_THROW(m.GetOrFill(7, []()->std::vector<double>{throw std::runtime_error("no");}), std::runtime_error);
+    EXPECT_EQ(m.Filled(), 0u) << "a fill that threw left no value";
+    m.GetOrFill(1, []{return Build(1);});
+    m.GetOrFill(2, []{return Build(2);});
+    EXPECT_EQ(m.Bytes([](const std::vector<double>& v){return v.size();}), Build(1).size()+Build(2).size());
+}
+
+TEST(SlotMap, EraseIfDropsTheKeysNamedAndCountsThem)
+{
+    OnceMap m;
+    for (int k=0;k<5;k++) m.GetOrFill(k, [k]{return Build(k);});
+    EXPECT_EQ(m.EraseIf([](int k){return k%2==1;}), 2u);
+    for (int k=0;k<5;k++) EXPECT_EQ(m.Read(k)!=nullptr, k%2==0) << "key " << k;
+}
+
+// One value for each partner object, dropped when the partner dies.
+TEST(InstanceSlotMap, EachPartnerHasItsOwnValueUntilItDies)
+{
+    InstanceSlotMap<int> m;
+    const InstanceToken a;
+    auto b=std::make_unique<InstanceToken>();
+    EXPECT_EQ(m.GetOrFill(a,  []{return 1;}), 1);
+    EXPECT_EQ(m.GetOrFill(*b, []{return 2;}), 2);
+    EXPECT_EQ(m.GetOrFill(a,  []{return 9;}), 1) << "filled once";
+    EXPECT_EQ(m.EvictDead(), 0u) << "both partners live";
+    EXPECT_EQ(m.Filled(), 2u);
+
+    const InstanceSlotMap<int> copy(m);
+    b.reset();
+    EXPECT_EQ(m.EvictDead(), 1u);
+    EXPECT_EQ(m.Filled(), 1u);
+    EXPECT_EQ(m.GetOrFill(a, []{return 9;}), 1) << "the living partner's value stays";
+    EXPECT_EQ(copy.Filled(), 2u);
+    const InstanceToken c;
+    copy.GetOrFill(c, []{return 3;});
+    EXPECT_EQ(copy.Filled(), 2u) << "a fill drops the dead partner's value first, in a copy as well";
 }

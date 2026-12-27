@@ -2,10 +2,13 @@
 //   render tests that stand in for the compile-time key-safety we trade for json).
 #include "gtest/gtest.h"
 #include <algorithm>
+#include <chrono>
+#include <ctime>
 #include <sstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 #include <nlohmann/json.hpp>
 import qchem.Reporting;
@@ -990,4 +993,73 @@ TEST(Reporting, AReportWriteFromInsideAParallelRegionIsRefused)
     EXPECT_FALSE(run.contains("fromAWorker"));
     EXPECT_EQ(run.at("fromTheRunThread"), 1);
     ClearGlobal();
+}
+
+// A bucket is charged its own time only: what a Timed inside it took is the inner bucket's.  Every bound below holds on a loaded machine.
+TEST(Reporting, ATimedBlockIsChargedItsOwnTimeNotItsChildrens)
+{
+    using clock=std::chrono::steady_clock;
+    const auto sleep=[]{std::this_thread::sleep_for(std::chrono::milliseconds(20));};
+    TimingWindow w("nested", /*driver*/false);
+    const auto t0=clock::now();
+    {
+        const Timed outer("nest: outer");
+        {const Timed a("nest: child"); sleep();}
+        {const Timed b("nest: child"); sleep();}
+    }
+    const double elapsed=std::chrono::duration<double>(clock::now()-t0).count();
+    const json j=w.Breakdown();
+    const double child=j.at("nest: child").at("seconds").get<double>(), outer=j.at("nest: outer").at("seconds").get<double>();
+    EXPECT_GE(child, 0.04) << "both sleeps";
+    EXPECT_LE(outer+child, elapsed+1e-6) << "nothing is counted twice";
+    EXPECT_LT(j.at("nest: child").at("cores").get<double>(), 0.9) << "asleep, so hardly any processor time";
+    EXPECT_LE(j.at("UNBUCKETED (wall - buckets, s)").get<double>()+child+outer, j.at("WALL (s)").get<double>()+1e-9);
+}
+
+TEST(Reporting, AParentsProcessorTimeExcludesItsChilds)
+{
+    const auto burn=[]{const std::clock_t c0=std::clock(); while (double(std::clock()-c0)<0.03*CLOCKS_PER_SEC) {}};
+    TimingWindow w("cpu", /*driver*/false);
+    const std::clock_t c0=std::clock();
+    {
+        const Timed outer("cpu: outer");
+        {const Timed a("cpu: child"); burn();}
+        {const Timed b("cpu: child"); burn();}
+    }
+    const double used=double(std::clock()-c0)/CLOCKS_PER_SEC;
+    const json j=w.Breakdown();
+    const double child=j.at("cpu: child").at("cpu").get<double>();
+    EXPECT_GE(child, 0.06);
+    if (j.at("cpu: outer").contains("cpu")) EXPECT_LE(j.at("cpu: outer").at("cpu").get<double>()+child, used+1e-6);
+}
+
+TEST(Reporting, TheLedgerListsTheDearestFirstAndCountsNoEmptyEntry)
+{
+    TimingWindow w("order", /*driver*/false);
+    AddTime("order: a", 1.0); AddTime("order: b", 3.0); AddTime("order: c", 2.0);
+    AddTime("order: b", 0.0);                                   // passed through: no work, so no call
+    const json j=w.Breakdown();
+    std::vector<std::string> names;
+    for (const auto& [k,v] : j.items()) if (k.starts_with("order: ")) names.push_back(k);
+    EXPECT_EQ(names, (std::vector<std::string>{"order: b","order: c","order: a"}));
+    EXPECT_EQ(j.at("order: b").at("calls").get<size_t>(), 1u);
+    EXPECT_DOUBLE_EQ(j.at("UNBUCKETED (wall - buckets, s)").get<double>(), j.at("WALL (s)").get<double>()-6.0);
+    EXPECT_GT(PeakRSS_MB(), 1.0);
+    EXPECT_LT(PeakRSS_MB(), 1e5) << "megabytes, not kilobytes";
+}
+
+TEST(Reporting, AfterAPhaseClosesACallIsSetupAgain)
+{
+    TimingWindow w("phases", /*driver*/false);
+    {const Phase p("scf"); AddTime("phase: x", 1.0);}
+    AddTime("phase: x", 1.0);
+    const json p=w.Breakdown().at("phase: x").at("phases");
+    EXPECT_TRUE(p.contains("scf") && p.contains("setup")) << p.dump();
+}
+
+TEST(Reporting, ADriverWindowIsOpenOnlyWhileItLives)
+{
+    const bool before=TimingWindow::DriverOpen();
+    {const TimingWindow w("driver", /*driver*/true); EXPECT_TRUE(TimingWindow::DriverOpen());}
+    EXPECT_EQ(TimingWindow::DriverOpen(), before);
 }
