@@ -6178,3 +6178,9 @@ the magnitude screens derived from the target (35d46bef7, 1e-10 -> 2e-9); at 1e-
 The file's other `std::max` / `std::min` on measured values: the minimum-check screen's smallest gap and the grid audit's max|ΔS| dropped a NaN and are fixed; the raster pilot's maxima read audits whose `MakeFold` and energy guard already throw on a NaN.  Left: `RunDiagnostics::HartreeFloor` (an energy trace, not an error) keeps a NaN only when it is the first row.  The row as it stood:
 
 | **A solid drops a NaN sampling error when it keeps the SCF's worst one** (lane B 2026-12-27, qcMath review; controller: read, not run) | `SolidCalculation.C` keeps `samplingScfWorst=std::max(samplingScfWorst, *r)`, and `std::max(a, NaN)` returns a, so a broken ρ̃ sampler reading looks like no error.  `*r>1.0` just below is false for a NaN too, so "OVER TARGET" does not fire and the next stage does not tighten.  Matters more once lane B's qcMath stage lands: its Fourier error check then reports NaN where it gave 0 | `qchem::NanMax` for the worst, and write the over-target tests so a NaN counts as over; a unit test that a NaN row is reported · `src/Calculation/Imp/SolidCalculation.C` (`samplingScfWorst`, `samplingPending`) |
+
+✅ **CLOSED 2026-12-27 (lane A): the minimum check gave NO verdict on many heavy atoms** (41 atom checks at the 60-application cap, four one-electron ions
+undecided).  The start vector, not the preconditioner: its random part held steep-core rotations (gaps to 1e7 Ha) at the soft ones' weight, so Xe LDA
+started at 6.9e4 Ha and needed 130 applications.  The part is now weighted by min(1, 1 Ha / gap): 11 applications on average, and 8.7 against 20.8 on the checks that
+already converged.  The ions: on the whole space the inclusion bound alone proves the sign.  All 273 atom checks give a verdict.  Record:
+`doc/Records/MinimumCheckDesign.md` §9.  Left open there: stretched N2 LDA's asymmetric Hessian.
