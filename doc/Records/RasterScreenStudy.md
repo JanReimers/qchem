@@ -97,3 +97,26 @@ would now come out about 5 % smaller.
 
 The worst change is 1.3e-7 Ha per atom, 75 × under ε, and no iteration count changes.  Without the overlap check (both screens 2e-9) dense-d β-MnO₂
 moves by -1.3e-6 per cell and still converges in 24.
+
+## 7. The ruling
+
+User, 2026-12-26, asked "Should the ε-derived screens become the default once those tests pass: yes, or keep 1e-10?": **"Yes, make default"**.
+
+## 8. A geometry series: the screens are held, and the factor-2 share covers the cell
+
+The screens are decided once, at the starting geometry, and frozen with the basis recipe.  `ForClient` re-derives only the image tail and the pair
+routing, `SizedForStrain` grows only the sizing box, and `Regridded` throws if asked to move a screen.  So E, the force and the stress of one series are
+computed at one screen.  Resolving a new setup (a relaxation continued from its written deck) decides them again, at the new cell.
+
+The overlap limit is therefore met at the starting cell only.  What keeps ‖ΔS‖ under orthoTol on a compressed cell is the share,
+`screenOverlapShare` = 0.5, not a re-check.  The rigorous bound at the held screen, over orthoTol (1e-7 for both; isotropic linear strain):
+
+| cell | screenEps | -10 % | -5 % | -3 % | 0 | +5 % |
+|---|---|---|---|---|---|---|
+| Li bcc | 1.5e-10 | 0.70 | 0.49 | 0.67 | 0.44 | 0.39 |
+| β-MnO₂, dense d | 1.3e-11 | 0.63 | 0.46 | 0.43 | 0.49 | 0.42 |
+
+It is not monotone: the held reach is a distance, so whole image shells cross it as the cell strains.  The worst growth is 1.57 × (Li, -10 %) against
+the 2 × in hand.  A larger compression can use the share up; the actual error is a further 3 × or more under the bound (section 5).  Gate:
+`SolidSetup.TheHeldScreensKeepTheDroppedOverlapUnderOrthoTolOnACompressedCell`.  The same shell crossings are steps in E(cell), as they were at 1e-10;
+their size was not measured at the new screens.
