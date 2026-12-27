@@ -20,13 +20,13 @@ MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& 
     dp.tol=p.residualTol;
     dp.maxIter=p.maxApplications;
     dp.stop=DavidsonParams::Stop::Sign;
+    dp.negativeResolution=p.directionRatio;
     // THE START SPACE MUST REACH EVERY SECTOR (OpenWork "Davidson can miss lambda_min itself", lane A 2026-12-21).  An operator that
     // commutes with a symmetry the run does not impose keeps Davidson's space inside its start vectors' sectors, so a lower root in
     // another sector is never seen: a false MINIMUM (measured: H2O's triplet operator skipped its third root from the default smallest-gap
     // start).  Nor may the smallest-gap unit vector sit BESIDE a random one: on such an operator it can be an exact eigenvector, whose
     // zero residual meets the Sign stop's "lowest root converged" at once (UTCalculation MinimumCheck.ALowerRootInASector...).  So the
-    // start is ONE vector: the smallest-gap unit vector (where a saddle's soft rotation usually lives, so M4 steps along a direction the
-    // Sign stop has already resolved) PLUS a pseudo-random part of norm kRandomShare, which gives it a component in every sector and keeps
+    // start is ONE vector: the smallest-gap unit vector (where a saddle's soft rotation usually lives) PLUS a pseudo-random part of norm kRandomShare, which gives it a component in every sector and keeps
     // it off any exact eigenvector.  Davidson's preconditioned expansion then finds the extreme root from it, as Lanczos does.  The seed
     // is fixed, so the check is deterministic.
     std::vector<vec_t<double>> start;
@@ -53,6 +53,7 @@ MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& 
         return r;
     }
     r.applications=out->iterations;
+    r.verdictApplications=out->signIterations;
     r.lambda   =out->values[0];
     r.residual =out->residuals[0];
     r.asymmetry=out->asymmetry;
@@ -114,6 +115,7 @@ MinimumCheckReading CheckExternalSpin(const Response::Reference& ref, const Resp
 
 namespace
 {
+constexpr double kFirstTrial=0.1;    // the line search's first t, a tenth of a scaled radian: E falls by ~|lambda_min| 1e-2 there, far above its noise
 constexpr const char* kComplexOrbitals="complex orbitals (real -> complex rotations)";   // the widened model of the M5 (b) row
 std::string Rotation(const Response::RotationShare& s)
 {
@@ -150,8 +152,11 @@ void ReportMinimumCheck(const MinimumCheckReading& r, const std::string& scope)
         case V::Saddle:
             decided<<"the stage stopped on a SADDLE, not a minimum: the lowest orbital-Hessian eigenvalue is "<<r.lambda
                    <<" Ha, and rotating "<<Rotation(r.soft)<<" lowers the energy.  This answer is NOT the ground state of the model";
-            why<<"a Ritz value below zero bounds the lowest eigenvalue from above (Courant-Fischer), after "<<r.applications
-               <<" Hessian applications.  The SCF met its [F,D] gate at a stationary point that is not a minimum; stepping off it is doc/MinimumCheckPlan.md M4";
+            why<<"a Ritz value below zero bounds the lowest eigenvalue from above (Courant-Fischer), after "<<r.verdictApplications
+               <<" Hessian applications";
+            if (r.applications>r.verdictApplications)
+                why<<"; "<<r.applications-r.verdictApplications<<" more resolved the direction to residual "<<r.residual<<" Ha";
+            why<<".  The SCF met its [F,D] gate at a stationary point that is not a minimum; stepping off it is doc/MinimumCheckPlan.md M4";
             break;
         case V::Unreliable:
             decided<<"NO verdict: the orbital Hessian is not reliable here";
@@ -166,7 +171,8 @@ void ReportMinimumCheck(const MinimumCheckReading& r, const std::string& scope)
     }
     why<<".  Checked: "<<r.dimension<<" rotations, "<<scope;
     report::json detail=report::WithUnits({{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"residual",r.residual},{"asymmetry",r.asymmetry},
-                         {"rotations",(long)r.dimension},{"applications",(long)r.applications},{"blocks",(long)r.blocks}}, {{"lambdaMin",{"",3}}});
+                         {"rotations",(long)r.dimension},{"applications",(long)r.applications},{"verdictApplications",(long)r.verdictApplications},
+                         {"blocks",(long)r.blocks}}, {{"lambdaMin",{"",3}}});
     if (r.verdict!=V::Unreliable && r.dimension>0)
         detail["soft"]={{"block",r.soft.irrep.Label()},{"i",(long)r.soft.i},{"a",(long)r.soft.a},{"share",r.soft.share}};
     Report("MinimumCheck", decided.str(), r.verdict==V::Minimum ? Verdict::Choose : Verdict::Warn, why.str(), std::nullopt, detail);
@@ -176,7 +182,7 @@ void ReportSaddleStep(const MinimumCheckReading& r, const SaddleStep& step)
 {
     report::json trials=report::json::array();
     for (const auto& [t, e] : step.trials) trials.push_back({t, e});
-    const report::json detail=report::WithUnits({{"kick",(long)step.kick},{"t",step.t},{"e0",step.e0},{"e",step.e},{"lambdaMin",r.lambda},
+    const report::json detail=report::WithUnits({{"kick",(long)step.kick},{"t",step.t},{"e0",step.e0},{"e",step.e},{"lambdaMin",r.lambda},{"residual",r.residual},
                                {"soft",{{"block",r.soft.irrep.Label()},{"i",(long)r.soft.i},{"a",(long)r.soft.a}}},{"trials",trials}}, {{"lambdaMin",{"",3}}});
     std::ostringstream decided, why;
     decided<<std::setprecision(10);
@@ -192,8 +198,15 @@ void ReportSaddleStep(const MinimumCheckReading& r, const SaddleStep& step)
     else
     {
         decided<<"NO step: no trial along the soft direction lowered E below the saddle's "<<step.e0<<" Ha; the stage stops on the saddle";
-        why<<"lambda_min "<<r.lambda<<" Ha says the energy falls along "<<Rotation(r.soft)<<" to second order, yet "<<step.trials.size()
-           <<" trial(s) did not find it lower: the curvature is not the energy's (doc/Pins.md pin 32a) or the descent is shorter than the first trial";
+        const bool directionResolved = r.residual<=kSaddleDirectionRatio*std::abs(r.lambda);   // NaN-safe: an unread residual is not resolved
+        why<<"the curvature "<<r.lambda<<" Ha says the energy falls along "<<Rotation(r.soft)<<" to second order, yet none of "<<step.trials.size()-1
+           <<" trial(s) found it lower: ";
+        if (directionResolved)
+            why<<"the direction is resolved (residual "<<r.residual<<" Ha), so the curvature is not the energy's (doc/Pins.md pin 32a) or the descent is "
+                 "shorter than the first trial, t = "<<std::defaultfloat<<kFirstTrial;
+        else
+            why<<"the direction is POOR (residual "<<r.residual<<" Ha, above "<<std::defaultfloat<<kSaddleDirectionRatio<<" of the curvature, after "<<r.applications
+               <<" Hessian applications), so it mixes in stiff rotations that raise the energy.  The saddle itself is proven";
         Report("MinimumCheckStep", decided.str(), Verdict::Warn, why.str(), std::nullopt, detail);
     }
 }
@@ -265,7 +278,8 @@ namespace qchem::policy
 MinimumCheckReading CheckAndReportRealBlocks(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
                                             const Hamiltonian::ResponseKernel<double>& kernel, const RealBlockCheckContext& ctx)
 {
-    auto r=CheckMinimum(ref, frame, kernel);
+    // A molecule or an atom STEPS off an internal saddle (M4), so the direction is resolved here; the external check below only reports.
+    auto r=CheckMinimum(ref, frame, kernel, {.directionRatio=kSaddleDirectionRatio});
     ReportMinimumCheck(r, ctx.scope+(ctx.complexRotationsSeeOnlyTheirGap
         ? "; real -> complex rotations: stable by construction where the smallest gap is > 0 (no term sees an imaginary δD; their own row)"
         : "; real -> complex rotations are not checked: exact exchange or +U sees an imaginary δD (doc/MinimumCheckPlan.md M5 (b))"));
@@ -316,7 +330,6 @@ void ReportComplexByConstruction(const std::optional<Response::OrbitalRotation>&
 
 SaddleStep SearchAlongSoftDirection(const std::function<double(double)>& energyAt, size_t kick)
 {
-    constexpr double kFirstTrial=0.1;    // a tenth of a scaled radian: E falls by ~|lambda_min| 1e-2 there, far above its noise
     constexpr size_t kMaxDoublings=8;    // t up to 25.6: past any swap (the trials stop at the first rise)
     SaddleStep step; step.kick=kick;
     step.e0=energyAt(0.0);

@@ -29,6 +29,7 @@ import qchem.Hamiltonian.Types;   // CoulombRoute / CoulombFit (the δ-fit shari
 import qchem.Mesh;                // qcMesh::MeshParams
 import qchem.Diagnostics;         // Diagnostics::Scoped (the GDM trace, DZVP_Si repick gate)
 import qchem.Policy;               // policy::Rows (the MinimumCheck row)
+import qchem.MinimumCheckPolicy;   // kSaddleDirectionRatio
 import qchem.SCFCap;               // BoundedSCF
 import qchem.Tests.MoleculeHarness;   // MakeBoron, MakeO2Along, ExpectO2SharedFromBothSeeds, Iterates
 import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
@@ -475,6 +476,37 @@ TEST(DZVP_H2O, HF_Ladder_TheSeedRungSaddleIsSteppedOffToTheDIISAnswer)
     EXPECT_LT(st["e"].get<double>(), st["e0"].get<double>()-0.1) << "the step lowers E by a lot (the saddle sits 0.81 Ha up)";
     EXPECT_EQ(rows[1]["detail"]["verdict"].get<std::string>(), "minimum") << rows[1].dump();
     EXPECT_NEAR(E, -76.0229031959, 1e-8) << "the stepped run reaches another state, not the DIIS answer";
+}
+
+// A SADDLE WHOSE FIRST NEGATIVE RITZ VALUE IS A POOR DIRECTION (lane A 2026-12-27, doc/Records/MinimumCheckDesign.md §8.4): N2 at 2.30 bohr
+// as a Polarized run converges on the restricted solution, a spin-breaking saddle (lambda_min -0.058).  The check's first negative Ritz value
+// is -0.0014 at residual 0.12, and a step along that vector finds nothing lower: the run stayed at -108.896458, 8.9 mHa too high.  Claim: the
+// direction is resolved first (kSaddleDirectionRatio), one step leaves the saddle, and the run ends on the MINIMUM a GDM run also reaches.
+TEST(DZVP_N2, HF_Pol_AStretchedBondsSaddleIsLeftAlongAResolvedDirection)
+{
+    Molecule n2;
+    n2.Insert(Site{7, Vector3D<double>(0,0,0)});
+    n2.Insert(Site{7, Vector3D<double>(0,0,2.30)});
+    report::ClearGlobal();
+    double E=0.0;
+    {
+        report::Run run("N2 2.30 Polarized");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(n2, {.multiplicity=1, .spin=SpinGroup::Polarized, .model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+        E=calc->Energy();
+    }
+    const auto rows=MinimumCheckRows();
+    ASSERT_EQ(rows.size(), 2u) << "the saddle's check, then the stepped run's";
+    const report::json& d=rows[0]["detail"];
+    EXPECT_EQ(d["verdict"].get<std::string>(), "saddle") << rows[0].dump();
+    EXPECT_LE(d["residual"].get<double>(), qchem::policy::kSaddleDirectionRatio*std::abs(d["lambdaMin"].get<double>())) << rows[0].dump();
+    EXPECT_GT(d["applications"].get<long>(), d["verdictApplications"].get<long>()) << "the first negative Ritz value was already a good direction: this case no longer tests the resolution";
+    const auto steps=qchem::policy::Rows(report::GlobalReport(), "MinimumCheckStep");
+    ASSERT_EQ(steps.size(), 1u) << "one kick";
+    EXPECT_EQ(steps[0]["verdict"].get<std::string>(), "choose") << steps[0].dump();
+    EXPECT_NEAR(steps[0]["detail"]["e0"].get<double>(), -108.896457601, 1e-6) << "the line search starts at the saddle";
+    EXPECT_EQ(rows[1]["detail"]["verdict"].get<std::string>(), "minimum") << rows[1].dump();
+    EXPECT_NEAR(E, -108.905346001, 1e-6) << "the GDM run's minimum";
 }
 
 // THE PER-ITERATION λmin COLUMN (MinimumCheckPlan M3b; user ruling 2026-12-20 (2), an expert trace option).  The seed-rung Ladder under the

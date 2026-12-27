@@ -120,13 +120,17 @@ SolveDavidson(const LinearOperator<T>& A, const rvec_t* diagonal, const std::vec
         const double th1=theta[0], r1=sol.residuals[0];
         sol.sign = th1<-p.signMargin ? S::Negative : (r1<=p.tol && th1-r1>p.signMargin ? S::Positive : S::Undecided);
         const bool converged = rmax<=p.tol || k==n;   // the whole space: Rayleigh-Ritz is exact
-        const bool signSettled = p.stop==DavidsonParams::Stop::Sign && sol.sign!=S::Undecided;
-        if (converged || signSettled)
+        if (sol.sign!=S::Undecided && sol.signIterations==0) sol.signIterations=sol.iterations;
+        const bool negativeProven = p.stop==DavidsonParams::Stop::Sign && sol.sign==S::Negative;
+        const bool vectorResolved = r1<=p.negativeResolution*std::abs(th1);
+        const bool signSettled = p.stop==DavidsonParams::Stop::Sign && sol.sign!=S::Undecided && (!negativeProven || vectorResolved);
+        const bool outOfApplications = sol.iterations>=p.maxIter;
+        if (converged || signSettled || (negativeProven && outOfApplications))   // the last: the sign stands, the vector is as good as it got
         {
             sol.vectors=std::move(X);
             return O::Ok(std::move(sol));
         }
-        if (sol.iterations>=p.maxIter)
+        if (outOfApplications)
             return O::Fail({rmax, sol.iterations, std::format("Davidson did not reach tol={:.3g} in {} operator applications (residual {:.3g}, lowest Ritz value {:.6g})",
                                                               p.tol, sol.iterations, rmax, th1)});
 
@@ -180,6 +184,7 @@ SolveDavidson(const LinearOperator<T>& A, const rvec_t* diagonal, const std::vec
             else if (add(res)) added++;   // the preconditioned direction fell inside V: try the raw residual
             if (sol.iterations>=p.maxIter) break;
         }
+        if (added==0 && negativeProven) { sol.vectors=std::move(X); return O::Ok(std::move(sol)); }   // no better vector to be had: the sign stands
         if (added==0)
             return O::Fail({rmax, sol.iterations, std::format("Davidson STAGNATED: no new direction outside the subspace (dimension {}, residual {:.3g})", V.size(), rmax)});
     }
