@@ -55,8 +55,11 @@ template <class U> void CheckSlab()
 {
     const size_t npts=3001, n=9, m=6, lo=1000, hi=2049;
     const mat_t<U> A=Filled<U>(npts, n, 0.8), B=Filled<U>(n, m, 2.2);
-    mat_t<U> C=Filled<U>(2, 2, 3.3);                     // = : the product is resized and what it held is gone
+    mat_t<U> C=Filled<U>(hi-lo, m, 3.3);                 // = : of the right size already, and what it held is gone
     blasm::SlabProduct(C, A, B, lo, hi);
+    mat_t<U> D=Filled<U>(2, 2, 3.3);                     // a matrix of another size is resized
+    blasm::SlabProduct(D, A, B, lo, hi);
+    EXPECT_EQ(D, C);
     const mat_t<U> As=blazem::submatrix(A, lo, 0, hi-lo, n);
     const mat_t<double> bound=Abs(As)*Abs(B);
     ExpectWithinRoundoff(C, mat_t<U>(As*B), bound, n, "SlabProduct");

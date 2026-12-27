@@ -109,6 +109,13 @@ TEST(FFT, Next5Smooth)
     EXPECT_EQ(Next5Smooth(41), 45u);   // 3^2*5
     EXPECT_EQ(Next5Smooth(129),135u);  // 3^3*5  (vs pow2 padding's 256 -- the raster-volume lever)
     EXPECT_EQ(Next5Smooth(73), 75u);   // 3*5^2
+    auto smooth=[](size_t m) {for (size_t p : {2,3,5}) while (m%p==0) m/=p; return m==1;};
+    for (size_t n=1; n<=1000; n++)     // against the definition: the first smooth number from n on, n itself included
+    {
+        size_t m=n;
+        while (!smooth(m)) m++;
+        EXPECT_EQ(Next5Smooth(n), m) << n;
+    }
 }
 
 TEST(FFT, Forward3DMixedRadixMatchesDirect)
@@ -164,7 +171,7 @@ TEST(FFT, Forward3DMixedPow2AxesMatchesDirect)
 // Checked at the entry and thrown (qcMath review M7: they were asserts, dead in Release).
 TEST(FFT, AWrongSizeOrSignThrows)
 {
-    EXPECT_THROW(FFT3D(cvec_t(7, dcmplx(0.0)), ivec3_t(2,2,2), +1), std::invalid_argument);
+    for (size_t wrong : {7,9}) EXPECT_THROW(FFT3D(cvec_t(wrong, dcmplx(0.0)), ivec3_t(2,2,2), +1), std::invalid_argument) << wrong;
     EXPECT_THROW(FFT1D(cvec_t(6, dcmplx(0.0)), 0), std::invalid_argument);
     EXPECT_EQ(FFT1D(cvec_t(), +1).size(), 0u);
 }

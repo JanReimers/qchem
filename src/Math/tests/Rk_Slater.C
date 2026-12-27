@@ -57,4 +57,6 @@ TEST(Rk_Slater, RkIsSymmetricAndADivergentIntegralIsRefused)
     EXPECT_THROW((void)Math::Rk_SlaterHalf(2, 1.0, 2, 1.0, 2), std::invalid_argument) << "nOut-k < 1";
     EXPECT_THROW((void)Math::Rk_SlaterHalves(1.0, 1.0, 1, -1), std::invalid_argument) << "no outer power asked";
     EXPECT_THROW((void)Math::Rk_SlaterHalves(0.0, 1.0, 1, 2), std::invalid_argument) << "a non-positive exponent";
+    EXPECT_THROW((void)Math::Rk_SlaterHalves(1.0, 0.0, 1, 2), std::invalid_argument) << "a non-positive exponent";
+    EXPECT_THROW((void)Math::Rk_SlaterHalves(1.0, 1.0, -1, 2), std::invalid_argument) << "a negative inner power";
 }
