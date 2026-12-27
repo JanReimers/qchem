@@ -131,6 +131,42 @@ TEST(SolidSetup, AnAutoTrimAtStatedPairLoopTolerancesResolves)
     EXPECT_EQ(setup->MakeVetTrim(o.orthoTol).removed.size(), setup->recipe->trim.removed.size());
 }
 
+// A TRIM MAY NOT EMPTY A CHANNEL THE ATOM OCCUPIES (OpenWork "autoTrim REMOVES AN OCCUPIED CHANNEL": LiCoO2 on TZV2P-MOLOPT lost every Li s
+// function under Li q3, 1s^2 2s^1, and its energy moved 4 Ha with no word).  The smallest cell that shows it: ONE Li (bcc).  The four s
+// Contractions of its TZV2P block share one exponent set, so the vet loop's first s cut takes them all.
+TEST(SolidSetup, AnAutoTrimThatEmptiesAnOccupiedChannelIsRefused)
+{
+    const double h=3.3;   // bohr, half the bcc cube edge
+    UnitCell cell(Matrix3D<double>(-h,h,h, h,-h,h, h,h,-h));
+    cell.AddAtom(3,{0.0,0.0,0.0});
+    Lattice_3D lat(cell, ivec3_t(2,2,2));
+    const RunOptions o{.Nelec=3, .model=Hamiltonian::Model::PBE, .pp="gth-pbe-valence", .orthoTol=1e-3};
+    const GaussianBasisRecipe tzv2p{.file="tzv2p_molopt_pbe.bsd", .autoTrim=true, .angular=BasisSet::Gaussian::Angular::Spherical};
+    std::string why;
+    try { SolidSetup::Resolve(lat, tzv2p, o); }
+    catch (const policy::Refused& r) { why=r.what(); EXPECT_EQ(r.Name(), "BasisTrim"); }
+    ASSERT_FALSE(why.empty()) << "the trim left Li with no s function, and the setup accepted it";
+    for (const char* s : {"every s function of Li", "1s^2 2s^1", "-- To fix this, please state"})
+        EXPECT_NE(why.find(s), std::string::npos) << s << " missing in: " << why;
+}
+
+//! The STATED trim is held to the same rule, and only to it: Na q1 occupies 3s, so its p may go whole; one s function left is enough.
+TEST(SolidSetup, AStatedTrimMayEmptyOnlyAnUnoccupiedChannel)
+{
+    Lattice_3D lat(TwoNa(8.0), ivec3_t(1,1,1));
+    const GaussianBasisRecipe written{.data=BasisSetData::VALENCE_LOWQ_VA};
+    const auto all=SolidSetup::Resolve(lat, written, kNa2)->MakeContractionConditioning()->Contractions();
+    LMultipletTrim everyS, allButOneS, everyP;
+    for (const auto& c : all) (c.l==0 ? everyS : everyP).removed.push_back({c.Z, c.l, c.exponents});
+    allButOneS.removed.assign(everyS.removed.begin()+1, everyS.removed.end());
+    ASSERT_GT(everyS.removed.size(), 1u);
+    ASSERT_FALSE(everyP.empty());
+    auto resolve=[&](const LMultipletTrim& t){ GaussianBasisRecipe r=written; r.trim=t; return SolidSetup::Resolve(lat, r, kNa2); };
+    EXPECT_THROW(resolve(everyS), policy::Refused);
+    EXPECT_NO_THROW(resolve(allButOneS));
+    EXPECT_NO_THROW(resolve(everyP));
+}
+
 TEST(SolidSetup, AnAutoTrimWithNoOrthoTolIsRefused)
 {
     Lattice_3D lat(TwoNa(5.0), ivec3_t(2,2,2));
