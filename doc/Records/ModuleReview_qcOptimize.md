@@ -43,6 +43,38 @@ driver, which they never call.  See F5.
 F1 and F2 are reachable: `PESCost::EvaluateTyped` hands the surface's energy and gradient over without a finite check.  Whether an SCF can get that far with a NaN is not
 established.  The answer belongs in the driver, once for every stepper and every cost: a value or gradient that is not finite is a failed evaluation (`Why::Cost`).
 
+## Step 7: the independent read (2026-12-27)
+
+An agent read the library, its tests, the design note and the clients, without the table above.  It found F1, F2 and F3 by itself, and six more.  "Copy" = also seen in its Python copy of the
+steppers and the driver, which gives the step counts written in the tests; lane B then checked each in the code.  Nothing has been run in C++ yet.
+
+| # | finding | verdict |
+|---|---|---|
+| F2+ | `+inf` is accepted as well when the cost states no noise: the default noise of an infinite value is infinite, and inf > inf is false | CONFIRMED (copy) |
+| F10 | **A small trust radius never grows back once the predicted change is below the noise.**  Rule 2 holds the radius there, and the prediction is about gradient x radius, so a small radius keeps itself small.  After `TrustCollapsed` the deck of a relax carries a radius BELOW the minimum; the resumed run lifts it to 1e-6 and stays there: at eps 1e-5 the summed noise is 2e-5 Ha.  By hand on a bowl of curvature 0.1 from 0.3 away: 200 steps and 0.0002 bohr covered, against 1 step from a radius of 0.3 | CONFIRMED (copy, and by hand) |
+| F11 | A rejected step can be proposed again unchanged: the cut takes a quarter of the RADIUS, so a step already shorter than that is not cut.  It needs a curvature update that was skipped as well.  Each repeat is a whole SCF.  Cut from the smaller of the radius and the step | CONFIRMED (copy) |
+| F12 | The carried curvature is lost when a resumed relax stops at its first point: `Carried()` is empty until `Start`, and `DeckRelax` clears the deck's Hessian before asking.  A run that converges at point 0 writes a deck without it, and reports "model" | CONFIRMED |
+| F13 | The noise is counted twice: the geometry client's `energyNoise` is the difference between TWO evaluations, `ValueNoise` bounds ONE, and the driver adds two | CONFIRMED |
+| F14 | A carried Hessian is checked for its size only.  The Wyckoff maps take their axes from degenerate eigenvectors, which may turn between runs: a poor start, not a wrong minimum | not established |
+| F15 | The driver reports success for an empty step, which the rule did not grant (the root of F1).  `Failure` does not say where the run stood.  `Want` is ignored by the one client | CONFIRMED |
+
+**Its tests would not notice** (changes made in the copy, on four of the cases; to be planted for real in the Mut step): rule 2's hold deleted; the noise of one point in place of the sum; the
+halving on a poor ratio deleted; the curvature of rejected steps dropped; the quadratic term dropped from the RFO prediction.  And by reading: the carried-state test never compares step
+counts, so dropping the carried radius passes; no test demands `GradientDisagrees`; none covers an indefinite starting Hessian, the RFO's fallback or an empty step space.
+
+**Checked and found right**: the BFGS update and its skip, the RFO eigenproblem, the two-loop recursion, both predicted changes, the projections, the order of budget and convergence, the typed
+failure path.
+
+### What waits for a decision: F10
+
+The hold is the approved design's rule 2 (`doc/Records/VOptimizeDIP_Design.md` §4, user 2026-11-09).  Two ways out:
+
+- (a) **Judge by the gradients where the values are lost in noise**: the change along the step from both gradients, (g + g') . s / 2, in place of the value difference.  The radius then grows and shrinks
+  at any size.  It cures a frozen radius inside a run too.  It changes the path of real relaxations near convergence.
+- (b) **Repair the resume only**: a radius carried from a collapsed run is dropped for the initial one.  Rule 2 stays; a radius that shrank inside a run stays frozen.
+
+F1, F2, F3, F11, F12 and F13 need no ruling: each is a fault against the design as written.
+
 ## Questions for later steps
 
 - SCFAccelerator has a second L-BFGS (`GDMDirection.C`, on a curved space, with transported pairs).  Step 4 of V-OPTIMIZE-DIP would bring the two together; it is unassigned.  This
