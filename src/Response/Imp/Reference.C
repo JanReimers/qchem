@@ -223,7 +223,7 @@ std::vector<OrbitalRotation> Reference::OrbitalRotations() const
             for (size_t i=0; i<B.e.size(); ++i)
             {
                 const double df=B.f[i]-B.f[a];
-                if (df>kOccupationRoundoff) out.push_back({b, a, i, B.w*B.g*df, B.e[a]-B.e[i]});
+                if (df>kOccupationRoundoff) out.push_back({b, a, i, B.w*B.g*df, B.e[a]-B.e[i], B.f[a], B.f[i]});
             }
     }
     return out;

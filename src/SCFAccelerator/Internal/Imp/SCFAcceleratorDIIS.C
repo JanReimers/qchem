@@ -267,12 +267,12 @@ double SCFAcceleratorDIIS::GetError() const
 
     return itsEn;
 }
-double SCFAcceleratorDIIS::GetErrorPerOccupied() const
+OccupiedNorm SCFAcceleratorDIIS::GetOccupiedNorm() const
 {
-    if (itsEn==0.0) return 0.0;   // not measured on this row (seed row, unseeded start): as GetError reads
+    if (itsEn==0.0) return {};   // not measured on this row (seed row, unseeded start): as GetError reads
     OccupiedNorm s;
     for (const DIIS_Block* k : itsIrreps) s+=k->GetOccupiedShare();
-    return s.Value();
+    return s;
 }
 
 template class tSCFIrrepAcceleratorDIIS<double>;

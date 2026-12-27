@@ -1,7 +1,4 @@
 // File: BasisSet/Gaussian/PG_Cart/AtomicCholeskyFit.C  A Coulomb fit set generated from ONE element's orbital LMultiplets (atomic Cholesky).
-//! \file BasisSet/Gaussian/PG_Cart/AtomicCholeskyFit.C
-//! \brief A Coulomb fit set generated from ONE element's orbital LMultiplets (atomic Cholesky, aCD).
-//! \ingroup qcGaussian_BS
 //
 // THE RULE (user 2026-12-26: "copy the highest l exponents we know"; measured on six molecules in doc/Records/GeneratedFitBasis.md):
 //   1. the PARENT is the element's orbital set plus a copy of each of its highest-l LMultiplets, exponents and contraction as they stand,
@@ -14,6 +11,19 @@
 //
 // It knows nothing of a molecule, a density, an SCF or a deck.  scripts/generated_fitbasis.py (--copy, "shells+1") is the independent
 // implementation it is gated against (tests/M_AtomicCholeskyFit.C).
+
+//! \brief qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit: a Coulomb fit set generated from ONE element's orbital LMultiplets (atomic
+//! Cholesky, aCD).
+//! \ingroup qcGaussian_BS
+//!
+//! \anchor AtomicCholeskyFit_usage
+//! \par Usage
+//! \include BasisSet/Gaussian/PG_Cart/examples/AtomicCholeskyFit.C
+//!
+//! \par How a set is made
+//! The orbital set gets a copy of each of its highest-l LMultiplets one l higher, exponents and contraction unchanged.  Every product of two of
+//! these LMultiplets, up to degree lMax, is offered to a pivoted Cholesky of the products' Coulomb integrals.  A product is kept, whole, as
+//! soon as one of its components is a pivot whose residual is above tau.  No exponent is fitted, scaled or tuned.
 export module qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit;
 import std.compat;
 import qchem.Outcome;
@@ -38,7 +48,7 @@ struct AtomicCholeskyRecipe
     int    lMax=4;   //!< the highest fit l
 };
 
-//! \a orbital plus a copy of each of its highest-l LMultiplets one l higher (rule 1 above).
+//! \a orbital plus a copy of each of its highest-l LMultiplets one l higher (the first step of "How a set is made").
 std::vector<ElementLMultiplet> PolarizedParent(const std::vector<ElementLMultiplet>& orbital);
 
 //! \brief The fit LMultiplets of one element, in the order the Cholesky selects them.
@@ -52,6 +62,8 @@ Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const 
 //! \brief The generated sets already made, by VALUE: the key is the orbital LMultiplets' numbers and the recipe, so every atom of an element
 //! (and every geometry) shares one set.  An object its owner holds, not a process-wide cache.  Kept for good: a set is a pure function of
 //! its key.  Thread-safe.
+//!
+//! \ref AtomicCholeskyFit_usage "Sample"
 class AtomicCholeskyFits
 {
 public:

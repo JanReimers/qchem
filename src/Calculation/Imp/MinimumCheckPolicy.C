@@ -4,6 +4,7 @@ import std;
 import qchem.LASolver.Davidson;
 import qchem.Policy;
 import qchem.Reporting;
+import qchem.Symmetry.Orbital;   // Orbital_QNs: an orbital's name as the orbital table prints it
 
 namespace qchem::policy
 {
@@ -21,6 +22,8 @@ MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& 
     dp.maxIter=p.maxApplications;
     dp.stop=DavidsonParams::Stop::Sign;
     dp.negativeResolution=p.directionRatio;
+    dp.signMargin = std::isnan(p.zeroMargin) ? 0.0 : p.zeroMargin;   // an unmeasured [F,D] gives no margin (a NaN never meets a comparison: the FP trap)
+    r.margin=dp.signMargin;
     // THE START SPACE MUST REACH EVERY SECTOR (OpenWork "Davidson can miss lambda_min itself", lane A 2026-12-21).  An operator that
     // commutes with a symmetry the run does not impose keeps Davidson's space inside its start vectors' sectors, so a lower root in
     // another sector is never seen: a false MINIMUM (measured: H2O's triplet operator skipped its third root from the default smallest-gap
@@ -59,10 +62,12 @@ MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& 
     r.asymmetry=out->asymmetry;
     r.lowest   =out->vectors[0];
     using S=DavidsonSolution<double>::Sign;
-    const bool asymmetric = !(r.asymmetry < p.unreliableRatio*std::abs(r.lambda));   // NaN-safe: a NaN asymmetry or λ is unreliable
+    // An antisymmetric part moves λ by at most its norm (Bauer-Fike), so it must be small beside what the verdict reads: |λ|, or the margin.
+    const bool asymmetric = !(r.asymmetry < p.unreliableRatio*std::max(std::abs(r.lambda), r.margin)) || std::isnan(r.lambda);
     if (asymmetric)                  r.verdict=V::Unreliable;
     else if (out->sign==S::Negative) r.verdict=V::Saddle;
     else if (out->sign==S::Positive) r.verdict=V::Minimum;
+    else if (out->zeroToMargin)      r.verdict=V::Flat;
     else                             r.verdict=V::Undecided;
     return r;
 }
@@ -117,11 +122,29 @@ namespace
 {
 constexpr double kFirstTrial=0.1;    // the line search's first t, a tenth of a scaled radian: E falls by ~|lambda_min| 1e-2 there, far above its noise
 constexpr const char* kComplexOrbitals="complex orbitals (real -> complex rotations)";   // the widened model of the M5 (b) row
+//! An orbital's fractional occupation in words.  kRoundoff: a fill's own roundoff, for the word only.
+const char* FillName(double f)
+{
+    constexpr double kRoundoff=1e-8;
+    return f>=1.0-kRoundoff ? "occupied" : f<=kRoundoff ? "empty" : "partly filled";
+}
+//! The orbital's name as the run's orbital table prints it (\c tOrbitalsImp's principal number, counted from 1 within its block, then the
+//! block's label): "2p", "3A1".  With no symmetry imposed the number alone names it.
+std::string OrbitalName(const Irrep& irrep, size_t index)
+{
+    const size_t n=irrep.sym->GetPrincipleOffset()+index+1;
+    const bool theNumberAloneNamesIt = irrep.sym->Space().family==::qchem::Symmetry::Family::Unit;
+    return theNumberAloneNamesIt ? std::to_string(n) : Orbital_QNs(n, Irrep(Spin::None, irrep.sym)).Label();
+}
+//! \brief A rotation IN WORDS, the one routine every row uses (user 2026-12-27: "some users (including me) might not understand what the
+//! 2 -> 3 notation means"): "mixing occupied orbital 2p with empty orbital 3p (spin up, 93% of the soft direction)".  The report's detail
+//! keeps the stored indices (from 0).
 std::string Rotation(const Response::RotationShare& s)
 {
-    std::ostringstream o;
-    o<<"orbital "<<s.i<<" -> "<<s.a<<" of block "<<s.irrep.Label()<<" ("<<std::fixed<<std::setprecision(0)<<100.0*s.share<<"% of the soft direction)";
-    return o.str();
+    std::string text=std::format("mixing {} orbital {} with {} orbital {}", FillName(s.fi), OrbitalName(s.irrep, s.i), FillName(s.fa), OrbitalName(s.irrep, s.a));
+    std::string aside = s.irrep.ms==Spin::Up ? "spin up" : s.irrep.ms==Spin::Down ? "spin down" : "";
+    if (const double percent=std::round(100.0*s.share); percent<100.0) aside+=std::format("{}{:.0f}% of the soft direction", aside.empty() ? "" : ", ", percent);
+    return aside.empty() ? text : text+" ("+aside+")";
 }
 const char* VerdictName(MinimumCheckReading::Verdict v)
 {
@@ -131,6 +154,7 @@ const char* VerdictName(MinimumCheckReading::Verdict v)
         case V::Minimum:    return "minimum";
         case V::Saddle:     return "saddle";
         case V::Unreliable: return "unreliable";
+        case V::Flat:       return "flat";
         case V::Undecided:  return "undecided";
     }
     return "?";
@@ -151,7 +175,7 @@ void ReportMinimumCheck(const MinimumCheckReading& r, const std::string& scope)
             break;
         case V::Saddle:
             decided<<"the stage stopped on a SADDLE, not a minimum: the lowest orbital-Hessian eigenvalue is "<<r.lambda
-                   <<" Ha, and rotating "<<Rotation(r.soft)<<" lowers the energy.  This answer is NOT the ground state of the model";
+                   <<" Ha, and "<<Rotation(r.soft)<<" lowers the energy.  This answer is NOT the ground state of the model";
             why<<"a Ritz value below zero bounds the lowest eigenvalue from above (Courant-Fischer), after "<<r.verdictApplications
                <<" Hessian applications";
             if (r.applications>r.verdictApplications)
@@ -164,18 +188,24 @@ void ReportMinimumCheck(const MinimumCheckReading& r, const std::string& scope)
             else why<<"the operator's asymmetry on Davidson's subspace, "<<r.asymmetry<<", is comparable to |lambda_min| = "<<std::abs(r.lambda)
                     <<" Ha: H is not dE/dD for some term (doc/Pins.md pin 32a), so no step is taken on it";
             break;
+        case V::Flat:
+            decided<<"the stage stopped on a FLAT point: the lowest orbital-Hessian eigenvalue, "<<std::setprecision(1)<<r.lambda
+                   <<" Ha, is zero to the accuracy this SCF reached (margin "<<r.margin<<" Ha).  Softest rotation: "<<Rotation(r.soft);
+            why<<"usually a symmetry, such as an open p shell that can turn in space at no cost in energy.  No step is taken.  A saddle weaker than "
+                 "the margin cannot be ruled out; a tighter SCF gate (MinFD) looks closer";
+            break;
         case V::Undecided:
             decided<<"NO verdict: the lowest orbital-Hessian eigenvalue "<<r.lambda<<" Ha is not told from zero";
             why<<"its residual "<<r.residual<<" Ha after "<<r.applications<<" Hessian applications (the cap) does not settle its sign";
             break;
     }
     why<<".  Checked: "<<r.dimension<<" rotations, "<<scope;
-    report::json detail=report::WithUnits({{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"residual",r.residual},{"asymmetry",r.asymmetry},
+    report::json detail=report::WithUnits({{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"margin",r.margin},{"residual",r.residual},{"asymmetry",r.asymmetry},
                          {"rotations",(long)r.dimension},{"applications",(long)r.applications},{"verdictApplications",(long)r.verdictApplications},
                          {"blocks",(long)r.blocks}}, {{"lambdaMin",{"",3}}});
     if (r.verdict!=V::Unreliable && r.dimension>0)
         detail["soft"]={{"block",r.soft.irrep.Label()},{"i",(long)r.soft.i},{"a",(long)r.soft.a},{"share",r.soft.share}};
-    Report("MinimumCheck", decided.str(), r.verdict==V::Minimum ? Verdict::Choose : Verdict::Warn, why.str(), std::nullopt, detail);
+    Report("MinimumCheck", decided.str(), r.verdict==V::Minimum || r.verdict==V::Flat ? Verdict::Choose : Verdict::Warn, why.str(), std::nullopt, detail);
 }
 
 void ReportSaddleStep(const MinimumCheckReading& r, const SaddleStep& step)
@@ -199,8 +229,8 @@ void ReportSaddleStep(const MinimumCheckReading& r, const SaddleStep& step)
     {
         decided<<"NO step: no trial along the soft direction lowered E below the saddle's "<<step.e0<<" Ha; the stage stops on the saddle";
         const bool directionResolved = r.residual<=kSaddleDirectionRatio*std::abs(r.lambda);   // NaN-safe: an unread residual is not resolved
-        why<<"the curvature "<<r.lambda<<" Ha says the energy falls along "<<Rotation(r.soft)<<" to second order, yet none of "<<step.trials.size()-1
-           <<" trial(s) found it lower: ";
+        why<<"the curvature "<<r.lambda<<" Ha says the energy falls on "<<Rotation(r.soft)<<", to second order, yet none of "<<step.trials.size()-1
+           <<" trial(s), either way along it, found it lower: ";
         if (directionResolved)
             why<<"the direction is resolved (residual "<<r.residual<<" Ha), so the curvature is not the energy's (doc/Pins.md pin 32a) or the descent is "
                  "shorter than the first trial, t = "<<std::defaultfloat<<kFirstTrial;
@@ -215,7 +245,7 @@ void ReportSaddleKickCap(const MinimumCheckReading& r, size_t cap)
 {
     std::ostringstream decided, why;
     decided<<"still on a SADDLE after "<<cap<<" steps off it (the safety cap): lambda_min "<<std::scientific<<std::setprecision(4)<<r.lambda
-           <<" Ha along "<<Rotation(r.soft)<<".  This answer is NOT the ground state of the model";
+           <<" Ha, "<<Rotation(r.soft)<<".  This answer is NOT the ground state of the model";
     why<<"MinimumCheckParams::maxKicks = "<<cap<<" per stage, a net like NMaxIter (user ruling 2026-12-20: \"2 kicks per stage\"); a run that "
        <<"needs more is landing on saddles faster than the steps leave them";
     Report("MinimumCheckStep", decided.str(), Verdict::Warn, why.str(), std::nullopt, report::WithUnits({{"cap",(long)cap},{"lambdaMin",r.lambda}}, {{"lambdaMin",{"",3}}}));
@@ -235,7 +265,7 @@ void ReportExternalCheck(const MinimumCheckReading& r, const std::string& widene
             break;
         case V::Saddle:
             decided<<"UNSTABLE toward "<<widened<<": a LOWER energy exists in the "<<widened<<" model (lowest eigenvalue "<<r.lambda
-                   <<" Ha, rotating "<<Rotation(r.soft)<<").  The run keeps the model it was given; to look for the lower state, run it as "
+                   <<" Ha, "<<Rotation(r.soft)<<").  The run keeps the model it was given; to look for the lower state, run it as "
                    <<widened;
             why<<"an EXTERNAL instability is a model choice: the code warns and never substitutes (user ruling 2026-12-20, doc/Pins.md pin 31).  "
                <<"A Ritz value below zero bounds the lowest eigenvalue from above (Courant-Fischer), after "<<r.applications<<" Hessian applications";
@@ -246,17 +276,22 @@ void ReportExternalCheck(const MinimumCheckReading& r, const std::string& widene
             else why<<"its asymmetry on Davidson's subspace, "<<r.asymmetry<<", is comparable to |lambda_min| = "<<std::abs(r.lambda)
                     <<" Ha: H is not dE/dD for some term (doc/Pins.md pin 32a)";
             break;
+        case V::Flat:
+            decided<<"NEITHER stable nor unstable toward "<<widened<<": the lowest eigenvalue over its rotations, "<<std::setprecision(1)<<r.lambda
+                   <<" Ha, is zero to the accuracy this SCF reached (margin "<<r.margin<<" Ha).  Softest rotation: "<<Rotation(r.soft);
+            why<<"an instability weaker than the margin cannot be ruled out; a tighter SCF gate (MinFD) looks closer";
+            break;
         case V::Undecided:
             decided<<"NO verdict on "<<widened<<": the lowest eigenvalue "<<r.lambda<<" Ha is not told from zero";
             why<<"its residual "<<r.residual<<" Ha after "<<r.applications<<" Hessian applications (the cap) does not settle its sign";
             break;
     }
     why<<".  Checked: "<<r.dimension<<" rotations, "<<scope;
-    report::json detail=report::WithUnits({{"widened",widened},{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"residual",r.residual},
+    report::json detail=report::WithUnits({{"widened",widened},{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"margin",r.margin},{"residual",r.residual},
                          {"asymmetry",r.asymmetry},{"rotations",(long)r.dimension},{"applications",(long)r.applications},{"blocks",(long)r.blocks}}, {{"lambdaMin",{"",3}}});
     if (r.verdict!=V::Unreliable && r.dimension>0)
         detail["soft"]={{"block",r.soft.irrep.Label()},{"i",(long)r.soft.i},{"a",(long)r.soft.a},{"share",r.soft.share}};
-    Report("MinimumCheckExternal", decided.str(), r.verdict==V::Minimum ? Verdict::Choose : Verdict::Warn, why.str(), std::nullopt, detail);
+    Report("MinimumCheckExternal", decided.str(), r.verdict==V::Minimum || r.verdict==V::Flat ? Verdict::Choose : Verdict::Warn, why.str(), std::nullopt, detail);
 }
 
 void ReportExternalNotChecked(const std::string& widened, const std::string& why)
@@ -279,16 +314,18 @@ MinimumCheckReading CheckAndReportRealBlocks(const Response::Reference& ref, con
                                             const Hamiltonian::ResponseKernel<double>& kernel, const RealBlockCheckContext& ctx)
 {
     // A molecule or an atom STEPS off an internal saddle (M4), so the direction is resolved here; the external check below only reports.
-    auto r=CheckMinimum(ref, frame, kernel, {.directionRatio=kSaddleDirectionRatio});
+    auto r=CheckMinimum(ref, frame, kernel, {.directionRatio=kSaddleDirectionRatio, .zeroMargin=ctx.zeroMargin});
     ReportMinimumCheck(r, ctx.scope+(ctx.complexRotationsSeeOnlyTheirGap
         ? "; real -> complex rotations: stable by construction where the smallest gap is > 0 (no term sees an imaginary δD; their own row)"
         : "; real -> complex rotations are not checked: exact exchange or +U sees an imaginary δD (doc/MinimumCheckPlan.md M5 (b))"));
-    // THE EXTERNAL CHECK RHF -> UHF (M5 (a)): only on a MINIMUM (at an internal saddle the answer is not the model's ground state, so a
+    // THE EXTERNAL CHECK RHF -> UHF (M5 (a)): only on a MINIMUM or a FLAT point, which no step follows either (at an internal saddle the answer is not the model's ground state, so a
     // widening question is premature; M4 steps first and the re-converged stage is checked again), and only on an UnPolarized run.
-    if (!ctx.polarized && r.verdict==MinimumCheckReading::Verdict::Minimum)
+    using V=MinimumCheckReading::Verdict;
+    const bool theStageStaysHere = r.verdict==V::Minimum || r.verdict==V::Flat;
+    if (!ctx.polarized && theStageStaysHere)
     {
         const std::string widened="Polarized (UHF / UKS)";
-        ReportExternalCheck(CheckExternalSpin(ref, frame, kernel), widened, ctx.externalScope);
+        ReportExternalCheck(CheckExternalSpin(ref, frame, kernel, {.zeroMargin=ctx.zeroMargin}), widened, ctx.externalScope);
     }
     // THE REAL -> COMPLEX DIRECTION (M5 (b) R1): by construction where no term sees an imaginary δD, at any internal verdict (the gap
     // diagonal is the state's, saddle or not).  Otherwise the internal row's scope says it is not checked.
@@ -296,27 +333,29 @@ MinimumCheckReading CheckAndReportRealBlocks(const Response::Reference& ref, con
     return r;
 }
 
-std::optional<Response::OrbitalRotation> SmallestGapRotation(const Response::Reference& ref)
+std::optional<SmallestGap> SmallestGapRotation(const Response::Reference& ref)
 {
     std::optional<Response::OrbitalRotation> best;
     for (const auto& rot : ref.OrbitalRotations())
         if (!best || rot.gap<best->gap) best=rot;
-    return best;
+    if (!best) return std::nullopt;
+    return SmallestGap{.rotation={.irrep=ref.BlockIrrep(best->block), .a=best->a, .i=best->i, .share=1.0, .fa=best->fa, .fi=best->fi},
+                       .block=best->block, .gap=best->gap};
 }
 
-void ReportComplexByConstruction(const std::optional<Response::OrbitalRotation>& soft, size_t rotations)
+void ReportComplexByConstruction(const std::optional<SmallestGap>& soft, size_t rotations)
 {
     if (!soft)
     {
         ReportExternalNotChecked(kComplexOrbitals, "the state has no rotations that move charge (every block full or empty)");
         return;
     }
-    const std::string pair=std::format("block {} orbital {} -> {}", soft->block, soft->i, soft->a);
+    const std::string pair=Rotation(soft->rotation);
     const std::string because="no term sees the imaginary part of δD (no exact exchange, no +U): an imaginary rotation's δD is antisymmetric "
                               "and carries no density, so J and a semilocal XC answer zero and the real -> complex Hessian is its gap diagonal";
     report::json detail={{"widened",kComplexOrbitals},{"verdict", soft->gap>0.0 ? "stable by construction" : "not claimed"},
                          {"minGap",soft->gap},{"rotations",(long)rotations},
-                         {"soft",{{"block",(long)soft->block},{"i",(long)soft->i},{"a",(long)soft->a}}}};
+                         {"soft",{{"block",(long)soft->block},{"i",(long)soft->rotation.i},{"a",(long)soft->rotation.a}}}};
     if (soft->gap>0.0)
         Report("MinimumCheckExternal", std::format("STABLE BY CONSTRUCTION against {}: the lowest eigenvalue over its rotations is the smallest "
                                                    "gap, {:.4e} Ha ({})", kComplexOrbitals, soft->gap, pair),
@@ -334,12 +373,16 @@ SaddleStep SearchAlongSoftDirection(const std::function<double(double)>& energyA
     SaddleStep step; step.kick=kick;
     step.e0=energyAt(0.0);
     step.trials.push_back({0.0, step.e0});
-    double tBest=0.0, eBest=step.e0, tPrev=0.0, ePrev=step.e0;
+    // WHICH WAY: y and -y are the same eigenvector, but E's odd terms (the SCF's leftover gradient, the cubic) tell them apart, and on a weak saddle they
+    // outweigh lambda t^2 at the first trial (Ni 3d8, lambda -3.9e-5: E rises one way and falls 1.7e-6 Ha the other, lane A 2026-12-27).
+    double way=1.0;
+    auto trial=[&](double at) { const double e=energyAt(way*at); step.trials.push_back({way*at, e}); return e; };
+    double tBest=0.0, eBest=step.e0, tPrev=0.0, ePrev=step.e0;   // distances along the way taken
     double t=kFirstTrial;
     for (size_t k=0; k<=kMaxDoublings; ++k, t*=2.0)
     {
-        const double e=energyAt(t);
-        step.trials.push_back({t, e});
+        double e=trial(t);
+        if (k==0 && !(e<step.e0)) { way=-1.0; e=trial(t); }
         if (!(e<eBest))
         {   // the first rise (or a NaN): the minimum is bracketed by tPrev's neighbours
             if (tBest>0.0)
@@ -349,14 +392,14 @@ SaddleStep SearchAlongSoftDirection(const std::function<double(double)>& energyA
                 if (den!=0.0)
                 {
                     const double tv=b-0.5*num/den;
-                    if (tv>a && tv<c) { const double ev=energyAt(tv); step.trials.push_back({tv, ev}); if (ev<eBest) { tBest=tv; eBest=ev; } }
+                    if (tv>a && tv<c) { const double ev=trial(tv); if (ev<eBest) { tBest=tv; eBest=ev; } }
                 }
             }
             break;
         }
         tPrev=tBest; ePrev=eBest; tBest=t; eBest=e;
     }
-    step.t=tBest; step.e=eBest;
+    step.t = tBest>0.0 ? way*tBest : 0.0; step.e=eBest;
     return step;
 }
 } // namespace qchem::policy

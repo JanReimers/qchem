@@ -307,7 +307,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         }
     }
     // THE COLLOCATION SCREENER, one per point and shared by every k-block: the setup's (its RunPolicy's choice), or the qchem default.
-    const std::shared_ptr<const Gaussian::LatticeScreener> screener = p.screener ? p.screener : Gaussian::MakeLatticeScreener(true, p.tol.densityEps);
+    const std::shared_ptr<const Gaussian::LatticeScreener> screener = p.screener ? p.screener : Gaussian::MakeLatticeScreener(true, Gaussian::DensityEps(p.tol));
     // A VIEW over the point's blocks (S4c step 4) builds them with the point's cache, so this set's whole-basis tables report under it.
     if (p.blocks) AdoptBlockCache(p.blocks->Cache());
     const Gaussian::GpwFallbackRaster fallback{.grids=p.rasterGrids};   // the one raster a block owns (D2 (a)): no run-level factor

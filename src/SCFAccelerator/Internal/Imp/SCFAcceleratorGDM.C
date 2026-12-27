@@ -587,12 +587,12 @@ double SCFAcceleratorGDM::GetError() const
     for (auto k:itsIrreps) e=WorstIrrep(e, k->GetError());
     return e;
 }
-double SCFAcceleratorGDM::GetErrorPerOccupied() const
+OccupiedNorm SCFAcceleratorGDM::GetOccupiedNorm() const
 {
-    if (GetError()==0.0) return 0.0;
+    if (GetError()==0.0) return {};
     OccupiedNorm s;
     for (auto k:itsIrreps) s+=k->GetOccupiedShare();
-    return s.Value();
+    return s;
 }
 
 // The DIRECTION phase (every block has its gradient): each partition cell's model Steps over a view of its blocks.  A cell whose blocks

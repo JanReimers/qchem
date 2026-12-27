@@ -279,6 +279,9 @@ public:
     //! (the matrix's adjoint as its pair weights \a w, as \c MakeLatticeOverlapPullback's)
     virtual GeometryPullback MakeLatticeLocalGaussianPullback(const PairWeights& w, const UnitCell& A, const Structure* cl,
                                                               const std::function<GaussianFunction(int Z)>& opForZ) const = 0;
+    //! \brief RIGOROUS: the summed magnitude the \a K series of this basis drops over \a A at the screen \a eps (\c DroppedSeries has the
+    //! derivation).  Asked at a TRIAL eps, not the bound one: the setup sizes \c screenEps with it before the run's basis is built.
+    virtual DroppedSeries DroppedSeriesBound(SeriesKernel K, const UnitCell& A, double eps) const = 0;
     //! \brief Announce this basis's lattice-sum ECONOMY (console + the run report's \c grids.latticeSums):
     //! \f$\alpha_{\min/\max}\f$, the magnitude-screen \f$\varepsilon\f$ values in effect, and the
     //! worst-pair (diffuse x diffuse) reach with its \c LatticePointsInSphere count over \a A -- the numbers that

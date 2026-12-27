@@ -509,6 +509,62 @@ TEST(DZVP_N2, HF_Pol_AStretchedBondsSaddleIsLeftAlongAResolvedDirection)
     EXPECT_NEAR(E, -108.905346001, 1e-6) << "the GDM run's minimum";
 }
 
+// AN OPEN SHELL FREE TO TURN IN SPACE IS A FLAT POINT (doc/Records/MinimumCheckDesign.md §8.7; user 2026-12-27, "Yes use it."): an unblocked atom's p
+// shell can be rotated at no cost, so the Hessian has an exact zero mode, which a converged run reads as the SCF's leftover, of either sign.  Claim: the
+// check calls it flat, within its own [F,D] margin, as information; nothing is stepped, so the stage runs once and its E is the anchor's.
+namespace
+{
+void ExpectAFlatPoint(int Z, int multiplicity, double E)
+{
+    Molecule atom; atom.Insert(Site{Z, Vector3D<double>(0,0,0)});
+    for (const auto acc : {SCFAccelerators::Type::Ladder, SCFAccelerators::Type::GDM})
+    {
+        report::ClearGlobal();
+        {
+            report::Run run("partly filled p manifold");
+            auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(atom, {.multiplicity=multiplicity, .model=Model::HF, .accelerator=acc, .molecule={.basis="dzvp"}})).TakeValue();
+            ASSERT_TRUE(calc->Converge());
+            EXPECT_NEAR(calc->Energy(), E, 1e-8);
+        }
+        const auto rows=MinimumCheckRows();
+        ASSERT_EQ(rows.size(), 1u) << "a flat point is not stepped off, so the stage is checked once";
+        const report::json& d=rows[0]["detail"];
+        std::cout << "[flat] " << rows[0]["decided"].get<std::string>() << std::endl;
+        EXPECT_EQ(d["verdict"], "flat") << rows[0].dump();
+        EXPECT_EQ(rows[0]["verdict"], "choose") << "information, not a warning";
+        EXPECT_LE(std::abs(d["lambdaMin"].get<double>()), d["margin"].get<double>()) << rows[0].dump();
+        EXPECT_LE(d["residual"].get<double>(), d["margin"].get<double>()) << rows[0].dump();
+        EXPECT_TRUE(qchem::policy::Rows(report::GlobalReport(), "MinimumCheckStep").empty());
+    }
+}
+}
+TEST(DZVP_B, HF_M2_ThePartlyFilledPManifoldStopsOnAFlatPoint) {ExpectAFlatPoint(5, 2, -24.5259316138);}
+TEST(DZVP_C, HF_M3_ThePartlyFilledPManifoldStopsOnAFlatPoint) {ExpectAFlatPoint(6, 3, -37.6826340152);}
+TEST(DZVP_O, HF_M3_ThePartlyFilledPManifoldStopsOnAFlatPoint) {ExpectAFlatPoint(8, 3, -74.7936071035);}
+
+// THE MARGIN HIDES NO WEAK SADDLE: the weakest true one found (lane A 2026-12-27), water with both bonds stretched 1.37x, just past the onset of its
+// RHF -> UHF instability.  Its external lambda_min is -1.3e-4 Ha, 42 times the margin.
+TEST(DZVP_H2O, HF_TheWeakestStretchedBondSaddleIsNotCalledFlat)
+{
+    Molecule stretched;
+    const Molecule water=qchem::StructureData::GetMolecule("H2O");
+    const rvec3_t O=(*water.Sites().begin()).R;   // the first site, about which both bonds stretch
+    for (Site s : water.Sites()) { s.R=O+1.37*(s.R-O); stretched.Insert(s); }
+    report::ClearGlobal();
+    {
+        report::Run run("H2O stretched");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(stretched, {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+        EXPECT_NEAR(calc->Energy(), -75.8835435189, 1e-7);
+    }
+    const auto external=qchem::policy::Rows(report::GlobalReport(), "MinimumCheckExternal");
+    ASSERT_EQ(external.size(), 1u);
+    const report::json& d=external[0]["detail"];
+    std::cout << "[weak saddle] " << external[0]["decided"].get<std::string>() << std::endl;
+    EXPECT_EQ(d["verdict"], "saddle") << external[0].dump();
+    EXPECT_LT(d["lambdaMin"].get<double>(), -10.0*d["margin"].get<double>()) << external[0].dump();
+}
+
 // THE PER-ITERATION λmin COLUMN (MinimumCheckPlan M3b; user ruling 2026-12-20 (2), an expert trace option).  The seed-rung Ladder under the
 // loose gate (the run above) walks onto the saddle, is stepped off it and re-converges to the DIIS answer.  Claim: with the column ON every row
 // carries the iterate's λ_min; it is NEGATIVE on the rows where the walk sits at the saddle (measured: on every row of the saddle stage,

@@ -8,7 +8,7 @@
 //   gpwprobe routing-audit DECK REF... [--run-eps E] [--set k=v]...     (REF x:X = the reference at V_long raster demand X) the pair routing's DELIVERED error: at the deck's D (its restored state, else its
 //                                                                       converged SCF) the run (pairRoutingEps E, default 1e-300 = every pair on the
 //                                                                       finest level) against each reference REF = EPS (pairRoutingEps) | v:EPS (vlocEps)
-//                                                                       | pv:EPS (both): the energy and max|dH| it delivers, per term -- the
+//                                                                       | pv:EPS (both) | i:EPS (imageTailEps) | d:EPS (densityEps) | s:EPS (screenEps): the energy and max|dH| it delivers, per term -- the
 //                                                                       pairRoutingEta measurement
 //
 // Every other probe that lived here (ladder, ksweep, naf-smear, gate1, mno, nio) is now an input DECK (rundeck <deck> [--set key=value]...) or a hard-coded
@@ -171,7 +171,8 @@ int RoutingAudit(const std::string& deckPath, const std::vector<std::string>& re
                 run.vlocRasterX, run.xcRasterX);
     std::printf("[routing-audit] %-10s %14s %12s %8s   per term (dE, max|dH|)\n", "eps", "dE (Ha)", "max|dH|", "s");
     for (const std::string& tok : refs)
-    {   // EPS = pairRoutingEps EPS; v:EPS = vlocEps EPS; pv:EPS = both; i:EPS = imageTailEps EPS (the XC tables' image-tail screen)
+    {   // EPS = pairRoutingEps EPS; v:EPS = vlocEps EPS; pv:EPS = both; i:EPS = imageTailEps EPS (the XC tables' image-tail screen);
+        // d:EPS = densityEps EPS (the collocation / gather boxes); s:EPS = screenEps EPS (the analytic 1E lattice sums: ΔS is reported too)
         auto ref=run;
         const auto c=tok.find(':');
         const std::string kind = c==std::string::npos ? "p" : tok.substr(0,c);
@@ -182,6 +183,8 @@ int RoutingAudit(const std::string& deckPath, const std::vector<std::string>& re
             if (kind.find('p')!=std::string::npos) ref.pairRoutingEps=e;
             if (kind.find('v')!=std::string::npos) ref.vlocEps=e;
             if (kind.find('i')!=std::string::npos) ref.imageTailEps=e;
+            if (kind.find('d')!=std::string::npos) ref.densityEps=e;
+            if (kind.find('s')!=std::string::npos) ref.screenEps=e;
         }
         t0=std::chrono::steady_clock::now();
         auto R=calc->ToleranceAudit(ref, "reference "+tok);
@@ -190,6 +193,7 @@ int RoutingAudit(const std::string& deckPath, const std::vector<std::string>& re
         std::printf("[routing-audit] %-10s %14.6e %12.4e %8.1f  ", tok.c_str(), -r.ΔE, r.maxAbsΔH,
                     std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count());
         for (const auto& t : r.terms) if (t.ΔE!=0.0 || t.maxAbsΔH!=0.0) std::printf(" %s(%.2e,%.2e)", t.label.c_str(), -t.ΔE, t.maxAbsΔH);
+        if (r.maxAbsΔS>0.0) std::printf(" S(%.2e e,%.2e) dE_S %.2e", -r.trDΔS, r.maxAbsΔS, -r.ΔEofS);
         std::printf("\n");
         std::fflush(stdout);
     }
@@ -199,7 +203,7 @@ int RoutingAudit(const std::string& deckPath, const std::vector<std::string>& re
 void Usage()
 {
     std::cout << "gpwprobe becke-ladder {si|naf|mn|al}\n"
-                 "gpwprobe routing-audit DECK REF... [--run-eps E] [--set path=value]...   REF = EPS (pairRoutingEps) | v:EPS (vlocEps) | pv:EPS (both) | i:EPS (imageTailEps) | x:X (V_long raster demand)\n  (every other probe is retired: they are decks -- see the table at the top of CLIapps/gpwprobe.C)\n";
+                 "gpwprobe routing-audit DECK REF... [--run-eps E] [--set path=value]...   REF = EPS (pairRoutingEps) | v:EPS (vlocEps) | pv:EPS (both) | i:EPS (imageTailEps) | d:EPS (densityEps) | s:EPS (screenEps) | x:X (V_long raster demand)\n  (every other probe is retired: they are decks -- see the table at the top of CLIapps/gpwprobe.C)\n";
 }
 } // anonymous
 

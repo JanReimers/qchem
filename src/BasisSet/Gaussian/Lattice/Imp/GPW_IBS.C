@@ -57,7 +57,7 @@ template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cach
                  std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids, CellImages images,
                  const GPWTolerances& tol)
     : tGPW_IBS(cache, cell, std::move(meshMaker), irrep, std::move(mol), GpwFallbackRaster{.grids=std::move(grids)},
-              MakeLatticeScreener(true, tol.densityEps), nullptr, images, {}, tol)
+              MakeLatticeScreener(true, DensityEps(tol)), nullptr, images, {}, tol)
 {}
 
 // Convenience: build the Bloch irrep from BZ-grid indices and delegate to the bare-block constructor.

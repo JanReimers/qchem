@@ -20,3 +20,4 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     AtomicCholeskyFit.C   # a Coulomb fit set generated from one element's orbital LMultiplets
 )
 target_include_directories(qcGaussian_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
+add_subdirectory(examples)

@@ -861,6 +861,59 @@ static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientCo
     return true;
 }
 
+//! \brief POLICY MagnitudeScreens (user 2026-12-26: "Yes, go ahead under those conditions"; lane S): the two screens that decide which pairs, images and
+//! box points are computed at all, \c GPWTolerances::densityEps and \c screenEps, from the accuracy target.  Three named pieces, combined HERE:
+//!   - the matrix elements: eps / eta_screen, EMPIRICAL (\c GridAccuracy::MatrixScreenEps), for BOTH screens and every client, since each run's
+//!     H_ij are held to eps, so \c ForClient has nothing to re-derive;
+//!   - the overlap, for \c screenEps: tightened until the RIGOROUS norm of what S drops (\c DroppedSeries) is under \c GridAccuracy::OverlapDropLimit,
+//!     and with no orthoTol held at or under kScreenEpsNoTarget (\c GridAccuracy::ScreenBeforeOverlapCheck);
+//!   - a STATED value wins, each screen on its own; with no target, or a pre-built basis (bound when it was built), \c kScreenEpsNoTarget.
+//! \a probe builds the basis file as written, untrimmed: a trim only removes functions, so its bound covers the run's.
+static void ResolveMagnitudeScreens(RunOptions& opts, bool recipeBuilds, const std::function<std::shared_ptr<const BasisSet::Real_BS>()>& probe,
+                                    const UnitCell& cell)
+{
+    namespace G=BasisSet::Gaussian;
+    if (opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave) return;
+    G::GPWTolerances& t=opts.solid.tolerances;
+    const G::GridAccuracy a=GridAccuracyOf(opts);
+    const bool statedS=t.screenEps>0.0, statedD=t.densityEps>0.0;
+    std::string why;
+    if (statedS && statedD) why="stated solid.tolerances.screenEps and densityEps";
+    else if (!a.HasTarget() || !recipeBuilds)
+        why=std::format("{}: {:.3g} where not stated", a.HasTarget() ? "a PRE-BUILT basis keeps the screens it was built with" : "no accuracy target", G::kScreenEpsNoTarget);
+    else
+    {
+        const double matrix=a.MatrixScreenEps();
+        if (!(matrix>0.0 && matrix<1.0))
+            policy::RefuseAs("AccuracyTarget", std::format("accuracy {:.3g} over solid.accuracyCalibration.screens {:.3g} gives a magnitude screen of {:.3g}, which must "
+                             "be in (0, 1) -- To fix this, please state a positive calibration, or solid.tolerances.screenEps and densityEps", a.eps, a.cal.screenEta, matrix));
+        t.screenTarget=a.eps; t.screenEta=a.cal.screenEta;   // the pieces, report-only
+        why=std::format("matrix elements: max|dH_ij| <= {:.3g} / eta {:.4g} (EMPIRICAL, max|dH_ij| delivered per unit of screen; no bound is claimed) = {:.3g}", a.eps, a.cal.screenEta, matrix);
+        if (statedD) why+="; densityEps stated";
+        else         t.densityEps=matrix;
+        if (statedS) why+="; screenEps stated";
+        else
+        {
+            const auto basis=probe();
+            const G::LatticeSum1E* lat=nullptr;
+            for (auto ibs : basis->Iterate<BasisSet::Real_OIBS>()) if ((lat=dynamic_cast<const G::LatticeSum1E*>(ibs))) break;   // abstract -> abstract
+            if (!lat) throw std::logic_error("ResolveMagnitudeScreens: the recipe's basis offers no lattice sums (LatticeSum1E)");
+            const bool truncates = opts.orthoTol>0.0;
+            auto overlapNorm=[&](double e){ return lat->DroppedSeriesBound(G::SeriesKernel::Overlap, cell, e).norm; };
+            t.overlapDropLimit = truncates ? a.OverlapDropLimit(opts.orthoTol) : a.eps;
+            t.screenEps=G::TightenScreenForOverlap(a.ScreenBeforeOverlapCheck(opts.orthoTol), t.overlapDropLimit, overlapNorm);
+            t.overlapDropBound=overlapNorm(t.screenEps);
+            const double kinetic=lat->DroppedSeriesBound(G::SeriesKernel::Kinetic, cell, t.screenEps).element;
+            why+=std::format("; overlap: ||dS|| <= {:.3g} (RIGOROUS, the dropped images' summed kernel bounds, every k) against the limit {:.3g} = {}; the dropped "
+                             "kinetic images <= {:.3g} Ha per element (RIGOROUS)", t.overlapDropBound, t.overlapDropLimit,
+                             truncates ? std::format("min(eps, {:.3g} x orthoTol {:.3g}){}", a.cal.screenOverlapShare, opts.orthoTol, t.screenEps<matrix ? ", which BINDS screenEps" : "")
+                                       : std::format("eps; no orthoTol is stated, so screenEps is held at or under {:.3g}: a looser one can hide a singular overlap", G::kScreenEpsNoTarget),
+                             kinetic);
+        }
+    }
+    policy::Report("MagnitudeScreens", std::format("densityEps {:.3g}, screenEps {:.3g}", G::DensityEps(t), G::ScreenEps(t)), policy::Verdict::Choose, why);
+}
+
 std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, std::shared_ptr<const BasisSet::Real_BS> mol,
                                                       const RunOptions& asked,
                                                       const AcceleratorOptions& acc)
@@ -868,6 +921,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, st
     RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);
     ResolveImageTailScreen(opts, /*recipeBuilds=*/false, ClientConsumes::Energy, /*derivedOnly=*/false, {}, {});   // pre-built: never derived
+    ResolveMagnitudeScreens(opts, /*recipeBuilds=*/false, {}, lat0.GetUnitCell());
     const Lattice_3D lat1=SnappedToSymmetry(lat0, opts, /*basisBuilt=*/true);
     return Decide(SizedForStrain(lat1, opts), std::move(mol), opts, acc);
 }
@@ -987,6 +1041,10 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     // built over THAT copy below so it cannot outlive its atoms).
     // POLICY PairRoutingEps, before the basis is built (the recipe binds it; a geometry client re-derives it, ForClient).
     ResolvePairRouting(opts, PairRoutingAlphaMax(recipe, pp, *cell), ClientConsumes::Energy, /*derivedOnly=*/false);
+    // POLICY MagnitudeScreens, the last tolerance the recipe binds.  Its overlap check asks a basis built from the file as written.
+    ResolveMagnitudeScreens(opts, /*recipeBuilds=*/true, [&]{
+        GaussianBasisRecipe probe=recipe; probe.trim={}; probe.autoTrim=false; probe.tolerances=opts.solid.tolerances;
+        return probe.Make(*cell, lat.GetUnitCell(), pp); }, lat.GetUnitCell());
     GaussianBasisRecipe rec=recipe;
     rec.tolerances=opts.solid.tolerances;   // the options are the one source of the run's tolerances; the recipe binds them on every build
     rec.tolerances.relCutoffSafety=opts.solid.accuracyCalibration.relCutoffSafety;   // the pair rule's stiffness is a calibration: Decide writes the same value
@@ -1410,8 +1468,8 @@ std::shared_ptr<SolidSetup> SolidSetup::Regridded(const GridEdit& edit) const
         if (t.rasterX<0.0 || t.vlocRasterX<0.0 || t.xcRasterX<0.0)
             throw std::logic_error("SolidSetup::Regridded: a negative raster demand ("+edit.why+")");
         const auto& h=opts.solid.tolerances;
-        if (t.pairRoutingEps!=h.pairRoutingEps || t.imageTailEps!=h.imageTailEps)
-            throw std::logic_error("SolidSetup::Regridded: the pair routing and the image-tail screen are BOUND on the basis, so a grid edit cannot "
+        if (t.pairRoutingEps!=h.pairRoutingEps || t.imageTailEps!=h.imageTailEps || t.screenEps!=h.screenEps || t.densityEps!=h.densityEps)
+            throw std::logic_error("SolidSetup::Regridded: the pair routing, the image-tail screen and the magnitude screens are BOUND on the basis, so a grid edit cannot "
                                    "move them -- re-derive them for a client with ForClient ("+edit.why+")");
         if (t.rasterX!=h.rasterX || t.vlocRasterX!=h.vlocRasterX || t.xcRasterX!=h.xcRasterX)
         {
@@ -1536,7 +1594,7 @@ std::unique_ptr<BasisSet::Lattice::ContractionConditioning> SolidSetup::MakeCont
     return std::make_unique<BasisSet::Lattice::ContractionConditioning>(lattice, MakeMeshMaker(lattice.GetUnitCell()), bare.Make(*structure, lattice.GetUnitCell(), *pp),
                                                                   BasisSet::Lattice::GPWParams{.images=opts.solid.images, .kShift=opts.solid.kShift, .rasterFields=rasterFields,
                                                                                               .tol=bare.tolerances,
-                                                                                              .screener=BasisSet::Gaussian::MakeLatticeScreener(policy.DAwareScreen(), bare.tolerances.densityEps),
+                                                                                              .screener=BasisSet::Gaussian::MakeLatticeScreener(policy.DAwareScreen(), BasisSet::Gaussian::DensityEps(bare.tolerances)),
                                                                                               .streamFold=policy.StreamFold()});
 }
 

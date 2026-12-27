@@ -17,6 +17,10 @@ export namespace qchem::BasisSet::Gaussian
 //! measured sub-mHa against CP2K -- the value every run used before it was derived from the target.
 inline constexpr double kVlocEpsNoTarget = 1.0e-5;
 
+//! \brief The two magnitude screens (\c GPWTolerances::screenEps, \c densityEps) of a run with NO accuracy target: the value every run used
+//! before they were derived from the target (lane S 2026-12-26).
+inline constexpr double kScreenEpsNoTarget = 1.0e-10;
+
 //! \brief EMPIRICAL: the C of the top completion rung's gate (expert `solid.accuracyCalibration.rungGateC`): the ladder appends a rung
 //! when the reference grid sits below relCutoffSafety x C x alpha_max.  Measured when C = 8 was the production cutoffFactor, and
 //! deliberately decoupled from cutoffFactor when that fell to 2 (BuildLevels in Imp/GPW_Evaluator.C).
@@ -213,7 +217,9 @@ struct GPWTolerances
     std::vector<double> mgridEcuts = {};
     //! Magnitude screen of the ANALYTIC 1E lattice sums (S, <p^2>, V_local) and of the collocation boxes' reach: a pair whose
     //! Gaussian product is below this is dropped (CP2K's EPS_PGF_ORB analogue).  Drops only sub-eps terms, so S stays PSD.  Bound on the molecular basis by its builder (\c ToleranceBinding, D-ENV-TOL option A).
-    double screenEps = 1.0e-10;
+    //! 0 = not stated: DERIVED by the facade when the run has an accuracy target (\c GridAccuracy::MatrixScreenEps, tightened by the
+    //! overlap check), else \c kScreenEpsNoTarget.  Read it through \c ScreenEps, never raw.
+    double screenEps = 0.0;
     //! KS-field core exponent as a FRACTION of alpha_max (the raster sharpness; pin by rho_lost/N, not wall-clock).
     double fieldSharp = 2.0/3.0;
     //! Forces the ABSOLUTE pair->level rule at this kappa (Ha) when > 0 (CP2K REL_CUTOFF matching); 0 = the evaluator's own
@@ -221,7 +227,17 @@ struct GPWTolerances
     double relCutoff = 0.0;
     //! The COLLOCATION tolerance floor: sizes the (LMultiplet pair, offset) task list and is the lowest any screener may answer.
     //! DECOUPLED from \c screenEps -- a collocated density and an analytic lattice sum are not converged by one tolerance.
-    double densityEps = 1.0e-10;
+    //! 0 = not stated: DERIVED by the facade when the run has an accuracy target (\c GridAccuracy::MatrixScreenEps), else
+    //! \c kScreenEpsNoTarget.  Read it through \c DensityEps, never raw.
+    double densityEps = 0.0;
+    //! REPORT-ONLY, written with a DERIVED \c screenEps / \c densityEps: the matrix-element target and the EMPIRICAL calibration it was
+    //! divided by (\c GridCalibration::screenEta); and, for \c screenEps, the overlap check: the limit
+    //! (\c GridAccuracy::OverlapDropLimit) and the RIGOROUS bound at the value used (\c DroppedSeries::norm).  No number depends on them.
+    double screenTarget     = 0.0;
+    double screenEta        = 0.0;
+    double overlapDropLimit = 0.0;
+    double overlapDropBound = 0.0;
+    bool ScreensDerived() const {return screenEta>0.0;}
     //! \brief THE IMAGE-TAIL SCREEN (lane S 2026-12-14; user 2026-12-13: "I agree that image cutoff should be derived from ε. Again this
     //! keeps things 'balanced'").  The bound on what the images a lattice sum of ONE function drops can add up to, at every point and
     //! every k (\c PG_Cart_MnD::ImageTailBound: all phases equal, the Gamma case, is the worst), in the function's own units
@@ -290,6 +306,11 @@ struct GPWTolerances
 //! The pair->level routing tolerance a run USES: the stated or derived \c GPWTolerances::pairRoutingEps, else (accuracy 0, nothing
 //! stated) the calibration \c kPairRoutingEps.  Every reader goes through here.
 inline double PairRoutingEps(const GPWTolerances& t) {return t.pairRoutingEps>0.0 ? t.pairRoutingEps : kPairRoutingEps;}
+
+//! The analytic lattice-sum screen and the collocation floor a run USES: the stated or derived value, else (nothing stated, no accuracy
+//! target) \c kScreenEpsNoTarget.  Every reader goes through these two.
+inline double ScreenEps (const GPWTolerances& t) {return t.screenEps >0.0 ? t.screenEps  : kScreenEpsNoTarget;}
+inline double DensityEps(const GPWTolerances& t) {return t.densityEps>0.0 ? t.densityEps : kScreenEpsNoTarget;}
 
 //! \brief The alias exponent x = G_N^2/p each raster DELIVERS at the tightest pair it serves (C2 step 3) -- what the facade's pilot
 //! audit consumes to fit a term's measured tail at the run's TRUE raster (the demand is a floor; the ball and the 5-smooth menu can
@@ -497,6 +518,24 @@ struct GridCalibration
         const double etaE=pairRoutingEtaE.At(alphaMax);
         return m==ErrorMeasure::MatrixElements ? std::max(pairRoutingEtaH.At(alphaMax), etaE) : etaE;
     }
+    //! \brief EMPIRICAL, NOT a bound: the magnitude screens' calibration, delivered max|dH_ij| per unit of the screen (expert
+    //! `solid.accuracyCalibration.screens`).  The two screens drop whatever a pair PREFACTOR \f$e^{-\mu d^2}\f$ puts under them; the prefactor sees
+    //! neither the normalisations nor the polynomial, and the scattered density's error reaches H through \f$f_{xc}\f$, which has no bound at low
+    //! density, so no bound on dH is claimed.  What was tried (user 2026-12-26: "it looks this is purely heuristic/empirical ... we don't a
+    //! rigorous relation between eps and the magnitude cutoff"): the summed magnitude outside the boxes times a field estimate covers V_long but
+    //! overstates it by 2 to 10^4, and Li's whole dH exceeds it (x1.3).  The overlap and kinetic series DO have a bound: \c DroppedSeries.
+    //!   - measured 2026-12-26 (lane S, `gpwprobe routing-audit DECK d:EPS s:EPS` at a FIXED D, 13 decks, screens 1e-12 .. 1e-4;
+    //!     doc/Records/RasterScreenStudy.md): max|dH_ij| / screen, the larger of the two screens, is largest on dense-d beta-MnO2: 3355
+    //!     at 1e-10 (3.5e3 at 1e-12).  A flat COVER: the material spread (0.7 dex rms) follows neither the image count, alpha_min, alpha_max,
+    //!     the function or atom count, nor the field;
+    //!   - times a 1.5 x margin (3355 x 1.5 = 5033), rounded to 5000.
+    //! The matrix elements bind: per atom the energy's cover is 790.  A STATED \c GPWTolerances::screenEps / \c densityEps wins over it.
+    double screenEta = 5000.0;
+    //! \brief A MARGIN, not measured: the share of the run's \c orthoTol the dropped overlap images may reach (expert
+    //! `solid.accuracyCalibration.screenOverlapShare`).  \c orthoTol is a hard threshold on S's near-null spectrum (the basis trim, a truncating
+    //! ortho); with the RIGOROUS spectral-norm bound of dS (\c DroppedSeries::norm) at half of it, a direction kept at orthoTol still has an
+    //! eigenvalue of at least orthoTol/2 in the full sum.  Li bcc is why: at a screen of 1e-8 its near-null spectrum moved past orthoTol 1e-7.
+    double screenOverlapShare = 0.5;
     double rungGateC = kRungGateC;   //!< EMPIRICAL: see \c kRungGateC
     double relCutoffSafety = kRelCutoffSafety;   //!< EMPIRICAL: see \c kRelCutoffSafety
     //! \brief EMPIRICAL: the rho-tilde sampler's NUFFT calibration eta = delivered / bound (expert `solid.accuracyCalibration.samplerEta`),
@@ -570,6 +609,16 @@ struct GridAccuracy
     double RigorousPairRoutingEps() const {return eps;}
     //! The routing tolerance the facade derives: the rigorous per-pair bound over the measured eta -- the ONE place the two pieces meet.
     double PairRoutingEps(ErrorMeasure m, double alphaMax) const {return RigorousPairRoutingEps()/cal.PairRoutingEta(m, alphaMax);}
+    //! \brief The screen the matrix elements allow, one value for \c densityEps and \c screenEps: the target (max|dH_ij| <= eps, for every client,
+    //! user 2026-12-26) over the EMPIRICAL \c GridCalibration::screenEta.  Not a bound (see there).
+    double MatrixScreenEps() const {return eps/cal.screenEta;}
+    //! \brief The limit on the RIGOROUS dropped-overlap bound (\c DroppedSeries::norm) of a run that states \a orthoTol > 0: the named share of it, and
+    //! never above eps, as any matrix element.  \c TightenScreenForOverlap meets it.
+    double OverlapDropLimit(double orthoTol) const {return std::min(eps, cal.screenOverlapShare*orthoTol);}
+    //! \brief \c screenEps before the overlap check.  A run with NO \a orthoTol states no threshold to protect, and its ortho keeps every direction,
+    //! so it is never looser than \c kScreenEpsNoTarget.  MEASURED 2026-12-26: LiF on VALENCE_LOWQ_VA is numerically singular (lambda_min -7e-11 at
+    //! 1e-10) and refused (policy BasisConditioning); at 2e-9 the dropped images read as lambda_min +3e-8 and the run went on.
+    double ScreenBeforeOverlapCheck(double orthoTol) const {return orthoTol>0.0 ? MatrixScreenEps() : std::min(MatrixScreenEps(), kScreenEpsNoTarget);}
     //! \brief The STATED calibration's raster demands written into \a t (rasterX = the density tail's L(eps/eta), vlocRasterX = V_long's,
     //! xcRasterX = rasterX: the XC raster has no bound of its own).  THROWS when there is no stated calibration (that run self-calibrates).
     GPWTolerances Stated(GPWTolerances t) const;
@@ -590,5 +639,26 @@ struct GridAccuracy
 private:
     GridAccuracy(const GridCalibration& calibration) : eps(0.0), cal(calibration) {}   //!< \c NoTarget's
 };
+
+//! \brief RIGOROUS: what the overlap and kinetic lattice series drop at a screen, summed (\c LatticeSum1E::DroppedSeriesBound; lane S 2026-12-26).
+//!
+//! The image \f$n\f$ of the pair \f$(i,j)\f$ contributes \f$K_{ij}(d_n)\f$, \f$d_n=|R_i-R_j-R_n|\f$, with \f$|K_{ij}(d)|\le b_{ij}(d)\f$ (the per-image kernel
+//! bound the series is screened on), and the images with \f$d_n>\rho_{ij}\f$ are dropped, \f$b_{ij}(\rho_{ij})=\varepsilon\f$.  The Bloch phases have modulus 1,
+//! so at every \f$k\f$
+//! \f[ |\Delta K_{ij}(k)|\;\le\;B_{ij}=\sum_{n:\,d_n>\rho_{ij}} b_{ij}(d_n), \qquad \|\Delta S(k)\|_2\le\|\Delta S(k)\|_\infty\le\max_i\sum_j B_{ij}, \f]
+//! the second because \f$\Delta S\f$ is Hermitian; by Weyl it bounds the move of every eigenvalue of S.  Each \f$b_{ij}\f$ falls as
+//! \f$P(d)\,e^{-\mu d^2}\f$, and the sum is taken until \f$b_{ij}<10^{-8}\varepsilon\f$: the images past that are left out of \f$B\f$.
+struct DroppedSeries
+{
+    double element = 0.0;   //!< \f$\max_{ij}B_{ij}\f$
+    double norm    = 0.0;   //!< \f$\max_i\sum_jB_{ij}\f$: bounds \f$\|\Delta S\|_2\f$
+};
+//! The two series screened on their own kernel's bound: the overlap, and the kinetic energy (its 1/2 included, Ha).
+enum class SeriesKernel {Overlap, Kinetic};
+
+//! \brief The largest screen <= \a start whose dropped-overlap bound \a overlapNorm(screen) meets \a limit, to a few percent: the bound is close to
+//! linear in the screen, so each step scales by limit / bound (at most 0.95) and is re-evaluated, and the value returned was itself checked.
+//! THROWS for a limit no screen above 1e-30 meets.
+double TightenScreenForOverlap(double start, double limit, const std::function<double(double)>& overlapNorm);
 
 } // namespace qchem::BasisSet::Gaussian

@@ -78,7 +78,9 @@ Routes AuditRoutes(const SolidCalculation& c)
         return R.TakeValue();
     };
     BasisSet::Gaussian::GPWTolerances fin=run;   fin.pairRoutingEps=1e-300;
-    BasisSet::Gaussian::GPWTolerances tight=run; tight.densityEps=run.densityEps*kScreenTighter;
+    BasisSet::Gaussian::GPWTolerances tight=run; tight.densityEps=BasisSet::Gaussian::DensityEps(run)*kScreenTighter;   // the value USED: an unstated one is stored as 0
+    if (!(BasisSet::Gaussian::DensityEps(tight)<BasisSet::Gaussian::DensityEps(run)))
+        throw std::logic_error("fixedD::AuditRoutes: the screening reference is no tighter than the run, so its route would compare the run with itself");
     const auto Rr=audit(fin,   "every pair on the finest level (pairRoutingEps 1e-300)");
     const auto Rs=audit(tight, "collocation floor densityEps x 1e-2");
     Routes r{.routingΔE=Rr.ΔE, .routingΔH=Rr.maxAbsΔH, .screenΔE=Rs.ΔE, .screenΔH=Rs.maxAbsΔH};

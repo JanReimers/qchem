@@ -64,6 +64,9 @@ struct DavidsonParams
     size_t maxSubspace=40;     //!< restart on the Ritz vectors past this dimension (>= 2 nRoots)
     Stop   stop       =Stop::Converged;
     double signMargin =0.0;    //!< Stop::Sign: |λ| below this is not told from zero (the caller derives it from its own accuracy)
+    //! Stop::Sign with a signMargin > 0 and a lowest root CONVERGED to tol whose sign is still Undecided: the solve goes on to
+    //! ‖r_1‖ <= signMargin, so that "zero to within the margin" is a statement about the eigenvalue and not about a loose residual
+    //! (\c DavidsonSolution::zeroToMargin).  Where maxIter or a stagnation ends it first, the solve still succeeds, Undecided.
     //! Stop::Sign, once the sign is Negative: go on, in the same subspace, until ‖r_1‖ <= negativeResolution |θ_1|, so that the VECTOR is
     //! usable as well as the sign.  The sign cannot change on the way (θ_1 only falls as the subspace grows).  Infinite (the default): stop at
     //! the first negative θ_1.  When maxIter or a stagnation ends it first, the solve still SUCCEEDS with the sign it proved: the caller
@@ -87,6 +90,8 @@ template <class T> struct DavidsonSolution
     size_t                signIterations=0;  //!< the applications spent when \c sign was settled (0: it never was)
     double                asymmetry=0.0;     //!< ‖(G - G†)/2‖_F on the final subspace: how far A was from Hermitian there
     Sign                  sign=Sign::Undecided;
+    //! Undecided, and ‖r_1‖ <= signMargin with θ_1 in [-signMargin, 2 signMargin]: some eigenvalue lies within 3 signMargin of zero, resolved.
+    bool                  zeroToMargin=false;
 };
 
 //! WHY a solve did not finish.  It carries the residual reached, so the caller can report how far off it was.
