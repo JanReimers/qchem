@@ -1595,6 +1595,56 @@ TEST(CalculationFacade, AStageGDMDirectionIsLBFGSColdAndOnAKeptHistoryPRCGOtherw
     EXPECT_EQ(filedRow("stage gdm direction restored without history"), "PR-CG x Joint (a restored stage with no saved history kept)");
 }
 
+// A PILOT ROUND IS ONE RULE IN EVERY KIND (user ruling 2026-12-26, "Yes, L-BFGS"; controller: "One rule in every kind"): on a stated Ladder
+// the entry stage files "(a cold stage)" and every round the grid pilot re-converges files "(a pilot round on changed grids)", the solid's
+// words (its gate: SolidSession.APilotRoundRunsLBFGSByDefaultWithAndWithoutMOM).  An unstated accelerator is DIIS here: no GDM, no row.
+namespace
+{
+    void ExpectPilotRoundsFileTheirDirection(const std::string& runPrefix)
+    {
+        const auto* filed=FiledRun(runPrefix);
+        ASSERT_TRUE(filed);
+        ASSERT_TRUE((*filed)["scfTotal"].contains("pilotIterations")) << "the case must raise a grid, or it does not test the pilot";
+        const auto rows=policy::Rows(*filed, "StageGDMDirection");
+        size_t cold=0, pilot=0;
+        for (const auto& r : rows)
+        {
+            const std::string decided=r["decided"].get<std::string>();
+            if (decided=="L-BFGS x Joint (a cold stage)") ++cold;
+            else if (decided=="L-BFGS x Joint (a pilot round on changed grids)")
+            {
+                ++pilot;
+                EXPECT_NE(r["reason"].get<std::string>().find("Measured on solids only"), std::string::npos);
+            }
+            else ADD_FAILURE() << "neither the entry stage nor a pilot round: " << decided;
+        }
+        size_t reconverged=0;
+        for (const auto& r : (*filed)["gridPilot"]["rounds"]) if (r.contains("scf") && r["scf"].contains("result")) ++reconverged;
+        EXPECT_EQ(cold, 1u) << "the entry stage";
+        EXPECT_GT(reconverged, 0u);
+        EXPECT_EQ(pilot, reconverged) << "one row per re-converged round";
+    }
+}
+TEST(CalculationFacade, AMoleculesPilotRoundFilesThePilotRoundDirection)
+{
+    {
+        report::Run run("pilot round direction molecule");
+        const RunOptions o{.model=Model::LDA, .accuracy=AccuracyTarget(1e-8), .accelerator=SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}};
+        ASSERT_TRUE(MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), o)).TakeValue()->Converge());
+    }
+    ExpectPilotRoundsFileTheirDirection("pilot round direction molecule@");
+}
+TEST(CalculationFacade, AnAtomsPilotRoundFilesThePilotRoundDirection)
+{
+    {
+        report::Run run("pilot round direction atom");
+        const RunOptions o{.model=Model::LDA, .accuracy=AccuracyTarget(1e-8), .accelerator=SCFAccelerators::Type::Ladder,
+                           .atom={.type=AtomType::Gaussian, .basisPool=BasisSetAccuracy::Low}};
+        ASSERT_TRUE(AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, o)).TakeValue()->Converge());
+    }
+    ExpectPilotRoundsFileTheirDirection("pilot round direction atom@");
+}
+
 // THE SAVED GDM HISTORY (OpenWork [G7], user rulings 2026-12-23 "Grid + small moves" and 2026-12-24 "Yes, use L-BFGS"): the warm
 // restores above, on the DEFAULT direction.  The state file carries the producer's L-BFGS pairs (format 2.1) and policy
 // RestoredGDMHistory KEEPS them for a changed grid or a move inside GDMHistoryPolicy's bound, so the restored stage runs L-BFGS starting

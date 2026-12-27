@@ -743,6 +743,42 @@ TEST(SolidState, AGridRestoreOnLBFGSStartsFromTheSavedGDMHistory)
     }
 }
 
+// A MOM RESTORE STEPS LIKE ITS PLAIN TWIN (lane A 2026-12-26).  At kT = 0 MOM picks a closed shell's aufbau orbitals, so stating it on a
+// restore changes nothing.  Before, the MOM refill rebuilt the carried Fock a second time in its own eigenbasis: GDM stepped on a gradient of
+// roundoff size, L-BFGS stored that step with the next point's whole gradient as a curvature pair, and the direction collapsed.  MEASURED on
+// main ff1a7d633, this case as a deck (Ecut 20 -> 28, 6 pairs kept): 11 iterations with MOM, 2 without, one energy.
+TEST(SolidState, AMOMGridRestoreTakesTheStepsOfItsPlainTwin)
+{
+    qchem::testsupport::ScratchDir scratch("MOMRestore");
+    SiRun si=Si(ivec3_t(1,1,1));
+    const std::string file=scratch.File("si_gamma.h5");
+    RunOptions o=Options(0, file);
+    o.accelerator=SCFAccelerators::Type::GDM;
+    SCFParams p=Params();
+    p.MinFD=1e-7; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt;
+    o.scf=p;
+    { auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, o)).TakeValue(); ASSERT_TRUE(calc->Converge()); }
+    auto saved=ReadState(file);
+    ASSERT_TRUE(saved);
+    ASSERT_TRUE(saved->gdmHistory && saved->gdmHistory->Pairs()>0) << "the premise: the state carries L-BFGS pairs";
+    o.saveStateTo="";
+    o.solid.densityEcut=28.0;
+    auto restore=[&](bool mom)
+    {
+        SCFParams q=p; q.UseMOM=mom;
+        auto R=SolidCalculation::Restart(file, SolidSetup::Resolve(*si.lat, si.mol, o), q);
+        EXPECT_TRUE(R) << (mom ? "MOM" : "plain");
+        if (!R) return std::make_pair(size_t(0), 0.0);
+        auto res=(*R)->Result();
+        EXPECT_TRUE(res) << (mom ? "MOM" : "plain");
+        return res ? std::make_pair(size_t(res->IterationCount()), res->Energy()) : std::make_pair(size_t(0), 0.0);
+    };
+    const auto plain=restore(false), mom=restore(true);
+    ASSERT_GT(plain.first, 0u);
+    EXPECT_EQ(mom.first, plain.first) << "iterations";
+    EXPECT_NEAR(mom.second, plain.second, 1e-9);   // two runs at [F,D] 1e-7: the energy is quadratic in it
+}
+
 // A restart enters the Ladder at its GDM rung at kT = 0 only (user 2026-10-21; the NaF gates GPW_NaF.Γ_Imp_eq{ExactResume,
 // ColdStart} pin the integer-occupation win).  A SMEARED restart from a kT = 0 state must start on DIIS: the restored D' is
 // idempotent, so GDM would ENGAGE and minimise with integer occupations, never applying the smearing (measured 2026-10-21

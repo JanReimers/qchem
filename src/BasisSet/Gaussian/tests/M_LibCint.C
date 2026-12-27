@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <memory>
 #include <random>
 #include <utility>
@@ -22,6 +23,7 @@ import qchem.StructureData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;     // PGData (the IBS IS-A one)
 import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;        // the evaluator under test
 import qchem.BasisSet.Gaussian.PG_Cart;                           // Orbital_IBS (M&D reference)
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;            // NR_Evaluator: the group blocks and pullbacks the Coulomb fit runs on
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.BasisSet.Internal.Orbital_ERI4_IBS;
@@ -253,4 +255,98 @@ TEST(M_LibCint, coulomb_fit_geometry_gradients_match_finite_differences_of_the_M
     EXPECT_GT(largest, 0.1) << "the contractions move with the atoms";
     rvec3_t s3(0,0,0), s2(0,0,0); for (size_t A=0;A<R0.size();++A) { s3+=g3[A]; s2+=g2[A]; }
     EXPECT_LT(norm(s3), 1e-9); EXPECT_LT(norm(s2), 1e-9);
+}
+
+// THE COULOMB FIT'S INTEGRALS UP TO l = 6 (the user's ruling on the generated fit basis, 2026-12-26; doc/Records/GeneratedFitBasis.md §5: a
+// product of two d shells is a g function, of two f shells an i function).  <ab|k> by the group blocks the fit tensor is built from, and
+// (k|l), against libcint's int3c2e / int2c2e, each fit l judged against its own largest entry.  Until this day our side stopped at l = 3
+// (Hermite1's fixed table).  Two atoms off every axis, so no entry vanishes by symmetry; f orbitals, so the top corner is f x f x i
+// (R_NLM to order 12): the case the asserts-live (RelChecked) tier needs to exercise every table index of the path.
+namespace
+{
+using MnDEval = BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator;
+
+Molecule OffAxisOH()
+{
+    Molecule m;
+    m.Insert(Site{.Z=8, .R={0.1,-0.2, 0.3}});
+    m.Insert(Site{.Z=1, .R={0.7, 1.1,-0.9}});
+    return m;
+}
+constexpr size_t kTopFitL=6;
+const rvec_t theOrbitalExponents{0.9}, theFitExponents{1.4};
+} //namespace
+
+TEST(M_LibCint, coulomb_fit_integrals_match_through_l6)
+{
+    const Molecule oh=OffAxisOH();
+    const Orbital_IBS orb(std::make_shared<::qchem::BasisSet::BasisCache>(), theOrbitalExponents, 3,        &oh);   // s..f
+    const Orbital_IBS fit(std::make_shared<::qchem::BasisSet::BasisCache>(), theFitExponents,     kTopFitL, &oh);   // s..i
+    const auto& e=dynamic_cast<const MnDEval&>(orb); const auto& f=dynamic_cast<const MnDEval&>(fit);   // a test may cheat
+    const LibCintEval lc(dynamic_cast<const PGData&>(orb), &oh), lf(dynamic_cast<const PGData&>(fit), &oh);
+    ASSERT_EQ(lc.size(), e.size()); ASSERT_EQ(lf.size(), f.size());
+
+    std::array<double,kTopFitL+1> worst3{}, largest3{}, worst2{}, largest2{};
+    auto l=[&](size_t k){ return size_t(f.pols[k].GetTotalL()); };
+    const auto R=lc.RepulsionThreeC_Matrix(lf);
+    const auto &G=e.LContractionGroups(), &GF=f.LContractionGroups();
+    const auto  S=e.LMultipletRanges(), SF=f.LMultipletRanges();
+    std::vector<double> out;
+    for (size_t ga=0;ga<G.size();ga++) for (size_t gb=0;gb<G.size();gb++) for (size_t gc=0;gc<GF.size();gc++)
+    {
+        // One exponent per l and centre: every group is one LMultiplet.
+        ASSERT_EQ(G[ga].second-G[ga].first, 1u); ASSERT_EQ(GF[gc].second-GF[gc].first, 1u);
+        const auto [a0,a1]=S[G[ga].first]; const auto [b0,b1]=S[G[gb].first]; const auto [c0,c1]=SF[GF[gc].first];
+        out.assign((a1-a0)*(b1-b0)*(c1-c0), 0.0);
+        e.RepulsionThreeCGroupBlock(ga, e, gb, f, gc, out.data());
+        size_t q=0;
+        for (size_t a=a0;a<a1;a++) for (size_t b=b0;b<b1;b++) for (size_t c=c0;c<c1;c++,q++)
+        {
+            worst3  [l(c)]=qchem::NanMax(worst3  [l(c)], std::fabs(out[q]-R.dense[c](a,b)));
+            largest3[l(c)]=qchem::NanMax(largest3[l(c)], std::fabs(R.dense[c](a,b)));
+        }
+    }
+    const rsmat_t M=lf.RepulsionTwoC_Matrix(), Mq=BasisSet::Gaussian::PG_Cart::MakeRepulsion2C(&dynamic_cast<const PGData&>(fit));
+    for (size_t k=0;k<f.size();k++) for (size_t m=k;m<f.size();m++)
+    {
+        const size_t top=std::max(l(k),l(m));
+        worst2  [top]=qchem::NanMax(worst2  [top], std::fabs(Mq(k,m)-M(k,m)));
+        largest2[top]=qchem::NanMax(largest2[top], std::fabs(M(k,m)));
+    }
+    for (size_t L=0;L<=kTopFitL;L++)
+    {
+        std::printf("  [fit l=%zu] <ab|k> %.1e of %.1e, (k|l) %.1e of %.1e\n", L, worst3[L], largest3[L], worst2[L], largest2[L]);
+        EXPECT_GT(largest3[L], 1e-2) << "l=" << L << ": the 3-centre block compared is not trivially zero";
+        EXPECT_LE(worst3[L], 1e-12*largest3[L]) << "<ab|k>, fit l=" << L;
+        EXPECT_LE(worst2[L], 1e-12*largest2[L]) << "(k|l), top l=" << L;
+    }
+}
+
+// The same integrals' geometry pullbacks (the Dunlap force, Enzyme over MnD) through l = 6 against libcint's analytic ip1 / ip2.
+TEST(M_LibCint, coulomb_fit_pullbacks_match_through_l6)
+{
+    const Molecule oh=OffAxisOH();
+    const Orbital_IBS orb(std::make_shared<::qchem::BasisSet::BasisCache>(), theOrbitalExponents, 2,        &oh);   // s..d
+    const Orbital_IBS fit(std::make_shared<::qchem::BasisSet::BasisCache>(), theFitExponents,     kTopFitL, &oh);   // s..i
+    const auto& e=dynamic_cast<const MnDEval&>(orb); const auto& f=dynamic_cast<const MnDEval&>(fit);
+    const LibCintEval lc(dynamic_cast<const PGData&>(orb), &oh), lf(dynamic_cast<const PGData&>(fit), &oh);
+    std::mt19937 rng(11); std::uniform_real_distribution<double> u(-1.0, 1.0);
+    rmat_t D(e.size(), e.size()); for (size_t i=0;i<e.size();i++) for (size_t j=0;j<=i;j++) D(i,j)=D(j,i)=u(rng);
+    for (size_t L=4;L<=kTopFitL;L++)
+    {
+        rvec_t c(f.size()); for (size_t k=0;k<f.size();k++) c[k]= size_t(f.pols[k].GetTotalL())==L ? u(rng) : 0.0;   // one l at a time
+        rsmat_t A(f.size()); for (size_t k=0;k<f.size();k++) for (size_t m=k;m<f.size();m++) A(k,m)=c[k]*c[m];
+        const auto g3=e.RepulsionThreeCPullback(f, D, c, &oh), g2=f.RepulsionTwoCPullback(A, &oh);
+        const auto r3=lc.RepulsionThreeC_Gradient(lf, D, c),   r2=lf.RepulsionTwoC_Gradient(c);
+        double d3=0.0, s3=0.0, d2=0.0, s2=0.0;
+        for (size_t a=0;a<r3.size();a++)
+        {
+            d3=qchem::NanMax(d3, norm(g3[a]-r3[a])); s3=qchem::NanMax(s3, norm(r3[a]));
+            d2=qchem::NanMax(d2, norm(g2[a]-r2[a])); s2=qchem::NanMax(s2, norm(r2[a]));
+        }
+        std::printf("  [fit pullback l=%zu] 3-centre %.1e of %.1e, 2-centre %.1e of %.1e\n", L, d3, s3, d2, s2);
+        EXPECT_GT(s3, 1e-2); EXPECT_GT(s2, 1e-2);
+        EXPECT_LE(d3, 1e-10*s3) << "Σ D c ∂(ij|k)/∂R, fit l=" << L;
+        EXPECT_LE(d2, 1e-10*s2) << "Σ c c ∂(k|l)/∂R, fit l=" << L;
+    }
 }
