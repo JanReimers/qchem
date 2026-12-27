@@ -48,6 +48,7 @@ qchem.BasisSet.Gaussian.Lattice.LocalPPLongStore
 qchem.BasisSet.Gaussian.Lattice.RasterLadder
 qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView
 qchem.BasisSet.Gaussian.PG_Cart
+qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit   # landed on main before this audit did; the sample is lane H's
 qchem.BasisSet.Gaussian.PG_Cart.Symmetry
 qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt
 qchem.BasisSet.Gaussian.Point.BasisFiles
