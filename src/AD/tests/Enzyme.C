@@ -29,11 +29,12 @@ void CoupledGradient(const double* x, double* g, const Ctx* c)
     for (size_t i=0; i<c->n; i++) g[i]=0.0;
     AD::ReverseInto<Coupled>(AD::Active{x,g}, *c);
 }
-//! The value goes through a caller's buffer z: z_i = exp(-a x_i), y_i = z_i z_{i+1}.
+//! The value goes through a caller's buffer z of n+1 numbers: z_i = exp(-a x_i) and z_n = z_0 z_1.  The result is n-1 numbers, y_i = z_i z_{i+2}.
 void ThroughABuffer(const double* x, double* y, double* z, const Ctx* c)
 {
     for (size_t i=0; i<c->n; i++) z[i]=std::exp(-c->a*x[i]);
-    for (size_t i=0; i<c->n; i++) y[i]=z[i]*z[(i+1)%c->n];
+    z[c->n]=z[0]*z[1];
+    for (size_t i=0; i+1<c->n; i++) y[i]=z[i]*z[i+2];
 }
 //! sum_i x_i u_i w_i, stored in s.
 void Triple(const double* x, double* s, const double* u, const double* w, const Ctx* c)
@@ -127,18 +128,24 @@ TEST(EnzymeWrapper, ForwardIntoOverReverseIsTheHessianTimesADirection)
     for (size_t i=0; i<N; i++) EXPECT_NEAR(Hv[i], (plus[i]-minus[i])/(2*h), 1e-8) << "i=" << i;
 }
 
+// The three arrays have three different lengths, so a stride taken from the wrong one shows.
 TEST(EnzymeWrapper, ForwardInto3GivesThreeDirectionsInOnePass)
 {
-    std::array<double,3*N> dx{}, dy{}, dz{};
+    constexpr size_t nx=N, ny=N-1, nz=N+1;
+    std::array<double,3*nx> dx{};
+    std::array<double,3*ny> dy{};
+    std::array<double,3*nz> dz{};
     const std::array<size_t,3> along{0,2,3};                       // the three directions: these coordinates
-    for (size_t k=0; k<3; k++) dx[k*N+along[k]]=1.0;
-    Vec y{}, z{};
-    AD::ForwardInto3<ThroughABuffer>(AD::Active{x0.data(),dx.data()}, N, AD::Active{y.data(),dy.data()}, N, AD::Active{z.data(),dz.data()}, N, ctx);
-    for (size_t k=0; k<3; k++) for (size_t i=0; i<N; i++)
+    for (size_t k=0; k<3; k++) dx[k*nx+along[k]]=1.0;
+    std::array<double,ny> y{};
+    std::array<double,nz> z{};
+    AD::ForwardInto3<ThroughABuffer>(AD::Active{x0.data(),dx.data()}, nx, AD::Active{y.data(),dy.data()}, ny, AD::Active{z.data(),dz.data()}, nz, ctx);
+    for (size_t k=0; k<3; k++)
     {
-        const size_t j=(i+1)%N;
-        const double dz_i= along[k]==i ? -ctx.a*z[i] : 0.0, dz_j= along[k]==j ? -ctx.a*z[j] : 0.0;
-        EXPECT_NEAR(dz[k*N+i], dz_i, 1e-15) << "direction " << k << " i=" << i;
-        EXPECT_NEAR(dy[k*N+i], dz_i*z[j]+z[i]*dz_j, 1e-15) << "direction " << k << " i=" << i;
+        std::array<double,nz> d{};                                 // dz along direction k, by hand
+        d[along[k]]=-ctx.a*z[along[k]];
+        d[N]=d[0]*z[1]+z[0]*d[1];
+        for (size_t i=0; i<nz; i++) EXPECT_NEAR(dz[k*nz+i], d[i], 1e-15) << "direction " << k << " i=" << i;
+        for (size_t i=0; i<ny; i++) EXPECT_NEAR(dy[k*ny+i], d[i]*z[i+2]+z[i]*d[i+2], 1e-15) << "direction " << k << " i=" << i;
     }
 }

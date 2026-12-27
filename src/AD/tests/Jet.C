@@ -71,14 +71,28 @@ TEST(Jet, ATranslationInvariantQuantitysDifferentialSumsToZero)
 
 TEST(Jet, ThePullbackAccumulatesAWeightedDifferential)
 {
-    const Jet f=Distance(kR,0,2), g=Distance(kR,1,3);
+    const Jet f=Distance(kR,0,2), g=Distance(kR,1,2);   // both touch point 2, whose two parts must add up
     std::vector<V3> F(kR.size(), V3(0,0,0));
     f.AddWeightedTo(F, 2.0);
     g.AddWeightedTo(F, -0.5);
     const Jet sum=2.0*f-0.5*g;   // the same thing, by arithmetic
     for (size_t A=0;A<kR.size();A++) EXPECT_LT(norm(F[A]-sum.D(A)), 1e-15) << "point " << A;
     std::vector<V3> small(2);
-    EXPECT_THROW(g.AddWeightedTo(small, 1.0), std::out_of_range) << "point 3 is past a two-point array";
+    EXPECT_THROW(g.AddWeightedTo(small, 1.0), std::out_of_range) << "point 2 is one past a two-point array";
+}
+
+TEST(Jet, ArithmeticWithAPlainNumber)
+{
+    const V3 d(1,2,-4);
+    const Jet x(3.0, 5, d);
+    auto is=[](const Jet& j, double v, const V3& dv) {return j.Value()==v && j.D(5)==dv;};   // small integers and powers of two: exact
+    EXPECT_TRUE(is(-x,     -3.0, -1.0*d));
+    EXPECT_TRUE(is(x+2.0,   5.0, d));
+    EXPECT_TRUE(is(2.0+x,   5.0, d));
+    EXPECT_TRUE(is(x-1.0,   2.0, d));
+    EXPECT_TRUE(is(7.0-x,   4.0, -1.0*d));
+    EXPECT_TRUE(is(4.0*x,  12.0, 4.0*d));
+    EXPECT_TRUE(is(x/4.0,  0.75, 0.25*d));
 }
 
 TEST(Jet, MergingKeepsTheListSortedWithNoDuplicates)
