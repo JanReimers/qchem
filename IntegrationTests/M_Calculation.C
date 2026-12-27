@@ -521,7 +521,7 @@ void ExpectAFlatPoint(int Z, int multiplicity, double E)
     {
         report::ClearGlobal();
         {
-            report::Run run("open shell");
+            report::Run run("partly filled p manifold");
             auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(atom, {.multiplicity=multiplicity, .model=Model::HF, .accelerator=acc, .molecule={.basis="dzvp"}})).TakeValue();
             ASSERT_TRUE(calc->Converge());
             EXPECT_NEAR(calc->Energy(), E, 1e-8);
@@ -538,9 +538,9 @@ void ExpectAFlatPoint(int Z, int multiplicity, double E)
     }
 }
 }
-TEST(DZVP_B, HF_M2_TheOpenShellStopsOnAFlatPoint) {ExpectAFlatPoint(5, 2, -24.5259316138);}
-TEST(DZVP_C, HF_M3_TheOpenShellStopsOnAFlatPoint) {ExpectAFlatPoint(6, 3, -37.6826340152);}
-TEST(DZVP_O, HF_M3_TheOpenShellStopsOnAFlatPoint) {ExpectAFlatPoint(8, 3, -74.7936071035);}
+TEST(DZVP_B, HF_M2_ThePartlyFilledPManifoldStopsOnAFlatPoint) {ExpectAFlatPoint(5, 2, -24.5259316138);}
+TEST(DZVP_C, HF_M3_ThePartlyFilledPManifoldStopsOnAFlatPoint) {ExpectAFlatPoint(6, 3, -37.6826340152);}
+TEST(DZVP_O, HF_M3_ThePartlyFilledPManifoldStopsOnAFlatPoint) {ExpectAFlatPoint(8, 3, -74.7936071035);}
 
 // THE MARGIN HIDES NO WEAK SADDLE: the weakest true one found (lane A 2026-12-27), water with both bonds stretched 1.37x, just past the onset of its
 // RHF -> UHF instability.  Its external lambda_min is -1.3e-4 Ha, 42 times the margin.
