@@ -178,6 +178,27 @@ than 1e-10 Ha, and one iteration count changed: `ResponsePolarizability.GPW_Si_k
 the FFT's roundoff: in the raster pilot's re-convergence the GDM line search weighs an energy difference of 1.8e-15 Ha, below the energy's noise, and so changes to the
 [F,D] rule one step earlier.  Both runs meet the gate at the same energy.
 
+## Mut: planted errors, the second pass (2026-12-27)
+
+The eight above were all in SolidHarmonics, DIIS and PointSet.  This pass took the rest with `scripts/plant-errors`: 119 errors that compiled, 109 caught in the end (2 by a crash),
+10 equivalent.  When first tried, 41 were missed.
+
+| file | caught | equivalent | what the new tests add |
+|---|---|---|---|
+| NUFFT | 18 | 2 | the bound is reached by the worst plane wave (a bound cut to a tenth passed before), a repeated coefficient, every face of the box |
+| SpecialFunctions | 17 | 2 | Bessel functions at a tiny argument, Legendre polynomials |
+| Projections | 14 | 2 | the arithmetic, the empty record, the refusals, the key order |
+| Matrix3D, matrix3d, vector3d | 23 | 1 | a nearly diagonal matrix, rows and columns |
+| FFT | 10 | 0 | wrong grid sizes |
+| BlasProducts | 9 | 0 | the slab product overwrites what was there |
+| RkDerivatives, Rk_Gaussian, Rk_Slater | 18 | 3 | the refusals on both sides of each limit |
+
+The equivalent ten, and why no test can see them: the complex conjugate of a transform read only by its absolute value; a `floor` before an index that is wrapped anyway; a rescaling
+factor normalised at the end; a value set twice, the same to roundoff; a guard for a length no caller passes; two limits the next function checks again; the transposed read of a symmetric
+matrix; two size checks that Blaze repeats with an exception of the same family.
+
+No planted error was a real one.
+
 ## Step 8b: the end (2026-12-27)
 
 ![qcMath main sequence, end](../diagrams/ModuleReview_qcMath_8b_main_sequence.svg)
