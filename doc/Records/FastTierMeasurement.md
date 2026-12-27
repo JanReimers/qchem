@@ -40,3 +40,51 @@ canary; the other 5-7 are pilots, stopping rules, restarts or accelerators, whic
 | k-weights | nearly all | the weight sum and charge are asserted; a compensated change needs the k canary |
 
 If the canaries turn out to add nothing over the existing <= 5 s tests in the screens class, the proposal fails and I will say so.
+
+## 2. Inventory: what already evaluated a vendored D (step 1)
+
+Times are land172's short / long logs, serial.
+
+| test | route | s |
+|---|---|---|
+| `GPW_MnO2...FixedDHoldsItsAnchorAtTheBeckeLimit` | Becke, +U projectors | 120 |
+| `GPW_MnO2...PilotSeesTheBallRasterMissAtFixedD` | Becke against raised rasters | 87 |
+| `GPW_MnO.Γ_Shub...FixedDHoldsItsAnchor` | Becke | 77 |
+| `GPW_MnO.k222_Uni...FixedDHoldsItsAnchor` | raster, k-points | 63 |
+| `GPW_MnO2.Γ_Becke_U...FixedDHoldsItsAnchor` | Becke, +U projectors | 50 |
+| `GPW_NiO.k222...FixedDHoldsItsAnchor_Long` | Becke, k-points | ~900 |
+
+They are slow because they go through the SCF: `fixedD::Measure` runs one bounded step of `Converge`, so MnO k222 collocates 16 densities
+where one evaluation needs one.  The site partition (site moments, 5.5-19 s) is in every `GetTotalEnergy` too, and no pin reads it.
+So none could be reused at <= 5 s as it stood.
+
+## 3. The canaries (step 2): `src/Calculation/tests/FixedDCanary.C`
+
+One point, one `BuildHamiltonian`, one `RefreshForDensity`, no iterator.  Pinned per term: its energy (1e-9 Ha) and three probes
+x^T H_t x of its matrix (1e-8); and max|[F,D]|.  The probes replace max|H_ij| against a stored reference: they bound ||dH||_F
+statistically with three numbers a term instead of a matrix file.  They are not a proof for one draw: a dH that is orthogonal to
+all three x x^T is missed.  Pins are the values on main 4e0754346: they detect a move, they do not certify a number.  One case has an
+absolute check: NaF_k333_raster is an exact resume at kT 0, and its terms sum to the producer's SCF energy within 1e-9.
+
+| canary | what only it covers | wall s, 1 thread (range of 2 runs) | RAM MB |
+|---|---|---|---|
+| NaF_k333_default | the eps-1e-5 setup a user gets | 1.0-1.2 | 72 |
+| NaF_k333_raster | complex (non-TRIM) blocks; the restart claim | 1.2-1.3 | 71 |
+| NaF_k333_becke_eps | the eps-sized Becke mesh | 1.7-2.0 | 144 |
+| MnO_raster | magnetic group, LSDA on the raster | 5.7-5.9 | 165 |
+| MnO_raster_U | +U (4 eV on Mn d), spherical | 7.1-8.6 | 169 |
+| MnO_becke | Becke, d metal | 7.6-8.9 | 332 |
+| MnO_becke_PBE | GGA | 11.4-13.7 | 585 |
+| MnO_k222_raster | k fold under the magnetic group | 15.3-16.7 | 176 |
+| MnO2_becke_dD | near-singular basis (lambda_min 6.8e-7), +U projectors at U 0 | 21.4-25.6 | 852 |
+| NiO_k222_becke | free k222, Becke | 28.7-34.5 | 958 |
+
+**The 5 s target is met by 3 of 10.**  The rest are one density collocation plus one gather per spin and block on a d metal (MnO k222: 12.7 of
+15.3 s), and on Becke the mesh plus the Phi tables (NiO: 9.4 s + 18.7 s).  Nothing repeated is left in them; the claim was not cut.
+**The tier target is met**: 101-118 CPU-s together, on ~1004 s of tests at <= 5 s, so ~4.7 min at -j4.
+
+- Every pin reproduces to the last bit at 1, 2 and 4 threads in Release and at 4 in RelChecked, so the tolerances have room; another CPU was not tried.
+- One new vendored state, `NaF_k333_Uni_SR2.h5` (133 kB, 12 s to remake).  The others are the existing files; a D need not be
+  converged for the H it is put into, so the PBE and Becke rows reuse the LDA raster state.
+- **TiO2 has no canary**: the smallest saved state is 1.8 MB, and it adds no route that MnO2 (same rutile structure) and MnO_becke_PBE do not have.
+- A GGA canary cannot state Kerker mixing: the setup refuses it (policy GGARoute).
