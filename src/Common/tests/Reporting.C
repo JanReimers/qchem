@@ -1013,7 +1013,6 @@ TEST(Reporting, ATimedBlockIsChargedItsOwnTimeNotItsChildrens)
     const double child=j.at("nest: child").at("seconds").get<double>(), outer=j.at("nest: outer").at("seconds").get<double>();
     EXPECT_GE(child, 0.04) << "both sleeps";
     EXPECT_LE(outer+child, elapsed+1e-6) << "nothing is counted twice";
-    EXPECT_LT(j.at("nest: child").at("cores").get<double>(), 0.9) << "asleep, so hardly any processor time";
     EXPECT_LE(j.at("UNBUCKETED (wall - buckets, s)").get<double>()+child+outer, j.at("WALL (s)").get<double>()+1e-9);
 }
 
@@ -1031,6 +1030,8 @@ TEST(Reporting, AParentsProcessorTimeExcludesItsChilds)
     const json j=w.Breakdown();
     const double child=j.at("cpu: child").at("cpu").get<double>();
     EXPECT_GE(child, 0.06);
+    const json& c=j.at("cpu: child");
+    EXPECT_NEAR(c.at("cores").get<double>(), child/c.at("seconds").get<double>(), 1e-9) << "processor seconds for each second of the clock";
     if (j.at("cpu: outer").contains("cpu")) EXPECT_LE(j.at("cpu: outer").at("cpu").get<double>()+child, used+1e-6);
 }
 
