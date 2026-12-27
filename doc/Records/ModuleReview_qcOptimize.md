@@ -65,13 +65,36 @@ counts, so dropping the carried radius passes; no test demands `GradientDisagree
 **Checked and found right**: the BFGS update and its skip, the RFO eigenproblem, the two-loop recursion, both predicted changes, the projections, the order of budget and convergence, the typed
 failure path.
 
-### What waits for a decision: F10
+### What waits for the user: F10, the radius below the noise
 
-The hold is the approved design's rule 2 (`doc/Records/VOptimizeDIP_Design.md` §4, user 2026-11-09).  Two ways out:
+The hold is the approved design's rule 2 (`doc/Records/VOptimizeDIP_Design.md` §4).  The controller takes the question to the user, with a measurement (2026-12-27).
 
-- (a) **Judge by the gradients where the values are lost in noise**: the change along the step from both gradients, (g + g') . s / 2, in place of the value difference.  The radius then grows and shrinks
-  at any size.  It cures a frozen radius inside a run too.  It changes the path of real relaxations near convergence.
-- (b) **Repair the resume only**: a radius carried from a collapsed run is dropped for the initial one.  Rule 2 stays; a radius that shrank inside a run stays frozen.
+**Has it happened?**  Not in any saved run, and the saved runs could hardly show it.  All of `~/Code/qchem6-runs` was scanned (1424 logs and 21 JSON files with relaxation rows, 126 distinct
+runs): none has even one step below 1e-4 bohr while its largest gradient component is above 4.5e-5.  But the only relaxation ever RESUMED is one test
+(`Deck.ACappedRelaxResumedFromItsWrittenDeckIsExactCarriesItsCurvatureAndFinishes_Long`), with one coordinate, stopped by its step budget and not by a collapse.  Two collapses are saved, H2O
+and H2O2 in the thread-checker run of 2026-12-02, after rises of 0.21 and 74.5 Ha: wrong energies in that tree, and both pass in the three later weekly runs.
+
+**The candidates**
+
+| | below the noise, the radius | known from |
+|---|---|---|
+| (a) gradients | is judged by (g + g') . s / 2 in place of the value difference | Hager and Zhang 2005, see below |
+| (b) resume only | is held as now; a radius carried from a collapsed run is dropped | -- |
+| (c) relaxed ratio | is judged by (change + r noise) / (predicted + r noise), r > 2: the ratio tends to one near 1, so a short step always lets it grow | Sun and Nocedal, arXiv 2201.00973, eq. 7 and Lemma 2 |
+
+**The literature form of (a)**, read in the paper (SIAM J. Optim. 16, 170, §4): the function is replaced by the quadratic that matches its value at 0 and its slopes at 0 and at the step, whose
+change is exactly step x (slope at 0 + slope at the step) / 2.  Put into the first Wolfe condition it gives their "approximate Wolfe" condition, (2 delta - 1) phi'(0) >= phi'(step).  The error is of
+third order in the step.  They use it only while phi(step) <= phi(0) + epsilon, epsilon an estimate of the error in the value: our rule 1.  Theirs is a line search; using the same quadratic in a
+trust-region ratio is our adaptation.  Sun and Nocedal keep the values and do not discuss gradients.
+
+**Why it cannot freeze.**  The ratio's error from the values is noise / (|g| radius): it grows as the radius shrinks.  From the gradients it is (error of g) / |g|, whatever the radius, and the force
+threshold already keeps |g| above the force error.
+
+**Beside policy `GDMEnergyFloor`**: the same idea, and the same sentence explains both: "below the energy's noise an energy comparison decides on noise, so the gradient decides instead".  Three
+differences.  GDM asks whether the gradient's NORM fell; (a) integrates the slope along the step, which also says how good the model was, as a radius needs.  GDM gives the energy no vote there;
+(a) keeps rule 1, so a rise beyond the noise is still rejected.  GDM needs a bound from the gap to know that it is at the floor; here the model's predicted change says so for each step.
+
+**Still to do, after land174**: the C++ test of the creep, and (a), (b), (c) on the unit cases and on one cheap relaxation.
 
 F1, F2, F3, F11, F12 and F13 need no ruling: each is a fault against the design as written.
 
