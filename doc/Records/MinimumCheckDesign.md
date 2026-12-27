@@ -230,6 +230,8 @@ and a polarized run's internal check fails on the same modes as the external one
 
 ### 8.6 Recommendation (the user decides)
 
+**RULED 2026-12-27 (user: "Keep it"): the stop stays at 1e-4 Ha.**
+
 **Keep 1e-4 Ha.**  The best looser stop, 0.01 θ₁, saves about a quarter of the applications on a minimum and makes a false "minimum" about nine times as likely (0.11% against 0.013%
 of starts), and its λ_min can be a wrong root.  A quarter does not change what the check costs in kind.  What would: the cost of ONE application (§8 measured only their number), and whether the check
 runs by default.
