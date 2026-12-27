@@ -9,7 +9,6 @@ import qchem.Blaze;   // blazem:: in the asserts: invisible to an NDEBUG build
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet;
 import qchem.Structure;
-import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::BasisSet::Gaussian::PG_Cart
@@ -33,17 +32,11 @@ rvec_t EFit_IBS::MakeCharge() const
 }
 
 rmat_t EFit_IBS::MakeRepulsion(const rFIT_CD_ABS& _b) const
-{   
-    // A cross fit-fit repulsion needs the partner's Cartesian data: a fit of another family has none.
-    const PGData* a=&RequireFace<PGData>(this, "PG_Cart EFit_IBS::MakeRepulsion");
-    const PGData* b=&RequireFace<PGData>(_b, "PG_Cart EFit_IBS::MakeRepulsion", "the partner fit");
-    const size_t Na=a->size(),Nb=b->size();
-    const PrimitiveStore scratch;   // b may be another fit (another owner): this fill's lookups die with it (S5)
-    rmat_t s(Na,Nb);
-    for (size_t ia=0;ia<Na;ia++)
-        for (size_t ib=0;ib<Nb;ib++)
-            s(ia,ib)=a->radials[ia]->Repulsion2C(scratch,
-                *b->radials[ib],a->pols[ia],b->pols[ib])*a->ns[ia]*b->ns[ib];
+{
+    if (&_b==static_cast<const rFIT_CD_ABS*>(this)) return rmat_t(Repulsion().Ref());   // against itself: the metric, already cached
+    // A cross fit-fit repulsion needs the partner's Cartesian evaluator: a fit of another family has none.
+    const NR_Evaluator& b=RequireFace<NR_Evaluator>(_b, "PG_Cart EFit_IBS::MakeRepulsion", "the partner fit");
+    const rmat_t s=MakeRepulsion2C(*this, b);
     assert(!blazem::isnan(s));
     return s;
 }

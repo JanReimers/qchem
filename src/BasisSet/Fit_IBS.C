@@ -62,7 +62,7 @@ using cFIT_CD_ABS = FIT_CD_ABS<dcmplx>;  //!< complex (plane-wave, G-space) dens
 //! For molecules the charge density fit error is minimized by using the Dunlap algorithm (B. I. Dunlap, J. W. D. Connolly, and J. R. Sabin, The Journal of Chemical Physics 71, 3396 (1979)). 
 //! Density fitting solves \f$\min_c \|\rho-\sum_c c_c f_c\|_V\f$ in the
 //! Coulomb norm under a charge constraint, so this face serves the Coulomb metric \c Repulsion (the
-//! \f$\langle f_a|1/r_{12}|f_b\rangle\f$ system matrix), its inverse, the cross-repulsion against another CD
+//! \f$\langle f_a|1/r_{12}|f_b\rangle\f$ system matrix), the solve in it, the cross-repulsion against another CD
 //! fit basis (self-energy), and the per-function \c Charge.  SOLE consumer: the non-ortho \c ConstrainedFF
 //! density fitter. So far only the real version is required.
 class FIT_CD_NonOrtho
@@ -83,7 +83,10 @@ public:
     //! refuses with NoGradient.
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const=0;
     virtual ReadOnly< rmat_t> Repulsion   (const rFIT_CD_ABS& g) const=0; //!< cross Coulomb <f_a|1/r12|g_b>, cached.
-    virtual ReadOnly<rsmat_t> InvRepulsion() const=0;  //!< inverse of the Coulomb metric, cached.
+    //! \brief The \a c of \f$Gc=p\f$, \f$G\f$ = \c Repulsion(), on the span the family keeps of a near-singular metric.  CLIENT: the Dunlap fitter (the
+    //! fit, the response fit, the charge constraint's \f$G^{-1}g\f$).  A solve, never an explicit inverse, whose \a c is about 1e6 times
+    //! further off (qchem.BasisSet.CoulombMetricSolver).  The factorization is cached.  THROWS \c CoulombMetricNotPositive when there is none.
+    virtual rvec_t SolveRepulsion(const rvec_t& p) const=0;
 };
 
 template <class T> class FIT_SF_Ortho;

@@ -109,7 +109,7 @@ private:
     //! \f[ Mc=p_M-\lambda g\ \Rightarrow\ c=c_0-\lambda M^{-1}g,\qquad c_0=M^{-1}p_M, \f]
     //! and the constraint fixes \f$\lambda\f$:
     //! \f[ g^Tc_0-\lambda\,g^TM^{-1}g=N\ \Rightarrow\ \lambda=\frac{g^Tc_0-N}{g^TM^{-1}g}. \f]
-    //! Here \c gS \f$=g^TM^{-1}\f$ and \c gSg \f$=g^TM^{-1}g\f$ are cached at construction (geometry-only).  \f$c\f$ is AFFINE in the
+    //! Here \c itsGinvg \f$=M^{-1}g\f$ and \c gSg \f$=g^TM^{-1}g\f$ are cached at construction (geometry-only).  \f$c\f$ is AFFINE in the
     //! density, \f$c=Ap_M+b\f$, \f$A=(I-M^{-1}gg^T/g^TM^{-1}g)M^{-1}\f$, \f$b=M^{-1}gN/g^TM^{-1}g\f$, so the robust energy
     //! \f$E=c^Tp_C-\tfrac12c^TGc\f$ has \f$\partial E/\partial D=\sum_kc_k(ij|f_k)+u^T\partial p_M/\partial D\f$ with \f$u=A^T(p_C-Gc)\f$.
     //! In the Coulomb metric \f$p_M=p_C\f$ and \f$p_C-Gc=\lambda g\f$, while \f$g^TA=0\f$: so \f$u=0\f$ constrained or not, and the Fock
@@ -126,7 +126,7 @@ private:
     mutable InstanceSlotMap<DensePairProjectionIntegrator<T>> itsInt;   //!< by value, by the block's instance: no ownership question to get wrong
     qchem::LazyLock itsIntLock;   //!< itsInt is reached per block from the parallel Fock pass (DeltaScalarFitter::Integrator)
     vec_t<T> g;
-    row_t<T> gS;
+    vec_t<T> itsGinvg;   //!< \f$G^{-1}g\f$
     T        gSg;
     bool     itsConstrained;   //!< the constraint axis (V-FIT-AXES): on for Dunlap's fit, off for the plain least-squares one
 };

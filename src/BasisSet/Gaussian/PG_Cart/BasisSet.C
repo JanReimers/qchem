@@ -41,7 +41,10 @@ struct ContractedLMultiplet
 };
 
 rsmat_t MakeOverlap2C  (const PGData* ab);   // EFit 2-centre fit integrals (named radial kernels)
-rsmat_t MakeRepulsion2C(const PGData* ab);
+//! \brief The Coulomb metric \f$(f_a|1/r_{12}|f_b)\f$ of a fit block, by LMultiplet blocks.  Keeps NO primitive-pair table: a store kept one per pair,
+//! half a gigabyte on TeF6 with a generated set (doc/Records/GeneratedFitBasis.md §5c).  Threaded by rows, the same bits at any thread count.
+rsmat_t MakeRepulsion2C(const Evaluators::PG_Cart_MnD::NR_Evaluator& e);
+rmat_t  MakeRepulsion2C(const Evaluators::PG_Cart_MnD::NR_Evaluator& ea, const Evaluators::PG_Cart_MnD::NR_Evaluator& eb);   //!< between two blocks
 
 class IrrepBasisSet
         : public virtual Evaluatable_IBS<double>,   // a Gaussian AO basis IS evaluatable (was the plain Real_IBS,
@@ -283,7 +286,7 @@ public:
     virtual bool CanPullbackRepulsion() const override {return true;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const override;
     virtual  rvec_t MakeCharge   () const override;
-    virtual rsmat_t MakeRepulsion() const override {return MakeRepulsion2C(this);}
+    virtual rsmat_t MakeRepulsion() const override {return MakeRepulsion2C(*this);}
     virtual  rmat_t MakeRepulsion(const rFIT_CD_ABS& b) const override;
 private:
     std::string itsName;

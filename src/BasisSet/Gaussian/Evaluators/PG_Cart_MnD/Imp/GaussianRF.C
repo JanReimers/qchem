@@ -484,6 +484,7 @@ void GaussianRF::Repulsion2CBlock(rf_t& rb, const Polarization* pa, size_t na, c
     for (size_t q=0;q<na*nb;++q) out[q]=0.0;
     const std::vector<Polarization>& NLMs=Ω::GetNMLs(itsL);
     RNLM R;   // scratch, rebuilt per primitive pair
+    std::vector<double> RR(NLMs.size());
     for (size_t i=0;i<itsPrims.size();++i)
         for (size_t j=0;j<rb.itsPrims.size();++j)
         {
@@ -491,12 +492,31 @@ void GaussianRF::Repulsion2CBlock(rf_t& rb, const Polarization* pa, size_t na, c
             const Hermite1& Hb=rb.itsPrims[j]->GetH1();
             const GaussProduct ab(itsPrims[i]->GetExponent(), itsCenter, rb.itsPrims[j]->GetExponent(), rb.itsCenter);
             R.Build(itsL+rb.itsL, ab.ab/ab.p, AB);                       // as Ω::SelfRNLM
-            const double cc=itsCoeff[i]*rb.itsCoeff[j];
-            for (size_t a=0;a<na;++a) for (size_t b=0;b<nb;++b)
+            // PairRepulsion2C's two sums, the ket's done once for every bra component.  A Hermite1 coefficient of unlike parity is zero, so
+            // each axis steps by 2.
+            for (size_t b=0;b<nb;++b)
             {
-                if (oneCentre && unlikeParity(pa[a],pb[b])) continue;
-                out[a*nb+b]+=cc*PairRepulsion2C(ab.ab, ab.p, NLMs, pa[a], pb[b], [&](const Polarization& n){return Ha(n,pa[a]);},
-                                                [&](const Polarization& n){return Hb(n,pb[b]);}, [&R](const Polarization& n){return R(n);});
+                const Polarization& q=pb[b];
+                // the sign is the COMPONENT's: an SP block's radial (L = 1) carries an s component too
+                const double cc=itsCoeff[i]*rb.itsCoeff[j]*PairRepulsion2CFactor(ab.ab, ab.p, q.GetTotalL());
+                for (size_t k=0;k<NLMs.size();++k)
+                {
+                    RR[k]=0.0;
+                    if (oneCentre && unlikeParity(NLMs[k],q)) continue;   // R of an odd order at AB=0
+                    for (int n=q.n%2; n<=q.n; n+=2) for (int l=q.l%2; l<=q.l; l+=2) for (int m=q.m%2; m<=q.m; m+=2)
+                    {
+                        const Polarization N(n,l,m);
+                        RR[k]+=Hb(N,q)*R(NLMs[k]+N);
+                    }
+                }
+                for (size_t a=0;a<na;++a)
+                {
+                    if (oneCentre && unlikeParity(pa[a],q)) continue;
+                    double s=0.0;
+                    for (size_t k=0;k<NLMs.size();++k)
+                        if (!(NLMs[k]>pa[a]) && !unlikeParity(NLMs[k],pa[a])) s+=Ha(NLMs[k],pa[a])*RR[k];
+                    out[a*nb+b]+=cc*s;
+                }
             }
         }
 }

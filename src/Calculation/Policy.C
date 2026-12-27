@@ -109,6 +109,14 @@ private:
     throw Refused(name, message);
 }
 
+//! \brief POLICY CoulombFitMetric: REFUSE a Coulomb-fit basis whose metric is not positive definite (\c BasisSet::CoulombMetricNotPositive, whose
+//! sentence \a why is): the fit has no unique answer, and any number it gave would be noise.
+[[noreturn]] inline void RefuseCoulombFitMetric(const std::string& why)
+{
+    Refuse("CoulombFitMetric", "the Auxiliary Coulomb fit on this structure", why+" -- To fix this, please check the structure for atoms on top of each "
+           "other, state another fit set (coulomb.auxBasis), or take a route with no fit basis (coulomb.fit Delta, or coulomb.route Exact)");
+}
+
 //! \brief A PSEUDOPOTENTIAL FITTED WITH ANOTHER FUNCTIONAL THAN THE RUN'S: WARN AND GUIDE, AND RUN (user rulings 2026-11-12: OpenWork PADE
 //! row option a; and "most users ... will not know PPs well enough to be aware they are tuned for a particular exchange-correlation
 //! functional ... the lib code should be independently user friendly and spit warnings as well").  A model choice the code can SEE
