@@ -154,3 +154,86 @@ the saved steps are poor start vectors (they follow the gradient's descent, not 
 stretched N₂ and H₂O, O₂ singlet.  Weak ones: H₂ HF just either side of its RHF -> UHF point (~2.3 bohr).  Minima: H₂O HF / PBE0 / PBE, H₂ at 1.4
 bohr, N₂, CH₄.  Small gaps: the atoms B, C, O (polarized), stretched LiH.  Imposed symmetry: H₂O HF C2v from the seed, where the known saddle is
 hidden from the internal check.
+
+### 8.2 Results: the stop
+
+116 runs on H₂, N₂, H₂O, CH₄, O₂, LiH, HF, F₂, CO, C₂, BeH₂, NH₃ and B / C / O, nearly all HF in DZVP (H₂O PBE0 / PBE / LDA and N₂ LDA for DFT), n = 3 to 350
+rotations, 223 production checks.  An offline replay of the Davidson reproduces all 223 production traces (θ to 1e-9, ‖r‖ to
+1e-8), so the looser stops below are read off production's own path.  Ten checks sit on a zero mode (|λ_min| < 1e-5) and are counted apart (§8.4).
+
+**Wrong verdicts first.**  At today's stop (‖r‖ ≤ 1e-4 Ha) production was wrong on NONE of the 213 checks whose λ_min has a clear sign.  Every wrong
+verdict at a looser stop is a false "minimum" on a saddle; no minimum was ever called a saddle.  Production start vector, spaces of more than 6 rotations:
+
+| stop | internal (39 saddles, 90 minima): wrong / applications saved | external (35 saddles, 29 minima): wrong / applications saved |
+|---|---|---|
+| **1e-4 Ha (today)** | 0 / - | 0 / - |
+| 3e-4 Ha | 0 / 7% | 0 / 10% |
+| 1e-3 Ha | 0 / 20% | 0 / 18% |
+| 3e-3 Ha | 0 / 31% | **2** / 33% |
+| 1e-2 Ha | **2** / 41% | **3** / 49% |
+| 3e-2 Ha | **2** / 51% | **6** / 59% |
+| 0.01 θ₁ | 0 / 24% | 0 / 21% |
+| 0.03 θ₁ | 0 / 33% | **3** / 38% |
+| 0.1 θ₁ | 0 / 45% | **4** / 49% |
+| 0.5 θ₁ | **2** / 65% | **7** / 68% |
+
+(Savings are over the minima.  A saddle ends at the first negative θ₁ and costs the same under every stop, 1 to 14 applications.)
+
+One start vector per state proves little, so each saddle was also run from random start vectors (the production recipe, other seeds; 300 per saddle, 74 saddles):
+
+| stop | mean wrong | worst state | mean applications on minima |
+|---|---|---|---|
+| 1e-4 Ha (today) | 0.013% | 0.33% | 12.8 |
+| 0.01 θ₁ | 0.11% | 2.7% (F₂ at equilibrium, external, λ = -0.097) | 9.7 |
+
+With 4000 starts on twelve weak saddles the worst are 0.27% (today), 0.9% (3e-4 Ha), 2.3% (1e-3 Ha), 1.3% (0.01 θ₁), 8% (3e-3 Ha) and 25% (0.1 θ₁).
+
+**How it goes wrong.**  The iteration settles on the SECOND root while the start vector holds almost none of the soft mode, usually because the two
+differ in symmetry.  Water stretched to 1.38-1.42 × is the clearest: λ = (-0.007, +0.027).  F₂ shows it is not only a weak-saddle problem.  A small residual
+says "this is AN eigenvalue", never "this is the lowest"; tightening the stop helps only because roundoff and the random part have time to grow.  H₂O LDA
+shows the same on a minimum: θ₁ sits at 0.561 with ‖r‖ down to 5e-4 for three applications, then falls to the true 0.311.  Any stop at 1e-3 or
+0.01 θ₁ ends on that false plateau; the verdict is right there by luck of the sign, and the reported λ_min is wrong by 0.25 Ha.
+
+**A better start vector does not buy the difference.**  Starting from the two or three smallest gaps (each with its own random part) looked like the cure on the
+states it was chosen on (worst 1.0% / 0.0% at 0.01 θ₁).  On 22 geometries of seven molecules not used before, the protocol fixed first, it did not hold: worst 5.0% / 1.3%
+against 2.7% for today's start.  Not recommended.
+
+### 8.3 Results: the GDM history
+
+The raw pairs were checked first: from about the fourth pair on, s·y / s·s agrees with the same step's Rayleigh quotient in the converged Hessian to three
+digits.  28 GDM stages: 6 on true saddles, 15 on minima, 7 on zero modes.
+
+- **Absence clears nothing.**  The H₂O seed saddle (λ = -0.443) never shows a negative curvature.  The lowest curvature in its history is +0.74.
+- **Presence warns of nothing.**  The first pair is negative on 5 of the 6 saddles, but also on 4 of the 15 minima, with the same size (-3.0 on N₂ at 2.30 bohr, a
+  saddle; -3.3 at 2.07, a minimum).  It is not curvature: the four such steps compared have +1.2 to +2.1 in the converged Hessian, and no eigenvalue there is below -0.06.  The likely
+  reason is the hand-over (the first gradient belongs to the mixed density GDM took over); that was not traced.  The positivity guard is right to drop it.
+- **After the first pair no saddle's history held a single negative value**; one minimum's did (H₂O at 1.8 ×, once, far from the answer).
+- **Why it must be so.**  The steps' overlap with the soft mode is 0.000 on all 6 saddles.  A run that reaches a saddle does so because its gradient has no part along
+  the soft direction, by symmetry or by spin; a step built from gradients has none either, so the history never looks there.
+- **The saved steps are poor start vectors.**  The last or the softest step in place of the unit vector costs up to 9 applications more, and adding the last
+  step as a second start vector saves none in any case.
+
+So for the user's question: the history is free and it is sound where it looked, but it cannot tell whether the direct check is worth its cost.
+
+### 8.4 Two defects the runs showed (doc/OpenWork.md §3)
+
+- **The first negative θ₁ is a sound verdict but can be a poor step direction.**  N₂ HF at 2.30 bohr, polarized, stops at θ₁ = -0.0014 with ‖r‖ = 0.12 (true
+  λ = -0.058).  Its one trial (t = 0.1) raises E by 4.5 μHa, so the stage takes no step and stays at -108.896458 Ha.  The GDM run of the same molecule got a better direction
+  (θ₁ = -0.013) and reached -108.905346 Ha, 8.9 mHa lower.  Resolving the direction to ‖r‖ ≤ 0.3 |θ₁| before the step costs 0 to 8 more applications, only on saddles.
+- **A zero mode is called a saddle.**  B, C and O (polarized HF, the open p shell free to turn) have λ_min = 0 by symmetry; the check says "saddle" at -6e-7, -9e-10 and
+  -5e-10 Ha, because `signMargin` is 0.  The step then finds nothing lower.  The same zero gives "undecided" on O₂ singlet from one start and "saddle" from another.
+
+### 8.5 The hypotheses, judged
+
+H1 holds.  H2 half: 1e-3 Ha and 0.01 θ₁ save about a fifth to a quarter; the hoped third to half comes only with false minima.  H3 holds in part: the weak saddles go first, but F₂ is not weak,
+and a polarized run's internal check fails on the same modes as the external one.  H4 half: absence clears nothing, but a negative value is no warning either.  H5 holds.
+
+### 8.6 Recommendation (the user decides)
+
+**Keep 1e-4 Ha.**  The best looser stop, 0.01 θ₁, saves about a quarter of the applications on a minimum and makes a false "minimum" about nine times as likely (0.11% against 0.013%
+of starts), and its λ_min can be a wrong root.  A quarter does not change what the check costs in kind.  What would: the cost of ONE application (§8 measured only their number), and whether the check
+runs by default.
+
+Limits: small molecules in one basis, mostly HF; the DFT cases are all minima.  No solid was run.
+
+Data, scripts, driver and the instrument patch: `~/Code/qchem6-runs/MinimumCheck/lane-a-stop` (`run.sh`, `fresh.sh`, `study.py`, `danger.py`, `alt.py`, `confirm.py`, `pairs.py`, `hist.py`).
