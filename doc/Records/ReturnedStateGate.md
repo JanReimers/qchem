@@ -51,14 +51,16 @@ NOT measured.
 (a) fails on mixed steps because their printed value pairs F of the mixed density with orbitals of another density: no single state has it.  In energy (a) loses little
 (last GDM step: median 1e-11, largest 4e-7 Ha at the loosest gate).
 
-**(b), before and after.**  In the 298 case pairs run both ways, no run that met its gate changed (same iterations, same E) and none became a cap hit.
+**(b), before and after.**  In the 298 case pairs run both ways, no run that met its gate changed (same iterations, same E).
+**Cap hits:** the scan's cap was 120, the default is 100.  Radial B with GDM at 1e-7 goes 91 -> 102, so at the default cap (b) turns it from "converged" into a cap hit.
+It is the only such case; O at 1e-7 goes 83 -> 95.
 
 | missed case | iterations | SCF + setup (s) |
 |---|---|---|
 | Ni Ladder 2e-6 | 21 -> 43, to the minimum | 0.59 -> 0.74 |
 | Co GDM 1e-5 | 37 -> 40 | 0.65 -> 0.65 |
 | Sc GDM 1e-5 | 30 -> 32 | 0.60 -> 0.81 |
-| Si Gamma, Si k211, DIIS 1e-7 | 13 -> 15, 11 -> 13 | not separated |
+| Si Gamma, Si k211, DIIS 1e-7 | 13 -> 15, 11 -> 13 | 7.9 -> 9.5, 8.2 -> 11.2 (whole run) |
 | B, O, Fe GDM 2e-6 (linear mixing) | 64 -> 75, 57 -> 68, 81 -> 93 | 0.09 -> 0.10, 0.21 -> 0.15, 0.65 -> 0.69 |
 
 Cost when the gate is met, one Fock build as a share of the SCF: molecules with DFT 3.5 % median, 8 % largest; solids 5 %, 14 % largest; HF with stored integrals under 1 %.
@@ -76,4 +78,4 @@ Points for the build:
   two builds per row (about 11 rows in the B, O, Fe cases).
 - Saving left open: the minimum check builds the same Fock.  Handing it over crosses from the iterator to the policy layer, so it is a second step.
 - That Fock could also give the returned state its own orbital energies, which is the forces and response row in `doc/OpenWork.md`.
-- Risk: iteration budgets and anchors of tests that miss today.  Only a landing sweep can count them.
+- Risk: slow linear tails near the cap (B above), iteration budgets and anchors of tests that miss today.  Only a landing sweep can count them.
