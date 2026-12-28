@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""suggest-slow-tests -- which tests should move in or out of cmake/SlowTests.txt, from the nightly short tier's times (D-FAST-TIER, 2026-12-27).
+It only PROPOSES: a person edits the list, in a commit.  A test's time is its MEDIAN over the last 7 nightly logs (one night's load can triple it), and
+it needs at least 4 readings.  Out of the fast tier above 8 s, back in below 3 s; between the two nothing moves, so a test near the line cannot flip
+from night to night.  The 7, 4, 8 and 3 are judgements, not measurements.  FixedDCanary.*, the audits and Dftd3Smoke are fast by rule and never proposed.
+Usage: suggest-slow-tests [LOG...]      (default: the newest 7 of ~/Code/qchem6-runs/nightly/*_nightly_short.log)"""
+import glob, os, re, statistics, sys
+
+NIGHTS, READINGS, OUT, IN = 7, 4, 8.0, 3.0
+here = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+logs = sys.argv[1:] or sorted(glob.glob(os.path.expanduser('~/Code/qchem6-runs/nightly/*_nightly_short.log')), key=os.path.getmtime)[-NIGHTS:]
+times = {}
+for path in logs:
+    name = None
+    for line in open(path, encoding='utf-8', errors='replace'):
+        if m := re.match(r'\d+/\d+ Testing: (.+)$', line): name = m[1].strip()
+        elif name and (m := re.match(r'Test time =\s+([\d.]+) sec', line)): times.setdefault(name, []).append(float(m[1])); name = None
+slow = {l.split('|')[0].strip() for l in open(here + '/cmake/SlowTests.txt', encoding='utf-8') if l.strip() and l[0] != '#'}
+median = {t: statistics.median(v) for t, v in times.items() if len(v) >= READINGS and '.' in t and not t.startswith(('FixedDCanary.', 'Dftd3Smoke.'))}
+move = lambda head, ts: print(f"{head}: {len(ts)}", *(f"  {median[t]:6.1f} s  {t}" for t in sorted(ts, key=median.get, reverse=True)), sep='\n')
+if len(logs) < READINGS: print(f"timing suggestions: {len(logs)} nightly short logs, {READINGS} needed"); sys.exit()
+move(f"add to cmake/SlowTests.txt (median over {OUT:g} s in {len(logs)} logs)", [t for t in median if median[t] > OUT and t not in slow])
+move(f"drop from cmake/SlowTests.txt (median under {IN:g} s)", [t for t in median if median[t] < IN and t in slow])
