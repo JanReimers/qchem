@@ -46,7 +46,7 @@ established.  The answer belongs in the driver, once for every stepper and every
 ## Step 7: the independent read (2026-12-27)
 
 An agent read the library, its tests, the design note and the clients, without the table above.  It found F1, F2 and F3 by itself, and six more.  "Copy" = also seen in its Python copy of the
-steppers and the driver, which gives the step counts written in the tests; lane B then checked each in the code.  Nothing has been run in C++ yet.
+steppers and the driver, which gives the step counts written in the tests; lane B then checked each in the code.  F1 to F3, F10 to F13 have since been shown in C++.
 
 | # | finding | verdict |
 |---|---|---|
@@ -94,7 +94,49 @@ threshold already keeps |g| above the force error.
 differences.  GDM asks whether the gradient's NORM fell; (a) integrates the slope along the step, which also says how good the model was, as a radius needs.  GDM gives the energy no vote there;
 (a) keeps rule 1, so a rise beyond the noise is still rejected.  GDM needs a bound from the gap to know that it is at the floor; here the model's predicted change says so for each step.
 
-**Still to do, after land174**: the C++ test of the creep, and (a), (b), (c) on the unit cases and on one cheap relaxation.
+**Measured, 2026-12-27.**  The creep is real in the C++ code: on the bowl of curvature 0.1 from 0.3 away, starting at the smallest radius, 200 steps of either stepper end at 0.2998.  Then the four
+rules on twelve model problems (bowls, a soft direction, stiff and quartic walls below the noise, Rosenbrock; some with noise planted in the value or in the forces), from three first radii.
+Problems converged out of twelve, and evaluations in all, with a budget of 200 steps each:
+
+| stepper | first radius | today | (a) gradients | (b) resume only | (c) relaxed |
+|---|---|---|---|---|---|
+| BFGS-RFO | 0.3 (the default) | 12, 161 | 12, 161 | 12, 161 | 12, 161 |
+| BFGS-RFO | 1e-3 | 12, 366 | 12, 236 | 12, 366 | 12, 238 |
+| BFGS-RFO | 1e-6 (carried from a collapse) | **2**, 2102 | 12, 352 | 12, 161 | 12, 352 |
+| L-BFGS | 0.3 | 12, 183 | 12, 183 | -- | 12, 183 |
+| L-BFGS | 1e-3 | 12, 356 | 12, 226 | -- | 12, 226 |
+| L-BFGS | 1e-6 | **2**, 2099 | 12, 344 | -- | 12, 344 |
+
+(L-BFGS carries nothing from one run to the next, so (b) does not concern it, and only rejections inside a run can bring it to a small radius.)
+
+Real relaxations, HF/dzvp, evaluations (each one an SCF and its forces), with a budget of 60 steps for water and 40 for peroxide from 1e-3:
+
+| molecule, eps | stepper | first radius | today | (a) | (b) | (c) |
+|---|---|---|---|---|---|---|
+| H2O 1e-6 / 1e-5 | BFGS-RFO | 0.3 | 6 / 5 | 6 / 5 | as today | 6 / 5 |
+| | | 1e-3 | 8 / 7 | 8 / 7 | 8 / 7 | 8 / 7 |
+| | | 1e-6 | **not in 61** / **not in 61** | 18 / 17 | 6 / 5 | 18 / 17 |
+| H2O 1e-6 / 1e-5 | L-BFGS | 0.3 | 6 / 5 | 6 / 5 | -- | 6 / 5 |
+| | | 1e-3 | 9 / 8 | 9 / 8 | -- | 9 / 8 |
+| | | 1e-6 | **not in 61** / **not in 61** | 18 / 17 | -- | 18 / 17 |
+| H2O2 1e-6 | BFGS-RFO | 0.3 | 13 | 13 | as today | 13 |
+| | | 1e-3 | 20 | 20 | 20 | 20 |
+| H2O2 1e-6 | L-BFGS | 0.3 | 14 | 14 | -- | 14 |
+
+From the default radius, and from 1e-3, the final geometry and energy are the same under all rules to every printed digit.  From 1e-6 every run that converged is at the same minimum: at eps 1e-6 the OH
+lengths agree within 5e-5 bohr, the angles within 0.004 degrees and the energies within 5e-10 Ha.  Today's rule stops 3.2e-4 Ha above it.
+
+**Reading.**
+- No rule changes a run that starts at the default radius, on anything tried.  The change is confined to small radii.
+- (a) and (c) take the same number of evaluations everywhere but once (stiff walls below the noise, from 1e-3: 8 against 10).  There (c) grew a radius that (a) had cut: below the noise (c) can only
+  let it grow, whatever the model is worth, while (a) still tells a good step from a bad one.  Noisy forces, up to the size of the threshold, cost (a) no evaluation; in four runs its radius
+  ended at half of (c)'s, without effect on the count.
+- (b) by itself leaves the slow case inside a run (366 against 236), but for a resumed run it is the cheapest by far: (a) needs about twelve more SCFs to double its way back from 1e-6.
+- So (a), as the controller leaned; and (b) with it, because a collapsed radius says nothing about the surface.  (a) and (b) touch different places and (b) alone decides the first radius, so
+  the pair's counts are column (b)'s from 1e-6 and column (a)'s elsewhere.  That is by reading: the pair was not run as an arm.
+
+The comparison is on the local branch `scratch-radius-rules` (bfdc531ac), never to land; its output, `rules.real.log` and `rules.model.txt`, is in `~/Code/qchem6-runs/laneB-blocked/qopt/`.
+The rule on `main` and in this lane is unchanged until the user has ruled.
 
 ### The faults that needed no ruling: fixed 2026-12-27
 
