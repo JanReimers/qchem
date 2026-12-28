@@ -488,10 +488,11 @@ std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(con
         return std::nullopt;
     }
     qchem::report::Timed timed("scf: minimum check (orbital Hessian, Davidson; its kernel builds nest)");   // the cost census
+    // The Hessian's gaps, its frame, its kernel and its margin all at ONE density, the state's own (Response::CanonicalOrbitals).
+    const auto own=Response::MakeCanonicalOrbitals(*wf, *Ham(), BasisView(), StageDensity());
     const std::unique_ptr<Hamiltonian::ResponseKernel<double>> kernel=Ham()->MakeResponseKernel(BasisView(), StageDensity());
-    const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
-                                                          std::numeric_limits<double>::quiet_NaN());
-    const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap());
+    const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false}, own);
+    const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap(), own);
     const bool polarized  = StateSpin()==SpinGroup::Polarized;
     const bool blocked    = ref.NumBlocks() > (polarized ? 2u : 1u);
     const RunOptions& o=itsSetup->opts;
@@ -499,13 +500,14 @@ std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(con
     // molecule builds no +U (policy ForeignOption refuses solid.hubbard).
     const bool aTermSeesAnImaginaryδD = *o.model==Hamiltonian::Model::HF || o.exactExchange.value_or(0.0)!=0.0;
     policy::RealBlockCheckContext ctx{.polarized=polarized,
-        .complexRotationsSeeOnlyTheirGap = !aTermSeesAnImaginaryδD, .zeroMargin=policy::ZeroModeMargin(Iterator()->FDAllBlocks())};
+        .complexRotationsSeeOnlyTheirGap = !aTermSeesAnImaginaryδD, .zeroMargin=policy::ZeroModeMargin(own.fdAllBlocks)};
     ctx.scope="the INTERNAL check (each block's rotations onto itself, real)";
     if (!polarized) ctx.scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are the external check (its own row)";
     if (blocked)    ctx.scope+="; rotations that mix irreps (they would break the imposed symmetry) are not checked (M5 (c))";
     ctx.externalScope="the spin-polarising rotations (kappa_up = -kappa_down) of each block onto itself, real";
     if (blocked)    ctx.externalScope+="; rotations that also mix irreps are not checked (M5 (c))";
     auto r=policy::CheckAndReportRealBlocks(ref, frame, *kernel, ctx);
+    if (r.lowest.size()>0) r.lowest=Response::ToStoredOrbitals(ref, own, r.lowest);   // StepOffSaddle rotates the wave function's stored orbitals
     return r;
 }
 

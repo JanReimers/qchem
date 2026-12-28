@@ -38,27 +38,23 @@ struct OccupiedNorm
 {
     double gradient2=0.0;   //!< \f$\sum_b w_b d_b\|X_b\|^2/(2c_b^2)\f$
     double orbitals =0.0;   //!< \f$\sum_b w_b d_b\mathrm{Tr}D'_b/c_b\f$: the occupied orbitals (weighted)
-    double commutator2=0.0; //!< \f$\sum_b w_b\|X_b\|^2\f$: the whole commutator's, no occupied count (\c AllBlocks)
     //! One block's share: its norm \a X, weight \a w, spatial degeneracy \a d, orbital capacity \a c and \a traceDp.
     static OccupiedNorm Block(double X, double w, double d, double c, double traceDp)
     {
         if (!(c>0.0)) throw std::logic_error("OccupiedNorm::Block: a block with no orbital capacity");
-        return {w*d*X*X/(2.0*c*c), w*d*traceDp/c, w*X*X};
+        return {w*d*X*X/(2.0*c*c), w*d*traceDp/c};
     }
-    OccupiedNorm& operator+=(const OccupiedNorm& b) {gradient2+=b.gradient2; orbitals+=b.orbitals; commutator2+=b.commutator2; return *this;}
+    OccupiedNorm& operator+=(const OccupiedNorm& b) {gradient2+=b.gradient2; orbitals+=b.orbitals; return *this;}
     //! The measure; 0 when no block holds an electron (nothing to converge, as the worst block of empty blocks read).
     double Value() const {return orbitals>0.0 ? std::sqrt(gradient2/orbitals) : 0.0;}
-    //! \f$\|[F',D']\|_F\f$ over all blocks together (weighted): EXTENSIVE, the size of the whole orbital gradient, not a convergence gate.
-    double AllBlocks() const {return std::sqrt(commutator2);}
 };
-//! \brief One [F,D] reading in every measure: the stop gate's (\c OccupiedNorm) and the worst block's, which the accelerators' own gates
+//! \brief One [F,D] reading in BOTH measures: the stop gate's (\c OccupiedNorm) and the worst block's, which the accelerators' own gates
 //! read (DIIS/GDM EngageBelowFD, the ladder, GDM's energy floor).  Returned by a reading that can serve either client (the wave function's
 //! side-effect-free \c FDAt).
 struct FDReading
 {
     double perOccupied=0.0;   //!< [F,D]_occ: THE STOP MEASURE (MinFD gates it)
     double worstBlock =0.0;   //!< the worst block's \f$\|[F',D']\|_F\f$ (\c WorstIrrep)
-    double allBlocks  =0.0;   //!< all blocks together (\c OccupiedNorm::AllBlocks): the minimum check's zero-mode margin reads it
 };
 
 //! The standard roundoff constant \f$\gamma_k = k u/(1-k u)\f$, \f$u = \varepsilon/2\f$ (Higham, Accuracy and Stability of Numerical

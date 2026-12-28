@@ -142,7 +142,7 @@ public:
     //! THE STOP MEASURE [F,D]_occ (\c OccupiedNorm, OpenWork row 386): every block's share of its last \c UseFD, folded.  0 exactly when
     //! \c GetError() is 0 (a seed row, a zero-density start, a fresh rung with no error yet: "not measured", as the worst block reads).
     double GetErrorPerOccupied() const {return GetOccupiedNorm().Value();}
-    //! The block sum behind it (empty where \c GetError() is 0), for a reader of another measure of the same [F,D] (\c AllBlocks).
+    //! The block sum behind it (empty where \c GetError() is 0).
     virtual OccupiedNorm GetOccupiedNorm() const=0;
     //! Compact self-identifier for the per-iteration \c accel column (doc/GPWPlan1.md item 2): a short tag
     //! ("Null", "DIIS", "GDM", ...) plus a \c Count() (DIIS projection depth; 0 when not meaningful).  The
