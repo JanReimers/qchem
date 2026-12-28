@@ -455,33 +455,33 @@ protected:
     //! the commands as \c RunControlHook does (a save writes the state the kind holds at that point) and answers TRUE to stop there.
     bool PollRunControl(const std::string& at);
 
-    //! \name THE EXACT-RESUME PULAY POLICY (OpenWork §3, 2026-10-29; moved out of the SCF library into this layer 2026-11-19, R4.1)
+    //! \name THE RESTORED START'S PULAY POLICY (OpenWork §3, 2026-10-29; moved out of the SCF library into this layer 2026-11-19, R4.1)
     //!@{
-    //! \brief The kind just built its iterator: \a exactResume = it was seeded \c SeedRole::ExactResume (a restored state with no
-    //! difference from this run).  Called at EVERY construction, so the bit always describes the iterator the kind holds (a stage 0
+    //! \brief The kind just built its iterator: \a atSavedState = it was seeded \c SeedRole::AtSavedState (an exact resume, or a
+    //! warm restore policy RestoredStart starts there).  Called at EVERY construction, so the bit always describes the iterator the kind holds (a stage 0
     //! rebuilt from the seed, or a conditioning restart, is not a resume).
-    void SeededIterator(bool exactResume) {itsExactResumePending=exactResume;}
+    void SeededIterator(bool atSavedState) {itsAtSavedStatePending=atSavedState;}
     //! \brief THE ITERATOR'S START, decided ONCE per construction, every kind alike (OOD-SOLID V-FACADE-HOIST (7)): files the seed (doc/
     //! OpenWork.md "The run report never files the SEED a run took": `seed` one level into the kind's scope, \a role's name -- Guess,
-    //! ExactResume, WorkingDensity, Adopted -- and, when \a restored (the seed IS the state \c RestartedFrom judged, not a pilot's or a
-    //! stage's carry), `restoredFrom`) and remembers an exact resume for the first iterate (\c SeededIterator).  A Guess's strategy and
+    //! AtSavedState, WorkingDensity, Adopted -- and, when \a restored (the seed IS the state \c RestartedFrom judged, not a pilot's or a
+    //! stage's carry), `restoredFrom`) and remembers a start at the saved state for the first iterate (\c SeededIterator).  A Guess's strategy and
     //! per-site facts are filed by the seed itself, inside the same `seed` scope its caller opens.  Answers \a role, which the kind hands
     //! its iterator: the role filed is the role run.
     SCFIterator::SeedRole StartIterator(SCFIterator::SeedRole role, bool restored);
     //! The role a carried or restored D starts as: an exact resume when the start is one (\c StartExact), else a working density.
     SCFIterator::SeedRole CarriedRole() const
     {
-        return StartExact() ? SCFIterator::SeedRole::ExactResume : SCFIterator::SeedRole::WorkingDensity;
+        return StartExact() ? SCFIterator::SeedRole::AtSavedState : SCFIterator::SeedRole::WorkingDensity;
     }
-    //! \brief THE RULE: the FIRST Iterate of an exactly resumed iterator starts its Pulay history at once (pulayStart -> 0) when the
-    //! mixer, as \a resolved by the stage policy (qchem.SCFRecipe \c ResolveStageMixer), keeps one (depth > 0, start > 0); a STATED start
-    //! (\a params, as the caller stated them) is overridden, and the policy row says so.  Answers the params to iterate: \a resolved, with
-    //! start 0 when the rule fires.  Consumes the bit.
+    //! \brief THE RULE (qchem.SCFRecipe \c ChooseRestoredPulay): the FIRST Iterate of an iterator that starts at its saved state starts its
+    //! Pulay history at once (pulayStart -> 0) when the mixer, as \a resolved by the stage policy (\c ResolveStageMixer), keeps one; a STATED
+    //! start (\a params, as the caller stated them) wins, with a warning (user ruling 2026-11-19).  Answers the params to iterate: \a resolved,
+    //! with start 0 when the rule fires.  Files policy row RestoredPulayStart.  Consumes the bit.
     //! WHY A CALL AT EACH KIND'S ITERATE SITE, NOT ONE IN \c ConvergeStage: the rule needs the params AS ITERATED and RESOLVED -- each
     //! kind transforms them inside \c RunStage (the solid's recipe knobs and restored step, every kind's degenerate-level fill), and
     //! each kind resolves \c Mixing::Auto against its own G space and its stage's accelerator.  Applied earlier, Auto's resolution would
     //! write start 5 back and the recipe would record a spurious deviation.
-    SCFParams ExactResumeMixing(const SCFParams& params, const SCFParams& resolved);
+    SCFParams RestoredStartMixing(const SCFParams& params, const SCFParams& resolved);
     //!@}
 
     //! \name THE LAST ITERATE (V-FACADE-HOIST (a), controller's facade survey 2026-11-25): every kind keeps its last iteration's row,
@@ -528,7 +528,7 @@ protected:
     void WireIteratorToCaller();
     //! \brief ONE STAGE'S ITERATE, every kind: \a resolved = \a params with the mixer the kind's stage policy resolved (never \c Auto:
     //! qchem.SCFRecipe \c ResolveStageMixer), the off-manifold watch armed when \a restoredStage (\c WatchOffManifold), the exact-resume
-    //! Pulay rule (\c ExactResumeMixing), \c Iterate, the stage's own count (\c CountStageIterations), then the stage's policy rows (GDM
+    //! Pulay rule (\c RestoredStartMixing), \c Iterate, the stage's own count (\c CountStageIterations), then the stage's policy rows (GDM
     //! energy floor, [F,D] floor, symmetry health).  Answers \c Iterate's.  THROWS with no iterator (a broken invariant).  It does NOT go
     //! cold: a stage the watch stopped files its own result first, and the kind then calls \c GoColdIfOffManifold (ONE SHAPE FOR EVERY
     //! KIND, controller 2026-12-22 under the user's ruling (c) of 2026-12-17: "scf.result is THIS SCF's own in every kind").
@@ -829,7 +829,7 @@ private:
     mutable bool itsNearNullTraceAsked=false;                           //!< \c NearNullTrace has decided for this basis (its row is out)
     std::optional<SCFIterator::IterationRow> itsLastRow;   //!< see \c KeepingLastRow
     policy::BasisUsageHistory                itsUsageHistory;   //!< every row's basis usage, under its cap (\c ReportBasisUsage)
-    bool itsExactResumePending=false;   //!< see \c SeededIterator
+    bool itsAtSavedStatePending=false;   //!< see \c SeededIterator
     bool itsStartExact=false;           //!< see \c ArmStart
     bool itsGraphStartExact=false;      //!< see \c KeepGraphStart
     bool itsStartSameGeometry=false;    //!< see \c ArmStart: no atom moved since the state was saved

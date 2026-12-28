@@ -306,7 +306,7 @@ template <class T> void tSCFIterator<T>::Initialize(ρ* seed, const tbs_t<T>* bs
     std::shared_ptr<tDM_CD<T>> seedDM;
     if (auto* dm=dynamic_cast<tDM_CD<T>*>(seed)) { seedOwner.release(); seedDM.reset(dm); }
     RecordFockInput(seedDM);
-    itsFreshSeedFill = role!=SeedRole::WorkingDensity && role!=SeedRole::ExactResume;   // see itsFreshSeedFill
+    itsFreshSeedFill = role!=SeedRole::WorkingDensity && role!=SeedRole::AtSavedState;   // see itsFreshSeedFill
     // A CARRIED seed -- a restored state (Restart), an anneal / +-alpha / U-loop stage; the CALLER says so (SeedRole).  The
     // fill above runs on the policy's DEFAULT (integer aufbau, kT = 0, no MOM: this run's own policy is only set in Iterate),
     // and iteration 1 used to start from that kT = 0 RE-FILL (OpenWork §3 "A carried density is re-filled at kT = 0",
@@ -316,11 +316,11 @@ template <class T> void tSCFIterator<T>::Initialize(ρ* seed, const tbs_t<T>* bs
     // (+-alpha, a new U) still takes its full first step.  At kT = 0 without MOM, filling orbital by orbital, the fill above
     // already IS the run's, and the path stays bit-identical.  (Making the carried density the working density outright was tried first: the +-alpha stages
     // lost that first step and limit-cycled once the linear mixer grew relax 0.2 -> 1.0.)
-    if (role==SeedRole::WorkingDensity || role==SeedRole::ExactResume)
+    if (role==SeedRole::WorkingDensity || role==SeedRole::AtSavedState)
     {
         if (!seedDM) throw std::logic_error("SCFIterator: a WorkingDensity seed must be matrix-backed (a converged state of this graph)");
         itsCarried=seedDM;
-        itsCarriedIsWorking = role==SeedRole::ExactResume;
+        itsCarriedIsWorking = role==SeedRole::AtSavedState;
     }
 }
 // The history behind ExtrapolatedInput (see itsFockInputs).  Bounded: no DIIS depth is near it, and ExtrapolatedInput trims it to the
@@ -488,7 +488,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                                "a state that fails its check is restarted on a fresh iterator");
     itsIterationCount=0;
     // THE MIXER IS RESOLVED ABOVE (policy StageMixer, qchem.SCFRecipe ResolveStageMixer; OOD-SOLID G5, 2026-12-16): CreateMixer builds it
-    // as given.  A restart's mixing policy (the exact resume's pulayStart -> 0) is the facade's too (tCalculation::ExactResumeMixing).
+    // as given.  A restart's mixing policy (the exact resume's pulayStart -> 0) is the facade's too (tCalculation::RestoredStartMixing).
     RequireResolvedMixer(callerParams);
     const SCFParams& ipar=callerParams;
     itsStageParams=ipar;
@@ -839,7 +839,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             const SCFAccelerators::FDReading r=FDRefreshedAt(itsCD.get());
             FD=r.perOccupied; FDmax=r.worstBlock;
             qchem::FormatGuard keep(cout);
-            cout << "[exact resume] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD;
+            cout << "[restored state] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD;
             if (roundoff!=0.0) cout << " (the accelerator read " << roundoff << ": F[D_in] against the restored orbitals, roundoff when they are F[D_in]'s own)";
             else               cout << " (the accelerator took this row as a seed row: no error read)";
             cout << endl;

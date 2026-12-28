@@ -894,7 +894,7 @@ TEST(DZVP_H2, HF_Pol_Saved_WidenedBreaksTheStretchedBond)
 }
 
 
-// CLAIM: an EXACT resume starts AT the saved answer -- the saved D drives the first Fock (SeedRole::ExactResume) and the Ladder
+// CLAIM: an EXACT resume starts AT the saved answer -- the saved D drives the first Fock (SeedRole::AtSavedState) and the Ladder
 // starts on its GDM rung -- so its first iterate is the saved energy, as the NaF gates show for the solid.  Boron UHF/dzvp is the
 // open shell (a degenerate 2p level filled by the integer rule).
 TEST(DZVP_B, HF_M2_Ladder_AnExactResumeStartsAtTheSavedAnswer)

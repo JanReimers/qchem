@@ -735,7 +735,7 @@ void SolidCalculation::BuildFirstStage(std::shared_ptr<const SolidSetup> setup, 
     itsImp->pilotPreflightDone=true;
     if (auto r=PilotPreflight(/*runTablesHeld*/false))
         throw policy::Refused("AuditReferenceMemory", "REFUSED ON RESOURCES: "+r->Summary());
-    BuildRun(nullptr, params, accel, recipe, StageStart::Fresh, /*exactResume*/false);
+    BuildRun(nullptr, params, accel, recipe, StageStart::Fresh);
 }
 
 static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<const SolidSetup> setup);   // with MakePoint, below
@@ -1166,10 +1166,10 @@ static void FillHubbardKSumImages(std::vector<qchem::Hamiltonian::HubbardManifol
 
 // THE SECOND HALF: the Hamiltonian, the seed (the caller's when given -- a restored state), the iterator.
 void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
-                                SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool exactResume, bool adopt)
+                                SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool adopt)
 {
     BuildHamiltonian(params);
-    StartFrom(std::move(seed), params, accel, recipe, start, exactResume, adopt);
+    StartFrom(std::move(seed), params, accel, recipe, start, adopt);
 }
 
 void SolidCalculation::BuildHamiltonian(const SCFParams& params)
@@ -1343,8 +1343,22 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
     itsImp->hubbard = hubbard;        // RESOLVED (groups, radials): what the Hamiltonian carries and a save records
 }
 
+// POLICY RestoredStart (qchem.SCFRecipe ChooseRestoredStart), on the stage's accelerator as MakeAccelerator just chose it and the mixer its
+// recipe fills.  It reads the knobs and refuses nothing: a graph a schedule rebuilds before it iterates never runs its mixer.
+qchem::SCFIterator::SeedRole SolidCalculation::RestoredRole(const SCFParams& params) const
+{
+    const auto& judged=RestartedFrom();
+    if (!judged) throw std::logic_error("SolidCalculation::RestoredRole: a restored stage with no judged restart");
+    const RestoredStart s=ChooseRestoredStart({.exact=judged->exact, .spinsChanged=judged->spinsChanged}, itsImp->stageAccel,
+                                              FillRecipeKnobs(itsImp->stageRecipe, itsImp->stageKind, params).params);
+    std::cout<<"["<<Tag()<<" policy] RestoredStart: "<<s.decided<<"; why: "<<s.why<<std::endl;
+    policy::Report("RestoredStart", s.decided, policy::Verdict::Choose, s.why, std::nullopt,
+                   report::json{{"atSavedState", s.atSavedState}, {"exact", judged->exact}, {"spinsChanged", judged->spinsChanged}, {"moved", judged->moved}});
+    return s.atSavedState ? qchem::SCFIterator::SeedRole::AtSavedState : qchem::SCFIterator::SeedRole::WorkingDensity;
+}
+
 void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
-                                 SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool exactResume, bool adopt)
+                                 SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool adopt)
 {
     const bool restored = start!=StageStart::Fresh;   // a pilot round is a restored stage in all but its GDM direction
     ++itsImp->dGeneration;   // a new seed or a restored D
@@ -1369,8 +1383,8 @@ void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed,
     const bool polarizedHam = Ham()->GetSpinGroup()==SpinGroup::Polarized;
     const auto seedRole = StartIterator(!seed       ? qchem::SCFIterator::SeedRole::Guess
                                       : adopt       ? qchem::SCFIterator::SeedRole::Adopted
-                                      : exactResume ? qchem::SCFIterator::SeedRole::ExactResume
-                                      :               qchem::SCFIterator::SeedRole::WorkingDensity,   // restored = carried
+                                      : start==StageStart::Restored ? RestoredRole(params)
+                                      :               qchem::SCFIterator::SeedRole::WorkingDensity,   // a carried density, a pilot's round
                                         restored);
     if (!seed)   // a RESTORED state arrives pre-built (Restart); otherwise the strategy the options name
     {
@@ -1747,6 +1761,7 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
     auto newAccel=MakeAccelerator(accType, recipe, params, restoredExact ? SCFStageKind::Restored : carried ? SCFStageKind::Carried : SCFStageKind::Cold,
                                   restoredExact ? StageStart::Restored : StageStart::Fresh);
     const bool exactResume=restoredExact && *restoredExact;
+    const auto role = restoredExact ? RestoredRole(params) : qchem::SCFIterator::SeedRole::WorkingDensity;   // the restored state again, or a carry
     const Imp::GraphStart start = restoredExact ? Imp::GraphStart::Restored : carried ? Imp::GraphStart::Carried : Imp::GraphStart::Seed;
 
     // MOM continuation across TEMPERATURE: stage 0 self-adopts the seed's own freshly-filled occupied
@@ -1761,7 +1776,7 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
             ? std::make_unique<qchem::SCFIterator::SolidSCFIterator>(
                   BasisView(), itsImp->ec.get(), h, a, wf(),
                   itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, carried.release(),
-                  exactResume ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity)
+                  role)
             : std::make_unique<qchem::SCFIterator::SolidSCFIterator>(
                   BasisView(), itsImp->ec.get(), h, a, wf(), itsImp->setup->densityMaker,
                   itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, itsImp->setup->opts.seed);
@@ -1773,7 +1788,7 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
         if (mom) next.AdoptMOMReference(*prev.GetWaveFunction());
         handedOff=true;
     });
-    SeededIterator(exactResume);   // a fresh stage is never an exact resume; a restored stage 0 rebuilt from an exact restore is
+    SeededIterator(role==qchem::SCFIterator::SeedRole::AtSavedState);   // a fresh stage never is; a restored stage 0 rebuilt is what the policy says
     itsImp->graphStart = start;   // carried is the iterator's now: its kind was read above
     itsImp->graphStartExact = exactResume;
     if (mom && !handedOff) Iterator()->AdoptMOMReference(*Iterator()->GetWaveFunction());   // stage 0: no iterator before it
@@ -2089,7 +2104,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
         AdoptBasis(nullptr);
         itsImp->RetireXCPoints();   // the point sets no build used this round (a climbed-away mesh, its old rungs) are freed now
         BuildPoint(std::move(sized), lat, mol);
-        BuildRun(nullptr, own, asked, itsImp->stageRecipe, StageStart::Fresh, /*exactResume*/false);
+        BuildRun(nullptr, own, asked, itsImp->stageRecipe, StageStart::Fresh);
         (void)IterateStage(own);
     }
     if (itsImp->resumedFrom)   // an EXACT RESUME's first convergence: judged against the energy the state was saved at
@@ -2418,7 +2433,7 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
         // THE RESTORED START'S RUNG (the one rule, CalculationImp::RestoredStartOnGDM): for THIS stage only -- reset after BuildRun below.
         c->itsImp->accOpts.ladderStartOnGDM = RestoredStartOnGDM(!judged->moved, params.SmearingkT);
         const bool exact=judged->exact;
-        c->BuildRun(c->TakeRestoredStart(), params, accel, recipe, StageStart::Restored, exact, adopt);
+        c->BuildRun(c->TakeRestoredStart(), params, accel, recipe, StageStart::Restored, adopt);
         c->itsImp->graphStart=Imp::GraphStart::Restored;   // the standing graph's start: a stage 0 it does not stand for rebuilds from this restore
         c->itsImp->graphStartExact=exact;
         c->itsImp->graphStartSameGeometry=!judged->moved;
@@ -3884,7 +3899,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
         if (!cd) throw std::logic_error("SolidCalculation::CalibrateRasters: the audited D does not restore onto the raised rasters: "+cd.Error().details);
         itsImp->accOpts.ladderStartOnGDM = RestoredStartOnGDM(/*sameGeometry: the pilot raised rasters, no atom moved*/true, params.SmearingkT);
         const bool pilotStated = asked!=AskedAccelerator();   // the Ladder above is the pilot's, not the caller's (the recipe's report says so)
-        BuildRun(cd.TakeValue(), params, asked, itsImp->stageRecipe, StageStart::PilotRound, /*exactResume*/false);
+        BuildRun(cd.TakeValue(), params, asked, itsImp->stageRecipe, StageStart::PilotRound);
         if (pilotStated) itsImp->stageAskedBy="the raster pilot, a restored kT = 0 stage with no step cap";
         itsImp->accOpts.ladderStartOnGDM = itsImp->setup->accParams.ladderStartOnGDM;
         {
@@ -5118,7 +5133,7 @@ Hamiltonian::TermEnergyValues SolidCalculation::FrozenTermEnergiesAt(const UnitC
     c->BuildPoint(itsImp->setup, lat, mol);
     auto seed=c->RestoreDensity(D);
     if (!seed) throw std::logic_error("SolidCalculation::FrozenTermEnergiesAt: the density does not fit the point: "+seed.Error().details);
-    c->BuildRun(seed.TakeValue(), SCFParams{}, SCFAccelerators::Type::Auto, SCFRecipe::Auto, StageStart::Fresh, /*exactResume*/false);   // the Hamiltonian
+    c->BuildRun(seed.TakeValue(), SCFParams{}, SCFAccelerators::Type::Auto, SCFRecipe::Auto, StageStart::Fresh);   // the Hamiltonian
     auto cd=c->RestoreDensity(D);
     if (!cd) throw std::logic_error("SolidCalculation::FrozenTermEnergiesAt: the density does not fit the point: "+cd.Error().details);
     return c->Ham()->RefreshFor(c->BasisView(), cd->get()).MakeTermEnergyValues();
@@ -5228,7 +5243,7 @@ void SolidCalculation::ConvergeFrom(std::optional<GeometryCarry> carry, const st
         qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
         if (!carry)
         {
-            StartFrom(nullptr, schedule.front().params, schedule.front().accelerator, schedule.front().recipe, StageStart::Fresh, /*exactResume*/false, /*adopt*/false);
+            StartFrom(nullptr, schedule.front().params, schedule.front().accelerator, schedule.front().recipe, StageStart::Fresh, /*adopt*/false);
             std::optional<qchem::report::Row> stageRow;   // a 2+ stage schedule files each stage in its own row (as the base schedule does)
             if (schedule.size()>1) { stageRow.emplace("stages"); qchem::report::Set("stage", 0L); }
             (void)ConvergeStage(schedule.front().params);
@@ -5240,7 +5255,7 @@ void SolidCalculation::ConvergeFrom(std::optional<GeometryCarry> carry, const st
             // carried-stage branch (Null + Pulay on D) applies.
             if (!carry->density) throw std::invalid_argument("SolidCalculation::ConvergeFrom: a carry with no density");
             const SCFStage& last=schedule.back();
-            StartFrom(std::move(carry->density), last.params, last.accelerator, last.recipe, StageStart::Fresh, /*exactResume*/false, /*adopt*/false);
+            StartFrom(std::move(carry->density), last.params, last.accelerator, last.recipe, StageStart::Fresh, /*adopt*/false);
             (void)ConvergeStage(last.params);
         }
     }

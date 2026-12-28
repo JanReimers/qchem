@@ -303,6 +303,7 @@ struct RestartSummary
     double                   maxDisplacement = 0.0; //!< bohr
     bool                     moved = false;         //!< an atom moved (the judge carried D onto the moved basis); false = same geometry
     double                   electrons = 0.0;       //!< Σ_b w_b Re Tr(D_b S'_b) of the restored density, on this run's basis
+    bool                     spinsChanged = false;  //!< the run's spin arrangement is not the saved one: widened to polarized, or another multiplicity
 };
 
 //! \f$\sum_b w_b\,\mathrm{Re\,Tr}(D_b S_b)\f$ of \a st's densities over \a blocks' overlaps (the block weights are \a blocks').

@@ -366,6 +366,7 @@ SolidState.AMOMGridRestoreTakesTheStepsOfItsPlainTwin | twin not checked
 SolidState.ARestartAcrossTheLadderPrintsItsLineAndConverges | twin not checked
 SolidState.ASizedStateResumesOnItsOwnDensityBall | twin not checked
 SolidState.AStateFromBeforeStep5StillLoads | twin not checked
+SolidState.AWarmRestoreOnDensityMixingStartsAtTheSavedState | twin: SCFRecipe.ARestoredRunStartsAtItsSavedStateOnlyWhereThePolicySays
 SolidState.AnOverTargetSamplerIsFlaggedAndTightenedOnceAtTheNextSCF | twin not checked
 SolidState.EachBlockHoldsItsKItsDensityAndItsOrbitalsAndTheyAgree | twin not checked
 SolidState.EachBlockReadsBackAtTheScalarItWasSavedIn | twin not checked

@@ -262,7 +262,7 @@ std::string SeedRoleName(SCFIterator::SeedRole r)
     {
         case R::Guess:          return "Guess";
         case R::WorkingDensity: return "WorkingDensity";
-        case R::ExactResume:    return "ExactResume";
+        case R::AtSavedState:   return "AtSavedState";
         case R::Adopted:        return "Adopted";
     }
     throw std::logic_error("SeedRoleName: a SeedRole with no name");
@@ -272,7 +272,7 @@ std::string SeedRoleName(SCFIterator::SeedRole r)
 SCFIterator::SeedRole CalculationImp::StartIterator(SCFIterator::SeedRole role, bool restored)
 {
     itsGraphStartRestored=false;   // a new graph: a restored start says so again (KeepGraphStart), a seed or a pilot's carry does not
-    SeededIterator(role==SCFIterator::SeedRole::ExactResume);   // the exact-resume Pulay policy's first-stage bit
+    SeededIterator(role==SCFIterator::SeedRole::AtSavedState);   // the exact-resume Pulay policy's first-stage bit
     report::Scope seed("seed");
     report::Set("role", SeedRoleName(role));
     if (restored)
@@ -530,6 +530,8 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& sa
         return refuse({RestartRefusal::Why::Mismatch, "`spins` stated for a "+StateKind()+" restart that widens nothing (the saved state "
                        "is already "+saved.fingerprint.refuseStr["spinGroup"]+"): a "+StateKind()+" reads `spins` only to seed an "
                        "UNPOLARIZED state restored into a polarized run -- To fix this, please drop `spins`"});
+    auto multiplicity=[](const StateFingerprint& f){ auto it=f.warmNum.find("spin.multiplicity"); return it==f.warmNum.end() ? std::vector<double>{} : it->second; };
+    const bool spinsChanged=widened.has_value() || multiplicity(saved.fingerprint)!=multiplicity(now.fp);
     auto compared=CompareFingerprints(saved.fingerprint, now.fp, StateMigration());
     if (!compared) return refuse(compared.Error());
     std::vector<std::string> warm=compared.TakeValue();
@@ -541,7 +543,7 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& sa
     const FingerprintMigration migrate=StateMigration();
     const double moved=MaxDisplacement(migrate ? migrate(saved.fingerprint, now.fp) : saved.fingerprint, now.fp);
     RestartSummary R{.path=saved.path, .exact=warm.empty(), .warm=std::move(warm), .maxDisplacement=std::max(0.0, moved),
-                     .moved=moved>1e-10, .electrons=Electrons(saved, now.blocks)};
+                     .moved=moved>1e-10, .electrons=Electrons(saved, now.blocks), .spinsChanged=spinsChanged};
     std::ostringstream os;
     os<<tag<<(R.exact ? "EXACT RESUME" : "WARM START")<<" from "<<saved.path<<" (saved by '"<<saved.summary.label<<"', "
       <<(saved.summary.converged ? "converged" : "NOT converged")<<" after "<<saved.summary.iterations
@@ -921,28 +923,23 @@ bool CalculationImp::ApplyRunCommand(const RunCommand& c, const std::string& at,
     return false;
 }
 
-// AN EXACT RESUME STARTS PULAY AT ONCE (OpenWork §3, 2026-10-29; the field-mixer twin of "a restart enters the Ladder at its GDM
-// rung").  Plain-Kerker priming exists because a history built far from the fixed point is unstable; an exact resume starts AT it, where
-// priming only hands a soft mode five undamped-ish steps: beta-MnO2 A1AFM r015 walked 0.29 Ha away and took 23 iterations back with
-// pulayStart 5, 4 with 0.  The history itself is NOT saved (qchem.SolidState: a WARM restart's old residuals extrapolate onto the old
-// fixed point); an exact resume rebuilds it in two steps.  It lived in tSCFIterator::Iterate until 2026-11-19 (a policy inside a library).
-SCFParams CalculationImp::ExactResumeMixing(const SCFParams& params, const SCFParams& resolved)
+// A RUN THAT STARTS AT ITS SAVED STATE STARTS PULAY AT ONCE (OpenWork §3, 2026-10-29; the field-mixer twin of "a restart enters the Ladder at
+// its GDM rung").  Plain-Kerker priming exists because a history built far from the fixed point is unstable; such a run starts AT it, where
+// priming only hands a soft mode undamped-ish steps: beta-MnO2 A1AFM r015 walked 0.29 Ha away and took 23 iterations back with pulayStart 5,
+// 4 with 0.  The history itself is NOT saved (qchem.SolidState: a WARM restart's old residuals extrapolate onto the old fixed point); it is
+// rebuilt in two steps.  It lived in tSCFIterator::Iterate until 2026-11-19 (a policy inside a library).  A STATED start WINS, with a warning
+// (user ruling 2026-11-19; until 2026-12-28 this rule overrode it).
+SCFParams CalculationImp::RestoredStartMixing(const SCFParams& params, const SCFParams& resolved)
 {
-    const bool first=itsExactResumePending;
-    itsExactResumePending=false;
-    if (!first || resolved.PulayDepth<=0 || resolved.PulayStart<=0) return resolved;
-    // A stated depth keeps its stated start through ResolveStageMixer; with no depth stated the start is Auto's recipe.
-    const bool stated = params.PulayDepth>0;
-    const std::string decided = "pulayStart "+std::to_string(resolved.PulayStart)+" -> 0 on the first stage of an exact resume"
-                              + (stated ? " (overrides the stated pulayStart "+std::to_string(resolved.PulayStart)+")" : "");
-    const std::string why = "an exact resume starts AT the fixed point, and plain-Kerker priming is for a start far from it "
-                            "(beta-MnO2 A1AFM r015: 23 iterations with pulayStart 5, 4 with 0)";
-    std::cout<<"["<<Tag()<<" policy] ExactResumePulay: "<<decided<<"; why: "<<why<<std::endl;
-    policy::Report("ExactResumePulay", decided, policy::Verdict::Choose, why, std::nullopt,
-                   report::json{{"pulayStart", resolved.PulayStart}, {"stated", stated}});
-    SCFParams r=resolved;
-    r.PulayStart=0;
-    return r;
+    const bool first=itsAtSavedStatePending;
+    itsAtSavedStatePending=false;
+    if (!first) return resolved;
+    const RestoredPulay p=ChooseRestoredPulay(params, resolved);
+    if (p.decided.empty()) return p.params;   // no Pulay history, or none to prime: nothing was decided
+    std::cout<<"["<<Tag()<<" policy] RestoredPulayStart: "<<p.decided<<"; why: "<<p.why<<std::endl;
+    policy::Report("RestoredPulayStart", p.decided, p.statedKept ? policy::Verdict::Warn : policy::Verdict::Choose, p.why, std::nullopt,
+                   report::json{{"pulayStart", p.params.PulayStart}, {"stated", p.statedKept}});
+    return p.params;
 }
 
 CalculationImp::RowObserver CalculationImp::KeepingLastRow(RowObserver forward)
@@ -1234,7 +1231,7 @@ bool CalculationImp::IterateGraph(const SCFParams& params, const SCFParams& reso
     SCFIterator::SCFIterator* it=IteratorFace();
     if (!it) throw std::logic_error(Tag()+": IterateGraph with no iterator built");
     WatchOffManifold(restoredStage, params.SmearingkT);   // policy RestoredOffDirectMinManifold's watch, every kind
-    const bool ok=it->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy
+    const bool ok=it->Iterate(RestoredStartMixing(params, resolved));   // the exact-resume Pulay policy
     if (itsLastRow && it->FDAtReturnedState()) itsLastRow->TakeReturnedFD(*it->FDAtReturnedState());   // the last iterate is judged where it ended
     CountStageIterations(it->GetIterationCount());   // the stage's own; a pilot adds its re-convergences (CountPilotIterations)
     policy::ReportGDMEnergyFloor(it->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it

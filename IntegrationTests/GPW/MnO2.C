@@ -116,6 +116,11 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)
 // PANEL case 19 (regime 4, EXACT RESUME): the control-basis U = 0 state r015, vendored (decks/states/), resumed on its own recipe.  Iteration 1 must
 // open AT the saved state and the resume must not wander: before D5 (2026-10-29, the carried D was not the working density) iteration 1 opened
 // 4 mHa off and the resume took 23 iterations; fixed: 4.
+// ⚠ WHAT IT CLAIMS SINCE 2026-12-18: the restore is WARM, not exact (the state was saved with policy.dAwareScreen on, now off).  The name still
+// holds as a claim: a warm restore of the same spins on density mixing starts AS an exact resume does (policy RestoredStart, user
+// ruling 2026-12-28, "Yes, build it").  Until then it took an undamped step off the saved state, and with the returned-state gate it walked
+// away and never converged (land178; doc/Records/ReturnedStateGate.md §6).  The deck's stated pulayStart 5 is kept, with a warning (ruling
+// 2026-11-19); row 1 converges before it can matter.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Saved_eqExactResume_Panel_Long)
 {
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_U0_ExactResume.json"), 5,
@@ -278,7 +283,13 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // vlocEps 1e-12 alone -93.4359450544, both -93.4359450670 (lane A's -93.4359450672 on the old code).  So the 18.0 uHa to the tight route
     // is all the deck's stated x-0 V_long raster; main's 15.9 uHa was that minus the old routing error.  ~/Code/qchem6-runs/anchors/
     // lane-h-lroute/MnO2_dD_BallRasters_FixedD.{def,pr,vl,tight}.log.
-    EXPECT_NEAR(p.E1, -93.4359630737, 1e-8) << "the first iterate's energy at the vendored D";
+    // RE-JUDGED 2026-12-28 (lane A, pin 10; a warm restore on density mixing starts AT the saved state, policy RestoredStart, user "Yes, build
+    // it"): -93.4359630737 -> -93.4415226722.  NO OPERATOR MOVED: [F,D] is read at the same density before and after (F[D_saved]'s fill, D0) and
+    // holds its pin.  A row's E is E_KS of its OUTPUT density, and that was D0's own undamped step, 5.6 mHa up on these coarse rasters; now it is
+    // D0.  The routes at the new density, each against the default: pairRoutingEps 1e-12 5.4e-10, vlocEps 1e-12 +1.22 uHa, both +1.22 uHa (they
+    // were 3.6 nHa and 18.0 uHa one step further out).  The producer's converged E is -93.4407483 (0.77 mHa away, was 4.8).
+    // ~/Code/qchem6-runs/anchors/lane-a-warmstart/{def,pr,vl,tight}.log.
+    EXPECT_NEAR(p.E1, -93.4415226722, 1e-8) << "the first iterate's energy, one step from the vendored D";
     EXPECT_NEAR(p.FD1, 2.159443e-3, 1e-3*2.159443e-3) << "the first iterate's [F,D] at the vendored D";
 }
 

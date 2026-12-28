@@ -15,7 +15,8 @@
 //      (\c SolidCalculation::ToleranceAudit): every pair on the finest level against the pair routing, a 100x tighter collocation floor
 //      against the D-aware screen -- pin 10's instruments, in the same test;
 //   3. takes ONE bounded SCF step, whose first iterate is the SCF's own E and [F,D] at the restored D (no mixing has happened yet):
-//      any Hamiltonian change shows in them.  The test pins both, re-judged by pin 10 when they move (the vendored file is never refreshed).
+//      any Hamiltonian change shows in them.  On a density-mixing restore both are read at the OUTPUT of that step, F[D]'s fill (policy
+//      RestoredStart, 2026-12-28).  The test pins both, re-judged by pin 10 when they move (the vendored file is never refreshed).
 // Seconds of the short tier, not the panel's minutes.  The material files gate it.
 //
 // WHY THE PINS, beside the refusal (controller ruling 2026-11-29): the fingerprint records every SETTING a state was produced on, and a

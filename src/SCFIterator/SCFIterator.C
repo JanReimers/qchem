@@ -285,7 +285,8 @@ enum class SeedRole
     WorkingDensity,  //!< a CONVERGED density of this basis and block layout (a restored state, an anneal / +-alpha / U-loop
                      //!< stage): when the run's occupation policy is not the default (kT > 0 or MOM) its iteration-0 fill is
                      //!< REDONE under that policy at the top of the first Iterate -- so a restored fixed point refills to itself
-    ExactResume,     //!< a restored state with NO difference from this run (no WARM fingerprint entry): as WorkingDensity, and the
+    AtSavedState,    //!< a restored state the run starts AT (the facade's policy RestoredStart says which: an exact resume, and a warm
+                     //!< restore of the same spins on density mixing): as WorkingDensity, and the
                      //!< carried D then IS the first working density -- the first Fock is built from the saved state itself, not
                      //!< from a diagonalization of it.  (OpenWork §3, 2026-10-29: as WorkingDensity, beta-MnO2's exact resume took
                      //!< two undamped steps before the mixer saw it -- the iteration-0 fill and iteration 1 -- and a 6e-6 residual
@@ -666,7 +667,7 @@ private:
     bool            itsConverged;
     bool            itsAdopting=false;   //!< built with SeedRole::Adopted: AdoptConvergedOrbitals installs the state, Iterate refuses
     bool            itsDeclinedRelaxApplied=false;   //!< the declined-GDM linear ceiling (SCFParams::DeclinedDirectMinRelax) is in force
-    //! This Iterate began from a CARRIED density (SeedRole WorkingDensity / ExactResume): its iteration 1 is no seed.  A RESTORED stage
+    //! This Iterate began from a CARRIED density (SeedRole WorkingDensity / AtSavedState): its iteration 1 is no seed.  A RESTORED stage
     //! decides its first linear step from [F[D_out],D_out] at its first output, read BEFORE the mix (not [F[D_in],D_in], which needs a new
     //! WaveFunction hub face: the hub's FDAt reads only its own orbitals' D), and caps a direct-min bail's fallback step.
     bool            itsStageCarried=false;
@@ -720,8 +721,8 @@ private:
     double          itsUnresolvedDrop=0.0;   //!< ...and that accept's E0 - E(t) (Ha), for the hand-off and the policy record
     std::string     itsUnphysicalStop;   //!< \c UnphysicalStop: empty unless the last Iterate refused its first energy
     std::string     itsNoDescentStop;    //!< \c NoDescentStop: empty unless the last Iterate's line search found E not following [F,D]
-    std::shared_ptr<tDM_CD<T>> itsCarried;   //!< a WorkingDensity / ExactResume seed, held to the first Iterate (see SeedRole)
-    bool            itsCarriedIsWorking=false;   //!< ExactResume: the carried D becomes the working density there
+    std::shared_ptr<tDM_CD<T>> itsCarried;   //!< a WorkingDensity / AtSavedState seed, held to the first Iterate (see SeedRole)
+    bool            itsCarriedIsWorking=false;   //!< AtSavedState: the carried D becomes the working density there
     //! A FRESH seed's iteration-0 orbitals are pending a refill under the run's own degenerate-level rule (D-DEGEN-FILL): the
     //! constructor fills them on the policy's default, orbital by orbital, and on a symmetric seed that alone breaks the symmetry a
     //! Shared run exists to keep (boron LDA, 2026-11-08).  Cleared by the first Iterate.
