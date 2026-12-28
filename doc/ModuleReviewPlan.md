@@ -160,6 +160,9 @@ every comment answered.
   UTGaussian_BS use too; every other plain unit exe uses `src/Common/tests/gtestmain.C`.  One main, or say why not.
 - **qcSymmetry, DAG** (lane B, 2026-12-27, qcCommon 8b): a change to `qchem.Outcome` recompiles 734 of 1175 files, 664 of them because `qchem.Symmetry.Group`'s interface
   imports it.  Can that import move to an `Imp/` unit or to a narrower module?  (`scripts/import-blast --module qchem.Outcome`)
+- **qcBasisSet, Face: the user's redesign comes first** (user 2026-12-28: *"I intend to suggest substantial changes when we get to qcBasisSet.  I *think* the current public
+  interface is far larger than it needs to be."*).  Lane B cuts nothing from it beforehand.  What it brings to the catch-up stop is a table: each public member of the library's
+  faces, who calls it (which libraries, tests only, nobody), and what the caller does with the answer.
 - **qcBasisSet, DAG** (the same): `qchem.InstanceToken` has 8 importing files and recompiles 530, 517 of them through `qchem.BasisSet.IrrepBasisSet`.
 - **qcMesh** (lane B, 2026-12-27, from the independent read of qcAD's clients; each checked in `src/Mesh/BeckePartition.C`):
   - Rules: a partition built with a size table never checks that it is asked about as many sites as the table holds.  A table for 2 atoms asked about 3 reads another pair's
