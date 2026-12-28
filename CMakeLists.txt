@@ -274,6 +274,10 @@ add_test(NAME NoShellAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-no-shell 
 # V-PAIRPROJECTOR-D-BORROW, the seal (user ruling 2026-12-17, "(c) seal now, invert later"): a density's D lent to the k-fold (FoldBlockD) is
 # read only through FoldBorrower::LentD, by the borrowers ruled; a new one fails here (ask the density instead: a hub change, bring the diff).
 add_test(NAME FoldBorrowerAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-fold-borrowers ${PROJECT_SOURCE_DIR})
+# D-FAST-TIER: every name in cmake/SlowTests.txt is a test this tree has, in the short tier, once; every twin named there is in the fast tier.
+# Exit 77 = not judged: a test executable is not built, so its names cannot be checked (a partial build).
+add_test(NAME SlowTestsAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-slow-tests ${PROJECT_SOURCE_DIR}/cmake/SlowTests.txt ${PROJECT_BINARY_DIR} ${CMAKE_CTEST_COMMAND})
+set_tests_properties(SlowTestsAudit PROPERTIES SKIP_RETURN_CODE 77)
 include(CTest)
 include(GoogleTest)
 # qchem_discover_tests(<exe>): gtest_discover_tests with the two guards every test exe in this tree needs
@@ -325,6 +329,10 @@ include(GoogleTest)
 #      2026-12-02 tier escape, when two nightly-only bands went stale unseen while the nightly was down, OpenWork G7): a known red that
 #      runs in under ~60 s is listed in QCHEM_KNOWNRED_SHORT instead, labelled `knownRed` ONLY, so the landing sweep (`-LE long`) runs it
 #      and `ctest -L knownRed` still lists every known red.  It asserts its known failure exactly as a nightly one does.
+#   7. THE FAST TIER (user ruling 2026-12-27, "Yes to all three"; doc/Records/FastTierMeasurement.md): `ctest -LE "slow|long"`, under 5 minutes at -j4,
+#      is what an ordinary landing runs.  cmake/SlowTests.txt names the short-tier tests that are OUT of it; they carry the label `slow` beside any
+#      other (`slow`, `panel;slow`, `knownRed;slow`) and stay in the short tier (`-LE long`), which runs nightly and before a change to the SCF,
+#      grids or defaults (scripts/needs-full-tier).  Everything not listed is fast, so a forgotten entry costs seconds, never coverage.
 set(QCHEM_KNOWNRED_SHORT
     "GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel"                  # OpenWork §3 "Na₂ polarized singlet won't converge from AFM seed" (~25 s)
     "GPW_MnOBox.Γ_M6_GDM_Converges_Panel"                                    # OpenWork §3 "GDM crawls at a near-degenerate frontier" (~31 s; was _Panel_Long)
@@ -371,6 +379,30 @@ endif()
 list(JOIN _qchemNightlyPeriodicList ":" _qchemNightlyPeriodic)
 list(JOIN _qchemNightlyOnlyList ":" _qchemNightlyOnly)
 list(JOIN QCHEM_KNOWNRED_SHORT ":" _qchemKnownRedShort)
+# item 7: the slow list, split by the label each name already carries (one discovery pass per set of labels)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/cmake/SlowTests.txt)
+file(STRINGS ${PROJECT_SOURCE_DIR}/cmake/SlowTests.txt _qchemSlowLines REGEX "^[^#]" ENCODING UTF-8)   # UTF-8: a Γ would otherwise split the line
+set(_qchemSlowPlainList "")
+set(_qchemSlowPanelList "")
+set(_qchemSlowKnownRedList "")
+foreach(_line IN LISTS _qchemSlowLines)
+    string(REGEX REPLACE " *\\|.*$" "" _t "${_line}")
+    if (_t IN_LIST QCHEM_KNOWNRED_SHORT)
+        list(APPEND _qchemSlowKnownRedList ${_t})
+    elseif (_t MATCHES "_Panel$")
+        list(APPEND _qchemSlowPanelList ${_t})
+    else()
+        list(APPEND _qchemSlowPlainList ${_t})
+    endif()
+endforeach()
+set(_qchemFastKnownRedList ${QCHEM_KNOWNRED_SHORT})
+if (_qchemSlowKnownRedList)
+    list(REMOVE_ITEM _qchemFastKnownRedList ${_qchemSlowKnownRedList})
+endif()
+list(JOIN _qchemSlowPlainList ":" _qchemSlowPlain)
+list(JOIN _qchemSlowPanelList ":" _qchemSlowPanel)
+list(JOIN _qchemSlowKnownRedList ":" _qchemSlowKnownRed)
+list(JOIN _qchemFastKnownRedList ":" _qchemFastKnownRed)
 # SLOW LONG gates: in the plain long tier but with TIMEOUT 7200, not 3600.  The two LiBox CP2K gates take ~3060-3130 s ALONE
 # (land124 / land131 re-runs) and timed out at 3600 s under a full long sweep's load three times (OpenWork 3J, controller 2026-12-20).
 # Since 2026-12-27 (no competitor gather for a one-atom cell) they take ~765-870 s; their claim's short twins are GPW_LiBox.*_Saved_FixedDMatchesCP2K.
@@ -395,7 +427,7 @@ function(qchem_discover_tests target)
         set(_sig TIMEOUT_SIGNAL_NAME SIGTERM TIMEOUT_SIGNAL_GRACE_PERIOD ${QCHEM_ITMAIN_TIMEOUT_GRACE})
     endif()
     gtest_discover_tests(${target}
-        TEST_FILTER -*_Long:*_Panel:${_qchemNightly}:${_qchemKnownRedShort}   # a short known red is discovered once, labelled knownRed
+        TEST_FILTER -*_Long:*_Panel:${_qchemNightly}:${_qchemKnownRedShort}:${_qchemSlowPlain}   # a short known red is discovered once, labelled knownRed
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" ${_sig})
     gtest_discover_tests(${target}
@@ -411,17 +443,30 @@ function(qchem_discover_tests target)
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;periodic" TIMEOUT 14400 ${_sig})
     gtest_discover_tests(${target}
-        TEST_FILTER *_Panel-${_qchemNightly}:${_qchemKnownRedShort}
+        TEST_FILTER *_Panel-${_qchemNightly}:${_qchemKnownRedShort}:${_qchemSlowPanel}
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS panel ${_sig})
     gtest_discover_tests(${target}
         TEST_FILTER *_Panel_Long-${_qchemNightly}
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;panel" TIMEOUT 14400 ${_sig})
-    gtest_discover_tests(${target}   # item 6, the cheap known reds: in the short tier, each asserting its own known failure
-        TEST_FILTER ${_qchemKnownRedShort}
-        DISCOVERY_EXTRA_ARGS --gtest_output=
-        PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS knownRed ${_sig})
+    if (_qchemFastKnownRed)   # an empty TEST_FILTER would discover every test
+        gtest_discover_tests(${target}   # item 6, the cheap known reds: in the short tier, each asserting its own known failure
+            TEST_FILTER ${_qchemFastKnownRed}
+            DISCOVERY_EXTRA_ARGS --gtest_output=
+            PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS knownRed ${_sig})
+    endif()
+    # item 7, the slow list: the short tier's tests that the fast tier leaves out
+    foreach(_set "Plain|slow" "Panel|panel\\;slow" "KnownRed|knownRed\\;slow")
+        string(REGEX REPLACE "\\|.*$" "" _which "${_set}")
+        string(REGEX REPLACE "^.*\\|" "" _labels "${_set}")
+        if (_qchemSlow${_which})
+            gtest_discover_tests(${target}
+                TEST_FILTER ${_qchemSlow${_which}}
+                DISCOVERY_EXTRA_ARGS --gtest_output=
+                PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "${_labels}" ${_sig})
+        endif()
+    endforeach()
     if (_qchemNightlyOnly)   # an empty TEST_FILTER would discover every test
         gtest_discover_tests(${target}   # item 6, the nightly tier: ordinary tests, each asserting its own known failure
             TEST_FILTER ${_qchemNightlyOnly}
