@@ -11,6 +11,7 @@
 // HF sweep face -> the term's response slot -> the kernel fold -> the TransitionFock -- on real ERIs.
 #include "gtest/gtest.h"
 #include <optional>   // std::nullopt: an OFF SCF gate
+#include <functional>
 #include <cmath>
 #include <cstdlib>
 #include <complex>
@@ -2457,4 +2458,75 @@ TEST(MinimumCheck, Ni_HF_TheHessiansEnergiesBelongToTheStatesOwnFock)
     const double h=3e-2, curvature=(energyAt(h)+energyAt(-h)-2*energyAt(0.0))/(2*h*h);   // E = E0 + y^T H y t^2
     std::cout << "[own Fock] mode 5: eigenvalue " << w[4] << "  E's curvature along it " << curvature << std::endl;
     EXPECT_NEAR(curvature, w[4], 2e-2*w[4]) << "the vector carried back to the stored orbitals is the same rotation (FD truncation ~h^2)";
+}
+
+//=====================================================================================================
+//  A CONVERGED STATE MEETS ITS OWN [F,D] GATE (user ruling 2026-12-27, option (b) of doc/Records/ReturnedStateGate.md: "Yes to all three").  A row's
+//  [F,D] is read from the Fock its step STARTS with; the state the step makes was returned unread.  Ni HF with the Ladder at the default gate is
+//  the worst case measured: the last row read 1.99e-6 and the state it returned had 7.75e-6, 5.6 uHa above the minimum.
+//=====================================================================================================
+namespace
+{
+//! Ni HF (triplet, one block per spin) on the Ladder at the default gate, its NMaxIter stated.
+std::unique_ptr<MoleculeCalculation> NickelLadder(size_t cap)
+{
+    Molecule atom; atom.Insert(Site{28, rvec3_t(0,0,0)});
+    SCFParams p; p.NMaxIter=cap;
+    return MoleculeCalculation::Prepare(MoleculeSetup::Resolve(atom, {.multiplicity=3, .model=Hamiltonian::Model::HF,
+                 .accelerator=SCFAccelerators::Type::Ladder, .scf=p, .molecule={.basis="dzvp"}})).TakeValue();
+}
+//! \brief The stop measure at the state the run RETURNED, by the response's own route (F[D] of the final orbitals, no accelerator): with integer
+//! fills \f$\|[F,D]\|_F^2=2\sum|F_{vo}|^2\f$ and one electron per spin orbital, so \f$[F,D]_{occ}=\|[F,D]\|_F/\sqrt{2N}\f$.
+double ReturnedFD(MoleculeCalculation& calc, double N)
+{
+    const auto& wf=ResponseFacadeTests::WF(calc);
+    const auto D=wf.MakeChargeDensity();
+    return Response::MakeCanonicalOrbitals(wf, ResponseFacadeTests::Ham(calc), ResponseFacadeTests::Basis(calc), D.get()).fdAllBlocks/std::sqrt(2.0*N);
+}
+} // namespace
+
+TEST(ReturnedStateGate, Ni_HF_Ladder_AConvergedStateMeetsItsOwnGate)
+{
+    const auto calc=NickelLadder(100);
+    const auto r=calc->Converge();
+    ASSERT_TRUE(r) << r.Error().details;
+    const double gate=SCFParams{}.MinFD.value(), fd=ReturnedFD(*calc, 28.0);
+    std::cout << std::scientific << std::setprecision(4) << "[returned state] [F,D] " << fd << "  gate " << gate << "  iterations "
+              << r.Value().IterationCount() << std::fixed << std::setprecision(10) << "  E " << r.Value().Energy() << std::endl;
+    EXPECT_LT(fd, gate) << "the run says converged: the state it returns must meet the gate";
+}
+
+//! The same miss with no iteration left: the run is NOT converged and says why.  The row to stop on is read from the run report's own list of
+//! misses, so the case follows the trajectory if it ever moves.
+TEST(ReturnedStateGate, Ni_HF_Ladder_AMissOnTheLastIterationIsNotConverged)
+{
+    auto filed=[](const std::string& id)
+    {
+        qchem::report::json misses;
+        std::function<void(const qchem::report::json&)> find=[&](const qchem::report::json& x)
+        {
+            if (!x.is_object()) return;
+            for (auto it=x.begin(); it!=x.end(); ++it) { if (it.key()=="fdReturnedMisses") misses=it.value(); find(it.value()); }
+        };
+        for (auto it=qchem::report::GlobalReport().begin(); it!=qchem::report::GlobalReport().end(); ++it)
+            if (it.key().starts_with(id)) find(it.value());
+        return misses;
+    };
+    {
+        qchem::report::Run run("Ni returned state");
+        ASSERT_TRUE(NickelLadder(100)->Converge());
+    }
+    const auto misses=filed("Ni returned state@");
+    ASSERT_FALSE(misses.empty()) << "the case needs a row that meets the gate and makes a state that does not";
+    const auto& m=misses.front();
+    EXPECT_LT(m.at("fdRow").get<double>(), m.at("gate").get<double>());
+    EXPECT_GT(m.at("fdReturned").get<double>(), m.at("gate").get<double>());
+
+    qchem::BoundedSCF bounded("the cap is the subject: the last iteration's row meets the gate and the state it makes does not");
+    const auto calc=NickelLadder(m.at("iteration").get<size_t>());
+    const auto r=calc->Converge();
+    ASSERT_FALSE(r) << "a state that misses its gate is not converged";
+    std::cout << r.Error().details << std::endl;
+    EXPECT_NE(r.Error().details.find("(missed at the returned state; the last row read"), std::string::npos) << r.Error().details;
+    EXPECT_GT(ReturnedFD(*calc, 28.0), SCFParams{}.MinFD.value());
 }

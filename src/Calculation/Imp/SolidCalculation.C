@@ -2151,6 +2151,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     // RunStage starts a NEW stage on the cold recipe after this one files its own result), the exact-resume Pulay policy, Iterate, the
     // stage's own count (CalibrateRasters adds the pilot's) and the stage's policy rows.
     (void)IterateGraph(params, resolved, itsImp->stageRestored);
+    if (LastRow()) itsImp->lastCommutator=LastRow()->ValueOf("[F,D]");   // at the state the stage returned (IterationRow::TakeReturnedFD)
     qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")
     DropStandingGraph();   // it iterated: a schedule's stage 0 no longer finds this graph standing
     const SamplerTightening::SCFRecord sampling=itsImp->samplerTightening.EndSCF();

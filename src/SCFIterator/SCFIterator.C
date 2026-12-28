@@ -135,6 +135,21 @@ struct GateReading
     std::optional<bool>   met;
 };
 
+//! \brief THE STOP GATE'S [F,D] AT THE STATE THE RUN RETURNS (user ruling 2026-12-27, "Yes to all three": option (b) of
+//! doc/Records/ReturnedStateGate.md).  A row's [F,D] is read from the Fock its step STARTS with; the state that step makes is what a stop
+//! returns.  So a row that meets every gate is judged once more, on [F,D] at that state (at most one Fock build), and the run goes on when
+//! it misses.  Decided from the iterate alone, for every kind and accelerator.
+struct ReturnedFD
+{
+    double fd;       //!< [F,D]_occ at the returned state: what the gate judged
+    double fdMax;    //!< its worst block
+    double gate;     //!< the gate it was held to: MinFD, or the roundoff floor above it
+    //! What the row itself read, before its step.  Absent when the row had already measured the state it made (an exact resume's first row,
+    //! a row whose accelerator computed none): then nothing was built twice.
+    std::optional<double> rowFD;
+    bool Met() const {return fd<gate;}   //!< false on a NaN: not measured is never met
+};
+
 //! \brief ONE SCF ITERATION AS THE TRACE SHOWS IT (2026-10-31, OpenWork "The SCF iteration row has two homes"): the cells of
 //! THIS run's layout, in display order -- the console writes them, the Observer receives them, built from ONE column list,
 //! so a column added to a layout appears in both with no second edit.  It retired \c SCFProgress, whose five numbers were
@@ -165,6 +180,11 @@ struct IterationRow
     //! Δρ 3.01e-05 < 1.00e-04 (met)" -- what a run that stopped on this row still lacked, in the console's own titles (a
     //! facade's failure message reads it).  "no gated column" when the layout gates nothing.
     std::string GatesText() const;
+    //! \brief This row now speaks for the state the run RETURNED: its [F,D] and [F,D]max cells take \a r's values, so every reader of the
+    //! last iterate (the failure message, \c result.gates, a saved state's residual) judges that state.  \c GatesText keeps the row's own
+    //! reading beside it.
+    void TakeReturnedFD(const ReturnedFD& r);
+    std::optional<ReturnedFD> returned;   //!< set by \c TakeReturnedFD
     //! Every GATE cell of this row (\c IterationCell::gate), off ones included, in display order -- what \c GatesText prints
     //! (the ones that are on) and what a facade files as the run report's \c result.gates.
     std::vector<GateReading> Gates() const;
@@ -373,6 +393,9 @@ public:
     //! \brief The last [F,D] floor the last \c Iterate MEASURED (on a row meeting every other gate with [F,D] >= MinFD), governing or not.
     //! The facade warns from it when the J/K contraction's indicative floor lies above MinFD (policy FDFloorContraction, ruling (c)).
     virtual const std::optional<SCFAccelerators::FDFloor>& LastFDFloor() const = 0;
+    //! \brief [F,D] at the state the last \c Iterate returned (\c ReturnedFD): set when its LAST row met every gate, so the state itself was
+    //! judged -- \c Met() is then what decided the stop.  Empty when the last row missed a gate of its own, or [F,D] is not gated.
+    virtual const std::optional<ReturnedFD>& FDAtReturnedState() const = 0;
 };
 
 template <class T> class tSCFIterator : public virtual SCFIterator
@@ -505,6 +528,7 @@ public:
     const DegenerateFillRecord& DegenerateIntegerFills() const [[clang::lifetimebound]] override {return itsDegenerateFills;}
     const std::optional<SCFAccelerators::FDFloor>& FDFloorAtStop() const [[clang::lifetimebound]] override {return itsFDFloorAtStop;}
     const std::optional<SCFAccelerators::FDFloor>& LastFDFloor  () const [[clang::lifetimebound]] override {return itsLastFDFloor;}
+    const std::optional<ReturnedFD>& FDAtReturnedState() const [[clang::lifetimebound]] override {return itsReturnedFD;}
 
 protected:
     // --- PER-SYSTEM iteration display (doc/GPWPlan1.md item 2) -------------------------------------------
@@ -662,8 +686,13 @@ private:
     //! the last trial), so the row's energy is a READ of that refresh (\c tHamiltonian::Read), not a second one.  Cleared once read.
     bool            itsCDRefreshed=false;
     bool            itsCDRefreshedWithBasis=false;   //!< ...and that refresh was over the whole basis (an [F,D] trial): the next Fock may Read it
-    //! THE [F,D] AT \a cd with a fresh refresh over the whole basis: the line-search trial's and the exact resume's measure.
-    SCFAccelerators::FDReading FDRefreshedAt(const ρ* cd);
+    //! THE [F,D] AT \a cd with a fresh refresh over the whole basis: the line-search trial's, the exact resume's and the returned state's measure.
+    //! \a bucket: the timing row the refresh is billed to.
+    SCFAccelerators::FDReading FDRefreshedAt(const ρ* cd, const std::string& bucket="scf: line-search [F,D] trial refresh (density-derived, k-independent)");
+    //! [F,D] at the working density, the state a stop here returns.  READS the Hamiltonian when this row's line search already refreshed it
+    //! there over the whole basis, and leaves the next geodesic step to do the same with this one's Fock (\c HeldE0::fockRefreshed).
+    SCFAccelerators::FDReading FDAtTheOutput();
+    std::optional<ReturnedFD> itsReturnedFD;   //!< \c FDAtReturnedState: reset by every row
     //! THE [F,D] ROUNDOFF FLOOR at \a cd (\c tSCFWaveFunction::FDFloor at a READ view: no term refreshes).
     SCFAccelerators::FDFloor FDFloorAt(const ρ* cd);
     std::optional<SCFAccelerators::FDFloor> itsFDFloorAtStop;   //!< \c FDFloorAtStop: reset by every Iterate

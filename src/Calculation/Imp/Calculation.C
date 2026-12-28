@@ -1235,6 +1235,7 @@ bool CalculationImp::IterateGraph(const SCFParams& params, const SCFParams& reso
     if (!it) throw std::logic_error(Tag()+": IterateGraph with no iterator built");
     WatchOffManifold(restoredStage, params.SmearingkT);   // policy RestoredOffDirectMinManifold's watch, every kind
     const bool ok=it->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy
+    if (itsLastRow && it->FDAtReturnedState()) itsLastRow->TakeReturnedFD(*it->FDAtReturnedState());   // the last iterate is judged where it ended
     CountStageIterations(it->GetIterationCount());   // the stage's own; a pilot adds its re-convergences (CountPilotIterations)
     policy::ReportGDMEnergyFloor(it->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     policy::ReportFDFloor(it->FDFloorAtStop(), params.MinFD);   // a stop the [F,D] roundoff floor governed (OpenWork row 381)
