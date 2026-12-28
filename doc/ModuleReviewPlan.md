@@ -125,7 +125,7 @@ every comment answered.
 | qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
 | qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcMath.md |
 | qcAD | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | · | ModuleReview_qcAD.md |
-| qcOptimize | → | ✓ | → | ✓ | · | · | · | · | · | · | · | · | · | · | · | · | · | ModuleReview_qcOptimize.md |
+| qcOptimize | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | · | ModuleReview_qcOptimize.md |
 | qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |

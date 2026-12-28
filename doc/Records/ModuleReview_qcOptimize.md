@@ -19,7 +19,23 @@ One client in the tree: `qchem.GeometryOptimizer`, through the umbrella.  Tests:
 
 **Stability** (`scripts/interface-stability`, since its birth on 2026-11-09): 2 breaking and 2 adding interface changes in seven weeks, on six modules.
 
-The import table and the Martin plot of step 8a need a compiler pass over the tree: still to be made.
+### Step 8a: the baseline (2026-12-28, at 450610bff, before the clean-up)
+
+![qcOptimize main sequence, start](../diagrams/ModuleReview_qcOptimize_8a_main_sequence.svg)
+
+From `scripts/importstatic` + `scripts/importtable`: every import line counts.
+
+| module | files | libs | Ca | Ce | I | A | D |
+|---|---|---|---|---|---|---|---|
+| Optimize | 3 | 2 | 2 | 5 | 0.71 | -- | -- |
+| Optimize.BFGS_RFO | 1 | 0 | 1 | 2 | 0.67 | 0.00 | 0.33 |
+| Optimize.Cost | 2 | 0 | 2 | 2 | 0.50 | 1.00 | 0.50 |
+| Optimize.L_BFGS | 1 | 0 | 1 | 2 | 0.67 | 0.00 | 0.33 |
+| Optimize.Minimize | 2 | 0 | 2 | 4 | 0.67 | 1.00 | 0.67 |
+| Optimize.TrustRegion | 3 | 0 | 3 | 1 | 0.25 | 0.00 | 0.75 |
+
+The one client imports the umbrella in its INTERFACE, so everything that reaches the geometry optimizer reaches both algorithms: a change to either recompiles 69 files, though one
+file makes them.
 
 ## Step 1: the dependencies
 
@@ -203,3 +219,64 @@ noise, so the set can hardly feel the change.  `GPW_TiO2.k222_RelaxesToCP2KsCell
 - The faces are still "emergent" by the user's word of 2026-11-10 ("it seems early"), until the real relaxations have run.  So a change to them needs no hub ruling, and this review
   does not make them one.
 - `ModelHessian` and `ValueNoise` each have one implementer, `PESCost`.
+
+## The clean-up, step by step (2026-12-28, 6fed89860)
+
+- **Place, DAG** (F5): `qchem.Optimize.Stepper` and `qchem.Optimize.StoppingRule` are modules of their own.  An algorithm depends on the face it implements and no longer on the driver, which
+  it never calls.  `RoundoffNoise` stands beside `ValueNoise`, whose default it is.
+- **Clean** (F6): `qchem.Optimize.TrustStepper` holds what the two algorithms wrote out twice: where the run stands, the projection, the curvature test, the trust radius.  An algorithm supplies
+  `Begin`, `Move` and `Learn`.  If the radius rule changes (F10), it changes there and in `TrustRegion`, once.
+- **The umbrella is gone.**  The client's interface imports the driver and the radii; its implementation imports the two algorithms it makes.
+- **Exp** (F8): `Want` is gone.  Nothing asked for a value alone, and the one real cost ignored the question.  `Refuse` and `MissingCapability` stay without a user in the library: they are how
+  the approved design's next algorithms (Levenberg-Marquardt, Newton) say what they miss, and they cost the present ones one line in the shared base.
+- **F15**: an empty proposal is a minimum only if the stopping rule says so, asked again without a step.  Otherwise the run ends with `NothingMoves`.  A `Failure` says where the run stood (`q`): the
+  sample for a resumed run could not be written without it.
+- **OOD, Work**: V-OPTIMIZE-DIP's open steps are new algorithms and clients, not this library's review.
+- **Imp**: only one-line bodies and the template `tCost` are left in the interfaces.
+- **Rules**: no mutable static, `getenv`, `void*`, pointer key or cast to a concrete class.  The casts are from `Cost` or `Stepper` to a face, null meaning "does not offer it".
+- **Threads**: no OpenMP region and no shared state; one stepper serves one run.
+- **Face, Docs** (F4, F9): eight pages, each with a compiled sample; the library page no longer says that the response solvers use it, and has the module graph and the Martin plot.
+- **F14** belongs to the maps in qchem's Calculation, not here: a note in `doc/ModuleReviewPlan.md`.
+
+**Seen on the way, left as it is**: when the first model curves DOWN along a step that measures an upward curvature, `BFGS_RFO::Learn` adds the new curvature without taking the old one out, so
+the model does not reproduce that step exactly.  Only a cost with an indefinite model Hessian reaches it, and none exists; the run still goes downhill (`Minimize.AModelThatCurvesDownIsLeftDownhill`).
+
+## Planted errors (2026-12-28)
+
+117 errors in all eight modules, after the clean-up.  97 were caught, one made the run endless (also caught), 5 did not compile, and 14 were missed.  With the new tests 11 of the 14
+are caught, and so are 5 more errors, planted in the forms that had not compiled.
+
+| missed | answer |
+|---|---|
+| the largest gradient component without its absolute value | a spike pointing down, in `EachGradientThresholdOfTheRuleIsHeldByItself` |
+| no check of the start's length; a budget of no steps ignored at the start; a seed of 2 x 6 taken for a 6-d cost | `RefusalsAndFailuresAreOutcomes`, `ACarriedCurvatureResumesWhereTheStoppedRunLeftOff` |
+| the value change with the wrong sign; the step length missing from the history | `ARunThatLandsOnTheMinimumStopsThere` |
+| the radius judged by a promise below the noise | a line in `TheTrustRadiusFollowsItsSchedule`: the radius holds.  That is today's rule; the line changes with the ruling on F10 |
+| the radius, or L-BFGS's memory, kept from the run before | `BothSteppers.ANewRunForgetsTheLast` |
+| the model Hessian not made symmetric | `ACostsModelIsMadeSymmetric` |
+| the quadratic term of BFGS-RFO's promise doubled | `AnExactModelIsTrustedFurther`: half of the promise neither grows nor shrinks the radius |
+| BFGS-RFO's step projected once more | no test: the step is built in the step space, so the second projection only removes roundoff |
+| BFGS's guard against a model that curves down along the step | no test: see "Seen on the way" above |
+| L-BFGS's fall-back when its direction climbs | no test: `Tell` takes only pairs that keep the model positive, so it cannot be reached |
+
+Also found by planting: the rule's "no step yet" was tested with a value change of zero, which passes for another reason.  The test now gives it a large one.
+
+## Step 8b: the end
+
+![qcOptimize main sequence, before and after](../diagrams/ModuleReview_qcOptimize_8b_main_sequence.svg)
+![qcOptimize dependencies, end](../diagrams/ModuleReview_qcOptimize_8b_dependencies.svg)
+
+| module | files | libs | Ca | Ce | I | A | D | a change recompiles |
+|---|---|---|---|---|---|---|---|---|
+| Optimize.BFGS_RFO | 5 | 5 | 5 | 2 | 0.29 | 0.00 | 0.71 | 6 |
+| Optimize.Cost | 3 | 1 | 3 | 2 | 0.40 | 1.00 | 0.40 | 86 |
+| Optimize.L_BFGS | 4 | 4 | 4 | 2 | 0.33 | 0.00 | 0.67 | 5 |
+| Optimize.Minimize | 6 | 6 | 6 | 5 | 0.45 | -- | -- | 72 |
+| Optimize.Stepper | 2 | 0 | 2 | 1 | 0.33 | 1.00 | 0.33 | 83 |
+| Optimize.StoppingRule | 2 | 1 | 2 | 3 | 0.60 | 1.00 | 0.60 | 75 |
+| Optimize.TrustRegion | 3 | 2 | 3 | 1 | 0.25 | 0.00 | 0.75 | 80 |
+| Optimize.TrustStepper | 3 | 1 | 3 | 2 | 0.40 | 1.00 | 0.40 | 12 |
+
+The importer counts include the module's samples.  A change to an algorithm recompiles 6 files where it recompiled 69; a change to a face still reaches everything that reaches the geometry
+optimizer, as a face's change must.  The three faces and `TrustStepper` are abstract with few importers, the two algorithms concrete with few: a library with one client sits where it does
+because it has one client.

@@ -268,3 +268,16 @@ use `π32` and `π52` move by roundoff.
 **How the index change was checked.**  The compiler listed every place: the access functions were marked `[[deprecated]]` in a scratch state of the asserts-live build, which gives file, line and column of
 each use, templates and tests included.  A script then lowered each index and its loop, and listed every other use of the loop variable, and every index that came from a caller, for a decision by eye.  The build with live asserts runs the
 tests after the change, where an index of 3 stops the program.
+
+It missed one place, which the tests of the crystal-file reader caught: `Integer(W)` in `CrystalFiles.C` computes an array index from the loop variable, `3*(i-1)+j-1`, after the last access to the
+matrix.  All 188 changed loops were then read again to the end of their bodies; there was no second one.
+
+**Blaze's operators.**  With the core no longer re-exported, 18 files did not compile: a template of the standard library looks for `==` or `<<` in the namespace of the operands' types.  So `qchem.Blaze`
+exports the operators inside `namespace blaze`, once, in place of the two copies it kept in the global namespace and in `qchem`.  Blaze's `%` is exported nowhere, not even by the core module:
+`Schur` calls a named function there.
+
+**A last digit.**  The golden trace of `SCFTrace` moved by one unit in the 14th digit of Ekin.  With the old `Pi12` put back it does not, so that is the cause.  The test's own rule allows one unit, but
+its comparison was too strict for a number near 149, where two doubles one unit apart differ by 1e-11 only to their own rounding; it allows for that now, and two units still fail.
+
+**Planted errors in the new code**: 34, in `Matrix3D`, `Matrix2D`, the factorials, the constants and `Schur`.  29 were caught by a test, 3 by a check at compile time, and 2 were missed: `Matrix2D`'s second
+column and its default, the unit matrix.  Both have a test now.
