@@ -190,7 +190,7 @@ RelaxResult RunRelax(const RunSpec& spec, const RunSpec::PostAction& a, std::uni
             if (p.kind==PA::Kind::Relax)
             {
                 p.hessian.clear(); p.trustRadius=0.0;
-                if (const auto c= optimizer ? optimizer->Carried() : std::nullopt; c && c->curvature.rows()>0)
+                if (const auto c= optimizer ? optimizer->Carried() : std::nullopt; c && c->curvature.rows()==map->Dimension())   // empty, or a carried one that does not fit this map: none
                 {
                     const rmat_t& H=c->curvature;
                     for (size_t i=0;i<H.rows();++i) { std::vector<double> row; for (size_t j=0;j<H.columns();++j) row.push_back(H(i,j)); p.hessian.push_back(row); }

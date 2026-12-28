@@ -25,18 +25,28 @@ struct TrustOptions
     double min     = 1.0e-6;   //!< a rejection that cuts the radius below this ends the run: Verdict Collapsed
 };
 
+//! What a stepper knows of a step it tried.
+struct Trial
+{
+    double change    = 0.0;     //!< value(there) - value(here)
+    double predicted = 0.0;     //!< the model's change
+    double noise     = 0.0;     //!< bounds the part of \c change that is not a change
+    double length    = 0.0;     //!< |step|
+    bool   limited   = false;   //!< the step was cut to the radius
+    bool   learned   = true;    //!< the trial changed the stepper's model
+};
+
 class TrustRegion
 {
 public:
-    //! THROWS unless 0 < min and 0 < initial <= max.
+    //! THROWS unless 0 < min <= initial <= max.
     explicit TrustRegion(const TrustOptions& options);
     void   Reset() {itsRadius=itsOpts.initial;}
     //! Continue from \a radius (a resumed run, \c CurvatureCarrier), held to [min, max].
     void   ResetTo(double radius) {itsRadius=std::clamp(radius, itsOpts.min, itsOpts.max);}
     double Radius() const {return itsRadius;}
-    //! Judge a trial (rules 1 and 2) and update the radius.  \a change = value(there) − value(here); \a predicted = the model's change;
-    //! \a limited = the step was cut to the radius.
-    Verdict Judge(double change, double predicted, double noise, bool limited);
+    //! Judge a trial (rules 1 and 2) and update the radius.
+    Verdict Judge(const Trial&);
 private:
     TrustOptions itsOpts;
     double       itsRadius;

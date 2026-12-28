@@ -48,17 +48,19 @@ struct Minimum
 
 struct Failure
 {
-    //! \c Cost: an evaluation failed.  \c MaxSteps: the rule's budget ran out.  \c TrustCollapsed: the stepper could not find a step that
-    //! the values accept, while the gradient did NOT meet the rule.  \c GradientDisagrees: a trial's gradient met the rule but its value
-    //! sits above the incumbent's by more than the noise: the gradient's zero is not the value's minimum (gradient noise above the
-    //! threshold, or a gradient that is not the value's).  \c MissingCapability: the stepper needs a face the cost does not offer.
+    //! \c Cost: an evaluation failed, or its value or gradient is not finite.  \c MaxSteps: the rule's budget ran out.
+    //! \c TrustCollapsed: the stepper could not find a step that the values accept, while the gradient did NOT meet the rule.
+    //! \c GradientDisagrees: a trial's gradient met the rule but its value sits above the incumbent's by more than the noise: the
+    //! gradient's zero is not the value's minimum (gradient noise above the threshold, or a gradient that is not the value's).
+    //! \c MissingCapability: the stepper needs a face the cost does not offer.
     enum class Why {Cost, MaxSteps, TrustCollapsed, GradientDisagrees, MissingCapability};
     Why                    why = Why::Cost;
     std::string            details;
     std::vector<Iteration> history;
 };
 
-//! The client's typed twin of \c Failure: the cost's own failure, by value, when \c why is \c Cost.
+//! The client's typed twin of \c Failure: the cost's own failure, by value, when \c why is \c Cost.  Empty when the cost did answer, with a
+//! number that is not finite.
 template <class Fail> struct MinimizeFailure : Failure
 {
     std::optional<Fail> cost;
@@ -116,7 +118,8 @@ public:
     virtual std::string Name() const = 0;
     //! Before any evaluation: a reason when the cost lacks a face this algorithm needs, else none.
     virtual std::optional<std::string> Refuse(const Cost&) const = 0;
-    //! The run starts at \a q with \a here (gradient projected); the stepper reads the cost's capability faces here.
+    //! The run starts at \a q with \a here (gradient projected); the stepper reads the cost's capability faces here.  Called once per run,
+    //! also when the rule then stops it at the start.
     virtual void Start(const Cost&, const rvec_t& q, const CostValue& here) = 0;
     //! The next trial step from the incumbent \a q, \a here.
     virtual Proposal Propose(const rvec_t& q, const CostValue& here) = 0;
@@ -139,9 +142,9 @@ class CurvatureCarrier
 {
 public:
     virtual ~CurvatureCarrier() = default;
-    //! The current state (an empty curvature before \c Start).
+    //! The current state.  Before \c Start: what \c Seed handed in, else an empty curvature.
     virtual CarriedCurvature Carried() const = 0;
-    //! Start the next run from \a c instead of the cost's model Hessian and the initial radius.  Used only when its dimension is the
+    //! Start the next run (that one only) from \a c instead of the cost's model Hessian and the initial radius.  Used only when its dimension is the
     //! cost's at \c Start (else the model and the initial radius, and \c Seeded says so).
     virtual void Seed(CarriedCurvature c) = 0;
     //! Did the last \c Start take the seeded state?

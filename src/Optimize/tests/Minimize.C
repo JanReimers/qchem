@@ -6,7 +6,9 @@
 #include "gtest/gtest.h"
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <ostream>
 #include <stdexcept>
@@ -422,6 +424,76 @@ TEST(Minimize, TheConventionalRuleJudgesGradientThenStepOrValue)
     const rvec_t nanStep=Vec({1e-4, nan}), nanGrad=Vec({1e-5, nan});
     EXPECT_EQ(rule.Judge({1, 1.0, &small, &nanStep, 1e-3}), D::Continue)  << "a NaN step is not a short step";
     EXPECT_EQ(rule.Judge({1, 1.0, &nanGrad, &tiny, 0.0}),   D::Continue)  << "a NaN gradient is not a small one";
+}
+
+// A value or a gradient that is not finite is a FAILED EVALUATION, whichever stepper asked and wherever in the run it happens.  Without the
+// driver's check a NaN value was accepted (NaN > noise is false), an infinite one too when the cost states no noise (the default noise of
+// inf is inf), and L-BFGS turned a NaN gradient into an empty step, which read as "converged".
+TEST_P(BothSteppers, AnEvaluationThatIsNotFiniteIsAFailedEvaluation)
+{
+    const double nan=std::numeric_limits<double>::quiet_NaN(), inf=std::numeric_limits<double>::infinity();
+    struct Case {const char* what; size_t at; double value, gradient;};
+    for (const Case c : {Case{"NaN value at the start", 1, nan, 0.0}, Case{"NaN gradient at the start", 1, 0.0, nan},
+                         Case{"NaN value at a trial", 3, nan, 0.0},   Case{"+inf value at a trial", 3, inf, 0.0},
+                         Case{"-inf value at a trial", 3, -inf, 0.0}, Case{"NaN gradient at a trial", 3, 0.0, nan},
+                         Case{"infinite gradient at a trial", 3, 0.0, inf}})
+    {
+        size_t values=0, gradients=0;
+        Model S(3, [&](const rvec_t& q){return 0.5*blazem::dot(q, q)+(++values==c.at ? c.value : 0.0);},
+                   [&](const rvec_t& q){rvec_t g=q; if (++gradients==c.at) g[1]+=c.gradient; return g;});
+        auto stepper=Make(3.0);   // softer than the model says: several steps, so a third evaluation exists
+        auto R=Minimize(S, *stepper, Tight(), Vec({1.0,-0.7,0.4}));
+        ASSERT_FALSE(bool(R)) << c.what << " ended as a minimum";
+        EXPECT_EQ(R.Error().why, Failure::Why::Cost) << c.what << ": " << R.Error().details;
+        EXPECT_NE(R.Error().details.find("not finite"), std::string::npos) << c.what << ": " << R.Error().details;
+        EXPECT_EQ(S.evaluations, c.at) << c.what << ": nothing is evaluated after it";
+        EXPECT_EQ(R.Error().history.size(), c.at) << c.what;
+        EXPECT_FALSE(R.Error().history.back().accepted) << c.what;
+    }
+}
+
+// A rejected step that taught the stepper nothing (the slope ROSE against the step, so the pair is not a curvature) leaves the model as it
+// was, and the radius is then all that can change the next proposal: it must be cut below the step that failed, not below itself.  A
+// ripple on a slope: q = 0.001 is a step 300 times shorter than the radius, and the cost rises there.
+TEST_P(BothSteppers, ARejectedStepIsNotEvaluatedAgain)
+{
+    const double k=2.0*std::numbers::pi/0.0018;
+    Model S(1, [=](const rvec_t& q){return -q[0]+0.01*(1.0-std::cos(k*q[0]));}, [=](const rvec_t& q){return Vec({-1.0+0.01*k*std::sin(k*q[0])});});
+    auto stepper=Make(1000.0);
+    auto R=Minimize(S, *stepper, Tight(12), Vec({0.0}));
+    ASSERT_GE(S.visited.size(), 3u);
+    for (size_t i=0;i<S.visited.size();++i)
+        for (size_t j=i+1;j<S.visited.size();++j)
+            EXPECT_NE(S.visited[i][0], S.visited[j][0]) << "evaluations " << i << " and " << j << " are the same point";
+}
+
+TEST(Minimize, TheTrustRadiiAreOrdered)
+{
+    for (const TrustOptions bad : {TrustOptions{0.3, 1.0, 2.0}, TrustOptions{0.3, 1.0, 0.5}, TrustOptions{0.3, 0.2, 1e-6}, TrustOptions{0.3, 1.0, 0.0}})
+        EXPECT_THROW(TrustRegion{bad}, std::invalid_argument) << "initial " << bad.initial << " max " << bad.max << " min " << bad.min;
+    EXPECT_NO_THROW((TrustRegion{TrustOptions{0.3, 0.3, 0.3}})) << "a fixed radius is allowed";
+}
+
+// A resumed run may stop before its first step (its start already meets the rule).  What it was handed must still be there to hand on, and
+// it must say it took it: a relax rewrites its deck after every point.  One seed serves ONE run.
+TEST(Minimize, ACarriedCurvatureOutlivesARunThatStopsAtItsStart)
+{
+    const rmat_t H=Coupled6();
+    Model S=Bowl(H, Vec({0,0,0,0,0,0}));
+    BFGS_RFO s(UnitCurvature());
+    s.Seed({H, 0.07});
+    ASSERT_EQ(s.Carried().curvature.rows(), 6u) << "handed in, not yet started";
+    EXPECT_EQ(s.Carried().trustRadius, 0.07);
+    auto R=Minimize(S, s, Tight(), Vec({0,0,0,0,0,0}));
+    ASSERT_TRUE(bool(R)) << R.Error().details;
+    ASSERT_EQ(R->Steps(), 0u);
+    EXPECT_TRUE(s.Seeded());
+    ASSERT_EQ(s.Carried().curvature.rows(), 6u);
+    for (size_t i=0;i<6;++i) for (size_t j=0;j<6;++j) EXPECT_EQ(s.Carried().curvature(i,j), H(i,j));
+    EXPECT_EQ(s.Carried().trustRadius, 0.07);
+    Model again=Bowl(H, Vec({0,0,0,0,0,0}));
+    ASSERT_TRUE(bool(Minimize(again, s, Tight(), Vec({0.18,-0.12,0.25,1.05,0.43,-0.32}))));
+    EXPECT_FALSE(s.Seeded()) << "the seed was the first run's";
 }
 
 INSTANTIATE_TEST_SUITE_P(Minimize, BothSteppers, ::testing::Values(Algo::BFGS_RFO, Algo::L_BFGS),

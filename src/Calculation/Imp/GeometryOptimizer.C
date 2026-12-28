@@ -158,7 +158,8 @@ Outcome<Optimize::CostValue, PESFailure> PESCost::EvaluateTyped(const rvec_t& q,
     return O::Ok(Optimize::CostValue{p->energy, itsMap.Gradient(q, *p)});
 }
 
-double PESCost::Noise(const rvec_t&, double value) const {return std::max(itsNoise, Optimize::RoundoffNoise(value));}
+// itsNoise bounds the difference of TWO points; the face bounds ONE, and the minimizer adds two of them.
+double PESCost::Noise(const rvec_t&, double value) const {return std::max(0.5*itsNoise, Optimize::RoundoffNoise(value));}
 
 //------------------------------------------------------------------------------------------------------------------------------------
 // GeometryOptimizer
