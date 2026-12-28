@@ -202,7 +202,7 @@ public:
 
 //    _=
 //   nnn          3-function block (concrete, like Hermite1/Hermite2).  No storage optimization
-//  d             (on-the-fly calculation); with Scale=Eabc*(Pi/αQ)^3/2 op() returns the overlap integral.
+//  d             (on-the-fly calculation); with Scale=Eabc*(π/αQ)^3/2 op() returns the overlap integral.
 //   0            (Was an abstract Hermite3 interface + a GaussianH3 implementation, but the Stage-1
 //                single-radial collapse left only one implementation -- merged; reintroduce a base only
 //                if a second 3-block type, e.g. for PG_Spherical_MnD, actually needs one.)

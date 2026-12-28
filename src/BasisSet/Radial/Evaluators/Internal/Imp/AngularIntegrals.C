@@ -3,7 +3,7 @@ module;
 #include <cassert>
 module qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
 import std.compat;
-import qchem.Constants;   // FourPi2
+import qchem.Constants;   // Fourπ2
 import qchem.IntPow;   // intpow
 import qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j;
 
@@ -17,7 +17,7 @@ double Exchange(int k,int la,int lb)
 {
     assert(k>=std::abs(la-lb));
     assert(k<=la+lb);
-    return FourPi2*Wigner3j::w3j.sq(la,lb,k);   // (3j)^2 directly (no sqrt)
+    return Fourπ2*Wigner3j::w3j.sq(la,lb,k);   // (3j)^2 directly (no sqrt)
 }
 
 double Direct  (int k,int la,int lc,int ma,int mc)
@@ -32,7 +32,7 @@ double Direct  (int k,int la,int lc,int ma,int mc)
 //    if ((la==2 || lc==2) && (fabs(w3a) != fabs(w3am)))
 //        cout << "la,lc,k,w3a,w3c,w3am,w3cm=" << la << " " << lc << " " << k << " " <<  w3a << " " << w3c << " " << w3am << " " << w3cm << endl;
 
-    return FourPi2*phase*w3a*w3am*w3c*w3cm;
+    return Fourπ2*phase*w3a*w3am*w3c*w3cm;
 }
 
 double Exchange(int k,int la,int lb,int ma,int mb)
@@ -46,13 +46,13 @@ double Exchange(int k,int la,int lb,int ma,int mb)
     assert(k>=std::abs(la-lb));
     assert(k<=la+lb);
     // (3j)^2 * (3j_m)^2 directly (no sqrt) -- exchange squares the symbols.
-    return FourPi2*Wigner3j::w3j.sq(la,lb,k)*Wigner3j::w3j.sq(la,lb,k,ma,-mb);
+    return Fourπ2*Wigner3j::w3j.sq(la,lb,k)*Wigner3j::w3j.sq(la,lb,k,ma,-mb);
 }
 
 rvec11_t Direct (int la,int lb)
 {    
     rvec11_t Ak(0.0);
-    Ak[0]=FourPi2;
+    Ak[0]=Fourπ2;
     return Ak;
 }
 
@@ -86,7 +86,7 @@ rvec11_t Direct  (int la,int lc,int ma,int mc)
         double w3c=Wigner3j::w3j(lc,lc,k);
         double w3am=Wigner3j::w3j(la,la,k,ma,-ma);
         double w3cm=Wigner3j::w3j(lc,lc,k,mc,-mc);
-        Ak[k]= FourPi2*phase*(2*la+1)*(2*lc+1)*w3a*w3am*w3c*w3cm;
+        Ak[k]= Fourπ2*phase*(2*la+1)*(2*lc+1)*w3a*w3am*w3c*w3cm;
     }
     return Ak;
 }
@@ -107,7 +107,7 @@ rvec11_t Exchange(int la,int lb,int ma,int mb)
     {
         assert((k+la+lb)%2==0);
         // (3j)^2 * (3j_m)^2 directly (no sqrt) -- exchange squares the symbols.
-        Ak[k]=FourPi2*(2*la+1)*(2*lb+1)*Wigner3j::w3j.sq(la,lb,k)*Wigner3j::w3j.sq(la,lb,k,ma,-mb); //What about *(2k+1) ??
+        Ak[k]=Fourπ2*(2*la+1)*(2*lb+1)*Wigner3j::w3j.sq(la,lb,k)*Wigner3j::w3j.sq(la,lb,k,ma,-mb); //What about *(2k+1) ??
     }
     return Ak;
 }

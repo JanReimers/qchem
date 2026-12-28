@@ -4,7 +4,8 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1::LMax: the Coulomb integrals' l limit
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
+import qchem.Factorials;   // DoubleFactorial
 import qchem.Blaze;
 
 namespace qchem::BasisSet::Gaussian::PG_Cart
@@ -24,8 +25,6 @@ std::vector<Polarization> ComponentsOf(int l)
     return ps;
 }
 
-double OddFactorial(int k) {double f=1.0; for (int i=2*k-1; i>1; i-=2) f*=i; return f;}   // (2k-1)!!
-
 //! 1/sqrt of the self-overlap of the component \a p of the radial sum_i c_i e^{-a_i r^2} (\a c on the raw primitives).
 double UnitNorm(const rvec_t& a, const rvec_t& c, const Polarization& p)
 {
@@ -33,9 +32,9 @@ double UnitNorm(const rvec_t& a, const rvec_t& c, const Polarization& p)
     for (size_t i=0;i<a.size();i++) for (size_t j=0;j<a.size();j++)
     {
         const double q=a[i]+a[j];
-        s+=c[i]*c[j]*std::pow(Pi/q,1.5)/std::pow(2.0*q,p.GetTotalL());
+        s+=c[i]*c[j]*std::pow(π/q,1.5)/std::pow(2.0*q,p.GetTotalL());
     }
-    return 1.0/std::sqrt(s*OddFactorial(p.n)*OddFactorial(p.l)*OddFactorial(p.m));
+    return 1.0/std::sqrt(s*DoubleFactorial(2*p.n-1)*DoubleFactorial(2*p.l-1)*DoubleFactorial(2*p.m-1));
 }
 
 rvec_t RawCoefficients(const ElementLMultiplet& s) {return GaussianRF(s.coefficients, s.exponents, rvec3_t(0,0,0), s.l).GetCoeffs();}

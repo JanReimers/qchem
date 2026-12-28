@@ -179,7 +179,7 @@ template <class F> static void ForEachImage(const UnitCell& cell, const Recentre
 {
     const double  rmax=rc.Rmax(), r2max=rmax*rmax;
     const rvec3_t fr=cell.ToFractional(r-rc.Center());
-    const rvec3_t b(rmax*std::sqrt(Minv(1,1)), rmax*std::sqrt(Minv(2,2)), rmax*std::sqrt(Minv(3,3)));
+    const rvec3_t b(rmax*std::sqrt(Minv(0,0)), rmax*std::sqrt(Minv(1,1)), rmax*std::sqrt(Minv(2,2)));
     for (int nx=int(std::ceil(fr.x-b.x)); nx<=int(std::floor(fr.x+b.x)); nx++)
         for (int ny=int(std::ceil(fr.y-b.y)); ny<=int(std::floor(fr.y+b.y)); ny++)
             for (int nz=int(std::ceil(fr.z-b.z)); nz<=int(std::floor(fr.z+b.z)); nz++)

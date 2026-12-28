@@ -118,7 +118,7 @@ public:
         if constexpr (std::is_base_of_v<UnitCell,S>)
         {
             const auto& A=itsStructure->GetCellMatrix();
-            for (size_t j=1;j<=3;j++) for (size_t i=1;i<=3;i++) g.coordinates.push_back(A(i,j));
+            for (size_t j=0;j<3;j++) for (size_t i=0;i<3;i++) g.coordinates.push_back(A(i,j));
         }
         return g;
     }

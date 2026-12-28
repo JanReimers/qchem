@@ -453,14 +453,14 @@ private:
     //! THE STRAIN DERIVATIVE of \c MakeIntegrator beside its pullback (doc/Records/CellHalf_Design.md §5; lane H 2026-11-11): the
     //! \c PairProjection<dcmplx>::applyAdjointVirial the same tensors carry, the orbital side.  The SAME level restriction of the field
     //! (held per G index, so per raster index), then \c LatticeCollocation::IntegratePotentialVirial at fixed D.
-    std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*)>
+    std::function<rmat3_t(const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*)>
         MakeIntegratorVirial(const RasterLevels& lad) const;
     //! The k-folds of the two above (PairProjection::applyAdjointPullbackFolded / applyAdjointVirialFolded): the same restriction of
     //! the field, then one jet walk over the summed blocks (\c LatticeCollocation::IntegratePotentialPullbackFolded / VirialFolded).
     std::function<rvec3vec_t(const std::function<dcmplx(const ivec3_t&)>&,
                              const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>&, const Structure*)>
         MakeIntegratorPullbackFolded(const RasterLevels& lad) const;
-    std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&,
+    std::function<rmat3_t(const std::function<dcmplx(const ivec3_t&)>&,
                            const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>&, const Structure*)>
         MakeIntegratorVirialFolded(const RasterLevels& lad) const;
     //! Each term's D with its block's phase (the projection's fold record, \c PairProjection::fold), THROWING when a block is outside \a domain.
@@ -480,7 +480,7 @@ private:
     //! 2026-11-19): the SAME ladder and the SAME spectral transfer of \a v onto its levels (\c RawLevelFields), then the gather's pullback /
     //! virial on the SAME screener and relative rule.  No memo: a force is asked once per geometry.
     std::function<rvec3vec_t(const rvec_t&, const chmat_t&, const Structure*)> MakeRawIntegratorPullback(const RasterLevels& lad) const;
-    std::function<rmat3d_t  (const rvec_t&, const chmat_t&, const Structure*)> MakeRawIntegratorVirial  (const RasterLevels& lad) const;
+    std::function<rmat3_t  (const rvec_t&, const chmat_t&, const Structure*)> MakeRawIntegratorVirial  (const RasterLevels& lad) const;
     //! The KB-quadrature integration mesh params (uniform): what the \f$\langle\chi|\beta\rangle\f$ integrand itself needs, the rigorous
     //! alias bound \c UniformMeshPairCutoff at \f$p=\alpha_{\max}+\alpha_\beta\f$ and \c PairRoutingEps (D2 (c), S4c step 3: no density grid).
     qcMesh::MeshParams PPMeshParams(const Structure* cl, const SpeciesProjectorSet_R& sep) const;

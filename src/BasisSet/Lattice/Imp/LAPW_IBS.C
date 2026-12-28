@@ -17,14 +17,14 @@ module;
 
 module qchem.BasisSet.Lattice.LAPW_IBS;
 import std.compat;
-import qchem.Constants;   // Cube, FourPi, Pi
+import qchem.Constants;   // Cube, Fourπ, π
 import qchem.Symmetry.Factory;   // BlochFactory
 import qchem.SpecialFunctions;   // SphericalBessel, SphericalBessel1, SphericalBesselPrime, LegendreP
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs
 import qchem.BasisSet.PlaneWave.Internal.KPlusG;     // KPlusG (Cartesian k+G, |k+G|, cos gamma) + kZeroTol
 import qchem.Blaze;              // zeroH
 import qchem.Vector3D;           // dot product (operator*), norm
-import qchem.Matrix2D;           // rmat2d_t, rvec2d_t
+import qchem.Matrix2D;           // rmat2_t, rvec2_t
 
 namespace qchem {
 namespace
@@ -34,7 +34,7 @@ using BasisSet::PlaneWave::Internal::kZeroTol;  // |k+G| below this -> skip the 
 // integral f(r) dr over a LOGARITHMIC grid (r uniform in x=ln r): composite Simpson in x with the
 // dr = r dx Jacobian, so integral f dr = sum_i w_i^x f(r_i) r_i.  The log grid clusters points near the
 // origin, which keeps the centrifugal stiffness h^2*(l(l+1)/r^2) ~ dx^2*l(l+1) bounded for all l (the
-// uniform grid was stiff for l>=1).  Generic in f's value type (here a 2x2 rmat2d_t); f(i)=integrand at r[i].
+// uniform grid was stiff for l>=1).  Generic in f's value type (here a 2x2 rmat2_t); f(i)=integrand at r[i].
 template <class F> auto RadialIntegral(const rvec_t& r, F f)
 {
     int    NQ=static_cast<int>(r.size())-1;
@@ -50,16 +50,16 @@ template <class F> auto RadialIntegral(const rvec_t& r, F f)
 
 // The radial state on the grid: Phi[i] = [[u, udot],[u', udot']] at r[i] (rows value/slope, cols u/udot).
 // boundary = Phi at r=Rmt (== Phi.back()), the matrix that solves the value+slope matching.
-struct RadialTable { std::vector<rmat2d_t> Phi; rmat2d_t boundary; };
+struct RadialTable { std::vector<rmat2_t> Phi; rmat2_t boundary; };
 
 // (value, slope) = (u_l(r_i), u_l'(r_i)) of the regular radial solution of -1/2 grad^2 - Znuc/r at energy E,
 // on the logarithmic grid r (r[0]=rmin>0, r[NQ]=Rmt).  Znuc=0: analytic Bessel j_l(qr).  Znuc!=0:
 // VARIABLE-step RK4 of P''=f P (P=r R_l), f=l(l+1)/r^2 - 2 Znuc/r - 2E, from the r^{l+1} series at r[0];
 // the log grid's shrinking step near the origin keeps the centrifugal term stable for l>=1.
-std::vector<rvec2d_t> SolveRadial(int l,double E,double Znuc,const rvec_t& r)
+std::vector<rvec2_t> SolveRadial(int l,double E,double Znuc,const rvec_t& r)
 {
     int NQ=static_cast<int>(r.size())-1;
-    std::vector<rvec2d_t> us(NQ+1, rvec2d_t(0,0));
+    std::vector<rvec2_t> us(NQ+1, rvec2_t(0,0));
     if (Znuc==0.0)
     {
         // The max comes BEFORE the assert: the optimizer hoists this sqrt out of the caller's l loop even when Znuc!=0 (E<0 there), and a
@@ -69,12 +69,12 @@ std::vector<rvec2d_t> SolveRadial(int l,double E,double Znuc,const rvec_t& r)
         for (int i=0;i<=NQ;i++){ double x=q*r[i];
             rvec_t j =SpecialFunctions::SphericalBessel(l,x);
             rvec_t jp=SpecialFunctions::SphericalBesselPrime(l,x,j);
-            us[i]=rvec2d_t(j[l], q*jp[l]); }
+            us[i]=rvec2_t(j[l], q*jp[l]); }
         return us;
     }
     auto f=[&](double rr){ return l*(l+1)/(rr*rr) - 2.0*Znuc/rr - 2.0*E; };
     double P=std::pow(r[0],l+1), Q=(l+1)*std::pow(r[0],l);    // u ~ r^l series start at r[0]=rmin
-    us[0]=rvec2d_t(P/r[0], Q/r[0]-P/(r[0]*r[0]));
+    us[0]=rvec2_t(P/r[0], Q/r[0]-P/(r[0]*r[0]));
     for (int i=0;i<NQ;i++)
     {
         double rr=r[i], h=r[i+1]-r[i];                       // variable step on the log grid
@@ -85,7 +85,7 @@ std::vector<rvec2d_t> SolveRadial(int l,double E,double Znuc,const rvec_t& r)
         P+=h/6.0*(k1P+2*k2P+2*k3P+k4P);
         Q+=h/6.0*(k1Q+2*k2Q+2*k3Q+k4Q);
         double rn=r[i+1];
-        us[i+1]=rvec2d_t(P/rn, Q/rn-P/(rn*rn));
+        us[i+1]=rvec2_t(P/rn, Q/rn-P/(rn*rn));
     }
     return us;
 }
@@ -95,7 +95,7 @@ std::vector<rvec2d_t> SolveRadial(int l,double E,double Znuc,const rvec_t& r)
 RadialTable BuildRadial(int l,double E,double Znuc,const rvec_t& r)
 {
     int NQ=static_cast<int>(r.size())-1;
-    std::vector<rmat2d_t> Phi(NQ+1);
+    std::vector<rmat2_t> Phi(NQ+1);
     if (Znuc==0.0)
     {
         // The max comes BEFORE the assert: the optimizer hoists this sqrt out of the caller's l loop even when Znuc!=0 (E<0 there), and a
@@ -107,21 +107,21 @@ RadialTable BuildRadial(int l,double E,double Znuc,const rvec_t& r)
             rvec_t jp=SpecialFunctions::SphericalBesselPrime(l,x,j);
             double jlpp=-(2.0/x)*jp[l]-(1.0-l*(l+1)/(x*x))*j[l];
             double u=j[l], up=q*jp[l], ud=(rr/q)*jp[l], udp=(1.0/q)*jp[l]+rr*jlpp;
-            Phi[i]=rmat2d_t(u, ud, up, udp); }                 // [[u,udot],[u',udot']]
+            Phi[i]=rmat2_t(u, ud, up, udp); }                 // [[u,udot],[u',udot']]
     }
     else
     {
         double d=1e-4;
-        std::vector<rvec2d_t> uE=SolveRadial(l,E,  Znuc,r);
-        std::vector<rvec2d_t> uP=SolveRadial(l,E+d,Znuc,r);
-        std::vector<rvec2d_t> uM=SolveRadial(l,E-d,Znuc,r);
+        std::vector<rvec2_t> uE=SolveRadial(l,E,  Znuc,r);
+        std::vector<rvec2_t> uP=SolveRadial(l,E+d,Znuc,r);
+        std::vector<rvec2_t> uM=SolveRadial(l,E-d,Znuc,r);
         for (int i=0;i<=NQ;i++)
         {
-            rvec2d_t udot=(uP[i]-uM[i])/(2*d);                 // (udot, udot')
-            Phi[i]=rmat2d_t(uE[i].x, udot.x, uE[i].y, udot.y); // [[u,udot],[u',udot']]
+            rvec2_t udot=(uP[i]-uM[i])/(2*d);                 // (udot, udot')
+            Phi[i]=rmat2_t(uE[i].x, udot.x, uE[i].y, udot.y); // [[u,udot],[u',udot']]
         }
     }
-    rmat2d_t boundary=Phi[NQ];                             // grab before moving Phi out
+    rmat2_t boundary=Phi[NQ];                             // grab before moving Phi out
     return RadialTable{ std::move(Phi), boundary };
 }
 } // anon namespace
@@ -137,7 +137,7 @@ LAPW_IBS::LAPW_IBS(const std::shared_ptr<BasisCache>& cache, const ReciprocalLat
     , itsk(kIndex.x/static_cast<double>(N.x),
            kIndex.y/static_cast<double>(N.y),
            kIndex.z/static_cast<double>(N.z))
-    , itsVolume(Cube(2*Pi)/recip.GetCell().GetCellVolume())
+    , itsVolume(Cube(2*π)/recip.GetCell().GetCellVolume())
     , itsRmt(Rmt)
     , itsLmax(lmax)
     , itsElin(Elin)
@@ -168,11 +168,11 @@ std::vector<LAPW_IBS::RadialBlock> LAPW_IBS::MuffinTinRadialBlocks() const
     for (int l=0;l<=lmax;l++)
     {
         RadialTable t=BuildRadial(l,Elin,Znuc,r);
-        rmat2d_t overlap  =RadialIntegral(r,[&](int i){ rvec2d_t v=t.Phi[i].GetRow(1);
+        rmat2_t overlap  =RadialIntegral(r,[&](int i){ rvec2_t v=t.Phi[i].GetRow(0);
                                                         return r[i]*r[i]*Outer(v,v); });
-        rmat2d_t kinetic  =RadialIntegral(r,[&](int i){ rvec2d_t v=t.Phi[i].GetRow(1), s=t.Phi[i].GetRow(2);
+        rmat2_t kinetic  =RadialIntegral(r,[&](int i){ rvec2_t v=t.Phi[i].GetRow(0), s=t.Phi[i].GetRow(1);
                                                         return r[i]*r[i]*Outer(s,s) + double(l*(l+1))*Outer(v,v); });
-        rmat2d_t potential=RadialIntegral(r,[&](int i){ rvec2d_t v=t.Phi[i].GetRow(1);
+        rmat2_t potential=RadialIntegral(r,[&](int i){ rvec2_t v=t.Phi[i].GetRow(0);
                                                         return (-Znuc*r[i])*Outer(v,v); });
         blocks[l]=RadialBlock{ t.boundary, overlap, kinetic, potential };
     }
@@ -188,7 +188,7 @@ std::vector<LAPW_IBS::AugmentedWave> LAPW_IBS::MatchAugmentation(const std::vect
     double Rmt=itsRmt;
     size_t n=GetNumFunctions();
 
-    std::vector<rmat2d_t> boundaryInv(lmax+1);             // depends only on l, so invert once
+    std::vector<rmat2_t> boundaryInv(lmax+1);             // depends only on l, so invert once
     for (int l=0;l<=lmax;l++) boundaryInv[l]=Invert(blocks[l].boundary);
 
     PlaneWave::Internal::KPlusG kg(B, itsk, itsG);                    // Cartesian k+G, |k+G|
@@ -200,10 +200,10 @@ std::vector<LAPW_IBS::AugmentedWave> LAPW_IBS::MatchAugmentation(const std::vect
         rvec_t  jK =SpecialFunctions::SphericalBessel(lmax,Knorm*Rmt);
         rvec_t  jKp(lmax+1,0.0);
         if (Knorm*Rmt>kZeroTol) jKp=SpecialFunctions::SphericalBesselPrime(lmax,Knorm*Rmt,jK);
-        std::vector<rvec2d_t> c(lmax+1);
+        std::vector<rvec2_t> c(lmax+1);
         for (int l=0;l<=lmax;l++)
         {
-            c[l]=boundaryInv[l]*rvec2d_t(jK[l], Knorm*jKp[l]); // K=0 -> rhs=(delta_l0,0)
+            c[l]=boundaryInv[l]*rvec2_t(jK[l], Knorm*jKp[l]); // K=0 -> rhs=(delta_l0,0)
             assert(std::isfinite(c[l].x) && std::isfinite(c[l].y)); // matching well-posed (no NaN/inf)
         }
         waves.push_back(AugmentedWave(std::move(c)));
@@ -217,7 +217,7 @@ void LAPW_IBS::CombineBlocks(const std::vector<RadialBlock>& blocks, const std::
 {
     int    lmax=static_cast<int>(itsLmax);
     double Rmt=itsRmt, Ω=itsVolume;
-    double Vsphere=FourPi*Rmt*Rmt*Rmt/3.0;
+    double Vsphere=Fourπ*Rmt*Rmt*Rmt/3.0;
     size_t n=GetNumFunctions();
 
     PlaneWave::Internal::KPlusG kg(itsRecip.GetCell(), itsk, itsG);   // Cartesian k+G, |k+G|, cos gamma
@@ -231,22 +231,22 @@ void LAPW_IBS::CombineBlocks(const std::vector<RadialBlock>& blocks, const std::
             double overlapItstl;
             if (i==j) overlapItstl=1.0 - Vsphere/Ω;
             else { rvec3_t dG=kg.K(i)-kg.K(j); double dg=norm(dG);
-                   overlapItstl=-(FourPi*Rmt*Rmt/Ω)*SpecialFunctions::SphericalBessel1(dg*Rmt)/dg; }
+                   overlapItstl=-(Fourπ*Rmt*Rmt/Ω)*SpecialFunctions::SphericalBessel1(dg*Rmt)/dg; }
             double KdotK=kg.K(i)*kg.K(j);
             rvec_t P=SpecialFunctions::LegendreP(lmax, kg.CosGamma(i,j));
 
             double sphereO=0.0, sphereK=0.0, sphereV=0.0;
             for (int l=0;l<=lmax;l++)
             {
-                rvec2d_t ci=waves[i].c[l], cj=waves[j].c[l];
+                rvec2_t ci=waves[i].c[l], cj=waves[j].c[l];
                 double w=(2*l+1)*P[l];                          // angular weight (addition theorem)
                 sphereO += w * (ci*(blocks[l].overlap  *cj));   // c_i . (block . c_j)
                 sphereK += w * (ci*(blocks[l].kinetic  *cj));
                 sphereV += w * (ci*(blocks[l].potential*cj));
             }
-            itsOvlp(i,j)=dcmplx(overlapItstl + sphereO*FourPi/Ω, 0.0);
-            itsKp2 (i,j)=dcmplx(KdotK*overlapItstl + sphereK*FourPi/Ω, 0.0); // <p^2> (NO 1/2)
-            itsVnuc(i,j)=dcmplx(sphereV*FourPi/Ω, 0.0);                      // interstitial V=0
+            itsOvlp(i,j)=dcmplx(overlapItstl + sphereO*Fourπ/Ω, 0.0);
+            itsKp2 (i,j)=dcmplx(KdotK*overlapItstl + sphereK*Fourπ/Ω, 0.0); // <p^2> (NO 1/2)
+            itsVnuc(i,j)=dcmplx(sphereV*Fourπ/Ω, 0.0);                      // interstitial V=0
         }
 }
 

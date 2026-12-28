@@ -4,7 +4,7 @@ import std.compat;
 import qchem.PotentialEnergySurface;   // the surface it drives, PESGeometry, PESFailure
 import qchem.Optimize.BFGS_RFO;
 import qchem.Optimize.L_BFGS;
-import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3d_t
+import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3_t
 import qchem.Blaze;                           // eigen
 import qchem.Reporting;                       // the point's SCF iterations, into the minimizer's row
 import qchem.Timing;      // the timing ledger

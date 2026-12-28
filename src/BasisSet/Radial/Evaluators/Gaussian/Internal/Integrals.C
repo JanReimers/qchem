@@ -6,7 +6,7 @@ module;
 #include <cassert>
 export module qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.GaussianIntegrals; 
 import std.compat;
-import qchem.Constants;   // FourPi, Pi
+import qchem.Constants;   // Fourπ, π
 //###################################################################
 //
 //  Hand coded Gaussian integrals.
@@ -20,7 +20,7 @@ double Oddl (double a, int n)
 
 double Evenl(double a, int n)
 {
-    return n==0 ? sqrt(Pi/a)/2.0 : Evenl(a,n-1)*(2*n-1)/(2.0*a);
+    return n==0 ? sqrt(π/a)/2.0 : Evenl(a,n-1)*(2*n-1)/(2.0*a);
 }
 
 //##############################################################################
@@ -30,7 +30,7 @@ double Evenl(double a, int n)
 export double Integral(double a, int l)
 {
     assert(l>=-2);
-    return FourPi*( l%2 ? Oddl(a,(l+1)/2) : Evenl(a,(l+2)/2 ));
+    return Fourπ*( l%2 ? Oddl(a,(l+1)/2) : Evenl(a,(l+2)/2 ));
 }
 //--------------------------------------------------------------------
 //

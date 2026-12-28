@@ -6,7 +6,7 @@ module;
 #include "forward.H"
 export module qchem.BasisSet.Radial.Evaluators.Gaussian.IBS;
 import std.compat;
-import qchem.Constants;   // FourPi2
+import qchem.Constants;   // Fourπ2
 import qchem.BasisSet.Radial.Evaluators.Internal.ExponentialEvaluator;
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators.Internal.RKBL_Angular;
@@ -40,7 +40,7 @@ public:
 
     double Overlap(size_t i,size_t j) const
     {
-        return ::qchem::Gaussian::Integral(es[i]+es[j],2*l)*ns[i]*ns[j]; //Already has 4*Pi and r^2 from dr.
+        return ::qchem::Gaussian::Integral(es[i]+es[j],2*l)*ns[i]*ns[j]; //Already has 4*π and r^2 from dr.
     } 
     // Radial part of the kinetic building block \f$\langle i|-\nabla^2|j\rangle\f$ for spherical
     // Gaussians \f$r^{l}e^{-e r^2}Y_{lm}\f$ -- the gradient-dot-gradient form, positive-definite.
@@ -62,30 +62,30 @@ public:
     }
     double Inv_r1(size_t i,size_t j) const
     {
-        return ::qchem::Gaussian::Integral(es[i]+es[j],2*l-1)*ns[i]*ns[j]; //Already has 4*Pi
+        return ::qchem::Gaussian::Integral(es[i]+es[j],2*l-1)*ns[i]*ns[j]; //Already has 4*π
     }
     double Inv_r2(size_t i,size_t j) const
     {
-        return ::qchem::Gaussian::Integral(es[i]+es[j],2*l-2)*ns[i]*ns[j]; //Already has 4*Pi
+        return ::qchem::Gaussian::Integral(es[i]+es[j],2*l-2)*ns[i]*ns[j]; //Already has 4*π
     }
     double Overlap(size_t i,size_t j, const Radial& c, size_t ic) const
     {
-        return ::qchem::Gaussian::Integral(es[i]+es[j]+c.es[ic],2*l+c.l)*ns[i]*ns[j]*c.ns[ic]; //Already has 4*Pi and r^2 from dr.
+        return ::qchem::Gaussian::Integral(es[i]+es[j]+c.es[ic],2*l+c.l)*ns[i]*ns[j]*c.ns[ic]; //Already has 4*π and r^2 from dr.
     }
     double Repulsion(size_t i,size_t j, const Radial& c, size_t ic) const
     {
         ::qchem::Gaussian::RkEngine cd(es[i]+es[j],c.es[ic],std::max(l,c.l));
-        return cd.DirectR0  (l,c.l)*FourPi2*ns[i]*ns[j]*c.ns[ic];
+        return cd.DirectR0  (l,c.l)*Fourπ2*ns[i]*ns[j]*c.ns[ic];
     }
     double Repulsion(size_t i,size_t j) const
     {
         ::qchem::Gaussian::RkEngine cd(es[i],es[j],l);
-        return cd.DirectR0  (l,l)*FourPi2*ns[i]*ns[j];
+        return cd.DirectR0  (l,l)*Fourπ2*ns[i]*ns[j];
     }
     double Repulsion(size_t i,size_t j, const Radial& b) const
     {
         ::qchem::Gaussian::RkEngine cd(es[i],b.es[j],std::max(l,b.l));
-        return cd.DirectR0  (l,b.l)*FourPi2*ns[i]*b.ns[j];
+        return cd.DirectR0  (l,b.l)*Fourπ2*ns[i]*b.ns[j];
     }
 
     double Charge(size_t i) const

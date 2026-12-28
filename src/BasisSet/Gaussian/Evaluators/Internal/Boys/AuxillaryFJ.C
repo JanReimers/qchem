@@ -10,7 +10,7 @@ module;
 export module qchem.BasisSet.Gaussian.Evaluators.Internal.Boys.AuxillaryFJ;
 import std.compat;
 import qchem.Types;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.IntPow;   // uintpow
 
 export namespace qchem::BasisSet::Gaussian::Evaluators::Internal::Boys
@@ -75,12 +75,12 @@ template <class V> inline void AuxillaryFJ::GetFjAt(double T, V& Fj) const
         if(T>=18 && T<24) g = 0.499093162  - 0.2152832   /T;
         if(T>=24        ) g = 0.49;
         assert(g!=0.0); // g never got assigned.
-        Fj[0] = 0.5*std::sqrt(Pi/T) - et*g/T;
+        Fj[0] = 0.5*std::sqrt(π/T) - et*g/T;
         for (int j=0; j<jmax; j++) Fj[j+1]=((2*j+1)*Fj[j]-et)/(2*T);
     }
     if (T>=30.0)
     {
-        Fj[0]=0.5*std::sqrt(Pi/T);
+        Fj[0]=0.5*std::sqrt(π/T);
         for (int j=0; j<jmax; j++) Fj[j+1]=((2*j+1)*Fj[j]-et)/(2*T);
     }
 }

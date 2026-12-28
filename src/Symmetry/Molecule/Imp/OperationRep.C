@@ -7,7 +7,7 @@ import std.compat;
 namespace qchem::Symmetry::Molecule
 {
 
-rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const rmat3d_t& R,
+rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const rmat3_t& R,
                          const rvec3_t& origin, double tol)
 {
     size_t nAO = 0;
@@ -44,7 +44,7 @@ rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const ::q
     size_t nAO = 0;
     for (const auto& s : lMultiplets) nAO = std::max(nAO, s.offset + s.nComponents());
     rmat_t M(nAO, nAO, 0.0);
-    const rmat3d_t R = g.W;
+    const rmat3_t R = g.W;
     double tol2 = tol*tol;
     for (const auto& B : lMultiplets)
     {
@@ -65,12 +65,12 @@ rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const ::q
     return M;
 }
 
-std::vector<rmat_t> BuildOnSiteRep(const std::vector<AoLMultiplet>& lMultiplets, const std::vector<rmat3d_t>& ops)
+std::vector<rmat_t> BuildOnSiteRep(const std::vector<AoLMultiplet>& lMultiplets, const std::vector<rmat3_t>& ops)
 {
     size_t m=0; for (const auto& sh : lMultiplets) m+=sh.nComponents();
-    std::vector<rmat3d_t> R=ops; if (R.empty()) R.push_back(rmat3d_t(1.0,0,0, 0,1.0,0, 0,0,1.0));
+    std::vector<rmat3_t> R=ops; if (R.empty()) R.push_back(rmat3_t(1.0,0,0, 0,1.0,0, 0,0,1.0));
     std::vector<rmat_t> D;
-    for (const rmat3d_t& r : R)
+    for (const rmat3_t& r : R)
     {
         rmat_t d(m,m,0.0); size_t at=0;
         for (const auto& sh : lMultiplets)

@@ -28,7 +28,7 @@ std::ostream& OrbitalImages::Write(std::ostream& os) const
     for (const auto& r : rejected)
     {
         os << std::defaultfloat << "[little group]   rejected  W=";
-        for (size_t i=1;i<=3;i++) {os << (i>1 ? "," : "["); for (size_t j=1;j<=3;j++) os << (j>1 ? " " : "") << std::lround(r.op.W(i,j));}   // Matrix3D is 1-based
+        for (size_t i=0;i<3;i++) {os << (i>0 ? "," : "["); for (size_t j=0;j<3;j++) os << (j>0 ? " " : "") << std::lround(r.op.W(i,j));}
         os << "]  tau=(" << std::setprecision(4) << r.op.tau.x << "," << r.op.tau.y << "," << r.op.tau.z << ")"
            << (r.op.sigma==Symmetry::SpinAction::Flip ? " sigma" : "") << "  " << std::scientific << std::setprecision(3) << r.resid
            << " on " << r.test << " (block " << r.block << ")" << std::endl;

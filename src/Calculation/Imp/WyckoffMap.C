@@ -62,7 +62,7 @@ WyckoffMap::WyckoffMap(const PESGeometry& reference, const std::vector<Symmetry:
         }
 
     // THE ORBITS (Wyckoff sets) and, per member, an op that brings the representative there.
-    std::vector<rmat3d_t> C(itsOps.size());
+    std::vector<rmat3_t> C(itsOps.size());
     for (size_t g=0;g<itsOps.size();++g) C[g]=itsA*itsOps[g].W*itsAinv;   // Cartesian linear part: orthogonal for a symmetry of the cell
     std::vector<rvec_t> columns;
     std::vector<bool> seen(N, false);
@@ -82,7 +82,7 @@ WyckoffMap::WyckoffMap(const PESGeometry& reference, const std::vector<Symmetry:
             if (itsPerm[g][a]==a)
             {
                 ++nS;
-                for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)+=0.5*(C[g](i+1,j+1)+C[g](j+1,i+1));
+                for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)+=0.5*(C[g](i,j)+C[g](j,i));
             }
         for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)/=double(nS);
         rvec_t w; rmat_t U;
@@ -177,18 +177,18 @@ double WyckoffMap::Asymmetry(const rvec_t& q) const
 
 namespace
 {
-rmat3d_t Zero3() {return rmat3d_t(0,0,0, 0,0,0, 0,0,0);}
-rmat3d_t One3()  {return rmat3d_t(1,0,0, 0,1,0, 0,0,1);}
+rmat3_t Zero3() {return rmat3_t(0,0,0, 0,0,0, 0,0,0);}
+rmat3_t One3()  {return rmat3_t(1,0,0, 0,1,0, 0,0,1);}
 //! The Frobenius-orthonormal basis of the symmetric 3x3 matrices: e_i e_iᵀ, and (e_i e_jᵀ + e_j e_iᵀ)/√2.
-std::vector<rmat3d_t> SymmetricBasis()
+std::vector<rmat3_t> SymmetricBasis()
 {
-    std::vector<rmat3d_t> B;
-    for (size_t i=1;i<=3;++i) { rmat3d_t m=Zero3(); m(i,i)=1.0; B.push_back(m); }
-    for (size_t i=1;i<=3;++i) for (size_t j=i+1;j<=3;++j) { rmat3d_t m=Zero3(); m(i,j)=m(j,i)=1.0/std::sqrt(2.0); B.push_back(m); }
+    std::vector<rmat3_t> B;
+    for (size_t i=0;i<3;++i) { rmat3_t m=Zero3(); m(i,i)=1.0; B.push_back(m); }
+    for (size_t i=0;i<3;++i) for (size_t j=i+1;j<3;++j) { rmat3_t m=Zero3(); m(i,j)=m(j,i)=1.0/std::sqrt(2.0); B.push_back(m); }
     return B;
 }
-double Frobenius(const rmat3d_t& a, const rmat3d_t& b) {double s=0; for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j) s+=a(i,j)*b(i,j); return s;}
-double Trace(const rmat3d_t& a) {return a(1,1)+a(2,2)+a(3,3);}
+double Frobenius(const rmat3_t& a, const rmat3_t& b) {double s=0; for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) s+=a(i,j)*b(i,j); return s;}
+double Trace(const rmat3_t& a) {return a(0,0)+a(1,1)+a(2,2);}
 }
 
 CellWyckoffMap::CellWyckoffMap(const PESGeometry& reference, const Symmetry::Lattice_3D::SpaceGroup& group, const ElasticModel& model, double symTol)
@@ -204,16 +204,16 @@ CellWyckoffMap::CellWyckoffMap(const PESGeometry& reference, const std::vector<S
     itsL=std::cbrt(itsOmegaRef);
     // THE INVARIANT STRAINS: the average of ε → C ε Cᵀ over the group, a symmetric projector on the 6-d symmetric matrices (C orthogonal:
     // the positions-only map checked that the ops preserve the metric).  Its eigenvalue-1 eigenvectors are the free strains.
-    const rmat3d_t Ainv=Invert(itsAref);
-    const std::vector<rmat3d_t> B=SymmetricBasis();
+    const rmat3_t Ainv=Invert(itsAref);
+    const std::vector<rmat3_t> B=SymmetricBasis();
     rhmat_t P(6);
     for (size_t m=0;m<6;++m) for (size_t n=m;n<6;++n) P(m,n)=0.0;
     for (const auto& op : ops)
     {
-        const rmat3d_t C=itsAref*op.W*Ainv;
+        const rmat3_t C=itsAref*op.W*Ainv;
         for (size_t n=0;n<6;++n)
         {
-            const rmat3d_t CBC=C*B[n]*Transpose(C);
+            const rmat3_t CBC=C*B[n]*Transpose(C);
             for (size_t m=0;m<=n;++m) P(m,n)+=Frobenius(B[m], CBC)/double(ops.size());
         }
     }
@@ -222,17 +222,17 @@ CellWyckoffMap::CellWyckoffMap(const PESGeometry& reference, const std::vector<S
     for (size_t e=0;e<6;++e)
     {
         if (w[e]<0.5) continue;
-        rmat3d_t E=Zero3();
+        rmat3_t E=Zero3();
         for (size_t m=0;m<6;++m) E+=U(m,e)*B[m];
         itsE.push_back(E);
     }
     if (itsE.empty()) throw std::logic_error("CellWyckoffMap: no invariant strain -- the hydrostatic one is invariant under every orthogonal op");
 }
 
-rmat3d_t CellWyckoffMap::Strain(const rvec_t& q) const
+rmat3_t CellWyckoffMap::Strain(const rvec_t& q) const
 {
     if (q.size()!=Dimension()) throw std::invalid_argument("CellWyckoffMap: q has "+std::to_string(q.size())+" entries for "+std::to_string(Dimension()));
-    rmat3d_t eps=Zero3();
+    rmat3_t eps=Zero3();
     for (size_t k=0;k<itsE.size();++k) eps+=(q[InternalDimension()+k]/itsL)*itsE[k];
     return eps;
 }
@@ -252,7 +252,7 @@ rvec_t InternalPart(const rvec_t& q, size_t n) {rvec_t qi(n); for (size_t i=0;i<
 
 PESGeometry CellWyckoffMap::At(const rvec_t& q) const
 {
-    const rmat3d_t F=One3()+Strain(q);   // THROWS on a wrong size
+    const rmat3_t F=One3()+Strain(q);   // THROWS on a wrong size
     PESGeometry g=itsInternal.At(InternalPart(q, InternalDimension()));
     for (auto& r : g.R) r=F*r;
     g.cell=F*itsAref;
@@ -263,21 +263,21 @@ rvec_t CellWyckoffMap::Gradient(const rvec_t& q, const PESPoint& point) const
 {
     if (!point.forces) throw std::invalid_argument("CellWyckoffMap::Gradient: the point carries no forces");
     if (!point.stress) throw std::invalid_argument("CellWyckoffMap::Gradient: the point carries no stress");
-    const rmat3d_t F=One3()+Strain(q), Ft=Transpose(F), Finv=Invert(F);
+    const rmat3_t F=One3()+Strain(q), Ft=Transpose(F), Finv=Invert(F);
     std::vector<rvec3_t> f=*point.forces;
     for (auto& x : f) x=Ft*x;                      // −∂E/∂R_ref-metric = Fᵀ F_atoms
     const rvec_t gi=itsInternal.ForceGradient(f);   // THROWS on a wrong count
     rvec_t g(Dimension(), 0.0);
     for (size_t i=0;i<gi.size();++i) g[i]=gi[i];
     const double Omega=std::fabs(Determinant(F*itsAref));
-    const rmat3d_t FinvSigma=Finv*(*point.stress);
+    const rmat3_t FinvSigma=Finv*(*point.stress);
     for (size_t k=0;k<itsE.size();++k) g[InternalDimension()+k]=(Omega/itsL)*Trace(FinvSigma*itsE[k]);
     return g;
 }
 
-rmat3d_t CellWyckoffMap::SymmetricStressPart(const rmat3d_t& sigma) const
+rmat3_t CellWyckoffMap::SymmetricStressPart(const rmat3_t& sigma) const
 {
-    rmat3d_t out(0,0,0, 0,0,0, 0,0,0);
+    rmat3_t out(0,0,0, 0,0,0, 0,0,0);
     for (const auto& E : itsE) out+=Trace(Transpose(E)*sigma)*E;
     return out;
 }

@@ -17,7 +17,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Her
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD;                   // RNLM (Ω self-auxiliary)
 import qchem.BasisSet.Internal.Cache2;                                    // Cacheable2 (Ω is cached)
 import qchem.BasisSet.Internal.PrimitiveStore;                            // the owner's Ω / RNLM / H3 caches every looking-up kernel takes (S5; imported, never re-exported)
-import qchem.Constants;   // Pi, Pi52
+import qchem.Constants;   // π, π52
 
 import qchem.ScalarFunction;
 import qchem.Structure;
@@ -187,7 +187,7 @@ private:
 //! block per primitive pair, so the derivative sees every geometry dependence).  INLINE, so the AD unit sees the bodies.
 inline double PairOverlap(double p, double Eij, const Hermite2& H2, const Polarization& pa, const Polarization& pb)
 {
-    return std::pow(Pi/p,1.5)*Eij*H2(Polarization(0,0,0),pa,pb);
+    return std::pow(π/p,1.5)*Eij*H2(Polarization(0,0,0),pa,pb);
 }
 //  Symmetric "gradient-dot-gradient" form of the kinetic-energy building block for a pair of
 //  Cartesian Gaussians \f$\phi_a,\phi_b\f$.  The (non-relativistic) kinetic-energy operator is
@@ -230,7 +230,7 @@ inline double PairGrad2(double p, double Eij, double a, double b, double ab, con
     // symmetry (an image on an axis through the bra) AD read a zero derivative that is not zero -- the 2026-11-13 lattice-virial failure.
     // The prefactor is finite, so the product is the same 0 there.
     const double h = txx+tyy+tzz;
-    return std::pow(Pi/p,1.5)*Eij*h;
+    return std::pow(π/p,1.5)*Eij*h;
 }
 
 //! \brief THE NUCLEAR ATTRACTION OF ONE PRIMITIVE PAIR, from its product (\a p, \a Eij), its Hermite block \a H2 and the nuclei's summed
@@ -248,14 +248,14 @@ inline double PairNuclear(double p, double Eij, const Hermite2& H2, const Polari
         if (bNLM > Pab) continue;   // an INDEX guard: safe under AD
         s += H2(bNLM,pa,pb)*R(bNLM);
     }
-    return s * 2*Pi/p*Eij;
+    return s * 2*π/p*Eij;
 }
 
 //! The prefactor of \c PairRepulsion2C, \f$(-1)^{l_b}\,2\pi^{5/2}/(ab\sqrt p)\f$.
 inline double PairRepulsion2CFactor(double ab, double p, int lb)
 {
     const double factor = 1.0/(ab*std::sqrt(p));
-    return 2*Pi52*(lb%2 ? -factor : factor);
+    return 2*π52*(lb%2 ? -factor : factor);
 }
 
 //! \brief THE 2-CENTRE COULOMB (a|b) OF ONE PRIMITIVE PAIR, exponents with product \a ab and sum \a p, from the two Hermite1 tables
@@ -295,7 +295,7 @@ inline ThreeCentreProduct MakeThreeCentreProduct(double a, const rvec3_t& A, dou
     rvec3_t AC = A-C;
     rvec3_t BC = B-C;
     rvec3_t Q  = (a*A+b*B+c*C)/alphaQ;
-    double Eabc = std::pow(Pi/alphaQ,1.5)*std::exp( -(a*b*AB*AB + a*c*AC*AC + b*c*BC*BC) / alphaQ );
+    double Eabc = std::pow(π/alphaQ,1.5)*std::exp( -(a*b*AB*AB + a*c*AC*AC + b*c*BC*BC) / alphaQ );
     return {alphaQ, Q-A, Q-B, Q-C, Eabc};
 }
 //! \brief THE c-SIDE CONTRACTION of the 3-centre Coulomb (ab|c) at one Hermite index \a nlm of the pair:
@@ -339,7 +339,7 @@ inline double PairRepulsion3CDot(const Hermite2& H2, double Eij, double factor, 
         const double hab = H2(nlm,pa,pb);
         s += hab*V(i);
     }
-    return s * 2*Pi52 * Eij*factor;
+    return s * 2*π52 * Eij*factor;
 }
 //! \brief THE 3-CENTRE COULOMB (ab|c) OF ONE PRIMITIVE TRIPLE, from the pair's Hermite block \a H2 (product exponent \a p, prefactor
 //! \a Eij), c's exponent \a c, its Hermite1 coefficients through \a Hc(NLM'), and the Hermite-Coulomb table through \a R(NLM): ONE
@@ -362,14 +362,14 @@ inline double PairRepulsion3C(const Hermite2& H2, double p, double Eij, double c
         if (nlm > Pab) continue;   // an INDEX guard
         s += H2(nlm,pa,pb)*Repulsion3CContractR(nlm, pc, Hc, R);
     }
-    return s * 2*Pi52 * Eij*Repulsion3CFactor(p, c, pc);
+    return s * 2*π52 * Eij*Repulsion3CFactor(p, c, pc);
 }
 
 //! \brief \f$\lambda=2\pi^{5/2}E_{ab}E_{cd}/(p\,q\sqrt{p+q})\f$ of a primitive quartet (M&D 3.31, 2.25), from the two pairs' exponent sums
 //! \a p, \a q and prefactors \a Eab, \a Ecd: ONE definition, for the cached \c PrimGaussian::Lambda4C and the cache-free twin.
 inline double QuartetLambda(double p, double Eab, double q, double Ecd)
 {
-    double lambda = 2*Pi52/(p*q*std::sqrt(p+q));   // M&D 3.31
+    double lambda = 2*π52/(p*q*std::sqrt(p+q));   // M&D 3.31
     lambda *= Eab*Ecd;                              // M&D 2.25 (this rounding order: the cached kernel's, bit for bit)
     return lambda;
 }

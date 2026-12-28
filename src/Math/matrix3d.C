@@ -6,9 +6,9 @@ module;
 //! \ingroup qcMath
 //!
 //! For rotations, unit cells, strains and inertia tensors.  Like \ref Vector3D_usage "Vector3D" it is a plain bundle of numbers, and most code uses it through a
-//! short name of \ref Types_usage "qchem.Types", \c rmat3d_t.
+//! short name of \ref Types_usage "qchem.Types", \c rmat3_t.
 //!
-//! - Elements count from 1: \c M(1,3) is the last one of the first row.  (A Blaze matrix counts from 0.)
+//! - Elements count from 0, as in a Blaze matrix: \c M(0,2) is the last one of the first row.
 //! - A new matrix is the *identity*, not zero.
 //! - \c * multiplies two matrices, a matrix and a column vector (\c M*v), a row vector and a matrix (\c v*M), or a matrix and a number.
 //! - \c Transpose(M) or \c ~M, \c Determinant(M), \c Invert(M).
@@ -21,272 +21,117 @@ import std.compat;
 export import qchem.Vector3D;
 
 export namespace qchem {
-//! \brief Nine elements \f$M_{11}\dots M_{33}\f$ of type \a T: see \ref Matrix3D_usage "qchem.Matrix3D".
+//! \brief Nine elements \f$M_{ij}\f$ of type \a T, with \f$i,j=0,1,2\f$: see \ref Matrix3D_usage "qchem.Matrix3D".
 template <class T> class Matrix3D
 {
 public:
-   T M11,M12,M13;
-   T M21,M22,M23;
-   T M31,M32,M33;
-
-
-  Matrix3D();   //!< the identity
+  Matrix3D() : Matrix3D(T(1),T(0)) {}   //!< the identity
   //! From its elements, row by row.
-  Matrix3D(const T&,const T&,const T&,
- 	   const T&,const T&,const T&,
-	   const T&,const T&,const T&
-	  );
-  explicit Matrix3D(const T& all);   //!< every element equal to \a all
-  Matrix3D(const T& diag, const T& offdiag);   //!< \a diag on the diagonal and \a offdiag elsewhere
-  Matrix3D(const Matrix3D<T>& m);
+  Matrix3D(const T& m00,const T& m01,const T& m02,
+           const T& m10,const T& m11,const T& m12,
+           const T& m20,const T& m21,const T& m22) : itsM{{m00,m01,m02},{m10,m11,m12},{m20,m21,m22}} {}
+  explicit Matrix3D(const T& all) : Matrix3D(all,all) {}   //!< every element equal to \a all
+  //! \a diag on the diagonal and \a offdiag elsewhere.
+  Matrix3D(const T& diag, const T& offdiag)
+      : itsM{{diag,offdiag,offdiag},{offdiag,diag,offdiag},{offdiag,offdiag,diag}} {}
 
-  Matrix3D& operator =(const Matrix3D<T>&);
-  Vector3D<T> GetRow(size_t) const;   //!< a row, 1 to 3
-  Vector3D<T> GetCol(size_t) const;   //!< a column, 1 to 3
+  Vector3D<T> GetRow(size_t i) const {return Vector3D<T>((*this)(i,0),(*this)(i,1),(*this)(i,2));}   //!< row \a i: 0, 1 or 2
+  Vector3D<T> GetCol(size_t j) const {return Vector3D<T>((*this)(0,j),(*this)(1,j),(*this)(2,j));}   //!< column \a j: 0, 1 or 2
 
-  // Through a table of pointers-to-member, not by stepping from &M11: the members are separate objects, so pointer arithmetic between
-  // them is undefined (qcMath review M11); the table costs one load, as the offset did.
-  //! \f$M_{ij}\f$, with \a i and \a j counted from 1.
-  const T& operator()(size_t i, size_t j) const {return this->*At(i,j);}
-        T& operator()(size_t i, size_t j)       {return this->*At(i,j);}
+  //! \f$M_{ij}\f$, with \a i and \a j counted from 0.
+  const T& operator()(size_t i, size_t j) const {assert(i<3 && j<3); return itsM[i][j];}   // an internal index, inside hot loops: an assert, not a throw
+        T& operator()(size_t i, size_t j)       {assert(i<3 && j<3); return itsM[i][j];}
+
+  friend bool operator==(const Matrix3D&, const Matrix3D&) = default;   //!< exact comparison of the nine elements
 private:
-  static constexpr T Matrix3D::* kElement[9]={&Matrix3D::M11, &Matrix3D::M12, &Matrix3D::M13, &Matrix3D::M21, &Matrix3D::M22, &Matrix3D::M23, &Matrix3D::M31, &Matrix3D::M32, &Matrix3D::M33};
-  static constexpr T Matrix3D::* At(size_t i, size_t j)
-  {
-      assert(1<=i && i<=3 && 1<=j && j<=3);   // an internal index, inside hot loops: an assert, not a throw
-      return kElement[3*(i-1)+j-1];
-  }
+  T itsM[3][3];
 };
+static_assert(std::is_trivially_copyable_v<Matrix3D<double>>, "Matrix3D is a plain bundle of nine T, as Vector3D is of three");
 
-//------------------------------------------------------------------------
-//
-//  Construction zone.
-//
-template <class T> inline Matrix3D<T>::Matrix3D() :
-  M11(1),M12(0),M13(0),
-  M21(0),M22(1),M23(0),
-  M31(0),M32(0),M33(1)
-  {}
-
-template <class T> inline Matrix3D<T>::Matrix3D
-  (const T& m11,const T& m12,const T& m13,
-   const T& m21,const T& m22,const T& m23,
-   const T& m31,const T& m32,const T& m33) :
-  M11(m11),M12(m12),M13(m13),
-  M21(m21),M22(m22),M23(m23),
-  M31(m31),M32(m32),M33(m33)
-  {}
-
-template <class T> inline Matrix3D<T>::Matrix3D(const T& all) :
-  M11(all),M12(all),M13(all),
-  M21(all),M22(all),M23(all),
-  M31(all),M32(all),M33(all)
-  {}
-
-template <class T> inline Matrix3D<T>::Matrix3D(const T& diag, const T& offdiag) :
-  M11(diag   ),M12(offdiag),M13(offdiag),
-  M21(offdiag),M22(diag   ),M23(offdiag),
-  M31(offdiag),M32(offdiag),M33(diag   )
-  {}
-
-template <class T> inline Matrix3D<T>::Matrix3D(const Matrix3D<T>& m) :
-  M11(m.M11),M12(m.M12),M13(m.M13),
-  M21(m.M21),M22(m.M22),M23(m.M23),
-  M31(m.M31),M32(m.M32),M33(m.M33)
-  {}
-
-template <class T> inline Matrix3D<T>& Matrix3D<T>::operator=(const Matrix3D<T>& m)
-{
-  M11=m.M11; M12=m.M12; M13=m.M13;
-  M21=m.M21; M22=m.M22; M23=m.M23;
-  M31=m.M31; M32=m.M32; M33=m.M33;
-  return *this;
-}
-
-template <class T> inline Vector3D<T> Matrix3D<T>::GetRow(size_t r) const
-{
-   return Vector3D<T>((*this)(r,1),(*this)(r,2),(*this)(r,3));
-}
-
-template <class T> inline Vector3D<T> Matrix3D<T>::GetCol(size_t c) const
-{
-   return Vector3D<T>((*this)(1,c),(*this)(2,c),(*this)(3,c));
-}
-
-//------------------------------------------------------------------------
-//
-//  Comparison
-//
-template <class T> inline
-bool operator==(const Matrix3D<T>& a,const Matrix3D<T>& b)
-{
-  return a.M11==b.M11 && a.M12==b.M12 && a.M13==b.M13 &&
-         a.M21==b.M21 && a.M22==b.M22 && a.M23==b.M23 &&
-         a.M31==b.M31 && a.M32==b.M32 && a.M33==b.M33   ;
-}
-template <class T> inline
-bool operator!=(const Matrix3D<T>& a,const Matrix3D<T>& b)
-{
-	return !(a==b);
-}
-
-//------------------------------------------------------------------------
-//
-//  Container stuff.
-//
 //! \f$M^T\f$; \c ~M is the same.
 template <class T> inline Matrix3D<T> Transpose(const Matrix3D<T>& m)
 {
-	return Matrix3D<T>
-     (
-      m.M11 , m.M21 , m.M31,
-      m.M12 , m.M22 , m.M32,
-      m.M13 , m.M23 , m.M33
-      );
+   return Matrix3D<T>(m(0,0),m(1,0),m(2,0),
+                      m(0,1),m(1,1),m(2,1),
+                      m(0,2),m(1,2),m(2,2));
 }
+template <class T> inline Matrix3D<T> operator~(const Matrix3D<T>& m) {return Transpose(m);}
 
-template <class T> inline Matrix3D<T> operator~(const Matrix3D<T>& m)
-{
-	return Transpose(m);
-}
-
-
-//------------------------------------------------------------------------
 //
-//  Algebra
+//  Element by element
 //
-template <class T1, class T2> inline
-auto operator+(const Matrix3D<T1>& a,const Matrix3D<T2>& b)
+template <class T1, class T2> inline Matrix3D<T1>& operator+=(Matrix3D<T1>& a,const Matrix3D<T2>& b)
 {
-  return Matrix3D
-  (
-    a.M11+b.M11, a.M12+b.M12, a.M13+b.M13,
-    a.M21+b.M21, a.M22+b.M22, a.M23+b.M23,
-    a.M31+b.M31, a.M32+b.M32, a.M33+b.M33
-  );
+   for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) a(i,j)+=b(i,j);
+   return a;
 }
-
-template <class T1, class T2> inline
-Matrix3D<T1>& operator+=(Matrix3D<T1>& a,const Matrix3D<T2>& b)
+template <class T1, class T2> inline Matrix3D<T1>& operator-=(Matrix3D<T1>& a,const Matrix3D<T2>& b)
 {
-  a.M11+=b.M11; a.M12+=b.M12; a.M13+=b.M13;
-  a.M21+=b.M21; a.M22+=b.M22; a.M23+=b.M23;
-  a.M31+=b.M31; a.M32+=b.M32; a.M33+=b.M33;
-  return a;
+   for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) a(i,j)-=b(i,j);
+   return a;
 }
-
-template <class T1, class T2> inline
-auto operator-(const Matrix3D<T1>& a,const Matrix3D<T2>& b)
+template <class T1, class T2> inline auto operator+(const Matrix3D<T1>& a,const Matrix3D<T2>& b)
 {
-  return Matrix3D
-  (
-    a.M11-b.M11, a.M12-b.M12, a.M13-b.M13,
-    a.M21-b.M21, a.M22-b.M22, a.M23-b.M23,
-    a.M31-b.M31, a.M32-b.M32, a.M33-b.M33
-  );
+   Matrix3D<decltype(T1()+T2())> r;
+   for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) r(i,j)=a(i,j)+b(i,j);
+   return r;
 }
-
-template <class T1, class T2> inline
-Matrix3D<T1>& operator-=(Matrix3D<T1>& a,const Matrix3D<T2>& b)
+template <class T1, class T2> inline auto operator-(const Matrix3D<T1>& a,const Matrix3D<T2>& b)
 {
-  a.M11-=b.M11; a.M12-=b.M12; a.M13-=b.M13;
-  a.M21-=b.M21; a.M22-=b.M22; a.M23-=b.M23;
-  a.M31-=b.M31; a.M32-=b.M32; a.M33-=b.M33;
-  return a;
+   Matrix3D<decltype(T1()-T2())> r;
+   for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) r(i,j)=a(i,j)-b(i,j);
+   return r;
 }
-
-
-template <class T> inline
-Matrix3D<T> operator*(const Matrix3D<T>& m, const T& c)
+template <class T> inline Matrix3D<T> operator*(const Matrix3D<T>& m, const T& c)
 {
-   return Matrix3D<T>
-     (
-      m.M11*c , m.M12*c , m.M13*c,
-      m.M21*c , m.M22*c , m.M23*c,
-      m.M31*c , m.M32*c , m.M33*c
-      );
+   Matrix3D<T> r;
+   for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) r(i,j)=m(i,j)*c;
+   return r;
 }
-
-template <class T> inline
-Matrix3D<T> operator*(const T& c, const Matrix3D<T>& m)
+template <class T> inline Matrix3D<T> operator*(const T& c, const Matrix3D<T>& m) {return m*c;}
+template <class T> inline Matrix3D<T> operator/(const Matrix3D<T>& m, const T& c)
 {
-   return m*c;
+   Matrix3D<T> r;
+   for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) r(i,j)=m(i,j)/c;
+   return r;
 }
-
-template <class T> inline
-Matrix3D<T> operator/(const Matrix3D<T>& m, const T& c)
-{
-   return Matrix3D<T>
-     (
-      m.M11/c , m.M12/c , m.M13/c,
-      m.M21/c , m.M22/c , m.M23/c,
-      m.M31/c , m.M32/c , m.M33/c
-      );
-}
-
 //! \f$-M\f$.
 template <class T> inline Matrix3D<T> operator-(const Matrix3D<T>& m)
 {
-   return Matrix3D<T>
-     (
-      -m.M11 , -m.M12 , -m.M13,
-      -m.M21 , -m.M22 , -m.M23,
-      -m.M31 , -m.M32 , -m.M33
-      );
+   Matrix3D<T> r;
+   for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) r(i,j)=-m(i,j);
+   return r;
 }
 
-//------------------------------------------------------------------------
 //
-//  Matrix Algebra
+//  Matrix products
 //
-template <class T1, class T2> inline
-auto operator*(const Matrix3D<T1>& a, const Matrix3D<T2>& b)
+template <class T1, class T2> inline auto operator*(const Matrix3D<T1>& a, const Matrix3D<T2>& b)
 {
-  return Matrix3D
-  (
-    a.M11*b.M11 + a.M12*b.M21 + a.M13*b.M31,
-    a.M11*b.M12 + a.M12*b.M22 + a.M13*b.M32,
-    a.M11*b.M13 + a.M12*b.M23 + a.M13*b.M33,
-    a.M21*b.M11 + a.M22*b.M21 + a.M23*b.M31,
-    a.M21*b.M12 + a.M22*b.M22 + a.M23*b.M32,
-    a.M21*b.M13 + a.M22*b.M23 + a.M23*b.M33,
-    a.M31*b.M11 + a.M32*b.M21 + a.M33*b.M31,
-    a.M31*b.M12 + a.M32*b.M22 + a.M33*b.M32,
-    a.M31*b.M13 + a.M32*b.M23 + a.M33*b.M33
-  );
+   Matrix3D<decltype(T1()*T2())> r;
+   for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) r(i,j)=a(i,0)*b(0,j) + a(i,1)*b(1,j) + a(i,2)*b(2,j);
+   return r;
 }
-
-
-
-template <class T1, class T2> inline
-auto operator*(const Matrix3D<T2>& m, const Vector3D<T1>& v)
+template <class T1, class T2> inline auto operator*(const Matrix3D<T2>& m, const Vector3D<T1>& v)
 {
-   return Vector3D
-   (
-	m.M11*v.x + m.M12*v.y + m.M13*v.z,
-	m.M21*v.x + m.M22*v.y + m.M23*v.z,
-	m.M31*v.x + m.M32*v.y + m.M33*v.z
-   );
+   return Vector3D(m(0,0)*v.x + m(0,1)*v.y + m(0,2)*v.z,
+                   m(1,0)*v.x + m(1,1)*v.y + m(1,2)*v.z,
+                   m(2,0)*v.x + m(2,1)*v.y + m(2,2)*v.z);
 }
-
-template <class T1, class T2> inline
-auto operator*(const Vector3D<T1>& v, const Matrix3D<T2>& m)
+template <class T1, class T2> inline auto operator*(const Vector3D<T1>& v, const Matrix3D<T2>& m)
 {
-   return Vector3D
-   (
-      m.M11*v.x + m.M21*v.y + m.M31*v.z,
-      m.M12*v.x + m.M22*v.y + m.M32*v.z,
-      m.M13*v.x + m.M23*v.y + m.M33*v.z
-   );
+   return Vector3D(m(0,0)*v.x + m(1,0)*v.y + m(2,0)*v.z,
+                   m(0,1)*v.x + m(1,1)*v.y + m(2,1)*v.z,
+                   m(0,2)*v.x + m(1,2)*v.y + m(2,2)*v.z);
 }
 
 //! \f$\det M\f$.
 template <class T> inline T Determinant(const Matrix3D<T>& a)
 {
   return
-    a.M11*(a.M22*a.M33-a.M32*a.M23) +
-    a.M12*(a.M23*a.M31-a.M33*a.M21) +
-    a.M13*(a.M21*a.M32-a.M31*a.M22)
+    a(0,0)*(a(1,1)*a(2,2)-a(2,1)*a(1,2)) +
+    a(0,1)*(a(1,2)*a(2,0)-a(2,2)*a(1,0)) +
+    a(0,2)*(a(1,0)*a(2,1)-a(2,0)*a(1,1))
   ;
 }
 
@@ -296,9 +141,9 @@ template <class T> inline Matrix3D<T> Invert(const Matrix3D<T>& m)
   T d=(T)(1.0/Determinant(m));
   return Matrix3D<T>
   (
-    (m.M22*m.M33-m.M32*m.M23)*d, (m.M32*m.M13-m.M12*m.M33)*d, (m.M12*m.M23-m.M22*m.M13)*d,
-    (m.M31*m.M23-m.M21*m.M33)*d, (m.M11*m.M33-m.M31*m.M13)*d, (m.M21*m.M13-m.M11*m.M23)*d,
-    (m.M21*m.M32-m.M31*m.M22)*d, (m.M31*m.M12-m.M11*m.M32)*d, (m.M11*m.M22-m.M21*m.M12)*d
+    (m(1,1)*m(2,2)-m(2,1)*m(1,2))*d, (m(2,1)*m(0,2)-m(0,1)*m(2,2))*d, (m(0,1)*m(1,2)-m(1,1)*m(0,2))*d,
+    (m(2,0)*m(1,2)-m(1,0)*m(2,2))*d, (m(0,0)*m(2,2)-m(2,0)*m(0,2))*d, (m(1,0)*m(0,2)-m(0,0)*m(1,2))*d,
+    (m(1,0)*m(2,1)-m(2,0)*m(1,1))*d, (m(2,0)*m(0,1)-m(0,0)*m(2,1))*d, (m(0,0)*m(1,1)-m(1,0)*m(0,1))*d
   );
 }
 
@@ -324,30 +169,18 @@ struct Eigen3
 //! finite, and \c std::runtime_error if the rotations do not converge.
 Eigen3 SymEigen3(const Matrix3D<double>& M);
 
-template <class T> std::ostream& operator<<(std::ostream& os,const Matrix3D<T>& a);
-
-//------------------------------------------------------------------------
-//
-//  Matrix IO
-//
+//! Three lines, one for each row.  The stream's width and precision apply to each element.
 template <class T> std::ostream& operator<<(std::ostream& os,const Matrix3D<T>& a)
 {
-      std::streamsize prec=os.precision();
-      std::streamsize wid =os.width();
-      os << std::setw(0);
-      os << "[ " << std::setw(wid) << std::setprecision(prec) << a.M11
-         << " "  << std::setw(wid) << std::setprecision(prec) << a.M12
-         << " "  << std::setw(wid) << std::setprecision(prec) << a.M13
-         << " ]" << std::endl;
-      os << "[ " << std::setw(wid) << std::setprecision(prec) << a.M21
-         << " "  << std::setw(wid) << std::setprecision(prec) << a.M22
-         << " "  << std::setw(wid) << std::setprecision(prec) << a.M23
-         << " ]" << std::endl;
-      os << "[ " << std::setw(wid) << std::setprecision(prec) << a.M31
-         << " "  << std::setw(wid) << std::setprecision(prec) << a.M32
-         << " "  << std::setw(wid) << std::setprecision(prec) << a.M33
-         << " ]" << std::endl;
-  return os;
+   const std::streamsize prec=os.precision(), wid=os.width();
+   os << std::setw(0);
+   for (size_t i=0;i<3;i++)
+   {
+      os << "[ ";
+      for (size_t j=0;j<3;j++) os << std::setw(wid) << std::setprecision(prec) << a(i,j) << " ";
+      os << "]" << std::endl;
+   }
+   return os;
 }
 
 } // namespace qchem

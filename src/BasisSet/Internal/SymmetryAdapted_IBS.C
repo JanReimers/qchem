@@ -94,9 +94,9 @@ public:
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override;
     //! The virials forward through the same fold (CellHalf_Design §5): the SALC map is geometry- and strain-free.
     virtual bool CanVirialOverlap() const override;
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const PairWeights& w, const Structure* st) const override;
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeOverlapVirial(const PairWeights& w, const Structure* st) const override;
     virtual bool CanVirialKinetic() const override;
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure* st) const override;
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure* st) const override;
     virtual bool CanPullbackNuclear() const override;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* st) const override;
     //! The point-set quadrature derivative (\c CentreAdjoint::Adjoint), the raw basis's on the AO-folded D as the 1E pullbacks above: φ_Γ = Oᵀφ_raw

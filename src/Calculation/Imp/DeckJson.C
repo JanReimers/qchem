@@ -1446,7 +1446,7 @@ json ToJson(const SolidSetup& s)
     j["pp"]= s.pp ? s.pp->Name() : std::string();
     {   // the cell the run is built over: the lattice's (snapped or stated), its sites, and the k mesh
         const Matrix3D<double> A=s.lattice.GetUnitCell().GetCellMatrix();
-        json a=json::array(); for (size_t i=1;i<=3;i++) for (size_t k=1;k<=3;k++) a.push_back(A(i,k));
+        json a=json::array(); for (size_t i=0;i<3;i++) for (size_t k=0;k<3;k++) a.push_back(A(i,k));
         const ivec3_t n=s.lattice.GetLimits();
         j["lattice"]={{"cell",a},{"kmesh",{n.x,n.y,n.z}}};
         json sites=json::array();

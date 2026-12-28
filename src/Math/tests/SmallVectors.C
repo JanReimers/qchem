@@ -63,8 +63,8 @@ TEST(Vector2D, ArithmeticProductAndNorm)
 TEST(Matrix2D, TheConstructorIsRowMajorAndTheProductIsRowByColumn)
 {
     const M2 a(1,2, 3,4), b(0,1, -1,5);
-    EXPECT_EQ(a(1,2), 2.0); EXPECT_EQ(a(2,1), 3.0);
-    EXPECT_EQ(a.GetRow(2).x, 3.0); EXPECT_EQ(a.GetCol(2).x, 2.0);
+    EXPECT_EQ(a(0,1), 2.0); EXPECT_EQ(a(1,0), 3.0);
+    EXPECT_EQ(a.GetRow(1).x, 3.0); EXPECT_EQ(a.GetCol(1).x, 2.0);
     EXPECT_EQ(a*b, M2(-2,11, -4,23));
     EXPECT_NE(a*b, b*a);
     EXPECT_EQ(Transpose(a*b), Transpose(b)*Transpose(a));

@@ -246,10 +246,10 @@ template <class T> class tStatic_VC
 {
 public:
     virtual ~tStatic_VC() = default;
-    virtual rmat3d_t Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const=0;
+    virtual rmat3_t Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const=0;
     //! \brief THE WHOLE DENSITY'S VIRIAL, the twin of \c tStatic_PC::PullbackBlocks (user ruling 2026-11-22 "yes"): the sum of \c Virial
     //! over \a b's blocks; the DEFAULT folds as that one does.
-    virtual rmat3d_t VirialBlocks(const WeightedBlocks<T>& b, const Structure* st) const;
+    virtual rmat3_t VirialBlocks(const WeightedBlocks<T>& b, const Structure* st) const;
 };
 
 template <class T> class tDynamic_CC //Contract client for dynamic (CD dependent) Ham terms.
@@ -457,7 +457,7 @@ public:
     virtual rvec3vec_t DM_Pullback(const tStatic_PC<T>*, const Structure* st) const=0;
     //! d/dε beside it (CellHalf_Design §5; user ruling §6.2): Σ over this density's blocks of the client's per-block virial.  For E = Tr(D M)
     //! at fixed D this IS ∂E/∂ε (channel A); for W and the overlap it is the Pulay term's.
-    virtual rmat3d_t DM_Virial(const tStatic_VC<T>*, const Structure* st) const=0;
+    virtual rmat3_t DM_Virial(const tStatic_VC<T>*, const Structure* st) const=0;
     //! Energy contraction of THIS density against per-irrep Fock blocks (keyed by each block's spatial
     //! \c Irrep, i.e. \c GetIrrep(Spin::None); user ruling 2026-11-12; a \c tBlockedMatrix of \c ReadOnly shares since
     //! V-BLOCKED-MATRIX step B, user 2026-12-12, so the HF term hands over its cached blocks with no copy):

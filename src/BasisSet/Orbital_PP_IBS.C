@@ -205,11 +205,11 @@ public:
     //! \c Can is false exactly when its \c Make refuses.
     virtual bool CanVirialSpeciesField(const SpeciesRadialField&, FieldRange) const {return false;}
     virtual bool CanVirialProjectors  (const SpeciesProjectorSet&) const {return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure*, const SpeciesRadialField&, FieldRange, const IrrepBasisSet_IDs* /*raster*/,
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure*, const SpeciesRadialField&, FieldRange, const IrrepBasisSet_IDs* /*raster*/,
                                                                     const PairWeights&) const
-    {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"this basis gives no species-field virial"});}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeProjectorVirial(const Structure*, const SpeciesProjectorSet&, const hmat_t<T>&) const
-    {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"this basis gives no projector virial"});}
+    {return Outcome<rmat3_t,AD::NoGradient>::Fail({"this basis gives no species-field virial"});}
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeProjectorVirial(const Structure*, const SpeciesProjectorSet&, const hmat_t<T>&) const
+    {return Outcome<rmat3_t,AD::NoGradient>::Fail({"this basis gives no projector virial"});}
     //! \brief The PER-ANGULAR-CHANNEL decomposition of \c MakeProjectorMatrix: one matrix per \f$l\f$, summing
     //! exactly to the whole.  DIAGNOSTIC (doc/SphericalLatticePlan.md I0: the MnO ordering campaign reads
     //! \f$E^{(l)}=\mathrm{Tr}(DV^{(l)})\f$ per channel).  Default: the whole lumped under \f$l=-1\f$, so a basis

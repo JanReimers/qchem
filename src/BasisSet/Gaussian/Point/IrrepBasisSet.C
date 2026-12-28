@@ -21,7 +21,7 @@ import std.compat;
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.BasisSet.Orbital_PP_IBS;            // the species-field service the PP mixin answers
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Math.SolidHarmonics;                       // CartGaussian, MultiplyR2, YlmCartesian
 import qchem.BasisSet.Internal.Orbital_ERI4_IBS;
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
@@ -197,7 +197,7 @@ public:
             if (range!=FieldRange::Short)
             {
                 const GaussianCharge q=gc.AsGaussianCharge(a.Z);
-                const double scale=-q.q*std::pow(q.alpha/Pi,1.5);
+                const double scale=-q.q*std::pow(q.alpha/π,1.5);
                 if constexpr (kBlockField) e.ForRepulsionThreeC(a.R, q.alpha, [&V,scale](size_t i, size_t j, double v){ V(i,j)+=scale*v; });
                 else for (auto i:e.indices()) for (auto j:e.indices(i)) V(i,j)+=scale*e.RepulsionThreeC(i,j,a.R,q.alpha);
             }
@@ -260,7 +260,7 @@ public:
                 if (range!=FieldRange::Short)
                 {
                     const GaussianCharge q=gc.AsGaussianCharge(a.Z);
-                    add(e.GaussianRepulsionPullback(A, q.alpha, Dd, st), -q.q*std::pow(q.alpha/Pi,1.5));
+                    add(e.GaussianRepulsionPullback(A, q.alpha, Dd, st), -q.q*std::pow(q.alpha/π,1.5));
                 }
             }
             return Outcome<rvec3vec_t,AD::NoGradient>::Ok(F);

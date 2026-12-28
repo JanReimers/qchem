@@ -42,7 +42,7 @@ const SpinRotationGroup& Generator::GetSpinGroup() const {return Typed(itsSpin, 
 namespace
 {
 double  Norm  (const rvec3_t& v) {return std::sqrt(v*v);}
-rvec3_t Column(const Mat& A, size_t j) {return rvec3_t(A(1,j+1), A(2,j+1), A(3,j+1));}
+rvec3_t Column(const Mat& A, size_t j) {return rvec3_t(A(0,j), A(1,j), A(2,j));}
 Mat     FromColumns(const rvec3_t& a, const rvec3_t& b, const rvec3_t& c)
 {
     return Mat(a.x, b.x, c.x,
@@ -53,8 +53,8 @@ Mat Identity() {return Mat(1,0,0, 0,1,0, 0,0,1);}
 double MaxAbsDiff(const Mat& a, const Mat& b)
 {
     double m=0.0;
-    for (size_t i=1;i<=3;i++)
-        for (size_t j=1;j<=3;j++) m=std::max(m, std::fabs(a(i,j)-b(i,j)));
+    for (size_t i=0;i<3;i++)
+        for (size_t j=0;j<3;j++) m=std::max(m, std::fabs(a(i,j)-b(i,j)));
     return m;
 }
 double MaxAbs(const rvec3_t& v) {return std::max({std::fabs(v.x), std::fabs(v.y), std::fabs(v.z)});}

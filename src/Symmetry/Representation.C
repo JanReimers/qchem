@@ -55,7 +55,7 @@ public:
 //! The spatial part of two ops agrees EXACTLY (σ ignored).  Op sets come from one detection, so a value key is safe.
 inline bool SameSpatial(const SymOp& a, const SymOp& b)
 {
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (a.W(i,j)!=b.W(i,j)) return false;
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (a.W(i,j)!=b.W(i,j)) return false;
     return a.tau==b.tau;
 }
 
@@ -74,11 +74,11 @@ public:
         if (itsFixesPoint)
         {
             const Matrix3D<double> G=Transpose(g.W)*g.W;   // orthogonal (the Cartesian frame, A = 1)
-            for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::fabs(G(i,j)-(i==j?1.0:0.0))>tol) return false;
+            for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(G(i,j)-(i==j?1.0:0.0))>tol) return false;
             const rvec3_t d=g.W*itsCentre+g.tau-itsCentre;
             return std::fabs(d.x)+std::fabs(d.y)+std::fabs(d.z)<=tol;
         }
-        for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::fabs(g.W(i,j)-(i==j?1.0:0.0))>tol) return false;
+        for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(g.W(i,j)-(i==j?1.0:0.0))>tol) return false;
         return std::fabs(g.tau.x)+std::fabs(g.tau.y)+std::fabs(g.tau.z)<=tol;
     }
 private:

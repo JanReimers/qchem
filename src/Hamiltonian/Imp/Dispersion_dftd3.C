@@ -57,7 +57,7 @@ namespace
         bool periodic[3]={false,false,false};
         if (g.lattice)
         {
-            for (int v=0;v<3;v++) for (int k=0;k<3;k++) lat[v][k]=(*g.lattice)(k+1,v+1);   // column v of A -> row v
+            for (int v=0;v<3;v++) for (int k=0;k<3;k++) lat[v][k]=(*g.lattice)(k,v);   // column v of A -> row v
             periodic[0]=periodic[1]=periodic[2]=true;
         }
         Handles h;
@@ -82,7 +82,7 @@ namespace
         if (auto e=h.Failed("dispersion"); !e.empty()) return R::Fail(e);
         r.gradient.resize(size_t(n));
         for (int a=0;a<n;a++) r.gradient[a]=rvec3_t(grad[3*a], grad[3*a+1], grad[3*a+2]);
-        for (int i=0;i<3;i++) for (int j=0;j<3;j++) r.virial(i+1,j+1)=g.lattice ? sigma[i][j] : 0.0;
+        for (int i=0;i<3;i++) for (int j=0;j<3;j++) r.virial(i,j)=g.lattice ? sigma[i][j] : 0.0;
         r.radius2=radius2; r.radius3=radius3;
         r.library=LibraryName();
         return R::Ok(std::move(r));

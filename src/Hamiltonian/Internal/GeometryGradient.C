@@ -45,7 +45,7 @@ public:
     //! V += ∂E_term/∂ε_ab at the FIXED density \a D and fractional k (V_ab = Σ_X (∂E/∂X_a) X_b over every unfolded centre for what rides
     //! the strain, channel A, plus the term's explicit cell dependence, channel B), with the GRADIENT's sign, in Ha.  The Pulay part, the
     //! overlap's virial at W, is the Hamiltonian's.  THROWS when a face it needs refuses: MissingdE_dε said so first.
-    virtual void AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const=0;
+    virtual void AddVirial(rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const=0;
 };
 
 //! Visits every block of \a bs with ITS OWN scalar: a complex set's real TRIM child as \c tobs_t<double>, every other block as
@@ -70,7 +70,7 @@ public:
 template <class D> class tStatic_VC_RealBlock_Of : public virtual tStatic_VC<double>
 {
 public:
-    virtual rmat3d_t Virial(const tobs_t<double>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
+    virtual rmat3_t Virial(const tobs_t<double>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return static_cast<const D&>(*this).template VirialBlock<double>(bs, s, w, st);}
 };
 //! \brief A BORROWER's whole-density pullback: block by block, NEVER folded.  \c tStatic_PC::PullbackBlocks' default folds one fold domain's
@@ -97,9 +97,9 @@ template <class T> rvec3vec_t PullbackEachBlock(const tStatic_PC<T>& term, const
     return F;
 }
 //! The virial twin of \c PullbackEachBlock.
-template <class T> rmat3d_t VirialEachBlock(const tStatic_VC<T>& term, const ChargeDensity::WeightedBlocks<T>& b, const Structure* st)
+template <class T> rmat3_t VirialEachBlock(const tStatic_VC<T>& term, const ChargeDensity::WeightedBlocks<T>& b, const Structure* st)
 {
-    rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
+    rmat3_t V(0,0,0, 0,0,0, 0,0,0);
     for (const auto* x : b.blocks) V+=term.Virial(x->GetBasis(), x->GetSpin(), *x->MakePairWeights(), st);
     if (b.real.empty()) return V;
     if constexpr (std::is_same_v<T,double>) { for (const auto* x : b.real) V+=term.Virial(x->GetBasis(), x->GetSpin(), *x->MakePairWeights(), st); }

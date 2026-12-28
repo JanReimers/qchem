@@ -72,7 +72,7 @@ double DPlane(const UnitCell& c)
 {
     const Matrix3D<double>& A=c.GetCellMatrix();
     Matrix3D<double> Minv=Invert(Transpose(A)*A);
-    return 1.0/std::sqrt(std::max(Minv(1,1),std::max(Minv(2,2),Minv(3,3))));
+    return 1.0/std::sqrt(std::max(Minv(0,0),std::max(Minv(1,1),Minv(2,2))));
 }
 //! The structure's own space-group ops, fractional.
 std::vector<Symmetry::SymOp> OpsOf(const UnitCell& c)
@@ -203,9 +203,9 @@ TEST(SitePartition, AOneAtomCellsShareIsOneWithNoGather)
     UnitCell box(8.0);  box.AddAtom(3, {0.0,0.0,0.0});
     FCCUnitCell fcc(7.6); fcc.AddAtom(13, {0.0,0.0,0.0});
     Matrix3D<double> A;   // columns: a skewed cell, its atom off every special position
-    A(1,1)=6.0; A(1,2)=1.5; A(1,3)=0.7;
-    A(2,1)=0.0; A(2,2)=7.0; A(2,3)=2.0;
-    A(3,1)=0.0; A(3,2)=0.0; A(3,3)=5.5;
+    A(0,0)=6.0; A(0,1)=1.5; A(0,2)=0.7;
+    A(1,0)=0.0; A(1,1)=7.0; A(1,2)=2.0;
+    A(2,0)=0.0; A(2,1)=0.0; A(2,2)=5.5;
     UnitCell skew(A);   skew.AddAtom(26, {0.21,0.37,0.45});
     for (const UnitCell& c : {box, UnitCell(fcc), skew})
     {
@@ -292,9 +292,9 @@ UnitCell MnOAFM2()
 {
     const double a=8.40;
     Matrix3D<double> A;   // columns: a1 = p2+p3, a2 = p1+p3, a3 = p1+p2 (p_i the FCC primitive vectors)
-    A(1,1)=a;     A(1,2)=a/2;   A(1,3)=a/2;
-    A(2,1)=a/2;   A(2,2)=a;     A(2,3)=a/2;
-    A(3,1)=a/2;   A(3,2)=a/2;   A(3,3)=a;
+    A(0,0)=a;     A(0,1)=a/2;   A(0,2)=a/2;
+    A(1,0)=a/2;   A(1,1)=a;     A(1,2)=a/2;
+    A(2,0)=a/2;   A(2,1)=a/2;   A(2,2)=a;
     UnitCell c(A);
     c.AddAtom(25, {0.0,0.0,0.0});
     c.AddAtom(25, {0.5,0.5,0.5});

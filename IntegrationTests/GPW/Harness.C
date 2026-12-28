@@ -569,9 +569,9 @@ void Instrumentation(const MnOArm& arm, const std::string& label)
 struct OracleForcesAndStress
 {
     std::vector<rvec3_t> F;      //!< Ha/bohr
-    rmat3d_t             Pbar;   //!< the printed tensor, bar, compressive positive
+    rmat3_t             Pbar;   //!< the printed tensor, bar, compressive positive
     static constexpr double kBarPerHaBohr3=2.9421015697e8;   //!< 1 Ha/bohr^3 = 29421.015697 GPa (CODATA 2018)
-    rmat3d_t Sigma() const { return -(1.0/kBarPerHaBohr3)*Pbar; }   //!< Ha/bohr^3, tensile positive (PESPoint::stress)
+    rmat3_t Sigma() const { return -(1.0/kBarPerHaBohr3)*Pbar; }   //!< Ha/bohr^3, tensile positive (PESPoint::stress)
     //! The forces with their mean removed.  The exact forces sum to zero (translation invariance); a raster oracle's do not (its egg-box:
     //! CP2K's NaF net force is 2e-5 Ha/bohr at 1000 Ry, 8e-5 at 1600), and the mean is that noise, so it is not part of the claim.
     std::vector<rvec3_t> Translated() const
@@ -607,9 +607,9 @@ std::string ForceAndStressMisfit(const PESPoint& p, const OracleForcesAndStress&
     if (!p.stress) bad<<"no stress\n";
     else
     {
-        const rmat3d_t S=oracle.Sigma();
-        for (size_t i=1;i<=3;i++)
-            for (size_t j=i;j<=3;j++)
+        const rmat3_t S=oracle.Sigma();
+        for (size_t i=0;i<3;i++)
+            for (size_t j=i;j<3;j++)
             {
                 const double ours=(*p.stress)(i,j), ref=S(i,j);
                 std::cout<<"["<<label<<" stress] ("<<i<<","<<j<<")  ours "<<ours<<"  oracle "<<ref<<"  diff "<<ours-ref<<std::endl;

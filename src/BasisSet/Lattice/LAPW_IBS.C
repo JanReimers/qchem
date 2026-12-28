@@ -29,7 +29,7 @@ import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the fami
 export import qchem.ReciprocalLattice;
 import qchem.Structure;
 import qchem.Types;
-import qchem.Matrix2D;   // rmat2d_t, rvec2d_t: the 2x2 radial blocks and matching coefficients (not re-exported by Types)
+import qchem.Matrix2D;   // rmat2_t, rvec2_t: the 2x2 radial blocks and matching coefficients (not re-exported by Types)
 
 export namespace qchem::BasisSet::Lattice
 {
@@ -89,17 +89,17 @@ private:
     //! quadratic form  c_i . (block . c_j)  in the matching coefficients (see CombineBlocks).
     struct RadialBlock
     {
-        rmat2d_t boundary;   //!< [[u, udot],[u', udot']] at r=Rmt; det = Wronskian, and it solves the matching
-        rmat2d_t overlap;    //!< <u_a|u_b>
-        rmat2d_t kinetic;    //!< <p^2> = <-grad^2>   (NO 1/2)
-        rmat2d_t potential;  //!< <u_a|V|u_b>,  V=-Z/r
+        rmat2_t boundary;   //!< [[u, udot],[u', udot']] at r=Rmt; det = Wronskian, and it solves the matching
+        rmat2_t overlap;    //!< <u_a|u_b>
+        rmat2_t kinetic;    //!< <p^2> = <-grad^2>   (NO 1/2)
+        rmat2_t potential;  //!< <u_a|V|u_b>,  V=-Z/r
     };
     //! The augmentation of one plane wave k+G: its value+slope matching coefficients (a_l,b_l) per l.
     //! (The k+G geometry itself lives in Internal::KPlusG.)
     struct AugmentedWave
     {
-        std::vector<rvec2d_t> c;      //!< matching coefficients (a_l, b_l), one 2-vector per l
-        explicit AugmentedWave(std::vector<rvec2d_t> c_) : c(std::move(c_)) {}
+        std::vector<rvec2_t> c;      //!< matching coefficients (a_l, b_l), one 2-vector per l
+        explicit AugmentedWave(std::vector<rvec2_t> c_) : c(std::move(c_)) {}
     };
 
     // The constructor runs these three acts once and stores the assembled blocks (below).

@@ -4,7 +4,7 @@ module;
 #include <cassert>
 module qchem.NUFFT;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.NanMax;      // an error maximum keeps a NaN
 
 namespace qchem::NUFFT
@@ -37,7 +37,7 @@ double Type2::AxisErrorMax(int a) const
     double E=0.0;
     for (int k=lo; k<=hi; k++)
     {
-        const double xi=2.0*Pi*k/na, inv=itsDeconv[a][k-lo];   // 1/psi^(xi)
+        const double xi=2.0*π*k/na, inv=itsDeconv[a][k-lo];   // 1/psi^(xi)
         for (double y : ys)
         {
             const int j0=int(std::ceil(y-0.5*itsW));
@@ -121,7 +121,7 @@ std::vector<double> Type2::MakeDeconvolution(int a) const
     std::vector<double> r(hi-lo+1);
     for (int k=lo; k<=hi; k++)
     {
-        const double xi=2.0*Pi*k/n[a];
+        const double xi=2.0*π*k/n[a];
         double s=0.0;
         for (int i=0; i<q; i++)
         {
@@ -140,7 +140,7 @@ void Type2::GaussLegendre(int q, std::vector<double>& x, std::vector<double>& w)
     x.assign(q,0.0); w.assign(q,0.0);
     for (int i=0; i<q; i++)
     {
-        double z=std::cos(Pi*(i+0.75)/(q+0.5)), dp=0.0;
+        double z=std::cos(π*(i+0.75)/(q+0.5)), dp=0.0;
         for (int it=0; it<100; it++)
         {
             double p0=1.0, p1=z;

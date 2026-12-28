@@ -22,7 +22,7 @@ UnitCell LiCoO2AsTheDeckStatedIt()
 {
     Matrix3D<double> A;   // columns are the lattice vectors
     const double v[3][3]={{2.65771281,-1.53443121,8.83585468},{0.0,3.06886242,8.83585468},{-2.65771281,-1.53443121,8.83585468}};
-    for (int i=0;i<3;i++) for (int j=0;j<3;j++) A(j+1,i+1)=v[i][j];
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) A(j,i)=v[i][j];
     UnitCell cell(A);
     cell.AddAtom(27, {0.5,0.5,0.5}); cell.AddAtom(3, {0.0,0.0,0.0}); cell.AddAtom(8, {0.2396,0.2396,0.2396}); cell.AddAtom(8, {0.7604,0.7604,0.7604});
     return cell;
@@ -63,7 +63,7 @@ double OrthogonalityError(const UnitCell& c, double tol)
     for (const auto& op : c.DetectSpaceGroup(tol).Ops())
     {
         const Matrix3D<double> R=A*op.W*Ainv, RtR=Transpose(R)*R;
-        for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) e=qchem::NanMax(e, std::abs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
+        for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) e=qchem::NanMax(e, std::abs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
     }
     return e;
 }
@@ -139,7 +139,7 @@ TEST(SymmetrySnap, ADistortionBelowTheToleranceIsSnappedAway)
 TEST(SymmetrySnap, ANearlyCubicMetricSnapsToCubic)
 {
     Matrix3D<double> A;   // simple cubic, edge 8, the first edge stretched by 1e-6
-    A(1,1)=8.0+1e-6; A(2,2)=8.0; A(3,3)=8.0;
+    A(0,0)=8.0+1e-6; A(1,1)=8.0; A(2,2)=8.0;
     UnitCell cell(A);
     cell.AddAtom(11, {0,0,0});
     cell.AddAtom(9,  {0.5,0.5,0.5});
@@ -147,5 +147,5 @@ TEST(SymmetrySnap, ANearlyCubicMetricSnapsToCubic)
     EXPECT_EQ(s.order, 48u);
     const Matrix3D<double>& Ap=s.cell.GetCellMatrix();
     const double e=8.0+1e-6/3;   // the averaged metric's edge, to first order
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) EXPECT_NEAR(Ap(i,j), i==j ? e : 0.0, 1e-12) << i << "," << j;
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) EXPECT_NEAR(Ap(i,j), i==j ? e : 0.0, 1e-12) << i << "," << j;
 }

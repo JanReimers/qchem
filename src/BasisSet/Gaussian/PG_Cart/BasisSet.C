@@ -223,7 +223,7 @@ public:
                                                   const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                   double relFieldSharp, const Structure* st,
                                                   const StaticFieldRoute* staticField=nullptr) const override;
-    virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
+    virtual rmat3_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                               double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override;
@@ -232,7 +232,7 @@ public:
                                                         const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                         double relFieldSharp, const Structure* st,
                                                         const StaticFieldRoute* staticField=nullptr) const override;
-    virtual rmat3d_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
+    virtual rmat3_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                     const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                     const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                     double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override;
@@ -241,7 +241,7 @@ public:
                                                   const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                   double relFieldSharp, const Structure* st,
                                                   const StaticFieldRoute* staticField=nullptr) const override;
-    virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
+    virtual rmat3_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                               double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override;

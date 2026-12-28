@@ -224,7 +224,7 @@ std::vector<SL::SymOp> CubicOps()
 }
 double Det(const Matrix3D<double>& W)
 {
-    return W(1,1)*(W(2,2)*W(3,3)-W(2,3)*W(3,2)) - W(1,2)*(W(2,1)*W(3,3)-W(2,3)*W(3,1)) + W(1,3)*(W(2,1)*W(3,2)-W(2,2)*W(3,1));
+    return W(0,0)*(W(1,1)*W(2,2)-W(1,2)*W(2,1)) - W(0,1)*(W(1,0)*W(2,2)-W(1,2)*W(2,0)) + W(0,2)*(W(1,0)*W(2,1)-W(1,1)*W(2,0));
 }
 constexpr double kPi=3.141592653589793;
 double Wrap(double x) {double r=x-std::floor(x); return r<1.0 ? r : 0.0;}

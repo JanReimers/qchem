@@ -336,7 +336,7 @@ PairProjection<dcmplx> GPW_Evaluator::Repulsion3CTensor(std::shared_ptr<const Pl
         {return pull([&](const ivec3_t& dm){return recip.CoulombKernel(dm)*f(dm);}, D, st);};
     // ... and its strain derivative, the kernel HELD (the fit side owns its derivative: PairProjection::applyAdjointVirial)
     g.applyAdjointVirial=[vir=MakeIntegratorVirial(lad), recip=grid->Recip()]
-        (const std::function<dcmplx(const ivec3_t&)>& f, const chmat_t& D, const Structure* st) -> rmat3d_t
+        (const std::function<dcmplx(const ivec3_t&)>& f, const chmat_t& D, const Structure* st) -> rmat3_t
         {return vir([&](const ivec3_t& dm){return recip.CoulombKernel(dm)*f(dm);}, D, st);};
     // ... and their k-folds (lane A 2026-11-22): the blocks of my fold domain pulled back in one walk, the same kernel applied (the block
     // sets the projection's fold record, tGPW_IBS::MakeRepulsion3C)
@@ -344,7 +344,7 @@ PairProjection<dcmplx> GPW_Evaluator::Repulsion3CTensor(std::shared_ptr<const Pl
         (const std::function<dcmplx(const ivec3_t&)>& f, const FoldTerms& terms, const Structure* st) -> rvec3vec_t
         {return pull([&](const ivec3_t& dm){return recip.CoulombKernel(dm)*f(dm);}, terms, st);};
     g.applyAdjointVirialFolded=[vir=MakeIntegratorVirialFolded(lad), recip=grid->Recip()]
-        (const std::function<dcmplx(const ivec3_t&)>& f, const FoldTerms& terms, const Structure* st) -> rmat3d_t
+        (const std::function<dcmplx(const ivec3_t&)>& f, const FoldTerms& terms, const Structure* st) -> rmat3_t
         {return vir([&](const ivec3_t& dm){return recip.CoulombKernel(dm)*f(dm);}, terms, st);};
     return g;
 }
@@ -460,7 +460,7 @@ GPW_Evaluator::MakeIntegratorPullback(const RasterLevels& lad) const
     };
 }
 
-std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*)>
+std::function<rmat3_t(const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*)>
 GPW_Evaluator::MakeIntegratorVirial(const RasterLevels& lad) const
 {
     auto levels=lad.levels;
@@ -472,7 +472,7 @@ GPW_Evaluator::MakeIntegratorVirial(const RasterLevels& lad) const
     auto phase = CellPhase();
     auto screen= itsScreener;
     return [A,levels,N_L,ecut_L,mol,lat,phase,screen,relFS=lad.relFieldSharp]
-        (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const chmat_t& D, const Structure*) -> rmat3d_t
+        (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const chmat_t& D, const Structure*) -> rmat3_t
     {
         const size_t K=levels.size();
         std::vector<rvec_t> V_L(K);
@@ -513,12 +513,12 @@ GPW_Evaluator::MakeIntegratorPullbackFolded(const RasterLevels& lad) const
         return lat->IntegratePotentialPullbackFolded(RestrictToLevels(levels, Vtilde), PhasedTerms(terms, domain, phases), A, N_L, ecut_L, *screen, relFS, st);
     };
 }
-std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&, const FoldTerms&, const Structure*)>
+std::function<rmat3_t(const std::function<dcmplx(const ivec3_t&)>&, const FoldTerms&, const Structure*)>
 GPW_Evaluator::MakeIntegratorVirialFolded(const RasterLevels& lad) const
 {
     return [A=itsCell, levels=lad.levels, N_L=lad.N, ecut_L=lad.ecut, mol=itsMol, lat=itsLat,
             domain=FoldDomain(), screen=itsScreener, relFS=lad.relFieldSharp]
-        (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const FoldTerms& terms, const Structure*) -> rmat3d_t
+        (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const FoldTerms& terms, const Structure*) -> rmat3_t
     {
         std::vector<Gaussian::LatticeSum1E::cellphase_t> phases;   // the terms' phases, owned for the call
         return lat->IntegratePotentialVirialFolded(RestrictToLevels(levels, Vtilde), PhasedTerms(terms, domain, phases), A, N_L, ecut_L, *screen, relFS);
@@ -925,7 +925,7 @@ GPW_Evaluator::MakeRawIntegratorPullback(const RasterLevels& lad) const
         return lat->IntegratePotentialPullback(feed->LevelFields(v), D, phase, A, feed->NX, feed->ecut, *screen, relFS, st);
     };
 }
-std::function<rmat3d_t(const rvec_t&, const chmat_t&, const Structure*)>
+std::function<rmat3_t(const rvec_t&, const chmat_t&, const Structure*)>
 GPW_Evaluator::MakeRawIntegratorVirial(const RasterLevels& lad) const
 {
     auto feed=MakeXCFeed(lad, lad.xcRungFeed, itsLat, lad.relFieldSharp);   // THE XC FEED (above)
@@ -934,7 +934,7 @@ GPW_Evaluator::MakeRawIntegratorVirial(const RasterLevels& lad) const
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto phase = CellPhase();
     auto screen= itsScreener;
-    return [A,feed,mol,lat,phase,screen,relFS=lad.relFieldSharp](const rvec_t& v, const chmat_t& D, const Structure*) -> rmat3d_t
+    return [A,feed,mol,lat,phase,screen,relFS=lad.relFieldSharp](const rvec_t& v, const chmat_t& D, const Structure*) -> rmat3_t
     {
         return lat->IntegratePotentialVirial(feed->LevelFields(v), D, phase, A, feed->NX, feed->ecut, *screen, relFS);
     };
@@ -1502,7 +1502,7 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
         }, /*symmetric*/false);
     };
     const std::vector<rvec_t> V_L=field([&](size_t, const Site& s, const rvec3_t&, double g2){ return dcmplx(loc.ValueQ(s.Z,g2,FieldRange::Long)); });
-    Gaussian::LatticeSum1E::GeometryPullback out{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
+    Gaussian::LatticeSum1E::GeometryPullback out{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
     if (!virial)
     {
         out.gradient=itsLat->IntegratePotentialPullback(V_L, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, a.relFS, cl, &a.route);
@@ -1522,7 +1522,7 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
     }
     out.virial=itsLat->IntegratePotentialVirial(V_L, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, a.relFS, &a.route);
     const double E=trace(V_L);
-    for (size_t u=1;u<=3;u++) out.virial(u,u)-=E;
+    for (size_t u=0;u<3;u++) out.virial(u,u)-=E;
     for (int p=0;p<3;p++)
         for (int q=p;q<3;q++)
         {
@@ -1532,8 +1532,8 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
                 return dcmplx(-2.0*Gp*Gq*loc.SlopeQ(s.Z,g2,FieldRange::Long));
             });
             const double v=trace(W);
-            out.virial(p+1,q+1)+=v;
-            if (q!=p) out.virial(q+1,p+1)+=v;
+            out.virial(p,q)+=v;
+            if (q!=p) out.virial(q,p)+=v;
         }
     return out;
 }
@@ -1637,8 +1637,8 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
         if (s.gradient.size()!=out.gradient.size()) throw std::logic_error("GPW_Evaluator::LocalPPPullback: the S and local-Gaussian pullbacks differ in site count");
         for (size_t a=0;a<out.gradient.size();a++) out.gradient[a]-=vbar*s.gradient[a];
         const double trDS=itsLat->MakeLatticeOverlapTrace(w, itsCell);   // Re Tr(D† S) as an image sum (a fold: summed over its blocks)
-        for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) out.virial(a,b)-=vbar*s.virial(a,b);
-        for (size_t a=1;a<=3;a++) out.virial(a,a)+=vbar*trDS;
+        for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) out.virial(a,b)-=vbar*s.virial(a,b);
+        for (size_t a=0;a<3;a++) out.virial(a,a)+=vbar*trDS;
     }
     return R::Ok(std::move(out));
 }
@@ -1653,7 +1653,7 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
     const auto* gsep=dynamic_cast<const SpeciesProjectorSet_Gaussian*>(&sep);
     if (!gsep) return R::Fail({"a GPW block's projectors without the closed-Gaussian form ride a mesh quadrature, which has no pullback"});
     qchem::report::Timed timed("force: separable PP (KB) pullback (lattice Enzyme walk)");
-    Gaussian::LatticeSum1E::GeometryPullback out{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
+    Gaussian::LatticeSum1E::GeometryPullback out{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
     const auto phase=CellPhase();
     const mat_t<dcmplx> Dm(D);
     for (size_t a=0; a<cl->GetNumAtoms(); a++)
@@ -1672,7 +1672,7 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
                 {
                     const auto r=itsLat->MakeLatticeOverlapPullback(phase, itsCell, g, a, u, cl);
                     for (size_t A=0;A<out.gradient.size();A++) out.gradient[A]+=r.gradient[A];
-                    for (size_t x=1;x<=3;x++) for (size_t y=1;y<=3;y++) out.virial(x,y)+=r.virial(x,y);
+                    for (size_t x=0;x<3;x++) for (size_t y=0;y<3;y++) out.virial(x,y)+=r.virial(x,y);
                 }
             }
         }
@@ -1746,7 +1746,7 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
     if (G.rows()!=itsN || G.columns()!=set.NumFunctions())
         throw std::invalid_argument("GPW_Evaluator::AtomCentredOverlapPullback: G must be n x NumFunctions() of the set");
     qchem::report::Timed timed("force: atom-centred overlap (+U projectors) pullback (lattice Enzyme walk)");
-    Gaussian::LatticeSum1E::GeometryPullback out{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
+    Gaussian::LatticeSum1E::GeometryPullback out{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
     const auto phase=CellPhase();
     for (size_t M=0; M<set.Count(); M++)
     {
@@ -1768,7 +1768,7 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
             {
                 const auto r=itsLat->MakeLatticeOverlapPullback(phase, itsCell, g, a, u, cl);
                 for (size_t A=0;A<out.gradient.size();A++) out.gradient[A]+=r.gradient[A];
-                for (size_t x=1;x<=3;x++) for (size_t y=1;y<=3;y++) out.virial(x,y)+=r.virial(x,y);
+                for (size_t x=0;x<3;x++) for (size_t y=0;y<3;y++) out.virial(x,y)+=r.virial(x,y);
             }
         }
     }

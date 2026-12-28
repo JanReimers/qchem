@@ -26,7 +26,7 @@ M3 Reconstruct(const Eigen3& e)
 M3 Distinct() {return M3(1,2,3, 4,5,6, 7,8,10);}
 void ExpectNear(const M3& a, const M3& b, double tol, const char* what)
 {
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
         EXPECT_NEAR(a(i,j), b(i,j), tol) << what << " at (" << i << "," << j << ")";
 }
 }
@@ -34,15 +34,15 @@ void ExpectNear(const M3& a, const M3& b, double tol, const char* what)
 TEST(Matrix3D, TheNineArgumentConstructorIsRowMajor)
 {
     const M3 m=Distinct();
-    EXPECT_EQ(m(1,2), 2.0);
-    EXPECT_EQ(m(2,1), 4.0);
-    EXPECT_EQ(m(3,3), 10.0);
+    EXPECT_EQ(m(0,1), 2.0);
+    EXPECT_EQ(m(1,0), 4.0);
+    EXPECT_EQ(m(2,2), 10.0);
 }
 
 TEST(Matrix3D, UnaryMinusNegatesEveryElementWithoutTransposing)
 {
     const M3 m=Distinct(), n=-m;
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) EXPECT_EQ(n(i,j), -m(i,j)) << "(" << i << "," << j << ")";
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) EXPECT_EQ(n(i,j), -m(i,j)) << "(" << i << "," << j << ")";
     ExpectNear(-m, -1.0*m, 0.0, "-m == -1*m");
     ExpectNear(m+(-m), M3(0.0), 0.0, "m + (-m) == 0");
 }
@@ -51,7 +51,7 @@ TEST(Matrix3D, BinaryMinusTakesConstAndTemporaryOperands)
 {
     const M3 a=Distinct(), b=Transpose(Distinct());
     const M3 d=a-b;
-    EXPECT_EQ(d(1,2), 2.0-4.0);
+    EXPECT_EQ(d(0,1), 2.0-4.0);
     ExpectNear(Distinct()-Distinct(), M3(0.0), 0.0, "a temporary on the left");
 }
 
@@ -59,11 +59,11 @@ TEST(Matrix3D, TransposeAndProductAgreeWithTheDefinitions)
 {
     const M3 a=Distinct(), b(2,0,1, -1,3,0, 0,1,4);
     const M3 t=Transpose(a);
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) EXPECT_EQ(t(i,j), a(j,i));
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) EXPECT_EQ(t(i,j), a(j,i));
     const M3 p=a*b;
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
     {
-        double s=0; for (size_t k=1;k<=3;k++) s+=a(i,k)*b(k,j);
+        double s=0; for (size_t k=0;k<3;k++) s+=a(i,k)*b(k,j);
         EXPECT_DOUBLE_EQ(p(i,j), s) << "(" << i << "," << j << ")";
     }
     ExpectNear(Transpose(a*b), Transpose(b)*Transpose(a), 1e-12, "(ab)^T = b^T a^T");
@@ -139,9 +139,23 @@ TEST(Matrix3D, SymEigen3RefusesANonFiniteMatrix)
     EXPECT_THROW(SymEigen3(M3(inf,0,0, 0,1,0, 0,0,1)),  std::invalid_argument);
 }
 
-TEST(Matrix3D, RowsAndColumnsCountFromOne)
+TEST(Matrix3D, RowsAndColumnsCountFromZero)
 {
     const M3 m(1,2,3, 4,5,6, 7,8,9);
-    EXPECT_TRUE(m.GetRow(1)==Vector3D<double>(1,2,3) && m.GetRow(3)==Vector3D<double>(7,8,9));
-    EXPECT_TRUE(m.GetCol(1)==Vector3D<double>(1,4,7) && m.GetCol(3)==Vector3D<double>(3,6,9));
+    EXPECT_TRUE(m.GetRow(0)==Vector3D<double>(1,2,3) && m.GetRow(2)==Vector3D<double>(7,8,9));
+    EXPECT_TRUE(m.GetCol(0)==Vector3D<double>(1,4,7) && m.GetCol(2)==Vector3D<double>(3,6,9));
+}
+
+TEST(Matrix3D, SumsScalingAndTheTwoVectorProducts)
+{
+    const M3 a=Distinct(), b(2,0,1, -1,3,0, 0,1,4);
+    M3 c=a; c+=b; c-=a;
+    EXPECT_TRUE(c==b);
+    EXPECT_TRUE(a+b-b==a);
+    EXPECT_TRUE(a*2.0==a+a && 2.0*a==a+a && (a+a)/2.0==a);
+    EXPECT_TRUE(a!=b);
+    const Vector3D<double> v(1,-1,2);
+    EXPECT_TRUE(a*v==Vector3D<double>(a.GetRow(0)*v, a.GetRow(1)*v, a.GetRow(2)*v));
+    EXPECT_TRUE(v*a==Transpose(a)*v);
+    EXPECT_TRUE(M3()==M3(1,0,0, 0,1,0, 0,0,1) && M3(2.0,0.5)==M3(2,0.5,0.5, 0.5,2,0.5, 0.5,0.5,2) && M3(3.0)==M3(3,3,3, 3,3,3, 3,3,3));
 }

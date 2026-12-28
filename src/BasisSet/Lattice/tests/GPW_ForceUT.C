@@ -77,7 +77,7 @@ UnitCell StrainedOf(int u, int v, double s)
 {
     const Matrix3D<double> A(0.0,5.13,5.13, 5.13,0.0,5.13, 5.13,5.13,0.0);
     Matrix3D<double> B=A;
-    for (int j=1;j<=3;j++) B(u+1,j)=A(u+1,j)+s*A(v+1,j);   // (F A)_uj = A_uj + s A_vj
+    for (int j=0;j<3;j++) B(u,j)=A(u,j)+s*A(v,j);   // (F A)_uj = A_uj + s A_vj
     UnitCell c(B);
     const Si2 sf;
     c.AddAtom(14, sf.f0); c.AddAtom(14, sf.f1);
@@ -242,7 +242,7 @@ TEST(GPW_Force, ThePPForcesAndVirialsAtFixedDAreTheirFiniteDifferences)
         {
             const Three fd=rich([&](double s){ return energies(StrainedOf(u,v,s)); }, h);
             char what[16]; std::snprintf(what, sizeof what, "strain %c%c", "xyz"[u], "xyz"[v]);
-            tally(what, Three{(*vS)(u+1,v+1), (*vL)(u+1,v+1), (*vK)(u+1,v+1)}, fd);
+            tally(what, Three{(*vS)(u,v), (*vL)(u,v), (*vK)(u,v)}, fd);
         }
     // 1e-6 of the largest: the default screen (1e-10) steps under a displacement, measured 2e-7 relative on the short part (2026-11-19).
     for (int t=0;t<3;t++)
@@ -285,7 +285,7 @@ TEST(GPW_Force, TheRawRasterGathersPullbackAndVirialAreItsFiniteDifference)
         return ReTr(e.Overlap3CTensor().applyRawAdjoint(v));
     };
     const rvec3vec_t G=g.applyRawAdjointPullback(v, D, &cell);
-    const rmat3d_t   V=g.applyRawAdjointVirial(v, D, &cell);
+    const rmat3_t   V=g.applyRawAdjointVirial(v, D, &cell);
     ASSERT_EQ(G.size(), 2u);
     double big=0.0, worst=0.0;
     const double h=1e-3;
@@ -301,7 +301,7 @@ TEST(GPW_Force, TheRawRasterGathersPullbackAndVirialAreItsFiniteDifference)
         for (int w=0;w<3;w++)
         {
             auto central=[&](double s){ return (energy(StrainedOf(u,w,s))-energy(StrainedOf(u,w,-s)))/(2*s); };
-            const double fd=(4.0*central(0.5*h)-central(h))/3.0, an=V(u+1,w+1);
+            const double fd=(4.0*central(0.5*h)-central(h))/3.0, an=V(u,w);
             std::printf("  [GPW raw gather] strain %c%c  analytic % .10e  FD % .10e  diff %.2e\n", "xyz"[u], "xyz"[w], an, fd, an-fd);
             big=qchem::NanMax(big,std::fabs(fd)); worst=qchem::NanMax(worst,std::fabs(an-fd));
         }

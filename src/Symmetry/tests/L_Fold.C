@@ -45,7 +45,7 @@ static bool GridImage(const Matrix3D<double>& U, const ivec3_t& i,
         double t = -s[a];
         for (int c = 0; c < 3; ++c)
         {
-            const double m = double(n[a])*U(a+1,c+1)/double(n[c]);
+            const double m = double(n[a])*U(a,c)/double(n[c]);
             if (fabs(m - double(lround(m))) > 1e-6) return false;   // not a mesh symmetry
             t += m*(ii[c] + s[c]);
         }

@@ -18,7 +18,7 @@
 //! | \c f(points) | the matrix \f$\Phi_{pi}=\phi_i(\mathbf{r}_p)\f$: a row for each point, a column for each function |
 //! | \c f.Gradients(points) | three such matrices, \f$\partial_x\phi_i\f$, \f$\partial_y\phi_i\f$ and \f$\partial_z\phi_i\f$ |
 //!
-//! With \f$\Phi\f$ in hand, an integral over a mesh is a matrix product: \f$S_{ij}=\sum_pw_p\,\overline{\Phi_{pi}}\,\Phi_{pj}\f$.
+//! With \f$\Phi\f$ in hand, an integral over a mesh is a matrix product, \f$S=\Phi^\dagger W\Phi\f$: \f$S_{ij}=\sum_p(\Phi^\dagger)_{ip}\,w_p\,\Phi_{pj}\f$.
 //!
 //! \anchor VectorFunction_usage
 //! \par Usage

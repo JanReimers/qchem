@@ -579,10 +579,10 @@ TEST(GPW_NaF, k222_RelaxesToCP2KsCell_Long)
             std::cout<<"[relax]   "<<std::setw(3)<<it.index<<"  E "<<std::setprecision(10)<<std::fixed<<it.value<<std::defaultfloat
                      <<"  max|g| "<<std::setprecision(3)<<std::scientific<<it.maxGradient<<"  |s| "<<it.stepLength
                      <<std::defaultfloat<<(it.accepted ? "" : "  rejected")<<std::endl;
-        const rmat3d_t& A=*r->geometry.cell;
-        const double a=2.0*A(2,1);   // the fcc primitive vector (0, a/2, a/2) in column 1
+        const rmat3_t& A=*r->geometry.cell;
+        const double a=2.0*A(1,0);   // the fcc primitive vector (0, a/2, a/2) is the first column
         std::cout<<std::setprecision(10)<<"[relax] NaF a "<<a<<"  E "<<r->value<<"  (CP2K a 8.519577, E -72.0950276)"<<std::endl;
-        EXPECT_NEAR(A(1,1), 0.0, 1e-8); EXPECT_NEAR(A(3,1), A(2,1), 1e-8);   // still fcc (the map holds it)
+        EXPECT_NEAR(A(0,0), 0.0, 1e-8); EXPECT_NEAR(A(2,0), A(1,0), 1e-8);   // still fcc (the map holds it)
         EXPECT_NEAR(a, 8.519577, 5e-3);
         EXPECT_NEAR(r->value, -72.0950276, 1e-4);
     });

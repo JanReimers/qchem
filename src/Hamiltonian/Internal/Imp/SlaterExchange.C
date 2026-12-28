@@ -6,7 +6,7 @@
 // EnzymeAD/Enzyme#3747's trigger (a loop-local array filled through an inner loop) is absent from this straight-line code.
 module qchem.Hamiltonian.Internal.SlaterExchange;
 import std.compat;
-import qchem.Constants;   // FourPi
+import qchem.Constants;   // Fourπ
 import qchem.AD.Enzyme;
 
 namespace qchem::Hamiltonian
@@ -21,7 +21,7 @@ SlaterExchange::SlaterExchange(double theAlpha)
 {};
 
 //! eps_x(rho) = -(9/4) alpha (3 rho/8 pi)^{1/3}: the closed-shell energy per particle (each channel holds rho/2).
-const double kSlaterC=std::cbrt(3.0/(2.0*FourPi));
+const double kSlaterC=std::cbrt(3.0/(2.0*Fourπ));
 inline double SlaterEps(double rho, double alpha) { return -2.25*alpha*kSlaterC*std::cbrt(rho); }
 // The differentiated functions.  Module linkage, not internal: Enzyme's entry is a template declared and never defined.
 //! e_x = rho eps_x = -(9/4) alpha (3/8 pi)^{1/3} rho^{4/3}, written as ONE power so neither derivative divides by rho: Enzyme takes

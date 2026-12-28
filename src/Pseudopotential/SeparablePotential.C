@@ -24,7 +24,7 @@ module;
 export module qchem.Pseudopotential.SeparablePotential;
 import std.compat;
 export import qchem.BasisSet.Orbital_PP_IBS;   // SpeciesProjectorSet(+_R,+_Gaussian), Math::Gaussian
-import qchem.Constants;   // FourPi, Pi
+import qchem.Constants;   // Fourπ, π
 import qchem.Math.Gaussian;   // the closed-form terms the potentials hand out
 import qchem.FaceMissing;   // RequireFace: a species model without the view the basis needs is said loudly, with its Z
 
@@ -108,7 +108,7 @@ public:
         const Proj& pr=itsProj[p];
         double s=0.0;                                          // (1/sqrt 4pi) Sum_i v_i projG_i(q)
         for (size_t i=0;i<pr.v.size();i++) s += pr.v[i]*ProjG(q, pr.l, static_cast<int>(i), pr.rl);
-        return s/std::sqrt(FourPi);
+        return s/std::sqrt(Fourπ);
     }
     //! \f$d\tilde\beta_p/dq\f$, the closed-form slope of \c RadialQ (CellHalf_Design §5): \c ProjGSlope term by term.
     virtual bool   CanSlopeQ() const override {return true;}
@@ -118,7 +118,7 @@ public:
         const Proj& pr=itsProj[p];
         double s=0.0;
         for (size_t i=0;i<pr.v.size();i++) s += pr.v[i]*ProjGSlope(q, pr.l, static_cast<int>(i), pr.rl);
-        return s/std::sqrt(FourPi);
+        return s/std::sqrt(Fourπ);
     }
     //! Real-space radial projector \f$\beta_p(r)=\sum_i v_i\,p_i^l(r)\f$ (the diagonalised KB combination of
     //! the analytic HGH real-space radials).  Its \f$j_l\f$ transform reproduces \f$\mathrm{Projector}_p(q)/
@@ -251,13 +251,13 @@ private:
     {
         const double x=q*rl, ql=(l==0)?1.0:std::pow(q, static_cast<double>(l)), qlm=(l==0)?0.0:(l==1)?1.0:std::pow(q, static_cast<double>(l-1));
         const double Q=Qli(x,l,i);
-        return std::pow(Pi,1.25)*std::sqrt(std::pow(rl,2*l+3))*std::exp(-0.5*x*x)*(QliSlope(x,l,i)*rl*ql + Q*l*qlm - Q*ql*x*rl);
+        return std::pow(π,1.25)*std::sqrt(std::pow(rl,2*l+3))*std::exp(-0.5*x*x)*(QliSlope(x,l,i)*rl*ql + Q*l*qlm - Q*ql*x*rl);
     }
     //! Reciprocal HGH projector projG_li(q) = Q_i^l(q r_l) pi^{5/4} q^l sqrt(r_l^{2l+3}) e^{-(q r_l)^2/2}.
     static double ProjG(double q, int l, int i, double rl)
     {
         double x=q*rl, ql=(l==0)?1.0:std::pow(q, static_cast<double>(l));
-        return Qli(x,l,i)*std::pow(Pi,1.25)*ql*std::sqrt(std::pow(rl,2*l+3))*std::exp(-0.5*x*x);
+        return Qli(x,l,i)*std::pow(π,1.25)*ql*std::sqrt(std::pow(rl,2*l+3))*std::exp(-0.5*x*x);
     }
 
     //! Real-space HGH radial projector (Goedecker/HGH normalised form, i 0-indexed):

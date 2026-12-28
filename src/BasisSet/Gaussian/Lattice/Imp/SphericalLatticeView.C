@@ -412,7 +412,7 @@ public:
                                                   const StaticFieldRoute* staticField=nullptr) const override
     { return itsLat->IntegratePotentialPullback(V_L,Expand(D),phase,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }   // staticField: a rule, passed through
     //! Through T as the pullback: T is geometry-free, so the strain derivative is the inner block's at the expanded density.
-    virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
+    virtual rmat3_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                               double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override
@@ -430,7 +430,7 @@ public:
         for (size_t b=0;b<terms.size();b++) cart.push_back({&expanded[b], terms[b].second});
         return itsLat->IntegratePotentialPullbackFolded(V_L,cart,A,N_L,ecut_L,screener,relFieldSharp,st,staticField);
     }
-    virtual rmat3d_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
+    virtual rmat3_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                     const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                     const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                     double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override
@@ -448,7 +448,7 @@ public:
                                                   double relFieldSharp, const Structure* st,
                                                   const StaticFieldRoute* staticField=nullptr) const override
     { return itsLat->IntegratePotentialPullback(V_L,CartesianWeights(w, *this),A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
-    virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
+    virtual rmat3_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                               double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override

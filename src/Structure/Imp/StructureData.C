@@ -140,7 +140,7 @@ UnitCell CellOf(const json& e, const std::string& name, double aOverride)
         for (int i=0;i<3;i++)
         {
             if (!v[i].is_array() || v[i].size()!=3) throw std::runtime_error("StructureData: '" + name + "': vectors_bohr must be [[a],[b],[c]], three 3-vectors");
-            for (int x=0;x<3;x++) A(x+1,i+1)=v[i][x].get<double>();   // the cell matrix's COLUMNS are the lattice vectors
+            for (int x=0;x<3;x++) A(x,i)=v[i][x].get<double>();   // the cell matrix's COLUMNS are the lattice vectors
         }
         if (aOverride>0.0) throw std::runtime_error("StructureData: '" + name + "': a lattice-constant override needs a Bravais lattice, not vectors_bohr");
         return AddAtoms(UnitCell(A), e, name);
@@ -158,7 +158,7 @@ UnitCell CellOf(const json& e, const std::string& name, double aOverride)
     {
         const json& t=lat["T"];
         if (t.size()!=3 || t[0].size()!=3) throw std::runtime_error("StructureData: '" + name + "': T must be a 3x3 integer matrix");
-        for (int i=0;i<3;i++) for (int j=0;j<3;j++) T(i+1,j+1)=t[i][j].get<int>();
+        for (int i=0;i<3;i++) for (int j=0;j<3;j++) T(i,j)=t[i][j].get<int>();
     }
     return AddAtoms(BravaisCell(TypeOf(lat.at("type").get<std::string>()), p, T), e, name);
 }

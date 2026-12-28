@@ -106,7 +106,7 @@ namespace qchem::w3j_detail
     inline constexpr std::array<W,Size> Table=MakeTable();
     // The Racah core indexes Fact up to n = j1+j2+j3+1.  The worst case the guarded callers reach is the RKB path's
     // (j=LMax+1/2, k=2*LMax, j=LMax+1/2): n = 4*LMax+2.  CheckL(l) <= LMax therefore also guards the Fact table.
-    static_assert(4*LMax+2 < int(qchem::Fact.size()), "Wigner3j::LMax outgrew the Fact table");
+    static_assert(4*LMax+2 <= qchem::MaxFactorial, "Wigner3j::LMax outgrew the Fact table");
 }
 
 //

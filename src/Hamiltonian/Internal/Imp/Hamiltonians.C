@@ -103,7 +103,7 @@ bool SameOps(const std::vector<Symmetry::SymOp>& a, const std::vector<Symmetry::
     for (size_t k=0;k<a.size();k++)
     {
         if (a[k].sigma!=b[k].sigma || a[k].tau.x!=b[k].tau.x || a[k].tau.y!=b[k].tau.y || a[k].tau.z!=b[k].tau.z) return false;
-        for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) if (a[k].W(i,j)!=b[k].W(i,j)) return false;
+        for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) if (a[k].W(i,j)!=b[k].W(i,j)) return false;
     }
     return true;
 }

@@ -71,7 +71,7 @@ public:
     std::string MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const;
     void      AddForces  (rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const;
     std::string MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const;
-    void      AddVirial  (rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const;
+    void      AddVirial  (rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const;
     //! The mixer's linearisation about \a D0: \f$\sum_i w_i\f$ (dynamic or HF child i's linearisation), the static children skipped (they
     //! do not depend on D).  THROWS naming every dynamic or HF child that has no \c tResponse_HT face.
     std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const;
@@ -118,7 +118,7 @@ public:
     virtual std::string   MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dR(bs,st);}
     virtual void          AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddForces(F,D,st);}
     virtual std::string   MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dε(bs,st);}
-    virtual void          AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
+    virtual void          AddVirial(rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::string_view Name() const override {return "Mixed";}   //!< my canonical name (CLAUDE.md term naming)
 private:
@@ -154,7 +154,7 @@ public:
     virtual std::string       MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dR(bs,st);}
     virtual void              AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddForces(F,D,st);}
     virtual std::string       MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dε(bs,st);}
-    virtual void              AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
+    virtual void              AddVirial(rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::string_view Name() const override {return "Mixed";}   //!< my canonical name (CLAUDE.md term naming)
 private:
@@ -188,7 +188,7 @@ public:
     virtual std::string       MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dR(bs,st);}
     virtual void              AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddForces(F,D,st);}
     virtual std::string       MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dε(bs,st);}
-    virtual void              AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
+    virtual void              AddVirial(rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::string_view Name() const override {return "Mixed";}   //!< my canonical name (CLAUDE.md term naming)
 private:

@@ -39,16 +39,16 @@ class PeriodicPairSurface : public virtual PotentialEnergySurface
 {
 public:
     using Pair_t=std::function<const Gaussians&(int, int)>;
-    PeriodicPairSurface(rmat3d_t A, std::vector<rvec3_t> R0, std::vector<int> Z, Pair_t pair, ivec3_t images, double noise=0.0)
+    PeriodicPairSurface(rmat3_t A, std::vector<rvec3_t> R0, std::vector<int> Z, Pair_t pair, ivec3_t images, double noise=0.0)
         : itsA(A), itsR0(std::move(R0)), itsZ(std::move(Z)), itsPair(std::move(pair)), itsImages(images), itsNoise(noise) {}
     //! The images sized PER CELL: every lattice vector within \a cutoff (bohr) of the home cell, for a surface whose cell moves.
-    PeriodicPairSurface(rmat3d_t A, std::vector<rvec3_t> R0, std::vector<int> Z, Pair_t pair, double cutoff)
+    PeriodicPairSurface(rmat3_t A, std::vector<rvec3_t> R0, std::vector<int> Z, Pair_t pair, double cutoff)
         : itsA(A), itsR0(std::move(R0)), itsZ(std::move(Z)), itsPair(std::move(pair)), itsImages(0,0,0), itsNoise(0.0), itsCutoff(cutoff) {}
     PESGeometry Reference() const override {return PESGeometry{itsA, itsR0, itsZ};}
-    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R, const PESRequest& want) override
+    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R, const PESRequest& want) override
     {
         EXPECT_TRUE(cell.has_value());
-        const rmat3d_t A=cell ? *cell : itsA;
+        const rmat3_t A=cell ? *cell : itsA;
         visited.push_back(R);
         visitedCells.push_back(A);
         PESPoint p; p.iterations=1; p.energy=Energy(A, R);
@@ -63,34 +63,34 @@ public:
         return Outcome<PESPoint, PESFailure>::Ok(p);
     }
     double Energy(const std::vector<rvec3_t>& R) const {return Energy(itsA, R);}
-    double Energy(const rmat3d_t& A, const std::vector<rvec3_t>& R) const
+    double Energy(const rmat3_t& A, const std::vector<rvec3_t>& R) const
     {
         double E=0;
         Sum(A, R, [&](size_t, size_t, const rvec3_t&, double r, const Gaussians& g){ E+=0.5*Phi(g, r); });
         return E;
     }
-    rmat3d_t Stress(const rmat3d_t& A, const std::vector<rvec3_t>& R) const
+    rmat3_t Stress(const rmat3_t& A, const std::vector<rvec3_t>& R) const
     {
-        rmat3d_t W(0,0,0, 0,0,0, 0,0,0);
+        rmat3_t W(0,0,0, 0,0,0, 0,0,0);
         Sum(A, R, [&](size_t, size_t, const rvec3_t& d, double r, const Gaussians& g)
         {
             const double c=0.5*DPhi(g, r)/r;
-            for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j) W(i,j)+=c*Comp(d,i-1)*Comp(d,j-1);
+            for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) W(i,j)+=c*Comp(d,i)*Comp(d,j);
         });
         return W*(1.0/std::fabs(Determinant(A)));
     }
     std::vector<std::vector<rvec3_t>> visited;
-    std::vector<rmat3d_t>             visitedCells;
+    std::vector<rmat3_t>             visitedCells;
 private:
     static double Comp(const rvec3_t& v, size_t k) {return k==0 ? v.x : k==1 ? v.y : v.z;}
-    template <class F> void Sum(const rmat3d_t& A, const std::vector<rvec3_t>& R, F f) const
+    template <class F> void Sum(const rmat3_t& A, const std::vector<rvec3_t>& R, F f) const
     {
         ivec3_t n=itsImages;
         if (itsCutoff>0.0)   // the cell's three heights Ω / |a_j x a_k|: n_i images reach the cutoff along a_i's direction
         {
             const double Omega=std::fabs(Determinant(A));
             int m[3];
-            for (size_t i=0;i<3;++i) m[i]=int(std::ceil(itsCutoff/(Omega/norm(Cross(A.GetCol((i+1)%3+1), A.GetCol((i+2)%3+1)))))) + 1;
+            for (size_t i=0;i<3;++i) m[i]=int(std::ceil(itsCutoff/(Omega/norm(Cross(A.GetCol((i+1)%3), A.GetCol((i+2)%3)))))) + 1;
             n=ivec3_t(m[0], m[1], m[2]);
         }
         for (size_t a=0;a<R.size();++a) for (size_t b=0;b<R.size();++b)
@@ -101,7 +101,7 @@ private:
             f(a, b, d, norm(d), itsPair(itsZ[a], itsZ[b]));
         }
     }
-    rmat3d_t             itsA;
+    rmat3_t             itsA;
     std::vector<rvec3_t> itsR0;
     std::vector<int>     itsZ;
     Pair_t               itsPair;
@@ -118,23 +118,23 @@ const Gaussians& IonPair(int Za, int Zb)
     return ca!=cb ? cation_anion : (ca ? cation_cation : anion_anion);
 }
 
-rmat3d_t Columns(const rvec3_t& a1, const rvec3_t& a2, const rvec3_t& a3)
+rmat3_t Columns(const rvec3_t& a1, const rvec3_t& a2, const rvec3_t& a3)
 {
-    return rmat3d_t(a1.x, a2.x, a3.x, a1.y, a2.y, a3.y, a1.z, a2.z, a3.z);
+    return rmat3_t(a1.x, a2.x, a3.x, a1.y, a2.y, a3.y, a1.z, a2.z, a3.z);
 }
 
 // RUTILE: a = 8.68, c = 5.59 bohr; Ti 2a (0,0,0), (½,½,½); O 4f (u,u,0), (1−u,1−u,0), (½+u,½−u,½), (½−u,½+u,½).
-const rmat3d_t RutileA=Columns(rvec3_t(8.68,0,0), rvec3_t(0,8.68,0), rvec3_t(0,0,5.59));
+const rmat3_t RutileA=Columns(rvec3_t(8.68,0,0), rvec3_t(0,8.68,0), rvec3_t(0,0,5.59));
 std::vector<rvec3_t> RutileFrac(double u)
 {
     return {rvec3_t(0,0,0), rvec3_t(0.5,0.5,0.5), rvec3_t(u,u,0), rvec3_t(1-u,1-u,0), rvec3_t(0.5+u,0.5-u,0.5), rvec3_t(0.5-u,0.5+u,0.5)};
 }
 const std::vector<int> RutileZ={22,22,8,8,8,8};
-std::vector<rvec3_t> Cartesian(const rmat3d_t& A, const std::vector<rvec3_t>& f) {std::vector<rvec3_t> R; for (const auto& x : f) R.push_back(A*x); return R;}
+std::vector<rvec3_t> Cartesian(const rmat3_t& A, const std::vector<rvec3_t>& f) {std::vector<rvec3_t> R; for (const auto& x : f) R.push_back(A*x); return R;}
 
-SpaceGroup Detect(const rmat3d_t& A, const std::vector<rvec3_t>& R, const std::vector<int>& Z)
+SpaceGroup Detect(const rmat3_t& A, const std::vector<rvec3_t>& R, const std::vector<int>& Z)
 {
-    const rmat3d_t Ainv=Invert(A);
+    const rmat3_t Ainv=Invert(A);
     std::vector<AtomSite> basis;
     for (size_t a=0;a<R.size();++a) basis.push_back({Z[a], Ainv*R[a]});
     return SpaceGroup::Detect(A, basis);
@@ -239,7 +239,7 @@ TEST_P(WyckoffMapBoth, AsymmetricForceNoiseNeverLeavesTheGroup)
 TEST_P(WyckoffMapBoth, WurtziteIsPolarAndItsFloatingOriginIsHeld)
 {
     const double a=6.14, c=9.83, u0=0.36;
-    const rmat3d_t A=Columns(rvec3_t(a,0,0), rvec3_t(-a/2, a*std::sqrt(3.0)/2, 0), rvec3_t(0,0,c));
+    const rmat3_t A=Columns(rvec3_t(a,0,0), rvec3_t(-a/2, a*std::sqrt(3.0)/2, 0), rvec3_t(0,0,c));
     auto frac=[](double zZn, double u){return std::vector<rvec3_t>{rvec3_t(1.0/3,2.0/3,zZn), rvec3_t(2.0/3,1.0/3,0.5+zZn),
                                                                      rvec3_t(1.0/3,2.0/3,zZn+u), rvec3_t(2.0/3,1.0/3,0.5+zZn+u)};};
     const std::vector<int> Z={30,30,8,8};
@@ -255,7 +255,7 @@ TEST_P(WyckoffMapBoth, WurtziteIsPolarAndItsFloatingOriginIsHeld)
     ASSERT_GT(uStar, 0.26); ASSERT_LT(uStar, 0.49);
     auto out=GeometryOptimizer(S, map, With(Tight())).Run();
     ASSERT_TRUE(out) << out.Error().details << History(out.Error().history);
-    const rmat3d_t Ainv=Invert(A);
+    const rmat3_t Ainv=Invert(A);
     const double zZn=(Ainv*out->geometry.R[0]).z, zO=(Ainv*out->geometry.R[2]).z;
     EXPECT_NEAR(zO-zZn, uStar, 1e-7);
     // The held mode: the centroid along c never moves (the step is J times a vector orthogonal to the common shift).
@@ -267,9 +267,9 @@ TEST_P(WyckoffMapBoth, WurtziteIsPolarAndItsFloatingOriginIsHeld)
 
 TEST(WyckoffMap, P1HasThreeNParametersAndHoldsTheTranslations)
 {
-    const rmat3d_t A=Columns(rvec3_t(7.0,0.3,0.1), rvec3_t(0.4,6.5,-0.2), rvec3_t(0.2,0.5,8.1));
+    const rmat3_t A=Columns(rvec3_t(7.0,0.3,0.1), rvec3_t(0.4,6.5,-0.2), rvec3_t(0.2,0.5,8.1));
     const std::vector<rvec3_t> R={A*rvec3_t(0.1,0.2,0.3), A*rvec3_t(0.55,0.6,0.71)};
-    Symmetry::SymOp E{rmat3d_t(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)};
+    Symmetry::SymOp E{rmat3_t(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)};
     const WyckoffMap map(PESGeometry{A, R, {11,9}}, std::vector<Symmetry::SymOp>{E});
     EXPECT_EQ(map.Dimension(), 6u);
     EXPECT_EQ(map.HeldModes(), 3u);
@@ -348,17 +348,17 @@ const Gaussians& CellIonPair(int Za, int Zb)
     return ca!=cb ? cation_anion : (ca ? cation_cation : anion_anion);
 }
 constexpr double kCutoff=32.0;
-const rmat3d_t CellRutileA=Columns(rvec3_t(9.8,0,0), rvec3_t(0,9.8,0), rvec3_t(0,0,6.8));   //!< ~5% off the model's own cell
+const rmat3_t CellRutileA=Columns(rvec3_t(9.8,0,0), rvec3_t(0,9.8,0), rvec3_t(0,0,6.8));   //!< ~5% off the model's own cell
 
-rmat3d_t RutileCell(double a, double c) {return Columns(rvec3_t(a,0,0), rvec3_t(0,a,0), rvec3_t(0,0,c));}
-rmat3d_t WurtziteCell(double a, double c) {return Columns(rvec3_t(a,0,0), rvec3_t(-a/2, a*std::sqrt(3.0)/2, 0), rvec3_t(0,0,c));}
+rmat3_t RutileCell(double a, double c) {return Columns(rvec3_t(a,0,0), rvec3_t(0,a,0), rvec3_t(0,0,c));}
+rmat3_t WurtziteCell(double a, double c) {return Columns(rvec3_t(a,0,0), rvec3_t(-a/2, a*std::sqrt(3.0)/2, 0), rvec3_t(0,0,c));}
 std::vector<rvec3_t> WurtziteFrac(double zZn, double u)
 {
     return {rvec3_t(1.0/3,2.0/3,zZn), rvec3_t(2.0/3,1.0/3,0.5+zZn), rvec3_t(1.0/3,2.0/3,zZn+u), rvec3_t(2.0/3,1.0/3,0.5+zZn+u)};
 }
 const std::vector<int> WurtziteZ={30,30,8,8};
-double Length(const rmat3d_t& A, size_t col) {return norm(A.GetCol(col));}
-std::vector<Symmetry::SymOp> P1() {return {Symmetry::SymOp{rmat3d_t(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}};}
+double Length(const rmat3_t& A, size_t col) {return norm(A.GetCol(col));}
+std::vector<Symmetry::SymOp> P1() {return {Symmetry::SymOp{rmat3_t(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}};}
 
 //! The rutile model's minimum over (a, c, u), found directly (cached: three tests share it).
 const std::vector<double>& RutileDirectMinimum()
@@ -366,7 +366,7 @@ const std::vector<double>& RutileDirectMinimum()
     static const std::vector<double> x=[]
     {
         PeriodicPairSurface S(CellRutileA, Cartesian(CellRutileA, RutileFrac(0.28)), RutileZ, CellIonPair, kCutoff);
-        auto E=[&](const std::vector<double>& p){const rmat3d_t A=RutileCell(p[0], p[1]); return S.Energy(A, Cartesian(A, RutileFrac(p[2])));};
+        auto E=[&](const std::vector<double>& p){const rmat3_t A=RutileCell(p[0], p[1]); return S.Energy(A, Cartesian(A, RutileFrac(p[2])));};
         auto x=NelderMead(E, {9.8, 6.8, 0.28}, {0.2, 0.2, 0.02});
         return NelderMead(E, x, {0.01, 0.01, 0.001});   // a restart, so a collapsed simplex cannot stall it
     }();
@@ -377,39 +377,39 @@ const std::vector<double>& RutileDirectMinimum()
 TEST(CellWyckoffMap, TheModelStressIsTheStrainDerivativeAndARotationCostsNothing)
 {
     // A triclinic cell, so every component of σ is independent.
-    const rmat3d_t A=Columns(rvec3_t(7.0,0.3,0.1), rvec3_t(0.4,6.5,-0.2), rvec3_t(0.2,0.5,8.1));
+    const rmat3_t A=Columns(rvec3_t(7.0,0.3,0.1), rvec3_t(0.4,6.5,-0.2), rvec3_t(0.2,0.5,8.1));
     const std::vector<rvec3_t> R={A*rvec3_t(0.1,0.2,0.3), A*rvec3_t(0.55,0.6,0.71)};
     PeriodicPairSurface S(A, R, {11,9}, IonPair, ivec3_t(5,5,5));
-    const rmat3d_t sigma=S.Stress(A, R);
+    const rmat3_t sigma=S.Stress(A, R);
     const double Omega=std::fabs(Determinant(A)), h=1e-5;
-    auto Estrained=[&](const rmat3d_t& D, double t)
+    auto Estrained=[&](const rmat3_t& D, double t)
     {
-        const rmat3d_t F=rmat3d_t(1,0,0, 0,1,0, 0,0,1)+t*D;
+        const rmat3_t F=rmat3_t(1,0,0, 0,1,0, 0,0,1)+t*D;
         std::vector<rvec3_t> RF; for (const auto& r : R) RF.push_back(F*r);
         return S.Energy(F*A, RF);
     };
-    double scale=0; for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j) scale=qchem::NanMax(scale, std::fabs(Omega*sigma(i,j)));
+    double scale=0; for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) scale=qchem::NanMax(scale, std::fabs(Omega*sigma(i,j)));
     ASSERT_GT(scale, 1e-3) << "a model far from its minimum has a sizable stress";
-    for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j)
+    for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j)
     {
         EXPECT_NEAR(sigma(i,j), sigma(j,i), 1e-15*scale) << "σ is symmetric";
-        rmat3d_t D(0,0,0, 0,0,0, 0,0,0); D(i,j)=1.0;
+        rmat3_t D(0,0,0, 0,0,0, 0,0,0); D(i,j)=1.0;
         const double fd=(Estrained(D, h)-Estrained(D, -h))/(2*h);
         EXPECT_NEAR(fd, Omega*sigma(i,j), 1e-7*scale) << "∂E/∂ε_" << i << j;
     }
-    for (size_t i=1;i<=3;++i) for (size_t j=i+1;j<=3;++j)
+    for (size_t i=0;i<3;++i) for (size_t j=i+1;j<3;++j)
     {
-        rmat3d_t W(0,0,0, 0,0,0, 0,0,0); W(i,j)=1.0; W(j,i)=-1.0;
+        rmat3_t W(0,0,0, 0,0,0, 0,0,0); W(i,j)=1.0; W(j,i)=-1.0;
         EXPECT_NEAR((Estrained(W, h)-Estrained(W, -h))/(2*h), 0.0, 1e-9*scale) << "an antisymmetric ε is a rotation: no energy, no stress";
     }
 }
 
 TEST(CellWyckoffMap, TheFreeStrainsAreTheGroups)
 {
-    struct Case {std::string name; rmat3d_t A; std::vector<rvec3_t> R; std::vector<int> Z; size_t cellDim, intDim;};
-    const rmat3d_t W=WurtziteCell(6.14, 9.83);
+    struct Case {std::string name; rmat3_t A; std::vector<rvec3_t> R; std::vector<int> Z; size_t cellDim, intDim;};
+    const rmat3_t W=WurtziteCell(6.14, 9.83);
     const double a=10.6;
-    const rmat3d_t fcc=Columns(rvec3_t(0,a/2,a/2), rvec3_t(a/2,0,a/2), rvec3_t(a/2,a/2,0));
+    const rmat3_t fcc=Columns(rvec3_t(0,a/2,a/2), rvec3_t(a/2,0,a/2), rvec3_t(a/2,a/2,0));
     const std::vector<Case> cases={
         {"rutile",   RutileA, Cartesian(RutileA, RutileFrac(0.3)), RutileZ, 2, 1},
         {"wurtzite", W, Cartesian(W, WurtziteFrac(0.0, 0.37)), WurtziteZ, 2, 2},
@@ -420,20 +420,20 @@ TEST(CellWyckoffMap, TheFreeStrainsAreTheGroups)
         const CellWyckoffMap map(PESGeometry{c.A, c.R, c.Z}, G);
         EXPECT_EQ(map.CellDimension(), c.cellDim) << c.name;
         EXPECT_EQ(map.InternalDimension(), c.intDim) << c.name;
-        const rmat3d_t Ainv=Invert(c.A);
+        const rmat3_t Ainv=Invert(c.A);
         const auto& E=map.StrainBasis();
         for (size_t k=0;k<E.size();++k)
         {
             for (size_t l=0;l<E.size();++l)
             {
-                double f=0; for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j) f+=E[k](i,j)*E[l](i,j);
+                double f=0; for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) f+=E[k](i,j)*E[l](i,j);
                 EXPECT_NEAR(f, k==l ? 1.0 : 0.0, 1e-12) << c.name << ": Frobenius-orthonormal";
             }
-            for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j) EXPECT_NEAR(E[k](i,j), E[k](j,i), 1e-14) << c.name << ": symmetric";
+            for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) EXPECT_NEAR(E[k](i,j), E[k](j,i), 1e-14) << c.name << ": symmetric";
             for (const auto& op : G.Ops())
             {
-                const rmat3d_t C=c.A*op.W*Ainv, D=C*E[k]*Transpose(C);
-                for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j) EXPECT_NEAR(D(i,j), E[k](i,j), 1e-12) << c.name << ": invariant";
+                const rmat3_t C=c.A*op.W*Ainv, D=C*E[k]*Transpose(C);
+                for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) EXPECT_NEAR(D(i,j), E[k](i,j), 1e-12) << c.name << ": invariant";
             }
         }
         // Every free strain keeps every op: the strained crystal re-detects the whole group.
@@ -446,7 +446,7 @@ TEST(CellWyckoffMap, TheFreeStrainsAreTheGroups)
     EXPECT_EQ(p1.InternalDimension(), 18u);
     EXPECT_EQ(p1.HeldModes(), 3u);
     EXPECT_EQ(p1.PointRequest().stress, true);
-    EXPECT_NEAR(Length(*p1.At(p1.Start()).cell, 1), Length(RutileA, 1), 1e-14) << "Start() is the reference cell";
+    EXPECT_NEAR(Length(*p1.At(p1.Start()).cell, 0), Length(RutileA, 0), 1e-14) << "Start() is the reference cell";
 }
 
 TEST(CellWyckoffMap, TheGradientIsTheFiniteDifferenceOfTheEnergyThroughTheMap)
@@ -504,21 +504,21 @@ TEST_P(CellWyckoffMapBoth, RutileRelaxesACAndUToTheDirectMinimum)
 
     const auto& x=RutileDirectMinimum();
     ASSERT_GT(std::fabs(x[0]-9.8)+std::fabs(x[1]-6.8), 0.3) << "the model's cell is not the reference: the cell has work to do";
-    const rmat3d_t Astar=RutileCell(x[0], x[1]);
+    const rmat3_t Astar=RutileCell(x[0], x[1]);
     const double Estar=S.Energy(Astar, Cartesian(Astar, RutileFrac(x[2])));
 
     auto out=GeometryOptimizer(S, map, With(CellTight())).Run();
     ASSERT_TRUE(out) << out.Error().details << History(out.Error().history);
-    const rmat3d_t A=*out->geometry.cell;
+    const rmat3_t A=*out->geometry.cell;
+    EXPECT_NEAR(Length(A, 0), x[0], 1e-5);
     EXPECT_NEAR(Length(A, 1), x[0], 1e-5);
-    EXPECT_NEAR(Length(A, 2), x[0], 1e-5);
-    EXPECT_NEAR(Length(A, 3), x[1], 1e-5);
-    EXPECT_NEAR(A(1,2), 0.0, 1e-12) << "the cell stays tetragonal";
+    EXPECT_NEAR(Length(A, 2), x[1], 1e-5);
+    EXPECT_NEAR(A(0,1), 0.0, 1e-12) << "the cell stays tetragonal";
     EXPECT_NEAR((Invert(A)*out->geometry.R[2]).x, x[2], 1e-6);
     EXPECT_LT(out->value, Estar+1e-12) << "at least as low as the direct minimum";
     EXPECT_NEAR(out->value, Estar, 1e-10);
-    const rmat3d_t sigma=S.Stress(A, out->geometry.R);
-    for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j) EXPECT_LT(std::fabs(sigma(i,j)), 1e-9) << "σ_" << i << j << " at the minimum";
+    const rmat3_t sigma=S.Stress(A, out->geometry.R);
+    for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) EXPECT_LT(std::fabs(sigma(i,j)), 1e-9) << "σ_" << i << j << " at the minimum";
     EXPECT_LT(out->Steps(), 40u);
     ASSERT_EQ(S.visited.size(), S.visitedCells.size());
     for (size_t v=0;v<S.visited.size();++v) EXPECT_EQ(Detect(S.visitedCells[v], S.visited[v], RutileZ).Order(), 16u) << "visited cell " << v;
@@ -526,21 +526,21 @@ TEST_P(CellWyckoffMapBoth, RutileRelaxesACAndUToTheDirectMinimum)
 
 TEST_P(CellWyckoffMapBoth, WurtziteRelaxesACAndUWithItsOriginHeld)
 {
-    const rmat3d_t A0=WurtziteCell(6.14, 9.83);
+    const rmat3_t A0=WurtziteCell(6.14, 9.83);
     const auto R0=Cartesian(A0, WurtziteFrac(0.0, 0.36));
     PeriodicPairSurface S(A0, R0, WurtziteZ, CellIonPair, kCutoff);
     const CellWyckoffMap map(S.Reference(), Detect(A0, R0, WurtziteZ));
     ASSERT_EQ(map.Dimension(), 4u);
     ASSERT_EQ(map.HeldModes(), 1u);
-    auto E=[&](const std::vector<double>& p){const rmat3d_t A=WurtziteCell(p[0], p[1]); return S.Energy(A, Cartesian(A, WurtziteFrac(0.0, p[2])));};
+    auto E=[&](const std::vector<double>& p){const rmat3_t A=WurtziteCell(p[0], p[1]); return S.Energy(A, Cartesian(A, WurtziteFrac(0.0, p[2])));};
     auto x=NelderMead(E, {6.14, 9.83, 0.36}, {0.2, 0.2, 0.02});
     x=NelderMead(E, x, {0.01, 0.01, 0.001});
 
     auto out=GeometryOptimizer(S, map, With(CellTight())).Run();
     ASSERT_TRUE(out) << out.Error().details << History(out.Error().history);
-    const rmat3d_t A=*out->geometry.cell, Ainv=Invert(A);
-    EXPECT_NEAR(Length(A, 1), x[0], 1e-5);
-    EXPECT_NEAR(Length(A, 3), x[1], 1e-5);
+    const rmat3_t A=*out->geometry.cell, Ainv=Invert(A);
+    EXPECT_NEAR(Length(A, 0), x[0], 1e-5);
+    EXPECT_NEAR(Length(A, 2), x[1], 1e-5);
     EXPECT_NEAR((Ainv*out->geometry.R[2]).z-(Ainv*out->geometry.R[0]).z, x[2], 1e-6);
     EXPECT_NEAR(out->value, E(x), 1e-10);
     // The held mode: the FRACTIONAL centroid along c never moves.
@@ -554,11 +554,11 @@ TEST_P(CellWyckoffMapBoth, ATriclinicStartFindsTheRutileMinimumThroughAllSixStra
 {
     // Start OFF the group (a sheared, stretched cell, displaced atoms), mapped in P1: 18 positions and 6 strains, 3 translations held.
     const auto& x=RutileDirectMinimum();
-    const rmat3d_t Astar=RutileCell(x[0], x[1]);
+    const rmat3_t Astar=RutileCell(x[0], x[1]);
     const auto Rstar=Cartesian(Astar, RutileFrac(x[2]));
     const PeriodicPairSurface ref(Astar, Rstar, RutileZ, CellIonPair, kCutoff);
     const double Estar=ref.Energy(Astar, Rstar);
-    const rmat3d_t F(1.02, 0.01, -0.008,  0.01, 0.985, 0.012,  -0.008, 0.012, 1.015);
+    const rmat3_t F(1.02, 0.01, -0.008,  0.01, 0.985, 0.012,  -0.008, 0.012, 1.015);
     std::vector<rvec3_t> R;
     for (size_t a=0;a<Rstar.size();++a) R.push_back(F*Rstar[a]+0.05*rvec3_t(std::sin(1.0+a), std::cos(2.0+a), std::sin(3.0+2*a)));
     PeriodicPairSurface S(F*Astar, R, RutileZ, CellIonPair, kCutoff);
@@ -569,12 +569,12 @@ TEST_P(CellWyckoffMapBoth, ATriclinicStartFindsTheRutileMinimumThroughAllSixStra
     auto out=GeometryOptimizer(S, map, With(o)).Run();
     ASSERT_TRUE(out) << out.Error().details << History(out.Error().history);
     EXPECT_NEAR(out->value, Estar, 1e-9) << "the rutile minimum, reached without its group";
-    const rmat3d_t A=*out->geometry.cell;
+    const rmat3_t A=*out->geometry.cell;
+    EXPECT_NEAR(Length(A, 0), x[0], 1e-4);
     EXPECT_NEAR(Length(A, 1), x[0], 1e-4);
-    EXPECT_NEAR(Length(A, 2), x[0], 1e-4);
-    EXPECT_NEAR(Length(A, 3), x[1], 1e-4);
-    const rmat3d_t sigma=S.Stress(A, out->geometry.R);
-    for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j) EXPECT_LT(std::fabs(sigma(i,j)), 1e-8) << "σ_" << i << j;
+    EXPECT_NEAR(Length(A, 2), x[1], 1e-4);
+    const rmat3_t sigma=S.Stress(A, out->geometry.R);
+    for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) EXPECT_LT(std::fabs(sigma(i,j)), 1e-8) << "σ_" << i << j;
     EXPECT_EQ(Detect(A, out->geometry.R, RutileZ).Order(), 16u) << "the group comes back by itself";
 }
 

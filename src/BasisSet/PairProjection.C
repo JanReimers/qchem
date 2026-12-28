@@ -150,12 +150,12 @@ template <class T> struct PairProjection
     //! shapes kept).  The FIT side (the kernel, \f$\Omega\f$, the counts held) is the fitter's own, since it is a function of its
     //! coefficients alone; the two add to the whole fixed-D strain derivative.  A plane-wave block's counts are fixed by its G
     //! indices (the frozen rule), so its realization is an EXACT ZERO; GPW's is the jet walk's channel A + B, not built (empty).
-    std::function<rmat3d_t(const std::function<T(const ivec3_t&)>& f, const hmat_t<T>& D, const Structure* st)> applyAdjointVirial;
+    std::function<rmat3_t(const std::function<T(const ivec3_t&)>& f, const hmat_t<T>& D, const Structure* st)> applyAdjointVirial;
     //! THE k-FOLDS of \c applyAdjointPullback and \c applyAdjointVirial (user ruling 2026-11-22 "yes"): their SUM over terms (D_b,
     //! block b's projection), every block in MY fold domain (\ref FoldDomain), in one real-space walk.  Set beside them by a basis that folds (GPW).
     std::function<rvec3vec_t(const std::function<T(const ivec3_t&)>& f, const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms,
                              const Structure* st)> applyAdjointPullbackFolded;
-    std::function<rmat3d_t(const std::function<T(const ivec3_t&)>& f, const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms,
+    std::function<rmat3_t(const std::function<T(const ivec3_t&)>& f, const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms,
                            const Structure* st)> applyAdjointVirialFolded;
     //! \brief RAW-RASTER forward (doc/GPWPlan 0.5(f2)): \f$\rho_{DM}(r)\f$ on the tensor's integration
     //! raster -- the D-weighted collocated level densities combined SPECTRALLY (zero-pad, no ball
@@ -178,7 +178,7 @@ template <class T> struct PairProjection
     //! CLIENT: the raw-raster XC route (PairDensitySampler).  Set/empty together with \c applyRawAdjoint by a basis that can
     //! differentiate its gather (GPW).
     std::function<rvec3vec_t(const rvec_t& v, const hmat_t<T>& D, const Structure* st)> applyRawAdjointPullback;
-    std::function<rmat3d_t  (const rvec_t& v, const hmat_t<T>& D, const Structure* st)> applyRawAdjointVirial;
+    std::function<rmat3_t  (const rvec_t& v, const hmat_t<T>& D, const Structure* st)> applyRawAdjointVirial;
     //! \brief The SAME forward as \c applyRaw, for a caller holding \f$D\f$ in FACTORED form
     //! \f$D=LL^\dagger\f$ (a thin \f$n\times r\f$ pivoted-Cholesky / natural-orbital factor):
     //! \f$\rho_g=\sum_m\left|[\Phi L]_{gm}\right|^2\f$, i.e. \f$O(n_{pts}nr)\f$ instead of
@@ -253,7 +253,7 @@ template <class T> rvec3vec_t ContractAdjointPullback(const PairProjection<T>& g
 template <class T> bool RealisesAdjointVirial(const PairProjection<T>& g) {return bool(g.applyAdjointVirial);}
 //! The orbital side of the strain derivative of \ref ContractAdjoint (\ref PairProjection::applyAdjointVirial).  THROWS when the
 //! realization has none: \ref RealisesAdjointVirial says so first.
-template <class T> rmat3d_t ContractAdjointVirial(const PairProjection<T>& g,
+template <class T> rmat3_t ContractAdjointVirial(const PairProjection<T>& g,
                                                   const std::type_identity_t<std::function<T(const ivec3_t&)>>& f,
                                                   const hmat_t<T>& D, const Structure* st)
 {

@@ -24,7 +24,7 @@ export module qchem.Mesh.RasterGrid;
 import std.compat;
 export import qchem.Mesh;                     // qcMesh::Mesh -- the raster AS points+weights (the universal face)
 export import qchem.Projections;              // ΔG_Map
-export import qchem.Types;                    // ivec3_t, rvec3_t, rvec_t, rvec3vec_t, cvec_t, dcmplx, rmat3d_t
+export import qchem.Types;                    // ivec3_t, rvec3_t, rvec_t, rvec3vec_t, cvec_t, dcmplx, rmat3_t
 import qchem.Matrix3D;
 
 export namespace qchem::qcMesh
@@ -39,7 +39,7 @@ class RasterGrid
 public:
     //! \a A = direct cell matrix (columns \f$a_i\f$), \a B = reciprocal cell matrix \f$2\pi A^{-\top}\f$ (columns \f$b_i\f$), \a volume =
     //! \f$\Omega\f$, \a fftGrid = the FFT divisions \f$N\f$ (the plane-wave ball's answer, \c PW_Evaluator::FFTGrid()).
-    RasterGrid(const rmat3d_t& A, const rmat3d_t& B, double volume, const ivec3_t& fftGrid)
+    RasterGrid(const rmat3_t& A, const rmat3_t& B, double volume, const ivec3_t& fftGrid)
         : itsA(A), itsB(B), itsVolume(volume), itsN(fftGrid) {}
 
     double             Volume()  const {return itsVolume;}   //!< direct cell volume \f$\Omega\f$
@@ -93,8 +93,8 @@ public:
     rvec3_t  EvalFieldGradient(const ΔG_Map& c, const rvec3_t& r) const;
 
 private:
-    rmat3d_t           itsA;          //!< direct cell \f$A\f$: the points \f$r=A\,(i/N)\f$
-    rmat3d_t           itsB;          //!< reciprocal cell \f$B\f$: \f$G=B\,m\f$
+    rmat3_t           itsA;          //!< direct cell \f$A\f$: the points \f$r=A\,(i/N)\f$
+    rmat3_t           itsB;          //!< reciprocal cell \f$B\f$: \f$G=B\,m\f$
     double             itsVolume;     //!< direct cell volume \f$\Omega\f$
     ivec3_t            itsN;          //!< FFT grid divisions \f$N\f$
     mutable qcMesh::Mesh itsMesh;     //!< the raster as points+weights (built once, on first ask; GridPoints reads it)
@@ -120,7 +120,7 @@ public:
 
     //! The r-grid object on (\a A, \a B, \a volume, \a fftGrid): built on the first ask, the same instance on every later one.  The key is
     //! \a B (exact doubles; \a A is \f$2\pi B^{-\top}\f$), the volume and the divisions.
-    std::shared_ptr<const RasterGrid> Get(const rmat3d_t& A, const rmat3d_t& B, double volume, const ivec3_t& fftGrid);
+    std::shared_ptr<const RasterGrid> Get(const rmat3_t& A, const rmat3_t& B, double volume, const ivec3_t& fftGrid);
     size_t Builds() const {return itsBuilds.load();}   //!< r-grid objects built (one per distinct content), for the gates and the report
     size_t Asks  () const {return itsAsks.load();}     //!< every Get, hits included
 

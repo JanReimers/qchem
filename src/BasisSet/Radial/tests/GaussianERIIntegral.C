@@ -39,7 +39,7 @@ public:
 TEST_F(GaussianRadialERITests, R0_0000)
 {
     GaussianRadialIntegrals R(ab,cd);
-    double expected=FourPi2*Pi12/8*(1/(ab*cd*sqrt(ab+cd)));
+    double expected=Fourπ2*π12/8*(1/(ab*cd*sqrt(ab+cd)));
     EXPECT_DOUBLE_EQ(expected,R.Direct (0,0,0,0));
 }
 
@@ -49,7 +49,7 @@ TEST_F(GaussianRadialERITests, R0_0000_Random)
     {
         Randomize();
         GaussianRadialIntegrals R(ab,cd);
-        double expected=FourPi2*Pi12/8*(1/(ab*cd*sqrt(ab+cd)));
+        double expected=Fourπ2*π12/8*(1/(ab*cd*sqrt(ab+cd)));
         EXPECT_NEAR(expected,R.Direct (0,0,0,0),5e-12);
     }
 }
@@ -94,7 +94,7 @@ TEST_F(GaussianRadialERITests, R1_1010)
 {
     GaussianRadialIntegrals R(ab,cd);
     double expected=R.Direct (0,0,0,0)*(3/(2*(ab+cd)));
-    EXPECT_DOUBLE_EQ(expected,FourPi2*R.R(1,1,0,1,0));
+    EXPECT_DOUBLE_EQ(expected,Fourπ2*R.R(1,1,0,1,0));
 }
 
 TEST_F(GaussianRadialERITests, R0_1111)
@@ -109,7 +109,7 @@ TEST_F(GaussianRadialERITests, R2_1111)
     double abcd=ab+cd;
     double abcd2=abcd*abcd;
     double expected=R.Direct (0,0,0,0)*15/4*(1/abcd2);
-    EXPECT_DOUBLE_EQ(expected,FourPi2*R.R(2,1,1,1,1));
+    EXPECT_DOUBLE_EQ(expected,Fourπ2*R.R(2,1,1,1,1));
 }
 
 TEST_F(GaussianRadialERITests, R2_0202)
@@ -118,7 +118,7 @@ TEST_F(GaussianRadialERITests, R2_0202)
     double abcd=ab+cd;
     double abcd2=abcd*abcd;
     double expected=R.Direct (0,0,0,0)*15/4*(1/abcd2);
-    EXPECT_DOUBLE_EQ(expected,FourPi2*R.R(2,0,2,0,2));
+    EXPECT_DOUBLE_EQ(expected,Fourπ2*R.R(2,0,2,0,2));
 }
 
 TEST_F(GaussianRadialERITests, R1_1212)
@@ -136,7 +136,7 @@ TEST_F(GaussianRadialERITests, R3_1212)
     double abcd=ab+cd;
     double abcd3=abcd*abcd*abcd;
     double expected=R.Direct (0,0,0,0)*105/(8*abcd3);
-    EXPECT_DOUBLE_EQ(expected,FourPi2*R.R(3,1,2,1,2));
+    EXPECT_DOUBLE_EQ(expected,Fourπ2*R.R(3,1,2,1,2));
 }
 //
 TEST_F(GaussianRadialERITests, R4_2222)
@@ -145,7 +145,7 @@ TEST_F(GaussianRadialERITests, R4_2222)
     double abcd=ab+cd;
     double abcd4=abcd*abcd*abcd*abcd;
     double expected=R.Direct (0,0,0,0)*945/(16*abcd4);
-    EXPECT_DOUBLE_EQ(expected,FourPi2*R.R(4,2,2,2,2));
+    EXPECT_DOUBLE_EQ(expected,Fourπ2*R.R(4,2,2,2,2));
 }
 //
 TEST_F(GaussianRadialERITests, R2_2222)
@@ -154,7 +154,7 @@ TEST_F(GaussianRadialERITests, R2_2222)
     double abcd=ab+cd;
     double abcd4=abcd*abcd*abcd*abcd;
     double expected=R.Direct (0,0,0,0)*105/(8*abcd4)*(cd/ab+ab/cd+9./2.);
-    EXPECT_DOUBLE_EQ(expected,FourPi2*R.R(2,2,2,2,2));
+    EXPECT_DOUBLE_EQ(expected,Fourπ2*R.R(2,2,2,2,2));
 }
 //
 //// This one will be fun!!!

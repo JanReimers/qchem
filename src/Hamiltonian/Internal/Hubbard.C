@@ -211,13 +211,13 @@ public:
     virtual rvec3vec_t  Pullback(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     virtual std::string MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure* st) const override;
-    virtual void        AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    virtual void        AddVirial(rmat3_t& V, const cDM_CD* D, const Structure* st) const override;
+    virtual rmat3_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    virtual rmat3_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     // A BORROWER (it reads each block's lent D): walked block by block, never folded (PullbackEachBlock; ruling (b) 2026-12-19).
     virtual rvec3vec_t  PullbackBlocks(const ChargeDensity::WeightedBlocks<dcmplx>& b, const Structure* st) const override
     {return PullbackEachBlock<dcmplx>(*this, b, st);}
-    virtual rmat3d_t    VirialBlocks(const ChargeDensity::WeightedBlocks<dcmplx>& b, const Structure* st) const override
+    virtual rmat3_t    VirialBlocks(const ChargeDensity::WeightedBlocks<dcmplx>& b, const Structure* st) const override
     {return VirialEachBlock<dcmplx>(*this, b, st);}
     //!@}
     //! \name THE RESPONSE (doc/LinearResponsePlan.md R2 / H4).  With the occupations FROZEN (Timrov eq 20:

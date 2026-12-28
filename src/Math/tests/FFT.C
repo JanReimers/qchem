@@ -3,7 +3,7 @@
 #include <complex>
 #include <cmath>
 import qchem.FFT;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Types;
 import qchem.Blaze;   // scalar /= on cvec_t (the blaze operators live in Blaze's global fragment)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
@@ -24,7 +24,7 @@ cvec_t DirectDFT1(const cvec_t& x, int sign)
         dcmplx s(0,0);
         for (size_t j=0; j<n; ++j)
         {
-            double a=sign*2.0*Pi*double(j*k)/double(n);
+            double a=sign*2.0*π*double(j*k)/double(n);
             s += x[j]*dcmplx(std::cos(a),std::sin(a));
         }
         X[k]=s;
@@ -91,7 +91,7 @@ TEST(FFT, Forward3DMatchesDirect)
         dcmplx s(0,0);
         for (size_t j0=0;j0<n0;++j0) for (size_t j1=0;j1<n1;++j1) for (size_t j2=0;j2<n2;++j2)
         {
-            double a=-2.0*Pi*(double(j0*k0)/n0 + double(j1*k1)/n1 + double(j2*k2)/n2);
+            double a=-2.0*π*(double(j0*k0)/n0 + double(j1*k1)/n1 + double(j2*k2)/n2);
             s += x[(j0*n1+j1)*n2+j2]*dcmplx(std::cos(a),std::sin(a));
         }
         EXPECT_LT(std::abs(X[(k0*n1+k1)*n2+k2]-s), 1e-10);
@@ -129,7 +129,7 @@ TEST(FFT, Forward3DMixedRadixMatchesDirect)
         dcmplx s(0,0);
         for (size_t j0=0;j0<n0;++j0) for (size_t j1=0;j1<n1;++j1) for (size_t j2=0;j2<n2;++j2)
         {
-            double a=-2.0*Pi*(double(j0*k0)/n0 + double(j1*k1)/n1 + double(j2*k2)/n2);
+            double a=-2.0*π*(double(j0*k0)/n0 + double(j1*k1)/n1 + double(j2*k2)/n2);
             s += x[(j0*n1+j1)*n2+j2]*dcmplx(std::cos(a),std::sin(a));
         }
         EXPECT_LT(std::abs(X[(k0*n1+k1)*n2+k2]-s), 1e-9);
@@ -161,7 +161,7 @@ TEST(FFT, Forward3DMixedPow2AxesMatchesDirect)
         dcmplx s(0,0);
         for (size_t j0=0;j0<n0;++j0) for (size_t j1=0;j1<n1;++j1) for (size_t j2=0;j2<n2;++j2)
         {
-            double a=-2.0*Pi*(double(j0*k0)/n0 + double(j1*k1)/n1 + double(j2*k2)/n2);
+            double a=-2.0*π*(double(j0*k0)/n0 + double(j1*k1)/n1 + double(j2*k2)/n2);
             s += x[(j0*n1+j1)*n2+j2]*dcmplx(std::cos(a),std::sin(a));
         }
         EXPECT_LT(std::abs(X[(k0*n1+k1)*n2+k2]-s), 1e-9);

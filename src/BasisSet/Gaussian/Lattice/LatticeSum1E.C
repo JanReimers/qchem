@@ -242,7 +242,7 @@ public:
     //! over every UNFOLDED centre \f$X\f$ (each image of each function), i.e. \f$\partial E/\partial\varepsilon_{ab}\f$ under the
     //! homogeneous strain of cell and atoms.  ONE walk fills both: the image list and screen are the energy series' own.
     //! THROWS on a mismatched adjoint or a missing structure (a broken invariant: the term above checked its block first).
-    struct GeometryPullback { rvec3vec_t gradient; rmat3d_t virial; };
+    struct GeometryPullback { rvec3vec_t gradient; rmat3_t virial; };
     virtual GeometryPullback MakeLatticeOverlapPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const = 0;
     virtual GeometryPullback MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const = 0;
     //! \brief The overlap's VALUE at pair weights, an image sum: \f$\sum_{i\le j}(2-\delta_{ij})\sum_n w_{ij}(n)\,S_{ij}(n)\f$ over the same series
@@ -361,7 +361,7 @@ public:
     //! An atom-centred quadrature whose points ride their owners combines them: the owner gains \c perPoint, and the strain derivative of
     //! the block is \c moment \f$+\sum_q\f$ perPoint\f$_q\otimes(X_{owner}-r_q)\f$.  Contracted in place (no \f$\nabla\Phi\f$ table: rutile's would
     //! be ~1 GB), on \c BlochPointValues' own images and screens.  CLIENT: the δ XC quadrature's pullback on the Becke mesh.
-    struct PointPullback { rvec3vec_t gradient; rmat3d_t moment; rvec3vec_t perPoint; };
+    struct PointPullback { rvec3vec_t gradient; rmat3_t moment; rvec3vec_t perPoint; };
     virtual PointPullback BlochPointPullback(const rvec3vec_t& pts, const rvec_t& c, const chmat_t& D, const cellphase_t& phase,
                                              const UnitCell& A, const Structure* st) const = 0;
     //! \brief THE k-FOLD of \c BlochPointPullback (user ruling 2026-11-22 "yes"): the SUM over several blocks of this basis, each its own
@@ -507,7 +507,7 @@ public:
     //! Hermitian \a D, the centres, images and raster strained together: the moment of the jets plus the raster weight's dilation.  The
     //! jet twin of the reference box walk on the SAME task list and screens, as the pullback.  CLIENT: the GPW 3-centre tensors'
     //! \c applyAdjointVirial (the orbital side of a fitted term's virial).  \a staticField: as the pullback's.
-    virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
+    virtual rmat3_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                               double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const = 0;
@@ -518,7 +518,7 @@ public:
                                                         const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                         double relFieldSharp, const Structure* st,
                                                         const StaticFieldRoute* staticField=nullptr) const = 0;
-    virtual rmat3d_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
+    virtual rmat3_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                     const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                     const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                     double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const = 0;
@@ -530,7 +530,7 @@ public:
                                                   const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                   double relFieldSharp, const Structure* st,
                                                   const StaticFieldRoute* staticField=nullptr) const = 0;
-    virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
+    virtual rmat3_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                               double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const = 0;

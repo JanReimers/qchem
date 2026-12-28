@@ -19,7 +19,7 @@
 export module qchem.Hamiltonian.Dispersion;
 export import qchem.Outcome;
 import std;
-import qchem.Types;   // rvec3_t, rmat3d_t, rvec3vec_t
+import qchem.Types;   // rvec3_t, rmat3_t, rvec3vec_t
 
 export namespace qchem::Hamiltonian
 {
@@ -47,7 +47,7 @@ export namespace qchem::Hamiltonian
     {
         std::vector<int>         Z;
         rvec3vec_t               R;         //!< bohr, Cartesian
-        std::optional<rmat3d_t>  lattice;   //!< columns = lattice vectors (the code's \c UnitCell::GetCellMatrix convention)
+        std::optional<rmat3_t>  lattice;   //!< columns = lattice vectors (the code's \c UnitCell::GetCellMatrix convention)
     };
 
     //! \brief What D3 answers: the energy, its Cartesian gradient and its strain derivative.
@@ -55,7 +55,7 @@ export namespace qchem::Hamiltonian
     {
         double     energy=0.0;     //!< Ha
         rvec3vec_t gradient;       //!< \f$\partial E/\partial R_A\f$, Ha/bohr (the FORCE is minus this)
-        rmat3d_t   virial{0,0,0,0,0,0,0,0,0};   //!< (Matrix3D's default is the IDENTITY)
+        rmat3_t   virial{0,0,0,0,0,0,0,0,0};   //!< (Matrix3D's default is the IDENTITY)
                                    //!< \f$\partial E/\partial\varepsilon_{ab}\f$ under \f$R\to(1+\varepsilon)R\f$, A likewise: Ha, NOT /Ω (the
                                    //!< \c tStrainGradient_HT convention, Structure::IonIonVirial's; zero for a finite structure)
         double     radius2=0.0;    //!< the two-body sum's real-space radius the convergence loop reached (bohr)

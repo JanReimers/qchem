@@ -4,16 +4,16 @@ import std.compat;
 import qchem.UnitCell;        // CellGeometry: the box, when the structure has one
 import qchem.PeriodicTable;   // the element symbols
 import qchem.Reporting;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 
 namespace qchem
 {
 static report::json CellJson(const CellGeometry& cell)
 {
-    const Matrix3D<double> A=cell.GetCellMatrix();   // 1-based; its COLUMNS are the lattice vectors
+    const Matrix3D<double> A=cell.GetCellMatrix();   // its COLUMNS are the lattice vectors
     std::array<rvec3_t,3> a;
-    for (int i=0;i<3;i++) a[size_t(i)]=rvec3_t(A(1,i+1), A(2,i+1), A(3,i+1));
-    const auto degrees=[](const rvec3_t& u, const rvec3_t& v) {return std::acos(std::clamp(u*v/(norm(u)*norm(v)), -1.0, 1.0))*180.0/Pi;};
+    for (int i=0;i<3;i++) a[size_t(i)]=rvec3_t(A(0,i), A(1,i), A(2,i));
+    const auto degrees=[](const rvec3_t& u, const rvec3_t& v) {return std::acos(std::clamp(u*v/(norm(u)*norm(v)), -1.0, 1.0))*180.0/π;};
     const report::Unit bohr{"bohr", 6, true}, angle{"°", 6};
     report::json vectors=report::json::array();
     for (const auto& [name, v] : std::views::zip(std::array{"a","b","c"}, a))

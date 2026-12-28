@@ -4,7 +4,7 @@ module;
 
 module qchem.BasisSet.PlaneWave.Evaluators;
 import std.compat;
-import qchem.Constants;   // Cube, FourPi, Pi
+import qchem.Constants;   // Cube, Fourπ, π
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs
 import qchem.FFT;                // Next5Smooth (the XC grid geometry)
@@ -22,7 +22,7 @@ PW_Evaluator::PW_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, dou
     , itsk(k)
     , itsEcut(Ecut)
     // |det B| = (2 pi)^3 / |det A|, so the direct cell volume V = (2 pi)^3 / V_recip.
-    , itsVolume(Cube(2*Pi)/recip.GetCell().GetCellVolume())
+    , itsVolume(Cube(2*π)/recip.GetCell().GetCellVolume())
     , itsRaster(raster)
 {
     itsG = Internal::BuildGs(itsRecip, itsk, Ecut);   // { G : 1/2|k+G|^2 < Ecut }
@@ -88,7 +88,7 @@ ivec3_t AutoGridOfExtent(const ivec3_t& extent, RasterPolicy policy, double nyqu
         // ISOTROPIC, as the policy rasters are: an imposed run star-averages the raster under the crystal ops, which needs a grid every
         // op maps onto itself -- per-axis N broke it on Si's 2x1x1 supercell (XC off by 2.3 Ha, C2 step 3, 2026-10-31).
         const CellGeometry A=recip.GetCell().MakeReciprocal().SizingGeometry();   // the frozen rule: N decided on the sizing box
-        auto need=[&](const rvec3_t& e){ return int(std::ceil(nyquistG*norm(A.ToCartesian(e))/Pi*(1.0-1e-12))); };
+        auto need=[&](const rvec3_t& e){ return int(std::ceil(nyquistG*norm(A.ToCartesian(e))/π*(1.0-1e-12))); };
         nn=std::max({nn, need(rvec3_t(1,0,0)), need(rvec3_t(0,1,0)), need(rvec3_t(0,0,1))});
     }
     return ivec3_t(nn,nn,nn);
@@ -344,7 +344,7 @@ chmat_t PW_Evaluator::LocalPotentialMatrix(const Structure* cl,
 // <G|V|G'> = -(4 pi/Omega) Sum_a Z_a e^{-i dG.tau_a}/|dG|^2, dG=0 dropped.  The 1E nuclear block.
 chmat_t PW_Evaluator::NuclearMatrix(const Structure* cl) const
 {
-    return LocalPotentialMatrix(cl, [](int Z, double g2){ return -FourPi*Z/g2; });
+    return LocalPotentialMatrix(cl, [](int Z, double g2){ return -Fourπ*Z/g2; });
 }
 
 namespace
@@ -401,9 +401,9 @@ PairProjection<dcmplx> PW_Evaluator::Overlap3CTensor() const
 // The orbital side of the lookup's strain derivative (CellHalf_Design §5; lane H 2026-11-10): IDENTICALLY ZERO.  A plane wave's pair counts
 // N_G = Σ_{G_i−G_j=G} D_ij are fixed by the G indices, which the frozen rule holds under a strain (CellGeometry's sizing box), and every
 // cell dependence of <i|f|j> beyond them is the fit side's (Ω, the kernel): the fitter's own.
-std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*)> PW_Evaluator::ZeroVirial()
+std::function<rmat3_t(const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*)> PW_Evaluator::ZeroVirial()
 {
-    return [](const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*) -> rmat3d_t {return rmat3d_t(0,0,0, 0,0,0, 0,0,0);};
+    return [](const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*) -> rmat3_t {return rmat3_t(0,0,0, 0,0,0, 0,0,0);};
 }
 
 // The pullback of the Fourier lookup (GeometryOptimizationPlan §13.2, lane B 2026-11-09): IDENTICALLY ZERO.  A plane wave has no centre,

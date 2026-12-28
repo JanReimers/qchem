@@ -11,7 +11,7 @@
 #include "gtest/gtest.h"
 
 import qchem.BasisSet.Lattice.APW_IBS;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Lattice_3D;     // UnitCell, Lattice_3D, ReciprocalLattice
 import qchem.Types;
 import qchem.Blaze;
@@ -33,7 +33,7 @@ double MinAbsEig(const chmat_t& G)
 // Free-electron energies 1/2|k+G|^2 for a cubic cell (B = (2pi/a) I), sorted ascending.
 std::vector<double> FreeEnergies(double a, rvec3_t kf, int mr)
 {
-    double b=2*Pi/a;
+    double b=2*π/a;
     std::vector<double> e;
     for (int mx=-mr;mx<=mr;mx++) for (int my=-mr;my<=mr;my++) for (int mz=-mr;mz<=mr;mz++)
     {

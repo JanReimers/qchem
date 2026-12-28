@@ -22,7 +22,7 @@ namespace
 H::D3Geometry Cell()
 {
     const double bohr=0.529177210903, a=2.826/bohr, c=4.921/bohr, z=0.23;
-    rmat3d_t A(a, -a/2, 0.3, 0, a*std::sqrt(3.0)/2, -0.2, 0, 0, c);
+    rmat3_t A(a, -a/2, 0.3, 0, a*std::sqrt(3.0)/2, -0.2, 0, 0, c);
     H::D3Geometry g; g.lattice=A; g.Z={27,8,8}; g.R.resize(3);
     const double frac[3][3]={{0.0,0.0,0.0},{1.0/3,2.0/3,z},{2.0/3,1.0/3,-z}};
     for (size_t n=0;n<3;n++) g.R[n]=A*rvec3_t(frac[n][0],frac[n][1],frac[n][2]);
@@ -49,7 +49,7 @@ TEST(Dispersion, ThePolicyTableIsTheLibrarysOwnFitForEveryFunctionalItOffers)
             ASSERT_TRUE(ours) << ours.Error(); ASSERT_TRUE(lib) << lib.Error();
             EXPECT_NEAR(ours->energy, lib->energy, 1e-14*std::fabs(lib->energy)) << row.functional << " " << H::Name(d);
             for (size_t a=0;a<g.Z.size();a++) EXPECT_LT(norm(ours->gradient[a]-lib->gradient[a]), 1e-14) << row.functional;
-            for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) EXPECT_NEAR(ours->virial(i,j), lib->virial(i,j), 1e-14) << row.functional;
+            for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) EXPECT_NEAR(ours->virial(i,j), lib->virial(i,j), 1e-14) << row.functional;
         }
     for (H::Model m : {H::Model::LDA, H::Model::PADE, H::Model::Xalpha, H::Model::HF})
         EXPECT_FALSE(policy::D3ParamsFor(H::Dispersion::D3BJ, m)) << H::Name(m) << " has no D3(BJ) fit";
@@ -119,7 +119,7 @@ TEST(Dispersion, ASolidRunAddsEdispToItsEnergyForceAndStressAndNothingElse)
     const Out off=run("none"), on=run("D3(BJ)");
     // The independent D3 at this geometry: the library at the policy's PBE parameters, summed far tighter than the run's eps.
     H::D3Geometry g;
-    g.lattice=rmat3d_t(0,h,h, h,0,h, h,h,0);
+    g.lattice=rmat3_t(0,h,h, h,0,h, h,h,0);
     g.Z={14,14}; g.R.resize(2);
     g.R[0]=rvec3_t(0,0,0); g.R[1]=(*g.lattice)*rvec3_t(0.26,0.25,0.25);
     const auto d3=H::EvaluateD3(g, *policy::D3ParamsFor(H::Dispersion::D3BJ, H::Model::PBE), 1e-11);
@@ -143,6 +143,6 @@ TEST(Dispersion, ASolidRunAddsEdispToItsEnergyForceAndStressAndNothingElse)
         for (size_t j=0;j<3;j++)
         {
             const double dS=on.grad.at("stress")[i][j].get<double>()-off.grad.at("stress")[i][j].get<double>();
-            EXPECT_NEAR(dS, d3->virial(i+1,j+1)/Omega, N*epsD3/Omega) << "the stress moves by D3's virial / Omega: (" << i << "," << j << ")";
+            EXPECT_NEAR(dS, d3->virial(i,j)/Omega, N*epsD3/Omega) << "the stress moves by D3's virial / Omega: (" << i << "," << j << ")";
         }
 }

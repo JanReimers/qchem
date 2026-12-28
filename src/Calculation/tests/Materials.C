@@ -65,7 +65,7 @@ TEST(Materials, MnO_AFM2_IsTheHandWrittenCellWithItsDecoration)
     M::Material m=M::Get("MnO_AFM2");
     const double a=8.40;
     const Matrix3D<double> hand(a, a/2, a/2,  a/2, a, a/2,  a/2, a/2, a);
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) EXPECT_NEAR(m.cell->GetCellMatrix()(i,j), hand(i,j), 1e-14);
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) EXPECT_NEAR(m.cell->GetCellMatrix()(i,j), hand(i,j), 1e-14);
     std::vector<int> Z; std::vector<bool> flip;
     m.cell->ForEachSite([&](int z, const rvec3_t&, bool f){ Z.push_back(z); flip.push_back(f); });
     EXPECT_EQ(Z,    (std::vector<int>{25,25,8,8}));
@@ -85,7 +85,7 @@ TEST(Materials, NiO_AFM2_IsTheQEBenchmarkCell)
     M::Material m=M::Get("NiO_AFM2");
     const double a=7.88;                                    // QE celldm(1), the hp.x NiO benchmark cell
     const Matrix3D<double> hand(a, a/2, a/2,  a/2, a, a/2,  a/2, a/2, a);
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) EXPECT_NEAR(m.cell->GetCellMatrix()(i,j), hand(i,j), 1e-14);
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) EXPECT_NEAR(m.cell->GetCellMatrix()(i,j), hand(i,j), 1e-14);
     std::vector<int> Z; std::vector<bool> flip;
     m.cell->ForEachSite([&](int z, const rvec3_t&, bool f){ Z.push_back(z); flip.push_back(f); });
     EXPECT_EQ(Z,    (std::vector<int>{28,28,8,8}));

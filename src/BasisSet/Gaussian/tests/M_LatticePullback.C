@@ -51,7 +51,7 @@ UnitCell CellOf(const Fixture& x, size_t moved=size_t(-1), const rvec3_t& dr=rve
     if (u>=0)
     {
         Matrix3D<double> B=x.A;
-        for (int j=1;j<=3;j++) B(u+1,j)=x.A(u+1,j)+s*x.A(v+1,j);   // (F A)_uj = A_uj + s A_vj
+        for (int j=0;j<3;j++) B(u,j)=x.A(u,j)+s*x.A(v,j);   // (F A)_uj = A_uj + s A_vj
         A=B;
     }
     UnitCell c(A);
@@ -176,7 +176,7 @@ void PullbacksAreTheFiniteDifference(const Fixture& x)
         {
             const Pair fd=rich([&](double s){ return Energies(x, CellOf(x,size_t(-1),rvec3_t(0,0,0),u,v,s), Abar); }, h);
             char what[16]; std::snprintf(what, sizeof what, "strain %c%c", "xyz"[u], "xyz"[v]);
-            tally(what, PS.virial(u+1,v+1), PT.virial(u+1,v+1), fd);
+            tally(what, PS.virial(u,v), PT.virial(u,v), fd);
         }
     ASSERT_GT(bigS, 1e-4) << x.what << ": a vanishing overlap pullback cannot show the walk is wired";
     ASSERT_GT(bigT, 1e-4) << x.what << ": a vanishing kinetic pullback cannot show the walk is wired";
@@ -334,7 +334,7 @@ void PPPullbacksAreTheFiniteDifference(const Fixture& x, bool full=true)
             if (!full && !(u==0 && v==1)) continue;
             const Pair fd=rich([&](double s){ return energies(CellOf(x,size_t(-1),rvec3_t(0,0,0),u,v,s)); }, h);
             char what[16]; std::snprintf(what, sizeof what, "strain %c%c", "xyz"[u], "xyz"[v]);
-            tally(what, PG.virial(u+1,v+1), PL.virial(u+1,v+1), fd);
+            tally(what, PG.virial(u,v), PL.virial(u,v), fd);
         }
     ASSERT_GT(bigG, 1e-4) << x.what << ": a vanishing projector pullback cannot show the walk is wired";
     ASSERT_GT(bigL, 1e-4) << x.what << ": a vanishing local-Gaussian pullback cannot show the walk is wired";
@@ -418,7 +418,7 @@ void PointPullbackIsTheFiniteDifference(const Fixture& x)
         {
             const double fd=rich([&](double s){ const UnitCell cc=CellOf(x,size_t(-1),rvec3_t(0,0,0),u,v,s); return energy(cc, Cart(cc)); }, h);
             char what[16]; std::snprintf(what, sizeof what, "strain %c%c", "xyz"[u], "xyz"[v]);
-            tally(what, pb.moment(u+1,v+1), fd);
+            tally(what, pb.moment(u,v), fd);
         }
     ASSERT_GT(big, 1e-4) << x.what << ": a vanishing pullback cannot show the walk is wired";
     // + 2e-9: the basis's VALUE screen (PGData::Reaches, 1e-10, fixed) steps under a strain where a point sits at a function's reach -- the
@@ -486,7 +486,7 @@ void PointPullbackGGAIsTheFiniteDifference(const Fixture& x)
         const auto l0=lc->BlochPointPullback(P0, c, D, PhaseOf(kNonTRIM), cell, &cell);
         double d=0.0, s=0.0;
         for (size_t a=0;a<x.atoms.size();a++) for (int k=0;k<3;k++) { d=qchem::NanMax(d,std::fabs(Comp(g0.gradient[a],k)-Comp(l0.gradient[a],k))); s=qchem::NanMax(s,std::fabs(Comp(l0.gradient[a],k))); }
-        for (int u=1;u<=3;u++) for (int v=1;v<=3;v++) d=qchem::NanMax(d,std::fabs(g0.moment(u,v)-l0.moment(u,v)));
+        for (int u=0;u<3;u++) for (int v=0;v<3;v++) d=qchem::NanMax(d,std::fabs(g0.moment(u,v)-l0.moment(u,v)));
         EXPECT_LT(d, 1e-13*std::max(1.0,s)) << x.what << ": at b = 0 the GGA pullback is not the LDA one";
     }
     const double h=1e-3;
@@ -516,7 +516,7 @@ void PointPullbackGGAIsTheFiniteDifference(const Fixture& x)
         {
             const double fd=rich([&](double s){ const UnitCell cc=CellOf(x,size_t(-1),rvec3_t(0,0,0),u,v,s); return energy(cc, Cart(cc)); }, h);
             char what[16]; std::snprintf(what, sizeof what, "strain %c%c", "xyz"[u], "xyz"[v]);
-            tally(what, pb.moment(u+1,v+1), fd);
+            tally(what, pb.moment(u,v), fd);
         }
     ASSERT_GT(big, 1e-4) << x.what << ": a vanishing pullback cannot show the walk is wired";
     // The LDA test's gate (its + 2e-9 is the value screen's step under a strain).
@@ -563,7 +563,7 @@ void FoldedGGAPullbackIsTheSumOfItsBlocks(const Fixture& x)
     { d=qchem::NanMax(d,std::fabs(Comp(f.gradient[a],k)-Comp(s1.gradient[a],k)-Comp(s2.gradient[a],k))); s=qchem::NanMax(s,std::fabs(Comp(s1.gradient[a],k))); }
     for (size_t q=0;q<pts.size();q++) for (int k=0;k<3;k++)
         d=qchem::NanMax(d,std::fabs(Comp(f.perPoint[q],k)-Comp(s1.perPoint[q],k)-Comp(s2.perPoint[q],k)));
-    for (int u=1;u<=3;u++) for (int v=1;v<=3;v++) { d=qchem::NanMax(d,std::fabs(f.moment(u,v)-s1.moment(u,v)-s2.moment(u,v))); s=qchem::NanMax(s,std::fabs(s1.moment(u,v))); }
+    for (int u=0;u<3;u++) for (int v=0;v<3;v++) { d=qchem::NanMax(d,std::fabs(f.moment(u,v)-s1.moment(u,v)-s2.moment(u,v))); s=qchem::NanMax(s,std::fabs(s1.moment(u,v))); }
     ASSERT_GT(s, 1e-4) << x.what << ": a vanishing pullback cannot show the fold is wired";
     // Roundoff only: the fold sums its terms' weights per (point, image) before one multiply, the two calls multiply then add, over
     // ~16 points x the images x the functions (~1e4 terms of eps 1e-16 each).

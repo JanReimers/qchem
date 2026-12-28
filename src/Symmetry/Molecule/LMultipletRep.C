@@ -8,7 +8,7 @@
 //! angular kind nor imports the concretes.
 export module qchem.Symmetry.Molecule.LMultipletRep;
 import std.compat;
-export import qchem.Types;       // rmat_t, rmat3d_t (the fixed 3x3 operation matrix)
+export import qchem.Types;       // rmat_t, rmat3_t (the fixed 3x3 operation matrix)
 import qchem.Math.SolidHarmonics;       // Math::Monomial (the Monomials() soft capability)
 
 export namespace qchem::Symmetry::Molecule
@@ -23,7 +23,7 @@ class LMultipletRep
 public:
     virtual ~LMultipletRep() {}
     virtual size_t nComponents() const = 0;
-    virtual rmat_t Rep(const rmat3d_t& R) const = 0;
+    virtual rmat_t Rep(const rmat3_t& R) const = 0;
     //! \brief The LMultiplet's angular momentum \f$l\f$ -- the DEGREE of its components.  Both concretes know it
     //! (a Cartesian LMultiplet from its monomials, a spherical one from its harmonics' expansions); a consumer
     //! selecting a Hubbard MANIFOLD by (site, \f$l\f$) needs it said, not inferred from a component count

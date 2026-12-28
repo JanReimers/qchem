@@ -9,7 +9,7 @@ module;
 
 module qchem.Hamiltonian.Internal.Terms;
 import std.compat;
-import qchem.Constants;   // FourPi
+import qchem.Constants;   // Fourπ
 import qchem.Energy;
 import qchem.Mesh.Quadrature;           // qcMesh::Overlap(mesh, VectorFunction, ScalarFunction) -> projection vector
 import qchem.VectorFunction;            // the orbital basis IS-A VectorFunction (passed direct)
@@ -82,7 +82,7 @@ rsmat_t PP_NonLocal::MakeMatrixRadial(const BasisSet::ImplicitAngular_IBS& ia, s
             for (size_t i=0;i<n;i++) b[i]+=w*chi[i];
         }
         for (size_t i=0;i<n;i++)                              // rank-1 update 4pi D |b><b|
-            for (size_t j=0;j<n;j++) V(i,j)+=FourPi*D*b[i]*b[j];
+            for (size_t j=0;j<n;j++) V(i,j)+=Fourπ*D*b[i]*b[j];
     }
     return rsmat_t(V);
 }

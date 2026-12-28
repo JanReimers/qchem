@@ -25,7 +25,7 @@ import qchem.Reporting;                    // report::SetConsole -- render the r
 import qchem.Symmetry.Irrep;              // Irrep
 import qchem.Symmetry.Spin;               // Spin
 import qchem.Orbitals;                    // Orbital (valence-density build)
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Types;                       // rvec3_t
 import qchem.ScalarFunction;              // ScalarFunction<double> (density / orbital evaluation)
 import qchem.Mesh.Quadrature;             // qcMesh::RadialMesh, MakeRadial, Integrate (radial quadrature)
@@ -104,7 +104,7 @@ static void DumpRadialDensity(const ScalarFunction<double>& cd, int Z, int Nelec
         }
         return v;
     };
-    auto integral=[&](const std::vector<double>& v){ return 4.0*Pi*qcMesh::Integrate(mesh, rvec_t(v.size(), v.data())); };   // 4*pi*int r^2 v dr
+    auto integral=[&](const std::vector<double>& v){ return 4.0*π*qcMesh::Integrate(mesh, rvec_t(v.size(), v.data())); };   // 4*pi*int r^2 v dr
     std::vector<double> rho=sample(cd);
     double charge = integral(rho);
 

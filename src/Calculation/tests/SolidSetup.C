@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 import qchem.SolidCalculation;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type (the fitted-potential cell refuses GDM / the Ladder)
 import qchem.SCFParams;
 import qchem.Lattice_3D;
@@ -758,7 +758,7 @@ TEST(SolidSetup, AKMeshCoarserThanTheCalibratedSpacingIsWarnedNamingTheMeshThatM
     const auto g=rows(ivec3_t(1,1,1), "Si k111");
     ASSERT_EQ(g.size(), 1u) << "one KSampling row per run";
     EXPECT_EQ(g[0].value("verdict",""), "warn");
-    const double b=2*Pi*si.cell->InverseInterplanarSpacings().x;
+    const double b=2*π*si.cell->InverseInterplanarSpacings().x;
     EXPECT_NEAR(g[0]["detail"]["spacing"].get<double>(), b, 1e-12) << "Γ only: the spacing is |b| itself";
     EXPECT_GT(g[0]["detail"]["threshold"].get<double>(), 0.0);
     EXPECT_NE(g[0].value("decided","").find("a 3x3x3 mesh meets it"), std::string::npos) << g[0].dump();
@@ -930,7 +930,7 @@ UnitCell EightDigitR3m(const rvec3_t& moveF={0,0,0})
 {
     Matrix3D<double> A;   // columns are the lattice vectors
     const double v[3][3]={{2.65771281,-1.53443121,8.83585468},{0.0,3.06886242,8.83585468},{-2.65771281,-1.53443121,8.83585468}};
-    for (int i=0;i<3;i++) for (int j=0;j<3;j++) A(j+1,i+1)=v[i][j];
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) A(j,i)=v[i][j];
     UnitCell cell(A);
     cell.AddAtom(11, {0.5,0.5,0.5}); cell.AddAtom(11, {0.0,0.0,0.0});
     cell.Insert(Site{9, cell.ToCartesian({0.2396,0.2396,0.2396})+moveF});
@@ -949,7 +949,7 @@ double OrthogonalityError(const Lattice_3D& lat)
     for (const auto& op : lat.GetSpaceGroup().Ops())
     {
         const Matrix3D<double> R=A*op.W*Ainv, RtR=Transpose(R)*R;
-        for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) e=qchem::NanMax(e, std::abs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
+        for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) e=qchem::NanMax(e, std::abs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
     }
     return e;
 }

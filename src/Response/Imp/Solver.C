@@ -1,7 +1,7 @@
 // File: Response/Imp/Solver.C  The self-consistent linear response by GMRES.
 module qchem.Response.Solver;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.NanMax;   // NanMax: the unit-scale guard must not read a NaN dD as zero (D-NAN-SWALLOW-PROD)
 import qchem.FormatGuard;   // FormatGuard
 import qchem.Blaze;
@@ -302,7 +302,7 @@ LinearResponse(const Reference& ref, const OrbitalFrame<T>& frame, const Hamilto
             for (size_t J=0;J<P.size();J++)
             {
                 const ivec3_t dt=m.shift[I]-m.shift[P[J]];
-                const double ph=-2.0*Pi*(qq.x*dt.x+qq.y*dt.y+qq.z*dt.z);
+                const double ph=-2.0*π*(qq.x*dt.x+qq.y*dt.y+qq.z*dt.z);
                 const dcmplx e(std::cos(ph), std::sin(ph));
                 out.chi0(m.perm[I], col(m.perm[P[J]]))=e*src.chi0(I,J);
                 out.chi (m.perm[I], col(m.perm[P[J]]))=e*src.chi (I,J);

@@ -3,7 +3,7 @@ module;
 #include <cassert>
 module qchem.SolidSetup;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Hamiltonian.Factory;   // the builder half (PPFunctionalChecks on a PP set, ConsumesDensityGradient): the interface imports only Model
 
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // ToleranceBinding (the recipe binds the run's pair-loop tolerances)
@@ -130,7 +130,7 @@ static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
         for (const auto& op : SM::AbelianOpsInFrame(t0, z, xx))
         {
             const Matrix3D<double> w=A0i*op.W*A0;
-            for (int a=1;a<=3;a++) for (int b=1;b<=3;b++) if (std::fabs(w(a,b)-std::round(w(a,b)))>1e-6) return false;
+            for (int a=0;a<3;a++) for (int b=0;b<3;b++) if (std::fabs(w(a,b)-std::round(w(a,b)))>1e-6) return false;
         }
         return true;
     };
@@ -153,12 +153,12 @@ static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
     std::vector<Matrix3D<double>> W;
     for (const auto& op : SM::AbelianOpsInFrame(t, z, x)) W.push_back(Ai*op.W*A);   // fractional: W_f = A^-1 R A
     for (size_t i=0;i<W.size();i++)
-        for (int a=1;a<=3;a++) for (int b=1;b<=3;b++)
+        for (int a=0;a<3;a++) for (int b=0;b<3;b++)
             if (std::fabs(W[i](a,b)-std::round(W[i](a,b)))>1e-6)
                 policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+" on this cell",
                                "its operation "+t.opTags[i]+" does not map the lattice onto itself -- To fix this, please state a subgroup of "
                                +cellGroup+", with its axes z and x along the cell's symmetry axes");
-    for (auto& w : W) for (int a=1;a<=3;a++) for (int b=1;b<=3;b++) w(a,b)=std::round(w(a,b));
+    for (auto& w : W) for (int a=0;a<3;a++) for (int b=0;b<3;b++) w(a,b)=std::round(w(a,b));
     if (const std::string why=WhyNotSubgroupOf(lat, W, s.spins); !why.empty())
         policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+" is not a subgroup of "+cellGroup,
                        why+" -- To fix this, please state a subgroup of "+cellGroup+", with its axes z and x along the cell's symmetry axes");
@@ -469,11 +469,11 @@ qchem::report::json CellParameters(const UnitCell& c)
 {
     const Matrix3D<double>& A=c.GetCellMatrix();
     auto col=[&](size_t j){ return A.GetCol(j); };
-    auto deg=[](const rvec3_t& u, const rvec3_t& v){ return std::acos(u*v/(norm(u)*norm(v)))*180.0/Pi; };
+    auto deg=[](const rvec3_t& u, const rvec3_t& v){ return std::acos(u*v/(norm(u)*norm(v)))*180.0/π; };
     // The units travel with the values (Reporting split R4): the leaf's field table labelled any "alpha" an exponent in a.u., so the
     // angle alpha printed "a.u." and beta, gamma none.
-    return qchem::report::WithUnits({{"a",norm(col(1))},{"b",norm(col(2))},{"c",norm(col(3))},
-                                     {"alpha",deg(col(2),col(3))},{"beta",deg(col(1),col(3))},{"gamma",deg(col(1),col(2))}},
+    return qchem::report::WithUnits({{"a",norm(col(0))},{"b",norm(col(1))},{"c",norm(col(2))},
+                                     {"alpha",deg(col(1),col(2))},{"beta",deg(col(0),col(2))},{"gamma",deg(col(0),col(1))}},
                                     {{"a",{"bohr",6}},{"b",{"bohr",6}},{"c",{"bohr",6}},{"alpha",{"deg",6}},{"beta",{"deg",6}},{"gamma",{"deg",6}}});
 }
 
@@ -510,7 +510,7 @@ Lattice_3D SnappedToSymmetry(const Lattice_3D& lat0, RunOptions& opts, bool basi
             // The snapped cell at full precision, as a deck states it (vectors_bohr: one lattice vector per row; fractional atoms).
             const Matrix3D<double>& A=snap.cell.GetCellMatrix();
             std::cout<<std::setprecision(17)<<"[symmetry snap] the snapped cell, vectors_bohr (one lattice vector per row):"<<std::endl;
-            for (size_t j=1;j<=3;j++) std::cout<<"[symmetry snap]   ["<<A(1,j)<<", "<<A(2,j)<<", "<<A(3,j)<<"]"<<std::endl;
+            for (size_t j=0;j<3;j++) std::cout<<"[symmetry snap]   ["<<A(0,j)<<", "<<A(1,j)<<", "<<A(2,j)<<"]"<<std::endl;
             const Structure& st=snap.cell;
             for (const Site& s : st.Sites())
             {
@@ -1131,7 +1131,7 @@ static double KPointSpacing(const Lattice_3D& lat, ivec3_t& meshMeeting, double 
 {
     const rvec3_t inv=lat.GetUnitCell().InverseInterplanarSpacings();   // |b_i| / 2π
     const ivec3_t N=lat.GetLimits();
-    const double b[3]={2*Pi*inv.x, 2*Pi*inv.y, 2*Pi*inv.z};
+    const double b[3]={2*π*inv.x, 2*π*inv.y, 2*π*inv.z};
     const int    n[3]={N.x, N.y, N.z};
     double dk=0.0;
     int meet[3];
@@ -1603,7 +1603,7 @@ std::vector<Symmetry::SymOp> SolidSetup::DetectedOps(const Lattice_3D& at) const
             for (const auto& W : subgroupW)
             {
                 bool same=true;
-                for (int i=1;i<=3 && same;i++) for (int j=1;j<=3;j++) if (std::fabs(W(i,j)-op.W(i,j))>1e-6) { same=false; break; }
+                for (int i=0;i<3 && same;i++) for (int j=0;j<3;j++) if (std::fabs(W(i,j)-op.W(i,j))>1e-6) { same=false; break; }
                 if (same) return false;
             }
             return true;

@@ -42,24 +42,24 @@ AoLMultiplet DMultiplet(size_t offset=0)
 }
 
 //! O_h as the 48 signed permutation matrices.
-std::vector<rmat3d_t> Oh()
+std::vector<rmat3_t> Oh()
 {
-    std::vector<rmat3d_t> ops;
+    std::vector<rmat3_t> ops;
     int perm[6][3]={{0,1,2},{0,2,1},{1,0,2},{1,2,0},{2,0,1},{2,1,0}};
     for (auto& pm : perm)
         for (int sgn=0; sgn<8; sgn++)
         {
-            rmat3d_t R(0,0,0, 0,0,0, 0,0,0);
-            for (int r=0;r<3;r++) R(r+1, pm[r]+1) = ((sgn>>r)&1) ? -1.0 : 1.0;   // Matrix3D is 1-based
+            rmat3_t R(0,0,0, 0,0,0, 0,0,0);
+            for (int r=0;r<3;r++) R(r, pm[r]) = ((sgn>>r)&1) ? -1.0 : 1.0;
             ops.push_back(R);
         }
     return ops;
 }
 //! D_3d as the subgroup of O_h fixing the [111] axis (up to sign): 12 ops.
-std::vector<rmat3d_t> D3d()
+std::vector<rmat3_t> D3d()
 {
-    std::vector<rmat3d_t> ops;
-    for (const rmat3d_t& R : Oh())
+    std::vector<rmat3_t> ops;
+    for (const rmat3_t& R : Oh())
     {
         const rvec3_t a(1,1,1), Ra=R*a;
         if (norm(Ra-a)<1e-12 || norm(Ra+a)<1e-12) ops.push_back(R);
@@ -83,7 +83,7 @@ rmat_t Identity(size_t m) { rmat_t I(m,m,0.0); for (size_t i=0;i<m;i++) I(i,i)=1
 
 TEST(IsotypicDecomposition, ADMultipletUnderOhSplitsEgPlusT2gWithTheTextbookCharacters)
 {
-    const std::vector<rmat3d_t> ops=Oh();
+    const std::vector<rmat3_t> ops=Oh();
     ASSERT_EQ(ops.size(), 48u);
     const std::vector<rmat_t> D=BuildOnSiteRep({DMultiplet()}, ops);
     for (const rmat_t& d : D) EXPECT_NEAR(MaxAbs(blazem::trans(d)*d-Identity(5)), 0.0, 1e-12);   // orthogonal in the normalised basis
@@ -94,10 +94,10 @@ TEST(IsotypicDecomposition, ADMultipletUnderOhSplitsEgPlusT2gWithTheTextbookChar
     EXPECT_EQ(sym.Irreps()[1].dim, 3u);
     // Characters on three named classes: C_4 about z (t2g -1, e_g 0), C_3 about [111] (t2g 0, e_g -1),
     // inversion (both g: +3, +2), C_2 about z (t2g -1, e_g +2).
-    auto same=[](const rmat3d_t& A, const rmat3d_t& B){ for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::abs(A(i,j)-B(i,j))>1e-12) return false; return true; };
-    auto find=[&](const rmat3d_t& R){ for (size_t g=0;g<ops.size();g++) if (same(ops[g],R)) return g; throw std::logic_error("op"); };
-    const size_t c4=find(rmat3d_t(0,-1,0, 1,0,0, 0,0,1)), c3=find(rmat3d_t(0,0,1, 1,0,0, 0,1,0)),
-                 inv=find(rmat3d_t(-1,0,0, 0,-1,0, 0,0,-1)), c2=find(rmat3d_t(-1,0,0, 0,-1,0, 0,0,1));
+    auto same=[](const rmat3_t& A, const rmat3_t& B){ for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::abs(A(i,j)-B(i,j))>1e-12) return false; return true; };
+    auto find=[&](const rmat3_t& R){ for (size_t g=0;g<ops.size();g++) if (same(ops[g],R)) return g; throw std::logic_error("op"); };
+    const size_t c4=find(rmat3_t(0,-1,0, 1,0,0, 0,0,1)), c3=find(rmat3_t(0,0,1, 1,0,0, 0,1,0)),
+                 inv=find(rmat3_t(-1,0,0, 0,-1,0, 0,0,-1)), c2=find(rmat3_t(-1,0,0, 0,-1,0, 0,0,1));
     const rvec_t& eg=sym.Irreps()[0].chi; const rvec_t& t2g=sym.Irreps()[1].chi;
     EXPECT_NEAR(eg[c4],  0.0, 1e-9);  EXPECT_NEAR(t2g[c4], -1.0, 1e-9);
     EXPECT_NEAR(eg[c3], -1.0, 1e-9);  EXPECT_NEAR(t2g[c3],  0.0, 1e-9);
@@ -140,7 +140,7 @@ TEST(IsotypicDecomposition, AnOhSymmetricMatrixIsLabelledOneBranchPerIrrep)
 
 TEST(IsotypicDecomposition, ADMultipletOnAD3dSiteInsideOhHasThreeBranches_1_2_2_WithTheirParents)
 {
-    const std::vector<rmat3d_t> site=D3d();
+    const std::vector<rmat3_t> site=D3d();
     ASSERT_EQ(site.size(), 12u);
     const AoLMultiplet d=DMultiplet();
     const IsotypicDecomposition sym(BuildOnSiteRep({d}, site), BuildOnSiteRep({d}, Oh()));
@@ -200,7 +200,7 @@ TEST(IsotypicDecomposition, AZeroMatrixIsOneDegenerateClusterAndIsStillNamedWith
 TEST(IsotypicDecomposition, SevenDMultipletsOnAnAFM2MnSiteBranch_7_14_14_WithTheOhCharacters)
 {
     std::vector<AoLMultiplet> seven; for (size_t k=0;k<7;k++) seven.push_back(DMultiplet(5*k));
-    const std::vector<rmat3d_t> oh=Oh();
+    const std::vector<rmat3_t> oh=Oh();
     const IsotypicDecomposition sym(BuildOnSiteRep(seven, D3d()), BuildOnSiteRep(seven, oh));
     ASSERT_EQ(sym.Size(), 35u);
     EXPECT_EQ(sym.NumOps(), 12u); EXPECT_EQ(sym.NumParentOps(), 48u);
@@ -212,10 +212,10 @@ TEST(IsotypicDecomposition, SevenDMultipletsOnAnAFM2MnSiteBranch_7_14_14_WithThe
     // of the 35-dim rep restricted to each isotypic component are 7 x the textbook ones.
     ASSERT_EQ(sym.ParentIrreps().size(), 2u);
     EXPECT_EQ(sym.ParentIrreps()[0].dim, 2u); EXPECT_EQ(sym.ParentIrreps()[1].dim, 3u);
-    auto same=[](const rmat3d_t& A, const rmat3d_t& B){ for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::abs(A(i,j)-B(i,j))>1e-12) return false; return true; };
-    auto find=[&](const rmat3d_t& R){ for (size_t g=0;g<oh.size();g++) if (same(oh[g],R)) return g; throw std::logic_error("op"); };
-    const size_t c4=find(rmat3d_t(0,-1,0, 1,0,0, 0,0,1)), c3=find(rmat3d_t(0,0,1, 1,0,0, 0,1,0)),
-                 inv=find(rmat3d_t(-1,0,0, 0,-1,0, 0,0,-1)), c2=find(rmat3d_t(-1,0,0, 0,-1,0, 0,0,1));
+    auto same=[](const rmat3_t& A, const rmat3_t& B){ for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::abs(A(i,j)-B(i,j))>1e-12) return false; return true; };
+    auto find=[&](const rmat3_t& R){ for (size_t g=0;g<oh.size();g++) if (same(oh[g],R)) return g; throw std::logic_error("op"); };
+    const size_t c4=find(rmat3_t(0,-1,0, 1,0,0, 0,0,1)), c3=find(rmat3_t(0,0,1, 1,0,0, 0,1,0)),
+                 inv=find(rmat3_t(-1,0,0, 0,-1,0, 0,0,-1)), c2=find(rmat3_t(-1,0,0, 0,-1,0, 0,0,1));
     const rvec_t& eg=sym.ParentIrreps()[0].chi; const rvec_t& t2g=sym.ParentIrreps()[1].chi;
     EXPECT_NEAR(eg[c4],  0.0, 1e-9);  EXPECT_NEAR(t2g[c4], -1.0, 1e-9);
     EXPECT_NEAR(eg[c3], -1.0, 1e-9);  EXPECT_NEAR(t2g[c3],  0.0, 1e-9);
@@ -238,7 +238,7 @@ TEST(IsotypicDecomposition, RefusesAGroupThatIsNotASubgroupOfItsParent)
 {
     // D_3d about [111] is not a subgroup of D_3d about [1,1,-1]: their isotypic projectors do not commute, a
     // Tr(P_k P'_p) is not an integer, and the branching would be meaningless -- the constructor throws.
-    std::vector<rmat3d_t> other;
-    for (const rmat3d_t& R : Oh()) { const rvec3_t a(1,1,-1), Ra=R*a; if (norm(Ra-a)<1e-12 || norm(Ra+a)<1e-12) other.push_back(R); }
+    std::vector<rmat3_t> other;
+    for (const rmat3_t& R : Oh()) { const rvec3_t a(1,1,-1), Ra=R*a; if (norm(Ra-a)<1e-12 || norm(Ra+a)<1e-12) other.push_back(R); }
     EXPECT_THROW(IsotypicDecomposition(BuildOnSiteRep({DMultiplet()}, D3d()), BuildOnSiteRep({DMultiplet()}, other)), std::logic_error);
 }

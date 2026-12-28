@@ -196,10 +196,10 @@ template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeSpeciesFi
 {return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, r==FieldRange::Long ? &LongRaster(raster) : nullptr, w), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
 template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
 {return Part(GPW_Evaluator::SeparablePPPullback(cl, ps, WidenD<T>(D)), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
-template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r,
+template <class T> Outcome<rmat3_t,AD::NoGradient> tGPW_IBS<T>::MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r,
                                                                                      const IrrepBasisSet_IDs* raster, const PairWeights& w) const
 {return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, r==FieldRange::Long ? &LongRaster(raster) : nullptr, w, /*virial*/true), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
-template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
+template <class T> Outcome<rmat3_t,AD::NoGradient> tGPW_IBS<T>::MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
 {return Part(GPW_Evaluator::SeparablePPPullback(cl, ps, WidenD<T>(D)), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 
 template <class T> Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
@@ -261,7 +261,7 @@ template <class T> std::map<int,hmat_t<T>> tGPW_IBS<T>::MakeProjectorMatrixByL(c
 template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
                                                                                                 const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
 {return Part(GPW_Evaluator::AtomCentredOverlapPullback(cl, set, centreAtom, WidenG<T>(G)), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
-template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapVirial(const Structure* cl, const AtomCentredSet& set,
+template <class T> Outcome<rmat3_t,AD::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapVirial(const Structure* cl, const AtomCentredSet& set,
                                                                                               const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
 {return Part(GPW_Evaluator::AtomCentredOverlapPullback(cl, set, centreAtom, WidenG<T>(G)), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 

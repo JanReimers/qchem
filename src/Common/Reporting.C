@@ -146,15 +146,15 @@ double RunElapsed();
 // first and hands it to the sink in one write, then flushes: a sink sees complete lines, never a half-written one.
 //============================================================================
 
-//! Point incremental console rendering, and the always-on lines, at \a os + set the detail level (ATTACHED, above).  \a os must
-//! outlive the attachment: a driver that attaches a local stream clears it (or uses a \c ConsoleScope) before the stream dies.
+//! Attach the console: from now on the sections, each as it completes, and the always-on lines (the [timing] table, [fold], [handoff]) go to \a os, with this much detail.
+//! \a os must outlive the attachment: a driver that attaches a local stream clears it (or uses a \c ConsoleScope) before the stream dies.
 void SetConsole(std::ostream& os, Detail = Detail::Normal);
 
-//! THE stream an always-on line goes to: the attached stream, std::cout when none is attached, or a discarding stream when the
-//! console is SILENT (above).  Write one composed line (or table) per call and flush it.
+//! THE stream an always-on line goes to: the attached stream, std::cout when none is attached, or a discarding stream after
+//! \c SilenceConsole.  Write one composed line (or table) per call and flush it.
 std::ostream& Console();
 
-//! Nothing prints until the next \c SetConsole / \c ClearConsole (SILENT, above); the json is recorded as ever.
+//! Nothing prints until the next \c SetConsole or \c ClearConsole, not even the always-on lines; the json is recorded as ever.
 void SilenceConsole();
 
 //! RAII: attach \a os for this scope, then put back whatever console was there before (attached stream, default or silent).
@@ -183,8 +183,8 @@ private:
 //! RIGHT NOW so the user can judge whether to let it run or kill + retune.  No-op when no console is attached.
 void Log(const std::string& message);
 
-//! Detach the console: back to DEFAULT (above).  Sections render nothing (the json is recorded as ever); the always-on lines go to
-//! std::cout again.  (Not SILENT: the deck runner and the test harnesses clear the console at every run's end, and a later run in
+//! Detach the console: back to the state before any \c SetConsole.  Sections render nothing (the json is recorded as ever); the always-on lines go to
+//! std::cout again.  (They are not silenced: the deck runner and the test harnesses clear the console at every run's end, and a later run in
 //! the same process must keep its [timing] table.)
 void ClearConsole();
 

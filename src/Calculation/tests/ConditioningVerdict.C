@@ -120,7 +120,7 @@ TEST(ConditioningVerdict, ItReadsOnlyTheDirectionsTheOrthoRetains)
     const size_t n=lam.size();
     // a dense orthogonal V (a Householder reflection), so S is not diagonal and the picker meets S's own eigensolve
     rvec_t h(n); for (size_t i=0;i<n;i++) h[i]=1.0+0.37*i;
-    const double hh=blaze::dot(h,h);
+    const double hh=blazem::dot(h,h);
     rmat_t V(n,n);
     for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) V(i,j)=(i==j ? 1.0 : 0.0)-2.0*h[i]*h[j]/hh;
     hmat_t<double> S(n);

@@ -255,7 +255,7 @@ TEST(MoleculeSession, RefusalsAreOutcomesAndAWrongCountThrows)
     EXPECT_THROW((void)pes.ConvergeAt(std::nullopt, broken), std::invalid_argument) << "an off-group R on an imposed setup is a wiring defect";
 
     EXPECT_THROW((void)pes.ConvergeAt(std::nullopt, {R[0]}), std::invalid_argument);
-    rmat3d_t box; for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) box(i,j)= i==j ? 20.0 : 0.0;
+    rmat3_t box; for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) box(i,j)= i==j ? 20.0 : 0.0;
     EXPECT_THROW((void)pes.ConvergeAt(box, R), std::invalid_argument) << "a molecule has no cell";
 }
 

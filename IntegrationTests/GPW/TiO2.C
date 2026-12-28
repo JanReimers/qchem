@@ -86,7 +86,7 @@ void WithRutile(double a0, double c0, double u0, const char* label,
     auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, CarryRule::AO, /*relaxCell*/true);
     // The free session's own map keeps only the identity; hold rutile's group instead (the detection tolerance, as the factory states it).
     const PESGeometry ref=run.surface->Reference();
-    const CellWyckoffMap map(ref, setup->lattice.GetSpaceGroup(), ElasticModel{}, 1e-4*(*ref.cell)(1,1));
+    const CellWyckoffMap map(ref, setup->lattice.GetSpaceGroup(), ElasticModel{}, 1e-4*(*ref.cell)(0,0));
     ASSERT_EQ(map.Dimension(), 3u) << "rutile's free coordinates are a, c and u";
     body(*run.surface, map);
 }
@@ -105,11 +105,11 @@ void RelaxRutileToCP2KsCell(double a0, double c0, double u0, const char* label)
             std::cout<<"[relax]   "<<std::setw(3)<<h.index<<"  E "<<std::setprecision(10)<<std::fixed<<h.value<<std::defaultfloat
                      <<"  max|g| "<<std::setprecision(3)<<std::scientific<<h.maxGradient<<"  |s| "<<h.stepLength
                      <<std::defaultfloat<<(h.accepted ? "" : "  rejected")<<std::endl;
-        const rmat3d_t& A=*r->geometry.cell;
-        const double a=A(1,1), c=A(3,3), u=r->geometry.R[2].x/a;
+        const rmat3_t& A=*r->geometry.cell;
+        const double a=A(0,0), c=A(2,2), u=r->geometry.R[2].x/a;
         std::cout<<std::setprecision(10)<<"[relax] rutile a "<<a<<"  c "<<c<<"  u "<<u<<"  E "<<r->value
                  <<"  (CP2K a 8.209552, c 5.422002, u 0.301844, E -71.337813131)"<<std::endl;
-        EXPECT_NEAR(A(1,2), 0.0, 1e-8); EXPECT_NEAR(A(2,2), a, 1e-8);   // still tetragonal (the map holds it)
+        EXPECT_NEAR(A(0,1), 0.0, 1e-8); EXPECT_NEAR(A(1,1), a, 1e-8);   // still tetragonal (the map holds it)
         // MEASURED 2026-11-20, cold from the Materials cell (6 steps, 55 min on 4 threads): a 8.208446, c 5.431751, u 0.301768, E -71.3378274.  a and u sit on CP2K's;
         // c is 0.18 % long, and that is the STATED Becke mesh: at CP2K's geometry the (40, 29) mesh gives σzz = -3.9e-5 Ha/bohr³ (~1.1 GPa,
         // ~0.2 % of c), the (80, 41) mesh -8.4e-7 (σxx 1.7e-6), i.e. CP2K's cell is our minimum on the finer mesh.  So c's tolerance is the

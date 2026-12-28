@@ -39,8 +39,8 @@ TEST(M_BoysTable, TheFitPathsTablesThrowPastTheirBound)
     EXPECT_NO_THROW(Hermite1(0.7, L));
     EXPECT_THROW   (Hermite1(0.7, L+1), std::out_of_range);
     const rvec_t one{1.0}, alpha{0.7};
-    EXPECT_NO_THROW(GaussianRF(one, alpha, rvec3_t(0,0,0), L));     // the contraction's normalization: (2L-1)!!
-    EXPECT_THROW   (GaussianRF(one, alpha, rvec3_t(0,0,0), L+1), std::out_of_range);
+    EXPECT_NO_THROW(GaussianRF(one, alpha, rvec3_t(0,0,0), L));     // the contraction's normalization, (2L-1)!!, is not one of them: no l is too large for it
+    EXPECT_NO_THROW(GaussianRF(one, alpha, rvec3_t(0,0,0), L+1));
 }
 
 TEST(M_BoysTable, ValuesAtTheBound)

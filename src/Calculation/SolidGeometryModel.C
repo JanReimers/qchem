@@ -52,9 +52,9 @@ public:
     CarryRule   DensityCarry() const {return itsCarry;}
     //! THROWS when \a R has not one position per atom, or \a cell is empty (a solid's geometry has a cell).  The driver checks these
     //! before it spends anything on a point (its own preflight, its held point); \c At checks them again.
-    void CheckGeometry(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const;
+    void CheckGeometry(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R) const;
     //! The point at (\a cell, \a R): the cell under the frozen rule (\c FollowCell), the imposed group kept, the basis at R.
-    Outcome<SolidGeometryPoint, PESFailure> At(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const;
+    Outcome<SolidGeometryPoint, PESFailure> At(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R) const;
     //! \brief The setup every point is built on: the geometry-client one, its raster sizing frozen once a point's pilot settled it.
     //! WHY A Get: the point's calculation is built FROM it (\c SolidCalculation::MakePoint reads the setup), and the driver's report
     //! names the run by its label; the model owns it because the frozen sizing is part of the model (design note §4 D4).

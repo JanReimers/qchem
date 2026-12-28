@@ -83,8 +83,8 @@ public:
     //! Pulay term of the Hamiltonian's Stress.  NOT pure: only a periodic family has a strain to answer, so every other family refuses by
     //! default (a molecule has no cell).  \c CanVirialOverlap is false exactly when it would refuse.
     virtual bool CanVirialOverlap() const {return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const PairWeights&, const Structure*) const
-        {return NoGeometryDerivativeYet<rmat3d_t>("this basis block", "overlap virial (strain derivative)");}
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeOverlapVirial(const PairWeights&, const Structure*) const
+        {return NoGeometryDerivativeYet<rmat3_t>("this basis block", "overlap virial (strain derivative)");}
     //!@}
 };
 //----------------------------------------------------------------------------
@@ -175,7 +175,7 @@ public:
     //! \c gradient: per site of the structure, the functions' centres moving and the points held.  \c moment:
     //! \f$\sum_C(\partial E/\partial C)\otimes(C-r_q)\f$ over every unfolded centre (origin-free).  \c perPoint: \f$\partial E/\partial r_q\f$,
     //! the derivative with respect to the POINTS, the centres held.
-    struct Result { rvec3vec_t gradient; rmat3d_t moment; rvec3vec_t perPoint; };
+    struct Result { rvec3vec_t gradient; rmat3_t moment; rvec3vec_t perPoint; };
     //! Can \c Adjoint answer?  False exactly when it would refuse.  CLIENT: the XC sampler's \c CanPullbackMatrix (the term's MissingdE_dR
     //! entry, at setup).  A DECORATOR asks what it wraps (the SALC block over a raw AO basis).
     virtual bool CanAdjoint() const {return false;}

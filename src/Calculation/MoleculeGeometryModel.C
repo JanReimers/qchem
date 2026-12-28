@@ -31,10 +31,10 @@ public:
     std::string SizingKey()   const override {return "mesh";}
     using Point = MoleculeSetup::Point;   //!< what \c At answers: the driver's typed point
     //! THROWS when \a cell is given or \a R has not one position per atom: the driver checks these before it spends anything on a point.
-    void CheckGeometry(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const;
+    void CheckGeometry(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R) const;
     //! The point at \a R (\c MoleculeSetup::MakePoint: the moved structure and the mesh maker over it), its imposed group kept.
     //! Never a \c PESFailure today (a molecule's geometry refusals THROW); an Outcome as the solid's, so one driver asks both.
-    Outcome<Point, PESFailure> At(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const;
+    Outcome<Point, PESFailure> At(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R) const;
     //! \brief The setup every point is built on, its mesh sizing frozen once a point's pilot settled it.  WHY A Get: the point's
     //! calculation is built FROM it, and the driver's report names the run by its label.
     const std::shared_ptr<const MoleculeSetup>& Setup() const [[clang::lifetimebound]] {return itsSetup;}

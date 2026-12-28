@@ -205,7 +205,7 @@ void VirialIsTheFiniteDifference(const Fixture& x)
     const Block b=Make(x, cell);
     ASSERT_TRUE(b.lc) << x.what << ": the block realises no collocation face";
     const chmat_t D=RandomHermitian(b.n, 0x5DEECE66DULL+b.n);
-    const rmat3d_t W=b.lc->IntegratePotentialVirial(V, D, PhaseOf(kNonTRIM), cell, L.N, L.ecut, screen, -1.0);
+    const rmat3_t W=b.lc->IntegratePotentialVirial(V, D, PhaseOf(kNonTRIM), cell, L.N, L.ecut, screen, -1.0);
     auto E=[&](size_t i, size_t j, double s)
     {
         const UnitCell c=StrainedOf(x, i, j, s);
@@ -215,7 +215,7 @@ void VirialIsTheFiniteDifference(const Fixture& x)
     const double h=1e-4;
     auto central=[&](size_t i, size_t j, double s){ return (E(i,j,s)-E(i,j,-s))/(2*s); };
     double big=0.0, worst=0.0;
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
     {
         const double fd=(4.0*central(i,j,0.5*h)-central(i,j,h))/3.0, an=W(i,j);
         std::printf("  [gather virial] %-22s (%zu,%zu)  analytic % .10e  FD % .10e  diff %.2e\n", x.what, i, j, an, fd, an-fd);
@@ -288,7 +288,7 @@ void CubeIsTheWalk(const Fixture& x)
         const Block b=Make(x, cell, {.contractCube=cube});   // a FRESH basis per route, bound before any integral
         const auto t0=std::chrono::steady_clock::now();
         const rvec3vec_t G=b.lc->IntegratePotentialPullback(V, D, PhaseOf(kNonTRIM), cell, L.N, L.ecut, screen, -1.0, &cell);
-        const rmat3d_t   W=b.lc->IntegratePotentialVirial  (V, D, PhaseOf(kNonTRIM), cell, L.N, L.ecut, screen, -1.0);
+        const rmat3_t   W=b.lc->IntegratePotentialVirial  (V, D, PhaseOf(kNonTRIM), cell, L.N, L.ecut, screen, -1.0);
         ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
         return std::make_pair(G, W);
     };
@@ -302,7 +302,7 @@ void CubeIsTheWalk(const Fixture& x)
             const double w= c==0 ? Gw[a].x : c==1 ? Gw[a].y : Gw[a].z, q= c==0 ? Gc[a].x : c==1 ? Gc[a].y : Gc[a].z;
             big=qchem::NanMax(big,std::fabs(w)); worst=qchem::NanMax(worst,std::fabs(w-q));
         }
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) { big=qchem::NanMax(big,std::fabs(Ww(i,j))); worst=qchem::NanMax(worst,std::fabs(Ww(i,j)-Wc(i,j))); }
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) { big=qchem::NanMax(big,std::fabs(Ww(i,j))); worst=qchem::NanMax(worst,std::fabs(Ww(i,j)-Wc(i,j))); }
     std::printf("  [cube jets] %-22s max|walk-cube| %.2e of max %.3e   walk %.0f ms  cube %.0f ms\n", x.what, worst, big, msWalk, msCube);
     ASSERT_GT(big, 1e-4);
     EXPECT_LT(worst, 1e-9*big) << x.what << ": the contracted-cube jets are not the walk's";

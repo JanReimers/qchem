@@ -12,7 +12,7 @@ import qchem.BasisSet;
 import qchem.BasisSet.Orbital_PP_IBS;
 import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet.Gaussian.Point.PG_Spherical;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Math.Gaussian;
 import qchem.Math.SolidHarmonics;
 import qchem.Mesh;
@@ -42,7 +42,7 @@ struct TestField : public virtual BasisSet::SpeciesRadialField_Gaussian, public 
         if (range!=FieldRange::Short)
         {
             const auto q=AsGaussianCharge(Z);
-            v-= r<1e-10 ? q.q*2*std::sqrt(q.alpha/Pi) : q.q*std::erf(std::sqrt(q.alpha)*r)/r;
+            v-= r<1e-10 ? q.q*2*std::sqrt(q.alpha/π) : q.q*std::erf(std::sqrt(q.alpha)*r)/r;
         }
         return v;
     }

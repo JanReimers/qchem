@@ -147,31 +147,31 @@ public:
     //! THE FIT SIDE of the virial (CellHalf_Design §5): \f$E_H=\tfrac1{2\Omega}\sum_G k(G)|N_G|^2\f$ with the counts \f$N_G=\Omega\tilde\rho(G)\f$
     //! held, so \f$\partial E_H/\partial\varepsilon_{ab}=-\delta_{ab}E_H+\tfrac12\Omega\sum_G\partial_{ab}k(G)\,|\tilde\rho(G)|^2\f$.
     bool CanHartreeVirial() const override {return true;}
-    Outcome<rmat3d_t,AD::NoGradient> MakeHartreeVirial() const override
+    Outcome<rmat3_t,AD::NoGradient> MakeHartreeVirial() const override
     {
         RequireFit("a Hartree virial");
         const double E=HartreeEnergy();
-        rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
+        rmat3_t V(0,0,0, 0,0,0, 0,0,0);
         for (const auto& [dm,r] : itsRho)
         {
-            const rmat3d_t dk=itsPK->CoulombKernelStrain(dm);
+            const rmat3_t dk=itsPK->CoulombKernelStrain(dm);
             const double w=0.5*itsVolume*std::norm(r);
-            for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=w*dk(a,b);
+            for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)+=w*dk(a,b);
         }
-        for (size_t a=1;a<=3;a++) V(a,a)-=E;
-        return Outcome<rmat3d_t,AD::NoGradient>::Ok(V);
+        for (size_t a=0;a<3;a++) V(a,a)-=E;
+        return Outcome<rmat3_t,AD::NoGradient>::Ok(V);
     }
     //! THE ORBITAL SIDE (CellHalf_Design §5): the Coulomb tensor's own realization at my fixed ρ̃ (a plane-wave block: exactly zero).
     bool CanVirialRepulsion(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& orb) const override {return RealisesAdjointVirial(orb.Repulsion3C(*itsCD));}
     bool CanVirialRepulsion(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override {return RealisesAdjointVirial(orb.Repulsion3C(*itsCD));}
-    Outcome<rmat3d_t,AD::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& orb, const hmat_t<double>& D,
+    Outcome<rmat3_t,AD::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& orb, const hmat_t<double>& D,
                                                          const Structure* st) const override
     {
         chmat_t Dc(D.rows());
         for (size_t i=0;i<D.rows();i++) for (size_t j=i;j<D.rows();j++) Dc(i,j)=dcmplx(D(i,j),0.0);
         return RepulsionVirialT(orb, Dc, st);
     }
-    Outcome<rmat3d_t,AD::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb, const hmat_t<dcmplx>& D,
+    Outcome<rmat3_t,AD::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb, const hmat_t<dcmplx>& D,
                                                          const Structure* st) const override
     {return RepulsionVirialT(orb, D, st);}
 
@@ -191,14 +191,14 @@ public:
                 for (size_t A=0;A<F.size();A++) F[A]+=f[A];
             });
     }
-    Outcome<rmat3d_t,AD::NoGradient> MakeRepulsionVirialBlocks(const std::vector<BasisSet::FoldBlockRef>& blocks,
+    Outcome<rmat3_t,AD::NoGradient> MakeRepulsionVirialBlocks(const std::vector<BasisSet::FoldBlockRef>& blocks,
                                                                const std::vector<BasisSet::FoldBlockD>& Ds, const Structure* st) const override
     {
-        return FoldedRepulsionT<rmat3d_t>(blocks, Ds, st, "a repulsion virial", rmat3d_t(0,0,0, 0,0,0, 0,0,0),
+        return FoldedRepulsionT<rmat3_t>(blocks, Ds, st, "a repulsion virial", rmat3_t(0,0,0, 0,0,0, 0,0,0),
             [](const PairProjection<dcmplx>& g){return bool(g.applyAdjointVirialFolded);},
             [&](const PairProjection<dcmplx>& g, const auto& f, const auto& terms){return g.applyAdjointVirialFolded(f, terms, st);},
             [&](size_t b){return FirstOrderDensityFit<dcmplx>::MakeRepulsionVirialBlocks({blocks[b]}, {Ds[b]}, st);},
-            [](rmat3d_t& V, const rmat3d_t& v){V+=v;});
+            [](rmat3_t& V, const rmat3_t& v){V+=v;});
     }
 
 private:
@@ -238,15 +238,15 @@ private:
         }
         return R::Ok(std::move(total));
     }
-    template <class U> Outcome<rmat3d_t,AD::NoGradient> RepulsionVirialT(const BasisSet::Orbital_DFT_IBS<U,dcmplx>& orb, const chmat_t& D,
+    template <class U> Outcome<rmat3_t,AD::NoGradient> RepulsionVirialT(const BasisSet::Orbital_DFT_IBS<U,dcmplx>& orb, const chmat_t& D,
                                                                          const Structure* st) const
     {
         RequireFit("a repulsion virial");
         const PairProjection<dcmplx>& g=orb.Repulsion3C(*itsCD);
         if (!RealisesAdjointVirial(g))
-            return Outcome<rmat3d_t,AD::NoGradient>::Fail({"the block "+orb.Name()+"'s Coulomb tensor against the plane-wave fit gives no virial"});
+            return Outcome<rmat3_t,AD::NoGradient>::Fail({"the block "+orb.Name()+"'s Coulomb tensor against the plane-wave fit gives no virial"});
         const ΔG_Map& rho=itsRho;
-        return Outcome<rmat3d_t,AD::NoGradient>::Ok(ContractAdjointVirial(g, [&rho](const ivec3_t& dm)->dcmplx
+        return Outcome<rmat3_t,AD::NoGradient>::Ok(ContractAdjointVirial(g, [&rho](const ivec3_t& dm)->dcmplx
             { auto it=rho.find(dm); return it==rho.end() ? dcmplx(0.0) : it->second; }, D, st));
     }
     template <class U> Outcome<rvec3vec_t,AD::NoGradient> RepulsionPullbackT(const BasisSet::Orbital_DFT_IBS<U,dcmplx>& orb, const chmat_t& D,

@@ -63,12 +63,12 @@ Outcome<rvec3vec_t,AD::NoGradient> FirstOrderDensityFit<dcmplx>::MakeRepulsionPu
     }
     return R::Ok(std::move(F));
 }
-Outcome<rmat3d_t,AD::NoGradient> FirstOrderDensityFit<dcmplx>::MakeRepulsionVirialBlocks(const std::vector<BasisSet::FoldBlockRef>& blocks,
+Outcome<rmat3_t,AD::NoGradient> FirstOrderDensityFit<dcmplx>::MakeRepulsionVirialBlocks(const std::vector<BasisSet::FoldBlockRef>& blocks,
                                                                                         const std::vector<BasisSet::FoldBlockD>& Ds, const Structure* st) const
 {
-    using R=Outcome<rmat3d_t,AD::NoGradient>;
+    using R=Outcome<rmat3_t,AD::NoGradient>;
     if (blocks.size()!=Ds.size()) throw std::logic_error("MakeRepulsionVirialBlocks: "+std::to_string(Ds.size())+" density matrices for "+std::to_string(blocks.size())+" blocks");
-    rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
+    rmat3_t V(0,0,0, 0,0,0, 0,0,0);
     for (size_t b=0;b<blocks.size();b++)
     {
         const R r=PerBlockRepulsion::Each(blocks[b], Ds[b], "MakeRepulsionVirialBlocks", b,

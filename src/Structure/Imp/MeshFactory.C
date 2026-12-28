@@ -94,7 +94,7 @@ public:
         qchem::report::Timed timed("force: becke weight response");
         const rvec3vec_t& U=m.OwnerOffsets();
         const rvec_t& W=m.Weights();
-        Result out{rvec3vec_t(natom, rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
+        Result out{rvec3vec_t(natom, rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
         double V[3][3]={{0,0,0},{0,0,0},{0,0,0}};
         auto point=[&](size_t a, size_t g, rvec3vec_t& G, double (&Vt)[3][3])
         {
@@ -158,7 +158,7 @@ public:
             for (size_t a=0;a<natom;a++) out.gradient[a]+=p.G[a];
             for (int x=0;x<3;x++) for (int y=0;y<3;y++) V[x][y]+=p.V[x][y];
         }
-        out.virial=rmat3d_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
+        out.virial=rmat3_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
         return out;
     }
 private:
@@ -233,7 +233,7 @@ static double MinInterplanarSpacing(const UnitCell& cell)
 {
     const Matrix3D<double>& A=cell.GetCellMatrix();
     Matrix3D<double> Minv=Invert(Transpose(A)*A);
-    return 1.0/sqrt(std::max(Minv(1,1),std::max(Minv(2,2),Minv(3,3))));
+    return 1.0/sqrt(std::max(Minv(0,0),std::max(Minv(1,1),Minv(2,2))));
 }
 
 qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp,
@@ -619,7 +619,7 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
                 for (const auto& R : siteOps)
                 {
                     const Matrix3D<double> RtR=Transpose(R)*R;
-                    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) orthErr=std::max(orthErr, std::fabs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
+                    for (int i=0;i<3;i++) for (int j=0;j<3;j++) orthErr=std::max(orthErr, std::fabs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
                 }
                 std::ostringstream os;
                 os<<"the site-adapted Becke mesh: atom "<<af.repRaw[o]<<" (site group of "<<siteOps.size()<<" ops) has no positive exact angular rule "
@@ -664,7 +664,7 @@ private:
         for (size_t o=0;o<a.size();o++)
         {
             if (!(a[o].tau.x==b[o].tau.x && a[o].tau.y==b[o].tau.y && a[o].tau.z==b[o].tau.z)) return false;
-            for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (!(a[o].W(i,j)==b[o].W(i,j))) return false;
+            for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (!(a[o].W(i,j)==b[o].W(i,j))) return false;
         }
         return true;
     }
@@ -881,7 +881,7 @@ MolecularBeckeResponse::Result MolecularBeckeResponse::Pullback(const qcMesh::Me
     if (m.OwnerOffsets().size()!=m.size() || m.NSites()!=natom)
         throw std::logic_error("MolecularBeckeResponse: the mesh carries no owner offsets or not one site block per atom");
     qchem::report::Timed timed("force: becke weight response");
-    Result out{rvec3vec_t(natom, rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
+    Result out{rvec3vec_t(natom, rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
     if (natom==1) return out;   // one atom: W = 1 everywhere, no response
     const rvec3vec_t& U=m.OwnerOffsets();
     const rvec_t& W=m.Weights();
@@ -900,7 +900,7 @@ MolecularBeckeResponse::Result MolecularBeckeResponse::Pullback(const qcMesh::Me
     for (size_t D=0; D<natom; D++)
     {
         const double gg[3]={out.gradient[D].x, out.gradient[D].y, out.gradient[D].z}, xx[3]={itsR[D].x, itsR[D].y, itsR[D].z};
-        for (int x=0;x<3;x++) for (int y=0;y<3;y++) out.virial(x+1,y+1)+=gg[x]*xx[y];
+        for (int x=0;x<3;x++) for (int y=0;y<3;y++) out.virial(x,y)+=gg[x]*xx[y];
     }
     return out;
 }
@@ -1114,8 +1114,8 @@ static void RequirePointGroupOps(const std::vector<Symmetry::SymOp>& ops, const 
             throw std::invalid_argument(std::string(who)+"(Molecule): op "+std::to_string(k)+" carries a spin action; a molecule's magnetic "
                                         "(Shubnikov) imposition is not built");
         const Matrix3D<double> P=Transpose(op.W)*op.W;
-        for (size_t i=1; i<=3; i++)
-            for (size_t j=1; j<=3; j++)
+        for (size_t i=0; i<3; i++)
+            for (size_t j=0; j<3; j++)
                 if (std::abs(P(i,j)-(i==j ? 1.0 : 0.0))>1e-10)
                     throw std::invalid_argument(std::string(who)+"(Molecule): op "+std::to_string(k)+" is not orthogonal");
     }
@@ -1140,12 +1140,12 @@ static Matrix3D<double> D2hFrame(const std::vector<Symmetry::SymOp>& ops, std::s
         for (double s : {+1.0, -1.0})
         {
             Matrix3D<double> Pr=I+op.W*s;   // 2x the projector onto the s eigenspace
-            const double tr=Pr(1,1)+Pr(2,2)+Pr(3,3);
+            const double tr=Pr(0,0)+Pr(1,1)+Pr(2,2);
             if (std::abs(tr-2.0)>1e-8) continue;   // not rank 1 (an involution's projector has trace = rank, here doubled)
             rvec3_t best(0,0,0);
-            for (size_t j=1; j<=3; j++)
+            for (size_t j=0; j<3; j++)
             {
-                const rvec3_t col(Pr(1,j), Pr(2,j), Pr(3,j));
+                const rvec3_t col(Pr(0,j), Pr(1,j), Pr(2,j));
                 if (norm(col)>norm(best)) best=col;
             }
             if (norm(best)>1e-8) addAxis(best/norm(best));
@@ -1181,13 +1181,13 @@ static Matrix3D<double> D2hFrame(const std::vector<Symmetry::SymOp>& ops, std::s
         for (int a=0; a<3; a++) if (!used[a] && std::abs(axes[a]*lab[k])>bc+1e-12) { bc=std::abs(axes[a]*lab[k]); best=a; }
         used[best]=true;
         const rvec3_t v=(axes[best]*lab[k]<0.0) ? -1.0*axes[best] : axes[best];
-        F(1,k+1)=v.x; F(2,k+1)=v.y; F(3,k+1)=v.z;
+        F(0,k)=v.x; F(1,k)=v.y; F(2,k)=v.z;
     }
     for (size_t k=0; k<ops.size(); k++)
     {
         const Matrix3D<double> D=Transpose(F)*ops[k].W*F;
-        for (size_t i=1; i<=3; i++)
-            for (size_t j=1; j<=3; j++)
+        for (size_t i=0; i<3; i++)
+            for (size_t j=0; j<3; j++)
             {
                 const double want = i!=j ? 0.0 : (D(i,i)>0.0 ? 1.0 : -1.0);
                 if (std::abs(D(i,j)-want)>1e-8)
@@ -1255,7 +1255,7 @@ static std::vector<Symmetry::SymOp> PolishedOps(const SitePoints& p, const std::
     for (size_t k=0; k<ops.size(); k++)
     {
         const Matrix3D<double> M=Transpose(F)*ops[k].W*F;
-        D[k]=Matrix3D<double>(M(1,1)>0 ? 1 : -1,0,0, 0,M(2,2)>0 ? 1 : -1,0, 0,0,M(3,3)>0 ? 1 : -1);
+        D[k]=Matrix3D<double>(M(0,0)>0 ? 1 : -1,0,0, 0,M(1,1)>0 ? 1 : -1,0, 0,0,M(2,2)>0 ? 1 : -1);
     }
     rvec3_t axis[3];
     bool    fixed[3]={false, false, false};
@@ -1264,12 +1264,12 @@ static std::vector<Symmetry::SymOp> PolishedOps(const SitePoints& p, const std::
     const double zero=1e-6*std::max(scale, 1.0);   // "vanishes": far below any bond, far above roundoff
     for (int j=0; j<3; j++)
     {
-        const rvec3_t approx(F(1,j+1), F(2,j+1), F(3,j+1));
+        const rvec3_t approx(F(0,j), F(1,j), F(2,j));
         axis[j]=approx;
         for (size_t k=0; k<ops.size() && !fixed[j]; k++)
         {
-            const double s=D[k](j+1,j+1);
-            if (D[k]((j+1)%3+1,(j+1)%3+1)!=-s || D[k]((j+2)%3+1,(j+2)%3+1)!=-s) continue;   // axis j is not this op's 1-D eigenspace
+            const double s=D[k](j,j);
+            if (D[k]((j+1)%3,(j+1)%3)!=-s || D[k]((j+2)%3,(j+2)%3)!=-s) continue;   // axis j is not this op's 1-D eigenspace
             rvec3_t best(0,0,0);
             for (size_t i=0; i<p.R.size(); i++)
             {
@@ -1299,7 +1299,7 @@ static std::vector<Symmetry::SymOp> PolishedOps(const SitePoints& p, const std::
         axis[order[a]]=v/norm(v);
     }
     Matrix3D<double> P;
-    for (int j=0; j<3; j++) { P(1,j+1)=axis[j].x; P(2,j+1)=axis[j].y; P(3,j+1)=axis[j].z; }
+    for (int j=0; j<3; j++) { P(0,j)=axis[j].x; P(1,j)=axis[j].y; P(2,j)=axis[j].z; }
     std::vector<Symmetry::SymOp> out;
     out.reserve(ops.size());
     for (size_t k=0; k<ops.size(); k++) out.push_back({P*D[k]*Transpose(P), ops[k].tau, ops[k].sigma});
@@ -1498,7 +1498,7 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
     {
         std::ostringstream fs;
         fs << std::setprecision(6);
-        for (size_t i=1; i<=3; i++) fs << (i>1 ? "; " : "") << sym.frame(i,1) << ' ' << sym.frame(i,2) << ' ' << sym.frame(i,3);
+        for (size_t i=0; i<3; i++) fs << (i>0 ? "; " : "") << sym.frame(i,0) << ' ' << sym.frame(i,1) << ' ' << sym.frame(i,2);
         qchem::report::Set("pointGroupOps", (long)ops.size());
         qchem::report::Set("frame", fs.str());   // rows of the matrix whose columns are the frame axes
     }

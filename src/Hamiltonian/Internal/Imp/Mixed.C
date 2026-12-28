@@ -142,13 +142,13 @@ template <class T> std::string tMixedChildren<T>::MissingdE_dε(const tbs_t<T>* 
     });
     return why;
 }
-template <class T> void tMixedChildren<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const
+template <class T> void tMixedChildren<T>::AddVirial(rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const
 {
     ForEachChild([&](double w, const tHamiltonianTerm<T>& t)
     {
         const auto* g=dynamic_cast<const tStrainGradient_HT<T>*>(&t);   // abstract -> abstract
         if (!g) throw std::logic_error("Hamiltonian mixer: its child '"+std::string(t.Name())+"' has no virial (MissingdE_dε says so first)");
-        rmat3d_t v(0,0,0, 0,0,0, 0,0,0);   // NOT rmat3d_t(): Matrix3D default-constructs the IDENTITY
+        rmat3_t v(0,0,0, 0,0,0, 0,0,0);   // NOT rmat3_t(): Matrix3D default-constructs the IDENTITY
         g->AddVirial(v,D,st);
         V+=w*v;
     });

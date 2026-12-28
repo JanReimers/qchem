@@ -138,16 +138,16 @@ public:
     //! Default: a named refusal (a fit with no strain derivative yet).
     //!@{
     virtual bool CanHartreeVirial() const {return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeHartreeVirial() const
-    {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"this density fit gives no Hartree virial"});}
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeHartreeVirial() const
+    {return Outcome<rmat3_t,AD::NoGradient>::Fail({"this density fit gives no Hartree virial"});}
     virtual bool CanVirialRepulsion(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&) const {return false;}
     virtual bool CanVirialRepulsion(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const {return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&, const hmat_t<double>&,
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&, const hmat_t<double>&,
                                                                  const Structure*) const
-    {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"this density fit gives no repulsion virial"});}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&, const hmat_t<dcmplx>&,
+    {return Outcome<rmat3_t,AD::NoGradient>::Fail({"this density fit gives no repulsion virial"});}
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&, const hmat_t<dcmplx>&,
                                                                  const Structure*) const
-    {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"this density fit gives no repulsion virial"});}
+    {return Outcome<rmat3_t,AD::NoGradient>::Fail({"this density fit gives no repulsion virial"});}
     //!@}
     //! \name THE WHOLE DENSITY's orbital-side derivatives (user ruling 2026-11-22 "yes", the k-fold): the SUM of \c MakeRepulsionPullback /
     //! \c MakeRepulsionVirial over \a blocks (each with its D in \a Ds, the same order), asked once.  A fit whose blocks share one jet walk
@@ -156,7 +156,7 @@ public:
     //!@{
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<BasisSet::FoldBlockRef>& blocks,
                                                                            const std::vector<BasisSet::FoldBlockD>& Ds, const Structure* st) const;
-    virtual Outcome<rmat3d_t,AD::NoGradient>   MakeRepulsionVirialBlocks  (const std::vector<BasisSet::FoldBlockRef>& blocks,
+    virtual Outcome<rmat3_t,AD::NoGradient>   MakeRepulsionVirialBlocks  (const std::vector<BasisSet::FoldBlockRef>& blocks,
                                                                            const std::vector<BasisSet::FoldBlockD>& Ds, const Structure* st) const;
     //!@}
 };

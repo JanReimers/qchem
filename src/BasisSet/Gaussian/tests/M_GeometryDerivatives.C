@@ -387,7 +387,7 @@ TEST(GeometryDerivatives, PG_CartsGGAPointSetPullbackIsTheFiniteDifferenceOfItsE
             return energy(Rs,P);
         };
         const double fd=(strained(h)-strained(-h))/(2*h);
-        EXPECT_NEAR(res->moment(a+1,bb+1), fd, 1e-7*std::max(1.0,std::fabs(fd))) << "moment " << a << bb;
+        EXPECT_NEAR(res->moment(a,bb), fd, 1e-7*std::max(1.0,std::fabs(fd))) << "moment " << a << bb;
     }
     // b = 0: the LDA pullback bit for bit (the LDA arithmetic is a separate branch, untouched)
     const auto lda=face.Adjoint(pts, c, D, h2o.get());
@@ -928,7 +928,7 @@ TEST(GeometryDerivatives, SALCBlocksFoldTheirPointSetPullbackIntoOneRawPass)
         { big=qchem::NanMax(big, std::fabs(C(sum.gradient[A],k))); d=qchem::NanMax(d, std::fabs(C(folded->gradient[A],k)-C(sum.gradient[A],k))); }
         for (size_t q=0;q<pts.size();q++) for (int k=0;k<3;k++)
         { big=qchem::NanMax(big, std::fabs(C(sum.perPoint[q],k))); d=qchem::NanMax(d, std::fabs(C(folded->perPoint[q],k)-C(sum.perPoint[q],k))); }
-        for (int a=1;a<=3;a++) for (int bb=1;bb<=3;bb++)
+        for (int a=0;a<3;a++) for (int bb=0;bb<3;bb++)
         { big=qchem::NanMax(big, std::fabs(sum.moment(a,bb))); d=qchem::NanMax(d, std::fabs(folded->moment(a,bb)-sum.moment(a,bb))); }
         std::printf("  [SALC fold, %s] max %.3e  |folded - per-block sum| %.2e\n", what, big, d);
         EXPECT_GT(big, 1e-3) << what << ": a vanishing pullback cannot show the fold is wired";

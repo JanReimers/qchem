@@ -189,10 +189,10 @@ public:
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override
         {return WeightsPullbackOf(1, w, st, "kinetic pullback");}
     virtual bool CanVirialOverlap() const override {if constexpr (kOneElectronPullback) return Cast().CanOneElectronPullback(); else return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const PairWeights& w, const Structure* st) const override
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeOverlapVirial(const PairWeights& w, const Structure* st) const override
         {return WeightsVirialOf(0, w, st, "overlap virial");}
     virtual bool CanVirialKinetic() const override {if constexpr (kOneElectronPullback) return Cast().CanOneElectronPullback(); else return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure* st) const override
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure* st) const override
         {return WeightsVirialOf(1, w, st, "kinetic virial");}
     virtual bool CanPullbackNuclear() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
@@ -211,15 +211,15 @@ private:
         }
         else return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", what);
     }
-    Outcome<rmat3d_t,AD::NoGradient> WeightsVirialOf(int which, const PairWeights& w, const Structure* st, const char* what) const
+    Outcome<rmat3_t,AD::NoGradient> WeightsVirialOf(int which, const PairWeights& w, const Structure* st, const char* what) const
     {
         if constexpr (kOneElectronPullback)
         {
             const auto r=Cast().OneElectronPullback(which, w, st);
-            if (!r) return Outcome<rmat3d_t,AD::NoGradient>::Fail(r.Error());
-            return Outcome<rmat3d_t,AD::NoGradient>::Ok(r->virial);
+            if (!r) return Outcome<rmat3_t,AD::NoGradient>::Fail(r.Error());
+            return Outcome<rmat3_t,AD::NoGradient>::Ok(r->virial);
         }
-        else return ::qchem::BasisSet::NoGeometryDerivativeYet<rmat3d_t>("a lattice block", what);
+        else return ::qchem::BasisSet::NoGeometryDerivativeYet<rmat3_t>("a lattice block", what);
     }
 };
 

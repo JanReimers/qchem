@@ -5,7 +5,7 @@ module;
 #include <bspline/Core.h>
 export module qchem.BasisSet.Radial.Evaluators.BSpline.IBS;
 import std.compat;
-import qchem.Constants;   // FourPi
+import qchem.Constants;   // Fourπ
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.Common; 
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators;
@@ -34,39 +34,39 @@ public:
 
     double Overlap(size_t i,size_t j) const 
     {
-        return BilinearForm{X<2>{}}(splines[i],splines[j])*FourPi*ns[i]*ns[j]; 
+        return BilinearForm{X<2>{}}(splines[i],splines[j])*Fourπ*ns[i]*ns[j]; 
     } 
     double Grad2  (size_t i,size_t j) const 
     {
         static const auto T = -X<2>{} * Dx<2>{} - 2 * X<1>{} * Dx<1>{};
-        return BilinearForm{T}(splines[i],splines[j])*FourPi*ns[i]*ns[j]; 
+        return BilinearForm{T}(splines[i],splines[j])*Fourπ*ns[i]*ns[j]; 
     } 
     double Inv_r1 (size_t i,size_t j) const 
     {
-        return BilinearForm{X<1>{}}(splines[i],splines[j])*FourPi*ns[i]*ns[j];
+        return BilinearForm{X<1>{}}(splines[i],splines[j])*Fourπ*ns[i]*ns[j];
     } 
     double Inv_r2 (size_t i,size_t j) const 
     {
-        return BilinearForm{IdentityOperator{}}(splines[i],splines[j])*FourPi*ns[i]*ns[j]; 
+        return BilinearForm{IdentityOperator{}}(splines[i],splines[j])*Fourπ*ns[i]*ns[j]; 
     } 
     double Charge (size_t i) const
     {
-        return LinearForm{X<2>{}}(splines[i])*ns[i]*FourPi;
+        return LinearForm{X<2>{}}(splines[i])*ns[i]*Fourπ;
     }
     double Norm   (size_t i) const
     {
-        return 1.0/sqrt(BilinearForm{X<2>{}}(splines[i],splines[i])*FourPi);
+        return 1.0/sqrt(BilinearForm{X<2>{}}(splines[i],splines[i])*Fourπ);
     }
 
     // Future RKB support
 // double Grad2  (size_t i,size_t j,const Evaluator& b) const 
 // {
 //     static const auto T = -X<2>{} * Dx<2>{} - 2 * X<1>{} * Dx<1>{};
-//     return BilinearForm{T}(splines[i],b.splines[j])*FourPi*ns[i]*b.ns[j]; 
+//     return BilinearForm{T}(splines[i],b.splines[j])*Fourπ*ns[i]*b.ns[j]; 
 // } 
 // double Inv_r2 (size_t i,size_t j,const Evaluator& b) const 
 // {
-//     return BilinearForm{IdentityOperator{}}(splines[i],b.splines[j])*FourPi*ns[i]*b.ns[j]; 
+//     return BilinearForm{IdentityOperator{}}(splines[i],b.splines[j])*Fourπ*ns[i]*b.ns[j]; 
 // } 
 
     using Evaluators::Evaluator::Norm;

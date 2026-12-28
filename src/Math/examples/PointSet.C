@@ -39,7 +39,7 @@ rvec_t Evaluate(const PointSet& points, const FourierBox& box, const FourierTerm
 
 int main()
 {
-    const double g = 2*Pi/L;
+    const double g = 2*π/L;
     const FourierBox   box{{g,0,0}, {0,g,0}, {0,0,g}, {-1,0,0}, {1,0,0}};
     const FourierTerms cosine{{{1,0,0}, 0.5}, {{-1,0,0}, 0.5}};              // cos(2 pi x/L)
 

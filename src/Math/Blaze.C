@@ -16,19 +16,43 @@ module;
 //! - \ref qchem::Schur "Schur(A, B)", the element-by-element product, because \ref blaze_levels_percent "there is no operator%";
 //! - three things of our own: \c qchem::blazem::VecBuilder, \c qchem::blazem::NarrowExact and \c qchem::ReadOnly.
 //!
-//! A Blaze function that is missing here is added in two places: the list in \c qchem.Blaze.Core and the list in this file.
+//! A Blaze function that is missing here is added in two places: the list in \c Internal/BlazeCore.C and the list in this file.
 //!
 //! \anchor Blaze_usage
 //! \par Usage
 //! \include Math/examples/Blaze.C
+//!
+//! \anchor Schur_usage
+//! \par Element by element: Schur
+//! \include Math/examples/Schur.C
 //!
 //! \anchor ReadOnly_usage
 //! \par Handing out a table: ReadOnly
 //! \include Math/examples/ReadOnly.C
 export module qchem.Blaze;
 import std.compat;
-export import qchem.Blaze.Core;   // the one copy of Blaze (BlazeCore.C)
+import qchem.Blaze.Internal.Core;   // the one copy of Blaze (Internal/BlazeCore.C); an importer gets the names listed below, no more
 export import qchem.Types;
+
+// The element-wise product by NAME (D-BLAZE-PERCENT, user 2026-12-03: "Lets just use named Schur(A, B) in our code").  Blaze spells it
+// `A % B`, but its `%` on two VECTORS is the CROSS product, and a using-declaration cannot export one overload without the other.
+export namespace qchem
+{
+    //! \brief The Schur product \f$(A\circ B)_{ij}=A_{ij}\,B_{ij}\f$: element by element, for two matrices of the same shape.
+    //!
+    //! Also called the Hadamard product.  A common use is a trace: \f$\mathrm{Tr}(DS)=\sum_{ij}(D\circ S^T)_{ij}\f$ needs \f$n^2\f$ multiplications,
+    //! where forming \f$DS\f$ first needs \f$n^3\f$.
+    //!
+    //! Like Blaze's own operators it returns an expression, not a matrix: nothing is computed, and no temporary is made, until the whole
+    //! expression is assigned or summed (\ref blaze_levels_expression).  Two vectors are refused at compile time.  \ref blaze_levels_percent says why
+    //! this is not an operator.
+    template <class MT1, class MT2>
+        requires (blaze::IsMatrix_v<std::remove_cvref_t<MT1>> && blaze::IsMatrix_v<std::remove_cvref_t<MT2>>)
+    decltype(auto) Schur(const MT1& a, const MT2& b)
+    {
+        return blaze::operator%(a, b);
+    }
+}
 
 //! \brief The Blaze functions qchem uses, under one name, and two helpers of our own.
 //!

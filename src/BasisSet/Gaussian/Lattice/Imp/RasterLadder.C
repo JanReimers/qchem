@@ -8,7 +8,7 @@ import std.compat;
 import qchem.BasisSet.Orbital_1E_IBS;   // Real_OIBS (the molecular basis's one orbital block)
 import qchem.Reporting;                 // the grids facts and audit rows, written cursor-relative
 import qchem.Vector3D;                  // norm (the raster Nyquist radius, |G|)
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.FFT;                       // Next5Smooth (the rung multiple's FFT menu)
 import qchem.BasisSet.AoLMultipletSource;   // PrimitivePairSpectrum: the LMultiplets' centres, l and exponents
 
@@ -38,7 +38,7 @@ double RungGateEcut(double relCutoffSafety, double C, double alphaMax) {return r
 double RasterNyquist(const ivec3_t& N, const UnitCell& A)
 {
     const double a1=norm(A.ToCartesian(rvec3_t(1,0,0))), a2=norm(A.ToCartesian(rvec3_t(0,1,0))), a3=norm(A.ToCartesian(rvec3_t(0,0,1)));
-    return std::min({Pi*N.x/a1, Pi*N.y/a2, Pi*N.z/a3});
+    return std::min({π*N.x/a1, π*N.y/a2, π*N.z/a3});
 }
 //! The grid-audit ROW of one raster: PURE (a function of the raster and its demand).  THROWS when the raster is short of its demand
 //! (a level built short of GPWTolerances' raster demand).
@@ -413,7 +413,7 @@ GpwRasterLadder::SphereTail GpwRasterLadder::DensitySphereTail(double tol) const
     t.gSphere  =std::sqrt(2.0*t.ecut);
     t.sphereTail=std::exp(-t.gSphere*t.gSphere/(4.0*t.pHarmonic));
     const ivec3_t N=L.N[Lf];
-    auto face=[&](int n, const rvec3_t& e){ return 2.0*Pi*double((n-1)/2)/norm(itsCell.ToCartesian(e)); };   // the plane m_i = h_i
+    auto face=[&](int n, const rvec3_t& e){ return 2.0*π*double((n-1)/2)/norm(itsCell.ToCartesian(e)); };   // the plane m_i = h_i
     t.gCube    =std::min({face(N.x, rvec3_t(1,0,0)), face(N.y, rvec3_t(0,1,0)), face(N.z, rvec3_t(0,0,1))});
     t.cubeTail =std::exp(-t.gCube*t.gCube/(4.0*t.pHarmonic));
     t.gNeed    =std::sqrt(4.0*t.pHarmonic*std::log(1.0/tol));

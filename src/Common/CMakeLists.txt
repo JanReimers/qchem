@@ -13,7 +13,7 @@ target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Outcome.C
     FaceMissing.C                         # RequireFace<To>(from, who, context): the checked cross-cast and its typed exception
     Strings.C
-    Json.C                                # the ONE owner of nlohmann/json (BlazeCore.C pattern)
+    Json.C                                # the ONE owner of nlohmann/json (the pattern of Math/Internal/BlazeCore.C)
     Reporting.C
     ReportingRender.C             # the console/json renderers and format hints (the Reporting split R3)
     Timing.C                      # the timing ledger and peak RSS (the Reporting split R2)

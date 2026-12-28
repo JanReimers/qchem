@@ -3,7 +3,7 @@ module;
 #include <cassert>
 module qchem.Symmetry.Lattice_3D.SpaceGroup;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 
 namespace qchem::Symmetry::Lattice_3D
 {
@@ -61,8 +61,8 @@ struct SiteMatch
 //! Are two matrices equal to within \a tol (entrywise)?
 static bool MatEqual(const Matrix3D<double>& a, const Matrix3D<double>& b, double tol)
 {
-    for (int i = 1; i <= 3; ++i)
-        for (int j = 1; j <= 3; ++j)
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
             if (fabs(a(i,j) - b(i,j)) > tol) return false;
     return true;
 }
@@ -92,14 +92,14 @@ static std::vector<Matrix3D<double>> Holohedry(const Matrix3D<double>& A, double
             }
 
     // Length tolerance on |v|^2 (scaled so tol is a fractional length tolerance).
-    const double cellScale = M(1,1) + M(2,2) + M(3,3);
+    const double cellScale = M(0,0) + M(1,1) + M(2,2);
     const double len2tol = 2.0 * tol * cellScale + tol * tol;
 
     // Candidate images for each of the three lattice vectors (same length).
     std::vector<rvec3_t> cand[3];
     for (int col = 0; col < 3; ++col)
         for (const auto& lv : lattice)
-            if (fabs(lv.len2 - M(col+1,col+1)) <= len2tol)
+            if (fabs(lv.len2 - M(col,col)) <= len2tol)
                 cand[col].push_back(lv.n);
 
     std::vector<Matrix3D<double>> ops;
@@ -191,7 +191,7 @@ SpaceGroup SpaceGroup::DetectWithin(const Matrix3D<double>& A, const std::vector
     // The fractional tolerance the holohedry's metric test and the tau snap read: tolLength over the longest edge (a lattice
     // vector's image moves by <= tolLength in length, |a|^2 by <= 2|a| tolLength, which the holohedry's 2 tol trace(M) covers).
     double longest=0.0;
-    for (int j=1;j<=3;j++) longest=std::max(longest, std::sqrt(A(1,j)*A(1,j)+A(2,j)*A(2,j)+A(3,j)*A(3,j)));
+    for (int j=0;j<3;j++) longest=std::max(longest, std::sqrt(A(0,j)*A(0,j)+A(1,j)*A(1,j)+A(2,j)*A(2,j)));
     const double fracTol=tolLength/longest;
     std::vector<SpaceGroupOp> ops;
     std::vector<rvec3_t> taus;
@@ -291,7 +291,7 @@ std::vector<DirectOp> SpaceGroup::DirectOps() const
 
 Matrix3D<double> SpaceGroup::ReciprocalMatrix() const
 {
-    return (2.0*Pi)*Transpose(itsAinv);   // B = 2π A^{-T}
+    return (2.0*π)*Transpose(itsAinv);   // B = 2π A^{-T}
 }
 
 std::vector<SpaceGroupOp> SpaceGroup::LittleGroup(const rvec3_t& kFrac, double tol) const

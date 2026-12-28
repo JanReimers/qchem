@@ -114,7 +114,7 @@ public:
     //! chemical parent group is \c SiteEnvironmentRotations.  The client is the DFT+U term's orbital
     //! resolution (doc/OpenWork.md step 5 increment 2): it names the eigenvectors of the site's occupation
     //! block by the irreps of these ops.  Always contains the identity.
-    std::vector<rmat3d_t> SiteRotations(size_t atom, const std::vector<int>& spins, std::optional<double> tolLength={}) const;
+    std::vector<rmat3_t> SiteRotations(size_t atom, const std::vector<int>& spins, std::optional<double> tolLength={}) const;
 
     //! \brief THE SITE'S ENVIRONMENT ROTATIONS: the Cartesian orthogonal ops fixing atom \a atom that map
     //! its LOCAL COORDINATION -- every periodic image of every atom within the first \a coordinationSpheres distinct
@@ -129,7 +129,7 @@ public:
     //! same-species triple, so the candidates are \f$R=BA^{-1}\f$ over those triples, kept when
     //! orthogonal and a symmetry of the whole environment.  Always contains the identity; every
     //! \c SiteRotations op is among them (a crystal symmetry fixing the site maps its environment onto itself).
-    std::vector<rmat3d_t> SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres=3, double tol=1e-4) const;
+    std::vector<rmat3_t> SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres=3, double tol=1e-4) const;
 
     size_t    GetNumSites     () const;
     size_t    GetNumBasisSites() const;

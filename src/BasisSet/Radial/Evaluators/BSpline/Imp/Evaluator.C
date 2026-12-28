@@ -18,7 +18,7 @@ template<size_t K> using spline_t = bspline::Spline<double, K>;
 
     // Alternate Overlap without operators.
     // std::function< double (double)> x2 = [](double r) {return r*r;};
-    // return gl.Integrate(x2,a,b)*FourPi;
+    // return gl.Integrate(x2,a,b)*Fourπ;
 
     // Alternate Grad2
     // std::function< double (double)> x1 = [](double r) {return r;};    
@@ -26,15 +26,15 @@ template<size_t K> using spline_t = bspline::Spline<double, K>;
     // assert(la==lb);
     // auto dbdx=transformSpline(bspline::operators::Dx<1>{},b);
     // double Iadb=gl.Integrate(x1,a,dbdx);
-    // return (BilinearForm{T}(a,b) - 2*Iadb)*FourPi;
+    // return (BilinearForm{T}(a,b) - 2*Iadb)*Fourπ;
 
     // Alternate Inv_r1
     // std::function< double (double)> x1 = [](double r) {return r;};
-    // return gl.Integrate(x1,a,b)*FourPi;
+    // return gl.Integrate(x1,a,b)*Fourπ;
 
     // Alternate Inv_r2
     // std::function< double (double)> x0 = [](double r){return 1.0;};
-    // return gl.Integrate(x0,a,b)*FourPi;    
+    // return gl.Integrate(x0,a,b)*Fourπ;    
 
 //---------------------------------------------------------------------------
 //

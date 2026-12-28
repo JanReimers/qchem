@@ -40,7 +40,7 @@ template <class T> std::string Vee_Fit<T>::MissingdE_dε(const tbs_t<T>* bs, con
     }
 }
 
-template <class T> template <class U> rmat3d_t Vee_Fit<T>::VirialBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
+template <class T> template <class U> rmat3_t Vee_Fit<T>::VirialBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
 {
     if constexpr (!std::is_same_v<T,dcmplx>)
         throw std::logic_error("Vee_Fit::Virial: a molecular density fit has no virial (MissingdE_dε() names it before a stress is asked)");
@@ -55,7 +55,7 @@ template <class T> template <class U> rmat3d_t Vee_Fit<T>::VirialBlock(const tob
     }
 }
 
-template <class T> void Vee_Fit<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const
+template <class T> void Vee_Fit<T>::AddVirial(rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const
 {
     if constexpr (!std::is_same_v<T,dcmplx>)
         throw std::logic_error("Vee_Fit::AddVirial: a molecular density fit has no virial (MissingdE_dε() names it before a stress is asked)");
@@ -64,17 +64,17 @@ template <class T> void Vee_Fit<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>* D, c
         this->RequireFitFor(DensityID(D));   // a READ: ρ̃ is the fit the refresh made of this D
         const auto fit=itsFit->MakeHartreeVirial();
         if (!fit) throw std::logic_error("Vee_Fit::AddVirial: "+fit.Error().why+" (MissingdE_dε() names it before a stress is asked)");
-        const rmat3d_t orb=D->DM_Virial(this, st);
-        for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=(*fit)(a,b)+orb(a,b);
+        const rmat3_t orb=D->DM_Virial(this, st);
+        for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)+=(*fit)(a,b)+orb(a,b);
     }
 }
 
 template std::string Vee_Fit<double>::MissingdE_dε(const tbs_t<double>*, const Structure*) const;
 template std::string Vee_Fit<dcmplx>::MissingdE_dε(const tbs_t<dcmplx>*, const Structure*) const;
-template void Vee_Fit<double>::AddVirial(rmat3d_t&, const tDM_CD<double>*, const Structure*) const;
-template void Vee_Fit<dcmplx>::AddVirial(rmat3d_t&, const tDM_CD<dcmplx>*, const Structure*) const;
-template rmat3d_t Vee_Fit<double>::VirialBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
-template rmat3d_t Vee_Fit<dcmplx>::VirialBlock<dcmplx>(const tobs_t<dcmplx>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
-template rmat3d_t Vee_Fit<dcmplx>::VirialBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
+template void Vee_Fit<double>::AddVirial(rmat3_t&, const tDM_CD<double>*, const Structure*) const;
+template void Vee_Fit<dcmplx>::AddVirial(rmat3_t&, const tDM_CD<dcmplx>*, const Structure*) const;
+template rmat3_t Vee_Fit<double>::VirialBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
+template rmat3_t Vee_Fit<dcmplx>::VirialBlock<dcmplx>(const tobs_t<dcmplx>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
+template rmat3_t Vee_Fit<dcmplx>::VirialBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
 
 } // namespace qchem::Hamiltonian

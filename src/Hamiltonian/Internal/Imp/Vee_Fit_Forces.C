@@ -109,7 +109,7 @@ template <class T> rvec3vec_t Vee_Fit<T>::PullbackBlocks(const ChargeDensity::We
         return *r;
     }
 }
-template <class T> rmat3d_t Vee_Fit<T>::VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
+template <class T> rmat3_t Vee_Fit<T>::VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     if constexpr (!std::is_same_v<T,dcmplx>) return VirialEachBlock<T>(*this, b, st);   // a borrower: block by block, never the default fold
     else
@@ -144,7 +144,7 @@ template rvec3vec_t Vee_Fit<dcmplx>::PullbackBlock<dcmplx>(const tobs_t<dcmplx>*
 template rvec3vec_t Vee_Fit<dcmplx>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
 template rvec3vec_t Vee_Fit<double>::PullbackBlocks(const ChargeDensity::WeightedBlocks<double>&, const Structure*) const;
 template rvec3vec_t Vee_Fit<dcmplx>::PullbackBlocks(const ChargeDensity::WeightedBlocks<dcmplx>&, const Structure*) const;
-template rmat3d_t   Vee_Fit<double>::VirialBlocks  (const ChargeDensity::WeightedBlocks<double>&, const Structure*) const;
-template rmat3d_t   Vee_Fit<dcmplx>::VirialBlocks  (const ChargeDensity::WeightedBlocks<dcmplx>&, const Structure*) const;
+template rmat3_t   Vee_Fit<double>::VirialBlocks  (const ChargeDensity::WeightedBlocks<double>&, const Structure*) const;
+template rmat3_t   Vee_Fit<dcmplx>::VirialBlocks  (const ChargeDensity::WeightedBlocks<dcmplx>&, const Structure*) const;
 
 } // namespace qchem::Hamiltonian

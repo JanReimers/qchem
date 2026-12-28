@@ -1,0 +1,2 @@
+/* Doxygen's code font on Linux is Ubuntu Mono, whose Greek pi looks like an n.  DejaVu Sans Mono draws it as a pi. */
+html { --font-family-monospace: 'DejaVu Sans Mono', 'JetBrains Mono', Consolas, Monaco, monospace !important; }

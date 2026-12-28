@@ -157,7 +157,7 @@ public:
         auto wrap=[&](long i){return ((i%itsN)+itsN)%itsN;};
         const long p[3]={x,y,z};
         long r[3];
-        for (int a=0;a<3;++a) {double v=double(t[a]); for (int b=0;b<3;++b) v+=g.W(a+1,b+1)*double(p[b]); r[a]=wrap(std::lround(v));}
+        for (int a=0;a<3;++a) {double v=double(t[a]); for (int b=0;b<3;++b) v+=g.W(a,b)*double(p[b]); r[a]=wrap(std::lround(v));}
         return Lin(r[0],r[1],r[2]);
     }
     size_t Lin(long x, long y, long z) const {return (size_t(x)*itsN+y)*itsN+z;}

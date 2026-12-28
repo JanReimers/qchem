@@ -11,7 +11,7 @@
 #include <stdexcept>
 
 import qchem.Structure;                 // Molecule, Atom, Structure
-import qchem.Constants;   // Pi, Pi32
+import qchem.Constants;   // π, π32
 import qchem.UnitCell;                   // UnitCell (uniform periodic mesh)
 import qchem.Mesh.Quadrature;          // qcMesh::Integrate (over qcMath ScalarFunction)
 import qchem.Reporting;                 // report::Scope: the mesh files its fields one level into the caller's scope
@@ -76,7 +76,7 @@ TEST(MolecularMesh, CoincidentDimerEqualsAtom)
     double I1=qcMesh::Integrate(m1,g);
     double I2=qcMesh::Integrate(m2,g);
     EXPECT_NEAR(I2,I1,1e-12);             // coincident dimer == single atom (no 0/0 corruption)
-    EXPECT_NEAR(I1,Pi32,1e-4);            // and both reproduce integral exp(-r^2) d^3r = pi^{3/2}
+    EXPECT_NEAR(I1,π32,1e-4);            // and both reproduce integral exp(-r^2) d^3r = pi^{3/2}
 }
 
 // Additivity: a well-separated dimer integrates the sum of two atom-centred Gaussians to 2 pi^{3/2}.
@@ -91,7 +91,7 @@ TEST(MolecularMesh, SeparatedDimerIsAdditive)
     auto m=MakeMesh(dimer, mp);
 
     TwoGauss f(RA,RB);
-    EXPECT_NEAR(qcMesh::Integrate(m,f),2*Pi32,1e-3);
+    EXPECT_NEAR(qcMesh::Integrate(m,f),2*π32,1e-3);
 }
 
 // A far second atom must not corrupt the integral of a function localised on the first.
@@ -106,7 +106,7 @@ TEST(MolecularMesh, FarAtomDoesNotCorrupt)
     auto m=MakeMesh(dimer, mp);
 
     GaussAt g(RA);                        // localised on atom A only
-    EXPECT_NEAR(qcMesh::Integrate(m,g),Pi32,1e-3);
+    EXPECT_NEAR(qcMesh::Integrate(m,g),π32,1e-3);
 }
 
 // ---- The uniform periodic (UnitCell) mesh -----------------------------------------------------------
@@ -129,7 +129,7 @@ class CosSqX : public ScalarFunction<double>
     double itsA;
 public:
     explicit CosSqX(double a) : itsA(a) {}
-    double  operator()(const rvec3_t& r) const override { double c=std::cos(2*Pi*r.x/itsA); return c*c; }
+    double  operator()(const rvec3_t& r) const override { double c=std::cos(2*π*r.x/itsA); return c*c; }
 };
 } //anon
 
@@ -166,7 +166,7 @@ TEST(LatticeMesh, ECutDerivesNyquistDivisions)
     qcMesh::MeshParams mp; mp.nUniform=3; mp.eCut=eCut;   // nUniform deliberately too small -> must be ignored
     auto m=MakeMesh(cell, mp);
 
-    const int nExpect=int(std::ceil(2.0*a*std::sqrt(2.0*eCut)/Pi));
+    const int nExpect=int(std::ceil(2.0*a*std::sqrt(2.0*eCut)/π));
     EXPECT_EQ(m.size(), size_t(nExpect)*nExpect*nExpect);
     EXPECT_GT(nExpect, 3);                                 // and the manual nUniform=3 was NOT used
     EXPECT_NEAR(qcMesh::Integrate(m,One()), a*a*a, 1e-9);  // still a valid volume quadrature
@@ -267,7 +267,7 @@ TEST(LatticeMesh, BeckeCellIntegratesConstantToVolume)
 TEST(LatticeMesh, BeckeFCCIntegratesLatticeGaussian)
 {
     const auto& f=FCCBecke::Get();
-    const double alpha=1.0, exact=2*std::pow(Pi/alpha,1.5);
+    const double alpha=1.0, exact=2*std::pow(π/alpha,1.5);
     EXPECT_NEAR(qcMesh::Integrate(f.mesh,LatticeGauss(f.cell,alpha))/exact, 1.0, 1e-4);
 }
 
@@ -277,7 +277,7 @@ TEST(LatticeMesh, BeckeFCCIntegratesLatticeGaussian)
 TEST(LatticeMesh, BeckeCapturesSharpCoreField)
 {
     const auto& f=FCCBecke::Get();
-    const double alpha=100.0, exact=2*std::pow(Pi/alpha,1.5);
+    const double alpha=100.0, exact=2*std::pow(π/alpha,1.5);
     LatticeGauss sharp(f.cell,alpha);
     EXPECT_NEAR(qcMesh::Integrate(f.mesh,sharp)/exact, 1.0, 1e-4);
 
@@ -413,7 +413,7 @@ TEST(LatticeMesh, ThePeriodicBeckeWeightResponseIsTheSameBitsAtAnyWorkerCount)
         EXPECT_EQ(r4.gradient[a].z, r1.gradient[a].z) << "atom " << a << ": the 4-worker response is not the serial one bit for bit";
     }
     ASSERT_GT(big, 1e-6) << "a vanishing response cannot show the reduction is ordered";
-    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++)
+    for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++)
         EXPECT_EQ(r4.virial(a,b), r1.virial(a,b)) << "the 4-worker response virial is not the serial one, component " << a << b;
 }
 

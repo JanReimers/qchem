@@ -1,17 +1,15 @@
 // File: ElectronConfigurations/Imp/Smearing.C  The smearing functions' bodies (see the interface for the derivations).
 module qchem.Smearing;
 import std.compat;
+import qchem.Constants;   // π12
 
 namespace qchem
 {
 
 namespace
 {
-// sqrt(pi) and sqrt(2 pi) correctly rounded from the TRUE values (0x1.c5bf891b4ef6bp+0, 0x1.40d931ff62706p+1).  Not qchem.Constants'
-// Pi12: that is std::sqrt(M_PI), the root of the ROUNDED pi, one ulp lower (0x...6ap+0) -- the same name, a different double.
-constexpr double kSqrtPi  =1.7724538509055160273;
 constexpr double kSqrt2   =std::numbers::sqrt2;   // == 1.4142135623730950488, bit for bit
-constexpr double kSqrt2Pi =2.5066282746310005024;
+constexpr double kSqrt2Pi =2.5066282746310005024;   // sqrt(2 pi)
 constexpr double kGaussReach=8.0;    // e^{-64} ~ 1.6e-28: every Gaussian-weighted term is below double roundoff of 1
 constexpr double kFermiReach=40.0;   // e^{-40} ~ 4e-18 (the old FermiOccupancy guard)
 
@@ -26,7 +24,7 @@ double Hermite(int n, double y)
 //! Methfessel-Paxton's \f$A_n=(-1)^n/(n!\,4^n\sqrt\pi)\f$.
 double MP_A(int n)
 {
-    double a=1.0/kSqrtPi;
+    double a=1.0/π12;
     for (int k=1;k<=n;k++) a*=-1.0/(4.0*k);
     return a;
 }
@@ -82,7 +80,7 @@ double Smearing::Delta(double e, double mu) const
         case Kind::MarzariVanderbilt:
         {
             const double u=y+1.0/kSqrt2;   // delta = e^{-u^2} (1 + sqrt2 u) / sqrt(pi)
-            return std::exp(-u*u)*(1.0+kSqrt2*u)/kSqrtPi;
+            return std::exp(-u*u)*(1.0+kSqrt2*u)/π12;
         }
     }
     throw std::logic_error("Smearing::Delta: unknown kind");

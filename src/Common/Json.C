@@ -1,7 +1,7 @@
 // File: Common/Json.C  nlohmann/json's header in exactly one BMI, and the names the project uses exported.
 //
 // WHY ONE MODULE.  json is header-only templates, so every module interface that included it absorbed about 30 MB into its BMI.  Here the
-// header sits in one BMI and the names are exported (the qchem.Blaze.Core pattern).  When upstream's nlohmann.json module stops being
+// header sits in one BMI and the names are exported (the qchem.Blaze.Internal.Core pattern).  When upstream's nlohmann.json module stops being
 // experimental this file becomes `export import nlohmann.json;`.  Not fixed here: json's template instantiation cost in a TU that uses it.
 module;
 #include <nlohmann/json.hpp>

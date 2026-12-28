@@ -102,12 +102,12 @@ public:
             { if (why.empty() && !b->CanVirialKinetic()) why="Kinetic: the basis block "+b->Name()+" gives no kinetic virial"; });
         return why;
     }
-    virtual rmat3d_t Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
+    virtual rmat3_t Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return VirialBlock<T>(bs, s, w, st);}
-    virtual void AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override
+    virtual void AddVirial(rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const override
     {
-        const rmat3d_t v=D->DM_Virial(this, st);
-        for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=0.5*v(a,b);
+        const rmat3_t v=D->DM_Virial(this, st);
+        for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)+=0.5*v(a,b);
     }
 
     //! \brief THE QUOTIENT RANGE AUDIT: \f$\hat T=\tfrac12 p^2\ge0\f$, so every Rayleigh quotient of the kinetic operator is
@@ -137,7 +137,7 @@ private:
         return *r;
     }
     //! ONE virial body for both block scalars, as PullbackBlock.
-    template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
+    template <class U> rmat3_t VirialBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
     {
         const auto r=bs->MakeKineticVirial(w, st);
         if (!r) throw std::logic_error("Kinetic::Virial: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");

@@ -852,14 +852,14 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     EXPECT_TRUE(cx.CanPullbackOverlap() && cx.CanVirialOverlap() && re.CanPullbackOverlap() && re.CanVirialOverlap()) << "a GPW block gives the overlap pullback and virial";
 
     const rvec3vec_t Fc=ham.MakeForces(&cxBS, cdc.get(), Wc, st.get()), Fr=ham.MakeForces(&reBS, cdr.get(), Wr, st.get());
-    const rmat3d_t   Vc=ham.MakeVirial(&cxBS, cdc.get(), Wc, st.get()), Vr=ham.MakeVirial(&reBS, cdr.get(), Wr, st.get());
+    const rmat3_t   Vc=ham.MakeVirial(&cxBS, cdc.get(), Wc, st.get()), Vr=ham.MakeVirial(&reBS, cdr.get(), Wr, st.get());
     double bigF=0.0, dF=0.0, bigV=0.0, dV=0.0;
     for (size_t A=0;A<2;A++)
     {
         bigF=std::max({bigF, std::fabs(Fc[A].x), std::fabs(Fc[A].y), std::fabs(Fc[A].z)});
         dF  =std::max({dF, std::fabs(Fc[A].x-Fr[A].x), std::fabs(Fc[A].y-Fr[A].y), std::fabs(Fc[A].z-Fr[A].z)});
     }
-    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) { bigV=qchem::NanMax(bigV, std::fabs(Vc(a,b))); dV=qchem::NanMax(dV, std::fabs(Vc(a,b)-Vr(a,b))); }
+    for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) { bigV=qchem::NanMax(bigV, std::fabs(Vc(a,b))); dV=qchem::NanMax(dV, std::fabs(Vc(a,b)-Vr(a,b))); }
     std::printf("  [GPW kinetic + PP + Pulay] max|F| %.3e |F_c - F_r| %.2e   max|V| %.3e |V_c - V_r| %.2e\n", bigF, dF, bigV, dV);
     ASSERT_GT(bigF, 1e-3) << "a vanishing force cannot show the walk is wired";
     ASSERT_GT(bigV, 1e-3) << "a vanishing virial cannot show the walk is wired";
@@ -869,7 +869,7 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     // LMultiplet-pair order, so 1 and 4 workers give the SAME bits.  The old arrival-order fold changed the 4-worker force from run to run, and
     // only the weekly TSan run (threaded) saw it; this gate runs in every (serial) sweep.
     {
-        rvec3vec_t F1, F4; rmat3d_t V1, V4;
+        rvec3vec_t F1, F4; rmat3_t V1, V4;
         { qchem::ScopedWorkerThreads one(1);  F1=ham.MakeForces(&cxBS, cdc.get(), Wc, st.get()); V1=ham.MakeVirial(&cxBS, cdc.get(), Wc, st.get()); }
         { qchem::ScopedWorkerThreads four(4);
           ASSERT_EQ(qchem::WorkerThreads(), 4) << "the threaded walk would not run at 4 workers (a vacuous gate)";
@@ -880,14 +880,14 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
             EXPECT_EQ(F4[A].y, F1[A].y) << "atom " << A << ": the 4-worker force is not the serial one bit for bit";
             EXPECT_EQ(F4[A].z, F1[A].z) << "atom " << A << ": the 4-worker force is not the serial one bit for bit";
         }
-        for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++)
+        for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++)
             EXPECT_EQ(V4(a,b), V1(a,b)) << "the 4-worker virial is not the serial one bit for bit, component " << a << b;
     }
 
     // The STRESS is the virial over the cell volume, unsymmetrised (CellHalf_Design §5); with a term that has no virial it REFUSES, naming it.
-    const rmat3d_t σ=ham.RefreshFor(&cxBS, cdc.get()).Stress(Wc, cell);
+    const rmat3_t σ=ham.RefreshFor(&cxBS, cdc.get()).Stress(Wc, cell);
     const double Ω=cell.GetCellVolume();
-    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) EXPECT_DOUBLE_EQ(σ(a,b), Vc(a,b)/Ω) << "Stress = MakeVirial / Ω, component " << a << b;
+    for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) EXPECT_DOUBLE_EQ(σ(a,b), Vc(a,b)/Ω) << "Stress = MakeVirial / Ω, component " << a << b;
     // A local field WITHOUT the closed-Gaussian form (a Gaussian-smeared nucleus) takes GPW's grid sweep, which has no derivative: the term
     // HAS the face, and its GPW block refuses ("...gives no species-field virial").
     const Pseudopotential::GaussianSmearedNucleus smeared(0.5);
@@ -1032,7 +1032,7 @@ TEST(RealComplexTerms, TheBeckeXcPullbackFoldsTheKBlocksOfOneLatticeBasisToThePe
     ASSERT_TRUE(Vf) << Vf.Error().why;
     ASSERT_TRUE(Vp) << Vp.Error().why;
     double vbig=0.0, vd=0.0;
-    for (size_t a=1;a<=3;a++) for (size_t c=1;c<=3;c++)
+    for (size_t a=0;a<3;a++) for (size_t c=0;c<3;c++)
     {
         vbig=qchem::NanMax(vbig, std::fabs((*Vp)(a,c)));
         vd  =qchem::NanMax(vd,   std::fabs((*Vf)(a,c)-(*Vp)(a,c)));
@@ -1098,10 +1098,10 @@ TEST(RealComplexTerms, TheGPWHartreePullbackFoldsTheKBlocksOfOneLatticeBasisToTh
     ASSERT_GT(big, 1e-4) << "a vanishing pullback cannot show the fold is wired";
     EXPECT_LT(d, 1e-12*big) << "the folded Hartree pullback differs from the per-block sum";
     const tStatic_VC<dcmplx>& vc=vh;
-    const rmat3d_t Vf=vc.VirialBlocks(b, st.get());
-    const rmat3d_t Vp=VirialEachBlock<dcmplx>(vc, b, st.get());
+    const rmat3_t Vf=vc.VirialBlocks(b, st.get());
+    const rmat3_t Vp=VirialEachBlock<dcmplx>(vc, b, st.get());
     double vbig=0.0, vd=0.0;
-    for (size_t a=1;a<=3;a++) for (size_t c=1;c<=3;c++) { vbig=qchem::NanMax(vbig, std::fabs(Vp(a,c))); vd=qchem::NanMax(vd, std::fabs(Vf(a,c)-Vp(a,c))); }
+    for (size_t a=0;a<3;a++) for (size_t c=0;c<3;c++) { vbig=qchem::NanMax(vbig, std::fabs(Vp(a,c))); vd=qchem::NanMax(vd, std::fabs(Vf(a,c)-Vp(a,c))); }
     std::printf("  [GPW Hartree fold] max|V| %.3e  |V_folded - V_per-block| %.2e\n", vbig, vd);
     ASSERT_GT(vbig, 1e-4);
     EXPECT_LT(vd, 1e-12*vbig) << "the folded Hartree virial differs from the per-block sum";

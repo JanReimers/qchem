@@ -122,9 +122,9 @@ public:
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeAtomCentredOverlapPullback(const Structure*, const AtomCentredSet&,
                                                                               const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
     {return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"this basis gives no pullback of its overlap with an atom-centred set"});}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeAtomCentredOverlapVirial(const Structure*, const AtomCentredSet&,
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeAtomCentredOverlapVirial(const Structure*, const AtomCentredSet&,
                                                                             const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
-    {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"this basis gives no virial of its overlap with an atom-centred set"});}
+    {return Outcome<rmat3_t,AD::NoGradient>::Fail({"this basis gives no virial of its overlap with an atom-centred set"});}
     //!@}
 };
 

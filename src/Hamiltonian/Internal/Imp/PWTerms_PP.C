@@ -18,7 +18,7 @@ import qchem.BasisSet.Orbital_PP_IBS;             // cast bs ACROSS to the speci
 import qchem.Fitting.FunctionFitter;        // Fitting::Factory (both PW fitters) + ProjectedDensity_G / ProjectedScalar_R
 import qchem.Structure;                       // Structure::G0Background() -- the G=0 alignment (term-side)
 import qchem.FaceMissing;                     // RequireFace: a basis without the species-field service is said, with its ID
-import qchem.Constants;                       // FourPi (the KB range bound)
+import qchem.Constants;                       // Fourπ (the KB range bound)
 import qchem.Parallel;                        // InnerThreads: the envelopes' radial samples are threaded, bit-identically
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
 
@@ -162,7 +162,7 @@ OperatorRangeBound ProjectorRangeBound(const Structure& st, const Pseudopotentia
             const double scale=1.0/std::sqrt(2.0*rs->SharpnessR(s.Z,p));   // r_l
             RadialEnvelope env([rs,Z=s.Z,p](double r){return rs->RadialR(Z,p,r);}, scale);
             const double one=std::sqrt(2.0*l+1.0)*env.l1;
-            v.push_back(P{l, nl.Weight(s.Z,p), std::move(env), one, std::sqrt((2.0*l+1.0)/FourPi)});
+            v.push_back(P{l, nl.Weight(s.Z,p), std::move(env), one, std::sqrt((2.0*l+1.0)/Fourπ)});
         }
     }
     auto side=[&](bool upper)

@@ -860,7 +860,7 @@ void Hubbard_U::BuildGeometry(const cbs_t* bs) const
         std::vector<std::vector<rmat_t>> reps(itsManifolds.size());
         for (size_t M=0;M<itsManifolds.size();M++)
         {
-            std::vector<rmat3d_t> R;
+            std::vector<rmat3_t> R;
             for (const HubbardKSumImage& im : itsManifolds[M].kSumImages) R.push_back(im.R);
             reps[M]=Symmetry::Molecule::BuildOnSiteRep(lm[M], R);
         }

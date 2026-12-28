@@ -9,7 +9,7 @@
 // count, is absent: the value is straight-line scalar code.
 module qchem.Hamiltonian.Internal.VWN_Correlation;
 import std.compat;
-import qchem.Constants;   // FourPi
+import qchem.Constants;   // Fourπ
 import qchem.AD.Enzyme;
 
 namespace qchem::Hamiltonian
@@ -37,7 +37,7 @@ inline double VWN_G(double x, const VWN_Params& p)
 }
 //! x = sqrt(rs), rs = (3/4 pi rho)^{1/3}, with the constant outside the cube root: cbrt(3/(4 pi rho)) overflows to inf for
 //! rho below ~1e-308 (an atom's far tail reaches the subnormals), and inf - inf in G and its derivative is NaN.
-const double kVWN_rs1=std::cbrt(3.0/FourPi);   // rs at rho = 1
+const double kVWN_rs1=std::cbrt(3.0/Fourπ);   // rs at rho = 1
 inline double VWN_x(double rho) { return std::sqrt(kVWN_rs1/std::cbrt(rho)); }
 //! f(zeta), the spin interpolation from paramagnetic (0) to ferromagnetic (1).
 inline double VWN_f(double z) { return (std::pow(1.0+z,4.0/3.0)+std::pow(1.0-z,4.0/3.0)-2.0)/kVWN_Den; }

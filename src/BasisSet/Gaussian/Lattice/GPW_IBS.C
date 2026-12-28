@@ -141,7 +141,7 @@ public:
     virtual bool CanPullbackAtomCentredOverlap(const AtomCentredSet& set) const override {return GPW_Evaluator::CanPullbackAtomCentredOverlap(set);}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeAtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
                                                                               const std::vector<size_t>& centreAtom, const mat_t<T>& G) const override;
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeAtomCentredOverlapVirial(const Structure* cl, const AtomCentredSet& set,
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeAtomCentredOverlapVirial(const Structure* cl, const AtomCentredSet& set,
                                                                             const std::vector<size_t>& centreAtom, const mat_t<T>& G) const override;
     // (The old MakeOverlap overload-set merge is gone with the field bridge -- V1.1(iii): only the no-arg
     //  <i|j> build exists now, and the 1E mixin's override dominates the shared virtual base's.)
@@ -209,8 +209,8 @@ public:
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
     virtual bool CanVirialSpeciesField(const SpeciesRadialField& f, FieldRange r) const override {return GPW_Evaluator::CanVirialLocalPP(f, r);}
     virtual bool CanVirialProjectors  (const SpeciesProjectorSet& ps)            const override {return GPW_Evaluator::CanPullbackSeparablePP(ps);}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
     virtual std::map<int,hmat_t<T>> MakeProjectorMatrixByL(const Structure* cl, const SpeciesProjectorSet& nl) const override;
 
     //! \copydoc BasisSet::CentreAdjoint::Adjoint

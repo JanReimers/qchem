@@ -4,7 +4,7 @@ module;
 
 module qchem.ValenceBasisGen;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.PeriodicTable;                    // thePeriodicTable (symbol <-> Z)
@@ -183,7 +183,7 @@ GeneratedSeedDensity GenerateSeedDensity(const ValenceBasisRecipe& r, int Ngrid,
             const double dr = rs[i+1]-rs[i];
             sum += 0.5*dr*(std::pow(rs[i],2+rpow)*f[i] + std::pow(rs[i+1],2+rpow)*f[i+1]);
         }
-        return 4.0*Pi*sum;
+        return 4.0*π*sum;
     };
     const double q     = radInt(rho, 0);
     const double meanR = q > 0.0 ? radInt(rho, 1)/q : 0.0;                                // <r> (diffuseness)

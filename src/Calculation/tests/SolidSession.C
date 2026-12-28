@@ -74,12 +74,12 @@ std::shared_ptr<const SolidSetup> SiStrainSetup(double allowance)
     return SolidSetup::Resolve(Lattice_3D(UnitCell(*Materials::Get("Si_diamond").cell), ivec3_t(1,1,1)), kSiBasis, o);
 }
 //! The Si reference under the homogeneous strain F: the cell and the atoms ride it.
-std::pair<rmat3d_t, std::vector<rvec3_t>> Strained(const PESGeometry& ref, const rmat3d_t& F)
+std::pair<rmat3_t, std::vector<rvec3_t>> Strained(const PESGeometry& ref, const rmat3_t& F)
 {
     std::vector<rvec3_t> R; for (const auto& r : ref.R) R.push_back(F*r);
     return {F*(*ref.cell), R};
 }
-rmat3d_t Hydrostatic(double e) {return rmat3d_t(1+e,0,0, 0,1+e,0, 0,0,1+e);}
+rmat3_t Hydrostatic(double e) {return rmat3_t(1+e,0,0, 0,1+e,0, 0,0,1+e);}
 
 std::shared_ptr<const SolidSetup> SiSetup(const std::vector<rvec3_t>* at=nullptr, bool imposed=false, bool statedRasters=true)
 {
@@ -345,7 +345,7 @@ TEST(SolidSession, RefusalsAreOutcomesAndAWrongCountThrows)
     std::vector<rvec3_t> broken=R; broken[1].x+=0.05;
     EXPECT_THROW((void)pes.ConvergeAt(ref.cell, broken), std::invalid_argument) << "an off-group R on an imposed setup is a wiring defect";
 
-    rmat3d_t strained=*ref.cell; for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) strained(i,j)*=1.01;   // a 1% isotropic strain
+    rmat3_t strained=*ref.cell; for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) strained(i,j)*=1.01;   // a 1% isotropic strain
     auto C=pes.ConvergeAt(strained, R);
     ASSERT_FALSE(C); EXPECT_EQ(C.Error().why, PESFailure::Why::CellChange) << C.Error().details;
 

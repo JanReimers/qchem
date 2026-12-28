@@ -5,7 +5,7 @@ module;
 #include <cassert>
 module qchem.Mesh.Angular;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Mesh.GaussLegendre;
 
 namespace qchem::qcMesh
@@ -27,7 +27,7 @@ AngularMesh GaussLegendreAngular(int L)
         thetas[i]=std::acos(gl.x[i]);
         Wt[i]    =gl.w[i];
     }
-    double delPhi=2*Pi/numPhi;            // phi nodes uniform on [0,2*pi)
+    double delPhi=2*π/numPhi;            // phi nodes uniform on [0,2*pi)
 
     int k=0;
     for (int it=0; it<numTheta; it++)

@@ -31,7 +31,7 @@ import qchem.BasisSet.Radial.Factory;                // CoulombFitLadder: the Du
 import qchem.Climb;                                  // ClimbTailEstimate: a rung's error from its difference to the rung above
 import qchem.Accuracy;                               // AccuracyTarget, ClientConsumes
 import qchem.ERI4MemoryPolicy;                       // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
-import qchem.Constants;   // FourPi
+import qchem.Constants;   // Fourπ
 import qchem.Math.SolidHarmonics;                    // RealYlm / YlmCartesian: a level's m partner in 3-D and its gradient (MakeOrbitalField)
 import qchem.Symmetry.Atom.Spherical;                // Getl / Getmls: a level's l and the m partners its block holds
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
@@ -1051,7 +1051,7 @@ public:
         return kRoot4Pi*(itsRadial.Gradient(r)*Y+itsRadial(r)*gY);
     }
 private:
-    static inline const double kRoot4Pi=std::sqrt(FourPi);
+    static inline const double kRoot4Pi=std::sqrt(Fourπ);
     double S(const rvec3_t& r) const
     {
         double s=0.0;

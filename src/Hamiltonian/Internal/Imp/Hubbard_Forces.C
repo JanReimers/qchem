@@ -104,12 +104,12 @@ rvec3vec_t Hubbard_U::Pullback(const robs_t* bs, const Spin& s, const BasisSet::
     const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<double>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
     return Value(src.MakeAtomCentredOverlapPullback(st, *itsSet, CentreAtoms(), DerivativeWeight<double>(bs, s, LentMatrix<double>(w.Lend(), "Hubbard_U"))), "Pullback");
 }
-rmat3d_t Hubbard_U::Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
+rmat3_t Hubbard_U::Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<dcmplx>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
     return Value(src.MakeAtomCentredOverlapVirial(st, *itsSet, CentreAtoms(), DerivativeWeight<dcmplx>(bs, s, LentMatrix<dcmplx>(w.Lend(), "Hubbard_U"))), "Virial");
 }
-rmat3d_t Hubbard_U::Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
+rmat3_t Hubbard_U::Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<double>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
     return Value(src.MakeAtomCentredOverlapVirial(st, *itsSet, CentreAtoms(), DerivativeWeight<double>(bs, s, LentMatrix<double>(w.Lend(), "Hubbard_U"))), "Virial");
@@ -124,12 +124,12 @@ void Hubbard_U::AddForces(rvec3vec_t& F, const cDM_CD* D, const Structure* st) c
     if (g.size()!=F.size()) throw std::logic_error("Hubbard_U::AddForces: the pullback and the force array differ in atom count");
     for (size_t A=0;A<F.size();A++) F[A]-=g[A];
 }
-void Hubbard_U::AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const
+void Hubbard_U::AddVirial(rmat3_t& V, const cDM_CD* D, const Structure* st) const
 {
     if (!(DensityID(D)==itsRefreshedID))
         throw std::logic_error("Hubbard_U::AddVirial: the refresh built W for another density (refresh with the basis for D first)");
-    const rmat3d_t v=D->DM_Virial(this, st);
-    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=v(a,b);
+    const rmat3_t v=D->DM_Virial(this, st);
+    for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)+=v(a,b);
 }
 
 } // namespace qchem::Hamiltonian

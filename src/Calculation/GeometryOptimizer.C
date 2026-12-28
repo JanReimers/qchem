@@ -20,7 +20,7 @@ import std.compat;
 export import qchem.PotentialEnergySurface;   // the surface it drives, PESGeometry, PESFailure
 export import qchem.Optimize.Minimize;        // the cost faces, the stepper, the stopping rule, the driver
 export import qchem.Optimize.TrustRegion;     // TrustOptions
-export import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3d_t
+export import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3_t
 import qchem.Blaze;                           // eigen
 import qchem.Reporting;                       // the point's SCF iterations, into the minimizer's row
 import qchem.Policy;                          // the Auto algorithm choice reports itself
@@ -53,7 +53,7 @@ public:
 //! One point-group operation for \c CartesianMap's symmetrization: atom a goes to atom \c perm[a], at \c rotation · R_a (about the origin).
 struct SymmetryOperation
 {
-    rmat3d_t            rotation;
+    rmat3_t            rotation;
     std::vector<size_t> perm;
 };
 

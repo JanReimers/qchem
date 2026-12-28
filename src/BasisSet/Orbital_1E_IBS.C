@@ -55,8 +55,8 @@ public:
     //! at fixed D and fractional k (no ½), the channel-A image virial for functions that ride the atoms.  CLIENT: the kinetic term's virial.
     //! NOT pure: a family without a strain derivative refuses by default.
     virtual bool CanVirialKinetic() const {return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const PairWeights&, const Structure*) const
-        {return NoGeometryDerivativeYet<rmat3d_t>("this basis block", "kinetic virial (strain derivative)");}
+    virtual Outcome<rmat3_t,AD::NoGradient> MakeKineticVirial(const PairWeights&, const Structure*) const
+        {return NoGeometryDerivativeYet<rmat3_t>("this basis block", "kinetic virial (strain derivative)");}
     //!@}
 };
 

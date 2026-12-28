@@ -38,8 +38,8 @@ TEST(SphericalRep, p_multiplet_equals_R)
     for (const SymOp& op : std::initializer_list<SymOp>{ Op::Cn(z,2), Op::Cn(z,4), Op::Cn(d,2), Op::Sigma(y), Op::Inversion() })
     {
         rmat_t D = SphericalLMultipletRep(Pxyz()).Rep(op.W);
-        for (int i=1;i<=3;i++) for (int j=1;j<=3;j++)
-            EXPECT_NEAR(D(i-1,j-1), op.W(i,j), 1e-12);
+        for (int i=0;i<3;i++) for (int j=0;j<3;j++)
+            EXPECT_NEAR(D(i,j), op.W(i,j), 1e-12);
     }
 }
 

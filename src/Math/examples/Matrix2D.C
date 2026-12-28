@@ -4,9 +4,9 @@ import qchem.Matrix2D;
 
 int main()
 {
-    const rmat2d_t M(0.8, 0.3,                                   // the values of u and v at the surface
+    const rmat2_t M(0.8, 0.3,                                   // the values of u and v at the surface
                      0.5, -1.0);                                 // their slopes
-    const rvec2d_t wanted(1.0, 0.0);
-    const rvec2d_t ab = Invert(M)*wanted;
+    const rvec2_t wanted(1.0, 0.0);
+    const rvec2_t ab = Invert(M)*wanted;
     return norm(M*ab - wanted) < 1e-15 ? 0 : 1;
 }

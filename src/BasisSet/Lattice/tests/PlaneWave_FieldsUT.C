@@ -13,7 +13,7 @@
 #include "gtest/gtest.h"
 
 import qchem.Tests.PW_Fields;   // the direct-grid oracles + PWFixture
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS;
 import qchem.BasisSet.PlaneWave.Evaluators;   // PW_Grid_Evaluator -- a UNIT TEST may reach the internal
 import qchem.BasisSet.Lattice.BasisSet;   // Factory(Type::PW, lat, Ecut, loc, nl) -> Complex_BS*
@@ -116,14 +116,14 @@ TEST(PlaneWaveFields, HartreeSingleCosineMatchesPoisson)
 
     rvec3_t G0=F.B().ToCartesian(rvec3_t(1,0,0));
     double  g02=G0*G0;                                       // (2 pi/a)^2 for the cubic cell
-    EXPECT_NEAR(g02, (2*Pi/F.a)*(2*Pi/F.a), 1e-12);
+    EXPECT_NEAR(g02, (2*π/F.a)*(2*π/F.a), 1e-12);
 
     auto VH=HartreeVtilde(rho, F.B());
     EXPECT_NEAR(std::abs(VH(ivec3_t(0,0,0))), 0.0,            1e-14);  // dG=0 dropped
-    EXPECT_NEAR(std::real(VH(ivec3_t(1,0,0))), 4*Pi*A/g02,    1e-12);
+    EXPECT_NEAR(std::real(VH(ivec3_t(1,0,0))), 4*π*A/g02,    1e-12);
     EXPECT_NEAR(std::imag(VH(ivec3_t(1,0,0))), 0.0,           1e-14);
 
-    EXPECT_NEAR(HartreeEnergy(rho,F.B(),F.Omega), F.Omega*4*Pi*A*A/g02, 1e-10);
+    EXPECT_NEAR(HartreeEnergy(rho,F.B(),F.Omega), F.Omega*4*π*A*A/g02, 1e-10);
 }
 
 
@@ -135,7 +135,7 @@ TEST(PlaneWaveFields, HartreeMatrixElementsAndHermiticity)
     RhoG rho;
     rho[ivec3_t( 1,0,0)] = A;
     rho[ivec3_t(-1,0,0)] = A;
-    double g02=(2*Pi/F.a)*(2*Pi/F.a);
+    double g02=(2*π/F.a)*(2*π/F.a);
 
     chmat_t V=F.pw.OverlapMatrix(HartreeVtilde(rho, F.B()));
     size_t n=F.pw.GetNumFunctions();
@@ -145,7 +145,7 @@ TEST(PlaneWaveFields, HartreeMatrixElementsAndHermiticity)
         for (size_t j=0;j<n && !found;j++)
             if (F.pw.GetGIndex(i)-F.pw.GetGIndex(j)==ivec3_t(1,0,0))
             {
-                EXPECT_NEAR(std::real(dcmplx(V(i,j))), 4*Pi*A/g02, 1e-12);
+                EXPECT_NEAR(std::real(dcmplx(V(i,j))), 4*π*A/g02, 1e-12);
                 EXPECT_NEAR(std::abs(dcmplx(V(i,j))-std::conj(dcmplx(V(j,i)))), 0.0, 1e-14);
                 found=true;
             }
@@ -212,7 +212,7 @@ TEST(PlaneWaveFields, BasisRepulsionMatchesPoisson)
         for (size_t j=0;j<n && !found;j++)
             if (F.pw.GetGIndex(i)-F.pw.GetGIndex(j)==ivec3_t(1,0,0))
             {
-                EXPECT_NEAR(std::real(dcmplx(VH(i,j))), 4*Pi*A/g02, 1e-7);
+                EXPECT_NEAR(std::real(dcmplx(VH(i,j))), 4*π*A/g02, 1e-7);
                 found=true;
             }
     EXPECT_TRUE(found);
@@ -304,7 +304,7 @@ TEST(PlaneWaveFields, TheRasterVoxelMapIsIntegerOnAnInvariantGridAndThrowsOnAnyO
     const Matrix3D<double> swapXY(0,1,0, 1,0,0, 0,0,1), c3hex(0,-1,0, 1,-1,0, 0,0,1), id(1,0,0, 0,1,0, 0,0,1);
     auto asW=[](const Matrix3D<double>& W, const BasisSet::PlaneWave::RasterVoxelMapT& M)
     {
-        for (int a=0;a<3;++a) for (int b=0;b<3;++b) if (double(M[a][b])!=W(a+1,b+1)) return false;
+        for (int a=0;a<3;++a) for (int b=0;b<3;++b) if (double(M[a][b])!=W(a,b)) return false;
         return true;
     };
     EXPECT_TRUE(asW(swapXY, RasterVoxelMap(swapXY, ivec3_t(15,15,15)))) << "on an isotropic grid the map is W itself";

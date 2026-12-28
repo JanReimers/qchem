@@ -18,7 +18,7 @@ export import qchem.Outcome;                // the admission answers
 export import qchem.SlotMap;                // OnceSlot: CoulombFitSlot (the setups and facades hold the run's slot)
 export import qchem.Hamiltonian.Dispersion; // the dispersion model and its D3 parameters (DispersionTerm)
 import qchem.Structure;                     // Structure (the admission rules' structure)
-import qchem.Types;                         // rmat3d_t (the site rotations, the dispersion cell)
+import qchem.Types;                         // rmat3_t (the site rotations, the dispersion cell)
 
 export namespace qchem::Hamiltonian
 {
@@ -163,7 +163,7 @@ export namespace qchem::Hamiltonian
     struct HubbardKSumImage
     {
         size_t   source = 0;   //!< the manifold whose n this op carries here
-        rmat3d_t R;            //!< the fold op's Cartesian rotation, \f$AWA^{-1}\f$
+        rmat3_t R;            //!< the fold op's Cartesian rotation, \f$AWA^{-1}\f$
         bool operator==(const HubbardKSumImage&) const = default;
     };
 
@@ -206,8 +206,8 @@ export namespace qchem::Hamiltonian
         //! \c PseudoAtomic: the radial \f$R(r)=\sum_tc_tr^{l+2n_t}e^{-\alpha_tr^2}\f$ (any scale; the term normalises).
         //! The facade fills it from the pseudo-atom (\c PseudoAtomOrbitals) when empty.
         std::vector<Math::Gaussian> atomicFunction;
-        std::vector<rmat3d_t> siteOps;    //!< the site group's Cartesian rotations; empty = C_1
-        std::vector<rmat3d_t> greyOps;    //!< the PARENT group (the coordination's point group), for PARENTAGE
+        std::vector<rmat3_t> siteOps;    //!< the site group's Cartesian rotations; empty = C_1
+        std::vector<rmat3_t> greyOps;    //!< the PARENT group (the coordination's point group), for PARENTAGE
                                           //!< labels only (which parent irrep a site level descends from); empty = siteOps
         std::vector<HubbardKSumImage> kSumImages;   //!< the folded k-sum's completion onto this manifold (see the struct); empty = not folded
         //! \brief THE FORM of \f$E_U\f$: the Löwdin block's EIGENVALUES (Dudarev, rotationally invariant) when true, CP2K's DIAGONAL
@@ -252,7 +252,7 @@ export namespace qchem::Hamiltonian
     {
         Dispersion              model=Dispersion::None;
         D3Params                params;
-        std::optional<rmat3d_t> lattice;
+        std::optional<rmat3_t> lattice;
         double                  epsPerAtom=0.0;
     };
 

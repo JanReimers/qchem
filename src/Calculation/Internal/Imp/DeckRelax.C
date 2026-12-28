@@ -88,7 +88,7 @@ public:
     };
     RecordingSurface(SolidSession& s, std::function<void(const Record&)> onBest) : itsS(s), itsOnBest(std::move(onBest)) {}
     PESGeometry Reference() const override {return itsS.Reference();}
-    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R, const PESRequest& want) override
+    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R, const PESRequest& want) override
     {
         Record r;
         r.geometry=itsS.Reference(); r.geometry.cell=cell; r.geometry.R=R;
@@ -112,10 +112,10 @@ private:
 //! and the positions replaced.  \a name names it, \a comment says where it came from.
 static json RelaxedEntry(const Structure& st, const std::string& pp, const PESGeometry& g, const std::string& name, const std::string& comment)
 {
-    const rmat3d_t& A=*g.cell;
+    const rmat3_t& A=*g.cell;
     json vecs=json::array();
-    for (size_t j=1;j<=3;j++) vecs.push_back({A(1,j),A(2,j),A(3,j)});   // the lattice vectors are the cell matrix's COLUMNS
-    const rmat3d_t Ainv=Invert(A);
+    for (size_t j=0;j<3;j++) vecs.push_back({A(0,j),A(1,j),A(2,j)});   // the lattice vectors are the cell matrix's COLUMNS
+    const rmat3_t Ainv=Invert(A);
     json atoms=json::array();
     size_t k=0;
     st.ForEachSite([&](int Z, const rvec3_t&, bool flip)
@@ -152,7 +152,7 @@ RelaxResult RunRelax(const RunSpec& spec, const RunSpec::PostAction& a, std::uni
     const std::vector<Symmetry::SymOp> ops= a.group==PA::RelaxGroup::None ? S->KeptOps(S->lattice)
                                           : S->imposed ? S->KeptOps(S->lattice) : S->DetectedOps(S->lattice);
     double aMax=0.0;   // the map's symmetry check at the detection tolerance, in bohr (as MakeSolidGeometryRun)
-    for (size_t j=1;j<=3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)+(*ref.cell)(3,j)*(*ref.cell)(3,j)));
+    for (size_t j=0;j<3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(0,j)*(*ref.cell)(0,j)+(*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)));
     std::unique_ptr<const CoordinateMap> map;
     size_t nInt=0, nCell=0;
     if (a.cell)
@@ -251,7 +251,7 @@ RelaxResult RunRelax(const RunSpec& spec, const RunSpec::PostAction& a, std::uni
             const auto& it=hist[k];
             row["maxAbsG"]=it.maxGradient; row["rmsG"]=it.rmsGradient; row["step"]=it.stepLength; row["accepted"]=it.accepted;
         }
-        json cell=json::array(); for (size_t j=1;j<=3;j++) cell.push_back({(*rec.geometry.cell)(1,j),(*rec.geometry.cell)(2,j),(*rec.geometry.cell)(3,j)});
+        json cell=json::array(); for (size_t j=0;j<3;j++) cell.push_back({(*rec.geometry.cell)(0,j),(*rec.geometry.cell)(1,j),(*rec.geometry.cell)(2,j)});
         json R=json::array(); for (const auto& x : rec.geometry.R) R.push_back({x.x,x.y,x.z});
         row["cell_bohr"]=cell; row["R_bohr"]=R;
         h.push_back(row);
@@ -269,8 +269,8 @@ RelaxResult RunRelax(const RunSpec& spec, const RunSpec::PostAction& a, std::uni
     {
         out.ok=true;
         out.record["energy"]=r->value;
-        const rmat3d_t& A=*r->geometry.cell; const rmat3d_t& A0=*ref.cell;
-        double strain=0.0; for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) strain=std::max(strain, std::fabs(A(i,j)-A0(i,j)));
+        const rmat3_t& A=*r->geometry.cell; const rmat3_t& A0=*ref.cell;
+        double strain=0.0; for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) strain=std::max(strain, std::fabs(A(i,j)-A0(i,j)));
         os<<std::setprecision(12)<<"CONVERGED in "<<r->Steps()<<" steps ("<<surface.records.size()<<" points): E "<<r->value<<" Ha, dE "
           <<std::scientific<<std::setprecision(4)<<r->value-*surface.records.front().energy<<" Ha from the deck's geometry";
         if (a.cell) os<<", max|dA| "<<strain<<" bohr";

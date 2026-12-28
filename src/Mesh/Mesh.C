@@ -36,7 +36,7 @@ class MeshWeightResponse
 {
 public:
     virtual ~MeshWeightResponse()=default;
-    struct Result { rvec3vec_t gradient; rmat3d_t virial; };
+    struct Result { rvec3vec_t gradient; rmat3_t virial; };
     virtual Result Pullback(const Mesh& m, const rvec_t& f) const=0;
 };
 

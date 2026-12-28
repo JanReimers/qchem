@@ -1,4 +1,4 @@
-// File: BlazeCore.C  The one place that includes Blaze's headers.
+// File: Math/Internal/BlazeCore.C  The one place that includes Blaze's headers.
 //
 // Blaze is textual (header-only expression templates), so whichever module interface #includes it absorbs it into its BMI.
 // Before this module two interfaces did (qchem.Types and qchem.Blaze), so every importer of both saw two copies of each Blaze
@@ -9,18 +9,12 @@
 module;
 #include <blaze/Math.h>
 
-//! \brief qchem.Blaze.Core: Blaze's headers, included once, and the names from them that qchem uses.
+//! \file Math/Internal/BlazeCore.C
+//! \brief Blaze's headers, included once, and the names from them that qchem uses.
 //! \ingroup qcMath
 //!
-//! This is the lowest of the three levels described on the page \ref blaze_levels.  Do not import it: import \ref Types_usage "qchem.Types" or
-//! \ref Blaze_usage "qchem.Blaze", which re-exports everything here.  A Blaze name that is missing from qchem is added to the list in this file.
-//!
-//! The one function defined here is \ref qchem::Schur, the element-by-element product of two matrices.
-//!
-//! \anchor BlazeCore_usage
-//! \par Usage
-//! \include Math/examples/Schur.C
-export module qchem.Blaze.Core;
+//! \ref blaze_levels_core "Why it exists".  Only \c qchem.Types and \c qchem.Blaze import it, and neither re-exports it.
+export module qchem.Blaze.Internal.Core;
 
 export namespace blaze
 {
@@ -136,24 +130,6 @@ export namespace blaze
     using blaze::operator*=;
     using blaze::operator/=;
     using blaze::operator<<;
-}
-
-// The element-wise product by NAME (D-BLAZE-PERCENT, user 2026-12-03: "Lets just use named Schur(A, B) in our code").  Blaze spells it
-// `A % B`, but its `%` on two VECTORS is the CROSS product, and a using-declaration cannot re-export one overload without the other.
-export namespace qchem
-{
-    //! \brief The Schur product \f$(A\circ B)_{ij}=A_{ij}\,B_{ij}\f$: element by element, for two matrices of the same shape.
-    //!
-    //! Also called the Hadamard product.  A common use is a trace: \f$\mathrm{Tr}(DS)=\sum_{ij}(D\circ S^T)_{ij}\f$ needs \f$n^2\f$ multiplications,
-    //! where forming \f$DS\f$ first needs \f$n^3\f$.
-    //!
-    //! Like Blaze's own operators it returns an expression, not a matrix: nothing is computed, and no temporary is made, until the whole
-    //! expression is assigned or summed (\ref blaze_levels_expression).  Two vectors are refused at compile time.  \ref blaze_levels_percent says why
-    //! this is not an operator.
-    template <class MT1, class MT2>
-        requires (blaze::IsMatrix_v<std::remove_cvref_t<MT1>> && blaze::IsMatrix_v<std::remove_cvref_t<MT2>>)
-    decltype(auto) Schur(const MT1& a, const MT2& b)
-    {
-        return a % b;
-    }
+    using blaze::operator%;      // for qchem::Schur alone: qchem.Blaze gives an importer no %
+    using blaze::IsMatrix_v;     // Schur's constraint
 }

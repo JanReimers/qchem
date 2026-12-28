@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <string>
 import qchem.Mesh.XCPolicy;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
 
 using namespace qchem;
@@ -30,7 +30,7 @@ TEST(XCPolicy, UniformDivisionsMatchesTheNyquistFormula)
 {
     for (double a : {6.0, 8.7, 10.26})
         for (double E : {4.0, 16.0, 80.0})
-            EXPECT_EQ(UniformDivisions(a,E), int(std::ceil(2.0*a*std::sqrt(2.0*E)/Pi)))
+            EXPECT_EQ(UniformDivisions(a,E), int(std::ceil(2.0*a*std::sqrt(2.0*E)/π)))
                 << "a=" << a << " E=" << E;
 }
 

@@ -384,7 +384,7 @@ public:
     //! \brief THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) on the cell this point was built on (\c tHamiltonianAt::Stress;
     //! the point knows its own cell, so a driver hands none, V-PES-ISP step 3.5).  THROWS before a Converge, while \c MissingdE_dε is
     //! not empty, and on a kind with no cell.
-    virtual rmat3d_t   MakeStress() const;
+    virtual rmat3_t   MakeStress() const;
     //! \brief THIS POINT'S LAST ITERATE AS A SAVED STATE (per block its D's orbitals, occupations and weights: \c SnapshotState over
     //! \c StateBlocks), on THIS basis: what a molecule's next stage or pilot round restarts from, and what an audit at a fixed D reads.  A
     //! geometry step no longer passes through it: the density moves itself (\c tCalculation::ReleaseForMove, \c tDM_CD::MoveOnto; V-PES-ISP

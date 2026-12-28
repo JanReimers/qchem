@@ -766,7 +766,7 @@ public:
     //! plus the mesh partition's refusal.  (Public: see \c CalculationImp's geometry derivatives.)
     std::vector<std::string> MissingdE_dε() const override;
     //! The stress at the stage's density and its W on \a cell (see \c CalculationImp::MakeStress).
-    rmat3d_t   MakeStress() const override;
+    rmat3_t   MakeStress() const override;
     //! \brief The point \c MakePoint built, converged (the base's \c ConvergeFrom: cold runs every stage, carried the last) from
     //! \a carry's density (already moved onto this point's basis by the model's rule, \c MoveOntoThisBasis), then the pilot sizes the
     //! rasters on an unresolved setup and the point files its run total.  \a carry's displacement is not filed (the solid's restart
@@ -802,7 +802,7 @@ private:
     //!@}
     friend class ::ForceFacadeTests;
     const Structure&                        ForceStructure       () const;   //!< the run's structure: what the per-term forces take
-    rmat3d_t                                ForceVirial          () const;   //!< MakeVirial at the converged D and its energy-weighted W
+    rmat3_t                                ForceVirial          () const;   //!< MakeVirial at the converged D and its energy-weighted W
     //! THE STRAIN GATES' DOOR (doc/Records/CellHalf_Design.md §5; lane H 2026-11-10): every term's energy at the point of \a cell (this run's
     //! cell strained, the atoms at the same fractional positions, carrying the setup's sizing box) with the converged per-block D FROZEN on
     //! that point's basis (no SCF).  The strain finite difference of two such samples (their \c ΔE) is what each term's virial must equal.

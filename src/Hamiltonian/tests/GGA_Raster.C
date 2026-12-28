@@ -300,13 +300,13 @@ TEST(GGARaster, EitherFaceIsRightWhateverTheOtherServed)
         const rvec_t a2=rho(q, A.get());
         const rvec_t a3=pol(q, A.get(), Spin::Up);      // ... and back
         ASSERT_EQ(a1.size(), q->NumPoints()) << what;
-        ASSERT_GT(blaze::max(a2), 1e-6) << what << ": a vacuous density would pass anything";
+        ASSERT_GT(blazem::max(a2), 1e-6) << what << ": a vacuous density would pass anything";
         EXPECT_EQ(diff(a1, freshPol(A.get(), Spin::Up)),   0.0) << what;
         EXPECT_EQ(diff(b1, freshRho(B.get())),             0.0) << what;
         EXPECT_EQ(diff(b2, freshPol(B.get(), Spin::Down)), 0.0) << what;
         EXPECT_EQ(diff(a2, freshRho(A.get())),             0.0) << what;
         EXPECT_EQ(diff(a3, a1),                            0.0) << what;
         const rvec_t sum=freshPol(A.get(), Spin::Up)+freshPol(A.get(), Spin::Down);
-        EXPECT_LE(diff(a2, sum), 1e-14*blaze::max(sum)) << what << ": rho is the sum of its channels";
+        EXPECT_LE(diff(a2, sum), 1e-14*blazem::max(sum)) << what << ": rho is the sum of its channels";
     }
 }

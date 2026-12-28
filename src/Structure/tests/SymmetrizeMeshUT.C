@@ -15,7 +15,8 @@
 #include <iomanip>
 
 import qchem.SymmetrizeMesh;   // FoldMesh/Symmetrize/UnmatchedCounts/MakeInvariant/MakeInvariantAngularMesh
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
+import qchem.Factorials;   // DoubleFactorial
 import qchem.Lattice_3D;       // Lattice_3D::GetSpaceGroup + FCCUnitCell/UnitCell (the site-adapted Becke gate)
 import qchem.Mesh.Angular;
 import qchem.Mesh.XCPolicy;   // BeckeXCParams -- ask for the RECIPE, never for cellKind alone     // MakeAngular (the GL direction-count baseline for the growth measure)
@@ -140,7 +141,7 @@ static std::vector<Matrix3D<double>> OhOps()
         for (int s = 0; s < 8; ++s)
         {
             Matrix3D<double> R(0,0,0, 0,0,0, 0,0,0);
-            for (int r = 0; r < 3; ++r) R(r+1, pr[r]+1) = (s>>r & 1) ? -1.0 : 1.0;
+            for (int r = 0; r < 3; ++r) R(r, pr[r]) = (s>>r & 1) ? -1.0 : 1.0;
             ops.push_back(R);
         }
     return ops;
@@ -151,8 +152,7 @@ static std::vector<Matrix3D<double>> OhOps()
 static double MonomialIntegral(int a, int b, int c)
 {
     if (a%2 || b%2 || c%2) return 0.0;
-    auto dfac=[](int n){ double f=1; for (int k=n; k>1; k-=2) f*=k; return f; };
-    return 4.0*M_PI*dfac(a-1)*dfac(b-1)*dfac(c-1)/dfac(a+b+c+1);
+    return 4.0*M_PI*DoubleFactorial(a-1)*DoubleFactorial(b-1)*DoubleFactorial(c-1)/DoubleFactorial(a+b+c+1);
 }
 
 static void CheckAngularQuadrature(const Mesh& q, const std::vector<Matrix3D<double>>& ops, int L)
@@ -229,7 +229,7 @@ TEST(InvariantAngularMesh, ExhaustedSeedPoolThrows)
     std::vector<rvec3_t> everySeed;
     for (int i=0;i<1024;i++)
     {
-        const double z=1.0-2.0*(i+0.5)/1024.0, phi=i*(Pi*(3.0-std::sqrt(5.0))), r=std::sqrt(1.0-z*z);
+        const double z=1.0-2.0*(i+0.5)/1024.0, phi=i*(π*(3.0-std::sqrt(5.0))), r=std::sqrt(1.0-z*z);
         everySeed.push_back(rvec3_t(r*std::cos(phi), r*std::sin(phi), z));
     }
     EXPECT_THROW(MakeInvariantAngularMesh(onlyE, 5, everySeed), std::runtime_error);
@@ -321,15 +321,15 @@ TEST(InvariantAngularMesh, ProductionL29Growth)
 static Matrix3D<double> Rz(double t)
 {
     Matrix3D<double> R;
-    R(1,1)=std::cos(t); R(1,2)=-std::sin(t); R(1,3)=0;
-    R(2,1)=std::sin(t); R(2,2)= std::cos(t); R(2,3)=0;
-    R(3,1)=0;           R(3,2)=0;            R(3,3)=1;
+    R(0,0)=std::cos(t); R(0,1)=-std::sin(t); R(0,2)=0;
+    R(1,0)=std::sin(t); R(1,1)= std::cos(t); R(1,2)=0;
+    R(2,0)=0;           R(2,1)=0;            R(2,2)=1;
     return R;
 }
 static Matrix3D<double> Diag(double a, double b, double c)
 {
     Matrix3D<double> R(0,0,0, 0,0,0, 0,0,0);
-    R(1,1)=a; R(2,2)=b; R(3,3)=c;
+    R(0,0)=a; R(1,1)=b; R(2,2)=c;
     return R;
 }
 static std::vector<Matrix3D<double>> C3vOps()   // E, 2C3, 3 sigma_v (the xz mirror and its C3 images)
@@ -444,7 +444,7 @@ TEST(SiteAdaptedBeckeMesh, LiCoO2AtTheGGADegreeBuildsInSeconds)
     for (int i=0;i<3;i++)
     {
         const double phi=M_PI/2+2*M_PI*i/3;   // 90, 210, 330 degrees: the deck's (0, 3.069, h) and its C3 images
-        A(1,i+1)=rho*std::cos(phi); A(2,i+1)=rho*std::sin(phi); A(3,i+1)=h;
+        A(0,i)=rho*std::cos(phi); A(1,i)=rho*std::sin(phi); A(2,i)=h;
     }
     UnitCell cell(A);
     cell.AddAtom(27, {0.5,0.5,0.5});
@@ -470,7 +470,7 @@ TEST(SiteAdaptedBeckeMesh, ALatticeExactOnlyToItsStatedDigitsFailsFastAndSaysWhy
 {
     Matrix3D<double> A;
     const double v[3][3]={{2.65771281,-1.53443121,8.83585468},{0.0,3.06886242,8.83585468},{-2.65771281,-1.53443121,8.83585468}};
-    for (int i=0;i<3;i++) for (int j=0;j<3;j++) A(j+1,i+1)=v[i][j];
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) A(j,i)=v[i][j];
     UnitCell cell(A);
     cell.AddAtom(27, {0.5,0.5,0.5}); cell.AddAtom(3, {0.0,0.0,0.0}); cell.AddAtom(8, {0.2396,0.2396,0.2396}); cell.AddAtom(8, {0.7604,0.7604,0.7604});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
@@ -559,7 +559,7 @@ TEST(InvariantAngularMesh, ProductionRulesMatchTheReformingSolver)
 TEST(SymmetrizeMesh, TorusFoldIsIndependentOfTheBucketGridOnAClusteredMesh)
 {
     // Inversion on the torus: (x,y,z) -> (-x,-y,-z) mod 1.  Pairs +r with 1-r; fixes the origin.
-    Matrix3D<double> mI; mI(1,1)=mI(2,2)=mI(3,3)=-1.0;
+    Matrix3D<double> mI; mI(0,0)=mI(1,1)=mI(2,2)=-1.0;
     Matrix3D<double> E;
     const std::vector<SL::SymOp> ops = {{E, rvec3_t(0,0,0)}, {mI, rvec3_t(0,0,0)}};
 
@@ -662,7 +662,7 @@ TEST(SupercellSymmetry, DetectedOpSetIsAGroupOnNonPrimitiveCellsToo)
         auto near0=[](double v){return fabs(v)<1e-6 || fabs(v-1.0)<1e-6;};
         auto same=[&](const SL::SpaceGroupOp& a, const SL::SpaceGroupOp& b)
         {
-            for (int r=1;r<=3;r++) for (int c=1;c<=3;c++) if (fabs(a.W(r,c)-b.W(r,c))>1e-6) return false;
+            for (int r=0;r<3;r++) for (int c=0;c<3;c++) if (fabs(a.W(r,c)-b.W(r,c))>1e-6) return false;
             return near0(wrap(a.tau.x-b.tau.x)) && near0(wrap(a.tau.y-b.tau.y)) && near0(wrap(a.tau.z-b.tau.z));
         };
         size_t missing=0;

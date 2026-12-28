@@ -26,9 +26,9 @@ Eigen3 SymEigen3(const Matrix3D<double>& M)
     double a[3][3], v[3][3]={{1,0,0},{0,1,0},{0,0,1}};
     for (int i=0;i<3;i++) for (int j=0;j<3;j++)
     {
-        a[i][j]=M(i+1,j+1); // Matrix3D is 1-indexed
+        a[i][j]=M(i,j);
         if (!std::isfinite(a[i][j]))
-            throw std::invalid_argument("SymEigen3: element ("+std::to_string(i+1)+","+std::to_string(j+1)+") is not finite");
+            throw std::invalid_argument("SymEigen3: element ("+std::to_string(i)+","+std::to_string(j)+") is not finite");
     }
     auto Diagonal=[&a]
     {

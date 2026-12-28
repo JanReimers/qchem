@@ -19,7 +19,7 @@ PESGeometry MoleculeGeometryModel::Reference() const
     return g;
 }
 
-void MoleculeGeometryModel::CheckGeometry(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const
+void MoleculeGeometryModel::CheckGeometry(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R) const
 {
     if (cell) throw std::invalid_argument("MoleculeSession::ConvergeAt: a molecule has no cell -- pass an empty one (Reference().cell)");
     const size_t nAtoms=itsSetup->structure->GetNumAtoms();
@@ -27,7 +27,7 @@ void MoleculeGeometryModel::CheckGeometry(const std::optional<rmat3d_t>& cell, c
         throw std::invalid_argument("MoleculeSession::ConvergeAt: "+std::to_string(R.size())+" positions for "+std::to_string(nAtoms)+" atoms");
 }
 
-Outcome<MoleculeSetup::Point, PESFailure> MoleculeGeometryModel::At(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const
+Outcome<MoleculeSetup::Point, PESFailure> MoleculeGeometryModel::At(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R) const
 {
     CheckGeometry(cell, R);
     MoleculeSetup::Point at=itsSetup->MakePoint(R);   // the setup's TYPED point builder: the moved structure and the mesh maker over it
