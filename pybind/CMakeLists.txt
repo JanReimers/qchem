@@ -34,3 +34,7 @@ target_link_libraries(qchem_bridge PUBLIC qchem)
 nanobind_add_module(qchem_py qchem_py.cpp)
 set_target_properties(qchem_py PROPERTIES CXX_STANDARD 23)
 target_link_libraries(qchem_py PRIVATE qchem_bridge)
+
+# -- the binding's own tests: plain unittest, against the module this tree built (qchem_py is not in allTests: build it first) --
+add_test(NAME Pybind.CellMatrices COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cell_matrices.py)
+set_tests_properties(Pybind.CellMatrices PROPERTIES ENVIRONMENT "PYTHONPATH=$<TARGET_FILE_DIR:qchem_py>")
