@@ -32,16 +32,24 @@ MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& 
     // start is ONE vector: the smallest-gap unit vector (where a saddle's soft rotation usually lives) PLUS a pseudo-random part of norm kRandomShare, which gives it a component in every sector and keeps
     // it off any exact eigenvector.  Davidson's preconditioned expansion then finds the extreme root from it, as Lanczos does.  The seed
     // is fixed, so the check is deterministic.
+    // THE RANDOM PART IS WEIGHTED DOWN ON THE STEEP ROTATIONS, by min(1, s/gap).  At equal weight a heavy atom's steep-core pairs (gaps to 1e7 Ha)
+    // set the first Ritz value near 1e5 Ha, and the solve spent its cap coming down: no verdict on 41 of the short tier's 236 atom checks.
     std::vector<vec_t<double>> start;
     {
         constexpr double kRandomShare=0.3;   // a CHOICE: large enough that every sector is reached at roundoff-safe amplitude, small enough to keep the smallest gap dominant
+        //! Below this gap (Hartree) every rotation keeps the full random weight; above it the weight falls as 1/gap.  A CALIBRATION: a soft or
+        //! negative root lives where the gap is below ~1 Ha, and those rotations must stay reached.  MEASURED (lane A 2026-12-27, MinimumCheckDesign.md
+        //! §9; 193 molecular and 232 atomic Hessians): 1 to 3 is clean (at 1, no false minimum in 74 saddles x 500 starts, where the flat weight gave 3 in
+        //! 74 x 300).  At 0.3 and below stretched N2 LDA can stall; from 10 up false minima return, and at 100 the caps do.
+        constexpr double kSoftGap=1.0;
         size_t k=0;
         for (size_t i=1; i<r.dimension; ++i) if (diagonal[i]<diagonal[k]) k=i;
         std::mt19937_64 g(20261221);   // fixed: the same start vector on every run (a local engine: no shared state)
         std::uniform_real_distribution<double> u(-1.0, 1.0);
         vec_t<double> v(r.dimension);
         double nv=0.0;
-        for (size_t i=0; i<r.dimension; ++i) { v[i]=u(g); nv+=v[i]*v[i]; }
+        const double soft=std::max(kSoftGap, diagonal[k]);   // an ion whose SMALLEST gap is 150 Ha: its softest rotations keep the full weight
+        for (size_t i=0; i<r.dimension; ++i) { v[i]=u(g)*soft/std::max(soft, std::abs(diagonal[i])); nv+=v[i]*v[i]; }
         for (size_t i=0; i<r.dimension; ++i) v[i]*=kRandomShare/std::sqrt(nv);
         v[k]+=1.0;
         start.push_back(std::move(v));

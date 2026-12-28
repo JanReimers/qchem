@@ -6232,3 +6232,8 @@ An l the atom does not occupy may still go whole, and an occupied l the file nev
 - Known consequence: the GUI's Contraction what-if resolves the deck's setup, so a deck whose autoTrim is refused shows the refusal, not the table.
 
 The second half, trimming by contraction, stays in `doc/OpenWork.md` with its measurement and waits for a ruling.
+✅ **CLOSED 2026-12-27 (lane A): the minimum check gave NO verdict on many heavy atoms** (41 atom checks at the 60-application cap, four one-electron ions
+undecided).  The start vector, not the preconditioner: its random part held steep-core rotations (gaps to 1e7 Ha) at the soft ones' weight, so Xe LDA
+started at 6.9e4 Ha and needed 130 applications.  The part is now weighted by min(1, 1 Ha / gap): 11 applications on average, and 8.7 against 20.8 on the checks that
+already converged.  The ions: on the whole space the inclusion bound alone proves the sign.  All 273 atom checks give a verdict.  Record:
+`doc/Records/MinimumCheckDesign.md` §9.  Left open there: stretched N2 LDA's asymmetric Hessian.

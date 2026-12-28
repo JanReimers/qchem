@@ -21,7 +21,8 @@
 //    everything it has seen.  Sign::Positive is therefore a CONVERGENCE judgement, not a bound, and it is given only once the
 //    lowest root has CONVERGED (‖r_1‖ <= tol): a one-vector subspace at the smallest diagonal already satisfies the inclusion
 //    test, and is no evidence at all.  So the Sign stop saves work on a saddle (it can stop at the first negative Ritz value);
-//    a minimum costs the convergence of the lowest root to tol (only that root, not all nRoots).  The caller's start vectors
+//    a minimum costs the convergence of the lowest root to tol (only that root, not all nRoots).  On the WHOLE space nothing can be
+//    missed, so there the inclusion test alone proves Positive, whatever the residual floors at.  The caller's start vectors
 //    (the smallest diagonal entries by default, which the preconditioner also favours) are what covers a missed direction.
 //
 // A NON-HERMITIAN OPERATOR FLOORS THE RESIDUAL.  The residual is measured with the true A, so it cannot fall below about the
@@ -80,7 +81,7 @@ template <class T> struct DavidsonSolution
     enum class Sign
     {
         Negative,    //!< θ_1 < -signMargin: a negative eigenvalue PROVEN (Courant-Fischer)
-        Positive,    //!< the lowest root CONVERGED (‖r_1‖ <= tol) and θ_1 - ‖r_1‖ > signMargin (a convergence judgement)
+        Positive,    //!< the lowest root CONVERGED (‖r_1‖ <= tol) and θ_1 - ‖r_1‖ > signMargin (a convergence judgement); on the whole space the bound alone, proven
         Undecided    //!< neither: |λ_min| is within the margin (or the residual) of zero
     };
     rvec_t                values;            //!< the lowest Ritz values, ascending (nRoots of them)

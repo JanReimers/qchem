@@ -153,6 +153,30 @@ TEST(MinimumCheck, ALowerRootInASectorTheSmallestGapDoesNotReachIsStillFound)
     EXPECT_LT(r.lambda, 0.0);
 }
 
+// A HEAVY ATOM'S HESSIAN: its steep-core rotations have gaps up to 1e7 Ha (Xe LDA, SG High: 0.33 to 1.6e7).  The start vector must not hold them at
+// the soft ones' weight, or its Ritz value starts near 1e5 Ha and the solve spends its applications coming down (Xe LDA: 130; the cap is 60).  The
+// lower root sits in a sector the smallest gap does not reach, so a start without its random part fails here too.
+TEST(MinimumCheck, SteepCoreRotationsDoNotSpendTheApplications)
+{
+    const size_t n=200;
+    for (const double coupling : {0.05, 0.30})   // the second sector's lowest root: positive, then negative
+    {
+        rmat_t A(n, n, 0.0);
+        for (size_t i=0;i<n;i++) A(i,i)=0.3*std::pow(10.0, 7.5*double(i)/double(n-1));                          // the gaps: 0.3 to 1e7 Ha, log-spaced
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) if (i!=j && i%2==j%2)                                  // two sectors, even and odd
+            A(i,j)=(i%2 ? -coupling : 0.02)*std::pow(A(i,i)*A(j,j), 0.25)/(1.0+0.1*std::abs(double(i)-double(j)));
+        rmat_t odd(n/2, n/2);
+        for (size_t i=0;i<n/2;i++) for (size_t j=0;j<n/2;j++) odd(i,j)=A(2*i+1, 2*j+1);
+        rsmat_t S(n/2); for (size_t i=0;i<n/2;i++) for (size_t j=i;j<n/2;j++) S(i,j)=odd(i,j);
+        rvec_t w; rmat_t U; blazem::eigen(S, w, U);
+        const DenseOperator H(A);
+        const auto r=policy::JudgeMinimum(H, Diagonal(A));
+        EXPECT_EQ(r.verdict, w[0]<0.0 ? V::Saddle : V::Minimum) << "coupling " << coupling << ", the odd sector's lowest root " << w[0] << "; " << r.detail;
+        EXPECT_LE(r.applications, 25u) << "coupling " << coupling;
+        std::cout << "[steep core] coupling " << coupling << " odd sector " << w[0] << " lambda " << r.lambda << " applications " << r.applications << std::endl;
+    }
+}
+
 // THE SOLID'S SCREEN (M6): checked below the calibrated gap or on a held frontier at any gap; an unread gap is checked, never screened out.
 TEST(MinimumCheck, TheSolidScreenChecksASmallGapOrAHeldFrontierAndClearsAWideGap)
 {

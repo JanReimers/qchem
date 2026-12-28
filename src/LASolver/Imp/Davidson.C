@@ -118,8 +118,8 @@ SolveDavidson(const LinearOperator<T>& A, const rvec_t* diagonal, const std::vec
             return O::Fail({rmax, sol.iterations, "a Ritz value or residual is not finite"});
 
         const double th1=theta[0], r1=sol.residuals[0];
-        sol.sign = th1<-p.signMargin ? S::Negative : (r1<=p.tol && th1-r1>p.signMargin ? S::Positive : S::Undecided);
-        const bool wholeSpace = k==n;   // Rayleigh-Ritz is exact
+        const bool wholeSpace = k==n;   // Rayleigh-Ritz is exact: every root is there, so none can be missed and the inclusion bound alone gives the sign
+        sol.sign = th1<-p.signMargin ? S::Negative : ((r1<=p.tol || wholeSpace) && th1-r1>p.signMargin ? S::Positive : S::Undecided);
         const bool convergedButSignOpen = p.stop==DavidsonParams::Stop::Sign && sol.sign==S::Undecided && r1<=p.tol;
         const bool goesOnToTheMargin = convergedButSignOpen && p.signMargin>0.0 && r1>p.signMargin && !wholeSpace;
         sol.zeroToMargin = convergedButSignOpen && p.signMargin>0.0 && r1<=p.signMargin;

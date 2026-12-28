@@ -26,6 +26,8 @@ export import qchem.Mesh;                   // qcMesh::Mesh / MeshParams
 export import qchem.Structure.MeshFactory;  // MakeMesh
 export import qchem.Constants;              // c_light, Pi12, FourPi
 export import qchem.Symmetry.Spin;          // Spin
+import qchem.Policy;                        // policy::Rows (the heavy atoms' MinimumCheck verdict)
+import qchem.Reporting;                     // report::Run, CurrentRunReport
 
 export namespace qchem::tests
 {
@@ -307,8 +309,13 @@ double HeavyEnergy(const HeavyCase& c, Hamiltonian::CoulombFit route)
 {
     RunOptions o{.spin=c.spin, .model=Model::LDA, .atom={.type=c.type, .basisPool=BasisSetAccuracy::High}};
     o.coulomb.fit=route;
+    qchem::report::Run run(c.name);
     o.scf=dft_scf_params(c.Z); auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, o)).TakeValue(); (void)calc->Converge();
     EXPECT_TRUE(calc->IsConverged()) << c.name << ": the oracle comparison needs a converged energy";
+    // The minimum check gets a VERDICT on a heavy atom, inside its application cap (its start vector once spent the cap on steep-core rotations)
+    const auto rows=qchem::policy::Rows(qchem::report::CurrentRunReport(), "MinimumCheck");
+    EXPECT_FALSE(rows.empty()) << c.name;
+    for (const auto& r : rows) EXPECT_EQ(r["detail"]["verdict"], "minimum") << c.name << ": " << r.dump();
     return calc->Energy();
 }
 // The worst a term may deliver is eps (the pilot's target); two sized terms (XC and Hartree), so 2 eps, plus the SCF's own stop.
