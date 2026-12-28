@@ -3,6 +3,51 @@
 Lane A, 2026-12-27.  DESIGN AND MEASUREMENT ONLY, nothing is built: it changes when every run stops, so it needs the user's decision.
 Data, scripts and the throwaway instrument: `~/Code/qchem6-runs/MinimumCheck/lane-a-stopfd` (`instrument2.patch`, `an*.py`).
 
+## The page for the decision
+
+**The problem.**  An SCF stops when its orbital gradient [F,D] is under the gate (default 2e-6).  That number is read BEFORE the last step, and the state the last step
+makes is returned unread.  Usually it is better than the number.  Sometimes it is worse than the gate, and the run still says "converged".
+
+**How often.**  17 of 325 stops, by up to 3.9 times the gate: 14 end on slow linear mixing, 3 on a GDM step.  At the default gate the energy effect is 2e-9 Ha or less, except Ni with the
+Ladder: 5.6 μHa too high, because it stopped on a weak saddle.
+
+**The proposal (b).**  When a run is about to stop, read [F,D] once at the state it will return.  Under the gate: stop.  Over it: go on iterating.
+
+**What it costs.**  "Extra build" is the one Fock matrix, timed on its own.  A solid pays it at every grid-check round (two in these NaF runs).
+
+| default gate | iterations, today -> (b) | extra build |
+|---|---|---|
+| Sc, Ti, V, Fe, Co, Ni; DIIS | 130 -> 130 (six atoms together) | under 1 % of the SCF |
+| the same; GDM | 177 -> 177 | under 1 % |
+| the same; Ladder | 188 -> 210, all of it Ni (21 -> 43, now at the minimum) | under 1 % |
+| NaF Gamma, Pulay mixing | 19 -> 19 | 2.8 s of a 96 s run |
+| NaF Gamma, DIIS | 31 -> 31 | 8.5 s of 193 s, and 3.4 s of 108 s in the second run (busy box) |
+| NaF Gamma, GDM | 16 -> 16 | 3.5 s of 121 s |
+| NaF Gamma, Ladder | 30 -> 30 | 3.3 s of 122 s |
+| B, O, Fe atoms, GDM stated, ending on linear mixing | 64 -> 75, 57 -> 68, 81 -> 93 | under 1 % for each build, one per added iteration |
+
+At other gates: d atoms gain 5 iterations in 160 with GDM at 1e-5 and none elsewhere; Si gains 2 at 1e-7.  A run that meets its gate keeps its iterations and its energy exactly.
+
+**If only that last reading misses, at NMaxIter:** the run ends NOT converged.  Tried on Si (gate 1e-7, cap 13): same energy as today, but today says "converged".  What follows is what any
+unconverged run gets: a deck run returns an error, a solid skips its grid check, a test fails.  One measured case would meet this at the default cap of 100: atom B with GDM at 1e-7, 91 -> 102.
+
+**What is printed.**  Today's text must change with the rule: with the rule alone, the Si run said "NOT converged ... [F,D] 4.84e-08 < 1.00e-07 (met), Δρ ... (met)".  Proposed:
+
+- stop: `[F,D] at stop: 7.3e-07 per occupied orbital at the returned state (gate 2.0e-06); the last row read 8.6e-07 before its step`
+- a miss, one line, then the run goes on: `[F,D] iteration 21: the row reads 1.99e-06, but the state it made has 7.75e-06, over the gate 2.0e-06: going on`
+- at the cap: `NOT converged: [F,D] 1.54e-07 at the returned state, over the gate 1.00e-07 (the last row read 4.84e-08); Δρ 4.31e-07 < 1.00e-04 (met)`
+
+The run report's `fdAtStop` becomes the value at the returned state.
+
+**The alternatives.**  (a) Return the state that was read: free, but it cannot cover linear mixing (14 of the 17) and gives up a last step that usually helps.
+(c) Read it and only report it: the same cost as (b), and the answer keeps the miss.
+
+**Not measured.**  The force error of a miss at the default gate; larger solids; how many test anchors move (needs a landing sweep).
+
+---
+
+# The evidence
+
 ## 1. The defect
 
 A row's [F,D] is read from the Fock matrix the step STARTS with.  The step then moves the orbitals, and that new state is returned.  Its own [F,D] is never read.
@@ -12,7 +57,8 @@ Both are per occupied orbital, the gate's measure.  Check of the instrument: for
 ## 2. Measured
 
 HF in the radial atoms (B, O, Ne, Ar, Fe); HF and PBE0 in H2O, N2, O2, CH4, LiF (DZVP); HF in Sc, Ti, V, Fe, Co, Ni (DZVP); LDA in displaced Si at Gamma and k211, and Al
-k222 at kT 0.01.  DIIS, GDM, Ladder and, where the kind allows it, Null.  Gates 1e-4, 1e-5, 2e-6 (default), 1e-7.  NaF was too slow and is left out.
+k222 at kT 0.01.  DIIS, GDM, Ladder and, where the kind allows it, Null.  Gates 1e-4, 1e-5, 2e-6 (default), 1e-7.  Displaced NaF at
+Gamma was run at the default gate only and is not in this table: 8 stops, 0 misses, 7 of 8 better than printed.
 
 | last step | stops | miss | actual / printed, median | largest |
 |---|---|---|---|---|
@@ -64,14 +110,10 @@ It is the only such case; O at 1e-7 goes 83 -> 95.
 | B, O, Fe GDM 2e-6 (linear mixing) | 64 -> 75, 57 -> 68, 81 -> 93 | 0.09 -> 0.10, 0.21 -> 0.15, 0.65 -> 0.69 |
 
 Cost when the gate is met, one Fock build as a share of the SCF: molecules with DFT 3.5 % median, 8 % largest; solids 5 %, 14 % largest; HF with stored integrals under 1 %.
-The box was shared, so times are rough (O's run got "faster").
+Both of the scan's modes contain the extra build, so these times show only the added iterations.  The box was shared, so they are rough (O's run got "faster").
 
-## 4. Recommendation: (b), with (c)'s line
+## 4. Notes for the build of (b)
 
-Stop only when the returned state itself meets the gate, and print it: "[F,D] at stop: X per occupied orbital, measured at the returned state (the last row read Y)".
-(c) costs the same whenever the gate is met and leaves a known miss in the answer.  The decision reads the iterate only.
-
-Points for the build:
 - One place: where `Iterate` sets `itsConverged`.  An exact resume's first row and an unmeasured row already read the returned state; they must not pay twice.
 - The roundoff floor (`FDFloorAt`) must judge the ACTUAL value too, or a run whose printed value is under the gate and actual value is held up by roundoff goes to its cap.
 - Not always one extra build.  After an unmixed step that misses, the next iteration needs that Fock anyway.  After a mixed step it does not, and a slow linear tail then pays
