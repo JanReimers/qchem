@@ -340,7 +340,7 @@ Data: `~/Code/qchem6-runs/MinimumCheck/lane-a-davidson` (operators, replay, both
 
 ---
 
-## 10. Nickel's false saddle at tight gates: stale orbital energies (lane A, 2026-12-27; cause found at fixed D, NOT fixed yet)
+## 10. Nickel's false saddle at tight gates: stale orbital energies (lane A, 2026-12-27; FIXED)
 
 **The symptom.**  Ni HF/DZVP, Ladder, gate 5e-7: λ = -1.572e-6 Ha against a margin m = 1.257e-6, so "saddle", though E rises 1.0e-7 Ha both ways along it.
 
@@ -385,9 +385,39 @@ The two zero modes split into a +/- pair, 1.39 to 1.40 times Δρ (1.31 to 1.32 
 measure the lag rather than the state; re-measure after a fix.  The other users of the stored ε after a GDM stop (polarizability, solid response) carry the same first-order error; its
 size there is not measured.
 
-**The fix proposed (needs the controller's go).**  Where the check builds its reference, build F at the state's own density once, take ε and the occupied and virtual frames
-from it (diagonalise the occupied-occupied and virtual-virtual blocks), and take m from that same F.  Cost: one Fock build.  The faces exist (`EigenpairResidual` uses
-them, for complex blocks); no hub changes.  Gate: a fixed-D test on a displaced open-d state, zero modes against m, which fails today.
+**The fix (BUILT).**  `Response::MakeCanonicalOrbitals` builds F once at the state's own density D and diagonalises it between orbitals of equal occupation.  The Hessian's
+gaps, its frame, the kernel and the margin m all come from that one D, for atoms, molecules and solids.  Cost: one Fock build per check.  A saddle's direction is
+carried back to the stored orbitals (`ToStoredOrbitals`), so the step is unchanged.  No hub changes.  The iterator's `FDAllBlocks` had no reader left and is gone.
+
+At one converged Ni state (gate 5e-7, dense Hessian, `MinimumCheck.Ni_HF_TheHessiansEnergiesBelongToTheStatesOwnFock`):
+
+| orbital energies | the two zero modes (Ha) | next (Ha) |
+|---|---|---|
+| stored (one step old) | -1.572e-6, +1.493e-6 | 6.3006e-5 |
+| the state's own | -3.5e-9, -2.7e-9 | 6.3059e-5 |
+
+Its margin, 4.857e-7, is what the SCF itself printed for this state one iteration later (the run at gate 1e-7).
+
+**§8.7's d-atom table, measured again** (gates 1e-4 to 1e-7, Ladder and GDM), largest abs(λ₀) / m at the run's lowest energy:
+
+| atom | before | now, gates 1e-5 and tighter |
+|---|---|---|
+| Sc | 0.17 | 0.043 |
+| Ti | 0.08 | 0.12 |
+| V | 0.12 | 0.17 |
+| Co | 0.04 | 0.22 |
+| Ni | 1.25 | 0.014 |
+
+Some ratios rise because m is now the final state's and is often smaller.  Fe is not in the table: its GDM state (the lower one) has the real weak saddle of §8.7, -2.0e-6 Ha,
+which reads as a saddle (3.0 m) or flat (up to 0.85 m) by gate.  B, C and O: abs(λ₀) falls from 6e-10..1.3e-6 to 5e-11..3.7e-8 Ha.
+
+**Two things it does not change.**
+- Ni's real weak saddle (-3.6e-5 to -6.3e-5 Ha, 5.6 μHa up) is still called flat where m covers it.  **The Ladder at the DEFAULT gate (2e-6) now stops there**, 5.6 μHa above
+  the minimum it reached before this fix.  The gate is 2e-6 per occupied orbital; the run printed 1.99e-6; the state it returned has 7.75e-6 (5.80e-5 in total, which is m).
+  A row's [F,D] is read at its step's START, so the last step's result is never measured: its own row in `doc/OpenWork.md`.  Before, m came from the start too
+  (1.5e-5), so the check called the saddle and the run stepped off it.
+- The per-iteration λ_min column (display only) still uses the stored energies.
+
 The margin itself: with one state's H and m it is safe up to a turn factor of √2.  Ideal d shapes: z² 0.58, cubic pair 0.50, but one electron or hole in xy or x²-y² 1.73,
 so such a state could still read past m.  None has at a minimum so far.
 
