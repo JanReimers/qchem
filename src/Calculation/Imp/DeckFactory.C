@@ -7,6 +7,7 @@ import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.LASolver.OverlapConditioning;  // ConditioningFloor (MakeBasisContractions' default floor)
 import qchem.Reporting;
+import qchem.Policy;   // policy::Refused: an autoTrim reference that refuses
 import qchem.StructureData;   // KindOf
 import qchem.MoleculeCalculation;  // MoleculeCalculation::Prepare
 import qchem.AtomCalculation;      // AtomCalculation::Prepare, kAtomMeshDefault: an atom deck's (P0c)
@@ -167,7 +168,12 @@ BasisContractions MakeBasisContractions(RunSpec spec)
     out.table=out.setup->MakeContractionConditioning();
     out.floor=spec.opts.orthoTol>0.0 ? spec.opts.orthoTol : ConditioningFloor;
     out.deckKept=out.table->KeptBy(out.setup->recipe->trim);              // the trim FROZEN in the setup: stated, or autoTrim's choice
-    out.autoTrimKept=out.table->KeptBy(out.setup->MakeVetTrim(out.floor));
+    try { out.autoTrimKept=out.table->KeptBy(out.setup->MakeVetTrim(out.floor)); }
+    catch (const policy::Refused& refused)   // autoTrim is the REFERENCE here, not the deck's choice: the table is still the answer
+    {
+        out.autoTrimKept.assign(out.table->Contractions().size(), true);
+        out.autoTrimRefused=refused.what();
+    }
     return out;
 }
 
@@ -177,6 +183,7 @@ BasisSet::Lattice::ContractionConditioning::Answer BasisContractions::Analyze(st
     auto a=table->Analyze(kept, floor);
     report::Set("deckKept", deckKept);
     report::Set("autoTrimKept", autoTrimKept);
+    if (!autoTrimRefused.empty()) report::Set("autoTrimRefused", autoTrimRefused);
     return a;
 }
 

@@ -21,6 +21,7 @@ import qchem.MoleculeSetup;        // kMolecularMeshDefault: a molecule's stated
 import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 import qchem.AtomSetup;            // kAtomMeshDefault: an atom's
 import qchem.Materials;
+import qchem.BasisSet.Gaussian.Point.BasisFiles;   // BasisFile: the shipped file the numbered-trim gate edits
 import qchem.StructureData;   // MoleculeNames
 import qchem.ChargeDensity.Seed;
 import qchem.LASolver;
@@ -627,6 +628,145 @@ TEST(Deck, UIsEvInTheFileAndAtomicUnitsInRamAndTheRecordReproducesTheBits)
         RunOptions b; deck::FromJson(deck::ToJson(a),b);
         EXPECT_EQ(a.solid.hubbard[0].U,b.solid.hubbard[0].U) << eV;
     }
+}
+
+namespace
+{
+//! One Li (bcc, half the cube edge 3.3 bohr) on TZV2P-MOLOPT, whose four Li s contractions share one exponent set; k222 holds the
+//! near-dependent k = (1/2,1/2,1/2).
+json LiBccDeck()
+{
+    const double h=3.3;
+    return {{"structure",{{"name","Li_bcc"},{"lattice",{{"vectors_bohr",{{-h,h,h},{h,-h,h},{h,h,-h}}}}},{"atoms",{{{"el","Li"},{"frac",{0,0,0}}}}}}},
+            {"model","PBE"},{"pp","gth-pbe-valence"},{"kmesh",{2,2,2}},{"basis",{{"data","TZV2P_MOLOPT_PBE"},{"angular","spherical"}}}};
+}
+json LiBccDeck(const json& trim) {json j=LiBccDeck(); j["basis"]["trim"]=trim; return j;}
+std::shared_ptr<const SolidSetup> SetupOfDeck(const json& j) {deck::RunSpec s; deck::FromJson(j,s); return deck::Setup(s);}
+//! Why the deck \a j is refused, read or set up; empty when it is not.
+std::string WhyRefused(const json& j)
+{
+    try { SetupOfDeck(j); } catch (const std::exception& e) { return e.what(); }
+    return {};
+}
+void ExpectNames(const std::string& why, std::initializer_list<const char*> parts)
+{
+    ASSERT_FALSE(why.empty()) << "accepted";
+    for (const char* p : parts) EXPECT_NE(why.find(p), std::string::npos) << "'" << p << "' missing in: " << why;
+}
+//! The LMultiplets a saved state is fingerprinted by (AddSolidKeys files these same ones).
+StateFingerprint BasisFingerprint(const SolidSetup& s)
+{
+    StateFingerprint fp;
+    std::vector<const BasisSet::Orbital_1E_IBS<double>*> blocks;
+    for (auto ibs : s.mol->Iterate<BasisSet::Real_OIBS>()) blocks.push_back(ibs);
+    AddLMultiplets(fp, blocks);
+    return fp;
+}
+} // namespace
+
+// ONE CONTRACTION NAMED (user ruling 2026-12-27): element, l and its number in the file.  The same run as a basis file without those lines,
+// and each number is the file's own: the four Li s share their exponents, so only the coefficients tell them apart.
+TEST(Deck, ABasisTrimNamesOneContractionByItsNumberInTheFile)
+{
+    std::ifstream in(BasisSet::Gaussian::BasisFile("tzv2p_molopt_pbe.bsd"));
+    std::vector<std::string> file; for (std::string line; std::getline(in,line); ) file.push_back(line);
+    const size_t li=std::ranges::find_if(file, [](const auto& l){ return l.starts_with(" LI"); })-file.begin();
+    ASSERT_LT(li, file.size());
+    const auto whole=SetupOfDeck(LiBccDeck());
+    std::vector<StateFingerprint> cut;
+    for (int n=1;n<=4;n++)
+    {
+        const auto trimmed=SetupOfDeck(LiBccDeck({{{"el","Li"},{"l","s"},{"contraction",n}}}));
+        EXPECT_EQ(trimmed->mol->GetNumFunctions()+1, whole->mol->GetNumFunctions());
+        json j=LiBccDeck();
+        std::vector<std::string> edited=file;
+        edited.erase(edited.begin()+li+1+6*(n-1), edited.begin()+li+1+6*n);   // a header line and five primitives each
+        j["basis"]["inline"]=edited;
+        const auto byHand=SetupOfDeck(j);
+        cut.push_back(BasisFingerprint(*trimmed));
+        EXPECT_TRUE(CompareFingerprints(BasisFingerprint(*byHand), cut.back())) << "Li s " << n << " is not the file's";
+    }
+    // A RESTART across two trims is refused: the saved D is a matrix over other functions.
+    EXPECT_FALSE(CompareFingerprints(BasisFingerprint(*whole), cut[1]));
+    for (size_t a=0;a<cut.size();a++) for (size_t b=0;b<a;b++) EXPECT_FALSE(CompareFingerprints(cut[a], cut[b])) << a+1 << " " << b+1;
+}
+
+TEST(Deck, ABasisTrimThatNamesNoContractionIsRefusedWithTheOnesThatExist)
+{
+    ExpectNames(WhyRefused(LiBccDeck({{{"el","Li"},{"l","s"},{"contraction",5}}})), {"Li s 5", "Li s 1", "Li s 4", "Li p 2", "Li d 1", "To fix this, please state"});
+    ExpectNames(WhyRefused(LiBccDeck({{{"el","Li"},{"l","f"},{"contraction",1}}})), {"Li f 1", "Li d 1"});
+    ExpectNames(WhyRefused(LiBccDeck({{{"el","O"}, {"l","s"},{"contraction",1}}})), {"no O"});
+    // the deck's own reading: one name for the function, a real element, a number that counts from 1
+    for (const json& t : {json{{"el","Li"},{"l","s"},{"contraction",2},{"alpha",0.1}}, json{{"el","Li"},{"l","s"}}, json{{"el","Lx"},{"l","s"},{"contraction",2}},
+                          json{{"el","Li"},{"l","q"},{"contraction",2}}, json{{"el","Li"},{"l","s"},{"contraction",0}}, json{{"l","s"},{"contraction",2}}})
+        ExpectNames(WhyRefused(LiBccDeck(json::array({t}))), {"basis.trim.0"});
+    // round trip, and the earlier form as it was
+    const json both={{{"el","Li"},{"l","s"},{"contraction",2}}, {{"Z",3},{"l",0},{"alpha",0.06}}};
+    deck::RunSpec s; deck::FromJson(LiBccDeck(both),s);
+    EXPECT_EQ(deck::ToJson(s)["basis"]["trim"], both);
+}
+
+// The occupied-channel rule holds for the numbered form: Li q3 occupies 1s and 2s, so its last s function stays, and fewer than two s warn.
+TEST(Deck, ANumberedTrimKeepsAnOccupiedLAndWarnsBelowItsOccupiedLevels)
+{
+    auto s=[](std::initializer_list<int> ns){ json t=json::array(); for (int n : ns) t.push_back({{"el","Li"},{"l","s"},{"contraction",n}}); return t; };
+    ExpectNames(WhyRefused(LiBccDeck(s({1,2,3,4}))), {"every s function of Li", "1s^2 2s^1"});
+    auto warnings=[&](const json& trim)
+    {
+        const report::Run run("trim warning");
+        SetupOfDeck(LiBccDeck(trim));
+        std::vector<std::string> w;
+        for (const auto& r : policy::Rows(report::CurrentRunReport(),"BasisTrim")) if (r.at("verdict")=="warn") w.push_back(r.at("decided").get<std::string>()+" "+r.at("reason").get<std::string>());
+        return w;
+    };
+    EXPECT_TRUE(warnings(s({2,3})).empty()) << "two s functions for two occupied s levels";
+    const auto one=warnings(s({2,3,4}));
+    ASSERT_EQ(one.size(), 1u);
+    ExpectNames(one[0], {"1 s function", "Li", "1s^2 2s^1"});
+}
+
+// autoTrim cuts by exponents, so a set that several contractions share would go at once.  It refuses, whether or not the atom occupies that l,
+// lists what each cut alone would do, and shows the deck line; that line, with a number put in, runs.
+TEST(Deck, AnAutoTrimThatWouldTakeSeveralContractionsAtOnceIsRefusedWithTheCandidates)
+{
+    auto autoTrim=[](json j){ j["basis"]["autoTrim"]=true; j["orthoTol"]=1e-3; return j; };
+    const std::string occupied=WhyRefused(autoTrim(LiBccDeck()));
+    ExpectNames(occupied, {"4 s contractions of Li", "every s function of Li", "1s^2 2s^1", "Li s 1: min eig S", "Li s 4: min eig S", "AO drop",
+                           R"("trim": [{"el": "Li", "l": "s", "contraction": N}])", "every phase"});
+    // An l the atom does NOT occupy: two p that share diffuse exponents, over one tight s.
+    json p=LiBccDeck();
+    p["basis"]["inline"]={"Li, two p contractions on one diffuse exponent set (a test)","KIND pp-valence gth-pbe-valence","PP-PROVENANCE Li=3","!","BASIS=\"Li p pair\"",
+                          " LI  0"," S   1  1.00","  1.2 1.0"," P   2  1.00","  0.10 0.7","  0.04 0.4"," P   2  1.00","  0.10 -0.6","  0.04 0.9"," ****"};
+    const std::string unoccupied=WhyRefused(autoTrim(p));
+    ExpectNames(unoccupied, {"2 p contractions of Li", "Li p 1: min eig S", "Li p 2: min eig S", R"({"el": "Li", "l": "p", "contraction": N})"});
+    EXPECT_EQ(unoccupied.find("every p function"), std::string::npos) << "Li does not occupy p: " << unoccupied;
+
+    // the line shown, N = 2, pasted into the deck in place of autoTrim
+    const size_t open=occupied.find("\"trim\": "), close=occupied.find("}]", open);
+    ASSERT_NE(close, std::string::npos);
+    std::string line=occupied.substr(open+8, close+2-open-8);
+    line.replace(line.find("N}"), 1, "2");
+    EXPECT_EQ(WhyRefused(LiBccDeck(json::parse(line))), "") << line;
+}
+
+// The what-if's autoTrim reference on such a basis: autoTrim refuses, so it removes nothing, and the record says why.
+TEST(Deck, TheContractionTableListsEachContractionAndSaysWhenAutoTrimWouldRefuse)
+{
+    json j=LiBccDeck({{{"el","Li"},{"l","s"},{"contraction",2}}}); j["orthoTol"]=1e-3;
+    deck::RunSpec s; deck::FromJson(j,s);
+    const report::Run run("contraction table");
+    const auto table=deck::MakeBasisContractions(s);
+    size_t nS=0, off=0;
+    for (size_t k=0;k<table.table->Contractions().size();k++)
+    {
+        const auto& c=table.table->Contractions()[k];
+        nS+=c.l==0;
+        if (!table.deckKept[k]) { off++; EXPECT_EQ(c.l, 0); EXPECT_EQ(c.number, 2u); }
+    }
+    EXPECT_EQ(nS, 4u);
+    EXPECT_EQ(off, 1u);
+    EXPECT_EQ(std::ranges::count(table.autoTrimKept, false), 0);
+    EXPECT_NE(table.autoTrimRefused.find("4 s contractions of Li"), std::string::npos) << table.autoTrimRefused;
 }
 
 TEST(Deck, BasisTrimVetAndStateRoundTripAndAreValidated)

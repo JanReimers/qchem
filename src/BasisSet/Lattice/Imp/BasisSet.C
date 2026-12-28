@@ -502,7 +502,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         // THE cut of this pass: the globally most diffuse implicated LMultiplet.
         const Candidate* cut=&hits[0];
         for (const auto& h : hits) if (h.alphaMin<cut->alphaMin) cut=&h;
-        if (r.trim.Removes(cut->Z, cut->l, cut->exponents))
+        if (r.trim.Removes(cut->Z, cut->l, cut->exponents, 0))   // the loop's own cuts are named by exponents
             throw std::logic_error("VetStageTrim: the trimmed LMultiplet is still in the basis (the reader ignored the trim)");
         r.trim.removed.push_back({cut->Z, cut->l, cut->exponents});
         {
@@ -539,16 +539,14 @@ ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat,
         }
         throw std::logic_error("ContractionConditioning: a basis Contraction whose centre is no site of the cell");
     };
-    auto contractionIndex=[&](int Z, int l, const rvec_t& e)       // one entry per (element, l, exponents): a basis fact, pin 22
+    auto contractionIndex=[&](int Z, int l, const rvec_t& e, size_t number)   // one entry per (element, l, number in the file): a basis fact, pin 22
     {
         for (size_t i=0;i<itsContractions.size();++i)
         {
             const Contraction& s=itsContractions[i];
-            if (s.Z!=Z || s.l!=l || s.exponents.size()!=e.size()) continue;
-            bool same=true; for (size_t a=0;a<e.size();++a) same=same && s.exponents[a]==e[a];
-            if (same) return i;
+            if (s.Z==Z && s.l==l && s.number==number) return i;
         }
-        itsContractions.push_back({Z,l,e,0});
+        itsContractions.push_back({Z,l,e,0,number});
         return itsContractions.size()-1;
     };
     GPWParams full=p;
@@ -566,9 +564,12 @@ ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat,
             const auto* src=dynamic_cast<const AoLMultipletSource*>(b.get());   // abstract -> abstract
             if (!src) throw std::logic_error("ContractionConditioning: a Bloch block that cannot name its Contractions (no AoLMultipletSource)");
             std::vector<std::vector<size_t>> aos(itsContractions.size());
+            std::map<std::tuple<double,double,double,int>,size_t> read;      // (centre, l) -> Contractions met: the basis keeps the file's order
             for (const auto& sh : src->GetAoLMultiplets())
             {
-                const size_t k=contractionIndex(elementAt(sh.center), sh.rep->L(), sh.exponents);
+                const int l=sh.rep->L();
+                const size_t number=++read[{sh.center.x,sh.center.y,sh.center.z,l}];
+                const size_t k=contractionIndex(elementAt(sh.center), l, sh.exponents, number);
                 if (aos.size()<itsContractions.size()) aos.resize(itsContractions.size());
                 for (size_t c=0;c<sh.nComponents();++c) aos[k].push_back(sh.offset+c);
             }
@@ -581,8 +582,22 @@ ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat,
 std::vector<bool> ContractionConditioning::KeptBy(const Gaussian::LMultipletTrim& trim) const
 {
     std::vector<bool> kept(itsContractions.size(), true);
-    for (size_t k=0;k<itsContractions.size();++k) kept[k]=!trim.Removes(itsContractions[k].Z, itsContractions[k].l, itsContractions[k].exponents);
+    for (size_t k=0;k<itsContractions.size();++k) kept[k]=!trim.Removes(itsContractions[k].Z, itsContractions[k].l, itsContractions[k].exponents, itsContractions[k].number);
     return kept;
+}
+
+ContractionConditioning::Conditioning ContractionConditioning::Worst(const std::vector<bool>& kept, double floor) const
+{
+    if (kept.size()!=itsContractions.size())
+        throw std::invalid_argument("ContractionConditioning::Worst: "+std::to_string(kept.size())+" flags for "+std::to_string(itsContractions.size())+" Contractions");
+    Conditioning worst{std::numeric_limits<double>::infinity(), "", 0};
+    for (size_t b=0;b<itsS.size();++b)
+    {
+        const Spectrum sp=Measure(b, kept, floor);
+        if (sp.lambdaMin<worst.lambdaMin) { worst.lambdaMin=sp.lambdaMin; worst.worstK=itsK[b]; }
+        worst.aoDrops+=sp.aoDrops;
+    }
+    return worst;
 }
 
 namespace
@@ -697,6 +712,7 @@ ContractionConditioning::Answer ContractionConditioning::Analyze(const std::vect
         qchem::report::Row row("contractions");
         qchem::report::Set("Z", (long)sh.Z);
         qchem::report::Set("l", (long)sh.l);
+        qchem::report::Set("contraction", (long)sh.number);
         std::vector<double> e; for (size_t i=0;i<sh.exponents.size();++i) e.push_back(sh.exponents[i]);
         qchem::report::Set("exponents", e);
         qchem::report::Set("nAO", (long)sh.nAO);
