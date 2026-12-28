@@ -336,7 +336,7 @@ const char* const kMolecularGolden = R"G(  #           E_T | E_KS      [F,D]   [
  15  -149.629547027645 T   2.43e-09   1.15e-08  -3.80e-16  -2.43e-08  7.45e-10  -4.08e-03  Lin 1.00      DIIS:4  5.3e-16              ----
  16  -149.629547027645 T   7.14e-10   2.99e-09  -7.60e-16  -8.47e-09  2.35e-10  -4.08e-03  Lin 1.00      DIIS:4  2.0e-18              ----
 [energy] final E_KS[D_out] = -149.6295470276  (the trace's first-order E_T: |E_T - E_KS| = 5.68e-14 Ha, second order)
-[F,D] at stop: 7.144e-10 per occupied orbital (the gate's), 2.995e-09 worst block
+[F,D] at stop: 2.022e-10 per occupied orbital at the returned state (gate 2.0e-07), 9.241e-10 worst block; the last row read 7.144e-10 before its step
 ----------------------------------------------------------------------------------------------------------
 Energy    Breakdown  Total:    -149.629547028  Kinetic:     149.022225360  Potential:    -298.651772387
 Potential Breakdown  Een  :    -410.569585400  Eee    :     100.155759300  Eex      :     -16.283520345
@@ -379,7 +379,7 @@ const char* const kSolidGolden = R"G(  #           E_T | E_KS      [F,D]   [F,D]
   3    -7.115133106376 T   1.14e-03   6.46e-03   2.94e-05  1.34e-02  -3.50e-10      DM      ----  PulD 0.45     ----    ----          6.90e-02  
   4    -7.115080433178 T   7.01e-04   3.97e-03   7.40e-06  7.18e-03  -4.79e-10      DM      ----  PulD 0.45     ----    ----          6.93e-02  
 [energy] final E_KS[D_out] = -7.115046154833  (the trace's first-order E_T: |E_T - E_KS| = 3.43e-05 Ha, second order)
-[F,D] at stop: 7.015e-04 per occupied orbital (the gate's), 3.968e-03 worst block
+[F,D] at stop: 7.015e-04 per occupied orbital on the last row, before its step, 3.968e-03 worst block
 ----------------------------------------------------------------------------------------------------------
 Energy    Breakdown  Total:  -7.11504615483  Kinetic:   4.36164455736  Potential: -11.47669071219
 Potential Breakdown  Een  :  -1.13820981203  Eee    :   0.90114140667  Eex      :  -2.54426475485
