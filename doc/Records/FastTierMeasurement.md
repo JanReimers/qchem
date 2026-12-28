@@ -219,3 +219,36 @@ Wasted time:
 - Loosening a derived constant whose formula a unit test pins: caught at once, and says nothing about a deliberate change.
 - The whole tier for every error.  The library's own tests first, and the whole tier only if they stay green, would have saved most of the 100 min
   of test time.
+
+## 6. The tier as built (user ruling 2026-12-27, "Yes to all three")
+
+What was asked, in the controller's words: "run the fast set on ordinary landings.  Run the full short tests every night, and before any change to the SCF,
+grids or defaults", with the stated risk that a mistake could sit on main until the next morning.
+
+- **The tier**: `ctest -LE "slow|long"`.  `cmake/SlowTests.txt` names the 381 short-tier tests that are out of it (median over 5 s in the short logs of
+  land140-175); everything else is in by default.  ctest `SlowTestsAudit` fails on a name that matches no test and on a twin that is not fast.
+- **Twins**: 15 entries name one, read in the source: the same check on a smaller case, or the same saved state.  366 say "twin not checked".
+- **Why a list and not a time cut**: over the short logs of land140-174, 184 of 2811 tests cross 5 s from one log to another (slowest / fastest: 3x, median).
+- **Which landings need the full tier**: `scripts/needs-full-tier A..B`, a path list with a reason per line; exit 1 only when the fast tier will do, and
+  every doubt or error says full.  A file where only comments changed is skipped; a changed slow test is named, to be run by name beside the tier.
+- **The nightly** runs the full short tier first, compares it with the previous night by anchordiff, and warns when the fast tier's times add up to over
+  5 minutes at -j4.  `scripts/suggest-slow-tests` proposes list edits from 4 or more nights; a person makes them.
+
+**The rule replayed** on 114 landings (land61-176, each against the previous landing's tip on `main`):
+
+| | landings |
+|---|---|
+| of the 24 that moved an energy over 1e-8 Ha, called full | 24 |
+| of 91, 112 and 153, called full | 3 of 3 |
+| of all 114, called FAST | **3** (71, 79, 165) |
+
+**So as ruled, the fast tier would have replaced the short tier on 3 landings of 114.**  90 of the 114 change code in `src/Calculation`, mostly the facades
+(`SolidCalculation.C`), which hold both the SCF path and the reporting: a path cannot tell the two apart.  Two things that would change it, neither done:
+
+| what if | FAST | what it would let through |
+|---|---|---|
+| each merged branch judged alone (246 merges since 2026-12-10) | 69 of 246 (28%) | not replayed: no sweep was run per branch |
+| the facade and state files of Calculation called fast | 15 of 114 | land94, whose tests were rewritten on purpose |
+| the same, and test harnesses, `TEST_P` files and CMakeLists too | 23 of 114 | also 139 (nothing to see) and **153, which must be full** |
+
+So loosening the paths buys little and soon loses 153.  Landing the fast-only branches together, apart from the ones that need the full tier, is the larger gain.

@@ -256,14 +256,15 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
 //! \brief THE CONTRACTION WHAT-IF (the user 2026-11-11, the GUI's basis-conditioning table): which CONTRACTION to switch off, judged by what
 //! switching it off DOES.  Built once from the UNTRIMMED cell basis: the analytic overlap S of every Bloch block on \a lat's FULL
 //! k-mesh (no fold, no grids -- exactly as \c VetStageTrim sees it, in each block's NATIVE scalar) and, per block, the AO indices of
-//! every Contraction.  A Contraction is a basis fact (element, l, exponents; pin 22), so it is switched off at EVERY site of its element and every
+//! every Contraction.  A Contraction is a basis fact (element, l, its number in the file; pin 22), so it is switched off at EVERY site of its element and every
 //! k, never one AO.  Switching Contractions off is deleting their rows and columns of S -- the overlap of the trimmed basis -- so a question
 //! is a handful of factorizations, never a rebuild.  ONE METRIC with the vet stage: lambda_min and cond from S's spectrum, and HEALTHY
 //! = no k-block drops an AO under \c PivotedCholeskyDrops at the floor (the vet stage's own stopping test at its orthoTol).
 class ContractionConditioning
 {
 public:
-    struct Contraction { int Z; int l; rvec_t exponents; size_t nAO; };   //!< nAO: its functions in ONE k-block (every site of Z)
+    //! \a number: \c TrimmedLMultiplet::number.  \a nAO: its functions in ONE k-block (every site of Z).
+    struct Contraction { int Z; int l; rvec_t exponents; size_t nAO; size_t number; };
     struct Block { std::string k; size_t nFunctions; double lambdaMin, cond; size_t aoDrops; };
     //! The conditioning of the basis with only the \a kept Contractions, and per Contraction what TOGGLING it alone would do.
     struct Answer
@@ -289,6 +290,9 @@ public:
     //! \a kept: one flag per \c Contractions() entry.  \a floor: the pivot floor (an orthoTol) and the near-null eigenvalue bound.
     //! WRITES ITS RECORD one level in (the caller opens the scope): the verdict, a \c blocks row per k, a \c shells row per Contraction.
     Answer Analyze(const std::vector<bool>& kept, double floor) const;
+    //! The conditioning over the whole k-mesh and nothing else (no toggles, no record): what one set of \a kept Contractions does.
+    struct Conditioning { double lambdaMin=0; std::string worstK; size_t aoDrops=0; };
+    Conditioning Worst(const std::vector<bool>& kept, double floor) const;
     //! The \c Contractions() flags a stated \a trim leaves on.
     std::vector<bool> KeptBy(const Gaussian::LMultipletTrim& trim) const;
 private:

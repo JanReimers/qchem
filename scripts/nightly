@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# nightly -- the NIGHTLY tier of main: the long tier plus the known-red cases (user rulings 2026-11-29: "Yes, specific asserts and
+# nightly -- the NIGHTLY tier of main: the full SHORT tier (D-FAST-TIER, user 2026-12-27: "Yes to all three"), then the long tier plus the known-red cases (user rulings 2026-11-29: "Yes, specific asserts and
 # move to nightly", and the long tier moves to nightly the same day).
 #
 # The known-red cases (root CMakeLists QCHEM_NIGHTLY: each asserts its OWN known failure, so it passes only on that failure) carry the
@@ -7,6 +7,10 @@
 # also a periodic cold gate carries `periodicAndNightly`, which the unanchored `-LE "panel|periodic"` of a landing or box long tier skips and
 # this run keeps (root CMakeLists item 6; the cold rutile relaxation, controller 2026-12-08).  One run, not two, because ctest balances
 # longest-first across -j4 and the rutile relaxation alone outlasts the rest of both tiers: run apart, three slots would sit idle.
+# THE SHORT TIER RUNS FIRST: ordinary landings run only the fast tier, so this is where a slow short test first meets the day's landings, and its verdict
+# is in the summary even if the night is cut short.  Its energies and iteration counts are compared with the newest earlier night's short log
+# (anchordiff): a mover is reported, not failed.  The first night has none to compare with and says so.  It also adds up the fast tier's test times and
+# WARNS when that is over 5 minutes at -j4, and prints the edits scripts/suggest-slow-tests proposes for cmake/SlowTests.txt.
 # It builds main's tip in its OWN worktree (~/Code/qchem-nightly, detached at the local `main` ref), never qchem-main, which the
 # controller leaves on unlanded merges.  Serial OpenMP, like a landing sweep.  The run goes through snaprun (one frozen build for the
 # whole run), heavy (a heavy slot) and memsafe (a RAM squeeze swaps, it does not kill).
@@ -14,7 +18,7 @@
 # banked main-<sha>_long.log.
 #
 # Usage:  scripts/nightly                 (cron nightly; fine by hand.  NIGHTLY_SRC overrides the worktree, e.g. for a dry run)
-# Output: ~/Code/qchem6-runs/nightly/<date>_<sha>_nightly.{out,log,summary}
+# Output: ~/Code/qchem6-runs/nightly/<date>_<sha>_nightly.{out,log,summary}, and _nightly_short.{out,log} for the short tier
 set -u
 R="$HOME/Code/qchem6-runs"
 SRC="${NIGHTLY_SRC:-$HOME/Code/qchem-nightly}"; B="$SRC/build/Release"
@@ -34,10 +38,31 @@ if [ ! -f "$B/build.ninja" ]; then
 fi
 flock "$R/.build.lock" "$SRC/scripts/memsafe" -H 8G ninja -C "$B" -j4 allTests > "$TAG.out" 2>&1 \
     || { echo "BUILD FAILED at $SHA (see $TAG.out)" > "$TAG.summary"; cat "$TAG.summary"; exit 1; }
-cd "$B" && "$SRC/scripts/snaprun" "$R/heavy" "$SRC/scripts/memsafe" -H 6G ctest -j4 -L long -LE "^(panel|periodic)$" >> "$TAG.out" 2>&1
+# The short tier
+PREV=$(ls -t "$OUT"/*_nightly_short.log 2>/dev/null | grep -vxF "${TAG}_short.log" | head -1)
+cd "$B" && rm -f Testing/Temporary/LastTest.log "${TAG}_short.log" "$TAG.log"   # a run that never starts must not hand on an older log as its own
+"$SRC/scripts/snaprun" "$R/heavy" "$SRC/scripts/memsafe" -H 6G ctest -j4 -LE long > "${TAG}_short.out" 2>&1
+cp "$B/Testing/Temporary/LastTest.log" "${TAG}_short.log" 2>/dev/null
+FASTLIST=$(ctest -N -LE "slow|long" | sed -n 's/^ *Test *#[0-9]*: //p')
+{ echo "nightly $SHA short tier done $(date -Is)"
+  grep -E "tests passed|tests failed" "${TAG}_short.out" || echo "NO VERDICT (see ${TAG}_short.out)"
+  echo "throws: $(grep -c 'C++ exception with description' "${TAG}_short.log" 2>/dev/null)"
+  sed -n '/The following tests FAILED/,/Errors while/p' "${TAG}_short.out"
+  # The fast tier inside it: summed test times over the 4 slots, so an estimate (a loaded box inflates it), not a timed run of the tier.
+  [ -f "${TAG}_short.log" ] && awk 'NR==FNR {fast[$0]=1; next} /^[0-9]+\/[0-9]+ Testing: / {t=$0; sub(/^[0-9]+\/[0-9]+ Testing: /,"",t)} /^Test time =/ && (t in fast) {s+=$4; n++; t=""}
+       END {printf "fast tier: %d tests, %.0f s summed, about %.1f min at -j4%s\n", n, s, s/240, (s>1200 ? "  WARNING: OVER THE 5 MINUTE BUDGET" : "")}' \
+      <(echo "$FASTLIST") "${TAG}_short.log"
+  if [ ! -f "${TAG}_short.log" ]; then echo "short tier, anchordiff: this run left no log"
+  elif [ -n "$PREV" ]; then echo "short tier, anchordiff vs $(basename "$PREV"):"; "$SRC/scripts/anchordiff" "$PREV" "${TAG}_short.log" --tol 1e-10 | cut -c1-400 | head -60
+  else echo "short tier, anchordiff: no earlier nightly short log to compare with"; fi
+  "$SRC/scripts/suggest-slow-tests"
+  echo; } > "$TAG.summary"
+# The long tier and the known reds
+rm -f Testing/Temporary/LastTest.log
+"$SRC/scripts/snaprun" "$R/heavy" "$SRC/scripts/memsafe" -H 6G ctest -j4 -L long -LE "^(panel|periodic)$" >> "$TAG.out" 2>&1
 cp "$B/Testing/Temporary/LastTest.log" "$TAG.log" 2>/dev/null
 BASE=$(ls -t "$R"/anchors/main-*_long.log 2>/dev/null | head -1)
-{ echo "nightly $SHA $(date -Is)"
+{ echo "nightly $SHA long tier done $(date -Is)"
   grep -E "tests passed|tests failed" "$TAG.out" | tail -1
   echo "throws: $(grep -c 'C++ exception with description' "$TAG.log" 2>/dev/null)"
   sed -n '/The following tests FAILED/,/Errors while/p' "$TAG.out"
@@ -48,5 +73,5 @@ BASE=$(ls -t "$R"/anchors/main-*_long.log 2>/dev/null | head -1)
       grep -F "[known red] $t" "$TAG.log" 2>/dev/null | head -1 | sed 's/^\[known red\] /      /'
   done
   [ -n "$BASE" ] && { echo "anchordiff vs $(basename "$BASE"):"; "$SRC/scripts/anchordiff" "$BASE" "$TAG.log" --tol 1e-10 | head -20; }
-} > "$TAG.summary"
+} >> "$TAG.summary"
 cat "$TAG.summary"
