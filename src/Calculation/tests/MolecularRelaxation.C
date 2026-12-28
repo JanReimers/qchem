@@ -17,6 +17,7 @@ import qchem.StructureData;
 import qchem.Structure;
 import qchem.SCFParams;
 import qchem.Types;
+import qchem.Blaze;
 import qchem.FormatGuard;   // qchem::FormatGuard
 
 using namespace qchem;
@@ -114,4 +115,96 @@ TEST(MolecularRelaxation, HFPeroxideUnwindsItsTorsionToPySCFsMinimum_Long)
     EXPECT_NEAR(Distance(R,0,1), 2.636291, 1e-4);
     EXPECT_NEAR(Distance(R,0,2), 1.792327, 1e-4);
     EXPECT_NEAR(std::fabs(Dihedral(R,2,0,1,3)), 113.7064, 0.5);
+}
+
+namespace
+{
+//! A surface that breaks: from its \a from-th point on every energy is 0.21 Ha too high and every force component off by up to 0.05 Ha/bohr, as in the thread-checker run of 2026-12-02,
+//! whose SCFs came out wrong.
+class BreakingSurface : public virtual PotentialEnergySurface
+{
+public:
+    BreakingSurface(PotentialEnergySurface& s, size_t from) : itsSurface(s), itsFrom(from) {}
+    PESGeometry Reference() const override {return itsSurface.Reference();}
+    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R, const PESRequest& want) override
+    {
+        auto e=itsSurface.ConvergeAt(cell, R, want);
+        if (!e) return e;
+        PESPoint p=e.TakeValue();
+        if (++itsPoints>=itsFrom)
+        {
+            p.energy+=0.21;
+            if (p.forces)
+                for (size_t i=0;i<p.forces->size();++i)
+                {
+                    auto off=[&](double k) {return 0.05*std::sin(12.9898*double(itsPoints)+k*double(i+1));};
+                    (*p.forces)[i]+=rvec3_t(off(78.233), off(37.719), off(11.135));
+                }
+        }
+        return Outcome<PESPoint, PESFailure>::Ok(p);
+    }
+private:
+    PotentialEnergySurface& itsSurface;
+    size_t itsFrom, itsPoints=0;
+};
+
+//! Relax \a atoms on a surface that breaks at its \a from-th point until the run collapses, then go on from its last good point, with what it hands on, on the healthy surface.
+OptimizedGeometry RelaxAfterACollapse(const std::vector<Atom_>& atoms, const std::string& what, size_t from)
+{
+    auto session=[](const std::vector<Atom_>& a) {return MoleculeSession(MoleculeSetup::Resolve(Make(a), {.model=Model::HF, .molecule={.basis="dzvp"}}), RelaxationGate());};
+    OptimizerOptions o=OptimizerOptions::FromEps(1e-6);
+    o.algorithm=OptimizerOptions::Algorithm::BFGS_RFO;
+    o.maxSteps=40;
+    MoleculeSession pes=session(atoms);
+    BreakingSurface broken(pes, from);
+    CartesianMap map(broken.Reference());
+    GeometryOptimizer first(broken, map, o);
+    const auto failed=first.Run();
+    EXPECT_FALSE(bool(failed)) << what;
+    if (failed) return {};
+    EXPECT_EQ(failed.Error().why, Optimize::Failure::Why::TrustCollapsed) << what << ": " << failed.Error().details;
+    const auto carried=first.Carried();
+    EXPECT_TRUE(carried.has_value());
+    if (!carried) return {};
+    EXPECT_EQ(carried->trustRadius, o.trust.initial) << what;
+    EXPECT_LT(blazem::max(blazem::abs(carried->curvature)), 10.0) << what << ": Ha/bohr^2, a molecule's; the failing steps wrote 1e4 and more";
+
+    std::vector<Atom_> at=atoms;
+    const PESGeometry good=map.At(failed.Error().q);
+    for (size_t i=0;i<at.size();++i) at[i].R=good.R[i];
+    MoleculeSession healthy=session(at);
+    CartesianMap from2(healthy.Reference());
+    GeometryOptimizer second(healthy, from2, o);
+    EXPECT_TRUE(second.Seed(*carried));
+    auto r=second.Run();
+    EXPECT_TRUE(bool(r)) << what << ": " << (r ? std::string() : r.Error().details);
+    if (!r) return {};
+    std::cout<<"[relax] "<<what<<" after a collapse: "<<failed.Error().history.size()<<" evaluations, then "<<r->history.size()<<std::endl;
+    return r.TakeValue();
+}
+} // namespace
+
+// A RELAXATION THAT COLLAPSED CAN BE GONE ON WITH.  Its deck hands on the curvature of the last accepted point and the initial radius.  MEASURED 2026-12-27 (doc/Records/ModuleReview_qcOptimize.md,
+// F10): with the curvature the failing steps left, peroxide did not converge in 41 evaluations; with this one, in about 10.
+TEST(MolecularRelaxation, HFWaterGoesOnAfterACollapse)
+{
+    const Molecule m=StructureData::GetMolecule("H2O");
+    MoleculeSession s(MoleculeSetup::Resolve(m, {.model=Model::HF, .molecule={.basis="dzvp"}}), RelaxationGate());
+    const PESGeometry g=s.Reference();
+    std::vector<Atom_> h2o;
+    for (size_t i=0;i<g.R.size();++i) h2o.push_back({int(g.Z[i]), g.R[i]});
+    const auto r=RelaxAfterACollapse(h2o, "H2O", 3);
+    ASSERT_FALSE(r.geometry.R.empty());
+    EXPECT_NEAR(r.value, -76.0232244736, 1e-7);
+    EXPECT_LE(r.history.size(), 10u) << "a fresh relaxation takes 6";
+}
+TEST(MolecularRelaxation, HFPeroxideGoesOnAfterACollapse_Long)
+{
+    for (size_t from : {3, 8})
+    {
+        const auto r=RelaxAfterACollapse({{8,{-1.322808,0,0}}, {8,{1.322808,0,0}}, {1,{-0.949557,1.520749,0.878005}}, {1,{0.949557,-1.520749,0.878005}}}, "H2O2", from);
+        ASSERT_FALSE(r.geometry.R.empty());
+        EXPECT_NEAR(r.value, -150.7819917055, 1e-7);
+        EXPECT_LE(r.history.size(), 20u) << "a fresh relaxation takes 13";
+    }
 }

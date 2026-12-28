@@ -12,6 +12,9 @@
 //!
 //! A rejected step teaches as much as an accepted one: its evaluation is paid for, and what it measured holds.
 //!
+//! A run whose radius collapses is the exception.  Its last steps were all rejected and ever shorter, and a small error of a gradient, divided by a tiny step, is a large error of \f$H\f$.
+//! So the model goes back to what it was at the last accepted point (\c Keep, \c Restore) and the radius to its initial value; the run is over, and this is what a later run can go on from.
+//!
 //! \anchor OptimizeTrustStepper_usage
 //! \par Usage
 //! An algorithm of one's own, the method of Barzilai and Borwein:
@@ -46,6 +49,10 @@ protected:
     virtual Step Move(const rvec_t& q, const rvec_t& g, double radius) = 0;
     //! Take in that the step \a s changed the gradient by \a y; \a sy is their product, and positive.
     virtual void Learn(const rvec_t& s, const rvec_t& y, double sy) = 0;
+    //! The run stands at a new point: remember the model as it is.  An algorithm that hands nothing on to a later run needs neither this nor \c Restore.
+    virtual void Keep() {}
+    //! Go back to the model last kept.
+    virtual void Restore() {}
 
     const Projected* StepSpace() const {return itsProjected;}                  //!< null when every direction is free
     rvec_t           Project(const rvec_t& q, const rvec_t& v) const;          //!< onto the cost's step space at \a q

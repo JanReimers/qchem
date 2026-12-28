@@ -2,6 +2,7 @@
 module qchem.Optimize.TrustStepper;
 import std.compat;
 import qchem.Blaze;
+import qchem.Reporting;   // a reset after a collapse, into the row its caller opened
 
 namespace qchem::Optimize
 {
@@ -13,6 +14,7 @@ void TrustStepper::Start(const Cost& cost, const rvec_t& q)
     itsProjected=dynamic_cast<const Projected*>(&cost);
     itsTrust.Reset();
     Begin(cost, q);
+    Keep();
 }
 
 Proposal TrustStepper::Propose(const rvec_t& q, const CostValue& here)
@@ -30,7 +32,19 @@ Verdict TrustStepper::Tell(const rvec_t& step, const CostValue& there, double no
     const double sy=blazem::dot(step, y);
     const bool isCurvature = sy>1e-12*blazem::norm(step)*blazem::norm(y);
     if (isCurvature) Learn(step, y, sy);
-    return itsTrust.Judge({.change=there.value-itsValue, .predicted=itsPredicted, .noise=noise, .length=blazem::norm(step), .limited=itsLimited, .learned=isCurvature});
+    const double slopeChange=0.5*blazem::dot(step, rvec_t(itsG+there.gradient));
+    Verdict v=itsTrust.Judge({.change=there.value-itsValue, .slopeChange=slopeChange, .predicted=itsPredicted, .noise=noise, .length=blazem::norm(step), .limited=itsLimited, .learned=isCurvature});
+    switch (v.kind)
+    {
+        case Verdict::Kind::Accept: Keep(); break;
+        case Verdict::Kind::Reject: break;
+        case Verdict::Kind::Collapsed:
+            Restore();
+            itsTrust.Reset();
+            report::Set("reset", "the model of the last accepted point, and the initial radius");
+            break;
+    }
+    return v;
 }
 
 } // namespace qchem::Optimize

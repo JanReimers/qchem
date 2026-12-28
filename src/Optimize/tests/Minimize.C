@@ -18,6 +18,7 @@ import qchem.Optimize.Minimize;
 import qchem.Optimize.BFGS_RFO;
 import qchem.Optimize.L_BFGS;
 import qchem.Blaze;
+import qchem.Reporting;
 
 using namespace qchem;
 using namespace qchem::Optimize;
@@ -542,7 +543,12 @@ TEST(Minimize, TheTrustRadiusFollowsItsSchedule)
                           Case{"half of what was predicted: held",                  0.2,   {.change=-0.5, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.2},
                           Case{"a tenth of what was predicted: shrinks",            0.2,   {.change=-0.1, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.1},
                           Case{"the same, near the smallest radius: no further",    1.5e-3,{.change=-0.1, .predicted=-1.0, .noise=1e-6, .length=1.5e-3,.limited=true},  K::Accept,    1e-3},
-                          Case{"a promise below the noise says nothing: held",      0.2,   {.change= 0.0, .predicted=-1e-7, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.2},
+                          Case{"below the noise the gradients judge: as promised",  0.2,   {.change= 9e-7, .slopeChange=-1e-7, .predicted=-1e-7, .noise=1e-6, .length=0.2, .limited=true},  K::Accept, 0.4},
+                          Case{"the same, a step inside the radius: held",          0.2,   {.change= 9e-7, .slopeChange=-1e-7, .predicted=-1e-7, .noise=1e-6, .length=0.1, .limited=false}, K::Accept, 0.2},
+                          Case{"the same, half of what was promised: held",         0.2,   {.change= 9e-7, .slopeChange=-5e-8, .predicted=-1e-7, .noise=1e-6, .length=0.2, .limited=true},  K::Accept, 0.2},
+                          Case{"the same, uphill by the gradients: shrinks",        0.2,   {.change=-9e-7, .slopeChange= 1e-7, .predicted=-1e-7, .noise=1e-6, .length=0.2, .limited=true},  K::Accept, 0.1},
+                          Case{"above the noise the gradients have no say",         0.2,   {.change=-1.0, .slopeChange= 1.0, .predicted=-1.0, .noise=1e-6, .length=0.2, .limited=true},      K::Accept, 0.4},
+                          Case{"nor in a rise beyond the noise",                    0.2,   {.change= 1.0, .slopeChange=-1e-7, .predicted=-1e-7, .noise=1e-6, .length=0.2, .limited=true},    K::Reject, 0.05},
                           Case{"a rise: rejected, and cut harder",                  0.2,   {.change= 1.0, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Reject,    0.05},
                           Case{"a rise at the smallest radius: the run is over",    1e-3,  {.change= 1.0, .predicted=-1.0, .noise=1e-6, .length=1e-3,  .limited=true},  K::Collapsed, 0.25e-3}})
     {
@@ -897,6 +903,146 @@ TEST(Minimize, TheTypedFailureIsTheLastEvaluations)
     ASSERT_FALSE(bool(R));
     EXPECT_EQ(R.Error().why, Failure::Why::Cost);
     EXPECT_FALSE(R.Error().cost.has_value()) << "the cost answered; the number was the trouble";
+}
+
+namespace
+{
+//! A bowl in one dimension whose value is known no better than \a noise at each point, as a self-consistent energy is; each value IS off, by up to that much.
+class NoisyBowl : public Model, public virtual ValueNoise
+{
+public:
+    NoisyBowl(double k, double noise)
+        : Model(1, [this,k,noise](const rvec_t& q){return 0.5*k*q[0]*q[0]+0.9*noise*std::sin(12.9898*double(evaluations));}, [k](const rvec_t& q){return Vec({k*q[0]});}), itsNoise(noise) {}
+    double Noise(const rvec_t&, double) const override {return itsNoise;}
+private:
+    double itsNoise;
+};
+
+std::unique_ptr<Stepper> MakeWithTrust(Algo a, const TrustOptions& trust)
+{
+    if (a==Algo::BFGS_RFO) { BFGS_RFO::Options o; o.trust=trust; return std::make_unique<BFGS_RFO>(o); }
+    L_BFGS::Options o; o.trust=trust; return std::make_unique<L_BFGS>(o);
+}
+}
+
+// A SMALL RADIUS GROWS BACK, also where no step's change can be seen in the values.  The numbers are a relaxation's at eps 1e-5: a soft mode of
+// curvature 0.1, 0.3 from its minimum, values good to 5e-6.  Judged by the values alone the radius was held, and 200 steps from 1e-6 covered 2e-4.
+TEST_P(BothSteppers, ASmallRadiusGrowsBackBelowTheValueNoise)
+{
+    NoisyBowl S(0.1, 5e-6);
+    TrustOptions trust; trust.initial=trust.min;
+    auto stepper=MakeWithTrust(GetParam(), trust);
+    report::Begin("small radius");
+    auto R=Minimize(S, *stepper, GradientStepValue(4.5e-4, 3.0e-4, 1.8e-3, 1e-5, 200), Vec({0.3}));
+    const report::json rows=report::CurrentRunReport().at("optimizer");
+    report::End();
+    ASSERT_TRUE(bool(R)) << R.Error().details << "; last radius " << R.Error().history.back().bound << ", at q " << S.visited.back()[0];
+    EXPECT_LE(R->Steps(), 25u) << "about 18 doublings from 1e-6 to 0.3";
+    EXPECT_LT(std::fabs(R->q[0]), 4.5e-3) << "the gradient's threshold over the curvature";
+    // The report says who judged each step: the gradients while it was too short for the values, the values once it was not.
+    ASSERT_EQ(rows.size(), R->history.size());
+    size_t byGradients=0, byValue=0;
+    for (size_t k=1;k<rows.size();++k)
+    {
+        const std::string by=rows[k].at("judgedBy");
+        EXPECT_TRUE(by=="gradients" || by=="value") << by;
+        ++(by=="gradients" ? byGradients : byValue);
+        const double promise=0.1*0.3*rows[k].at("stepLength").get<double>();   // at most
+        if (promise<1e-5) { EXPECT_EQ(by, "gradients") << "step " << k; }
+        EXPECT_FALSE(rows[k].contains("reset")) << "step " << k;
+    }
+    EXPECT_GT(byGradients, 5u);
+    EXPECT_GT(byValue, 0u);
+}
+
+namespace
+{
+//! A cost that breaks: from the \a from-th evaluation on every value is 10 too high, more than the bowls here are deep, and every gradient off by up to \a wrong, as when a calculation starts to converge to a wrong solution.
+class Breaking : public virtual Cost
+{
+public:
+    Breaking(Cost& c, size_t from, double wrong) : itsCost(c), itsFrom(from), itsWrong(wrong) {}
+    size_t Dimension() const override {return itsCost.Dimension();}
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) override
+    {
+        auto e=itsCost.Evaluate(q);
+        CostValue v=e.TakeValue();
+        if (++evaluations>=itsFrom)
+        {
+            v.value+=10.0;
+            for (size_t i=0;i<v.gradient.size();++i) v.gradient[i]+=itsWrong*std::sin(12.9898*double(evaluations)+78.233*double(i+1));
+        }
+        return Outcome<CostValue, CostFailure>::Ok(v);
+    }
+    size_t evaluations=0;
+private:
+    Cost& itsCost; size_t itsFrom; double itsWrong;
+};
+}
+
+// WHAT A COLLAPSED RUN HANDS ON: the curvature it had at its last accepted point, to the last bit, and the initial radius.  The collapse itself is
+// a dozen ever shorter steps, and a gradient wrong by 0.05 over a step of 1e-6 writes curvatures of 1e4 and more: carried on, those made two of four relaxations
+// of hydrogen peroxide fail (MolecularRelaxation.HFPeroxideGoesOnAfterACollapse_Long is that case).
+TEST(Minimize, ACollapsedRunHandsOnItsLastGoodModel)
+{
+    const rmat_t A=Coupled6();
+    const rvec_t zero=Vec({0,0,0,0,0,0}), start=Vec({0.18,-0.12,0.25,1.05,0.43,-0.32});
+    for (double wrong : {0.0, 1e-3, 0.05}) for (size_t from : {2, 4})
+    {
+        const std::string what="gradients wrong by "+std::to_string(wrong)+" from evaluation "+std::to_string(from);
+        Model good=Bowl(A, zero);
+        Breaking bad(good, from, wrong);
+        BFGS_RFO::Options o=UnitCurvature(); o.trust.initial=0.25;
+        BFGS_RFO broken(o);
+        report::Begin("collapse");
+        auto R=Minimize(bad, broken, Tight(), start);
+        const report::json rows=report::CurrentRunReport().at("optimizer");
+        report::End();
+        ASSERT_FALSE(bool(R)) << what;
+        ASSERT_EQ(R.Error().why, Failure::Why::TrustCollapsed) << what << ": " << R.Error().details;
+        size_t accepted=0;
+        for (const auto& i : R.Error().history) accepted+=i.accepted;
+        ASSERT_EQ(accepted, from-1) << what << ": every point after the break was rejected";
+
+        // The same run, stopped by its budget at that point: its curvature is what the collapsed one must hand on.
+        Model again=Bowl(A, zero);
+        BFGS_RFO stopped(o);
+        const auto B=Minimize(again, stopped, Tight(from-2), start);
+        ASSERT_FALSE(bool(B)) << what;
+        EXPECT_EQ(B.Error().q, R.Error().q) << what;
+        EXPECT_EQ(broken.Carried().curvature, stopped.Carried().curvature) << what;
+        EXPECT_EQ(broken.Carried().trustRadius, 0.25) << what << ": the initial radius";
+
+        // The report: only the last trial fired the reset.
+        for (size_t k=0;k<rows.size();++k) EXPECT_EQ(rows[k].contains("reset"), k+1==rows.size()) << what << ", row " << k;
+
+        // And a run that goes on from there does so as well as one that was never broken.
+        Model healthy=Bowl(A, zero);
+        BFGS_RFO next(o);
+        next.Seed(broken.Carried());
+        const auto N=Minimize(healthy, next, Tight(), R.Error().q);
+        ASSERT_TRUE(bool(N)) << what << ": " << N.Error().details;
+        Model whole=Bowl(A, zero);
+        BFGS_RFO never(o);
+        const auto W=Minimize(whole, never, Tight(), start);
+        ASSERT_TRUE(bool(W));
+        EXPECT_LE(N->Steps()+from-2, W->Steps()+3) << what;
+    }
+}
+
+// A collapse before any step was accepted hands on the model that the run started with: the seed.
+TEST(Minimize, ARunThatNeverMovedHandsOnItsSeed)
+{
+    Model good=Bowl(Diag({1.0, 4.0}), Vec({0,0}));
+    Breaking bad(good, 2, 0.05);
+    BFGS_RFO s;
+    const rmat_t H=Diag({1.5, 3.0});
+    s.Seed({H, 0.1});
+    const auto R=Minimize(bad, s, Tight(), Vec({0.4, 0.3}));
+    ASSERT_FALSE(bool(R));
+    ASSERT_EQ(R.Error().why, Failure::Why::TrustCollapsed) << R.Error().details;
+    EXPECT_EQ(s.Carried().curvature, H);
+    EXPECT_EQ(s.Carried().trustRadius, TrustOptions{}.initial);
 }
 
 INSTANTIATE_TEST_SUITE_P(Minimize, BothSteppers, ::testing::Values(Algo::BFGS_RFO, Algo::L_BFGS),

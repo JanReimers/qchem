@@ -45,9 +45,12 @@ protected:
     void Begin(const Cost&, const rvec_t& q) override;
     Step Move (const rvec_t& q, const rvec_t& g, double radius) override;
     void Learn(const rvec_t& s, const rvec_t& y, double sy) override;
+    void Keep   () override {itsKeptH=itsH;}
+    void Restore() override {itsH=itsKeptH;}
 private:
     double                          itsInitialCurvature;
     rmat_t                          itsH;
+    rmat_t                          itsKeptH;    // that of the last accepted point
     std::optional<CarriedCurvature> itsSeed;     // handed in, and not yet taken by a Begin
     bool                            itsSeeded = false;
 };

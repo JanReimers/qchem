@@ -71,7 +71,7 @@ struct CarriedCurvature
 
 //! \brief An algorithm whose curvature can be carried from run to run.  A client asks for it by a cast from \c Stepper; not every algorithm keeps a curvature matrix.
 //!
-//! A run that stopped part-way, because its budget ran out say, then goes on where it stopped.
+//! A run that stopped part-way, because its budget ran out say, then goes on where it stopped.  After \c Collapsed the state is one that a new run can start well from, not the one that failed.
 class CurvatureCarrier
 {
 public:
