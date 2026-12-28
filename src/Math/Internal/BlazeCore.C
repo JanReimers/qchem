@@ -118,7 +118,7 @@ export namespace blaze
     using blaze::trtri;
     using blaze::begin;
     using blaze::end;
-    // Operators (qchem.Blaze re-exports them into the global namespace).
+    // Operators (qchem.Blaze exports them again, all but the %).
     using blaze::operator==;
     using blaze::operator!=;
     using blaze::operator+;

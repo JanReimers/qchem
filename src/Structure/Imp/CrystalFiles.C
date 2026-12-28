@@ -464,7 +464,7 @@ std::optional<IntW> Integer(const M3& W)
     {
         const double r=std::round(W(i,j));
         if (std::abs(W(i,j)-r)>1e-6) return std::nullopt;
-        k[3*(i-1)+j-1]=(int)r;
+        k[3*i+j]=(int)r;
     }
     return k;
 }

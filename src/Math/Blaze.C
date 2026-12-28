@@ -10,7 +10,7 @@ module;
 //! \ingroup qcMath
 //!
 //! This is the level of \ref blaze_levels that most code imports.  It re-exports \ref Types_usage "qchem.Types" (the type names) and adds:
-//! - the arithmetic operators, visible from the global namespace and from \c qchem;
+//! - the arithmetic operators, found wherever one of the operands is a Blaze vector or matrix;
 //! - the Blaze functions we use, in the namespace \c qchem::blazem: \c trans, \c ctrans, \c conj, \c sum, \c dot, \c inv, \c solve, \c eigen, \c svd,
 //!   \c submatrix, ...  They are Blaze's own, so Blaze's documentation describes them;
 //! - \ref qchem::Schur "Schur(A, B)", the element-by-element product, because \ref blaze_levels_percent "there is no operator%";
@@ -156,41 +156,9 @@ export namespace qchem::blazem
     
 }
 
-// Export a number of overloaded operators.  These have to go into the global namespace.
-export 
-{
-    using blaze::DenseIterator;
-    using blaze::operator==;
-    using blaze::operator!=;
-    // using blaze::operator<;
-    // using blaze::operator<=;
-    // using blaze::operator>;
-    // using blaze::operator>=;
-
-    using blaze::operator+;
-    using blaze::operator/;
-    using blaze::operator*;
-    using blaze::operator-;
-
-    using blaze::operator+=;
-    using blaze::operator-=;
-    using blaze::operator*=;
-    using blaze::operator/=;
-
-    using blaze::operator<<;
-
-    using qchem::Schur;   // the element-wise product by name (D-BLAZE-PERCENT): no `%` is re-exported
-
-    using blaze::begin;
-    using blaze::end;
-}
-
-// Mirror the same blaze operators into namespace qchem.  Project code now lives in qchem::*,
-// where unqualified operator lookup stops at the qchem scope (which holds Vector3D/Matrix3D's
-// own operators) and never reaches the global re-exports above.  Re-exporting here keeps the
-// blaze operators visible to qchem-scope code (they are not ADL-reachable: the underlying
-// blaze definitions live in this module's global-module fragment, only the using-decls escape).
-export namespace qchem
+// The operators, exported INSIDE namespace blaze: the compiler looks an operator up in the namespace of its operands' types, so `A*B` finds
+// them from any scope, a template of the standard library or of googletest included.  No `%`: see Schur.
+export namespace blaze
 {
     using blaze::operator==;
     using blaze::operator!=;
@@ -207,9 +175,11 @@ export namespace qchem
 
     using blaze::operator<<;
 
-    using blaze::begin;
+    using blaze::begin;   // for a range-based for loop
     using blaze::end;
 }
+
+export using qchem::Schur;   // the element-wise product by name (D-BLAZE-PERCENT), for code outside namespace qchem
 
 export namespace qchem
 {

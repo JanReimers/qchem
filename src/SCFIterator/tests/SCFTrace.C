@@ -25,6 +25,7 @@
 #include <cmath>
 #include <vector>
 #include <regex>
+#include <limits>
 #include <type_traits>
 import qchem.AtomCalculation;        // AtomCalculation, AtomType, BasisSetAccuracy, SpinGroup
 import qchem.ElectronConfiguration;
@@ -271,7 +272,8 @@ bool SameNumber(const std::string& a, const std::string& b)
     if (!decimal) return false;   // integers and gate labels ("1e-06") are exact
     const double x=std::stod(a), y=std::stod(b);
     if (std::fabs(x)<=kTraceNoiseFloor && std::fabs(y)<=kTraceNoiseFloor) return true;
-    return std::fabs(x-y) <= 1.000001*LastPlace(b);
+    // One unit, and the rounding of x and y themselves: at 149.02222535958 a double is good to 3e-14, so their difference is not 1e-11 exactly.
+    return std::fabs(x-y) <= 1.000001*LastPlace(b)+2.0*std::numeric_limits<double>::epsilon()*std::fabs(y);
 }
 
 //! \a got against \a golden line by line: the layout (each number masked to '#' over its span) byte for byte, then each number by
@@ -448,6 +450,8 @@ TEST(SCFTrace, TheGoldenComparatorAbsorbsRoundoffAndCatchesAChange)
         " 13    -149.629547027645   1.15e-07  -3.80e-16  -3.77e-07  5.59e-09  -4.08e-03  Lin 1.00      DIIS:4  3.3e-14              ----\n"
         " 16    -149.629547027646   2.99e-09  -1.33e-15  -8.47e-09  2.35e-10  -4.08e-03  Lin 1.00      DIIS:4  2.4e-17              ----\n";
     EXPECT_EQ(TraceDifferences(cloud, golden), "") << "the cloud CPU's roundoff is the same trace";
+    EXPECT_EQ(TraceDifferences("Ekin=149.02222535957", "Ekin=149.02222535958"), "") << "one unit, though the two doubles are 1e-11 apart only to their own rounding";
+    EXPECT_NE(TraceDifferences("Ekin=149.02222535956", "Ekin=149.02222535958"), "") << "two units";
     auto with=[&](const std::string& from, const std::string& to){ std::string t=golden; t.replace(t.find(from), from.size(), to); return t; };
     for (const std::string& changed : {with("DIIS:4  3.3e-14", "DIIS:3  3.3e-14"),        // the accelerator's history
                                        with("-149.604239974139", "-149.604239974137"),     // two units in the last place
