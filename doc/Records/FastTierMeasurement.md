@@ -231,6 +231,7 @@ grids or defaults", with the stated risk that a mistake could sit on main until 
 - **Why a list and not a time cut**: over the short logs of land140-174, 184 of 2811 tests cross 5 s from one log to another (slowest / fastest: 3x, median).
 - **Which landings need the full tier**: `scripts/needs-full-tier A..B`, a path list with a reason per line; exit 1 only when the fast tier will do, and
   every doubt or error says full.  A file where only comments changed is skipped; a changed slow test is named, to be run by name beside the tier.
+- A `TEST_P` file is full only when a listed slow test belongs to one of its suites (2026-12-27, after the replay below; the replay counts it as full).
 - **The nightly** runs the full short tier first, compares it with the previous night by anchordiff, and warns when the fast tier's times add up to over
   5 minutes at -j4.  `scripts/suggest-slow-tests` proposes list edits from 4 or more nights; a person makes them.
 
@@ -243,7 +244,7 @@ grids or defaults", with the stated risk that a mistake could sit on main until 
 | of all 114, called FAST | **3** (71, 79, 165) |
 
 **So as ruled, the fast tier would have replaced the short tier on 3 landings of 114.**  90 of the 114 change code in `src/Calculation`, mostly the facades
-(`SolidCalculation.C`), which hold both the SCF path and the reporting: a path cannot tell the two apart.  Two things that would change it, neither done:
+(`SolidCalculation.C`), which hold both the SCF path and the reporting (splitting them would not help: §8).  Two things that would change it, neither done:
 
 | what if | FAST | what it would let through |
 |---|---|---|
@@ -252,3 +253,34 @@ grids or defaults", with the stated risk that a mistake could sit on main until 
 | the same, and test harnesses, `TEST_P` files and CMakeLists too | 23 of 114 | also 139 (nothing to see) and **153, which must be full** |
 
 So loosening the paths buys little and soon loses 153.  Landing the fast-only branches together, apart from the ones that need the full tier, is the larger gain.
+
+## 7. src/Optimize: the fast tier is as good as the full short tier, and both have holes (2026-12-27)
+
+11 errors planted in the geometry optimizer (BFGS-RFO, L-BFGS, the trust radius, the stopping rule), run against its unit tests and every fast relaxation
+(59 tests, WyckoffMap / GeometryOptimizer / Molecular- and SolidRelaxation).  **6 caught, 5 missed.**  The 5 were run again with the one slow short-tier
+relaxation (`Deck.TheRelaxAction...`, 77 s): **missed again**.  So the full short tier adds nothing here, and the rule says FAST.
+The `_Long` relaxations (nightly and periodic tiers) were not run on them.
+
+| planted error | result |
+|---|---|
+| BFGS without its -Hs Hs^T/s^T H s term; the RFO step halved; L-BFGS without its gamma scale | caught (18, 6, 3 tests) |
+| a value rise inside the noise counts as a rise; the step / value half of the stopping rule dropped; a NaN gradient component read as small | caught (8, 2, 1) |
+| **the rms gradient threshold dropped from the stopping rule** | MISSED: the one that can stop a run short of the accuracy stated |
+| a rejected step's curvature is thrown away (BFGS-RFO) | MISSED: more evaluations, the same minimum (by argument) |
+| the trust radius never grows | MISSED: the same |
+| a resumed run does not take up its saved trust radius | MISSED: the same |
+| L-BFGS's gradient difference is not projected onto the step space | MISSED: the same, on a cost that projects |
+
+## 8. Would splitting the Calculation facades let more branches land fast?  No (2026-12-27)
+
+§6 blamed the facades for holding the SCF path and the reporting in one file.  Measured on the 244 merges since 2026-12-10, by the function each changed
+line falls in (a regex on the top-level definitions, so approximate; comment lines skipped, header changes ignored):
+
+| | merges |
+|---|---|
+| change a facade (`{,Solid,Molecule,Atom}Calculation.C`) | 110 |
+| of them, the facade is the ONLY reason for full | 19 |
+| of those, only functions that read a run are changed: what a split could free | **3** (5f2586899, 9da894191, e64fe889f) |
+
+So a split would free at most 3 more branches beside §6's 69.  The other 91 are full for another file too, and the other 16 do change the stage,
+pilot, build or restart code.  The reason to split `SolidCalculation.C` (5703 lines) is its size and its many jobs, not this tier: OOD row V-SOLID-READERS.
