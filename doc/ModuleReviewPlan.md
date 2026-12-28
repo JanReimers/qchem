@@ -175,5 +175,7 @@ every comment answered.
   "written once" in its comments is not so; only the finite-difference test ties them.  The VWN kernel at a negative channel is an OpenWork §3 row.
 - **qcBasisSet, Work** (the same): `CentreJets` (`Jet`, `Density`, `AddDensityPullback`) has only the test `M_GeometryDerivatives` as a client, though its comments speak of
   "what the force calls".  It is also the only library client of `qchem.AD.Jet`.  Wire it to the δ XC force, or say who will.
+- **qchem, Rules** (lane B, 2026-12-28, qcOptimize F14; not established): a curvature carried into a resumed relax is checked for its size only.  `WyckoffMap` and `CellWyckoffMap` take their
+  axes from eigenvectors; where eigenvalues are equal those may turn from one run to the next, and the carried matrix would then stand in the wrong axes.  A poor start, not a wrong minimum.
 - **qcCommon, stability** (lane B, 2026-12-27): run `scripts/interface-stability . src/Common 2026-12-28` about the end of February 2027 and compare with the 8 breaking changes a month
   of `doc/Records/ModuleReview_qcCommon.md` 8a.
