@@ -22,7 +22,8 @@ What the library links: its directory graph (the directory page), and the librar
 
 \section qcCommon_main_sequence How stable, and how abstract
 \image html qcCommon_main_sequence.svg "Each module's abstractness against its instability"
-The two measures are Robert Martin's.  The instability is \f$I=C_e/(C_a+C_e)\f$, where \f$C_a\f$ modules depend on this one and it depends on \f$C_e\f$;
+The two measures are Robert Martin's.  The instability is \f$I=C_e/(C_a+C_e)\f$, where \f$C_a\f$ modules depend on this one and it depends on \f$C_e\f$,
+by importing it or by naming a class that another import hands on;
 the abstractness \f$A\f$ is the share of its classes that are abstract.  Only the running code is counted: tests, samples and the implementations of the factories (modules named
 `....Factory`) are left out, since naming concrete classes is a factory's work.  A design in balance lies on the dashed line \f$A+I=1\f$.  The modules
 of qcCommon sit in the corner \f$A\approx 0,\ I\approx 0\f$ instead: concrete, and used by nearly every library.  That is what a utility library is, and

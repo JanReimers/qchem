@@ -359,8 +359,23 @@ recompiles 9 files where it recompiled 80.
 starting guess that costs an evaluation or two, not a result, and a test of it would only repeat the number.
 
 **The chart without the wiring, 2026-12-28.**  The user: "I am wondering if the afferent coupling to the Factory imp code should not count in this analysis."  Without tests, samples and the factory's
-implementation both algorithms have I = 1, A = 0, D = 0: on the line, and off it again as soon as something outside the factory names them.  `TrustRegion`, `TrustStepperImp` and `Stepper` stay where they
-were; `Cost` goes from 0.40 to 0.50 and `StoppingRule` from 0.60 to 0.75, because the tests were most of their users.  The library page shows this chart; the pictures above count everything.
+implementation both algorithms have I = 1, A = 0, D = 0: on the line, and off it again as soon as something outside the factory names them.  The library page shows this chart; the pictures above count everything.
+
+**Two errors in the counting, found by the user, 2026-12-28** ("I am wondering if we are somehow incorrectly counting Ca and Ce for this module (or class)", on `StoppingRule` at D = 0.75).
+A: an override written without the word `virtual` was not seen, so `GradientStepValue` was taken for a value struct and left out; this changes A in 2 of 463 modules.  Ca and Ce: only imports counted, so
+a client that gets a module through a re-export was missed, here the geometry optimizer; it changes Ca in 152 modules.  `scripts/importtable` has both right now.  Every table made before that day has the
+errors, the pictures above and those of the qcCommon, qcMath and qcAutoDiff records too.  D before and after, without tests, samples and factory implementations:
+
+| module | before | after | Ca, Ce, A after |
+|---|---|---|---|
+| `StoppingRule` | 0.75 | 0.10 | 2, 3, 0.50 |
+| `Cost` | 0.50 | 0.29 | 5, 2, 1 |
+| `Internal.TrustStepperImp` | 0.60 | 0.78 | 2, 7, 1 |
+| `Stepper` | 0.25 | 0.25 | 6, 2, 1 |
+| `Internal.TrustRegion` | 0.25 | 0.25 | 1, 3, 0 |
+| `Internal.BFGS_RFO`, `Internal.L_BFGS` | 0 | 0 | 0, 6 and 0, 4; 0 |
+
+`TrustStepperImp` is the point nearest to the upper right corner now.  Accepted: it is the common part of the two algorithms, both use it, and it is internal.
 
 **What the factory's interface depends on.**  Not on the algorithms: a change inside one recompiles 3 files.  A new algorithm changes the enum, about 8 files.  A new option changes `StepperOptions`, about
 82 files, and it holds one already that only `L_BFGS` reads, the memory.  Accepted for two algorithms; to be looked at again when a third brings options of its own.
