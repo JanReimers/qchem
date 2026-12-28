@@ -2,7 +2,7 @@
 // Lattice_3D/SymmetrizeMesh.C, holds the declarations and the toolkit's description).
 module qchem.SymmetrizeMesh;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Parallel;                        // InnerThreads: the moment-system loops below are threaded, bit-identically
 
@@ -159,7 +159,7 @@ static void EvalRealYlm(const rvec3_t& n, int L, std::vector<double>& out)
 
     // Pbar[m][l] built column-by-column in m; store flat as Pbar(l,m) -> p[l*(L+1)+m].
     std::vector<double> p((L+1)*(L+1), 0.0);
-    p[0] = sqrt(1.0/(4.0*Pi));                            // Pbar_0^0
+    p[0] = sqrt(1.0/(4.0*π));                            // Pbar_0^0
     for (int m = 1; m <= L; ++m)                          // diagonal: Pbar_m^m
         p[m*(L+1)+m] = -sqrt((2.0*m+1.0)/(2.0*m)) * st * p[(m-1)*(L+1)+(m-1)];
     for (int m = 0; m < L; ++m)                           // first off-diagonal: Pbar_{m+1}^m
@@ -193,8 +193,8 @@ static bool OpAxis(const Matrix3D<double>& R, rvec3_t& axis)
 {
     const double s = (Determinant(R) > 0) ? -1.0 : +1.0;
     Matrix3D<double> M = R;
-    M(1,1) += s; M(2,2) += s; M(3,3) += s;
-    rvec3_t r1(M(1,1),M(1,2),M(1,3)), r2(M(2,1),M(2,2),M(2,3)), r3(M(3,1),M(3,2),M(3,3));
+    M(0,0) += s; M(1,1) += s; M(2,2) += s;
+    rvec3_t r1(M(0,0),M(0,1),M(0,2)), r2(M(1,0),M(1,1),M(1,2)), r3(M(2,0),M(2,1),M(2,2));
     rvec3_t best = Cross(r1,r2);
     rvec3_t c    = Cross(r2,r3); if (c*c > best*best) best = c;
     c            = Cross(r3,r1); if (c*c > best*best) best = c;
@@ -230,7 +230,7 @@ static bool OpAxis(const Matrix3D<double>& R, rvec3_t& axis)
 static bool SolveNNLS(const std::vector<double>& At, int nY, int K, const std::vector<double>& cost,
                       std::vector<double>& w, double tol, int expectedSupport)
 {
-    const double b0 = sqrt(4.0*Pi);
+    const double b0 = sqrt(4.0*π);
     w.assign(K, 0.0);
     std::vector<int>    P;                                // passive (support) set
     std::vector<char>   inP(K, 0);
@@ -390,7 +390,7 @@ Outcome<qcMesh::Mesh, std::string> TryInvariantAngularMesh(const std::vector<Mat
     auto seed = [](int i)
     {
         const double z   = 1.0 - 2.0*(i + 0.5)/1024.0;
-        const double phi = i * (Pi*(3.0 - sqrt(5.0)));
+        const double phi = i * (π*(3.0 - sqrt(5.0)));
         const double s   = sqrt(1.0 - z*z);
         return rvec3_t(s*cos(phi), s*sin(phi), z);
     };
@@ -440,7 +440,7 @@ Outcome<qcMesh::Mesh, std::string> TryInvariantAngularMesh(const std::vector<Mat
             if (!OpAxis(R, n)) continue;
             auto o = orbitOf(n);                          if (!o.empty()) cand.push_back(std::move(o));
             o      = orbitOf(rvec3_t(-n.x,-n.y,-n.z));    if (!o.empty()) cand.push_back(std::move(o));
-            if (Determinant(R) < 0.0 && fabs(R(1,1)+R(2,2)+R(3,3) - 1.0) < 1e-9)
+            if (Determinant(R) < 0.0 && fabs(R(0,0)+R(1,1)+R(2,2) - 1.0) < 1e-9)
                 for (int t = 0; t < 6; ++t)               // a mirror: a few in-plane candidates
                 {
                     rvec3_t s = seed((t*401) & 1023);

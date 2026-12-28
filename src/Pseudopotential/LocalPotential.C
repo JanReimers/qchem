@@ -25,7 +25,7 @@ module;
 export module qchem.Pseudopotential.LocalPotential;
 import std.compat;
 export import qchem.BasisSet.Orbital_PP_IBS;   // SpeciesRadialField(+_Gaussian), FieldRange, Math::Gaussian
-import qchem.Constants;   // FourPi, Pi
+import qchem.Constants;   // Fourπ, π
 import qchem.Math.Gaussian;   // the closed-form terms the potentials hand out
 import qchem.FaceMissing;   // RequireFace: a species model without the view the basis needs is said loudly, with its Z
 
@@ -123,10 +123,10 @@ public:
 class BareCoulomb : public LocalPotential
 {
 public:
-    virtual double FormFactorLong(int Z, double G2) const override {return -FourPi*Z/G2;}   // pure Coulomb: all long
+    virtual double FormFactorLong(int Z, double G2) const override {return -Fourπ*Z/G2;}   // pure Coulomb: all long
     virtual double VlocLong      (int Z, double r)  const override {return -double(Z)/r;}    // -Z/r (singular at r=0)
     virtual bool   CanSlopeQ() const override {return true;}
-    virtual double FormFactorLongSlope(int Z, double G2) const override {return FourPi*Z/(G2*G2);}
+    virtual double FormFactorLongSlope(int Z, double G2) const override {return Fourπ*Z/(G2*G2);}
 };
 
 //! \brief Gaussian-smeared nucleus (rung-1 "local pseudopotential"): the point charge is spread into a
@@ -140,15 +140,15 @@ public:
     //! A Gaussian core charge is a pure long-range (softened-Coulomb) field, no short remainder.
     virtual double FormFactorLong(int Z, double G2) const override
     {
-        return -FourPi*Z*std::exp(-0.5*itsSigma*itsSigma*G2)/G2;
+        return -Fourπ*Z*std::exp(-0.5*itsSigma*itsSigma*G2)/G2;
     }
     //! \f$v(G)+4\pi Z/G^2 = 4\pi Z(1-e^{-\sigma^2G^2/2})/G^2 \to 2\pi Z\sigma^2\f$ as \f$G\to0\f$.
-    virtual double FormFactorG0Long(int Z) const override {return 2*Pi*Z*itsSigma*itsSigma;}
+    virtual double FormFactorG0Long(int Z) const override {return 2*π*Z*itsSigma*itsSigma;}
     //! \f$d/dG^2\f$ of \c FormFactorLong: \f$4\pi Z e^{-\sigma^2G^2/2}(\sigma^2/2+1/G^2)/G^2\f$.
     virtual bool   CanSlopeQ() const override {return true;}
     virtual double FormFactorLongSlope(int Z, double G2) const override
     {
-        return FourPi*Z*std::exp(-0.5*itsSigma*itsSigma*G2)*(0.5*itsSigma*itsSigma+1.0/G2)/G2;
+        return Fourπ*Z*std::exp(-0.5*itsSigma*itsSigma*G2)*(0.5*itsSigma*itsSigma+1.0/G2)/G2;
     }
     //! Real space: the point charge smeared into a Gaussian -> \f$V(r)=-Z\,\mathrm{erf}(r/\sqrt2\sigma)/r\f$
     //! (finite \f$-Z\sqrt{2/\pi}/\sigma\f$ at \f$r=0\f$).
@@ -156,7 +156,7 @@ public:
     {
         double x=r/(std::sqrt(2.0)*itsSigma);
         return (r>1e-12) ? -double(Z)*std::erf(x)/r
-                         : -double(Z)*std::sqrt(2.0/Pi)/itsSigma;   // erf(x)/x -> 2/sqrt(pi) as x->0
+                         : -double(Z)*std::sqrt(2.0/π)/itsSigma;   // erf(x)/x -> 2/sqrt(pi) as x->0
     }
 private:
     double itsSigma; //!< Smearing width (Bohr).
@@ -190,7 +190,7 @@ public:
     {
         RequireSpecies(Z);
         double t=G2*itsRloc*itsRloc;                          // (G r_loc)^2
-        return -FourPi*itsZion/G2 * std::exp(-0.5*t);         // softened -Z_ion/r tail
+        return -Fourπ*itsZion/G2 * std::exp(-0.5*t);         // softened -Z_ion/r tail
     }
     //! \f$V_{short}(G)=(2\pi)^{3/2}r_{loc}^3\,e^{-G^2r_{loc}^2/2}\,\mathrm{poly}(t)\f$ -- the compact
     //! poly \f$\times\f$ Gaussian core (no Coulomb tail); the external term's remainder.
@@ -200,7 +200,7 @@ public:
         double t=G2*itsRloc*itsRloc;                          // (G r_loc)^2
         double g=std::exp(-0.5*t);
         double poly=itsC1 + itsC2*(3-t) + itsC3*(15-10*t+t*t) + itsC4*(105-105*t+21*t*t-t*t*t);
-        double twopi32=std::pow(2*Pi, 1.5);
+        double twopi32=std::pow(2*π, 1.5);
         return twopi32*itsRloc*itsRloc*itsRloc * g * poly;
     }
     //! The q-slopes of the two pieces (CellHalf_Design §5), \f$t=G^2r_{loc}^2\f$: LONG \f$4\pi Z_{ion}e^{-t/2}(r_{loc}^2/2+1/G^2)/G^2\f$;
@@ -210,7 +210,7 @@ public:
     {
         RequireSpecies(Z);
         const double r2=itsRloc*itsRloc, t=G2*r2;
-        return FourPi*itsZion*std::exp(-0.5*t)*(0.5*r2+1.0/G2)/G2;
+        return Fourπ*itsZion*std::exp(-0.5*t)*(0.5*r2+1.0/G2)/G2;
     }
     virtual double FormFactorShortSlope(int Z, double G2) const override
     {
@@ -218,7 +218,7 @@ public:
         const double r2=itsRloc*itsRloc, t=G2*r2, g=std::exp(-0.5*t);
         const double poly =itsC1 + itsC2*(3-t) + itsC3*(15-10*t+t*t) + itsC4*(105-105*t+21*t*t-t*t*t);
         const double dpoly=-itsC2 + itsC3*(-10+2*t) + itsC4*(-105+42*t-3*t*t);
-        return std::pow(2*Pi, 1.5)*itsRloc*r2*r2*g*(dpoly-0.5*poly);
+        return std::pow(2*π, 1.5)*itsRloc*r2*r2*g*(dpoly-0.5*poly);
     }
     // FormFactor == FormFactorLong + FormFactorShort is provided by the base.
     //! Real space, the closed-form inverse FT documented above, in the same two pieces: the LONG part
@@ -229,7 +229,7 @@ public:
         RequireSpecies(Z);
         double a=std::sqrt(2.0)*itsRloc;                       // erf argument scale
         return (r>1e-12) ? -itsZion*std::erf(r/a)/r
-                         : -itsZion*2.0/(std::sqrt(Pi)*a);     // erf(r/a)/r -> 2/(sqrt(pi) a)
+                         : -itsZion*2.0/(std::sqrt(π)*a);     // erf(r/a)/r -> 2/(sqrt(pi) a)
     }
     virtual double VlocShort(int Z, double r) const override
     {
@@ -244,13 +244,13 @@ public:
     virtual double FormFactorG0Long(int Z) const override
     {
         RequireSpecies(Z);
-        return 2*Pi*itsZion*itsRloc*itsRloc;
+        return 2*π*itsZion*itsRloc*itsRloc;
     }
     //! \f$G\to0\f$ alignment of \c FormFactorShort: \f$(2\pi)^{3/2}r_{loc}^3(C_1+3C_2+15C_3+105C_4)\f$.
     virtual double FormFactorG0Short(int Z) const override
     {
         RequireSpecies(Z);
-        double twopi32=std::pow(2*Pi, 1.5);
+        double twopi32=std::pow(2*π, 1.5);
         double moments=itsC1 + 3*itsC2 + 15*itsC3 + 105*itsC4;
         return twopi32*itsRloc*itsRloc*itsRloc*moments;
     }

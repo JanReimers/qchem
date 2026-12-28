@@ -4,7 +4,7 @@ module;
 
 module qchem.BasisSet.Radial.Evaluators.Internal.RelAngularIntegrals;
 import std.compat;
-import qchem.Constants;   // FourPi2
+import qchem.Constants;   // Fourπ2
 import qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
 import qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j; //Wigner::wigner3j / clebschGordan (home-grown)
 import qchem.Symmetry.Atom.Spherical; //SphericalSpinor::j, l
@@ -90,7 +90,7 @@ rvec11_t Exchange(int κa, int κc)
     for (int k=std::abs(la-lc); k<=la+lc; k+=2)
     {
         double w=Wigner::wigner3j(ja,(double)k,jc,0.5,0.0,-0.5);
-        Ak[k]=FourPi2*2.0*w*w;
+        Ak[k]=Fourπ2*2.0*w*w;
     }
     return Ak;
 }

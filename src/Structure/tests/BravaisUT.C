@@ -66,7 +66,7 @@ TEST(Bravais, CubicFIsTheFCCUnitCell)
 {
     const double a=10.26;
     const Matrix3D<double> A=FCCUnitCell(a).GetCellMatrix(), B=BravaisCellMatrix(Bravais::CubicF, {.a=a});
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) EXPECT_EQ(A(i,j), B(i,j)) << i << "," << j;
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) EXPECT_EQ(A(i,j), B(i,j)) << i << "," << j;
 }
 
 // The superlattice re-basing: MnO's AFM-II cell is the FCC cell doubled along [111], i.e. CubicF re-based by
@@ -78,7 +78,7 @@ TEST(Bravais, SuperlatticeRebasingNamesTheMnOCell)
     const Matrix3D<int> T(0,1,1, 1,0,1, 1,1,0);
     UnitCell mno=BravaisCell(Bravais::CubicF, {.a=a}, T);
     const Matrix3D<double> hand(a, a/2, a/2,  a/2, a, a/2,  a/2, a/2, a);
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) EXPECT_NEAR(mno.GetCellMatrix()(i,j), hand(i,j), 1e-14) << i << "," << j;
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) EXPECT_NEAR(mno.GetCellMatrix()(i,j), hand(i,j), 1e-14) << i << "," << j;
     EXPECT_NEAR(mno.GetCellVolume(), 2*a*a*a/4, 1e-9) << "twice the FCC primitive cell";
     std::vector<SL::AtomSite> one = {{25, rvec3_t(0,0,0)}};
     EXPECT_EQ(SL::SpaceGroup::Detect(mno.GetCellMatrix(), one).Order(), 12u) << "the [111]-doubled FCC cell is rhombohedral";

@@ -12,7 +12,7 @@ using std::cout;
 using std::endl;
 
 import qchem.Structure;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Symmetry.Group;   // HasLattice, kAdmissionTolerance (is the structure periodic?)
 import qchem.UnitCell;
 import qchem.Structure.Report;   // ReportStructure
@@ -107,7 +107,7 @@ TEST_F(StructureTests, UnitCell)
     //  Reciprocal cell B = 2π A⁻ᵀ: volume is (2π)³/V, and reciprocal-of-
     //  reciprocal returns the original cell (the 2π convention round-trips).
     CellGeometry recip=tri.MakeReciprocal();
-    EXPECT_NEAR(recip.GetCellVolume(),pow(2*Pi,3)/tri.GetCellVolume(),1e-12);
+    EXPECT_NEAR(recip.GetCellVolume(),pow(2*π,3)/tri.GetCellVolume(),1e-12);
     CellGeometry back=recip.MakeReciprocal();
     EXPECT_NEAR(back.GetCellVolume(),tri.GetCellVolume(),1e-9);
     EXPECT_NEAR(back.GetDistance({1,0,0}),tri.GetDistance({1,0,0}),1e-9);
@@ -146,7 +146,7 @@ TEST_F(StructureTests, Lattice_3D)
     //  Reciprocal lattice: a distinct type now (no longer a punned Lattice).
     double Emax=2.0;
     ReciprocalLattice Rl=Si.Reciprocal();
-    EXPECT_NEAR(Rl.GetCell().GetCellVolume(),pow(2*Pi,3)/SiCell.GetCellVolume(),1e-9);
+    EXPECT_NEAR(Rl.GetCell().GetCellVolume(),pow(2*π,3)/SiCell.GetCellVolume(),1e-9);
     std::vector<ivec3_t> Gs=Rl.GetGVectors(Emax);
     EXPECT_GT(Gs.size(),1u);
     for (auto m:Gs) EXPECT_LT(Rl.GetGLength(m),Emax);
@@ -255,9 +255,9 @@ TEST_F(StructureTests, EwaldVirialIsTheStrainFiniteDifferenceOfTheEnergyAndEtaIn
     };
     auto check=[&](const UnitCell& cell, const rvec_t& q, const char* what)
     {
-        const rmat3d_t V=EwaldVirial(cell,q), Vlo=EwaldVirial(cell,q,0.15), Vhi=EwaldVirial(cell,q,0.50);
+        const rmat3_t V=EwaldVirial(cell,q), Vlo=EwaldVirial(cell,q,0.15), Vhi=EwaldVirial(cell,q,0.50);
         const double h=1e-5; double largest=0.0;
-        for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
+        for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
         {
             EXPECT_NEAR(V(i,j), Vlo(i,j), 1e-8) << what << ": η-independence (" << i << "," << j << ")";
             EXPECT_NEAR(V(i,j), Vhi(i,j), 1e-8) << what << ": η-independence (" << i << "," << j << ")";
@@ -277,13 +277,13 @@ TEST_F(StructureTests, EwaldVirialIsTheStrainFiniteDifferenceOfTheEnergyAndEtaIn
     cscl.AddAtom(55,{0.0,0.0,0.0});
     cscl.AddAtom(17,{0.53,0.46,0.51});
     check(cscl, rvec_t{1.0,-1.0}, "CsCl");
-    const rmat3d_t Vsi=si.IonIonVirial([](int){return 4.0;}), Esi=EwaldVirial(si, rvec_t{4.0,4.0});
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) EXPECT_EQ(Vsi(i,j), Esi(i,j)) << "the cell's face routes to the Ewald sum";
+    const rmat3_t Vsi=si.IonIonVirial([](int){return 4.0;}), Esi=EwaldVirial(si, rvec_t{4.0,4.0});
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) EXPECT_EQ(Vsi(i,j), Esi(i,j)) << "the cell's face routes to the Ewald sum";
     Molecule m; m.Insert(Site{8,rvec3_t(0,0,0.1)}); m.Insert(Site{1,rvec3_t(0,1.4,-0.9)}); m.Insert(Site{1,rvec3_t(0.2,-1.3,-0.8)});
     auto zid=[](int Z){return double(Z);};
-    const rmat3d_t Vm=m.IonIonVirial(zid);
+    const rmat3_t Vm=m.IonIonVirial(zid);
     std::vector<rvec3_t> R; m.ForEachSite([&](int, const rvec3_t& r, bool){ R.push_back(r); });
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
     {
         auto E=[&](double s){ Matrix3D<double> Fm; Fm(i,j)+=s; auto Rs=R; for (auto& r : Rs) r=Fm*r;
                               std::shared_ptr<Structure> c=m.Clone(); c->MoveSites(Rs); return c->IonIonEnergy(zid); };

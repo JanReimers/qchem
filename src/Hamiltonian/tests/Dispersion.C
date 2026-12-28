@@ -21,9 +21,9 @@ namespace
 D3Geometry CoO2()
 {
     const double bohr=0.529177210903, a=2.826/bohr, c=4.921/bohr, z=0.23;
-    rmat3d_t A(a, -a/2, 0.3,
+    rmat3_t A(a, -a/2, 0.3,
                0, a*std::sqrt(3.0)/2, -0.2,
-               0, 0, c);   // columns are the lattice vectors (row-major ctor: A(1,1) A(1,2) A(1,3) / A(2,·) / A(3,·))
+               0, 0, c);   // columns are the lattice vectors (the constructor takes the matrix row by row)
     D3Geometry g;
     g.lattice=A;
     const double frac[3][3]={{0.0,0.0,0.0},{1.0/3,2.0/3,z},{2.0/3,1.0/3,-z}};
@@ -61,7 +61,7 @@ TEST(Dispersion, OurParameterRecordIsTheLibrarysOwnPBEFitAndTwoBodyIsAtmOff)
         ASSERT_TRUE(ours) << ours.Error(); ASSERT_TRUE(lib) << lib.Error();
         EXPECT_NEAR(ours->energy, lib->energy, 1e-14) << "atm " << atm;
         for (size_t a=0;a<3;a++) EXPECT_NEAR(norm(ours->gradient[a]-lib->gradient[a]), 0.0, 1e-14);
-        for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) EXPECT_NEAR(ours->virial(i,j), lib->virial(i,j), 1e-14);
+        for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) EXPECT_NEAR(ours->virial(i,j), lib->virial(i,j), 1e-14);
         EXPECT_LT(ours->energy, 0.0) << "dispersion binds";
     }
     const auto two=EvaluateD3AtRadius(g, PBE(false), kR2, kR3), three=EvaluateD3AtRadius(g, PBE(true), kR2, kR3);
@@ -99,12 +99,12 @@ TEST(Dispersion, TheGradientAndVirialAreTheFiniteDifferencesOfTheEnergyInOurCoor
                 const double an = k==0 ? r0->gradient[a].x : k==1 ? r0->gradient[a].y : r0->gradient[a].z;
                 EXPECT_NEAR(an, fd, 1e-8) << "atom " << a << " direction " << k << " atm " << atm;
             }
-        for (size_t i=1;i<=3;i++)
-            for (size_t j=i;j<=3;j++)
+        for (size_t i=0;i<3;i++)
+            for (size_t j=i;j<3;j++)
             {
                 auto strained=[&](double e)
                 {
-                    rmat3d_t F(1,0,0, 0,1,0, 0,0,1);
+                    rmat3_t F(1,0,0, 0,1,0, 0,0,1);
                     if (i==j) F(i,j)+=e; else { F(i,j)+=e/2; F(j,i)+=e/2; }
                     D3Geometry g=g0;
                     for (size_t n=0;n<g.R.size();n++) g.R[n]=F*g.R[n];
@@ -136,7 +136,7 @@ TEST(Dispersion, TheRealSpaceSumIsConvergedToEpsNotCut)
     const auto m=EvaluateD3(mol, PBE(false), 1e-12);
     ASSERT_TRUE(m) << m.Error();
     EXPECT_EQ(m->tailBound, 0.0) << "a finite structure: no pair beyond the first radius";
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) EXPECT_EQ(m->virial(i,j), 0.0);
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) EXPECT_EQ(m->virial(i,j), 0.0);
 }
 
 // THE ORACLE: Quantum ESPRESSO's D3(BJ) (vdw_corr='dft-d3', dftd3_version=4 -- its port of Grimme's own dftd3 code, an implementation
@@ -150,8 +150,8 @@ namespace
 struct QEPoint { bool atm; double E_Ry; std::vector<std::array<double,3>> F_Ry; double sigma_kbar[3][3]; };
 void ExpectQE(const char* cell, const D3Geometry& g, const QEPoint& o)
 {
-    const rmat3d_t& A=*g.lattice;
-    const double Omega=std::fabs(A(1,1)*(A(2,2)*A(3,3)-A(2,3)*A(3,2))-A(1,2)*(A(2,1)*A(3,3)-A(2,3)*A(3,1))+A(1,3)*(A(2,1)*A(3,2)-A(2,2)*A(3,1)));
+    const rmat3_t& A=*g.lattice;
+    const double Omega=std::fabs(A(0,0)*(A(1,1)*A(2,2)-A(1,2)*A(2,1))-A(0,1)*(A(1,0)*A(2,2)-A(1,2)*A(2,0))+A(0,2)*(A(1,0)*A(2,1)-A(1,1)*A(2,0)));
     const double kbarPerHaBohr3=2.9421015697e5;
     const auto r=EvaluateD3AtRadius(g, PBE(o.atm), std::sqrt(9000.0), 40.0, D3Radius::Hard);
     ASSERT_TRUE(r) << r.Error();
@@ -165,15 +165,15 @@ void ExpectQE(const char* cell, const D3Geometry& g, const QEPoint& o)
         EXPECT_NEAR(F.y, o.F_Ry[a][1], 1e-8) << cell << " atom " << a << " atm " << o.atm;
         EXPECT_NEAR(F.z, o.F_Ry[a][2], 1e-8) << cell << " atom " << a << " atm " << o.atm;
     }
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
-        EXPECT_NEAR(-r->virial(i,j)/Omega*kbarPerHaBohr3, o.sigma_kbar[i-1][j-1], 0.01) << cell << " sigma (" << i << "," << j << ") atm " << o.atm;
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
+        EXPECT_NEAR(-r->virial(i,j)/Omega*kbarPerHaBohr3, o.sigma_kbar[i][j], 0.01) << cell << " sigma (" << i << "," << j << ") atm " << o.atm;
 }
 // LiCoO2 R-3m (lane H's QE cell, ~/Code/qe-runs/LiCoO2/k6_400_U0.in: ibrav 5, a 9.353622 bohr, cos α 0.838532, z_O 0.2396), sheared and
 // displaced as the records state: Cartesian bohr, columns of A the lattice vectors.
 D3Geometry LiCoO2()
 {
     D3Geometry g;
-    g.lattice=rmat3d_t( 2.657712813866, 0.000000000000,-2.507712813866,
+    g.lattice=rmat3_t( 2.657712813866, 0.000000000000,-2.507712813866,
                        -1.634431208514, 3.068862417029,-1.534431208514,
                         8.835854683291, 8.835854683291, 8.835854683291);
     g.Z={27,3,8,8};

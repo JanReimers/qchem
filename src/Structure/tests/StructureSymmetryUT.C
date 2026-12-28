@@ -137,7 +137,7 @@ TEST(StructureSymmetry, ANearSymmetricCellIssuesAGroupAndNeverThrows)
     const Mat& A=base.GetCellMatrix();
     const double det0=std::fabs(Determinant(A));
     const auto G0=base.MakeSymmetry(Symmetry::kAdmissionTolerance);
-    const rvec3_t centring(0.5*(A(1,1)+A(1,2)+A(1,3)), 0.5*(A(2,1)+A(2,2)+A(2,3)), 0.5*(A(3,1)+A(3,2)+A(3,3)));   // the rhombohedral [111] doubling's half-body diagonal
+    const rvec3_t centring(0.5*(A(0,0)+A(0,1)+A(0,2)), 0.5*(A(1,0)+A(1,1)+A(1,2)), 0.5*(A(2,0)+A(2,1)+A(2,2)));   // the rhombohedral [111] doubling's half-body diagonal
     ASSERT_TRUE(G0->Contains(Op(I3, centring))) << "the undisplaced AFM cell's spatial group holds its doubling's centring: " << G0->Describe();
     for (const Symmetry::GroupTolerance t : {Symmetry::kAdmissionTolerance, tol})
         for (const rvec3_t dir : {rvec3_t(1,0,0), rvec3_t(0.3,-0.7,0.648)})

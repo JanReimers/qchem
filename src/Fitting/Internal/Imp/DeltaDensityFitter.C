@@ -64,10 +64,10 @@ bool DeltaDensityFitter::CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<do
     return face.CanAdjoint();
 }
 
-Outcome<rvec3vec_t,AD::NoGradient> DeltaDensityFitter::MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>& orb, const hmat_t<double>& D,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> DeltaDensityFitter::MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>& orb, const hmat_t<double>& D,
                                                                               const Structure* st) const
 {
-    using R=Outcome<rvec3vec_t,AD::NoGradient>;
+    using R=Outcome<rvec3vec_t,AutoDiff::NoGradient>;
     if (const std::string gap=AtomsGap(st); !gap.empty()) return R::Fail({gap});
     const BasisSet::CentreAdjoint<double>& face=orb;
     if (!face.CanAdjoint()) return R::Fail({"the orbital block "+orb.Name()+" gives no point-set pullback"});
@@ -93,10 +93,10 @@ rvec3vec_t DeltaDensityFitter::FinishLegTwo(const BasisSet::CentreAdjoint<double
 
 // THE IRREP FOLD of leg 2 (D-IRREPFOLD-SALC): one field for every block, so every block my plan names with one fold domain is one group,
 // whatever its spin.  Linear end to end: the finish (owners, the A1 projection) of a summed result is the sum of the finishes.
-Outcome<rvec3vec_t,AD::NoGradient> DeltaDensityFitter::MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> DeltaDensityFitter::MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
                                                                                   const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const
 {
-    using R=Outcome<rvec3vec_t,AD::NoGradient>;
+    using R=Outcome<rvec3vec_t,AutoDiff::NoGradient>;
     if (itsFoldPlan.empty()) return FirstOrderDensityFit<double>::MakeRepulsionPullbackBlocks(blocks, Ds, st);
     if (blocks.size()!=Ds.size()) throw std::logic_error("DeltaDensityFitter::MakeRepulsionPullbackBlocks: "+std::to_string(Ds.size())+" density matrices for "+std::to_string(blocks.size())+" blocks");
     if (const std::string gap=AtomsGap(st); !gap.empty()) return R::Fail({gap});
@@ -148,9 +148,9 @@ Outcome<rvec3vec_t,AD::NoGradient> DeltaDensityFitter::MakeRepulsionPullbackBloc
     return R::Ok(std::move(F));
 }
 
-Outcome<rvec3vec_t,AD::NoGradient> DeltaDensityFitter::MakeHartreePullback(const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> DeltaDensityFitter::MakeHartreePullback(const Structure* st) const
 {
-    using R=Outcome<rvec3vec_t,AD::NoGradient>;
+    using R=Outcome<rvec3vec_t,AutoDiff::NoGradient>;
     if (const std::string gap=AtomsGap(st); !gap.empty()) return R::Fail({gap});
     const qcMesh::Mesh& m=*itsMesh;
     rvec_t f(m.size());

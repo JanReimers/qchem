@@ -5,7 +5,7 @@ import qchem.Constants;
 int main()
 {
     constexpr double a = 4.0;
-    constexpr double integral = Pi32/Cube(2.0);              // a^(3/2) = 2^3
-    static_assert(Rad(180.0) == Pi);                         // known at compile time
-    return std::abs(integral - std::pow(Pi/a, 1.5)) < 1e-15 ? 0 : 1;
+    constexpr double integral = π32/Cube(2.0);              // a^(3/2) = 2^3
+    static_assert(Rad(180.0) == π);                         // known at compile time
+    return std::abs(integral - std::pow(π/a, 1.5)) < 1e-15 ? 0 : 1;
 }

@@ -28,7 +28,7 @@ import qchem.Types;                                      // dcmplx
 import qchem.Symmetry.Group;   // Forces: T of my cell (Group face step 3)
 import qchem.BasisSet.Fit_Types;   // BasisSet::Forces(VxcFit, Frame): the one source of what a fit family forces
 import qchem.Matrix3D;         // Invert / Transpose: A = 2 pi B^-T
-import qchem.Constants;        // Pi
+import qchem.Constants;        // π
 
 export namespace qchem::BasisSet::PlaneWave
 {
@@ -116,7 +116,7 @@ public:
     Symmetry::GroupPtr Forces() const override
     {
         const Matrix3D<double> B=PW_Evaluator::Recip().GetCell().GetCellMatrix();
-        return ::qchem::BasisSet::Forces(VxcFit::PlaneWave, Symmetry::Frame{.lattice=2.0*Pi*Transpose(Invert(B)), .centre={}}).Value();   // T of my cell
+        return ::qchem::BasisSet::Forces(VxcFit::PlaneWave, Symmetry::Frame{.lattice=2.0*π*Transpose(Invert(B)), .centre={}}).Value();   // T of my cell
     }
 
     //! \copydoc BasisSet::G_RasterStarField::MakeStarField

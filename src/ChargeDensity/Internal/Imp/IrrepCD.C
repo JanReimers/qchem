@@ -515,7 +515,7 @@ template <class T> rvec3vec_t IrrepCD_Core<T>::DM_Pullback(const tStatic_PC<T>* 
     const auto w=MakePairWeights();
     return v->Pullback(itsBasisSet, itsSpin, *w, st);
 }
-template <class T> rmat3d_t IrrepCD_Core<T>::DM_Virial(const tStatic_VC<T>* v, const Structure* st) const
+template <class T> rmat3_t IrrepCD_Core<T>::DM_Virial(const tStatic_VC<T>* v, const Structure* st) const
 {
     const auto w=MakePairWeights();
     return v->Virial(itsBasisSet, itsSpin, *w, st);

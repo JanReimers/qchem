@@ -68,7 +68,7 @@ std::vector<Symmetry::Lattice_3D::SymOp> Lattice_3D::ShubnikovOps(const std::vec
     return GetSpaceGroup(tol).ShubnikovOps(decorated, tol/std::max(1.0, itsUnitCell.GetMaximumCellEdge()));
 }
 
-std::vector<rmat3d_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<int>& spins, std::optional<double> tolLength) const
+std::vector<rmat3_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<int>& spins, std::optional<double> tolLength) const
 {
     namespace SL = Symmetry::Lattice_3D;
     const double tol=tolLength.value_or(itsSymmetryTol);
@@ -79,7 +79,7 @@ std::vector<rmat3d_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<i
     rvec3_t f; { size_t i=0; for (const Site& a : st.Sites()) { if (i==atom) f=itsUnitCell.ToFractional(a.R); i++; } }
     const Matrix3D<double>& A=itsUnitCell.GetCellMatrix();
     const Matrix3D<double>  Ainv=Invert(A);
-    std::vector<rmat3d_t> R;
+    std::vector<rmat3_t> R;
     for (const SL::SymOp& op : ShubnikovOps(sp, tol))
     {
         if (op.sigma!=Symmetry::SpinAction::None) continue;
@@ -93,7 +93,7 @@ std::vector<rmat3d_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<i
     return R;
 }
 
-std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres, double tol) const
+std::vector<rmat3_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres, double tol) const
 {
     const Structure& st = itsUnitCell;
     assert(atom<st.GetNumAtoms() && "SiteEnvironmentRotations: atom index outside the cell");
@@ -159,7 +159,7 @@ std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t c
     const std::vector<Pt>& ref = fromFirstSphere ? firstSphere : cl;
     const Matrix3D<double> Am(ref[ia].r.x,ref[ib].r.x,ref[ic].r.x, ref[ia].r.y,ref[ib].r.y,ref[ic].r.y, ref[ia].r.z,ref[ib].r.z,ref[ic].r.z);
     const Matrix3D<double> Ainv=Invert(Am);
-    auto isSymmetry=[&](const rmat3d_t& R)
+    auto isSymmetry=[&](const rmat3_t& R)
     {
         for (const Pt& p : cl)
         {
@@ -169,13 +169,13 @@ std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t c
         }
         return true;
     };
-    std::vector<rmat3d_t> R;
-    auto seen=[&](const rmat3d_t& X)
+    std::vector<rmat3_t> R;
+    auto seen=[&](const rmat3_t& X)
     {
-        for (const rmat3d_t& Y : R)
+        for (const rmat3_t& Y : R)
         {
             bool same=true;
-            for (int i=1;i<=3 && same;i++) for (int j=1;j<=3;j++) if (std::abs(X(i,j)-Y(i,j))>1e-8) { same=false; break; }
+            for (int i=0;i<3 && same;i++) for (int j=0;j<3;j++) if (std::abs(X(i,j)-Y(i,j))>1e-8) { same=false; break; }
             if (same) return true;
         }
         return false;
@@ -185,10 +185,10 @@ std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t c
     for (size_t c=0;c<ref.size();c++) if (c!=a && c!=b && ref[c].Z==ref[ic].Z)
     {
         const Matrix3D<double> Bm(ref[a].r.x,ref[b].r.x,ref[c].r.x, ref[a].r.y,ref[b].r.y,ref[c].r.y, ref[a].r.z,ref[b].r.z,ref[c].r.z);
-        const rmat3d_t X=Bm*Ainv;
+        const rmat3_t X=Bm*Ainv;
         // orthogonal?
-        const rmat3d_t G=Transpose(X)*X; bool orth=true;
-        for (int i=1;i<=3 && orth;i++) for (int j=1;j<=3;j++) if (std::abs(G(i,j)-(i==j ? 1.0 : 0.0))>1e-6) { orth=false; break; }
+        const rmat3_t G=Transpose(X)*X; bool orth=true;
+        for (int i=0;i<3 && orth;i++) for (int j=0;j<3;j++) if (std::abs(G(i,j)-(i==j ? 1.0 : 0.0))>1e-6) { orth=false; break; }
         if (!orth || seen(X) || !isSymmetry(X)) continue;
         R.push_back(X);
     }

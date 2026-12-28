@@ -5,7 +5,8 @@
 #include <vector>
 #include <stdexcept>
 import qchem.Mesh.Product;       // Mesh, ProductMesh, MakeRadial/MakeAngular, MeshParams, enums
-import qchem.Constants;   // FourPi, Pi, Pi32
+import qchem.Constants;   // Fourπ, π, π32
+import qchem.Factorials;   // DoubleFactorial
 import qchem.Mesh.Quadrature;    // free functions (over qcMath Scalar/VectorFunction)
 import qchem.Mesh.GaussLegendre;
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
@@ -122,7 +123,7 @@ TEST(Mesh_Radial, DE2)
         p.nRadial=110;
         const RadialMesh g=MakeRadial(p);
         for (size_t i=0;i<g.size();i++) I+=g.W()[i]*std::exp(-a*g.R()[i]*g.R()[i]);
-        const double exact=std::sqrt(Pi)/(4.0*a*std::sqrt(a));
+        const double exact=std::sqrt(π)/(4.0*a*std::sqrt(a));
         EXPECT_NEAR(I/exact,1.0,1e-12)<<"a="<<a;
     }
     p.de2_alpha=0.0;                  EXPECT_THROW(MakeRadial(p),std::invalid_argument);
@@ -135,10 +136,10 @@ TEST(Mesh_Radial, DE2)
 // sum W = 4*pi, and integral z^2 dOmega = 4*pi/3 to the scheme's tolerance ztol.
 static void CheckAngular(const AngularMesh& a, double sumtol, double ztol)
 {
-    EXPECT_NEAR(Sum(a.W()),FourPi,sumtol);
+    EXPECT_NEAR(Sum(a.W()),Fourπ,sumtol);
     double zz=0;
     for (size_t j=0;j<a.size();j++) zz+=a.W()[j]*a.Dirs()[j].z*a.Dirs()[j].z;
-    EXPECT_NEAR(zz,FourPi/3.0,ztol);
+    EXPECT_NEAR(zz,Fourπ/3.0,ztol);
 }
 TEST(Mesh_Angular, Gauss)
 {
@@ -170,12 +171,12 @@ static Mesh MakeProduct()
 TEST(Mesh_Product, ExpIntegral)        // integral exp(-2r) d^3r = 4*pi * 0.25 = pi
 {
     Mesh m=MakeProduct();
-    EXPECT_NEAR(Integrate(m,ExpScalar()),Pi,1e-12);
+    EXPECT_NEAR(Integrate(m,ExpScalar()),π,1e-12);
 }
 TEST(Mesh_Product, GaussianIntegral)   // integral exp(-r^2) d^3r = pi^{3/2}
 {
     Mesh m=MakeProduct();
-    EXPECT_NEAR(Integrate(m,GaussScalar()),Pi32,1e-6);
+    EXPECT_NEAR(Integrate(m,GaussScalar()),π32,1e-6);
 }
 
 //================================================================================================
@@ -187,23 +188,23 @@ TEST(Mesh_Quadrature, OverlapAndNormalize)
     ExpBasis a;
     auto S=Overlap(m,a);                       // <a|a> = integral exp(-4r) d^3r = pi/8
     ASSERT_EQ(S.rows(),1u);
-    EXPECT_NEAR(S(0,0),Pi/8.0,1e-10);
+    EXPECT_NEAR(S(0,0),π/8.0,1e-10);
     auto nrm=Normalize(m,a);
-    EXPECT_NEAR(nrm[0],1.0/std::sqrt(Pi/8.0),1e-10);
+    EXPECT_NEAR(nrm[0],1.0/std::sqrt(π/8.0),1e-10);
 }
 TEST(Mesh_Quadrature, WeightedOverlap_OneOverR)
 {
     Mesh m=MakeProduct();
     ExpBasis a;
     auto V=MatrixOverlap(m,a,OneOverR());    // <a|1/r|a> = integral exp(-4r)/r d^3r = pi/4
-    EXPECT_NEAR(V(0,0),Pi/4.0,1e-7);           // 1/r is non-smooth at the origin -> not machine-precision
+    EXPECT_NEAR(V(0,0),π/4.0,1e-7);           // 1/r is non-smooth at the origin -> not machine-precision
 }
 TEST(Mesh_Quadrature, KineticGrad2)
 {
     Mesh m=MakeProduct();
     ExpBasis a;
     auto K=KineticGrad2(m,a);                  // <grad a|grad a> = integral 4 exp(-4r) d^3r = pi/2
-    EXPECT_NEAR(K(0,0),Pi/2.0,1e-10);
+    EXPECT_NEAR(K(0,0),π/2.0,1e-10);
 }
 
 // Projection of a scalar field onto the basis: integral f a_i d^3r.  With a=f=exp(-2r),
@@ -214,7 +215,7 @@ TEST(Mesh_Quadrature, ScalarProjection)
     ExpBasis a;
     auto p=Overlap(m,a,ExpScalar());           // ExpScalar = exp(-2r); a = exp(-2r)
     ASSERT_EQ(p.size(),1u);
-    EXPECT_NEAR(p[0],Pi/8.0,1e-10);
+    EXPECT_NEAR(p[0],π/8.0,1e-10);
 }
 
 //================================================================================================
@@ -227,7 +228,7 @@ TEST(Mesh_Quadrature, RectangularOverlap)
     auto S=Overlap(m,a,a);
     ASSERT_EQ(S.rows(),1u);
     ASSERT_EQ(S.columns(),1u);
-    EXPECT_NEAR(S(0,0),Pi/8.0,1e-10);
+    EXPECT_NEAR(S(0,0),π/8.0,1e-10);
 }
 
 //================================================================================================
@@ -241,8 +242,6 @@ TEST(Mesh_Quadrature, RectangularOverlap)
 //================================================================================================
 namespace
 {
-double DoubleFactorial(int n) {double f=1; for (int i=n; i>1; i-=2) f*=i; return f;}
-
 // Max |quadrature - exact| over ALL monomials of degree <= L, scaled by 1/(4 pi).
 double AngularMomentError(const AngularMesh& ang, int L)
 {
@@ -259,9 +258,9 @@ double AngularMomentError(const AngularMesh& ang, int L)
                 }
                 double exact=0;
                 if (a%2==0 && b%2==0 && c%2==0)
-                    exact=FourPi*DoubleFactorial(a-1)*DoubleFactorial(b-1)*DoubleFactorial(c-1)
+                    exact=Fourπ*DoubleFactorial(a-1)*DoubleFactorial(b-1)*DoubleFactorial(c-1)
                          /DoubleFactorial(a+b+c+1);
-                worst=qchem::NanMax(worst, std::fabs(q-exact)/FourPi);
+                worst=qchem::NanMax(worst, std::fabs(q-exact)/Fourπ);
             }
     return worst;
 }
@@ -302,7 +301,7 @@ TEST(Mesh_Angular, CanonicalLebedevOrdersHaveClaimedDegree)
             const rvec3_t& d=ang.Dirs()[i];
             EXPECT_NEAR(d.x*d.x+d.y*d.y+d.z*d.z, 1.0, 1e-14);
         }
-        EXPECT_NEAR(wsum, FourPi, 1e-11);
+        EXPECT_NEAR(wsum, Fourπ, 1e-11);
         double err=AngularMomentError(ang,L);
         EXPECT_LT(err,1e-10) << "canonical Lebedev numDir=" << n << " claims degree " << L
                              << " but max moment error is " << err;
@@ -342,7 +341,7 @@ TEST(Mesh_Angular, GaussLegendreHasClaimedDegree)
 static double ExactMonomial(int a, int b, int c)
 {
     if (a%2 || b%2 || c%2) return 0.0;          // odd power => antisymmetric => vanishes
-    return FourPi*DoubleFactorial(a-1)*DoubleFactorial(b-1)*DoubleFactorial(c-1)
+    return Fourπ*DoubleFactorial(a-1)*DoubleFactorial(b-1)*DoubleFactorial(c-1)
                  /DoubleFactorial(a+b+c+1);
 }
 //! The largest D such that the rule integrates EVERY monomial of degree <= D to within \a rtol
@@ -360,7 +359,7 @@ static int MeasureDegree(const AngularMesh& m, double rtol, int dMax=40)
                     const rvec3_t& u=m.Dirs()[j];
                     q += m.W()[j]*std::pow(u.x,a)*std::pow(u.y,b)*std::pow(u.z,c);
                 }
-                if (std::fabs(q-ExactMonomial(a,b,c)) > rtol*FourPi) return d-1;
+                if (std::fabs(q-ExactMonomial(a,b,c)) > rtol*Fourπ) return d-1;
             }
     return dMax;
 }
@@ -384,7 +383,7 @@ TEST(Mesh_AngularDegree, LebedevOrdersMeetTheirClaimedDegree)
         const int d=MeasureDegree(a,rtol,std::max(40,r.degree));
         double sumW=0.0;
         for (size_t j=0;j<a.size();j++) {sumW+=a.W()[j]; EXPECT_GT(a.W()[j],0.0) << "Lebedev " << r.nDir;}
-        EXPECT_NEAR(sumW, FourPi, 1e-12) << "Lebedev " << r.nDir;
+        EXPECT_NEAR(sumW, Fourπ, 1e-12) << "Lebedev " << r.nDir;
         std::cout << "[angular degree] Lebedev " << r.nDir << " dirs: claims " << r.degree
                   << ", measures " << d << ",  " << r.nDir << " = ";
         const std::vector<qcMesh::Orbit> census=qcMesh::CensusOrbits(a);

@@ -229,7 +229,7 @@ std::string FoldKey(const Gaussian::StreamFold* f)
 {
     if (!f) return {};
     std::string k=KeyString(f->kF);
-    for (const auto& op : f->srcOps) k+="{"+KeyString(op.W.GetRow(1))+KeyString(op.W.GetRow(2))+KeyString(op.W.GetRow(3))+"|"+KeyString(op.tau)+"}";
+    for (const auto& op : f->srcOps) k+="{"+KeyString(op.W.GetRow(0))+KeyString(op.W.GetRow(1))+KeyString(op.W.GetRow(2))+"|"+KeyString(op.tau)+"}";
     return k;
 }
 } //anon

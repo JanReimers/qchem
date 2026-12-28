@@ -4,7 +4,7 @@ module;
 
 module qchem.UnitCell;
 import std.compat;
-import qchem.Constants;   // Pi, Rad
+import qchem.Constants;   // π, Rad
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Structure;      // Atom (AddAtom inserts atoms given in fractional coordinates)
 import qchem.Vector3D;       // norm(rvec3_t)
@@ -80,8 +80,8 @@ CellGeometry CellGeometry::MakeReciprocal() const
 {
     //  Solid-state convention bᵢ·aⱼ = 2π δᵢⱼ, i.e. B = 2π A⁻ᵀ.  Hence the
     //  reciprocal metric is BᵀB = (2π)² M⁻¹ (the 2π lives in B, not M).
-    CellGeometry B(2.0*Pi*Transpose(Invert(itsA)));
-    if (itsSizing) B.SetSizingCell(2.0*Pi*Transpose(Invert(*itsSizing)));
+    CellGeometry B(2.0*π*Transpose(Invert(itsA)));
+    if (itsSizing) B.SetSizingCell(2.0*π*Transpose(Invert(*itsSizing)));
     return B;
 }
 
@@ -91,7 +91,7 @@ std::string CellGeometry::KeyFragment() const
     {
         std::string out;
         char buf[32];
-        for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j) { std::snprintf(buf, sizeof buf, "%.17g", A(i,j)); out+=(out.empty() ? "" : ",")+std::string(buf); }
+        for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) { std::snprintf(buf, sizeof buf, "%.17g", A(i,j)); out+=(out.empty() ? "" : ",")+std::string(buf); }
         return out;
     };
     return "A="+m(itsA)+(itsSizing ? "|sizing="+m(*itsSizing) : std::string());
@@ -207,7 +207,7 @@ UnitCell BravaisCell(Bravais type, const LatticeParams& p, const Matrix3D<int>& 
     if (!identity)
     {
         Matrix3D<double> Td;
-        for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) Td(i,j)=double(T(i,j));
+        for (int i=0;i<3;i++) for (int j=0;j<3;j++) Td(i,j)=double(T(i,j));
         if (fabs(Determinant(Td))<0.5)
             throw std::invalid_argument("BravaisCell: the superlattice transform T must have |det T| >= 1");
         A=A*Td;
@@ -233,7 +233,7 @@ rvec3vec_t UnitCell::IonIonForces(const std::function<double(int)>& zionOf) cons
     return F;
 }
 
-rmat3d_t UnitCell::IonIonVirial(const std::function<double(int)>& zionOf) const
+rmat3_t UnitCell::IonIonVirial(const std::function<double(int)>& zionOf) const
 {
     rvec_t q(GetNumAtoms());
     for (size_t a=0; a<GetNumAtoms(); a++) q[a]=zionOf(Sites()[a].Z);
@@ -336,17 +336,17 @@ double CellGeometry::GetCellVolume() const
 
 double CellGeometry::GetMinimumCellEdge() const
 {
-    double m=itsM(1,1); // Mᵢᵢ = |aᵢ|²
+    double m=itsM(0,0); // Mᵢᵢ = |aᵢ|²
+    if (itsM(1,1)<m) m=itsM(1,1);
     if (itsM(2,2)<m) m=itsM(2,2);
-    if (itsM(3,3)<m) m=itsM(3,3);
     return sqrt(m);
 }
 
 double CellGeometry::GetMaximumCellEdge() const
 {
-    double m=itsM(1,1); // Mᵢᵢ = |aᵢ|²
+    double m=itsM(0,0); // Mᵢᵢ = |aᵢ|²
+    if (itsM(1,1)>m) m=itsM(1,1);
     if (itsM(2,2)>m) m=itsM(2,2);
-    if (itsM(3,3)>m) m=itsM(3,3);
     return sqrt(m);
 }
 
@@ -354,7 +354,7 @@ rvec3_t CellGeometry::InverseInterplanarSpacings() const
 {
     //  1/dᵢ = √(M⁻¹)ᵢᵢ, the reciprocal interplanar spacing (NOT 1/|aᵢ|), so that oblique cells are not under-counted.
     Matrix3D<double> Minv=Invert(itsM);
-    return rvec3_t(sqrt(Minv(1,1)), sqrt(Minv(2,2)), sqrt(Minv(3,3)));
+    return rvec3_t(sqrt(Minv(0,0)), sqrt(Minv(1,1)), sqrt(Minv(2,2)));
 }
 
 double CellGeometry::GetDistance(const rvec3_t& f) const
@@ -410,9 +410,9 @@ Symmetry::Lattice_3D::SpaceGroup UnitCell::DetectSpaceGroup(double tolLength) co
 void UnitCell::Save(StateSink& s) const
 {
     Structure::Save(s);
-    const Matrix3D<double> A=GetCellMatrix();   // 1-based; its COLUMNS are the lattice vectors
+    const Matrix3D<double> A=GetCellMatrix();   // its COLUMNS are the lattice vectors
     rmat_t rows(3,3);
-    for (size_t i=0;i<3;i++) for (size_t x=0;x<3;x++) rows(i,x)=A(x+1,i+1);
+    for (size_t i=0;i<3;i++) for (size_t x=0;x<3;x++) rows(i,x)=A(x,i);
     s.Write("cell", rows);
 }
 
@@ -428,7 +428,7 @@ UnitCell Supercell(const UnitCell& prim, const ivec3_t& n)
     assert(n.x>0 && n.y>0 && n.z>0 && "Supercell: replication counts must be positive");
     // Columns of A are the lattice vectors, so scaling column i by n_i is the whole cell change.
     Matrix3D<double> A=prim.GetCellMatrix();
-    for (int r=1; r<=3; r++) {A(r,1)*=n.x; A(r,2)*=n.y; A(r,3)*=n.z;}
+    for (int r=0; r<3; r++) {A(r,0)*=n.x; A(r,1)*=n.y; A(r,2)*=n.z;}
     UnitCell out(A);
     // Fractional coordinates are taken in the PRIMITIVE cell (prim.ToFractional), then re-expressed in
     // the supercell -- never by round-tripping Cartesian through the new cell, which would fold atoms

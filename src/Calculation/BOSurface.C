@@ -33,7 +33,7 @@ public:
     using Observer = typename Calc::Observer;
     ~tBOSurface();
     PESGeometry Reference() const override;
-    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
+    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R,
                                              const PESRequest& want = {}) override;
     //! The current point (the last \c ConvergeAt's), for a caller that wants its rich answers; null before the first.  Replaced by the next.
     const Calc* Current() const {return itsHeld ? itsHeld->calc.get() : nullptr;}
@@ -53,7 +53,7 @@ private:
     struct Held
     {
         std::unique_ptr<Calc>   calc;
-        std::optional<rmat3d_t> A;   //!< the geometry this point was converged at (cell columns, bohr; none for a molecule) ...
+        std::optional<rmat3_t> A;   //!< the geometry this point was converged at (cell columns, bohr; none for a molecule) ...
         std::vector<rvec3_t>    R;   //!< ... and its positions: a ConvergeAt asking for exactly these is answered from it
     };
     std::unique_ptr<Model>    itsModel;

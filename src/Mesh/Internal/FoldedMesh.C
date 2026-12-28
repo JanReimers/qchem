@@ -230,10 +230,10 @@ rvec_t FoldedMesh::ScatterToRepresentatives(const rvec_t& repValues) const
     return full;
 }
 
-void FoldedMesh::SymmetrizeTensor(rmat3d_t& V) const
+void FoldedMesh::SymmetrizeTensor(rmat3_t& V) const
 {
     if (!HasSiteAction()) throw std::logic_error("qcMesh::FoldedMesh::SymmetrizeTensor: no site action was supplied with this fold");
-    rmat3d_t out(0,0,0, 0,0,0, 0,0,0);
+    rmat3_t out(0,0,0, 0,0,0, 0,0,0);
     for (const auto& W : itsSites.W) out+=W*V*Transpose(W);
     V=(1.0/double(itsSites.W.size()))*out;
 }

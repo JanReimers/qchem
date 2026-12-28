@@ -11,7 +11,7 @@
 #include "gtest/gtest.h"
 
 import qchem.BasisSet.Lattice.LAPW_IBS;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Lattice_3D;
 import qchem.LASolver;
 import qchem.Types;
@@ -40,7 +40,7 @@ std::vector<double> Bands(const LAPW_IBS& b, const Structure* cl)
 
 std::vector<double> FreeEnergies(double a, rvec3_t kf, int mr)
 {
-    double b=2*Pi/a;
+    double b=2*π/a;
     std::vector<double> e;
     for (int mx=-mr;mx<=mr;mx++) for (int my=-mr;my<=mr;my++) for (int mz=-mr;mz<=mr;mz++)
     {

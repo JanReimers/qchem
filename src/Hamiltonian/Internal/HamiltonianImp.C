@@ -23,7 +23,7 @@ struct TermEnergy { std::string label, entries; double E=0.0; };
 //! \c missing = the term's MissingdE_dR (empty exactly when \c F holds its −∂E_term/∂R_A, one entry per atom).
 struct TermForce { std::string label, missing; rvec3vec_t F; };
 //! One term's virial at fixed D (MakeTermVirials, the strain twin of TermForce): EMPTY missing = V is its ∂E/∂ε, gradient sign, Ha.
-struct TermVirial { std::string label, missing; rmat3d_t V; };
+struct TermVirial { std::string label, missing; rmat3_t V; };
 
 //! \brief The REAL-BLOCK assembly (Step 3c-2) of a COMPLEX-run Hamiltonian: fold the terms' real block faces
 //! (`tStatic_CC<double>` / `tDynamic_CC<double>`) into one real Fock/KS block for a real TRIM basis block -- the
@@ -162,7 +162,7 @@ public:
     virtual TermGaps MissingdE_dR(const tbs_t<T>* wholeBasis, const Structure* st) const override;
     virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
     virtual TermGaps MissingdE_dε(const tbs_t<T>* wholeBasis, const Structure* st) const override;
-    virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
+    virtual rmat3_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
     //! THE PER-TERM FORCE and VIRIAL at \a D (tests only, as \c MakeTermEnergies): in its term order, with no Pulay term (that is the
     //! basis's, not a term's), for the gates that check each against the finite difference of the term's own energy at fixed D.
     std::vector<TermForce>  MakeTermForces (const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const;

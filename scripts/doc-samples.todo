@@ -198,12 +198,6 @@ qchem.MoleculeCalculation
 qchem.MoleculeGeometryModel
 qchem.MoleculeSetup
 qchem.NearNullTracePolicy
-qchem.Optimize
-qchem.Optimize.BFGS_RFO
-qchem.Optimize.Cost
-qchem.Optimize.L_BFGS
-qchem.Optimize.Minimize
-qchem.Optimize.TrustRegion
 qchem.Orbitals
 qchem.Orbitals.Factory
 qchem.Orbitals.Types

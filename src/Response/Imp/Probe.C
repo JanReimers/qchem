@@ -1,7 +1,7 @@
 // File: Response/Imp/Probe.C  The amplitude probe and the channel response matrix.
 module qchem.Response.Probe;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Blaze;
 import qchem.FormatGuard;   // FormatGuard
@@ -122,7 +122,7 @@ rmat_t ToRealSpace(ivec3_t Nq, const std::vector<MeshShift>& q, const std::vecto
                     for (size_t iq=0;iq<q.size();iq++)
                     {
                         const rvec3_t qq=q[iq].q();
-                        const double ph=2.0*Pi*(qq.x*d.x+qq.y*d.y+qq.z*d.z);
+                        const double ph=2.0*π*(qq.x*d.x+qq.y*d.y+qq.z*d.z);
                         s+=dcmplx(cos(ph),sin(ph))*X[iq](I,J);
                     }
                     s/=double(NR);

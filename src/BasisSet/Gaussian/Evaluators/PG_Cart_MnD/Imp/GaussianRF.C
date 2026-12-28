@@ -5,7 +5,8 @@ module;
 
 module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
+import qchem.Factorials;   // DoubleFactorial
 import qchem.IntPow;   // intpow
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1/2/3
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD;   // generic MnD core (RNLM, ...)
@@ -312,32 +313,20 @@ Hermite3* PrimGaussian::GetH3(const PrimGaussian& g1, const PrimGaussian& g2) co
     return new Hermite3(t.alphaQ,t.QA,t.QB,t.QC,La,Lb,Lc,t.Eabc);
 }
 
-//
-// double factorial table, starts at -1, so you have to add 1 to the index.
-//
-static constexpr double DoubleFactData[14] = {1,1,1,2,3,8,15,48,105,384,945,3840,10395,46080};
-// Checked: L=7 reads past the table (2L-1 = 13).  Asked at construction time only (a contraction's normalization, a fit's charge).
-static double DoubleFact(int i)
-{
-    if (i<-1 || i>12)
-        throw std::out_of_range("PrimGaussian: the double factorial of "+std::to_string(i)+" is outside the table [-1,12] (L <= 6)");
-    return DoubleFactData[i+1];
-}
-
 double PrimGaussian::GetNormalization(const Polarization& p) const
 {
-    double s = pow(Pi/(2*itsExponent),1.5);
+    double s = pow(π/(2*itsExponent),1.5);
     double t = intpow(4*itsExponent,p.GetTotalL());
-    double f = DoubleFact(2*p.n-1) * DoubleFact(2*p.l-1) * DoubleFact(2*p.m-1);
+    double f = DoubleFactorial(2*p.n-1) * DoubleFactorial(2*p.l-1) * DoubleFactorial(2*p.m-1);
     return sqrt(t/(s*f));
 }
 
 double PrimGaussian::GetCharge(const Polarization& p) const
 {
     if ((p.n%2) || (p.l%2) || (p.m%2)) return 0;
-    double s = pow(Pi/itsExponent,1.5);
+    double s = pow(π/itsExponent,1.5);
     double t = intpow(2*itsExponent,p.GetTotalL()/2);
-    double f = DoubleFact(p.n-1) * DoubleFact(p.l-1) * DoubleFact(p.m-1);
+    double f = DoubleFactorial(p.n-1) * DoubleFactorial(p.l-1) * DoubleFactorial(p.m-1);
     return s*f/t;
 }
 

@@ -12,7 +12,7 @@
 export module qchem.Symmetry.Molecule.OperationRep;
 import std.compat;
 import qchem.Symmetry.SymOp;                       // SymOp {W|tau} (the Cartesian-frame overload)
-export import qchem.Symmetry.Molecule.LMultipletRep;   // LMultipletRep (the angular rep abstraction), rmat_t / rmat3d_t / rvec_t
+export import qchem.Symmetry.Molecule.LMultipletRep;   // LMultipletRep (the angular rep abstraction), rmat_t / rmat3_t / rvec_t
 
 export namespace qchem::Symmetry::Molecule
 {
@@ -45,7 +45,7 @@ struct AoLMultiplet
 // per-component normalization.  Entry M(I,J) is the coefficient of normalized AO I in the transform of
 // normalized AO J, so phi_J(R^{-1} r) = sum_I M(I,J) phi_I(r).  R |-> M(R) is a representation:
 // M(R1) M(R2) = M(R1 R2).
-rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const rmat3d_t& R,
+rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const rmat3_t& R,
                          const rvec3_t& origin, double tol);
 //! The same rep for an op given as \f$\{W|\tau\}\f$ in the CARTESIAN frame (\f$r\to Wr+\tau\f$, the molecular case of
 //! \c Symmetry::SymOp: A = 1).  THROWS (std::logic_error) when an LMultiplet has no image -- \a g is not a symmetry of the basis --
@@ -57,6 +57,6 @@ rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const ::q
 //! permutation and no image search (the centres, offsets and LMultiplet types are not read): a manifold of several
 //! same-type LMultiplets on a site under its site group, where \c BuildOperationRep would match an LMultiplet to the FIRST
 //! same-type LMultiplet at its image.  An empty op list is \f$C_1\f$ (the identity only).  One matrix per op.
-std::vector<rmat_t> BuildOnSiteRep(const std::vector<AoLMultiplet>& lMultiplets, const std::vector<rmat3d_t>& ops);
+std::vector<rmat_t> BuildOnSiteRep(const std::vector<AoLMultiplet>& lMultiplets, const std::vector<rmat3_t>& ops);
 
 } //namespace

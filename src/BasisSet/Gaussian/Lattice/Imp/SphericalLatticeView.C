@@ -202,7 +202,7 @@ public:
 
     // ---- point values (the GPW mesh path): v_sph = T^T v_cart ----
     // d/dR, forward (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
-    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, qchem::BasisSet::CentreJets<double>&) const override
+    virtual Outcome<size_t,AutoDiff::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, qchem::BasisSet::CentreJets<double>&) const override
         {return qchem::BasisSet::NoGeometryDerivativeYet<size_t>("the spherical lattice view", "function jets");}
     virtual rvec_t operator()(const rvec3_t& r) const override
     {
@@ -233,13 +233,13 @@ public:
     virtual hmat_t<double> MakeNuclear(const Structure* cl) const override {return CongruenceR(itsObs->MakeNuclear(cl));}
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
     virtual bool CanPullbackOverlap() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "overlap pullback");}
     virtual bool CanPullbackKinetic() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeKineticPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "kinetic pullback");}
     virtual bool CanPullbackNuclear() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "nuclear pullback");}
 
     // ---- LatticeSum1E: matrices/vectors by congruence, densities expanded, policy faces forwarded ----
@@ -412,7 +412,7 @@ public:
                                                   const StaticFieldRoute* staticField=nullptr) const override
     { return itsLat->IntegratePotentialPullback(V_L,Expand(D),phase,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }   // staticField: a rule, passed through
     //! Through T as the pullback: T is geometry-free, so the strain derivative is the inner block's at the expanded density.
-    virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
+    virtual rmat3_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                               double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override
@@ -430,7 +430,7 @@ public:
         for (size_t b=0;b<terms.size();b++) cart.push_back({&expanded[b], terms[b].second});
         return itsLat->IntegratePotentialPullbackFolded(V_L,cart,A,N_L,ecut_L,screener,relFieldSharp,st,staticField);
     }
-    virtual rmat3d_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
+    virtual rmat3_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                     const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                     const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                     double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override
@@ -448,7 +448,7 @@ public:
                                                   double relFieldSharp, const Structure* st,
                                                   const StaticFieldRoute* staticField=nullptr) const override
     { return itsLat->IntegratePotentialPullback(V_L,CartesianWeights(w, *this),A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
-    virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
+    virtual rmat3_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                               double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override

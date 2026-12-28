@@ -13,7 +13,7 @@
 #include "gtest/gtest.h"
 
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Mesh.RasterGrid;   // qcMesh::RasterGridRegistry: the test is its own point (S3b)
 import qchem.BasisSet.Orbital_1E_IBS;        // the derivative methods on the 1E faces (GeometryOptimizationPlan §13.2)
 import qchem.BasisSet.Orbital_PP_IBS;        // the species-field / projector pullbacks (the structure-factor force)
@@ -47,7 +47,7 @@ namespace
 // Independent of the basis-set code: B = (2 pi / a) I, |k+G|^2 = (2 pi/a)^2 |k_frac + m|^2.
 std::vector<double> FreeElectronReference(double a, ivec3_t N, ivec3_t kIndex, double Ecut)
 {
-    double b=2*Pi/a;
+    double b=2*π/a;
     rvec3_t kf(kIndex.x/double(N.x), kIndex.y/double(N.y), kIndex.z/double(N.z));
     int mMax=int(std::ceil((std::sqrt(2*Ecut)+b*std::sqrt(kf*kf))/b))+1;
     std::vector<double> e;
@@ -219,7 +219,7 @@ TEST_F(PlaneWaveTests, CosineGroundStatePerturbation)
     chmat_t V=pw.OverlapMatrix(CosineVtilde(V0));
     std::vector<double> bands=SolveBands(pw,&V);
 
-    double E0_pt2 = -3.0*V0*V0*a*a/(4*Pi*Pi);
+    double E0_pt2 = -3.0*V0*V0*a*a/(4*π*π);
     EXPECT_NEAR(bands.front(),E0_pt2, 0.01*std::abs(E0_pt2)); // 1% -- higher-order PT is O(V0^4)
 }
 
@@ -238,7 +238,7 @@ TEST_F(PlaneWaveTests, HydrogenPotentialMatrixElement)
     chmat_t V=pw.MakeNuclear(&H);
 
     size_t n=pw.GetNumFunctions();
-    double nearest=-1.0/(Pi*a);     // expected coupling between G and G +/- b_i
+    double nearest=-1.0/(π*a);     // expected coupling between G and G +/- b_i
     bool sawNearest=false;
     for (size_t i=0;i<n;i++)
     {
@@ -345,7 +345,7 @@ TEST_F(PlaneWaveTests, SeparableNonlocalMatrixElement)
 
     chmat_t V=pw.MakeProjectorMatrix(&H,GaussianProjector(sigma,D));
     size_t n=pw.GetNumFunctions();
-    double Omega=a*a*a, b=2*Pi/a;
+    double Omega=a*a*a, b=2*π/a;
     auto bfac=[&](size_t i){ ivec3_t m=pw.GetGIndex(i); double G2=b*b*(m.x*m.x+m.y*m.y+m.z*m.z);
                              return std::exp(-0.5*sigma*sigma*G2); };
     for (size_t i=0;i<n;i++)
@@ -395,7 +395,7 @@ TEST_F(PlaneWaveTests, SeparableNonlocalL1AngularFactor)
 
     chmat_t V=pw.MakeProjectorMatrix(&H,GaussianProjector(sigma,D,/*l=*/1));
     size_t n=pw.GetNumFunctions();
-    double Omega=a*a*a, b=2*Pi/a;
+    double Omega=a*a*a, b=2*π/a;
     auto idx=[&](ivec3_t m)->size_t{ for(size_t i=0;i<n;i++){ ivec3_t g=pw.GetGIndex(i);
                              if(g.x==m.x&&g.y==m.y&&g.z==m.z) return i; } return n; };
     auto bfac=[&](ivec3_t m){ double G2=b*b*(m.x*m.x+m.y*m.y+m.z*m.z);
@@ -535,7 +535,7 @@ TEST_F(PlaneWaveTests, FitBasisAnswersPoissonKernelAndVolume)
     for (const ivec3_t& dm : {ivec3_t(1,0,0),ivec3_t(0,-2,0),ivec3_t(1,1,1),ivec3_t(2,-1,3)})
     {
         const double m2=dm.x*dm.x+dm.y*dm.y+dm.z*dm.z;
-        EXPECT_NEAR(pk->CoulombKernel(dm), a*a/(Pi*m2), 1e-12*a*a);
+        EXPECT_NEAR(pk->CoulombKernel(dm), a*a/(π*m2), 1e-12*a*a);
     }
 
     auto* rt=dynamic_cast<const BasisSet::G_RasterTransform*>(fit.get());

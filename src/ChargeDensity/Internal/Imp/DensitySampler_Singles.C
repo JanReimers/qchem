@@ -540,7 +540,7 @@ rsmat_t SinglesDensitySampler::Matrix(const robs_t* bs, const rvec_t& v) const {
 // gradient is the A1 projection P g~ (FoldedMesh::SymmetrizeSiteVectors), the virial likewise (SymmetrizeTensor).  The weight response is
 // the FULL mesh's (the parent's), contracted with |o| e_o at each representative and 0 elsewhere (ScatterToRepresentatives).
 static void ProjectOntoA1(const BasisSet::FitQuadrature& q, rvec3vec_t& g) {if (q.IsRepresentatives()) q.Parent()->SymmetrizeSiteVectors(g);}
-static void ProjectOntoA1(const BasisSet::FitQuadrature& q, rmat3d_t& V)   {if (q.IsRepresentatives()) q.Parent()->SymmetrizeTensor(V);}
+static void ProjectOntoA1(const BasisSet::FitQuadrature& q, rmat3_t& V)   {if (q.IsRepresentatives()) q.Parent()->SymmetrizeTensor(V);}
 
 template <class T> std::string tSinglesDensitySampler<T>::MeshDerivativeGap() const
 {
@@ -561,10 +561,10 @@ template <class T> std::string tSinglesDensitySampler<T>::MeshDerivativeGap() co
     return "";
 }
 template <class T> bool tSinglesDensitySampler<T>::HasQuadratureResponse() const {return MeshDerivativeGap().empty();}
-template <class T> Outcome<typename tDensitySampler<T>::QuadraturePullback,AD::NoGradient>
+template <class T> Outcome<typename tDensitySampler<T>::QuadraturePullback,AutoDiff::NoGradient>
 tSinglesDensitySampler<T>::MakeQuadraturePullback(const rvec_t& f, const Structure* st) const
 {
-    using R=Outcome<typename tDensitySampler<T>::QuadraturePullback,AD::NoGradient>;
+    using R=Outcome<typename tDensitySampler<T>::QuadraturePullback,AutoDiff::NoGradient>;
     if (const std::string gap=MeshDerivativeGap(); !gap.empty()) return R::Fail({gap});
     const qcMesh::Mesh& m=*itsQuad.GetMesh();
     if (!st || st->GetNumAtoms()!=m.NSites()) return R::Fail({"the XC mesh's site blocks are not the structure's atoms"});
@@ -590,10 +590,10 @@ template <class T> template <class U> bool tSinglesDensitySampler<T>::CanT(const
     const BasisSet::CentreAdjoint<U>& face=*bs;
     return face.CanAdjoint();
 }
-template <class T> template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>
+template <class T> template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AutoDiff::NoGradient>
 tSinglesDensitySampler<T>::PointSetOf(const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>;
+    using R=Outcome<typename BasisSet::CentreAdjoint<U>::Result,AutoDiff::NoGradient>;
     if (const std::string gap=MeshDerivativeGap(); !gap.empty()) return R::Fail({gap});
     const BasisSet::CentreAdjoint<U>& face=*bs;
     if (!face.CanAdjoint()) return R::Fail({"the orbital block "+bs->Name()+" gives no point-set pullback"});
@@ -606,10 +606,10 @@ tSinglesDensitySampler<T>::PointSetOf(const tobs_t<U>* bs, const rvec_t& v, cons
     return face.Adjoint(m.Points(), c, D, st);
 }
 // The GGA sibling of PointSetOf (stage 5b; on the base since the k-fold of 2026-11-29, which calls both): c = w v and b = w 𝐰.
-template <class T> template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>
+template <class T> template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AutoDiff::NoGradient>
 tSinglesDensitySampler<T>::GGAPointSetOf(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>;
+    using R=Outcome<typename BasisSet::CentreAdjoint<U>::Result,AutoDiff::NoGradient>;
     if (const std::string gap=MeshDerivativeGap(); !gap.empty()) return R::Fail({gap});
     const BasisSet::CentreAdjoint<U>& face=*bs;
     if (!face.CanAdjointGGA()) return R::Fail({"the orbital block "+bs->Name()+" gives no GGA point-set pullback (its family has no basis Hessian yet)"});
@@ -629,34 +629,34 @@ template <class T> template <class P> rvec3vec_t tSinglesDensitySampler<T>::Fini
         for (size_t q=m.SiteBegin(a); q<m.SiteEnd(a); q++) g[a]+=p.perPoint[q];   // the point rides its owner
     return g;
 }
-template <class T> template <class P> rmat3d_t tSinglesDensitySampler<T>::FinishVirial(const P& p) const
+template <class T> template <class P> rmat3_t tSinglesDensitySampler<T>::FinishVirial(const P& p) const
 {
-    rmat3d_t V=p.moment;
+    rmat3_t V=p.moment;
     const rvec3vec_t& Uq=itsQuad.GetMesh()->OwnerOffsets();
     for (size_t q=0; q<Uq.size(); q++)   // the point is X_owner + u (u not strained): moment - perPoint (x) u
     {
         const double pp[3]={p.perPoint[q].x, p.perPoint[q].y, p.perPoint[q].z}, uu[3]={Uq[q].x, Uq[q].y, Uq[q].z};
-        for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a+1,b+1)-=pp[a]*uu[b];
+        for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)-=pp[a]*uu[b];
     }
     return V;
 }
-template <class T> template <class U> Outcome<rvec3vec_t,AD::NoGradient>
+template <class T> template <class U> Outcome<rvec3vec_t,AutoDiff::NoGradient>
 tSinglesDensitySampler<T>::PullbackT(const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const
 {
     const auto p=PointSetOf(bs, v, D, st);
-    if (!p) return Outcome<rvec3vec_t,AD::NoGradient>::Fail(p.Error());
+    if (!p) return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail(p.Error());
     rvec3vec_t g=FinishPullback(*p);
     ProjectOntoA1(itsQuad, g);
-    return Outcome<rvec3vec_t,AD::NoGradient>::Ok(std::move(g));
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(std::move(g));
 }
-template <class T> template <class U> Outcome<rmat3d_t,AD::NoGradient>
+template <class T> template <class U> Outcome<rmat3_t,AutoDiff::NoGradient>
 tSinglesDensitySampler<T>::VirialT(const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const
 {
     const auto p=PointSetOf(bs, v, D, st);
-    if (!p) return Outcome<rmat3d_t,AD::NoGradient>::Fail(p.Error());
-    rmat3d_t V=FinishVirial(*p);
+    if (!p) return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail(p.Error());
+    rmat3_t V=FinishVirial(*p);
     ProjectOntoA1(itsQuad, V);
-    return Outcome<rmat3d_t,AD::NoGradient>::Ok(V);
+    return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(V);
 }
 
 // THE k-FOLD of the whole-density calls (user ruling 2026-11-22 "yes"; an IRREP fold since D-KFOLDABLE-CAST, 2026-12-04).  Each block (either
@@ -665,10 +665,10 @@ tSinglesDensitySampler<T>::VirialT(const tobs_t<U>* bs, const rvec_t& v, const h
 // through its first block's IrrepFoldAdjoint::AdjointFolded (a GGA: AdjointGGAFolded, lane S 2026-11-29) with every member's D widened
 // onto the complex face.  The rest go alone, exactly as the per-block calls.  Linear end to end: the finish (owners, the u moment) of a summed
 // result is the sum of the finishes.  An entry's w null is the LDA call, bit for bit the pre-GGA fold.
-template <class T> template <class Res, class Finish, class Add> Outcome<Res,AD::NoGradient>
+template <class T> template <class Res, class Finish, class Add> Outcome<Res,AutoDiff::NoGradient>
 tSinglesDensitySampler<T>::FoldedEntriesT(const std::vector<FoldEntry>& e, const Structure* st, Res total, Finish finish, Add add) const
 {
-    using R=Outcome<Res,AD::NoGradient>;
+    using R=Outcome<Res,AutoDiff::NoGradient>;
     if (const std::string gap=MeshDerivativeGap(); !gap.empty()) return R::Fail({gap});
     auto alone=[&](const FoldEntry& x)->R
     {
@@ -730,7 +730,7 @@ tSinglesDensitySampler<T>::FoldedEntriesT(const std::vector<FoldEntry>& e, const
     }
     return R::Ok(std::move(total));
 }
-template <class T> template <class Res, class Finish, class Add> Outcome<Res,AD::NoGradient>
+template <class T> template <class Res, class Finish, class Add> Outcome<Res,AutoDiff::NoGradient>
 tSinglesDensitySampler<T>::FoldedBlocksT(const SampledBlocks<T>& b, const Structure* st, Res total, Finish finish, Add add) const
 {
     std::vector<FoldEntry> e;
@@ -738,7 +738,7 @@ tSinglesDensitySampler<T>::FoldedBlocksT(const SampledBlocks<T>& b, const Struct
     for (const auto& x : b.real)   e.push_back({nullptr, nullptr, x.bs, x.D, x.v, nullptr, nullptr, itsFoldPlan.Find(*x.bs)});
     return FoldedEntriesT(e, st, std::move(total), finish, add);
 }
-template <class T> Outcome<rvec3vec_t,AD::NoGradient> tSinglesDensitySampler<T>::MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const
+template <class T> Outcome<rvec3vec_t,AutoDiff::NoGradient> tSinglesDensitySampler<T>::MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const
 {
     auto r=FoldedBlocksT<rvec3vec_t>(b, st, rvec3vec_t{},
         [this](const auto& p){return this->FinishPullback(p);},
@@ -751,29 +751,29 @@ template <class T> Outcome<rvec3vec_t,AD::NoGradient> tSinglesDensitySampler<T>:
     if (!r) return r;
     rvec3vec_t g=*r;
     ProjectOntoA1(itsQuad, g);   // linear: the projection of the block sum is the sum of the blocks' projections
-    return Outcome<rvec3vec_t,AD::NoGradient>::Ok(std::move(g));
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(std::move(g));
 }
-template <class T> Outcome<rmat3d_t,AD::NoGradient> tSinglesDensitySampler<T>::MakeMatrixVirialBlocks(const SampledBlocks<T>& b, const Structure* st) const
+template <class T> Outcome<rmat3_t,AutoDiff::NoGradient> tSinglesDensitySampler<T>::MakeMatrixVirialBlocks(const SampledBlocks<T>& b, const Structure* st) const
 {
-    auto r=FoldedBlocksT<rmat3d_t>(b, st, rmat3d_t(0,0,0, 0,0,0, 0,0,0),
+    auto r=FoldedBlocksT<rmat3_t>(b, st, rmat3_t(0,0,0, 0,0,0, 0,0,0),
         [this](const auto& p){return this->FinishVirial(p);},
-        [](rmat3d_t& V, const rmat3d_t& v){V+=v;});
+        [](rmat3_t& V, const rmat3_t& v){V+=v;});
     if (!r) return r;
-    rmat3d_t V=*r;
+    rmat3_t V=*r;
     ProjectOntoA1(itsQuad, V);
-    return Outcome<rmat3d_t,AD::NoGradient>::Ok(V);
+    return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(V);
 }
 template <class T> bool tSinglesDensitySampler<T>::CanPullbackMatrix(const tobs_t<T>* bs) const {return CanT<T>(bs);}
 template <class T> bool tSinglesDensitySampler<T>::CanVirialMatrix  (const tobs_t<T>* bs) const {return CanT<T>(bs);}
-template <class T> Outcome<rvec3vec_t,AD::NoGradient> tSinglesDensitySampler<T>::MakeMatrixPullback(const tobs_t<T>* bs, const rvec_t& v, const hmat_t<T>& D, const Structure* st) const
+template <class T> Outcome<rvec3vec_t,AutoDiff::NoGradient> tSinglesDensitySampler<T>::MakeMatrixPullback(const tobs_t<T>* bs, const rvec_t& v, const hmat_t<T>& D, const Structure* st) const
 {return PullbackT<T>(bs, v, D, st);}
-template <class T> Outcome<rmat3d_t,AD::NoGradient> tSinglesDensitySampler<T>::MakeMatrixVirial(const tobs_t<T>* bs, const rvec_t& v, const hmat_t<T>& D, const Structure* st) const
+template <class T> Outcome<rmat3_t,AutoDiff::NoGradient> tSinglesDensitySampler<T>::MakeMatrixVirial(const tobs_t<T>* bs, const rvec_t& v, const hmat_t<T>& D, const Structure* st) const
 {return VirialT<T>(bs, v, D, st);}
 bool SinglesDensitySampler::CanPullbackMatrix(const robs_t* bs) const {return CanT<double>(bs);}
 bool SinglesDensitySampler::CanVirialMatrix  (const robs_t* bs) const {return CanT<double>(bs);}
-Outcome<rvec3vec_t,AD::NoGradient> SinglesDensitySampler::MakeMatrixPullback(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> SinglesDensitySampler::MakeMatrixPullback(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const
 {return PullbackT<double>(bs, v, D, st);}
-Outcome<rmat3d_t,AD::NoGradient> SinglesDensitySampler::MakeMatrixVirial(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const
+Outcome<rmat3_t,AutoDiff::NoGradient> SinglesDensitySampler::MakeMatrixVirial(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const
 {return VirialT<double>(bs, v, D, st);}
 
 template class tSinglesDensitySampler<double>;   // the molecular / atom path (V-XC-ONE-TERM)
@@ -934,30 +934,30 @@ template <class T, class Base> template <class U> bool tSinglesGradientSampler<T
     const BasisSet::CentreAdjoint<U>& face=*bs;
     return face.CanAdjointGGA();
 }
-template <class T, class Base> template <class U> Outcome<rvec3vec_t,AD::NoGradient>
+template <class T, class Base> template <class U> Outcome<rvec3vec_t,AutoDiff::NoGradient>
 tSinglesGradientSampler<T,Base>::PullbackGGAT(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const
 {
     const auto p=this->template GGAPointSetOf<U>(bs, v, w, D, st);
-    if (!p) return Outcome<rvec3vec_t,AD::NoGradient>::Fail(p.Error());
+    if (!p) return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail(p.Error());
     rvec3vec_t g=this->FinishPullback(*p);
     ProjectOntoA1(this->itsQuad, g);
-    return Outcome<rvec3vec_t,AD::NoGradient>::Ok(std::move(g));
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(std::move(g));
 }
 // THE GGA VIRIAL's orbital side (stage 5c): the GGA moment with the points riding their owners (FinishVirial, as the LDA virial).
-template <class T, class Base> template <class U> Outcome<rmat3d_t,AD::NoGradient>
+template <class T, class Base> template <class U> Outcome<rmat3_t,AutoDiff::NoGradient>
 tSinglesGradientSampler<T,Base>::VirialGGAT(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const
 {
     const auto p=this->template GGAPointSetOf<U>(bs, v, w, D, st);
-    if (!p) return Outcome<rmat3d_t,AD::NoGradient>::Fail(p.Error());
-    rmat3d_t V=this->FinishVirial(*p);
+    if (!p) return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail(p.Error());
+    rmat3_t V=this->FinishVirial(*p);
     ProjectOntoA1(this->itsQuad, V);
-    return Outcome<rmat3d_t,AD::NoGradient>::Ok(V);
+    return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(V);
 }
 template <class T, class Base> bool tSinglesGradientSampler<T,Base>::CanPullbackMatrixGGA(const tobs_t<T>* bs) const {return CanGGA<T>(bs);}
-template <class T, class Base> Outcome<rvec3vec_t,AD::NoGradient>
+template <class T, class Base> Outcome<rvec3vec_t,AutoDiff::NoGradient>
 tSinglesGradientSampler<T,Base>::MakeMatrixPullbackGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D, const Structure* st) const
 {return PullbackGGAT<T>(bs, v, w, D, st);}
-template <class T, class Base> Outcome<rmat3d_t,AD::NoGradient>
+template <class T, class Base> Outcome<rmat3_t,AutoDiff::NoGradient>
 tSinglesGradientSampler<T,Base>::MakeMatrixVirialGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D, const Structure* st) const
 {return VirialGGAT<T>(bs, v, w, D, st);}
 
@@ -978,7 +978,7 @@ template <class T, class Base> std::vector<typename Base::FoldEntry> tSinglesGra
     }
     return e;
 }
-template <class T, class Base> Outcome<rvec3vec_t,AD::NoGradient>
+template <class T, class Base> Outcome<rvec3vec_t,AutoDiff::NoGradient>
 tSinglesGradientSampler<T,Base>::MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const
 {
     auto r=this->FoldedEntriesT(GGAEntries(b), st, rvec3vec_t{},
@@ -992,18 +992,18 @@ tSinglesGradientSampler<T,Base>::MakeMatrixPullbackBlocksGGA(const SampledBlocks
     if (!r) return r;
     rvec3vec_t g=*r;
     ProjectOntoA1(this->itsQuad, g);
-    return Outcome<rvec3vec_t,AD::NoGradient>::Ok(std::move(g));
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(std::move(g));
 }
-template <class T, class Base> Outcome<rmat3d_t,AD::NoGradient>
+template <class T, class Base> Outcome<rmat3_t,AutoDiff::NoGradient>
 tSinglesGradientSampler<T,Base>::MakeMatrixVirialBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const
 {
-    auto r=this->FoldedEntriesT(GGAEntries(b), st, rmat3d_t(0,0,0, 0,0,0, 0,0,0),
+    auto r=this->FoldedEntriesT(GGAEntries(b), st, rmat3_t(0,0,0, 0,0,0, 0,0,0),
         [this](const auto& p){return this->FinishVirial(p);},
-        [](rmat3d_t& V, const rmat3d_t& v){V+=v;});
+        [](rmat3_t& V, const rmat3_t& v){V+=v;});
     if (!r) return r;
-    rmat3d_t V=*r;
+    rmat3_t V=*r;
     ProjectOntoA1(this->itsQuad, V);
-    return Outcome<rmat3d_t,AD::NoGradient>::Ok(V);
+    return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(V);
 }
 
 // THE GGA RESPONSE'S SAMPLING (GGA stage 6): ∇δρ pair by pair through the δ basis's transition gradient pair, the 3N vector split into its
@@ -1065,7 +1065,7 @@ template const ScreenedMatrixIntegrator<double>& DeltaGradientProjector<dcmplx>:
 template const ScreenedMatrixIntegrator<dcmplx>& DeltaGradientProjector<dcmplx>::Integrator<dcmplx>(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const;
 template hmat_t<double> tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::MatrixVW<double>(const tobs_t<double>*, const rvec_t&, const rvec3vec_t&) const;
 template bool tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::CanGGA<double>(const tobs_t<double>*) const;
-template Outcome<rvec3vec_t,AD::NoGradient> tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::PullbackGGAT<double>(const tobs_t<double>*, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const;
-template Outcome<rmat3d_t,AD::NoGradient> tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::VirialGGAT<double>(const tobs_t<double>*, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const;
+template Outcome<rvec3vec_t,AutoDiff::NoGradient> tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::PullbackGGAT<double>(const tobs_t<double>*, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const;
+template Outcome<rmat3_t,AutoDiff::NoGradient> tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::VirialGGAT<double>(const tobs_t<double>*, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const;
 
 } //namespace

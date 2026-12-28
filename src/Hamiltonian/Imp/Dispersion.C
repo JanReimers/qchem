@@ -51,7 +51,7 @@ namespace qchem::Hamiltonian
             D3Result x=outer;
             x.energy+=c*(outer.energy-inner.energy);
             for (size_t a=0;a<x.gradient.size();a++) x.gradient[a]+=c*(outer.gradient[a]-inner.gradient[a]);
-            for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) x.virial(i,j)+=c*(outer.virial(i,j)-inner.virial(i,j));
+            for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) x.virial(i,j)+=c*(outer.virial(i,j)-inner.virial(i,j));
             return x;
         }
         //! The largest change, per atom, between two extrapolated answers: E, each virial component, each gradient component.
@@ -59,7 +59,7 @@ namespace qchem::Hamiltonian
         {
             double d=std::fabs(a.energy-b.energy)/N;
             // NanMax: a NaN component must not read as settled (std::max and std::max({..}) drop it; D-NAN-SWALLOW-PROD)
-            for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) d=NanMax(d, std::fabs(a.virial(i,j)-b.virial(i,j))/N);
+            for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) d=NanMax(d, std::fabs(a.virial(i,j)-b.virial(i,j))/N);
             for (size_t k=0;k<a.gradient.size();k++)
                 d=NanMax(NanMax(NanMax(d, std::fabs(a.gradient[k].x-b.gradient[k].x)), std::fabs(a.gradient[k].y-b.gradient[k].y)),
                          std::fabs(a.gradient[k].z-b.gradient[k].z));

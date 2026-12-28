@@ -19,7 +19,7 @@ bool SameOperations(const CrystalIdentity& a, const CrystalIdentity& b, double t
     if (a.operations.size()!=b.operations.size()) return false;
     auto sameW=[](const Matrix3D<double>& x, const Matrix3D<double>& y)
     {
-        for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::abs(x(i,j)-y(i,j))>1e-9) return false;
+        for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::abs(x(i,j)-y(i,j))>1e-9) return false;
         return true;
     };
     auto sameTau=[&](const rvec3_t& x, const rvec3_t& y)

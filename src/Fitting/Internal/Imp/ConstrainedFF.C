@@ -123,7 +123,7 @@ template <class T> bool ConstrainedFF<T>::CanPullbackRepulsion(const BasisSet::O
     return orb.CanPullbackRepulsion3C(*itsBasisSet);
 }
 
-template <class T> Outcome<rvec3vec_t,AD::NoGradient> ConstrainedFF<T>::MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<T,T>& orb, const hmat_t<T>& D,
+template <class T> Outcome<rvec3vec_t,AutoDiff::NoGradient> ConstrainedFF<T>::MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<T,T>& orb, const hmat_t<T>& D,
                                                                                           const Structure* st) const
 {
     // Repulsion(orb) = Σ_k c_k (ij|k) exactly (the integrator's Adjoint has no screen), so its pullback is the tensor's against D ⊗ c.
@@ -135,7 +135,7 @@ template <class T> bool ConstrainedFF<T>::CanPullbackSelfRepulsion() const
     return itsBasisSet->CanPullbackRepulsion();
 }
 
-template <class T> Outcome<rvec3vec_t,AD::NoGradient> ConstrainedFF<T>::MakeSelfRepulsionPullback(const Structure* st) const
+template <class T> Outcome<rvec3vec_t,AutoDiff::NoGradient> ConstrainedFF<T>::MakeSelfRepulsionPullback(const Structure* st) const
 {
     // SelfRepulsion = ½ cᵀ G c, so the adjoint of G is ½ c cᵀ (upper triangle; the basis face reads it symmetric).
     const vec_t<T>& c=itsFitCoeff;

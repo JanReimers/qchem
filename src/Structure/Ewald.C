@@ -20,7 +20,7 @@ module;
 #include <cassert>
 export module qchem.Ewald;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Types;     // rvec_t, rvec3_t, vec3_t
 import qchem.UnitCell;
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
@@ -48,7 +48,7 @@ export double EwaldEnergy(const UnitCell& cell, const rvec_t& q, double eta=0.0)
     }
 
     // Balanced default split: η ~ 1/Ω^{1/3} keeps both the real and reciprocal sums small.
-    if (eta<=0.0) eta = sqrt(Pi)/cbrt(Ω);
+    if (eta<=0.0) eta = sqrt(π)/cbrt(Ω);
 
     // Cutoffs for a target accuracy e^{-p}: erfc(η·rcut)~e^{-p}, exp(-gcut²/4η²)~e^{-p}.
     const double p    = 34.0;             // ~e^{-34} ≈ 2e-15 truncation (η-independent to ~1e-10)
@@ -95,11 +95,11 @@ export double EwaldEnergy(const UnitCell& cell, const rvec_t& q, double eta=0.0)
         }
         Eg += exp(-G2/(4.0*eta*eta))/G2 * (Sre*Sre+Sim*Sim);
     }
-    Eg *= 2.0*Pi/Ω;
+    Eg *= 2.0*π/Ω;
 
     // --- Self-energy of the erfc screening, and the net-charge / neutralising-background term --------
-    double Eself = -eta/sqrt(Pi) * Qsq;
-    double Ebg   = -Pi/(2.0*Ω*eta*eta) * Q*Q;
+    double Eself = -eta/sqrt(π) * Qsq;
+    double Ebg   = -π/(2.0*Ω*eta*eta) * Q*Q;
 
     return Er + Eg + Eself + Ebg;
 }
@@ -117,7 +117,7 @@ export std::vector<rvec3_t> EwaldForces(const UnitCell& cell, const rvec_t& q, d
     const double Ω = cell.GetCellVolume();
     std::vector<rvec3_t> τ(N);
     for (size_t a=0; a<N; a++) τ[a]=cell.Sites()[a].R;
-    if (eta<=0.0) eta = sqrt(Pi)/cbrt(Ω);
+    if (eta<=0.0) eta = sqrt(π)/cbrt(Ω);
     const double p    = 34.0;             // the energy's truncation, kept identical
     const double rcut = sqrt(p)/eta;
     const double gcut = 2.0*eta*sqrt(p);
@@ -136,7 +136,7 @@ export std::vector<rvec3_t> EwaldForces(const UnitCell& cell, const rvec_t& q, d
                 const rvec3_t d = τ[a]-τ[b]+R;
                 const double  r = norm(d);
                 if (r<1e-12 || r>rcut) continue;
-                const double s = q[a]*q[b]*(erfc(eta*r)/(r*r) + 2.0*eta/sqrt(Pi)*exp(-eta*eta*r*r)/r)/r;
+                const double s = q[a]*q[b]*(erfc(eta*r)/(r*r) + 2.0*eta/sqrt(π)*exp(-eta*eta*r*r)/r)/r;
                 F[a] += s*d;
             }
     }
@@ -149,7 +149,7 @@ export std::vector<rvec3_t> EwaldForces(const UnitCell& cell, const rvec_t& q, d
         const double  G2 = G*G;
         double Sre=0.0, Sim=0.0;
         for (size_t a=0; a<N; a++) { const double φ=G*τ[a]; Sre+=q[a]*cos(φ); Sim+=q[a]*sin(φ); }
-        const double w = 4.0*Pi/Ω*exp(-G2/(4.0*eta*eta))/G2;
+        const double w = 4.0*π/Ω*exp(-G2/(4.0*eta*eta))/G2;
         for (size_t a=0; a<N; a++)
         {
             const double φ=G*τ[a];
@@ -166,8 +166,8 @@ export std::vector<rvec3_t> EwaldForces(const UnitCell& cell, const rvec_t& q, d
 //!   real:        ½ Σ' q_a q_b φ'(r) d_a d_b / r,       φ(r)=erfc(ηr)/r
 //!   reciprocal:  −δ_ab E_g + (2π/Ω) Σ_{G≠0} |S(G)|² f'(G²) (−2 G_a G_b),   f(G²)=e^{−G²/4η²}/G²   (S is strain-invariant: G·τ is)
 //!   self:        0;   background ∝ 1/Ω: −δ_ab E_bg.
-//! Symmetric.  An index pair (a, b) is (row, column) of the returned matrix, 1-based (Matrix3D).
-export rmat3d_t EwaldVirial(const UnitCell& cell, const rvec_t& q, double eta=0.0)
+//! Symmetric.  An index pair (a, b) is (row, column) of the returned matrix.
+export rmat3_t EwaldVirial(const UnitCell& cell, const rvec_t& q, double eta=0.0)
 {
     const size_t N = cell.GetNumAtoms();
     assert(q.size()==N);
@@ -175,7 +175,7 @@ export rmat3d_t EwaldVirial(const UnitCell& cell, const rvec_t& q, double eta=0.
     std::vector<rvec3_t> τ(N);
     double Q=0.0;
     for (size_t a=0; a<N; a++) { τ[a]=cell.Sites()[a].R; Q+=q[a]; }
-    if (eta<=0.0) eta = sqrt(Pi)/cbrt(Ω);
+    if (eta<=0.0) eta = sqrt(π)/cbrt(Ω);
     const double p    = 34.0;             // the energy's truncation, kept identical
     const double rcut = sqrt(p)/eta;
     const double gcut = 2.0*eta*sqrt(p);
@@ -195,7 +195,7 @@ export rmat3d_t EwaldVirial(const UnitCell& cell, const rvec_t& q, double eta=0.
                 const rvec3_t d = τ[a]-τ[b]+R;
                 const double  r = norm(d);
                 if (r<1e-12 || r>rcut) continue;
-                const double dphi = -erfc(eta*r)/(r*r) - 2.0*eta/sqrt(Pi)*exp(-eta*eta*r*r)/r;   // φ'(r)
+                const double dphi = -erfc(eta*r)/(r*r) - 2.0*eta/sqrt(π)*exp(-eta*eta*r*r)/r;   // φ'(r)
                 const double s = 0.5*q[a]*q[b]*dphi/r;
                 for (int i=0;i<3;i++) for (int j=0;j<3;j++) V[i][j]+=s*C(d,i)*C(d,j);
             }
@@ -212,13 +212,13 @@ export rmat3d_t EwaldVirial(const UnitCell& cell, const rvec_t& q, double eta=0.
         for (size_t a=0; a<N; a++) { const double φ=G*τ[a]; Sre+=q[a]*cos(φ); Sim+=q[a]*sin(φ); }
         const double S2=Sre*Sre+Sim*Sim, f=exp(-G2/(4.0*eta*eta))/G2, df=f*(-1.0/(4.0*eta*eta)-1.0/G2);
         Eg += f*S2;
-        const double s = 2.0*Pi/Ω*S2*df*(-2.0);
+        const double s = 2.0*π/Ω*S2*df*(-2.0);
         for (int i=0;i<3;i++) for (int j=0;j<3;j++) V[i][j]+=s*C(G,i)*C(G,j);
     }
-    Eg *= 2.0*Pi/Ω;
-    const double Ebg = -Pi/(2.0*Ω*eta*eta) * Q*Q;
+    Eg *= 2.0*π/Ω;
+    const double Ebg = -π/(2.0*Ω*eta*eta) * Q*Q;
     for (int i=0;i<3;i++) V[i][i]-=Eg+Ebg;
-    return rmat3d_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
+    return rmat3_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
 }
 
 } // namespace qchem

@@ -254,8 +254,8 @@ public:
     //! The default REFUSES by name: a strategy that has not stated its derivative has none (a moving mesh, a table on fixed points).
     //! \c CanPullbackMatrix answers the same question without the work (CLIENT: the XC term's MissingdE_dR, at setup).
     virtual bool CanPullbackMatrix(const tobs_t<T>*) const {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullback(const tobs_t<T>* bs, const rvec_t&, const hmat_t<T>&, const Structure*) const
-    {return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"the XC quadrature's strategy gives no pullback of its matrix on the block "+bs->Name()});}
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullback(const tobs_t<T>* bs, const rvec_t&, const hmat_t<T>&, const Structure*) const
+    {return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"the XC quadrature's strategy gives no pullback of its matrix on the block "+bs->Name()});}
     //! \name THE STRAIN DERIVATIVE beside them (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10).  A local functional's
     //! \f$E=\sum_g w_g e(\rho_g)\f$ at fixed D splits as the Hartree term's does (\c BasisSet::PairProjection::applyAdjointVirial):
     //!   - its QUADRATURE side, with the pair counts held: when \c HasDilationVirial, my points are fixed in FRACTIONAL coordinates with
@@ -273,22 +273,22 @@ public:
     //! \f$\partial(\sum_g f_gw_g)/\partial R\f$ per site and its strain twin.  The block pullbacks above then hold the weights (the points ride
     //! their owners).  Default: none (fixed weights, or no derivative): a named refusal.
     //!@{
-    struct QuadraturePullback { rvec3vec_t gradient; rmat3d_t virial; };
+    struct QuadraturePullback { rvec3vec_t gradient; rmat3_t virial; };
     virtual bool HasQuadratureResponse() const {return false;}
-    virtual Outcome<QuadraturePullback,AD::NoGradient> MakeQuadraturePullback(const rvec_t&, const Structure*) const
-    {return Outcome<QuadraturePullback,AD::NoGradient>::Fail({"this XC quadrature gives no response of its weights"});}
+    virtual Outcome<QuadraturePullback,AutoDiff::NoGradient> MakeQuadraturePullback(const rvec_t&, const Structure*) const
+    {return Outcome<QuadraturePullback,AutoDiff::NoGradient>::Fail({"this XC quadrature gives no response of its weights"});}
     //!@}
     virtual bool CanVirialMatrix(const tobs_t<T>*) const {return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirial(const tobs_t<T>* bs, const rvec_t&, const hmat_t<T>&, const Structure*) const
-    {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"the XC quadrature's strategy gives no virial of its matrix on the block "+bs->Name()});}
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirial(const tobs_t<T>* bs, const rvec_t&, const hmat_t<T>&, const Structure*) const
+    {return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"the XC quadrature's strategy gives no virial of its matrix on the block "+bs->Name()});}
     //!@}
     //! \name THE WHOLE DENSITY's pullback and virial (user ruling 2026-11-22 "yes", the k-fold): the SUM of \c MakeMatrixPullback /
     //! \c MakeMatrixVirial over \a b's blocks, asked once.  A strategy whose blocks share their point evaluations (one lattice basis at
     //! several k, \c BasisSet::KFoldable) overrides them to evaluate once.  DEFAULT: block by block (a real block of a periodic run
     //! through \c DensitySampler's real-block face); the first refusal is the answer.  CLIENT: the XC term's PullbackBlocks / VirialBlocks.
     //!@{
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const;
-    virtual Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocks  (const SampledBlocks<T>& b, const Structure* st) const;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const;
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient>   MakeMatrixVirialBlocks  (const SampledBlocks<T>& b, const Structure* st) const;
     //!@}
 };
 
@@ -371,20 +371,20 @@ public:
     //! \c MakeQuadraturePullback's, contracted with the GGA energy density by the term.  REFUSED by name where \c MakeMatrixPullback is,
     //! and on a block whose family has no basis Hessian (\c CanAdjointGGA).  CLIENT: the GGA term's \c AddForces.
     virtual bool CanPullbackMatrixGGA(const tobs_t<T>* bs) const=0;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullbackGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
                                                                      const Structure* st) const=0;
     //! \brief THE GGA VIRIAL's orbital side (GGA stage 5c, lane S 2026-11-28), the twin of \c MakeMatrixPullbackGGA as \c MakeMatrixVirial is
     //! of \c MakeMatrixPullback: the block's GGA point-set moment with the points riding their owners.  With rigid Gaussians every centre
     //! and point strains with the cell, so the moment holds the whole strain of \f$\mathbf b\cdot\nabla\rho\f$ (no separate
     //! \f$-\sum_g\mathbf b_g\otimes\nabla\rho_g\f$: that is a STRAINED FIELD's term, the raster route's).  Refused where the pullback is
     //! (\c CanPullbackMatrixGGA).  CLIENT: the GGA term's \c AddVirial.
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirialGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirialGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
                                                                  const Structure* st) const=0;
     //! \brief THE k-FOLD of the GGA force and virial (lane S 2026-11-29; the LDA's is \c MakeMatrixPullbackBlocks): the SUM of
     //! \c MakeMatrixPullbackGGA / \c MakeMatrixVirialGGA over every block of one density, blocks of one lattice basis that see one {v, w}
     //! walked together.  CLIENT: the GGA term's \c PullbackBlocks / \c VirialBlocks.  The first refusal is the answer.
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const=0;
-    virtual Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocksGGA  (const SampledBlocksGGA<T>& b, const Structure* st) const=0;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const=0;
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient>   MakeMatrixVirialBlocksGGA  (const SampledBlocksGGA<T>& b, const Structure* st) const=0;
 };
 
 //! \brief The PERIODIC quadrature: \c tDensitySampler<dcmplx> plus the faces only a Bloch run has -- the linear-response
@@ -402,20 +402,20 @@ public:
     using tDensitySampler<dcmplx>::CanPullbackMatrix;
     virtual bool CanPullbackMatrix(const robs_t*) const {return false;}
     //! The REAL-BLOCK sibling of \c MakeMatrixPullback (the derivative beside the real \c Matrix).  Default: a named refusal.
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullback(const robs_t* bs, const rvec_t&, const hmat_t<double>&, const Structure*) const
-    {return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"the XC quadrature's strategy gives no pullback of its matrix on the real block "+bs->Name()});}
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullback(const robs_t* bs, const rvec_t&, const hmat_t<double>&, const Structure*) const
+    {return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"the XC quadrature's strategy gives no pullback of its matrix on the real block "+bs->Name()});}
     using tDensitySampler<dcmplx>::MakeMatrixVirial;
     using tDensitySampler<dcmplx>::CanVirialMatrix;
     //! The REAL-BLOCK sibling of \c MakeMatrixVirial.  Default: a named refusal.
     virtual bool CanVirialMatrix(const robs_t*) const {return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirial(const robs_t* bs, const rvec_t&, const hmat_t<double>&, const Structure*) const
-    {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"the XC quadrature's strategy gives no virial of its matrix on the real block "+bs->Name()});}
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirial(const robs_t* bs, const rvec_t&, const hmat_t<double>&, const Structure*) const
+    {return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"the XC quadrature's strategy gives no virial of its matrix on the real block "+bs->Name()});}
 };
 
 //! The defaults: block by block.  A real block in a periodic run takes \c DensitySampler's real-block face (abstract -> abstract).
-template <class T> Outcome<rvec3vec_t,AD::NoGradient> tDensitySampler<T>::MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const
+template <class T> Outcome<rvec3vec_t,AutoDiff::NoGradient> tDensitySampler<T>::MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const
 {
-    using R=Outcome<rvec3vec_t,AD::NoGradient>;
+    using R=Outcome<rvec3vec_t,AutoDiff::NoGradient>;
     rvec3vec_t F;
     auto add=[&](const rvec3vec_t& f)
     {
@@ -442,10 +442,10 @@ template <class T> Outcome<rvec3vec_t,AD::NoGradient> tDensitySampler<T>::MakeMa
     }
     return R::Ok(std::move(F));
 }
-template <class T> Outcome<rmat3d_t,AD::NoGradient> tDensitySampler<T>::MakeMatrixVirialBlocks(const SampledBlocks<T>& b, const Structure* st) const
+template <class T> Outcome<rmat3_t,AutoDiff::NoGradient> tDensitySampler<T>::MakeMatrixVirialBlocks(const SampledBlocks<T>& b, const Structure* st) const
 {
-    using R=Outcome<rmat3d_t,AD::NoGradient>;
-    rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
+    using R=Outcome<rmat3_t,AutoDiff::NoGradient>;
+    rmat3_t V(0,0,0, 0,0,0, 0,0,0);
     for (const SampledBlock<T>& x : b.blocks)
     {
         const R r=MakeMatrixVirial(x.bs, *x.v, *x.D, st);
@@ -484,9 +484,9 @@ public:
     virtual rsmat_t Matrix(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w) const=0;
     //! The GGA force and virial faces on a real TRIM block (GGA stage 5c): \c tDensityGradientSampler's, in real arithmetic.
     virtual bool CanPullbackMatrixGGA(const robs_t* bs) const=0;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
                                                                      const Structure* st) const=0;
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirialGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirialGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
                                                                  const Structure* st) const=0;
 };
 

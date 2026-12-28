@@ -25,7 +25,8 @@ module;
 // private-buffer + critical-reduce pattern below needs no <omp.h> (no omp_*() calls), only the pragmas.
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
+import qchem.Factorials;   // DoubleFactorial
 import qchem.NanMax;   // NanMax: the D-aware screen must not drop a NaN |D| (D-NAN-SWALLOW-PROD)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.BasisSet.Gaussian.Evaluators;                             // Evaluator + concepts
@@ -840,11 +841,11 @@ public:
     {
         const char* what = K==SeriesKernel::Overlap ? "the lattice overlap pullback" : "the lattice kinetic pullback";
         CheckPullbackArgs(what, w.NumFunctions(), st);
-        Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
+        Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
         double V[3][3]={{0,0,0},{0,0,0},{0,0,0}};
         OneElectronPullbackWalk(TwoCentreOf(K), ComponentSites(st, what),
             [&](size_t i0, size_t j0, const auto& cb){ ForSeriesImages(K, i0, j0, A, cb); }, w, r.gradient, V);
-        r.virial=rmat3d_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
+        r.virial=rmat3_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
         return r;
     }
     //! \brief THE MOLECULAR S / T GEOMETRY PULLBACK: per atom, \f$\sum_{ij}A_{ij}\,\partial M_{ij}/\partial R_{atom}\f$, M = the overlap
@@ -945,7 +946,7 @@ public:
         const GaussianRF gr(g.alpha, g.center, Lg);   // as GaussOverlapTerm (KetGradient places it at B)
         std::vector<Polarization> pt; std::vector<double> ct;
         for (const auto& t : g.terms) { pt.push_back(Polarization(t.p)); ct.push_back(t.c); }
-        Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
+        Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
         double V[3][3]={{0,0,0},{0,0,0},{0,0,0}};
         std::vector<double> W;
         for (const LMultiplet& si : LMultiplets())
@@ -973,7 +974,7 @@ public:
                 for (int a=0;a<3;a++) for (int b=0;b<3;b++) V[a][b]+=ww[a]*xx[b];
             }
         }
-        r.virial=rmat3d_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
+        r.virial=rmat3_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
         return r;
     }
     //! \brief THE LATTICE LOCAL-GAUSSIAN PULLBACK (LatticeSum1E's doc; the GPW short-PP force, lane B 2026-11-19): the gradient and the image
@@ -1000,7 +1001,7 @@ public:
             groups.back().pt.push_back(ot.pol); groups.back().ct.push_back(ot.c);
         }
         const double lne=-std::log(kScreenEps());
-        Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
+        Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
         double V[3][3]={{0,0,0},{0,0,0},{0,0,0}};
         auto addV=[&](const rvec3_t& g, const rvec3_t& X)
         {
@@ -1049,7 +1050,7 @@ public:
                     }
                 });
             }
-        r.virial=rmat3d_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
+        r.virial=rmat3_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
         return r;
     }
     //! \f$\sum_{ij}D_{ij}\,\partial(ij|e^{-\alpha|r-R_{gAtom}|^2})/\partial R\f$ = \c RepulsionThreeC (the local field's long part).
@@ -1907,7 +1908,7 @@ public:
         CP2KRadii& R=itsCP2KRadii;
         if (!R.rpgf.empty() || X.empty()) return R;
         const double eps=itsPGTol.cp2kTaskList.epsPgfOrb;
-        const double c2p=std::pow(2.0/Pi,0.75);
+        const double c2p=std::pow(2.0/π,0.75);
         R.setOfLMultiplet.assign(sh.size(),0);
         for (size_t s=0;s<X.size();s++)
         {
@@ -1920,7 +1921,7 @@ public:
                 const GaussianRF& rf=*radials[sh[m].begin];
                 const rvec_t& c=rf.GetCoeffs();
                 const int L=rf.GetL();
-                double dfL=1.0; for (int k=2*L-1;k>1;k-=2) dfL*=k;   // (2L-1)!!
+                const double dfL=DoubleFactorial(2*L-1);
                 std::set<int> ls;
                 for (size_t f=sh[m].begin; f<sh[m].end; f++) ls.insert(pols[f].GetTotalL());
                 for (int l : ls)
@@ -3165,9 +3166,9 @@ public:
     {   return ((long long)(v.x+(1<<20))<<42) | ((long long)(v.y+(1<<20))<<21) | (long long)(v.z+(1<<20)); }
     static ivec3_t IntApply(const Matrix3D<double>& W, const ivec3_t& v)     // exact integer action (W integer-valued)
     {
-        return ivec3_t(int(std::lround(W(1,1)*v.x+W(1,2)*v.y+W(1,3)*v.z)),
-                       int(std::lround(W(2,1)*v.x+W(2,2)*v.y+W(2,3)*v.z)),
-                       int(std::lround(W(3,1)*v.x+W(3,2)*v.y+W(3,3)*v.z)));
+        return ivec3_t(int(std::lround(W(0,0)*v.x+W(0,1)*v.y+W(0,2)*v.z)),
+                       int(std::lround(W(1,0)*v.x+W(1,1)*v.y+W(1,2)*v.z)),
+                       int(std::lround(W(2,0)*v.x+W(2,1)*v.y+W(2,2)*v.z)));
     }
     //! Decompose the op's CARTESIAN action \f$R=A\,W\,A^{-1}\f$ as a signed axis permutation
     //! \f$(R^\top u)_a = s_a\,u_{q_a}\f$.  False when \f$R\f$ genuinely mixes axes (non-cubic lattices) --
@@ -4605,7 +4606,7 @@ public:
     //!   - the dilation: \f$\delta_{ab}\,\mathrm{Re}\,\mathrm{Tr}(D\,h[V])\f$, the raster weight \f$\Omega/N\f$ growing with the volume.
     //! The SAME discrete sum as \c IntegratePotentialPullback (task list, levels, screens, unit weight, the jet walk; never folded), so it is
     //! the derivative of the discretized gather, the screens' radii dropped as there.  THROWS on a mis-sized D.
-    rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase, const UnitCell& A,
+    rmat3_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase, const UnitCell& A,
                                       const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                       const LatticeScreener& screener, double relFieldSharp,
                                       const StaticFieldRoute* staticField=nullptr) const
@@ -4614,7 +4615,7 @@ public:
     }
     //! \brief THE k-FOLD of \c IntegratePotentialVirial, as \c IntegratePotentialPullbackFolded is of the pullback: one jet walk for the sum
     //! over several (D, phase) blocks.  One term is \c IntegratePotentialVirial bit for bit.
-    rmat3d_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
+    rmat3_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                             const UnitCell& A, const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                             const LatticeScreener& screener, double relFieldSharp,
                                             const StaticFieldRoute* staticField=nullptr) const
@@ -4623,7 +4624,7 @@ public:
         return IntegratePotentialVirial(V_L, PhasedTermWeights(terms), A, N_L, ecut_L, screener, relFieldSharp, staticField);
     }
     //! \brief THE GATHER VIRIAL ON PAIR WEIGHTS, the twin of the pullback's (V-BLOCK-DENSITY-SEAL).
-    rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& wts,
+    rmat3_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& wts,
                                       const UnitCell& A, const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                       const LatticeScreener& screener, double relFieldSharp,
                                       const StaticFieldRoute* staticField=nullptr) const
@@ -4720,8 +4721,8 @@ public:
         for (size_t sp=0;sp<sprs.size();sp++) virialLMultiplet(sp, &part[10*sp]);
         double tot[10]={0,0,0,0,0,0,0,0,0,0};
         for (size_t sp=0;sp<sprs.size();sp++) for (int k=0;k<10;k++) tot[k]+=part[10*sp+k];
-        rmat3d_t Vab(0,0,0, 0,0,0, 0,0,0);
-        for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) Vab(a,b)=tot[3*(a-1)+(b-1)]+(a==b ? tot[9] : 0.0);
+        rmat3_t Vab(0,0,0, 0,0,0, 0,0,0);
+        for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) Vab(a,b)=tot[3*a+b]+(a==b ? tot[9] : 0.0);
         if (census) ReportGatherCensus(cc, N_L, "virialCensus");
         return Vab;
     }

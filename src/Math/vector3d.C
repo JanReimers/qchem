@@ -19,7 +19,7 @@
 //! | \c a==b, \c a!=b | exact comparison of the three components |
 //! | \c conj(a), \c real(a), \c imag(a) | each component, for complex vectors |
 //!
-//! There is no \c <, because vectors have no natural order; a \c std::map keyed by vectors needs a comparison of its own.
+//! The components have names, \c a.x, \c a.y and \c a.z, and no index: there is no \c a[i].  There is no \c < either, because vectors have no natural order; a \c std::map keyed by vectors needs a comparison of its own.
 //!
 //! \anchor Vector3D_usage
 //! \par Usage

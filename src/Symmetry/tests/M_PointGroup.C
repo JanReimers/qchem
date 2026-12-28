@@ -2,7 +2,7 @@
 #include <gtest/gtest.h>
 #include <vector>
 import qchem.Symmetry.Molecule.PointGroup;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Symmetry.Molecule.AbelianGroup;   // BuildAbelianGroup (stage 3a-ii)
 using namespace qchem;
 
@@ -14,7 +14,7 @@ static bool GroupIsClosed(const AbelianGroup& g)
 {
     auto eq = [](const Matrix3D<double>& a, const Matrix3D<double>& b)
     {
-        for (int i=1;i<=3;i++) for (int j=1;j<=3;j++)
+        for (int i=0;i<3;i++) for (int j=0;j<3;j++)
             if (fabs(a(i,j)-b(i,j)) > 1e-9) return false;
         return true;
     };
@@ -84,7 +84,7 @@ TEST(PointGroup, Top_water_asymmetric)
 TEST(PointGroup, Top_ammonia_symmetric_axis_z)
 {
     // NH3, C3 axis along z: N near the apex, 3 H in a lower plane 120 deg apart.
-    const double c=cos(2.0*Pi/3.0), s=sin(2.0*Pi/3.0), rho=0.94;
+    const double c=cos(2.0*π/3.0), s=sin(2.0*π/3.0), rho=0.94;
     std::vector<SymPoint> nh3 = {
         {7, rvec3_t(0.0, 0.0, 0.10)},
         {1, rvec3_t(rho,        0.0,        -0.30)},
@@ -131,7 +131,7 @@ static std::vector<SymPoint> Benzene()  // D6h, ring in the xy-plane, C6 axis = 
     const double Rc=1.39, Rh=2.47;
     for (int k=0;k<6;k++)
     {
-        double a = k*Pi/3.0;                          // 60 degrees apart
+        double a = k*π/3.0;                          // 60 degrees apart
         b.push_back({6, rvec3_t(Rc*cos(a), Rc*sin(a), 0.0)});
         b.push_back({1, rvec3_t(Rh*cos(a), Rh*sin(a), 0.0)});
     }
@@ -161,7 +161,7 @@ TEST(PointGroup, Axes_water)
 
 TEST(PointGroup, Axes_ammonia_single_C3)
 {
-    const double c=cos(2.0*Pi/3.0), s=sin(2.0*Pi/3.0), rho=0.94;
+    const double c=cos(2.0*π/3.0), s=sin(2.0*π/3.0), rho=0.94;
     std::vector<SymPoint> nh3 = {
         {7, rvec3_t(0.0, 0.0, 0.10)},
         {1, rvec3_t(rho,   0.0,   -0.30)},
@@ -202,7 +202,7 @@ TEST(PointGroup, Axes_methane_Td)
 
 static std::vector<SymPoint> Ammonia()
 {
-    const double c=cos(2.0*Pi/3.0), s=sin(2.0*Pi/3.0), rho=0.94;
+    const double c=cos(2.0*π/3.0), s=sin(2.0*π/3.0), rho=0.94;
     return {
         {7, rvec3_t(0.0, 0.0, 0.10)},
         {1, rvec3_t(rho,   0.0,   -0.30)},

@@ -18,7 +18,7 @@ M3 Zero3() {double z=0.0; return M3(z);}
 M3 SymmetricPower(const M3& M, double p)
 {
     rsmat_t S(3);
-    for (size_t i=0;i<3;i++) for (size_t j=i;j<3;j++) S(i,j)=0.5*(M(i+1,j+1)+M(j+1,i+1));
+    for (size_t i=0;i<3;i++) for (size_t j=i;j<3;j++) S(i,j)=0.5*(M(i,j)+M(j,i));
     rvec_t w; rmat_t V;
     blazem::eigen(S, w, V);   // eigenvector k is column k of V (the convention LowdinProjector reads)
     M3 R=Zero3();
@@ -26,7 +26,7 @@ M3 SymmetricPower(const M3& M, double p)
     {
         double s=0.0;
         for (size_t k=0;k<3;k++) s+=V(i,k)*std::pow(w[k],p)*V(j,k);
-        R(i+1,j+1)=s;
+        R(i,j)=s;
     }
     return R;
 }
@@ -34,14 +34,14 @@ M3 SymmetricPower(const M3& M, double p)
 M3 Rounded(const M3& W)
 {
     M3 R=W;
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) R(i,j)=std::round(W(i,j));
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) R(i,j)=std::round(W(i,j));
     return R;
 }
 
 double MaxAbsDiff(const M3& a, const M3& b)
 {
     double d=0.0;
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) d=std::max(d, std::abs(a(i,j)-b(i,j)));
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) d=std::max(d, std::abs(a(i,j)-b(i,j)));
     return d;
 }
 
@@ -140,7 +140,7 @@ SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
             for (size_t c=0;c<4;c++)
             {
                 const M3 KtK=Transpose(b.K[a])*b.K[c];
-                for (size_t p=0;p<3;p++) for (size_t q=0;q<3;q++) H(3*b.atom[a]+p, 3*b.atom[c]+q)+=KtK(p+1,q+1);
+                for (size_t p=0;p<3;p++) for (size_t q=0;q<3;q++) H(3*b.atom[a]+p, 3*b.atom[c]+q)+=KtK(p,q);
             }
         }
     }
@@ -175,7 +175,7 @@ SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
         maxAtom=std::max(maxAtom, norm(Ap*fp-A*f[i]));
     }
     double maxCell=0.0;
-    for (size_t j=1;j<=3;j++) maxCell=std::max(maxCell, norm(Ap.GetCol(j)-A.GetCol(j)));
+    for (size_t j=0;j<3;j++) maxCell=std::max(maxCell, norm(Ap.GetCol(j)-A.GetCol(j)));
 
     // CHECKED: the snapped cell carries the same group at roundoff tolerance.
     const double exactTol=1e-9*std::max(1.0, out.GetMaximumCellEdge());

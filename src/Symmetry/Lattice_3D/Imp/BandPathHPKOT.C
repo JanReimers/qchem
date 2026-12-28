@@ -685,7 +685,7 @@ std::string Display(const std::string& l)
     return head;
 }
 
-rvec3_t Column(const Matrix3D<double>& M, int j) {return rvec3_t(M(1,j), M(2,j), M(3,j));}
+rvec3_t Column(const Matrix3D<double>& M, int j) {return rvec3_t(M(0,j), M(1,j), M(2,j));}
 } // namespace
 
 rvec3_t HPKOTPath::Point(const std::string& label) const
@@ -709,7 +709,7 @@ Outcome<HPKOTPath, std::string> MakeHPKOTPath(const CrystalIdentity& id, const C
     const char family = n<=2 ? 'a' : n<=15 ? 'm' : n<=74 ? 'o' : n<=142 ? 't' : n<=194 ? 'h' : 'c';
     out.bravais=std::string(1, family)+d.centring;
     Matrix3D<double> L=d.conventional;   // the conventional cell, columns
-    CellParams p=ParamsOf(Column(L,1), Column(L,2), Column(L,3));
+    CellParams p=ParamsOf(Column(L,0), Column(L,1), Column(L,2));
     const double a=p.a, b=p.b, c=p.c;
     auto note=[&](const std::string& s){ out.notes.push_back(s); };
     std::string ext;
@@ -782,7 +782,7 @@ Outcome<HPKOTPath, std::string> MakeHPKOTPath(const CrystalIdentity& id, const C
         auto reduced=reducer.NiggliReduce(recip(L), tolerance);
         if (!reduced) return O::Fail("the triclinic cell's reciprocal Niggli reduction: "+reduced.Error().details);
         const Matrix3D<double> R2=*reduced;
-        auto kparams=[&](const Matrix3D<double>& Rec){ return ParamsOf(Column(Rec,1), Column(Rec,2), Column(Rec,3)); };
+        auto kparams=[&](const Matrix3D<double>& Rec){ return ParamsOf(Column(Rec,0), Column(Rec,1), Column(Rec,2)); };
         const CellParams k2=kparams(R2);
         const double cond[3]={std::abs(k2.b*k2.c*k2.cosalpha), std::abs(k2.c*k2.a*k2.cosbeta), std::abs(k2.a*k2.b*k2.cosgamma)};
         const int smallest=int(std::min_element(cond, cond+3)-cond);
@@ -811,14 +811,14 @@ Outcome<HPKOTPath, std::string> MakeHPKOTPath(const CrystalIdentity& id, const C
         else return O::Fail("HPKOT: a triclinic cell neither all-obtuse nor all-acute after the M3 change of basis");
         // Q = L^{-1} realF, an integer matrix: the reduced cell in the conventional one's basis
         Q=Invert(L)*realF;
-        for (int i=1;i<=3;i++) for (int j=1;j<=3;j++)
+        for (int i=0;i<3;i++) for (int j=0;j<3;j++)
         {
             const double r0=std::round(Q(i,j));
             if (std::abs(Q(i,j)-r0)>1e-6) return O::Fail("HPKOT: the Niggli-reduced triclinic cell is not a lattice basis of the conventional one");
             Q(i,j)=r0;
         }
         L=realF;
-        p=ParamsOf(Column(L,1), Column(L,2), Column(L,3));
+        p=ParamsOf(Column(L,0), Column(L,1), Column(L,2));
     }
     else return O::Fail("HPKOT: an unknown Bravais lattice '"+bl+"' for space group "+std::to_string(n));
     out.extendedBravais=ext;

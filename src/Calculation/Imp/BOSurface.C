@@ -40,7 +40,7 @@ template <class Model, class Calc> void tBOSurface<Model,Calc>::AdoptConverged(s
 
 template <class Model, class Calc> PESGeometry tBOSurface<Model,Calc>::Reference() const {return itsModel->Reference();}
 
-template <class Model, class Calc> Outcome<PESPoint, PESFailure> tBOSurface<Model,Calc>::ConvergeAt(const std::optional<rmat3d_t>& cell,
+template <class Model, class Calc> Outcome<PESPoint, PESFailure> tBOSurface<Model,Calc>::ConvergeAt(const std::optional<rmat3_t>& cell,
                                                                                                     const std::vector<rvec3_t>& R,
                                                                                                     const PESRequest& want)
 {

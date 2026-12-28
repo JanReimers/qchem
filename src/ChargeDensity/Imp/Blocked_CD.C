@@ -453,9 +453,9 @@ template <class T> rvec3vec_t tBlocked_CD<T>::DM_Pullback(const tStatic_PC<T>* v
 }
 
 // THE VIRIAL TWIN (CellHalf_Design §5): the blocks' virial, asked once through VirialBlocks as DM_Pullback asks PullbackBlocks.
-template <class T> rmat3d_t tBlocked_CD<T>::DM_Virial(const tStatic_VC<T>* v, const Structure* st) const
+template <class T> rmat3_t tBlocked_CD<T>::DM_Virial(const tStatic_VC<T>* v, const Structure* st) const
 {
-    rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
+    rmat3_t V(0,0,0, 0,0,0, 0,0,0);
     WeightedBlocks<T> joined;
     for (const Block& blk:itsBlocks)
         std::visit([&](const auto* b)

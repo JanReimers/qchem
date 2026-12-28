@@ -12,7 +12,7 @@ export module qchem.PotentialEnergySurface;
 import std.compat;
 
 export import qchem.Outcome;     // Outcome<T,E>
-export import qchem.Types;       // rvec3_t, rmat3d_t
+export import qchem.Types;       // rvec3_t, rmat3_t
 export import qchem.SCFFailure;  // the SCF's own failure, carried by Why::SCF
 export import qchem.RunControl;  // RunControl: PotentialEnergySurfaceImp::Control's parameter, so re-exported
 
@@ -24,7 +24,7 @@ struct PESGeometry
 {
     //! The CELL: lattice vectors a1, a2, a3 as the COLUMNS of a 3x3 matrix, in BOHR -- the \c UnitCell's own cell matrix
     //! (\c GetCellMatrix).  EMPTY for a molecule.
-    std::optional<rmat3d_t> cell;
+    std::optional<rmat3_t> cell;
     std::vector<rvec3_t>    R;   //!< atom positions, CARTESIAN, in BOHR, one per atom in the reference's order
     std::vector<int>        Z;   //!< the atomic number of each atom, in that order (fixed by the setup: a driver reads, never sets, it)
 };
@@ -45,7 +45,7 @@ struct PESPoint
     //! THE STRESS, Ha/bohr³: σ = (1/Ω) ∂E/∂ε, the derivative under a homogeneous strain R → (1+ε)R, A → (1+ε)A of the CURRENT cell
     //! (the fractional coordinates held), symmetric.  The SIGN: tensile positive, so the pressure is P = −tr σ / 3 (QE and CP2K
     //! print P, and QE's "total stress" is −σ).  Present iff requested and supported; a solid's only.
-    std::optional<rmat3d_t>             stress;
+    std::optional<rmat3_t>             stress;
     size_t                              iterations = 0; //!< the point's SCF iterations, so a driver can see the carried seed working
 };
 
@@ -89,7 +89,7 @@ public:
     //! \param R     atom positions, CARTESIAN, in BOHR, \c Reference()'s atom order.  THROWS unless one per atom, and THROWS when an
 //!               imposed setup's group does not survive them (a lower group is a NEW setup, ruling Q4).
     //! \param want  what the caller needs at this point beside the energy (\c PESRequest).
-    virtual Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
+    virtual Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R,
                                                      const PESRequest& want = {}) = 0;
 };
 

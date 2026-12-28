@@ -11,11 +11,11 @@ namespace qchem::Symmetry::Lattice_3D
 {
 namespace
 {
-void ToArray(const Matrix3D<double>& M, double out[3][3]) { for (int i=0;i<3;i++) for (int j=0;j<3;j++) out[i][j]=M(i+1,j+1); }
+void ToArray(const Matrix3D<double>& M, double out[3][3]) { for (int i=0;i<3;i++) for (int j=0;j<3;j++) out[i][j]=M(i,j); }
 Matrix3D<double> FromArray(const double in[3][3])
 {
     Matrix3D<double> M;
-    for (int i=0;i<3;i++) for (int j=0;j<3;j++) M(i+1,j+1)=in[i][j];
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) M(i,j)=in[i][j];
     return M;
 }
 
@@ -42,7 +42,7 @@ public:
         for (int k=0;k<d->n_operations;k++)
         {
             SpaceGroupOp op;
-            for (int i=0;i<3;i++) for (int j=0;j<3;j++) op.W(i+1,j+1)=d->rotations[k][i][j];
+            for (int i=0;i<3;i++) for (int j=0;j<3;j++) op.W(i,j)=d->rotations[k][i][j];
             auto wrap=[](double t){ t-=std::floor(t); return t>=1.0-1e-12 ? 0.0 : t; };
             op.tau=rvec3_t(wrap(d->translations[k][0]), wrap(d->translations[k][1]), wrap(d->translations[k][2]));
             id.operations.push_back(op);

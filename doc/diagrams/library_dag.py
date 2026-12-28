@@ -26,7 +26,7 @@ def load(dot):
 SUPPORT = {'qcGPW_Harness': 'IntegrationTests', 'qcPW_Harness': 'IntegrationTests', 'qcPW_TestFields': 'unit-test fields',
            'qcRunControlOS': 'CLIapps', 'qcTesting': 'test executables'}
 GROUP = {  # colour class per library: what kind of layer it is
-    'qcMath': 'base', 'qcCommon': 'base', 'qcAD': 'base', 'qcSymmetry': 'base', 'qcOptimize': 'base', 'qcMesh': 'base',
+    'qcMath': 'base', 'qcCommon': 'base', 'qcAutoDiff': 'base', 'qcSymmetry': 'base', 'qcOptimize': 'base', 'qcMesh': 'base',
     'qcStructure': 'base', 'qcElConfig': 'base', 'qcLASolver': 'base',
     'qcBasisSet': 'basis', 'qcGaussian_BS': 'basis', 'qcRadial_BS': 'basis', 'qcPlaneWave_BS': 'basis', 'qcLattice_BS': 'basis',
     'qcFactory': 'basis', 'qcPseudopotential': 'basis',

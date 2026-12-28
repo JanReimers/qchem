@@ -3,7 +3,7 @@
 module;
 module qchem.PointSet;
 import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.NanMax;      // an error maximum keeps a NaN
 import qchem.NUFFT;
 import qchem.FFT;
@@ -35,7 +35,7 @@ public:
     NUFFTSampler(const rvec3vec_t& r, const FourierBox& b, SamplingTarget* tgt, double tol)
         : itsBox(b), itsTarget(tgt), itsTol(tol), itsS(r.size())
     {
-        const double k=0.5/Pi;   // s_a = b_a.r / 2 pi: G.r = 2 pi dm.s
+        const double k=0.5/π;   // s_a = b_a.r / 2 pi: G.r = 2 pi dm.s
         for (size_t p=0; p<r.size(); p++) itsS[p]=rvec3_t(k*(b.b1*r[p]), k*(b.b2*r[p]), k*(b.b3*r[p]));
     }
     //! THE ONE PLACE the rigorous bound and the calibration meet (CLAUDE.md Design): w = the smallest width with
@@ -84,9 +84,9 @@ private:
         for (size_t p=0; p<n; p+=stride)
         {
             const rvec3_t& s=itsS[p];
-            for (int m=lo.x; m<=hi.x; m++) tx[m-lo.x]=std::exp(dcmplx(0.0,2.0*Pi*m*s.x));
-            for (int m=lo.y; m<=hi.y; m++) ty[m-lo.y]=std::exp(dcmplx(0.0,2.0*Pi*m*s.y));
-            for (int m=lo.z; m<=hi.z; m++) tz[m-lo.z]=std::exp(dcmplx(0.0,2.0*Pi*m*s.z));
+            for (int m=lo.x; m<=hi.x; m++) tx[m-lo.x]=std::exp(dcmplx(0.0,2.0*π*m*s.x));
+            for (int m=lo.y; m<=hi.y; m++) ty[m-lo.y]=std::exp(dcmplx(0.0,2.0*π*m*s.y));
+            for (int m=lo.z; m<=hi.z; m++) tz[m-lo.z]=std::exp(dcmplx(0.0,2.0*π*m*s.z));
             dcmplx f(0.0);
             for (const auto& [dm, c] : t) f+=c*tx[dm.x-lo.x]*ty[dm.y-lo.y]*tz[dm.z-lo.z];
             e=NanMax(e, std::abs(std::real(itsPlan->Interpolate(itsGrid, s))-std::real(f)));
@@ -116,7 +116,7 @@ public:
         const size_t n1=itsN.y, n2=itsN.z;
         for (const auto& [dm, c] : t)
         {
-            const double half=Pi*(double(dm.x)/itsN.x+double(dm.y)/itsN.y+double(dm.z)/itsN.z);   // the half-voxel offset
+            const double half=π*(double(dm.x)/itsN.x+double(dm.y)/itsN.y+double(dm.z)/itsN.z);   // the half-voxel offset
             itsGrid[(Wrap(dm.x,itsN.x)*n1+Wrap(dm.y,itsN.y))*n2+Wrap(dm.z,itsN.z)] += c*std::exp(dcmplx(0.0,half));
         }
         itsGrid=FFT::FFT3D(std::move(itsGrid), itsN, +1);
@@ -144,7 +144,7 @@ std::unique_ptr<FourierSampler> MidpointRasterSampling::Make(const rvec3vec_t& p
 {
     const rvec3_t* bs[3]={&b.b1,&b.b2,&b.b3};
     for (int i=0; i<3; i++) for (int j=0; j<3; j++)
-        if (std::abs(itsA[i]*(*bs[j])-(i==j ? 2.0*Pi : 0.0))>1e-9*2.0*Pi)
+        if (std::abs(itsA[i]*(*bs[j])-(i==j ? 2.0*π : 0.0))>1e-9*2.0*π)
             throw std::logic_error("MidpointRasterSampling: the series is not written on this raster's lattice "
                                    "(a_i.b_j != 2 pi delta_ij) -- its inverse FFT would sample a different function");
     return std::make_unique<RasterSampler>(itsN, points.size());

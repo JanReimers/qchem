@@ -17,7 +17,7 @@ namespace
 {
 bool Same(const Matrix3D<double>& A, const Matrix3D<double>& B)
 {
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::fabs(A(i,j)-B(i,j))>1e-12) return false;
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(A(i,j)-B(i,j))>1e-12) return false;
     return true;
 }
 bool Same(const rvec3_t& a, const rvec3_t& b) {return std::fabs(a.x-b.x)+std::fabs(a.y-b.y)+std::fabs(a.z-b.z)<1e-12;}
@@ -100,7 +100,7 @@ TEST(Imposition, GreyImpositionIsTheDetectedGroupRestrictedToTheMesh)
 
 //! THE FOLD ABOUT ANOTHER ORIGIN (lane H 2026-12-11): Si with the origin at the bond centre, where the symmorphic subgroup is D3d (12 ops,
 //! inversion among them, so time reversal adds nothing).  The fold is the space group's ReciprocalPointOps, foldDirect its direct
-//! parts, and both are free of duplicates -- a dedup that read Matrix3D 0-based (it is 1-based) passed on the atom-centred cell and gave
+//! parts, and both are free of duplicates -- a dedup that once read the matrix elements with indices off by one passed on the atom-centred cell and gave
 //! 23 or 24 ops here.  The ferromagnetic decoration ({+1,+1}: every op keeps both sites' spin) folds identically.
 TEST(Imposition, TheFoldIsTheSymmorphicGroupAboutABondCentredOrigin)
 {

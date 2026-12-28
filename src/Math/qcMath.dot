@@ -3,7 +3,7 @@ digraph qcMath {
   rankdir=TB; nodesep=0.15; node [shape=box, fontname="Helvetica", fontsize=10, style=filled, fillcolor="#e8eef8"];
   "qchem.BlasProducts" [URL="\ref BlasProducts_usage", label="BlasProducts", tooltip="qchem.BlasProducts"];
   "qchem.Blaze" [URL="\ref Blaze_usage", label="Blaze", tooltip="qchem.Blaze"];
-  "qchem.Blaze.Core" [URL="\ref BlazeCore_usage", label="Blaze.Core", tooltip="qchem.Blaze.Core"];
+  "qchem.Blaze.Internal.Core" [label="Blaze.Internal.Core", tooltip="qchem.Blaze.Internal.Core"];
   "qchem.Constants" [URL="\ref Constants_usage", label="Constants", tooltip="qchem.Constants"];
   "qchem.FFT" [URL="\ref FFT_usage", label="FFT", tooltip="qchem.FFT"];
   "qchem.Factorials" [URL="\ref Factorials_usage", label="Factorials", tooltip="qchem.Factorials"];
@@ -27,11 +27,13 @@ digraph qcMath {
   "qchem.Vector3D" [URL="\ref Vector3D_usage", label="Vector3D", tooltip="qchem.Vector3D"];
   "qchem.VectorFunction" [URL="\ref VectorFunction_usage", label="VectorFunction", tooltip="qchem.VectorFunction"];
   "qchem.BlasProducts" -> "qchem.Types";
-  "qchem.Blaze" -> "qchem.Blaze.Core";
+  "qchem.Blaze" -> "qchem.Blaze.Internal.Core";
   "qchem.Blaze" -> "qchem.Types";
   "qchem.FFT" -> "qchem.Types";
   "qchem.Math.DIIS" -> "qchem.Blaze";
   "qchem.Math.Internal.RkDerivatives" -> "qchem.Types";
+  "qchem.Math.Rk_Gaussian" -> "qchem.Constants" [style=dashed];
+  "qchem.Math.Rk_Gaussian" -> "qchem.Factorials" [style=dashed];
   "qchem.Math.Rk_Gaussian" -> "qchem.Math.Internal.RkDerivatives" [style=dashed];
   "qchem.Math.Rk_Gaussian" -> "qchem.Types";
   "qchem.Math.Rk_Slater" -> "qchem.Math.Internal.RkDerivatives" [style=dashed];
@@ -55,7 +57,7 @@ digraph qcMath {
   "qchem.ScalarFunction" -> "qchem.PointSet";
   "qchem.ScalarFunction" -> "qchem.Types";
   "qchem.SpecialFunctions" -> "qchem.Types";
-  "qchem.Types" -> "qchem.Blaze.Core";
+  "qchem.Types" -> "qchem.Blaze.Internal.Core";
   "qchem.Types" -> "qchem.Matrix3D";
   "qchem.Types" -> "qchem.Vector3D";
   "qchem.VectorFunction" -> "qchem.Types";

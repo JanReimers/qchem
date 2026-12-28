@@ -12,7 +12,7 @@ RasterVoxelMapT RasterVoxelMap(const Matrix3D<double>& W, const ivec3_t& N)
     RasterVoxelMapT M{};
     for (int a=0; a<3; ++a) for (int b=0; b<3; ++b)
     {
-        const double m=W(a+1,b+1)*double(n[a])/double(n[b]);   // Matrix3D is 1-based
+        const double m=W(a,b)*double(n[a])/double(n[b]);
         M[a][b]=std::lround(m);
         if (std::fabs(m-double(M[a][b]))>1e-9)
             throw std::logic_error("RasterVoxelMap: the FFT grid "+std::to_string(n[0])+"x"+std::to_string(n[1])+"x"+std::to_string(n[2])

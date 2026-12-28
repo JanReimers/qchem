@@ -1,7 +1,7 @@
 // File: Math/Imp/SolidHarmonics.C  Real spherical harmonics and their Cartesian forms: the bodies (qcMath review M6).
 module qchem.Math.SolidHarmonics;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 
 namespace qchem::Math
 {
@@ -81,38 +81,37 @@ double RealYlm(int l, int m, const rvec3_t& unit)
 {
     const auto& [x, y, z]=unit;
     using std::sqrt;
-    const double pi=Pi;
     switch (l)
     {
-    case 0: return 0.5/sqrt(pi);                                            // Y_00
+    case 0: return 0.5/sqrt(π);                                            // Y_00
     case 1:
         switch (m)
         {
-        case -1: return sqrt(0.75/pi)*y;
-        case  0: return sqrt(0.75/pi)*z;
-        case  1: return sqrt(0.75/pi)*x;
+        case -1: return sqrt(0.75/π)*y;
+        case  0: return sqrt(0.75/π)*z;
+        case  1: return sqrt(0.75/π)*x;
         }
         break;
     case 2:
         switch (m)
         {
-        case -2: return sqrt(15.0/(4*pi))*x*y;
-        case -1: return sqrt(15.0/(4*pi))*y*z;
-        case  0: return sqrt( 5.0/(16*pi))*(3*z*z-1.0);                     // x^2+y^2+z^2=1
-        case  1: return sqrt(15.0/(4*pi))*x*z;
-        case  2: return sqrt(15.0/(16*pi))*(x*x-y*y);
+        case -2: return sqrt(15.0/(4*π))*x*y;
+        case -1: return sqrt(15.0/(4*π))*y*z;
+        case  0: return sqrt( 5.0/(16*π))*(3*z*z-1.0);                     // x^2+y^2+z^2=1
+        case  1: return sqrt(15.0/(4*π))*x*z;
+        case  2: return sqrt(15.0/(16*π))*(x*x-y*y);
         }
         break;
     case 3:
         switch (m)
         {
-        case -3: return sqrt( 35.0/(32*pi))*y*(3*x*x-y*y);
-        case -2: return sqrt(105.0/(4 *pi))*x*y*z;
-        case -1: return sqrt( 21.0/(32*pi))*y*(5*z*z-1.0);
-        case  0: return sqrt(  7.0/(16*pi))*z*(5*z*z-3.0);
-        case  1: return sqrt( 21.0/(32*pi))*x*(5*z*z-1.0);
-        case  2: return sqrt(105.0/(16*pi))*z*(x*x-y*y);
-        case  3: return sqrt( 35.0/(32*pi))*x*(x*x-3*y*y);
+        case -3: return sqrt( 35.0/(32*π))*y*(3*x*x-y*y);
+        case -2: return sqrt(105.0/(4 *π))*x*y*z;
+        case -1: return sqrt( 21.0/(32*π))*y*(5*z*z-1.0);
+        case  0: return sqrt(  7.0/(16*π))*z*(5*z*z-3.0);
+        case  1: return sqrt( 21.0/(32*π))*x*(5*z*z-1.0);
+        case  2: return sqrt(105.0/(16*π))*z*(x*x-y*y);
+        case  3: return sqrt( 35.0/(32*π))*x*(x*x-3*y*y);
         }
         break;
     }

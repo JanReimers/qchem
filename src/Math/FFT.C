@@ -33,11 +33,11 @@ import qchem.Types;   // cvec_t, ivec3_t
 export namespace qchem::FFT
 {
 
-//! The transform of \a data, of any length.  \a sign is -1 or +1, see above.
+//! The transform of \a data, of any length: \f$X_k=\sum_jx_j\,e^{\text{sign}\cdot2\pi i\,jk/n}\f$ with \a sign -1 or +1.  Nothing is divided by \f$n\f$ (\ref FFT_usage "qchem.FFT").
 cvec_t FFT1D(cvec_t data, int sign);
 
 //! The transform of a three-dimensional grid with \a n.x, \a n.y, \a n.z points along its axes, each of any length.  The value at \f$(i,j,k)\f$ is
-//! element \f$(i\,n_y+j)\,n_z+k\f$ of \a data.  Throws \c std::invalid_argument when \a data does not hold \f$n_xn_yn_z\f$ values.
+//! element \f$(i\,n_y+j)\,n_z+k\f$ of \a data; \a sign is as for \c FFT1D.  Throws \c std::invalid_argument when \a data does not hold \f$n_xn_yn_z\f$ values.
 cvec_t FFT3D(cvec_t data, const ivec3_t& n, int sign);
 
 //! The smallest \f$2^a3^b5^c\ge n\f$.

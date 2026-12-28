@@ -44,7 +44,7 @@ public:
     //! D3 of \a st (its sites, in atom order) in the cell \a lattice (columns = lattice vectors; absent for a finite structure) with the
     //! damping \a params, its radius converged to \a epsPerAtom Ha per atom.  THROWS when the library refuses: the policy layer evaluated
     //! the same model at setup and refused there with the reason, so a refusal here is a broken invariant.
-    Edisp_D3(const std::shared_ptr<const Structure>& st, std::optional<rmat3d_t> lattice, const D3Params& params, double epsPerAtom)
+    Edisp_D3(const std::shared_ptr<const Structure>& st, std::optional<rmat3_t> lattice, const D3Params& params, double epsPerAtom)
         : tStatic_HT_Imp<T>()
         , itsParams(params)
         , itsNumAtoms(st->GetNumAtoms())
@@ -78,9 +78,9 @@ public:
     {
         return st ? "" : "Edisp_D3: no structure";
     }
-    virtual void AddVirial(rmat3d_t& V, const tDM_CD<T>*, const Structure*) const override
+    virtual void AddVirial(rmat3_t& V, const tDM_CD<T>*, const Structure*) const override
     {
-        for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=itsResult.virial(a,b);
+        for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)+=itsResult.virial(a,b);
     }
     virtual TermRoles Role() const override {return TermRole::Correlation;}   //!< dispersion is correlation (user rulings 2026-12-20)
     virtual std::string_view Name() const override {return "Edisp_D3";}   //!< my canonical name (CLAUDE.md term naming)

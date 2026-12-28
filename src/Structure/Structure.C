@@ -96,7 +96,7 @@ public:
     //! existing method, beside it"): \f$V_{ab}=\partial E_{nn}/\partial\varepsilon_{ab}\f$ under \f$R\to(1+\varepsilon)R\f$ (and a cell's
     //! \f$A\to(1+\varepsilon)A\f$), a GRADIENT in Ha, so a cell's stress is \f$V/\Omega\f$.  The pair sum's closed form here (well defined
     //! for a finite site set, but with no cell it is no stress); the Ewald sum's on a periodic \c UnitCell.
-    virtual rmat3d_t   IonIonVirial (const std::function<double(int Z)>& zionOf) const;
+    virtual rmat3_t   IonIonVirial (const std::function<double(int Z)>& zionOf) const;
 
     //! \brief The G = 0 NEUTRALISING-BACKGROUND term of a per-species form factor \a f: \f$\frac1\Omega\sum_a f(Z_a)\f$
     //! for a periodic structure (the per-volume mean a reciprocal-space term drops from its matrix and carries

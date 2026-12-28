@@ -24,7 +24,7 @@ export import qchem.ChargeDensity.Seed;     // SeedStrategy
 export import qchem.Orbitals;               // Orbital, TOrbital
 export import qchem.Mesh;                   // qcMesh::Mesh / MeshParams
 export import qchem.Structure.MeshFactory;  // MakeMesh
-export import qchem.Constants;              // c_light, Pi12, FourPi
+export import qchem.Constants;              // c_light, π12, Fourπ
 export import qchem.Symmetry.Spin;          // Spin
 import qchem.Policy;                        // policy::Rows (the heavy atoms' MinimumCheck verdict)
 import qchem.Reporting;                     // report::Run, CurrentRunReport
@@ -450,10 +450,10 @@ class DE1_Pol : public ::testing::TestWithParam<DE1Case> {};
 //! The analytic 1s shape (Dirac for alpha != 0), for the orbital-shape diagnostics.
 double S12g(double r,double alpha)
 {
-    if (alpha==0.0) return exp(-r)/Pi12;
+    if (alpha==0.0) return exp(-r)/π12;
     double a2=alpha*alpha;
     double g=sqrt(1.0-a2*1.0);
-    double n=FourPi*tgamma(2*g+1.)/pow(2.,2.*g+1.);
+    double n=Fourπ*tgamma(2*g+1.)/pow(2.,2.*g+1.);
     return pow(r,g-1.0)*exp(-r)/sqrt(n);
 }
 

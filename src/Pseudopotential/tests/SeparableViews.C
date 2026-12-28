@@ -17,7 +17,7 @@
 #include <tuple>             // the slope test's species table
 
 import qchem.Pseudopotential.GTH_Potentials;     // GetGTH, GTH_PP (real HGH parameters)
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Mesh.Quadrature;                     // qcMesh::RadialMesh, MakeRadial
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
 import qchem.Mesh.Radial;   // MakeRadial (V-MESH-FACTORY step 5: qchem.Mesh.Quadrature no longer re-exports the radial factory)
@@ -47,7 +47,7 @@ TEST(SeparablePotentialViews, RealBesselTransformMatchesReciprocal)
     // Fine log mesh: the HGH projectors are Gaussians (decay within a few r_loc ~ a couple of bohr).
     qcMesh::RadialMesh mesh = qcMesh::MakeRadial({.radial=qcMesh::RadialKind::Log, .nRadial=4000,
                                                   .logStart=1e-4, .logStop=12.0});
-    const double s4pi = std::sqrt(4.0*Pi);
+    const double s4pi = std::sqrt(4.0*π);
 
     for (size_t p=0;p<sep.Count(Z);++p)
     {
@@ -75,7 +75,7 @@ TEST(SeparablePotentialViews, CesiumFChannelBesselTransformMatchesReciprocal)
 
     qcMesh::RadialMesh mesh = qcMesh::MakeRadial({.radial=qcMesh::RadialKind::Log, .nRadial=4000,
                                                   .logStart=1e-4, .logStop=12.0});
-    const double s4pi = std::sqrt(4.0*Pi);
+    const double s4pi = std::sqrt(4.0*π);
     for (size_t p=0;p<sep.Count(Z);++p)
     {
         int l = sep.L(Z,p);
@@ -106,7 +106,7 @@ TEST(SeparablePotentialViews, AllChannelsBesselTransformMatchesReciprocal)
 
     qcMesh::RadialMesh mesh = qcMesh::MakeRadial({.radial=qcMesh::RadialKind::Log, .nRadial=4000,
                                                   .logStart=1e-4, .logStop=12.0});
-    const double s4pi = std::sqrt(4.0*Pi);
+    const double s4pi = std::sqrt(4.0*π);
     ASSERT_EQ(sep.Count(Z), 7u);               // 3 + 2 + 2
     for (size_t p=0;p<sep.Count(Z);++p)
     {

@@ -141,9 +141,9 @@ template <class T> rvec3vec_t tStatic_PC<T>::PullbackBlocks(const WeightedBlocks
     }
     return F;
 }
-template <class T> rmat3d_t tStatic_VC<T>::VirialBlocks(const WeightedBlocks<T>& b, const Structure* st) const
+template <class T> rmat3_t tStatic_VC<T>::VirialBlocks(const WeightedBlocks<T>& b, const Structure* st) const
 {
-    rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
+    rmat3_t V(0,0,0, 0,0,0, 0,0,0);
     const std::vector<Fold<T>> folds=FoldsOf(b);
     const tStatic_VC<double>* rv=RealFace<tStatic_VC>(this, !b.real.empty(), "tStatic_VC::VirialBlocks", "tStatic_VC<double>");
     for (const Fold<T>& f : folds)

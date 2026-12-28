@@ -28,7 +28,7 @@ template <class Can> std::string Missing(const tbs_t<dcmplx>* bs, const char* wh
     });
     return why;
 }
-rmat3d_t Value(const Outcome<rmat3d_t,AD::NoGradient>& r, const char* who)
+rmat3_t Value(const Outcome<rmat3_t,AutoDiff::NoGradient>& r, const char* who)
 {
     if (!r) throw std::logic_error(std::string(who)+"::Virial: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");
     return *r;
@@ -40,10 +40,10 @@ template <class U> const BasisSet::Orbital_PP_IBS<U>& Need(const tobs_t<U>* b, c
     return *pp;
 }
 //! V += v − δ E_α: a block sum plus a local half's alignment (0 for the KB term and for a finite structure).
-void Add(rmat3d_t& V, const rmat3d_t& v, double Ealpha)
+void Add(rmat3_t& V, const rmat3_t& v, double Ealpha)
 {
-    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=v(a,b);
-    for (size_t a=1;a<=3;a++) V(a,a)-=Ealpha;
+    for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)+=v(a,b);
+    for (size_t a=0;a<3;a++) V(a,a)-=Ealpha;
 }
 } // namespace
 
@@ -54,21 +54,21 @@ std::string Ven_PP_Long::MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure*
 std::string Ven_PP_NonLocal::MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure*) const
 {return Missing(bs, "Ven_PP_NonLocal", "projector virial", [&](const auto& pp){return pp.CanVirialProjectors(*itsSep);});}
 
-rmat3d_t Ven_PP_Short::Virial(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+rmat3_t Ven_PP_Short::Virial(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
 {return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, nullptr, w), "Ven_PP_Short");}
-rmat3d_t Ven_PP_Short::Virial(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+rmat3_t Ven_PP_Short::Virial(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
 {return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, nullptr, w), "Ven_PP_Short");}
-rmat3d_t Ven_PP_Long::Virial(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+rmat3_t Ven_PP_Long::Virial(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
 {return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, itsRaster.get(), w), "Ven_PP_Long");}
-rmat3d_t Ven_PP_Long::Virial(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+rmat3_t Ven_PP_Long::Virial(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
 {return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, itsRaster.get(), w), "Ven_PP_Long");}
-rmat3d_t Ven_PP_NonLocal::Virial(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+rmat3_t Ven_PP_NonLocal::Virial(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
 {return Value(Need(bs,"Ven_PP_NonLocal").MakeProjectorVirial(&*theStructure, *itsSep, LentMatrix<dcmplx>(w.Lend(), "Ven_PP_NonLocal")), "Ven_PP_NonLocal");}
-rmat3d_t Ven_PP_NonLocal::Virial(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+rmat3_t Ven_PP_NonLocal::Virial(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
 {return Value(Need(bs,"Ven_PP_NonLocal").MakeProjectorVirial(&*theStructure, *itsSep, LentMatrix<double>(w.Lend(), "Ven_PP_NonLocal")), "Ven_PP_NonLocal");}
 
-void Ven_PP_Short::AddVirial   (rmat3d_t& V, const cDM_CD* D, const Structure* st) const {Add(V, D->DM_Virial(this, st), itsNumElectrons*itsAlphaZ);}
-void Ven_PP_Long::AddVirial    (rmat3d_t& V, const cDM_CD* D, const Structure* st) const {Add(V, D->DM_Virial(this, st), itsNumElectrons*itsAlphaZ);}
-void Ven_PP_NonLocal::AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const {Add(V, D->DM_Virial(this, st), 0.0);}
+void Ven_PP_Short::AddVirial   (rmat3_t& V, const cDM_CD* D, const Structure* st) const {Add(V, D->DM_Virial(this, st), itsNumElectrons*itsAlphaZ);}
+void Ven_PP_Long::AddVirial    (rmat3_t& V, const cDM_CD* D, const Structure* st) const {Add(V, D->DM_Virial(this, st), itsNumElectrons*itsAlphaZ);}
+void Ven_PP_NonLocal::AddVirial(rmat3_t& V, const cDM_CD* D, const Structure* st) const {Add(V, D->DM_Virial(this, st), 0.0);}
 
 } // namespace qchem::Hamiltonian

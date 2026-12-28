@@ -474,11 +474,11 @@ public:
     }
     // The virial (CellHalf_Design §5): the fitter's FIT side (MakeHartreeVirial) plus every block's ORBITAL side (MakeRepulsionVirial).
     virtual std::string MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override;
-    virtual void        AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
+    virtual void        AddVirial(rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const override;
+    virtual rmat3_t    Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return VirialBlock<T>(bs, s, w, st);}
     //! ONE virial body for both block scalars, as PullbackBlock.  Public for the mixin.
-    template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const;
+    template <class U> rmat3_t VirialBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const;
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Vee_Fit_Forces.C.
     virtual std::string MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override;
@@ -490,7 +490,7 @@ public:
     //! \c MakeRepulsionVirialBlocks, which fold the k-blocks of one lattice basis into one jet walk; on a molecule the fitter's pullback
     //! face folds the SALC blocks of one raw basis (the δ fitter, D-IRREPFOLD-SALC).  A molecule has no virial: the per-block default.
     virtual rvec3vec_t  PullbackBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const override;
-    virtual rmat3d_t    VirialBlocks  (const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const override;
+    virtual rmat3_t    VirialBlocks  (const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const override;
     using FitPtr = std::unique_ptr<Fitting::FirstOrderDensityFit<T>>;
     //! \a responseFit: the CD fit basis the periodic response half projects δρ on (unused, and may be null, on a molecule).
     Vee_Fit(FitPtr fit, double numElectrons, std::shared_ptr<const BasisSet::FIT_CD_ABS<T>> responseFit=nullptr);

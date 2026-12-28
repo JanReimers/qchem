@@ -53,6 +53,11 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
      *"Useful history and insider memos are fine in non-doxygen comments"*: they move to a `//` comment beside the `//!` one.  At the start
      about 2000 of the 23600 `//!` lines in interface units carry a date, a ruling, a lane or a tracker id (a grep, so approximate).
 
+  4. The adjoint of a matrix is written with a dagger, \f$H=H^\dagger\f$, \f$S=\Phi^\dagger W\Phi\f$, and the conjugate of a number or a function with a star, \f$f^*(r)\f$ (user
+     2026-12-28: *"I am used to the dagger notation"*).  No bar for either: a bar is an average or an extrapolated quantity.
+  5. A function's comment stands alone (user 2026-12-28, on *"see above"*: *"there is nothing above"*).  Doxygen shows it on the namespace's page too, away from the module's text: say the
+     thing, or give a \ref to it.
+
   Keeping the samples from going stale (lane B's scheme; user 2026-12-26: *"Adopt it"*).  qcCommon, the first library through this step,
   built the machinery; the next library only writes samples.
   - A sample is a complete program, `src/<dir>/examples/<name>.C`, never text typed into a comment.  The module's `//!` block shows it whole
@@ -87,10 +92,18 @@ and Panel sweeps)."*  A tier-1 hub change still goes to the user as a ruling, th
 Layer = the longest link path down to a library with no qc* dependency (CMake `target_link_libraries`, 2026-12-21).  Within a layer
 any order; a library is reviewed only after everything it links.
 
+**Lane B goes ahead, the user reads behind** (user 2026-12-28, "Go ahead", to these terms):
+
+- The user's comments come first: the step in hand is finished, then the comments, then anything new.  A comment that applies to every library is written into the steps above,
+  used from then on, and taken back over the libraries already done.
+- A tier-1 hub still changes only on a ruling.  The question goes to the user early, and lane B works on something else meanwhile.
+- **Catch-up stop before qcBasisSet** (layer 4): lane B does not start it until the user has read qcMath through qcStructure.  A late change to that library's faces costs most.
+- To read, if time is short: the library's group page and its public interfaces.  After qcMath, qcSymmetry first.
+
 | layer | libraries |
 |---|---|
 | 0 | qcCommon, qcMath |
-| 1 | qcAD, qcOptimize, qcSymmetry |
+| 1 | qcAutoDiff, qcOptimize, qcSymmetry |
 | 2 | qcElConfig, qcLASolver, qcMesh |
 | 3 | qcStructure |
 | 4 | qcBasisSet, qcSCFAccelerator |
@@ -104,40 +117,41 @@ any order; a library is reviewed only after everything it links.
 
 ## The checklist
 
-`·` = not started, `→` = in progress, `✓` = done (the record says what changed), `–` = nothing applies.
+`·` = not started, `→` = in progress, `✓` = done (the record says what changed), `–` = nothing applies.  **Jan** = the user has read it: `·` not yet, `→` reading, `✓` read and
+every comment answered.
 
-| library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Mut | Threads | 6 Face | Docs | 8b | record |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
-| qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcMath.md |
-| qcAD | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcAD.md |
-| qcOptimize | → | ✓ | → | ✓ | · | · | · | · | · | · | · | · | · | · | · | · | ModuleReview_qcOptimize.md |
-| qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcStructure | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcBasisSet | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcSCFAccelerator | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcFitting | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcPlaneWave_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcPseudopotential | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcRadial_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcChargeDensity | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcGaussian_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcFactory | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcLattice_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcOrbitals | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcHamiltonian | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcWaveFunction | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcResponse | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qchem | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Mut | Threads | 6 Face | Docs | 8b | Jan | record |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
+| qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcMath.md |
+| qcAutoDiff | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcAD.md |
+| qcOptimize | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | · | ModuleReview_qcOptimize.md |
+| qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcStructure | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcBasisSet | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcSCFAccelerator | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcFitting | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcPlaneWave_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcPseudopotential | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcRadial_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcChargeDensity | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcGaussian_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcFactory | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcLattice_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcOrbitals | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcHamiltonian | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcWaveFunction | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcResponse | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qchem | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 
 ## qcCommon: what is already known at the start
 
 - Coordinate with lane G's CleanCode D-COMMON-RUN-SPECIFIC step 1 (Climb, RunControl, SCFCap move up; the test main splits): lane B
   edits none of those files while it is open.  Also on this library: D-NANMAX-HOME, OOD-SOLID V-MIXER-HOME and V-RUNPOLICY-IN-LIBRARIES.
-- **Tests** (first look): `src/Common/tests` holds qcMath's tests too (BlasProducts, Blaze, FFT, GaussianSlater (now Rk_Gaussian), NUFFT, PositionJet (now qcAD's Jet),
+- **Tests** (first look): `src/Common/tests` holds qcMath's tests too (BlasProducts, Blaze, FFT, GaussianSlater (now Rk_Gaussian), NUFFT, PositionJet (now qcAutoDiff's Jet),
   ReadOnly, SpecialFunctions): UTCommon reaches outside its purview, as UTMath does.
 - **DAG** (first look): qcCommon links no qc* library; it links OpenBLAS (`PinBlasToOneThread`, qchem.Parallel) and HDF5 privately.
   Fourteen libraries link it directly.
@@ -151,8 +165,11 @@ any order; a library is reviewed only after everything it links.
   UTGaussian_BS use too; every other plain unit exe uses `src/Common/tests/gtestmain.C`.  One main, or say why not.
 - **qcSymmetry, DAG** (lane B, 2026-12-27, qcCommon 8b): a change to `qchem.Outcome` recompiles 734 of 1175 files, 664 of them because `qchem.Symmetry.Group`'s interface
   imports it.  Can that import move to an `Imp/` unit or to a narrower module?  (`scripts/import-blast --module qchem.Outcome`)
+- **qcBasisSet, Face: the user's redesign comes first** (user 2026-12-28: *"I intend to suggest substantial changes when we get to qcBasisSet.  I *think* the current public
+  interface is far larger than it needs to be."*).  Lane B cuts nothing from it beforehand.  What it brings to the catch-up stop is a table: each public member of the library's
+  faces, who calls it (which libraries, tests only, nobody), and what the caller does with the answer.
 - **qcBasisSet, DAG** (the same): `qchem.InstanceToken` has 8 importing files and recompiles 530, 517 of them through `qchem.BasisSet.IrrepBasisSet`.
-- **qcMesh** (lane B, 2026-12-27, from the independent read of qcAD's clients; each checked in `src/Mesh/BeckePartition.C`):
+- **qcMesh** (lane B, 2026-12-27, from the independent read of qcAutoDiff's clients; each checked in `src/Mesh/BeckePartition.C`):
   - Rules: a partition built with a size table never checks that it is asked about as many sites as the table holds.  A table for 2 atoms asked about 3 reads another pair's
     shift, or past the end.  The factory calls take both from one structure, so nothing reaches it today; check once at the entry and throw.  `WeightGradient` reads `R[owner]`
     unchecked too, while the periodic version checks.
@@ -162,6 +179,8 @@ any order; a library is reviewed only after everything it links.
 - **qcHamiltonian** (the same): `SlaterExchange.C` writes the Slater energy twice, `SlaterEps` with `cbrt` and `SlaterE` with `pow` (each for its own underflow reason), so the
   "written once" in its comments is not so; only the finite-difference test ties them.  The VWN kernel at a negative channel is an OpenWork §3 row.
 - **qcBasisSet, Work** (the same): `CentreJets` (`Jet`, `Density`, `AddDensityPullback`) has only the test `M_GeometryDerivatives` as a client, though its comments speak of
-  "what the force calls".  It is also the only library client of `qchem.AD.Jet`.  Wire it to the δ XC force, or say who will.
+  "what the force calls".  It is also the only library client of `qchem.AutoDiff.Jet`.  Wire it to the δ XC force, or say who will.
+- **qchem, Rules** (lane B, 2026-12-28, qcOptimize F14; not established): a curvature carried into a resumed relax is checked for its size only.  `WyckoffMap` and `CellWyckoffMap` take their
+  axes from eigenvectors; where eigenvalues are equal those may turn from one run to the next, and the carried matrix would then stand in the wrong axes.  A poor start, not a wrong minimum.
 - **qcCommon, stability** (lane B, 2026-12-27): run `scripts/interface-stability . src/Common 2026-12-28` about the end of February 2027 and compare with the 8 breaking changes a month
   of `doc/Records/ModuleReview_qcCommon.md` 8a.

@@ -33,25 +33,25 @@ struct FollowedCell
 };
 
 //! The largest principal stretch of F: √ of the largest eigenvalue of FᵀF.
-double LargestStretch(const rmat3d_t& F)
+double LargestStretch(const rmat3_t& F)
 {
-    const rmat3d_t C=Transpose(F)*F;
+    const rmat3_t C=Transpose(F)*F;
     rhmat_t M(3);
-    for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) M(i,j)=C(i+1,j+1);
+    for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) M(i,j)=C(i,j);
     rvec_t w; rmat_t U;
     blazem::eigen(M, w, U);
     double l=0.0; for (size_t i=0;i<3;++i) l=std::max(l, w[i]);
     return std::sqrt(l);
 }
 
-Outcome<FollowedCell, PESFailure> FollowCell(const SolidSetup& S, const rmat3d_t& A, const std::vector<rvec3_t>& R)
+Outcome<FollowedCell, PESFailure> FollowCell(const SolidSetup& S, const rmat3_t& A, const std::vector<rvec3_t>& R)
 {
     using O=Outcome<FollowedCell, PESFailure>;
     using Why=PESFailure::Why;
     const UnitCell& ref=S.lattice.GetUnitCell();
-    const rmat3d_t& Aref=ref.GetCellMatrix();
+    const rmat3_t& Aref=ref.GetCellMatrix();
     double dA=0.0, scale=0.0;
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) { dA=std::max(dA, std::fabs(A(i,j)-Aref(i,j))); scale=std::max(scale, std::fabs(Aref(i,j))); }
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) { dA=std::max(dA, std::fabs(A(i,j)-Aref(i,j))); scale=std::max(scale, std::fabs(Aref(i,j))); }
     if (!(dA>1e-12*scale))
     {
         FollowedCell f{ref, false};
@@ -101,7 +101,7 @@ PESGeometry SolidGeometryModel::Reference() const
 
 bool SolidGeometryModel::FollowsCell() const {return itsSetup->opts.solid.cellStrainAllowance>0.0;}
 
-void SolidGeometryModel::CheckGeometry(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const
+void SolidGeometryModel::CheckGeometry(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R) const
 {
     const size_t nAtoms=itsSetup->lattice.GetUnitCell().GetNumAtoms();
     if (R.size()!=nAtoms)
@@ -115,7 +115,7 @@ void SolidGeometryModel::AdoptSizing(std::shared_ptr<const SolidSetup> sized)
     if (!itsSetup->rastersResolved) itsSetup=std::move(sized);
 }
 
-Outcome<SolidGeometryPoint, PESFailure> SolidGeometryModel::At(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const
+Outcome<SolidGeometryPoint, PESFailure> SolidGeometryModel::At(const std::optional<rmat3_t>& cell, const std::vector<rvec3_t>& R) const
 {
     using O=Outcome<SolidGeometryPoint, PESFailure>;
     using Why=PESFailure::Why;

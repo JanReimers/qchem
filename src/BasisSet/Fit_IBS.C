@@ -81,7 +81,7 @@ public:
     //! THE PULLBACK of Repulsion() (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval of derivative faces): given the
     //! symmetric adjoint \a A = dE/dG, F[B] = Σ_kl A_kl ∂(f_k|f_l)/∂R_B for every atom B, the fit centres moving.  A family without it
     //! refuses with NoGradient.
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const=0;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const=0;
     virtual ReadOnly< rmat_t> Repulsion   (const rFIT_CD_ABS& g) const=0; //!< cross Coulomb <f_a|1/r12|g_b>, cached.
     //! \brief The \a c of \f$Gc=p\f$, \f$G\f$ = \c Repulsion(), on the span the family keeps of a near-singular metric.  CLIENT: the Dunlap fitter (the
     //! fit, the response fit, the charge constraint's \f$G^{-1}g\f$).  A solve, never an explicit inverse, whose \a c is about 1e6 times

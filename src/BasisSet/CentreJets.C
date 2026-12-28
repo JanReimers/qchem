@@ -14,7 +14,7 @@ module;
 #include "forward.H"   // CentreJetsTests: the unit test's writer
 export module qchem.BasisSet.IrrepBasisSet:CentreJets;
 import std.compat;
-export import qchem.AD.Jet;   // a value and its first derivatives, here in the atom positions
+export import qchem.AutoDiff.Jet;   // a value and its first derivatives, here in the atom positions
 export import qchem.Types;
 
 export namespace qchem::BasisSet
@@ -30,31 +30,31 @@ public:
     size_t Owner       () const {return itsOwner;}
 
     //! Function \a i at point \a q, as a jet.
-    AD::Jet<double> Jet(size_t q, size_t i) const
+    AutoDiff::Jet<double> Jet(size_t q, size_t i) const
     {
         if (q>=itsNumPoints || i>=itsCentre.size()) throw std::out_of_range("CentreJets::Jet: point or function out of range");
         const rvec3_t g=Grad(q,i);
-        AD::Jet<double> j(itsPhi(q,i), itsCentre[i], -1.0*g);   // the function rides with its centre ...
-        j+=AD::Jet<double>(0.0, itsOwner, g);                     // ... the point with its owner
+        AutoDiff::Jet<double> j(itsPhi(q,i), itsCentre[i], -1.0*g);   // the function rides with its centre ...
+        j+=AutoDiff::Jet<double>(0.0, itsOwner, g);                     // ... the point with its owner
         return j;
     }
     //! ρ_q = φ_qᵀ D φ_q and its jet: ∂ρ_q/∂R_A = Σ_i ((D + Dᵀ) φ_q)_i ∂φ_qi/∂R_A.
-    AD::Jet<double> Density(size_t q, const rmat_t& D) const
+    AutoDiff::Jet<double> Density(size_t q, const rmat_t& D) const
     {
         CheckD(D, "Density");
         if (q>=itsNumPoints) throw std::out_of_range("CentreJets::Density: point out of range");
         double rho=0.0;
-        AD::Jet<double> out;
+        AutoDiff::Jet<double> out;
         rvec3_t own(0,0,0);
         for (size_t i=0;i<itsCentre.size();i++)
         {
             const double t=SymDPhi(D,q,i);
             rho+=0.5*itsPhi(q,i)*t;
             const rvec3_t g=t*Grad(q,i);
-            out+=AD::Jet<double>(0.0, itsCentre[i], -1.0*g);
+            out+=AutoDiff::Jet<double>(0.0, itsCentre[i], -1.0*g);
             own+=g;
         }
-        out+=AD::Jet<double>(rho, itsOwner, own);
+        out+=AutoDiff::Jet<double>(rho, itsOwner, own);
         return out;
     }
     //! THE PULLBACK of the slab's densities: F[A] += Σ_q a_q ∂ρ_q/∂R_A, a_q = ∂E/∂ρ_q (the δ XC term's w_q v_q).  One D φ per point and no

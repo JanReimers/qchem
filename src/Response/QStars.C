@@ -56,8 +56,8 @@ QStars FoldQMesh(const std::vector<MeshShift>& q, const std::vector<Symmetry::Sy
 {
     const size_t nq=q.size(), nc=channels.size();
     auto frac=[](double x){return x-std::floor(x+1e-9);};                       // into [0,1), robust at 1-eps
-    auto apply=[](const Matrix3D<double>& M, const rvec3_t& v)                   // Matrix3D is 1-based
-    { return rvec3_t(M(1,1)*v.x+M(1,2)*v.y+M(1,3)*v.z, M(2,1)*v.x+M(2,2)*v.y+M(2,3)*v.z, M(3,1)*v.x+M(3,2)*v.y+M(3,3)*v.z); };
+    auto apply=[](const Matrix3D<double>& M, const rvec3_t& v)                   // M v
+    { return rvec3_t(M(0,0)*v.x+M(0,1)*v.y+M(0,2)*v.z, M(1,0)*v.x+M(1,1)*v.y+M(1,2)*v.z, M(2,0)*v.x+M(2,1)*v.y+M(2,2)*v.z); };
     QStars out;
     out.member.assign(nq, StarMember{});
     std::vector<bool> placed(nq,false);

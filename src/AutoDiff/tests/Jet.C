@@ -1,14 +1,14 @@
-// File: src/AD/tests/Jet.C  AD::Jet<T> (qchem.AD.Jet): its arithmetic is the chain rule, checked against analytic derivatives and central finite
+// File: src/AutoDiff/tests/Jet.C  AutoDiff::Jet<T> (qchem.AutoDiff.Jet): its arithmetic is the chain rule, checked against analytic derivatives and central finite
 // differences; it holds only the variables it depends on; a translation-invariant quantity's derivatives sum to zero; AddWeightedTo
 // accumulates weighted derivatives into an array.
 #include <gtest/gtest.h>
 #include <cmath>
 #include <vector>
-import qchem.AD.Jet;
+import qchem.AutoDiff.Jet;
 import qchem.Vector3D;
 
 using namespace qchem;
-using Jet=AD::Jet<double>;
+using Jet=AutoDiff::Jet<double>;
 using V3=Vector3D<double>;
 
 namespace
@@ -111,7 +111,7 @@ TEST(Jet, MergingKeepsTheListSortedWithNoDuplicates)
     const Jet a=Jet::Coordinate(3,0,1.0)+Jet::Coordinate(1,1,2.0), b=Jet::Coordinate(2,2,0.5)*Jet::Coordinate(1,0,3.0);
     const Jet c=a*b+a;
     size_t last=0; bool first=true;
-    for (const auto& e : c.Derivatives()) { if (!first) EXPECT_LT(last, e.i); last=e.i; first=false; }
+    for (const auto& e : c.Derivatives()) { if (!first) EXPECT_LT(last, e.variable); last=e.variable; first=false; }
     EXPECT_EQ(c.Derivatives().size(), 3u) << "points 1, 2, 3";
     EXPECT_THROW(Jet::Coordinate(0,3,1.0), std::invalid_argument);
 }

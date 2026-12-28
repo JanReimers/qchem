@@ -24,7 +24,7 @@ module;
 // is the deliverable: a module named for what it is, where anyone can see who depends on it.
 export module qchem.BasisSet.GMap;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 export import qchem.BasisSet.PairProjection;  // IVec3Less, ΔG_Map, PairProjection<T> + Contract/ContractAdjoint
 import qchem.Types;    // ivec3_t, dcmplx
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;  // ReciprocalOp {U|tau} for the non-symmorphic glide phase
@@ -182,7 +182,7 @@ inline ΔG_Map SymmetrizeGMap(const ΔG_Map& rg, const std::vector<Symmetry::Lat
         {
             rvec3_t um = op.W * rvec3_t(double(m.x), double(m.y), double(m.z));   // W slot = the scatter U
             ivec3_t Um((int)std::lround(um.x), (int)std::lround(um.y), (int)std::lround(um.z));
-            const double phase = 2.0*Pi*(m.x*op.tau.x + m.y*op.tau.y + m.z*op.tau.z);
+            const double phase = 2.0*π*(m.x*op.tau.x + m.y*op.tau.y + m.z*op.tau.z);
             const double chi   = (oddUnderFlip && op.sigma==Symmetry::SpinAction::Flip) ? -1.0 : 1.0;
             out[Um] += (w*chi) * std::polar(1.0, phase) * val;
         }
@@ -221,7 +221,7 @@ inline std::vector<double> SymmetryDefects(const ΔG_Map& rg,
             ivec3_t Um((int)std::lround(um.x), (int)std::lround(um.y), (int)std::lround(um.z));
             auto it = rg.find(Um);
             dcmplx rot = (it == rg.end()) ? dcmplx(0.0) : it->second;
-            const double phase = 2.0*Pi*(m.x*op.tau.x + m.y*op.tau.y + m.z*op.tau.z);
+            const double phase = 2.0*π*(m.x*op.tau.x + m.y*op.tau.y + m.z*op.tau.z);
             d2 += std::norm(rot - std::polar(1.0, phase)*val);
         }
         defects.push_back(norm2 > 0.0 ? sqrt(d2/norm2) : 0.0);
@@ -262,7 +262,7 @@ inline std::vector<double> MagneticSymmetryDefects(const ΔG_Map& up, const ΔG_
                 ivec3_t Um((int)std::lround(um.x), (int)std::lround(um.y), (int)std::lround(um.z));
                 auto it = dst.find(Um);
                 dcmplx rot = (it == dst.end()) ? dcmplx(0.0) : it->second;
-                const double phase = 2.0*Pi*(m.x*op.tau.x + m.y*op.tau.y + m.z*op.tau.z);
+                const double phase = 2.0*π*(m.x*op.tau.x + m.y*op.tau.y + m.z*op.tau.z);
                 d2 += std::norm(rot - std::polar(1.0, phase)*val);
             }
         }

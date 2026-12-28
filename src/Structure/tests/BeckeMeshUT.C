@@ -505,7 +505,7 @@ TEST(BeckeMesh, TheWeightsRelativeScreenIsTheFullProductToRoundoffAtTheMeshsOwnP
         std::vector<rvec3_t> R; for (const Site& a : c.Sites()) R.push_back(a.R);
         const Matrix3D<double>& A=c.GetCellMatrix();
         const Matrix3D<double> Minv=Invert(Transpose(A)*A);
-        const double dPlane=1.0/std::sqrt(std::max(Minv(1,1),std::max(Minv(2,2),Minv(3,3))));
+        const double dPlane=1.0/std::sqrt(std::max(Minv(0,0),std::max(Minv(1,1),Minv(2,2))));
         double worst=0.0; size_t n=0;
         for (size_t a=0; a<mesh.NSites(); a++)
             for (size_t q=mesh.SiteBegin(a); q<mesh.SiteEnd(a); q+=23)
@@ -551,7 +551,7 @@ TEST(BeckeMesh, ThePartitionIsComputedOncePerStabilizerOrbitBecauseThePerPointWe
         const auto part=qcMesh::MakeCellPartition(mp.partition, mp.beckeOrder, Z);
         const Matrix3D<double>& A=c.GetCellMatrix();
         const Matrix3D<double> Minv=Invert(Transpose(A)*A);
-        const double dPlane=1.0/std::sqrt(std::max(Minv(1,1),std::max(Minv(2,2),Minv(3,3))));
+        const double dPlane=1.0/std::sqrt(std::max(Minv(0,0),std::max(Minv(1,1),Minv(2,2))));
 
         const Lattice_3D lat(c, ivec3_t(1,1,1));
         std::vector<Matrix3D<double>> stab;

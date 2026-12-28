@@ -30,7 +30,7 @@ template <class Can> std::string Missing(const tbs_t<dcmplx>* bs, const char* wh
     });
     return why;
 }
-rvec3vec_t Value(const Outcome<rvec3vec_t,AD::NoGradient>& r, const char* who)
+rvec3vec_t Value(const Outcome<rvec3vec_t,AutoDiff::NoGradient>& r, const char* who)
 {
     if (!r) throw std::logic_error(std::string(who)+"::Pullback: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
     return *r;

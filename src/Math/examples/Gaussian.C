@@ -16,8 +16,8 @@ double Value(const std::vector<Gaussian>& V, double r)
 double Expectation(const std::vector<Gaussian>& V, double a)
 {
     double sum = 0.0;
-    for (const auto& [c, n, alpha] : V) sum += c*2*Pi*std::tgamma(n+1.5)/std::pow(2*a+alpha, n+1.5);
-    return sum*std::pow(2*a/Pi, 1.5);
+    for (const auto& [c, n, alpha] : V) sum += c*2*π*std::tgamma(n+1.5)/std::pow(2*a+alpha, n+1.5);
+    return sum*std::pow(2*a/π, 1.5);
 }
 
 int main()

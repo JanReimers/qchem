@@ -80,9 +80,9 @@ public:
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     // The virial (CellHalf_Design §5; lane H): each block's Orbital_PP_IBS virial, plus a local half's G=0 alignment, Imp/PWTerms_PP_Virials.C.
     virtual std::string MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure* st) const override;
-    virtual void        AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    virtual void        AddVirial(rmat3_t& V, const cDM_CD* D, const Structure* st) const override;
+    virtual rmat3_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    virtual rmat3_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     //! \copydoc HT_BlockOwner::BuildBlocks
     //! I OWN TWO IRREP-KEYED CACHES -- the Bloch one and the real TRIM one -- so I prepare both.  The
     //! compiler DEMANDS this override (ambiguous final overrider) rather than silently picking one of my
@@ -149,13 +149,13 @@ public:
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     // The virial (CellHalf_Design §5; lane H): each block's Orbital_PP_IBS virial, plus a local half's G=0 alignment, Imp/PWTerms_PP_Virials.C.
     virtual std::string MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure* st) const override;
-    virtual void        AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    virtual void        AddVirial(rmat3_t& V, const cDM_CD* D, const Structure* st) const override;
+    virtual rmat3_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    virtual rmat3_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     // A BORROWER (it reads each block's lent D): walked block by block, never folded (PullbackEachBlock; ruling (b) 2026-12-19).
     virtual rvec3vec_t  PullbackBlocks(const ChargeDensity::WeightedBlocks<dcmplx>& b, const Structure* st) const override
     {return PullbackEachBlock<dcmplx>(*this, b, st);}
-    virtual rmat3d_t    VirialBlocks(const ChargeDensity::WeightedBlocks<dcmplx>& b, const Structure* st) const override
+    virtual rmat3_t    VirialBlocks(const ChargeDensity::WeightedBlocks<dcmplx>& b, const Structure* st) const override
     {return VirialEachBlock<dcmplx>(*this, b, st);}
     //! \copydoc HT_BlockOwner::BuildBlocks
     //! I OWN TWO IRREP-KEYED CACHES -- the Bloch one and the real TRIM one -- so I prepare both.  The
@@ -230,9 +230,9 @@ public:
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     // The virial (CellHalf_Design §5; lane H): each block's Orbital_PP_IBS virial, plus a local half's G=0 alignment, Imp/PWTerms_PP_Virials.C.
     virtual std::string MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure* st) const override;
-    virtual void        AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    virtual void        AddVirial(rmat3_t& V, const cDM_CD* D, const Structure* st) const override;
+    virtual rmat3_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    virtual rmat3_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     //! \copydoc HT_BlockOwner::BuildBlocks
     //! I OWN TWO IRREP-KEYED CACHES -- the Bloch one and the real TRIM one -- so I prepare both.  The
     //! compiler DEMANDS this override (ambiguous final overrider) rather than silently picking one of my
@@ -369,13 +369,13 @@ public:
     //! built for D; a plane-wave block: an exact zero).
     //!@{
     virtual std::string MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override;
-    virtual void        AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
+    virtual void        AddVirial(rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const override;
+    virtual rmat3_t    Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return VirialBlock<T>(bs, s, w, st);}
-    template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const;
+    template <class U> rmat3_t VirialBlock(const tobs_t<U>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const;
     //! The whole density's orbital side at once (user ruling 2026-11-22 "yes"): the sampler's \c MakeMatrixVirialBlocks, which folds the
     //! k-blocks of one lattice basis.
-    virtual rmat3d_t    VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const override;
+    virtual rmat3_t    VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const override;
     //!@}
     typedef std::shared_ptr<ExFunctional> xc_t;
     //! \name THE FORCE AT FIXED D (doc/GeometryOptimizationPlan.md §13.2).  \f$E_{xc}=\sum_g w_g e(\rho(r_g))\f$ with \f$\rho\f$ the

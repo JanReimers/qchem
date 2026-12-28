@@ -2,7 +2,8 @@
 #include "gtest/gtest.h"
 import std.compat;
 import qchem.Math.SolidHarmonics;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
+import qchem.Factorials;
 import qchem.IntPow;
 import qchem.Types;
 using namespace qchem;
@@ -26,8 +27,7 @@ double Coefficient(const std::vector<CartTerm>& h, const Monomial& p)
 double SphereIntegral(const Monomial& p)
 {
     if (p.n%2 || p.l%2 || p.m%2) return 0.0;
-    auto oddFactorial=[](int n) {double f=1.0; for (int i=n; i>1; i-=2) f*=i; return f;};   // n!! for odd n
-    return FourPi*oddFactorial(p.n-1)*oddFactorial(p.l-1)*oddFactorial(p.m-1)/oddFactorial(p.n+p.l+p.m+1);
+    return Fourπ*DoubleFactorial(p.n-1)*DoubleFactorial(p.l-1)*DoubleFactorial(p.m-1)/DoubleFactorial(p.n+p.l+p.m+1);
 }
 double Inner(const std::vector<CartTerm>& a, const std::vector<CartTerm>& b)
 {

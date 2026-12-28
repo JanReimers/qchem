@@ -87,35 +87,35 @@ public:
     // add to the whole-molecule D, so the force is the AO force of the same density -- along a symmetry-breaking direction too, since a
     // symmetric SCF density is stationary against the off-irrep rotations the blocking left out (F has no off-irrep block).
     virtual bool CanPullbackOverlap() const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const override;
     virtual bool CanPullbackKinetic() const override;
     //! The density's PAIR WEIGHTS are already on my raw basis's pairs (the density folded them up, \c SALCPairWeights: user rulings
     //! 2026-12-19, V-BLOCK-DENSITY-SEAL), so they pass straight through; THROWS on weights of another size.
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override;
     //! The virials forward through the same fold (CellHalf_Design §5): the SALC map is geometry- and strain-free.
     virtual bool CanVirialOverlap() const override;
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const PairWeights& w, const Structure* st) const override;
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const PairWeights& w, const Structure* st) const override;
     virtual bool CanVirialKinetic() const override;
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure* st) const override;
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure* st) const override;
     virtual bool CanPullbackNuclear() const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* st) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* st) const override;
     //! The point-set quadrature derivative (\c CentreAdjoint::Adjoint), the raw basis's on the AO-folded D as the 1E pullbacks above: φ_Γ = Oᵀφ_raw
     //! at every point, so Σ_q c_q φ_Γᵀ D φ_Γ = Σ_q c_q φ_rawᵀ (O D Oᵀ) φ_raw.  Answers exactly when the raw basis has the face.
     virtual bool CanAdjoint() const override;
-    virtual Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+    virtual Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>
             Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const override;
     //! The GGA sibling, forwarded to the raw AO block as \c Adjoint is (D folded up).
     virtual bool CanAdjointGGA() const override;
-    virtual Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+    virtual Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>
             AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const override;
     //! \brief THE IRREP FOLD (D-IRREPFOLD-SALC; \c IrrepFoldAdjoint): the blocks of one raw basis (my fold domain) fold their densities up into
     //! ONE AO density, D_AO = Σ_Γ O_Γ D_Γ O_Γᵀ, and the raw basis walks the points ONCE: the point-set pullback is linear in D, so this is the
     //! sum of the members' \c Adjoint calls, for one raw pass instead of g (g irreps).  Each member's O_Γ is read off its fold transform.
     virtual std::array<uint64_t,2> FoldDomain() const override;
     virtual IrrepFoldTransform     FoldTransform() const override {return IrrepFoldTransform::SALC(itsO);}
-    virtual Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+    virtual Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>
             AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<IrrepFoldTerm>& terms, const Structure* st) const override;
-    virtual Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+    virtual Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>
             AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<IrrepFoldTerm>& terms,
                              const Structure* st) const override;
     //! \brief THE FOLDED FORWARD (\c IrrepFoldForward, D-IRREPFOLD-FORWARD): the raw basis at a point set (its own batched op), and a
@@ -136,8 +136,8 @@ public:
     // d/dR (GeometryOptimizationPlan §13.2): the raw basis's, on the AO-folded D (as the 1E pullbacks above).
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField&, FieldRange) const override;
     virtual bool CanPullbackProjectors  (const SpeciesProjectorSet&) const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure*, const SpeciesRadialField&, FieldRange, const IrrepBasisSet_IDs* raster, const PairWeights&) const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure*, const SpeciesProjectorSet&, const hmat_t<double>&) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeSpeciesFieldPullback(const Structure*, const SpeciesRadialField&, FieldRange, const IrrepBasisSet_IDs* raster, const PairWeights&) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeProjectorPullback(const Structure*, const SpeciesProjectorSet&, const hmat_t<double>&) const override;
 
     // 2-electron (HF): build the AO Coulomb/exchange from the cd-irrep's density block (linear
     // in D, so no 4-index ERI transform) and slice to this irrep.  Summed over the cd irreps by
@@ -156,15 +156,15 @@ public:
     // block through the abstract whole-system face (as PairAOFock does).  Correct for any pair, but each call is one whole-AO pullback: the
     // composite's whole-system route (MakeAOPullback below) folds every block first and calls ONE, so a run never walks these N² times.
     virtual bool CanPullbackERI4(const Orbital_HF_IBS<double>* other) const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeDirectPullback  (const rsmat_t& Da, const rsmat_t& Db, const Orbital_HF_IBS<double>* other, const Structure* st) const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeExchangePullback(const rsmat_t& Da, const rsmat_t& Db, const Orbital_HF_IBS<double>* other, const Structure* st) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeDirectPullback  (const rsmat_t& Da, const rsmat_t& Db, const Orbital_HF_IBS<double>* other, const Structure* st) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeExchangePullback(const rsmat_t& Da, const rsmat_t& Db, const Orbital_HF_IBS<double>* other, const Structure* st) const override;
 
     // --- WholeSystemFock_IBS (V1.31): the route the composite density actually takes for a SALC basis ---
     virtual size_t  AODimension() const override {return itsO.rows();}
     virtual void    AddAODensity(rsmat_t& Dao, const rsmat_t& D) const override;   // Dao += O D O^T
     virtual rsmat_t MakeAOFock  (const rsmat_t& Dao, bool exchange) const override;// the ONE whole-AO build
     virtual void    SliceAOFock (rsmat_t& Fab, const rsmat_t& Fao) const override; // Fab += O^T Fao O
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeAOPullback(const rsmat_t& Dao, bool exchange, const Structure* st) const override; // ∂Tr(Dao X[Dao])/∂R
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeAOPullback(const rsmat_t& Dao, bool exchange, const Structure* st) const override; // ∂Tr(Dao X[Dao])/∂R
 
     // DFT 3-centre fitted Coulomb / Vxc.  The cached accessors Overlap3C/Repulsion3C are inherited
     // from Orbital_DFT_IBS unchanged: they key the *transformed* block under this irrep's
@@ -180,7 +180,7 @@ protected:
 public:
     // d/dR (GeometryOptimizationPlan §13.2): the raw DFT basis's, on the AO-folded D (the fit basis is the raw one's, atom-centred).
     virtual bool CanPullbackRepulsion3C(const rFIT_CD_ABS& c) const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsion3CPullback(const rFIT_CD_ABS& c, const hmat_t<double>& D, const rvec_t& a, const Structure* st) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsion3CPullback(const rFIT_CD_ABS& c, const hmat_t<double>& D, const rvec_t& a, const Structure* st) const override;
 
     // The per-irrep cache distinction lives in BasisSetID() (raw id + "[label]"), so each irrep's
     // transformed blocks key separately.  (No RadialID/AngularID -- those are the atom identity face;
@@ -195,7 +195,7 @@ public:
     virtual mat_t<double>               operator()(const rvec3vec_t& rs) const override {return FromRaw((*itsRaw)(rs));}
     virtual std::array<mat_t<double>,3> Gradients (const rvec3vec_t& rs) const override;
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<double>&) const override
+    virtual Outcome<size_t,AutoDiff::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<double>&) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<size_t>("a symmetry-adapted (SALC) block", "function jets");}
     virtual rvec3vec_t Gradient  (const rvec3_t&) const override;
 

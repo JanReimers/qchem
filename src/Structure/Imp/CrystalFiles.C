@@ -99,7 +99,7 @@ json MakeEntry(const M3& A, const std::vector<Site>& sites, const std::string& c
     json e;
     e["comment"]=comment;
     json v=json::array();
-    for (int i=1;i<=3;i++) v.push_back({A(1,i), A(2,i), A(3,i)});
+    for (int i=0;i<3;i++) v.push_back({A(0,i), A(1,i), A(2,i)});
     e["lattice"]={{"vectors_bohr", v}};
     json atoms=json::array();
     for (const Site& s : sites)
@@ -200,7 +200,7 @@ Imported ReadExtendedXYZ(const std::string& text, const std::string& source, con
     const auto lv=Words(kv.at("lattice"));
     if (lv.size()!=9) Refuse(source, "Lattice must hold 9 numbers (a, b, c in Å), not "+std::to_string(lv.size()));
     M3 A;
-    for (int i=0;i<3;i++) for (int x=0;x<3;x++) A(x+1,i+1)=Number(lv[3*i+x], source, "a Lattice component")/kAngstromPerBohr;
+    for (int i=0;i<3;i++) for (int x=0;x<3;x++) A(x,i)=Number(lv[3*i+x], source, "a Lattice component")/kAngstromPerBohr;
     if (!(std::abs(Determinant(A))>0.0)) Refuse(source, "the Lattice vectors are linearly dependent");
     // The Properties columns: name:type:count triples; species (S) and pos (R 3) are the structure, spin (I) our own export's.
     const std::string props=kv.count("properties") ? kv.at("properties") : std::string("species:S:1:pos:R:3");
@@ -265,7 +265,7 @@ Imported ReadPOSCAR(const std::string& text, const std::string& source, const st
     {
         const auto w=Words(L[2+i]);
         if (w.size()<3) Refuse(source, "lattice line "+std::to_string(i+1)+" needs 3 numbers");
-        for (int x=0;x<3;x++) A(x+1,i+1)=Number(w[x], source, "a lattice component");
+        for (int x=0;x<3;x++) A(x,i)=Number(w[x], source, "a lattice component");
     }
     rvec3_t s3(1,1,1);
     if (sc.size()==3) s3=rvec3_t(Number(sc[0], source, "a scale"), Number(sc[1], source, "a scale"), Number(sc[2], source, "a scale"));
@@ -275,7 +275,7 @@ Imported ReadPOSCAR(const std::string& text, const std::string& source, const st
         if (s<0.0) { const double v=std::abs(Determinant(A)); const double k=std::cbrt(-s/v); s3=rvec3_t(k,k,k); }   // negative = the cell volume, Å^3
         else s3=rvec3_t(s,s,s);
     }
-    for (int i=1;i<=3;i++) for (int x=1;x<=3;x++) A(x,i)*= (x==1 ? s3.x : x==2 ? s3.y : s3.z) / kAngstromPerBohr;
+    for (int i=0;i<3;i++) for (int x=0;x<3;x++) A(x,i)*= (x==0 ? s3.x : x==1 ? s3.y : s3.z) / kAngstromPerBohr;
     if (!(std::abs(Determinant(A))>0.0)) Refuse(source, "the lattice vectors are linearly dependent");
     size_t line=5;
     auto names=Words(L[line]);
@@ -441,7 +441,7 @@ SymOp ParseSymOp(const std::string& s, const std::string& source)
                 v= sl==std::string::npos ? Number(num, source, "a symop number")
                                          : Number(num.substr(0, sl), source, "a symop fraction")/Number(num.substr(sl+1), source, "a symop fraction");
             }
-            if (i<e.size() && (e[i]=='x' || e[i]=='y' || e[i]=='z')) { op.W(r+1, 1+(e[i]-'x'))+=sign*v; i++; }
+            if (i<e.size() && (e[i]=='x' || e[i]=='y' || e[i]=='z')) { op.W(r, e[i]-'x')+=sign*v; i++; }
             else if (!num.empty()) tau[r]+=sign*v;
             else Refuse(source, "symmetry operation '"+s+"': cannot read '"+e+"'");
         }
@@ -452,7 +452,7 @@ SymOp ParseSymOp(const std::string& s, const std::string& source)
 
 bool IsIdentityW(const M3& W)
 {
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::abs(W(i,j)-(i==j ? 1.0 : 0.0))>1e-9) return false;
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::abs(W(i,j)-(i==j ? 1.0 : 0.0))>1e-9) return false;
     return true;
 }
 
@@ -460,11 +460,11 @@ using IntW = std::array<int,9>;
 std::optional<IntW> Integer(const M3& W)
 {
     IntW k;
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++)
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++)
     {
         const double r=std::round(W(i,j));
         if (std::abs(W(i,j)-r)>1e-6) return std::nullopt;
-        k[3*(i-1)+j-1]=(int)r;
+        k[3*i+j]=(int)r;
     }
     return k;
 }
@@ -747,7 +747,7 @@ std::string Write(const std::string& entryJson, Format f, const std::string& nam
     case Format::ExtendedXYZ:
     {
         os<<sites.size()<<"\n"<<"Lattice=\"";
-        for (int i=1;i<=3;i++) for (int x=1;x<=3;x++) os<<(i+x>2 ? " " : "")<<ang(A(x,i));
+        for (int i=0;i<3;i++) for (int x=0;x<3;x++) os<<(i+x>0 ? " " : "")<<ang(A(x,i));
         os<<"\" Properties=species:S:1:pos:R:3"<<(spins ? ":spin:I:1" : "")<<" pbc=\"T T T\" comment=\""<<name<<"\"\n";
         for (const Site& s : sites)
         {
@@ -761,7 +761,7 @@ std::string Write(const std::string& entryJson, Format f, const std::string& nam
     case Format::POSCAR:
     {
         os<<name<<(spins ? "  # "+spinNote : std::string())<<"\n1.0\n";
-        for (int i=1;i<=3;i++) os<<"  "<<ang(A(1,i))<<" "<<ang(A(2,i))<<" "<<ang(A(3,i))<<"\n";
+        for (int i=0;i<3;i++) os<<"  "<<ang(A(0,i))<<" "<<ang(A(1,i))<<" "<<ang(A(2,i))<<"\n";
         // species in RUNS, in site order (a repeated name is a new run): the file's order is the entry's, so the round trip is exact
         std::vector<std::pair<std::string,int>> runs;
         for (const Site& s : sites) { if (runs.empty() || runs.back().first!=s.el) runs.push_back({s.el, 0}); runs.back().second++; }
@@ -776,14 +776,14 @@ std::string Write(const std::string& entryJson, Format f, const std::string& nam
     {
         // The cell parameters and EVERY site, in P 1: an entry states no group, and listing the detected operations would make the
         // import re-expand each site onto the others (a new site order).  A P 1 file asserts nothing, so its import checks nothing.
-        auto len=[&](int i){ return std::sqrt(A(1,i)*A(1,i)+A(2,i)*A(2,i)+A(3,i)*A(3,i)); };
-        auto angle=[&](int i, int j){ double d=0; for (int x=1;x<=3;x++) d+=A(x,i)*A(x,j); return std::acos(d/(len(i)*len(j)))*180.0/3.14159265358979323846; };
+        auto len=[&](int i){ return std::sqrt(A(0,i)*A(0,i)+A(1,i)*A(1,i)+A(2,i)*A(2,i)); };
+        auto angle=[&](int i, int j){ double d=0; for (int x=0;x<3;x++) d+=A(x,i)*A(x,j); return std::acos(d/(len(i)*len(j)))*180.0/3.14159265358979323846; };
         std::string block=name; for (char& c : block) if (std::isspace((unsigned char)c)) c='_';
         os<<"data_"<<block<<"\n";
         if (e.contains("comment")) os<<"# "<<e["comment"].get<std::string>()<<"\n";
         if (spins) os<<"# "<<spinNote<<"\n";
-        os<<"_cell_length_a "<<ang(len(1))<<"\n_cell_length_b "<<ang(len(2))<<"\n_cell_length_c "<<ang(len(3))<<"\n"
-          <<"_cell_angle_alpha "<<Fixed(angle(2,3))<<"\n_cell_angle_beta "<<Fixed(angle(1,3))<<"\n_cell_angle_gamma "<<Fixed(angle(1,2))<<"\n"
+        os<<"_cell_length_a "<<ang(len(0))<<"\n_cell_length_b "<<ang(len(1))<<"\n_cell_length_c "<<ang(len(2))<<"\n"
+          <<"_cell_angle_alpha "<<Fixed(angle(1,2))<<"\n_cell_angle_beta "<<Fixed(angle(0,2))<<"\n_cell_angle_gamma "<<Fixed(angle(0,1))<<"\n"
           <<"_space_group_name_H-M_alt 'P 1'\nloop_\n_space_group_symop_operation_xyz\n'x,y,z'\n";
         os<<"loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_occupancy\n";
         for (size_t k=0;k<sites.size();k++)

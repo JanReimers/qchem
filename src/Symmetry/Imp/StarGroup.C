@@ -1,7 +1,7 @@
 // File: Symmetry/Imp/StarGroup.C  The star-average group: its star tables, the per-op protocol, and the G-space requests.
 module qchem.Symmetry.StarGroup;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Symmetry.Lattice_3D.Fold;         // FoldGVectors (the general fold), IsClosedGroup
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // ImageOfGIndex: the one plane-wave rule (m -> W^T m, e^{+2πi m·τ})
 import qchem.Vector3D;    // KeyString (KeyFragment: exact, never a printed double)
@@ -142,7 +142,7 @@ std::string StarGroup::KeyFragment() const
 {
     std::string k;
     for (const SymOp& g : itsOps)
-        k+="{"+KeyString(g.W.GetRow(1))+KeyString(g.W.GetRow(2))+KeyString(g.W.GetRow(3))+"|"+KeyString(g.tau)+"|"
+        k+="{"+KeyString(g.W.GetRow(0))+KeyString(g.W.GetRow(1))+KeyString(g.W.GetRow(2))+"|"+KeyString(g.tau)+"|"
           +std::to_string(static_cast<int>(g.sigma))+"}";
     return k;
 }
@@ -311,7 +311,7 @@ std::vector<dcmplx> StarGroup::EvaluateOnGStars(const std::vector<ivec3_t>& gs, 
             if (o<0) out[mi]=field(gs[mi]);                       // no edge op: evaluate directly (still exact)
             else
             {
-                const double ph=2.0*Pi*(mr.x*u[o].tau.x + mr.y*u[o].tau.y + mr.z*u[o].tau.z);
+                const double ph=2.0*π*(mr.x*u[o].tau.x + mr.y*u[o].tau.y + mr.z*u[o].tau.z);
                 out[mi]=std::polar(1.0, ph)*v;                    // f(U m_rep) = e^{+2πi m_rep·τ} f(m_rep)
             }
     }

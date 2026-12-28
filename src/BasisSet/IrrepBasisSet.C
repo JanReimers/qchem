@@ -5,7 +5,7 @@
 export module qchem.BasisSet.IrrepBasisSet;
 import std.compat;
 export import :CentreJets;            // the slab of function jets CentreForward::Forward fills (GeometryOptimizationPlan §13.2)
-export import qchem.AD;               // NoGradient: a family with no derivative yet refuses
+export import qchem.AutoDiff;               // NoGradient: a family with no derivative yet refuses
 export import qchem.Outcome;
 export import qchem.Structure;        // the atoms a derivative is taken in
 export import qchem.Symmetry.Irrep;
@@ -43,9 +43,9 @@ public:
 
 //! The one-line refusal of a family with no geometry derivative yet (GeometryOptimizationPlan §13.2): \a family names the block, \a what
 //! the derivative ("the overlap pullback", "the function jets").
-template <class V> Outcome<V,AD::NoGradient> NoGeometryDerivativeYet(const std::string& family, const std::string& what)
+template <class V> Outcome<V,AutoDiff::NoGradient> NoGeometryDerivativeYet(const std::string& family, const std::string& what)
 {
-    return Outcome<V,AD::NoGradient>::Fail({family+" gives no "+what+" yet (no geometry derivative in this basis family)"});
+    return Outcome<V,AutoDiff::NoGradient>::Fail({family+" gives no "+what+" yet (no geometry derivative in this basis family)"});
 }
 
 //--------------------------------------------------------------------------------
@@ -76,15 +76,15 @@ public:
     //! blocks answer the face as the density's do, so the Pulay sum folds as the static terms do), Σ_ij Re(W_ij* ∂S_ij/∂R_A) for every
     //! atom A of \a st, in its site order.  Exact zeros for functions that do not move with the atoms (plane waves); NoGradient for a family
     //! with no derivative yet.
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const=0;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const=0;
     //! THE STRAIN DERIVATIVE beside it (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10: "the derivative version beside"):
     //! the channel-A virial V_ab = Σ_X (∂E/∂X_a) X_b of E = Re Tr(W† S) over every UNFOLDED centre X (each image), at fixed W and fractional
     //! k, i.e. ∂E/∂ε_ab under the homogeneous strain of cell and atoms, with the pullback's sign (a gradient, not a stress).  CLIENT: the
     //! Pulay term of the Hamiltonian's Stress.  NOT pure: only a periodic family has a strain to answer, so every other family refuses by
     //! default (a molecule has no cell).  \c CanVirialOverlap is false exactly when it would refuse.
     virtual bool CanVirialOverlap() const {return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const PairWeights&, const Structure*) const
-        {return NoGeometryDerivativeYet<rmat3d_t>("this basis block", "overlap virial (strain derivative)");}
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const PairWeights&, const Structure*) const
+        {return NoGeometryDerivativeYet<rmat3_t>("this basis block", "overlap virial (strain derivative)");}
     //!@}
 };
 //----------------------------------------------------------------------------
@@ -148,7 +148,7 @@ public:
     virtual ~CentreForward() = default;
     //! The block's functions on a slab of points \a pts that all ride with atom \a owner of \a st, as jets into \a out (a caller-owned buffer,
     //! reused slab after slab).  Ok = the number of points filled.  NoGradient, by name, for a family with no derivative yet.
-    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t& pts, size_t owner, const Structure* st, CentreJets<T>& out) const=0;
+    virtual Outcome<size_t,AutoDiff::NoGradient> Forward(const rvec3vec_t& pts, size_t owner, const Structure* st, CentreJets<T>& out) const=0;
 protected:
     //! The one writer's door, for a family's Forward (friendship is not inherited): \a out sized and stamped, its tables returned to fill.
     static typename CentreJets<T>::Tables FillJets(CentreJets<T>& out, size_t owner, size_t nPoints, const std::vector<size_t>& centres)
@@ -175,12 +175,12 @@ public:
     //! \c gradient: per site of the structure, the functions' centres moving and the points held.  \c moment:
     //! \f$\sum_C(\partial E/\partial C)\otimes(C-r_q)\f$ over every unfolded centre (origin-free).  \c perPoint: \f$\partial E/\partial r_q\f$,
     //! the derivative with respect to the POINTS, the centres held.
-    struct Result { rvec3vec_t gradient; rmat3d_t moment; rvec3vec_t perPoint; };
+    struct Result { rvec3vec_t gradient; rmat3_t moment; rvec3vec_t perPoint; };
     //! Can \c Adjoint answer?  False exactly when it would refuse.  CLIENT: the XC sampler's \c CanPullbackMatrix (the term's MissingdE_dR
     //! entry, at setup).  A DECORATOR asks what it wraps (the SALC block over a raw AO basis).
     virtual bool CanAdjoint() const {return false;}
-    virtual Outcome<Result,AD::NoGradient> Adjoint(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const hmat_t<T>& /*D*/, const Structure* /*st*/) const
-    {return Outcome<Result,AD::NoGradient>::Fail({"this block gives no point-set pullback: its family has no centre adjoint"});}
+    virtual Outcome<Result,AutoDiff::NoGradient> Adjoint(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const hmat_t<T>& /*D*/, const Structure* /*st*/) const
+    {return Outcome<Result,AutoDiff::NoGradient>::Fail({"this block gives no point-set pullback: its family has no centre adjoint"});}
     //! \brief THE GGA SIBLING (GGA stage 5b, lane S 2026-11-27): the same three results for
     //! \f$E=\sum_q\left[c_q\,\rho(r_q)+\mathbf b_q\cdot\nabla\rho(r_q)\right]\f$, \f$\rho=\sum_{ij}D_{ij}\phi_i\phi_j\f$, at FIXED \a c and \a b.
     //! With \f$z=D\phi\f$ and \f$y=D\,(\mathbf b\cdot\nabla\phi)\f$ (D symmetric), \f$\nabla\rho=2\sum_i z_i\nabla\phi_i\f$ and each function's
@@ -193,9 +193,9 @@ public:
     //! \f$\mathbf b\cdot\nabla\rho\f$: there is no separate \f$-\sum_q\mathbf b_q\otimes\nabla\rho_q\f$ (that is a strained FIELD's term, the raster
     //! route's; GGA stage 5c, gated by M_LatticePullback.TheGGAPointSetPullbackIsItsFiniteDifference).  Default: a named refusal (a family
     //! with no basis Hessian yet).
-    virtual Outcome<Result,AD::NoGradient> AdjointGGA(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const rvec3vec_t& /*b*/, const hmat_t<T>& /*D*/,
+    virtual Outcome<Result,AutoDiff::NoGradient> AdjointGGA(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const rvec3vec_t& /*b*/, const hmat_t<T>& /*D*/,
                                                       const Structure* /*st*/) const
-    {return Outcome<Result,AD::NoGradient>::Fail({"this block's point-set pullback has no density-gradient (GGA) part: its family has no basis Hessian yet"});}
+    {return Outcome<Result,AutoDiff::NoGradient>::Fail({"this block's point-set pullback has no density-gradient (GGA) part: its family has no basis Hessian yet"});}
     //! Can \c AdjointGGA answer?  CLIENT: the GGA sampler's \c CanPullbackMatrixGGA (the GGA term's MissingdE_dR entry).
     virtual bool CanAdjointGGA() const {return false;}
 };

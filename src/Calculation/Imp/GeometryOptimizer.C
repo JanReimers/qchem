@@ -2,8 +2,9 @@
 module qchem.GeometryOptimizer;
 import std.compat;
 import qchem.PotentialEnergySurface;   // the surface it drives, PESGeometry, PESFailure
-import qchem.Optimize;                 // the cost faces, the stepper, Minimize, BFGS-RFO
-import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3d_t
+import qchem.Optimize.BFGS_RFO;
+import qchem.Optimize.L_BFGS;
+import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3_t
 import qchem.Blaze;                           // eigen
 import qchem.Reporting;                       // the point's SCF iterations, into the minimizer's row
 import qchem.Timing;      // the timing ledger
@@ -143,7 +144,7 @@ PESCost::PESCost(PotentialEnergySurface& surface, const CoordinateMap& map, doub
     if (!(itsAtomCurvature>0.0)) throw std::invalid_argument("PESCost: the atom curvature must be > 0");
 }
 
-Outcome<Optimize::CostValue, PESFailure> PESCost::EvaluateTyped(const rvec_t& q, const Optimize::Want&)
+Outcome<Optimize::CostValue, PESFailure> PESCost::EvaluateTyped(const rvec_t& q)
 {
     using O=Outcome<Optimize::CostValue, PESFailure>;
     // ONE ROW PER EVALUATION (the caller sets the context): the point writes its own records one level in -- its SCF's result (with its

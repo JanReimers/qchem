@@ -109,12 +109,12 @@ public:
     //! A quadrature whose weights give no response refuses by name (a GGA runs only on the atom-centred δ route, GGARoute).
     //!@{
     virtual std::string MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override;
-    virtual void        AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
+    virtual void        AddVirial(rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const override;
+    virtual rmat3_t    Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return VirialBlock<T>(bs, s, w, st);}
-    template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const;
+    template <class U> rmat3_t VirialBlock(const tobs_t<U>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const;
     //! ... and its virial twin (\c MakeMatrixVirialBlocksGGA).
-    virtual rmat3d_t    VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const override;
+    virtual rmat3_t    VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const override;
     //!@}
 protected:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>*, const Spin&, DensityID) const override;

@@ -84,7 +84,7 @@ public:
         if (!r) throw std::logic_error(std::string(itsWho)+", the Pulay term: "+r.Error().why);
         return *r;
     }
-    rmat3d_t Virial(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const override
+    rmat3_t Virial(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const override
     {
         const auto r=bs->MakeOverlapVirial(w, st);
         if (!r) throw std::logic_error(std::string(itsWho)+", the Pulay term: "+r.Error().why);
@@ -108,7 +108,7 @@ template <class T> rvec3vec_t PulayPullback(const tbs_t<T>* bs, const BlockedMat
     return static_cast<const tStatic_PC<T>&>(S).PullbackBlocks(b.list(), st);
 }
 //! The Pulay term's virial, Σ_blocks the overlap's virial at W (CellHalf_Design §5), folded the same way.
-template <class T> rmat3d_t PulayVirial(const tbs_t<T>* bs, const BlockedMatrix& W, const Structure* st, const char* who)
+template <class T> rmat3_t PulayVirial(const tbs_t<T>* bs, const BlockedMatrix& W, const Structure* st, const char* who)
 {
     const PulayBlocks<T> b(bs, W, who);
     const OverlapTerm<T> S(who);
@@ -204,7 +204,7 @@ template <class T> TermGaps tHamiltonianImp<T>::MissingdE_dε(const tbs_t<T>* bs
     return out;
 }
 
-template <class T> rmat3d_t tHamiltonianImp<T>::MakeVirial(const tbs_t<T>* bs, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const
+template <class T> rmat3_t tHamiltonianImp<T>::MakeVirial(const tbs_t<T>* bs, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const
 {
     if (!st || !D) throw std::invalid_argument("Hamiltonian::Stress: needs the cell and the density matrix");
     const std::string why=Lines(MissingdE_dε(bs, st))
@@ -212,11 +212,11 @@ template <class T> rmat3d_t tHamiltonianImp<T>::MakeVirial(const tbs_t<T>* bs, c
     if (!why.empty())
         throw std::logic_error("Hamiltonian::Stress: asked of a Hamiltonian that cannot give one (MissingdE_dε(), or a block's "
                                "CanVirialOverlap, says so):"+why);
-    rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
+    rmat3_t V(0,0,0, 0,0,0, 0,0,0);
     auto add=[&](const TermView<T>& t){ RequireFace<tStrainGradient_HT<T>>(t.Term(), "Hamiltonian forces / virial", "a term").AddVirial(V, D, st); };
     ForEachTerm(add);
-    const rmat3d_t vs=PulayVirial(bs, W, st, "Hamiltonian::Stress");
-    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)-=vs(a,b);
+    const rmat3_t vs=PulayVirial(bs, W, st, "Hamiltonian::Stress");
+    for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)-=vs(a,b);
     return V;
 }
 
@@ -226,7 +226,7 @@ template <class T> std::vector<TermVirial> tHamiltonianImp<T>::MakeTermVirials(c
     std::vector<TermVirial> out;
     auto one=[&](const TermView<T>& t)
     {
-        TermVirial v{NameOf(t), "", rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
+        TermVirial v{NameOf(t), "", rmat3_t(0,0,0, 0,0,0, 0,0,0)};
         const auto* g=t.template As<tStrainGradient_HT<T>>();
         v.missing = g ? g->MissingdE_dε(bs, st) : v.label+": no virial (the term has no tStrainGradient_HT face yet)";
         if (v.missing.empty()) g->AddVirial(v.V, D, st);
@@ -246,8 +246,8 @@ template std::vector<TermForce> tHamiltonianImp<double>::MakeTermForces(const tb
 template std::vector<TermForce> tHamiltonianImp<dcmplx>::MakeTermForces(const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*, const Structure*) const;
 template TermGaps tHamiltonianImp<double>::MissingdE_dε(const tbs_t<double>*, const Structure*) const;
 template TermGaps tHamiltonianImp<dcmplx>::MissingdE_dε(const tbs_t<dcmplx>*, const Structure*) const;
-template rmat3d_t tHamiltonianImp<double>::MakeVirial(const tbs_t<double>*, const tDM_CD<double>*, const BlockedMatrix&, const Structure*) const;
-template rmat3d_t tHamiltonianImp<dcmplx>::MakeVirial(const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*, const BlockedMatrix&, const Structure*) const;
+template rmat3_t tHamiltonianImp<double>::MakeVirial(const tbs_t<double>*, const tDM_CD<double>*, const BlockedMatrix&, const Structure*) const;
+template rmat3_t tHamiltonianImp<dcmplx>::MakeVirial(const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*, const BlockedMatrix&, const Structure*) const;
 template std::vector<TermVirial> tHamiltonianImp<double>::MakeTermVirials(const tbs_t<double>*, const tDM_CD<double>*, const Structure*) const;
 template std::vector<TermVirial> tHamiltonianImp<dcmplx>::MakeTermVirials(const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*, const Structure*) const;
 

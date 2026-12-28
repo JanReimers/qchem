@@ -15,7 +15,7 @@ export import qchem.Mesh;                           // qcMesh::MeshParams (the H
 export import qchem.Lattice_3D;     // UnitCell, Lattice_3D, ReciprocalLattice
 export import qchem.Ewald;          // EwaldEnergy (ion-ion Madelung term -> physical total energy)
 export import qchem.Types;          // dcmplx, ivec3_t, rvec_t, mat_t, chmat_t
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 export import qchem.Pseudopotential.GTH_Potentials;    // GetGTH (CP2K GTH/HGH database reader)
 export import qchem.Fitting.FunctionFitter;                // Factory / ProjectedDensity_G / FunctionFitter_Density (item B)
 export import qchem.BasisSet.G_FieldEvaluator;             // the grid-engine seam (GridPoints/RhoOnGrid/Integral) for the item-K probe
@@ -92,7 +92,7 @@ inline ΔG_Map ForwardDFTDiffSet(const std::vector<ivec3_t>& G, const std::vecto
             dcmplx s(0.0);
             for (size_t q=0;q<Npts;q++)
             {
-                double ph=-2*Pi*(dm.x*frac[q].x + dm.y*frac[q].y + dm.z*frac[q].z);
+                double ph=-2*π*(dm.x*frac[q].x + dm.y*frac[q].y + dm.z*frac[q].z);
                 s += field[q]*dcmplx(cos(ph),sin(ph));
             }
             vt[dm]=s/double(Npts);
@@ -216,7 +216,7 @@ std::function<dcmplx(const ivec3_t&)> HartreeVtilde(const RhoG& rho, const CellG
     {
         if (dm==ivec3_t(0,0,0)) return dcmplx(0.0);
         rvec3_t G=B.ToCartesian(rvec3_t(dm));
-        return 4*Pi*RhoAt(rho,dm)/(G*G);
+        return 4*π*RhoAt(rho,dm)/(G*G);
     };
 }
 
@@ -228,7 +228,7 @@ double HartreeEnergy(const RhoG& rho, const CellGeometry& B, double Omega)
     {
         if (kv.first==ivec3_t(0,0,0)) continue;
         rvec3_t G=B.ToCartesian(rvec3_t(kv.first));
-        E += 4*Pi*std::norm(kv.second)/(G*G);
+        E += 4*π*std::norm(kv.second)/(G*G);
     }
     return 0.5*Omega*E;
 }
@@ -259,7 +259,7 @@ double RhoOfR(const RhoG& spec, const rvec3_t& rf)
     dcmplx s(0.0);
     for (const auto& kv : spec)
     {
-        double ph=2*Pi*(kv.first.x*rf.x + kv.first.y*rf.y + kv.first.z*rf.z);
+        double ph=2*π*(kv.first.x*rf.x + kv.first.y*rf.y + kv.first.z*rf.z);
         s += kv.second*dcmplx(std::cos(ph),std::sin(ph));
     }
     return std::real(s);
@@ -271,7 +271,7 @@ dcmplx ForwardDFT(const std::vector<double>& f, const std::vector<rvec3_t>& rf, 
     dcmplx s(0.0);
     for (size_t q=0;q<f.size();q++)
     {
-        double ph=-2*Pi*(dm.x*rf[q].x + dm.y*rf[q].y + dm.z*rf[q].z);
+        double ph=-2*π*(dm.x*rf[q].x + dm.y*rf[q].y + dm.z*rf[q].z);
         s += f[q]*dcmplx(std::cos(ph),std::sin(ph));
     }
     return s/double(f.size());

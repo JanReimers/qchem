@@ -246,3 +246,38 @@ sequence.  What the review changed is **how far a change reaches**:
 8a counted the files a module reaches through re-exports only; 8b (`scripts/import-blast`) counts every chain of imports, which is more.  So the falls above are
 real, and at least as large as they look, but a rise may only be the counting: `qchem.PointSet` reads 478 at 8a and 616 here with the same importers.
 `qchem.Types` reaches 998 files and has to.
+
+## The user's second round (2026-12-28)
+
+| comment | done |
+|---|---|
+| the dagger, not a bar | \f$H=H^\dagger\f$, \f$\Phi^\dagger W\Phi\f$; a star for the conjugate of a number or a function.  Now a rule of the Docs step: the other libraries get it in their own reviews, because there a bar also means an average |
+| `mat3d_t` beside `vec3_t` | `mat3_t`, `rmat3_t`; and in two dimensions `mat2_t`, `rmat2_t`, `rvec2_t` |
+| "stands beside them" | the page now shows three modules to choose from |
+| `qchem.Blaze.Core` into Internal | yes: `qchem.Blaze.Internal.Core`.  `qchem.Blaze` used to re-export it, but only four lines outside qcMath wrote `blaze::`; they say `blazem::` now.  `Schur` moved to `qchem.Blaze` |
+| formulas on the BlasProducts page | a table with both |
+| `Matrix3D` counts from 1 | from 0, `Matrix2D` too: 621 index uses outside qcMath, on 293 lines of 92 files, 151 of those lines in the libraries.  The members `M11` ... are gone (one user outside) |
+| `Pi12` rendered badly; π | the hexadecimal literal was to blame.  The names are `π`, `π12`, `π32`, `π52`, `Fourπ`, `Fourπ2`.  The pages' code font drew π like an n: they use DejaVu Sans Mono now |
+| `NMax=19` and g orbitals | the comment was wrong: 19 served g (the largest factorial needed is \f$(4l+2)!\f$, 18! for g) and would have stopped at h (22!).  The table goes to 170 now, the last factorial a `double` holds |
+| double factorials | `DoubleFactorial(n)`, -1 to 300.  It replaces a table and four loops in the code and three copies in tests |
+| "see above" on FFT1D | the formula itself; four such comments in qcCommon's `Reporting` too.  Now a rule of the Docs step |
+
+**Found on the way.**  `Pi12` said "correctly rounded" and was one bit low: it was the root of the rounded π.  `Smearing.C` knew, and kept its own.  The one constant is right now, so results that
+use `π32` and `π52` move by roundoff.
+
+**How the index change was checked.**  The compiler listed every place: the access functions were marked `[[deprecated]]` in a scratch state of the asserts-live build, which gives file, line and column of
+each use, templates and tests included.  A script then lowered each index and its loop, and listed every other use of the loop variable, and every index that came from a caller, for a decision by eye.  The build with live asserts runs the
+tests after the change, where an index of 3 stops the program.
+
+It missed one place, which the tests of the crystal-file reader caught: `Integer(W)` in `CrystalFiles.C` computes an array index from the loop variable, `3*(i-1)+j-1`, after the last access to the
+matrix.  All 188 changed loops were then read again to the end of their bodies; there was no second one.
+
+**Blaze's operators.**  With the core no longer re-exported, 18 files did not compile: a template of the standard library looks for `==` or `<<` in the namespace of the operands' types.  So `qchem.Blaze`
+exports the operators inside `namespace blaze`, once, in place of the two copies it kept in the global namespace and in `qchem`.  Blaze's `%` is exported nowhere, not even by the core module:
+`Schur` calls a named function there.
+
+**A last digit.**  The golden trace of `SCFTrace` moved by one unit in the 14th digit of Ekin.  With the old `Pi12` put back it does not, so that is the cause.  The test's own rule allows one unit, but
+its comparison was too strict for a number near 149, where two doubles one unit apart differ by 1e-11 only to their own rounding; it allows for that now, and two units still fail.
+
+**Planted errors in the new code**: 34, in `Matrix3D`, `Matrix2D`, the factorials, the constants and `Schur`.  29 were caught by a test, 3 by a check at compile time, and 2 were missed: `Matrix2D`'s second
+column and its default, the unit matrix.  Both have a test now.

@@ -9,7 +9,7 @@ using std::cout;
 using std::endl;
 
 import qchem.BasisSet.Radial.Factory;
-import qchem.Constants;   // FourPi2, Pi12
+import qchem.Constants;   // Fourπ2, π12
 import qchem.BasisSet.Radial.Evaluators.Slater.IBS;
 import qchem.BasisSet.Radial.Evaluators.Gaussian.IBS; 
 import qchem.BasisSet.Radial.Evaluators.BSpline.IBS;
@@ -214,7 +214,7 @@ public:
 
 double BasisSet_SL::R0(double a, double b, int la, int lb) 
 {
-    double f=FourPi2/(a*b*(a+b));
+    double f=Fourπ2/(a*b*(a+b));
     if (la==0 && lb==0)
         return 2*f*( 
                     1/(pow(a,1)*pow(b,1)*pow(a+b,0))
@@ -350,7 +350,7 @@ public:
 
 double BasisSet_SG::R0(double a, double b, int la, int lb) 
 {
-    double f=FourPi2*Pi12/8*(1/(a*b*sqrt(a+b)));
+    double f=Fourπ2*π12/8*(1/(a*b*sqrt(a+b)));
     if (la==0 && lb==0)
         return f;
     if (la==1 && lb==1)

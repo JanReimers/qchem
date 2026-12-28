@@ -1,6 +1,8 @@
 // File: Math/Imp/Rk_Gaussian.C  Slater integrals between radial Gaussian densities (the derivation is at the declaration).
 module qchem.Math.Rk_Gaussian;
 import std.compat;
+import qchem.Constants;     // π12
+import qchem.Factorials;
 import qchem.Math.Internal.RkDerivatives;
 
 namespace qchem::Math
@@ -12,9 +14,7 @@ rvec_t Rk_GaussianHalves(double alpha, double beta, int m, int bMax)
         throw std::invalid_argument("Math::Rk_GaussianHalves: needs bMax >= 1, m >= 0 and positive exponents (bMax="+std::to_string(bMax)
                                     +", m="+std::to_string(m)+")");
     const double nu=m+0.5;
-    double dfact=1.0;                                  // (2m-1)!!
-    for (int j=2*m-1;j>1;j-=2) dfact*=double(j);
-    const double gamma4=std::ldexp(std::sqrt(std::numbers::pi)*dfact, -(m+2));   // Gamma(m+1/2)/4 = sqrt(pi) (2m-1)!! / 2^(m+2)
+    const double gamma4=std::ldexp(π12*DoubleFactorial(2*m-1), -(m+2));   // Gamma(m+1/2)/4 = sqrt(pi) (2m-1)!! / 2^(m+2)
     return RkDerivatives(gamma4/(alpha*std::pow(alpha+beta,nu)), alpha, beta, nu, size_t(bMax));
 }
 

@@ -4,7 +4,7 @@ module;
 
 module qchem.BasisSet.Lattice.APW_IBS;
 import std.compat;
-import qchem.Constants;   // Cube, FourPi, Pi
+import qchem.Constants;   // Cube, Fourπ, π
 import qchem.Symmetry.Factory;   // BlochFactory
 import qchem.SpecialFunctions;   // SphericalBessel, SphericalBessel1, SphericalBesselPrime, LegendreP
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs
@@ -22,7 +22,7 @@ APW_IBS::APW_IBS(const std::shared_ptr<BasisCache>& cache, const ReciprocalLatti
     , itsk(kIndex.x/static_cast<double>(N.x),
            kIndex.y/static_cast<double>(N.y),
            kIndex.z/static_cast<double>(N.z))
-    , itsVolume(Cube(2*Pi)/recip.GetCell().GetCellVolume())
+    , itsVolume(Cube(2*π)/recip.GetCell().GetCellVolume())
     , itsRmt(Rmt)
     , itsLmax(lmax)
 {
@@ -39,7 +39,7 @@ chmat_t APW_IBS::MakeSecular(double E) const
     size_t n=GetNumFunctions();
     int    lmax=static_cast<int>(itsLmax);
     double Rmt=itsRmt, Ω=itsVolume;
-    double Vsphere=FourPi*Rmt*Rmt*Rmt/3.0;
+    double Vsphere=Fourπ*Rmt*Rmt*Rmt/3.0;
     double q=std::sqrt(2.0*E), qR=q*Rmt;
 
     // Per-l radial log-derivative u_l'(R)/u_l(R) = q j_l'(qR)/j_l(qR).
@@ -66,13 +66,13 @@ chmat_t APW_IBS::MakeSecular(double E) const
             double overlapItstl;
             if (i==j) overlapItstl=1.0 - Vsphere/Ω;
             else { rvec3_t dG=kg.K(i)-kg.K(j); double dg=norm(dG);
-                   overlapItstl=-(FourPi*Rmt*Rmt/Ω)*SpecialFunctions::SphericalBessel1(dg*Rmt)/dg; }
+                   overlapItstl=-(Fourπ*Rmt*Rmt/Ω)*SpecialFunctions::SphericalBessel1(dg*Rmt)/dg; }
             double interstitial=(0.5*KdotK - E)*overlapItstl;          // (1/2 K.K' - E) * O^I
             // Sphere/surface term: Sum_l (2l+1) P_l(cos g) j_l(K_i R) j_l(K_j R) u_l'(R)/u_l(R).
             rvec_t P=SpecialFunctions::LegendreP(lmax, kg.CosGamma(i,j));
             double sphere=0.0;
             for (int l=0; l<=lmax; l++) sphere += (2*l+1)*P[l]*jKR[i][l]*jKR[j][l]*logd[l];
-            sphere *= 2.0*Pi*Rmt*Rmt/Ω;
+            sphere *= 2.0*π*Rmt*Rmt/Ω;
             G(i,j)=dcmplx(interstitial+sphere, 0.0);   // single sphere at the origin => real
         }
     return G;

@@ -15,7 +15,7 @@ import qchem.Hamiltonian.Types;
 export import qchem.Symmetry.Spin;   // SpinGroup -- the imposed spin subgroup every Factory takes
 import qchem.Mesh.Maker;   // MeshParams + MeshMaker (the PP doors build their quadrature over the run's point)
 import qchem.Structure;
-import qchem.Types;                  // rmat3d_t (the site rotations)
+import qchem.Types;                  // rmat3_t (the site rotations)
 export import qchem.SlotMap;         // OnceSlot (CoulombFitSlot itself is Model's)
 export import qchem.Pseudopotential.Set;   // PseudopotentialSet -- the PP factories take the run's chosen set
 

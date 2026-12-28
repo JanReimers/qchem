@@ -470,9 +470,9 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
             S->structure->ForEachSite([&](int Z, const rvec3_t& r, bool){ ref.R.push_back(r); ref.Z.push_back(Z); });
             const std::vector<Symmetry::SymOp> ops=S->DetectedOps(S->lattice);
             double aMax=0.0;   // the map's symmetry check at the detection tolerance, in bohr (as MakeSolidGeometryRun)
-            for (size_t j=1;j<=3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)+(*ref.cell)(3,j)*(*ref.cell)(3,j)));
+            for (size_t j=0;j<3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(0,j)*(*ref.cell)(0,j)+(*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)));
             const std::vector<rvec3_t>& F=*G.point.forces;
-            rvec_t g; std::vector<rvec3_t> Fsym; std::optional<rmat3d_t> sigSym; size_t nInt=0, nCell=0, held=0;
+            rvec_t g; std::vector<rvec3_t> Fsym; std::optional<rmat3_t> sigSym; size_t nInt=0, nCell=0, held=0;
             if (a.cell)
             {
                 const CellWyckoffMap m(ref, ops, ElasticModel{}, 1e-4*aMax);
@@ -494,14 +494,14 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
             const double toGPa=ElasticModel::kHartreePerBohr3InGPa;
             if (G.point.stress)
             {
-                const rmat3d_t& s=*G.point.stress;
+                const rmat3_t& s=*G.point.stress;
                 json sj=json::array(), sg=json::array();
-                for (size_t i=1;i<=3;i++)
+                for (size_t i=0;i<3;i++)
                 {
-                    sj.push_back({s(i,1),s(i,2),s(i,3)}); sg.push_back({s(i,1)*toGPa,s(i,2)*toGPa,s(i,3)*toGPa});
-                    for (size_t j=1;j<=3;j++) offS=qchem::NanMax(offS, std::fabs(s(i,j)-(*sigSym)(i,j)));
+                    sj.push_back({s(i,0),s(i,1),s(i,2)}); sg.push_back({s(i,0)*toGPa,s(i,1)*toGPa,s(i,2)*toGPa});
+                    for (size_t j=0;j<3;j++) offS=qchem::NanMax(offS, std::fabs(s(i,j)-(*sigSym)(i,j)));
                 }
-                rj["stress"]=sj; rj["stress_GPa"]=sg; rj["pressure_GPa"]=-(s(1,1)+s(2,2)+s(3,3))/3.0*toGPa;
+                rj["stress"]=sj; rj["stress_GPa"]=sg; rj["pressure_GPa"]=-(s(0,0)+s(1,1)+s(2,2))/3.0*toGPa;
             }
             std::vector<double> gv; for (size_t i=0;i<g.size();++i) gv.push_back(g[i]);
             rj["map"]={{"groupOrder",ops.size()},{"wyckoffParameters",nInt},{"strains",nCell},{"heldModes",held},

@@ -105,10 +105,10 @@ std::unique_ptr<const DensityResponseFit> DeltaProjectionDensityFitter::FitRespo
     return std::make_unique<Response>(*this, std::move(hv), std::move(hq));
 }
 
-Outcome<rvec3vec_t,AD::NoGradient> DeltaProjectionDensityFitter::MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> DeltaProjectionDensityFitter::MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&,
                                                                                         const hmat_t<double>&, const Structure*) const
 {
-    return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"the δ-projection Hartree's fixed-D force is not built yet (lane-s-design-ij-delta.md §4)"});
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"the δ-projection Hartree's fixed-D force is not built yet (lane-s-design-ij-delta.md §4)"});
 }
 
 double DeltaProjectionDensityFitter::Integral() const

@@ -6,7 +6,7 @@ module;
 #include "forward.H"
 export module qchem.BasisSet.Radial.Evaluators.Slater.IBS;
 import std.compat;
-import qchem.Constants;   // FourPi2
+import qchem.Constants;   // Fourπ2
 import qchem.BasisSet.Radial.Evaluators.Internal.ExponentialEvaluator;   // a base, not vocabulary: plain import like the Gaussian sibling (V1.20d)
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators.Internal.RKBL_Angular;
@@ -55,29 +55,29 @@ public:
     double Overlap(size_t i,size_t j) const
     {
         if (!ms.empty()) return ::qchem::Slater::Integral(es[i]+es[j],2*ms[i]+2*ms[j])*ns[i]*ns[j];   // two power-m fit functions
-        return ::qchem::Slater::Integral(es[i]+es[j],2*l)*ns[i]*ns[j]; //Already has 4*Pi and r^2 from dr.
+        return ::qchem::Slater::Integral(es[i]+es[j],2*l)*ns[i]*ns[j]; //Already has 4*π and r^2 from dr.
     } 
     double Inv_r1(size_t i,size_t j) const
     {
-        return ::qchem::Slater::Integral(es[i]+es[j],2*l-1)*ns[i]*ns[j]; //Already has 4*Pi
+        return ::qchem::Slater::Integral(es[i]+es[j],2*l-1)*ns[i]*ns[j]; //Already has 4*π
     }
     double Overlap(size_t i,size_t j, const Radial& c, size_t ic) const
     {
         const int pc = c.ms.empty() ? c.l : 2*c.ms[ic];   // the fit function's radial power
-        return ::qchem::Slater::Integral(es[i]+es[j]+c.es[ic],2*l+pc)*ns[i]*ns[j]*c.ns[ic]; //Already has 4*Pi and r^2 from dr.
+        return ::qchem::Slater::Integral(es[i]+es[j]+c.es[ic],2*l+pc)*ns[i]*ns[j]*c.ns[ic]; //Already has 4*π and r^2 from dr.
     }
 
         double Grad2(size_t i,size_t j) const
     {
         double ab=es[i]+es[j];
-        double Term1=(l+1)*(l+1)*::qchem::Slater::Integral(ab,2*l-2); //SlaterIntegral already has 4*Pi
+        double Term1=(l+1)*(l+1)*::qchem::Slater::Integral(ab,2*l-2); //SlaterIntegral already has 4*π
         double Term2=-(l+1)*ab  *::qchem::Slater::Integral(ab,2*l-1);
         double Term3=es[i]*es[j]*::qchem::Slater::Integral(ab,2*l);
         return (Term1+Term2+Term3)*ns[i]*ns[j];
     } 
     double Inv_r2(size_t i,size_t j) const
     {
-        return ::qchem::Slater::Integral(es[i]+es[j],2*l-2)*ns[i]*ns[j]; //Already has 4*Pi
+        return ::qchem::Slater::Integral(es[i]+es[j],2*l-2)*ns[i]*ns[j]; //Already has 4*π
     }
 
     // The Coulomb integrals see a function as a CHARGE DISTRIBUTION r^{2 m} e^{-zeta r}: R_0(m,m,m',m') (RkEngine::DirectR0).  A classic
@@ -86,19 +86,19 @@ public:
     {
         const size_t mc=c.ChargeHalfPower(ic);
         ::qchem::Slater::RkEngine cd(es[i]+es[j],c.es[ic],std::max(size_t(l),mc));
-        return cd.DirectR0  (l,mc)*FourPi2*ns[i]*ns[j]*c.ns[ic];
+        return cd.DirectR0  (l,mc)*Fourπ2*ns[i]*ns[j]*c.ns[ic];
     }
     double Repulsion(size_t i,size_t j) const
     {
         const size_t mi=ChargeHalfPower(i), mj=ChargeHalfPower(j);
         ::qchem::Slater::RkEngine cd(es[i],es[j],std::max(mi,mj));
-        return cd.DirectR0  (mi,mj)*FourPi2*ns[i]*ns[j];
+        return cd.DirectR0  (mi,mj)*Fourπ2*ns[i]*ns[j];
     }
     double Repulsion(size_t i,size_t j, const Radial& b) const
     {
         const size_t mi=ChargeHalfPower(i), mj=b.ChargeHalfPower(j);
         ::qchem::Slater::RkEngine cd(es[i],b.es[j],std::max(mi,mj));
-        return cd.DirectR0  (mi,mj)*FourPi2*ns[i]*b.ns[j];
+        return cd.DirectR0  (mi,mj)*Fourπ2*ns[i]*b.ns[j];
     }
     double Charge(size_t i) const
     {
@@ -239,7 +239,7 @@ public:
             double kt=l+1+Getκ();
             t += kt*kt*::qchem::Slater::Integral(ab,2*l-3) - kt*ab*::qchem::Slater::Integral(ab,2*l-2);
         }
-        return t*ns[i]*ns[j]; //Already has 4*Pi
+        return t*ns[i]*ns[j]; //Already has 4*π
     }
 
     virtual rvec_t     operator() (const rvec3_t&) const override;

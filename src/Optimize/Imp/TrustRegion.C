@@ -5,11 +5,6 @@ import std.compat;
 namespace qchem::Optimize
 {
 
-namespace
-{
-std::string Sci(double x) {char b[32]; std::snprintf(b, sizeof b, "%.3g", x); return b;}
-}
-
 TrustRegion::TrustRegion(const TrustOptions& options) : itsOpts(options), itsRadius(options.initial)
 {
     if (!(itsOpts.min>0.0 && itsOpts.min<=itsOpts.initial && itsOpts.initial<=itsOpts.max))
@@ -24,8 +19,7 @@ Verdict TrustRegion::Judge(const Trial& t)
         // already shorter than the radius would come back unchanged unless the cut starts from the step.
         itsRadius=0.25*(t.learned ? itsRadius : std::min(itsRadius, t.length));
         if (itsRadius<itsOpts.min)
-            return {Verdict::Kind::Collapsed, "the trust radius fell below "+Sci(itsOpts.min)+" after a value rise of "+Sci(t.change)
-                                              +" (noise bound "+Sci(t.noise)+")"};
+            return {Verdict::Kind::Collapsed, std::format("the trust radius fell below {:.3g} after a value rise of {:.3g} (noise bound {:.3g})", itsOpts.min, t.change, t.noise)};
         return {Verdict::Kind::Reject, {}};
     }
     if (std::fabs(t.predicted)>t.noise)   // RULE 2

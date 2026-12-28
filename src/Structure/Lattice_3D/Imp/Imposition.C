@@ -29,7 +29,7 @@ static void SetFold(CrystalImposition& ops, const std::vector<Matrix3D<double>>&
 {
     auto same=[](const Matrix3D<double>& a, const Matrix3D<double>& b)
     {
-        for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::fabs(a(i,j)-b(i,j))>1e-9) return false;   // Matrix3D is 1-based
+        for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(a(i,j)-b(i,j))>1e-9) return false;
         return true;
     };
     auto add=[&](std::vector<Matrix3D<double>>& v, const Matrix3D<double>& m){ for (const auto& e : v) if (same(e,m)) return; v.push_back(m); };
@@ -55,7 +55,7 @@ static bool Tau0(const rvec3_t& t)
 
 static bool SameW(const Matrix3D<double>& a, const Matrix3D<double>& b)
 {
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::fabs(a(i,j)-b(i,j))>1e-6) return false;   // Matrix3D is 1-based; W is integer
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(a(i,j)-b(i,j))>1e-6) return false;   // W is integer
     return true;
 }
 static bool InSubgroup(const std::vector<Matrix3D<double>>& sub, const Matrix3D<double>& W)

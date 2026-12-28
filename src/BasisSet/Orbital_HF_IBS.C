@@ -69,9 +69,9 @@ public:
     //! THE PULLBACKS of the two contractions (GeometryOptimizationPlan §13.2), for the density pair (\a Da on this block, \a Db on
     //! \a other), both symmetric: F[A] = Σ Da_ab Db_cd ∂(ab|cd)/∂R_A (Coulomb, AccumulateDirect's tensor) and Σ Da_ab Db_cd ∂(ad|cb)/∂R_A
     //! (exchange, AccumulateExchange's), all four centres moving.  A family without them refuses with NoGradient.
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeDirectPullback  (const smat_t<T>& Da, const smat_t<T>& Db, const Orbital_HF_IBS<T>* other,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeDirectPullback  (const smat_t<T>& Da, const smat_t<T>& Db, const Orbital_HF_IBS<T>* other,
                                                                     const Structure* st) const=0;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeExchangePullback(const smat_t<T>& Da, const smat_t<T>& Db, const Orbital_HF_IBS<T>* other,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeExchangePullback(const smat_t<T>& Da, const smat_t<T>& Db, const Orbital_HF_IBS<T>* other,
                                                                     const Structure* st) const=0;
 };
 
@@ -111,7 +111,7 @@ public:
     //! centres moving -- the AO pair pullback with the assembled density on both sides.  CLIENT: the composite's whole-system force route,
     //! which folds every block up first (the pair pullback is bilinear, so that is exact) and calls this ONCE.  NoGradient when the
     //! underlying AO basis has no ERI pullback (the blocks' CanPullbackERI4 says so first).
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeAOPullback(const hmat_t<T>& Dao, bool exchange, const Structure* st) const=0;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeAOPullback(const hmat_t<T>& Dao, bool exchange, const Structure* st) const=0;
 };
 
 typedef Orbital_HF_IBS<double>    Real_HF_OIBS;

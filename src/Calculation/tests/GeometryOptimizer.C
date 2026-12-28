@@ -29,7 +29,7 @@ public:
     using F_t = std::function<std::vector<rvec3_t>(const std::vector<rvec3_t>&)>;
     ModelSurface(std::vector<rvec3_t> R0, std::vector<int> Z, E_t e, F_t f) : itsR0(std::move(R0)), itsZ(std::move(Z)), itsE(std::move(e)), itsF(std::move(f)) {}
     PESGeometry Reference() const override {return PESGeometry{std::nullopt, itsR0, itsZ};}
-    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>&, const std::vector<rvec3_t>& R, const PESRequest& want) override
+    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3_t>&, const std::vector<rvec3_t>& R, const PESRequest& want) override
     {
         ++evaluations; visited.push_back(R);
         if (failAt && evaluations==*failAt) return Outcome<PESPoint, PESFailure>::Fail({PESFailure::Why::SCF, "model SCF failure", std::nullopt});
@@ -93,7 +93,7 @@ std::vector<rvec3_t> TriatomicStart() {return {rvec3_t(0,0,0), rvec3_t(1.5,0,1.1
 //! C2v with the C2 axis along z and the molecule in the xz plane; atom 0 on the axis, atoms 1 and 2 exchanged by C2 and σ(yz).
 std::vector<SymmetryOperation> C2v()
 {
-    auto diag=[](double x, double y, double z){return rmat3d_t(x,0,0, 0,y,0, 0,0,z);};
+    auto diag=[](double x, double y, double z){return rmat3_t(x,0,0, 0,y,0, 0,0,z);};
     return {{diag( 1, 1,1), {0,1,2}}, {diag(-1,-1,1), {0,2,1}}, {diag(1,-1,1), {0,1,2}}, {diag(-1,1,1), {0,2,1}}};
 }
 
@@ -207,7 +207,7 @@ TEST(GeometryOptimizer, RefusalsAndFailuresAreOutcomes)
     }
     {   // the map refuses what it cannot represent
         EXPECT_THROW(CartesianMap(PESGeometry{std::nullopt, {}, {}}), std::invalid_argument);
-        EXPECT_THROW(CartesianMap(PESGeometry{rmat3d_t(1,0,0, 0,1,0, 0,0,1), {rvec3_t(0,0,0)}, {1}}), std::invalid_argument);
+        EXPECT_THROW(CartesianMap(PESGeometry{rmat3_t(1,0,0, 0,1,0, 0,0,1), {rvec3_t(0,0,0)}, {1}}), std::invalid_argument);
         auto off=TriatomicStart(); off[1].x+=0.1;
         EXPECT_THROW(CartesianMap(PESGeometry{std::nullopt, off, {8,1,1}}, CartesianMap::External::Rigid, C2v()), std::invalid_argument)
             << "a reference off the stated group";

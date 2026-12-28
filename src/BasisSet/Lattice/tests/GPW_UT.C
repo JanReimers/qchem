@@ -27,7 +27,7 @@
 #include <stdexcept>   // std::invalid_argument (the B2 foreign-bra refusal)
 
 import qchem.Structure;                         // Molecule, Atom
-import qchem.Constants;   // FourPi, Pi
+import qchem.Constants;   // Fourπ, π
 import qchem.UnitCell;                          // UnitCell
 import qchem.BasisSet;                          // Real_BS
 import qchem.BasisSet.Orbital_1E_IBS;           // Real_OIBS / Complex_OIBS + cached Overlap()/Kinetic(), MakeNuclear()
@@ -625,9 +625,9 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     auto voxImage=[&](const SL::DirectOp& op, long x,long y,long z, long t[3])->size_t
     {
         const auto& W=op.W;
-        return at(std::lround(W(1,1))*x+std::lround(W(1,2))*y+std::lround(W(1,3))*z+t[0],
-                  std::lround(W(2,1))*x+std::lround(W(2,2))*y+std::lround(W(2,3))*z+t[1],
-                  std::lround(W(3,1))*x+std::lround(W(3,2))*y+std::lround(W(3,3))*z+t[2]);
+        return at(std::lround(W(0,0))*x+std::lround(W(0,1))*y+std::lround(W(0,2))*z+t[0],
+                  std::lround(W(1,0))*x+std::lround(W(1,1))*y+std::lround(W(1,2))*z+t[1],
+                  std::lround(W(2,0))*x+std::lround(W(2,1))*y+std::lround(W(2,2))*z+t[2]);
     };
     std::vector<std::vector<long>> tvox(dops.size(), std::vector<long>(3));
     for (size_t o=0;o<dops.size();o++)
@@ -890,7 +890,7 @@ TEST(GPW, GeneralK_BlochTranslationCondition)
     const rvec3_t r  = cell.ToCartesian(rvec3_t(0.5,0.5,0.5));               // cell centre
     const ivec3_t n0(1,0,0);
     const rvec3_t R0 = cell.ToCartesian(rvec3_t(double(n0.x),double(n0.y),double(n0.z)));
-    const double  kR0 = 2.0*Pi*(double(ik.x)/N.x*n0.x + double(ik.y)/N.y*n0.y + double(ik.z)/N.z*n0.z);
+    const double  kR0 = 2.0*π*(double(ik.x)/N.x*n0.x + double(ik.y)/N.y*n0.y + double(ik.z)/N.z*n0.z);
     const dcmplx  phase = std::exp(dcmplx(0.0,kR0));
 
     cvec_t f0 = ev.Eval(r);
@@ -2866,7 +2866,7 @@ double HermiteH(int n, double x)
 double FT1DEven(int m, double p, double g)
 {
     const double u=g/(2.0*std::sqrt(p));
-    return std::sqrt(Pi/p)*((m/2)%2 ? -1.0 : 1.0)*std::pow(2.0*std::sqrt(p),-m)*HermiteH(m,u)*std::exp(-u*u);
+    return std::sqrt(π/p)*((m/2)%2 ? -1.0 : 1.0)*std::pow(2.0*std::sqrt(p),-m)*HermiteH(m,u)*std::exp(-u*u);
 }
 // Which Cartesian monomial (degree <= l) is basis function p?  Probe the value against each candidate at two points.
 ivec3_t MonomialOf(const Real_OIBS& obs, size_t p, const rvec3_t& C, double alpha, int l)
@@ -2895,11 +2895,11 @@ TEST(GPW, TightPrimitiveVlongOracle)
     const auto gth=Pseudopotential::GetGTH("Mn","LDA",7);
     // the oracle's G list (cubic: G = 2 pi m / a), |G| <= 16
     std::vector<rvec3_t> Gs;
-    const int M=int(16.0*a/(2*Pi))+1;
+    const int M=int(16.0*a/(2*π))+1;
     for (int i=-M;i<=M;i++) for (int j=-M;j<=M;j++) for (int k=-M;k<=M;k++)
     {
         if (!i && !j && !k) continue;
-        const rvec3_t G(2*Pi*i/a, 2*Pi*j/a, 2*Pi*k/a);
+        const rvec3_t G(2*π*i/a, 2*π*j/a, 2*π*k/a);
         if (G*G<=256.0) Gs.push_back(G);
     }
     for (int l : {2})              // LMax 2: s + p + d at each exponent
@@ -2932,7 +2932,7 @@ TEST(GPW, TightPrimitiveVlongOracle)
                 const double pp=2.0*alpha;
                 double orac=0.0;
                 for (const auto& G : Gs)
-                    orac += -FourPi*Z*std::exp(-0.5*(G*G)*rloc*rloc)/((G*G)*Omega)
+                    orac += -Fourπ*Z*std::exp(-0.5*(G*G)*rloc*rloc)/((G*G)*Omega)
                             *FT1DEven(2*n.x,pp,G.x)*FT1DEven(2*n.y,pp,G.y)*FT1DEven(2*n.z,pp,G.z);
                 const double norm0=FT1DEven(2*n.x,pp,0.0)*FT1DEven(2*n.y,pp,0.0)*FT1DEven(2*n.z,pp,0.0);
                 const double oracle=orac/norm0, prod=std::real(Vl(p,p))/std::real(S(p,p));
@@ -2988,7 +2988,7 @@ TEST(GPW, TightPrimitiveCollocationOracle)
                 const double f0=FT1DEven(2*n.x,pp,0.0)*FT1DEven(2*n.y,pp,0.0)*FT1DEven(2*n.z,pp,0.0);
                 for (const ivec3_t m : {ivec3_t(1,0,0), ivec3_t(1,1,0), ivec3_t(2,1,1), ivec3_t(3,0,2), ivec3_t(4,4,0)})
                 {
-                    const rvec3_t G(2*Pi*m.x/a, 2*Pi*m.y/a, 2*Pi*m.z/a);
+                    const rvec3_t G(2*π*m.x/a, 2*π*m.y/a, 2*π*m.z/a);
                     const double exact=std::fabs(FT1DEven(2*n.x,pp,G.x)*FT1DEven(2*n.y,pp,G.y)*FT1DEven(2*n.z,pp,G.z)/f0);
                     const double got=std::abs(rho[m])/r0;
                     worst=qchem::NanMax(worst, std::fabs(got-exact));
@@ -3023,11 +3023,11 @@ TEST(GPW, RasterAliasCalibration)
     const double Z=7.0, rloc=0.64, Omega=a*a*a;
     const auto gth=Pseudopotential::GetGTH("Mn","LDA",7);
     std::vector<rvec3_t> Gs;
-    const int M=int(16.0*a/(2*Pi))+1;
+    const int M=int(16.0*a/(2*π))+1;
     for (int i=-M;i<=M;i++) for (int j=-M;j<=M;j++) for (int k=-M;k<=M;k++)
     {
         if (!i && !j && !k) continue;
-        const rvec3_t G(2*Pi*i/a, 2*Pi*j/a, 2*Pi*k/a);
+        const rvec3_t G(2*π*i/a, 2*π*j/a, 2*π*k/a);
         if (G*G<=256.0) Gs.push_back(G);
     }
     enum class RP { BallRaster, TwiceBall };   // the ball's own raster (x = 0) / TwiceBallRasters()
@@ -3079,7 +3079,7 @@ TEST(GPW, RasterAliasCalibration)
                 const double f0=FT1DEven(2*n.x,pp,0.0)*FT1DEven(2*n.y,pp,0.0)*FT1DEven(2*n.z,pp,0.0);
                 double orac=0.0;
                 for (const auto& G : Gs)
-                    orac += -FourPi*Z*std::exp(-0.5*(G*G)*rloc*rloc)/((G*G)*Omega)
+                    orac += -Fourπ*Z*std::exp(-0.5*(G*G)*rloc*rloc)/((G*G)*Omega)
                             *FT1DEven(2*n.x,pp,G.x)*FT1DEven(2*n.y,pp,G.y)*FT1DEven(2*n.z,pp,G.z);
                 evl=qchem::NanMax(evl, std::fabs(std::real(Vl(p,p))/std::real(S(p,p)) - orac/f0));
                 chmat_t D(nf);
@@ -3089,7 +3089,7 @@ TEST(GPW, RasterAliasCalibration)
                 const double r0=std::abs(rho[ivec3_t(0,0,0)]);
                 for (const ivec3_t m : {ivec3_t(1,0,0), ivec3_t(1,1,0), ivec3_t(2,1,1), ivec3_t(3,0,2), ivec3_t(4,4,0)})
                 {
-                    const rvec3_t G(2*Pi*m.x/a, 2*Pi*m.y/a, 2*Pi*m.z/a);
+                    const rvec3_t G(2*π*m.x/a, 2*π*m.y/a, 2*π*m.z/a);
                     const double exact=std::fabs(FT1DEven(2*n.x,pp,G.x)*FT1DEven(2*n.y,pp,G.y)*FT1DEven(2*n.z,pp,G.z)/f0);
                     er=qchem::NanMax(er, std::fabs(std::abs(rho[m])/r0-exact));
                 }

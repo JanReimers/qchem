@@ -102,11 +102,11 @@ public:
     {
         return st ? "" : "IonIon: no structure";
     }
-    virtual void AddVirial(rmat3d_t& V, const tDM_CD<T>*, const Structure* st) const override
+    virtual void AddVirial(rmat3_t& V, const tDM_CD<T>*, const Structure* st) const override
     {
         if (!st) throw std::logic_error("IonIon::AddVirial: no structure");
-        const rmat3d_t v=st->IonIonVirial(itsZionOf);
-        for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=v(a,b);
+        const rmat3_t v=st->IonIonVirial(itsZionOf);
+        for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)+=v(a,b);
     }
     virtual TermRoles Role() const override {return TermRole::NuclearNuclear;}   //!< the nuclei's repulsion (Ewald in a cell)
     virtual std::string_view Name() const override {return "IonIon";}   //!< my canonical name (CLAUDE.md term naming)

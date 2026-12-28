@@ -4,7 +4,7 @@ module;
 
 module qchem.ChargeDensity.AtomicDensity;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
 import qchem.Mesh.Radial;   // MakeRadial (V-MESH-FACTORY step 5: qchem.Mesh.Quadrature no longer re-exports the radial factory)
@@ -39,7 +39,7 @@ RadialDensity::RadialDensity(double rmin, double rmax, std::vector<double> rho)
     : itsMesh(qcMesh::MakeRadial({.radial=qcMesh::RadialKind::Log, .nRadial=(int)rho.size(),
                                   .logStart=rmin, .logStop=rmax}))
     , itsRho(rho.size(), rho.data())   // tabulated rho on the mesh nodes
-    , itsCharge(4.0*Pi*qcMesh::Integrate(itsMesh, itsRho))   // 4*pi*int r^2 rho dr (weights fold r^2)
+    , itsCharge(4.0*π*qcMesh::Integrate(itsMesh, itsRho))   // 4*pi*int r^2 rho dr (weights fold r^2)
 {
     assert(itsRho.size()==itsMesh.size());
 }
@@ -68,7 +68,7 @@ double RadialDensity::FormFactor(double G) const
         double sinc = (x<1e-8) ? 1.0 : std::sin(x)/x;     // sinc(0)=1
         sum += W[i]*itsRho[i]*sinc;
     }
-    return 4.0*Pi*sum;
+    return 4.0*π*sum;
 }
 
 // Match (Z, functional) and -- if Nval>=0 -- the charge state Nelec==Nval; return the entry (or nullptr).

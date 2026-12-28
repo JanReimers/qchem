@@ -31,8 +31,8 @@ const json& Shipped()
     return db;
 }
 Matrix3D<double> CellOf(const json& e) { return StructureData::CellFromEntry(e.dump(), "test").GetCellMatrix(); }
-double Len(const Matrix3D<double>& A, int i) { return std::sqrt(A(1,i)*A(1,i)+A(2,i)*A(2,i)+A(3,i)*A(3,i)); }
-double Dot(const Matrix3D<double>& A, int i, int j) { double d=0; for (int x=1;x<=3;x++) d+=A(x,i)*A(x,j); return d; }
+double Len(const Matrix3D<double>& A, int i) { return std::sqrt(A(0,i)*A(0,i)+A(1,i)*A(1,i)+A(2,i)*A(2,i)); }
+double Dot(const Matrix3D<double>& A, int i, int j) { double d=0; for (int x=0;x<3;x++) d+=A(x,i)*A(x,j); return d; }
 
 //! Same crystal, atom by atom: element, fractional position (to \a tol), spin when \a spins.
 void ExpectSameAtoms(const json& a, const json& b, double tol, bool spins, const std::string& what)
@@ -63,17 +63,17 @@ TEST(CrystalFiles, EveryShippedCellRoundTripsThroughEveryFormat)
         {
             const json back=json::parse(CF::Read(CF::Write(e.dump(), f, name), f, name+"."+CF::NameOf(f), "2026-11-09").entry);
             const Matrix3D<double> B=CellOf(back);
-            for (int i=1;i<=3;i++) for (int x=1;x<=3;x++) EXPECT_NEAR(A(x,i), B(x,i), 1e-10) << name << " via " << CF::NameOf(f);
+            for (int i=0;i<3;i++) for (int x=0;x<3;x++) EXPECT_NEAR(A(x,i), B(x,i), 1e-10) << name << " via " << CF::NameOf(f);
             ExpectSameAtoms(e, back, 1e-12, f==CF::Format::ExtendedXYZ, name+" via "+CF::NameOf(f));
         }
         const json c1=json::parse(CF::Read(CF::Write(e.dump(), CF::Format::CIF, name), CF::Format::CIF, name+".cif", "2026-11-09").entry);
         const Matrix3D<double> C=CellOf(c1);
-        for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) EXPECT_NEAR(Dot(A,i,j), Dot(C,i,j), 1e-9*Dot(A,i,i)) << name << " via CIF: the metric";
+        for (int i=0;i<3;i++) for (int j=0;j<3;j++) EXPECT_NEAR(Dot(A,i,j), Dot(C,i,j), 1e-9*Dot(A,i,i)) << name << " via CIF: the metric";
         ExpectSameAtoms(e, c1, 1e-12, false, name+" via CIF");
         EXPECT_FALSE(c1["provenance"].contains("warnings")) << name << ": a P 1 file asserts no group, so its import has nothing to warn about";
         const json c2=json::parse(CF::Read(CF::Write(c1.dump(), CF::Format::CIF, name), CF::Format::CIF, name+".cif", "2026-11-09").entry);
         const Matrix3D<double> D=CellOf(c2);
-        for (int i=1;i<=3;i++) for (int x=1;x<=3;x++) EXPECT_NEAR(C(x,i), D(x,i), 1e-10) << name << ": CIF import is a fixed point";
+        for (int i=0;i<3;i++) for (int x=0;x<3;x++) EXPECT_NEAR(C(x,i), D(x,i), 1e-10) << name << ": CIF import is a fixed point";
         ExpectSameAtoms(c1, c2, 1e-12, false, name+" CIF twice");
     }
     EXPECT_GE(n, 30);
@@ -93,8 +93,8 @@ TEST(CrystalFiles, ACODRocksaltCIFIsItsPrimitiveCellWithItsStatedGroup)
     EXPECT_EQ(e["atoms"][1]["el"], "O");
     const Matrix3D<double> A=CellOf(e);
     const double a=4.1749/0.529177210903;
-    for (int i=1;i<=3;i++) EXPECT_NEAR(Len(A,i), a/std::sqrt(2.0), 1e-9) << "an FCC primitive vector is a/sqrt2";
-    for (int i=1;i<=3;i++) for (int j=i+1;j<=3;j++) EXPECT_NEAR(Dot(A,i,j)/(Len(A,i)*Len(A,j)), 0.5, 1e-12) << "60 degrees between them";
+    for (int i=0;i<3;i++) EXPECT_NEAR(Len(A,i), a/std::sqrt(2.0), 1e-9) << "an FCC primitive vector is a/sqrt2";
+    for (int i=0;i<3;i++) for (int j=i+1;j<3;j++) EXPECT_NEAR(Dot(A,i,j)/(Len(A,i)*Len(A,j)), 0.5, 1e-12) << "60 degrees between them";
     // O sits half a body diagonal from Mg: |r_O - r_Mg| = a/2 to the nearest image
     const json& p=e["provenance"];
     EXPECT_EQ(p["format"], "CIF");

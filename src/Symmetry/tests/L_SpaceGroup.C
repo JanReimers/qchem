@@ -55,7 +55,7 @@ TEST(SpaceGroup, FCC_Si_diamond_is_Oh_nonsymmorphic)
     EXPECT_EQ(nSymm,  24);
     // ReciprocalOp.U is the transpose of DirectOp.W (same op ordering), the exact G-index scatter map.
     for (size_t i=0;i<rops.size();++i)
-        for (int a=1;a<=3;++a) for (int b=1;b<=3;++b)
+        for (int a=0;a<3;++a) for (int b=0;b<3;++b)
             EXPECT_NEAR(rops[i].U(a,b), dops[i].W(b,a), 1e-12);
 }
 
@@ -188,7 +188,7 @@ std::vector<AtomSite> MnOBasis(int s1, int s2)   // the two Mn sublattice spins;
 bool IsOp(const SymOp& op, const Matrix3D<double>& W, const rvec3_t& tau, SpinAction s)
 {
     if (op.sigma!=s) return false;
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (fabs(op.W(i,j)-W(i,j))>1e-9) return false;
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (fabs(op.W(i,j)-W(i,j))>1e-9) return false;
     for (int c=0;c<3;c++)
     {
         double d=(&op.tau.x)[c]-(&tau.x)[c]; d-=floor(d+0.5);
@@ -412,8 +412,8 @@ TEST(SpaceGroup, DirectOfIsTheInverseOfTheReciprocalConvention)
     for (size_t i = 0; i < U.size(); ++i)
     {
         const DirectOp d = DirectOf(U[i]);              // U = W^T  =>  W = U^T, same tau
-        for (int r = 1; r <= 3; ++r)
-        for (int c = 1; c <= 3; ++c)
+        for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
             EXPECT_NEAR(d.W(r,c), W[i].W(r,c), 1e-12) << "op " << i << " element (" << r << "," << c << ")";
         EXPECT_NEAR(d.tau.x, W[i].tau.x, 1e-12) << "op " << i;   // the glide must survive the conversion
         EXPECT_NEAR(d.tau.y, W[i].tau.y, 1e-12) << "op " << i;
@@ -426,7 +426,7 @@ TEST(SpaceGroup, DirectOfIsTheInverseOfTheReciprocalConvention)
     {
         const SymOp    rec = ReciprocalOf(SymOp{w.W, w.tau});
         const DirectOp back= DirectOf(ReciprocalOp{rec.W, rec.tau});
-        for (int r = 1; r <= 3; ++r)
-        for (int c = 1; c <= 3; ++c) EXPECT_NEAR(back.W(r,c), w.W(r,c), 1e-12);
+        for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c) EXPECT_NEAR(back.W(r,c), w.W(r,c), 1e-12);
     }
 }

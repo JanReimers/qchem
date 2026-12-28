@@ -4,7 +4,7 @@
 //! \ingroup qcRadial_BS
 export module qchem.BasisSet.Radial.Evaluators.Slater.Internal.Integrals; 
 import std.compat;
-import qchem.Constants;   // FourPi
+import qchem.Constants;   // Fourπ
 import qchem.Factorials;   // Factorial
 
 export namespace qchem::Slater
@@ -15,7 +15,7 @@ export namespace qchem::Slater
 //     /
 inline double Integral(double a, int l)
 {
-    return FourPi* qchem::Factorial(l+2)/pow(a,l+3);   // Factorial throws for l+2 outside [0,NMax] (l<-2, or a large power-m fit)
+    return Fourπ* qchem::Factorial(l+2)/pow(a,l+3);   // Factorial throws for l+2 outside [0,MaxFactorial] (l<-2, or a large power-m fit)
 }
 
 //--------------------------------------------------------------------

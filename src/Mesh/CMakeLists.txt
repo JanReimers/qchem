@@ -53,7 +53,7 @@ target_include_directories(qcMesh SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-p
 # qcSymmetry: FoldedMesh pairs a mesh with its orbit partition (Symmetry::Lattice_3D::Fold), which is pure
 # INDEX bookkeeping -- no geometry -- so the dependency is on a partition type, not on group theory.
 # qcSymmetry imports nothing from qcMesh, so this closes no cycle (checked both directions 2026-09-08).
-target_link_libraries(qcMesh PUBLIC qcMath qcCommon qcSymmetry qcAD)   # qcAD: the partition weight's gradient
+target_link_libraries(qcMesh PUBLIC qcMath qcCommon qcSymmetry qcAutoDiff)   # qcAutoDiff: the partition weight's gradient
 # BeckePartition.C differentiates its own leaf (the Becke weight) in place: the Enzyme flags ride that one file.
 qchem_enzyme_sources(qcMesh BeckePartition.C)
 

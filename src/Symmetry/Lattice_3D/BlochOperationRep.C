@@ -19,7 +19,7 @@ export module qchem.Symmetry.Lattice_3D.BlochOperationRep;
 import std.compat;
 export import qchem.Symmetry.Molecule.OperationRep;   // AoLMultiplet (centre, angular rep, norms, offset)
 export import qchem.Symmetry.SymOp;                   // SymOp {W|tau,sigma}, fractional direct frame
-export import qchem.Types;                            // mat_t<dcmplx>, rvec3_t, rmat3d_t
+export import qchem.Types;                            // mat_t<dcmplx>, rvec3_t, rmat3_t
 
 export namespace qchem::Symmetry::Lattice_3D
 {
@@ -42,7 +42,7 @@ rvec3_t ImageOfK(const SymOp& g, const rvec3_t& kFrac);
 //! \a trim: the block is at a TRIM k (its irrep's exact fact) -- the phases are then built in \c BlochPhase's exact ±1 form,
 //! the same realification the block's own functions carry, so M is exactly real and a real TRIM block narrows it exactly.
 //! Default false: the transcendental form (Response's cross-block images, unchanged).
-mat_t<dcmplx> BuildBlochOperationRep(const std::vector<Molecule::AoLMultiplet>& lMultiplets, const rmat3d_t& A,
+mat_t<dcmplx> BuildBlochOperationRep(const std::vector<Molecule::AoLMultiplet>& lMultiplets, const rmat3_t& A,
                                      const SymOp& g, const rvec3_t& kFrac, double tol=1e-6, bool trim=false);
 
 } //namespace

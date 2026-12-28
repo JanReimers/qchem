@@ -12,7 +12,7 @@
 //! \ingroup qcMath
 //!
 //! To expand a density \f$\rho(\mathbf{r})\f$ in functions \f$f_a(\mathbf{r})\f$ one first needs the numbers
-//! \f[ \langle f_a|\rho\rangle=\int\overline{f_a(\mathbf{r})}\,\rho(\mathbf{r})\,d^3r. \f]
+//! \f[ \langle f_a|\rho\rangle=\int f_a^*(\mathbf{r})\,\rho(\mathbf{r})\,d^3r. \f]
 //! What they look like depends on the functions:
 //!
 //! | the functions \f$f_a\f$ | the projections | stored as |

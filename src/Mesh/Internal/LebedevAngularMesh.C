@@ -20,7 +20,7 @@ module;
 #include <cassert>
 module qchem.Mesh.Angular;
 import std.compat;
-import qchem.Constants;   // FourPi
+import qchem.Constants;   // Fourπ
 
 namespace qchem::qcMesh
 {
@@ -310,7 +310,7 @@ AngularMesh LebedevAngular(int numDir)
             size_t n=0;
             for (size_t k=0; k<o.nOrbits; k++) GenOh(o.orbits[k], D, W, n);
             assert(n==size_t(numDir));
-            for (int i=0; i<numDir; i++) W[i]*=FourPi;   // normalise: sum W = 4*pi
+            for (int i=0; i<numDir; i++) W[i]*=Fourπ;   // normalise: sum W = 4*pi
             return AngularMesh(std::move(D), std::move(W));
         }
 
@@ -528,7 +528,7 @@ AngularMesh LebedevAngular(int numDir)
     default:
         throw std::runtime_error("LebedevAngular: unsupported numDir (use 1,2,6,8,12,24,30,50 or canonical 86,110,146,170,194,302,350,434)");
     }
-    for (int i=0; i<numDir; i++) W[i]*=FourPi;   // normalise: sum W = 4*pi
+    for (int i=0; i<numDir; i++) W[i]*=Fourπ;   // normalise: sum W = 4*pi
     assert(W.size()==D.size());
     return AngularMesh(std::move(D), std::move(W));
 }

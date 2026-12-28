@@ -35,7 +35,7 @@ class SphericalLMultipletRep : public LMultipletRep
 public:
     explicit SphericalLMultipletRep(HarmonicC2S c2s) : itsC2S(std::move(c2s)) {}
     virtual size_t nComponents() const override {return itsC2S.size();}
-    virtual rmat_t Rep(const rmat3d_t& R) const override;
+    virtual rmat_t Rep(const rmat3_t& R) const override;
     //! A real solid harmonic is a homogeneous polynomial of degree \f$l\f$; the first term of the first
     //! harmonic says it.
     virtual int    L() const override

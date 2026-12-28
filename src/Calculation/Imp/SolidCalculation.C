@@ -1134,7 +1134,7 @@ static void FillHubbardKSumImages(std::vector<qchem::Hamiltonian::HubbardManifol
     std::vector<std::vector<qchem::Hamiltonian::HubbardKSumImage>> images(hubbard.size());
     for (const Matrix3D<double>& W : imposition->foldDirect)
     {
-        const rmat3d_t R=A*W*Ainv;
+        const rmat3_t R=A*W*Ainv;
         for (size_t src=0;src<hubbard.size();src++)
         {
             const rvec3_t f=W*frac[hubbard[src].site];
@@ -4901,11 +4901,11 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
         for (const auto& m : hub->Channels()) cs.push_back({m.site, m.l});
         // The ground state's group: the Shubnikov ops of the decoration the run was BUILT with (all-zero = the space group),
         // and the sites' fractional positions -- both asked of the held lattice.
-        const rmat3d_t Ainv=Invert(itsImp->lat->GetUnitCell().GetCellMatrix());
+        const rmat3_t Ainv=Invert(itsImp->lat->GetUnitCell().GetCellMatrix());
         std::vector<rvec3_t> siteFrac;
         itsImp->st->ForEachSite([&](int, const rvec3_t& r, bool)
-        { siteFrac.push_back(rvec3_t(Ainv(1,1)*r.x+Ainv(1,2)*r.y+Ainv(1,3)*r.z, Ainv(2,1)*r.x+Ainv(2,2)*r.y+Ainv(2,3)*r.z,
-                                     Ainv(3,1)*r.x+Ainv(3,2)*r.y+Ainv(3,3)*r.z)); });
+        { siteFrac.push_back(rvec3_t(Ainv(0,0)*r.x+Ainv(0,1)*r.y+Ainv(0,2)*r.z, Ainv(1,0)*r.x+Ainv(1,1)*r.y+Ainv(1,2)*r.z,
+                                     Ainv(2,0)*r.x+Ainv(2,1)*r.y+Ainv(2,2)*r.z)); });
         const auto qmesh=ref.QMesh(Nq);
         if (qmesh) stars=qchem::Response::FoldQMesh(*qmesh, itsImp->lat->ShubnikovOps(itsImp->setup->decoration), siteFrac, cs, perturbed);
     }
@@ -4957,9 +4957,9 @@ std::vector<SolidCalculation::InterSiteV> SolidCalculation::InterSiteHubbardV(co
     auto manifold=[&](size_t c){ return r.group.empty() ? c : r.group[c]; };   // a resolved response's channel -> its manifold
     std::vector<rvec3_t> tau;                                     // the cell's site positions (Cartesian, a.u.)
     itsImp->st->ForEachSite([&](int, const rvec3_t& x, bool){ tau.push_back(x); });
-    const auto A=itsImp->lat->GetUnitCell().GetCellMatrix();      // columns = a_1..a_3 (Matrix3D is 1-based)
+    const auto A=itsImp->lat->GetUnitCell().GetCellMatrix();      // columns = a_1..a_3
     auto cart=[&](double f1, double f2, double f3)
-    { return rvec3_t(A(1,1)*f1+A(1,2)*f2+A(1,3)*f3, A(2,1)*f1+A(2,2)*f2+A(2,3)*f3, A(3,1)*f1+A(3,2)*f2+A(3,3)*f3); };
+    { return rvec3_t(A(0,0)*f1+A(0,1)*f2+A(0,2)*f3, A(1,0)*f1+A(1,1)*f2+A(1,2)*f3, A(2,0)*f1+A(2,1)*f2+A(2,2)*f3); };
     std::vector<ivec3_t> Rs;                                      // ToRealSpace's image order
     for (int x=0;x<Nq.x;x++) for (int y=0;y<Nq.y;y++) for (int z=0;z<Nq.z;z++) Rs.push_back(ivec3_t(x,y,z));
     for (size_t a=0;a<nJ;a++)                                     // a home-cell site
@@ -5102,7 +5102,7 @@ qchem::Hamiltonian::cHamiltonian& SolidCalculation::ResponseHamiltonian() const 
 const qchem::Hamiltonian::HubbardHandle* SolidCalculation::ResponseHubbard() const {return itsImp->hubbardHandle ? &*itsImp->hubbardHandle : nullptr;}
 const Structure& SolidCalculation::ForceStructure() const {return *itsImp->st;}
 // The whole virial at the converged density and its energy-weighted W (the overlap's virial, the Pulay term, is W's).
-rmat3d_t SolidCalculation::ForceVirial() const
+rmat3_t SolidCalculation::ForceVirial() const
 {
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::ForceVirial: no converged run");
     const BlockedMatrix W=MakeEnergyWeightedDensity();
@@ -5273,7 +5273,7 @@ BlockedMatrix SolidCalculation::MakeEnergyWeightedDensity() const
     return W;
 }
 
-rmat3d_t SolidCalculation::MakeStress() const
+rmat3_t SolidCalculation::MakeStress() const
 {
     const UnitCell& cell=itsImp->lat->GetUnitCell();   // the cell this point was built on
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::MakeStress: no converged run");
@@ -5335,7 +5335,7 @@ SolidGeometryRun MakeSolidGeometryRun(std::shared_ptr<const SolidSetup> setup, s
     // a reference the session accepts as having these ops must not be refused by the map that keeps them.
     const PESGeometry ref=run.surface->Reference();
     double aMax=0.0;
-    for (size_t j=1;j<=3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)+(*ref.cell)(3,j)*(*ref.cell)(3,j)));
+    for (size_t j=0;j<3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(0,j)*(*ref.cell)(0,j)+(*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)));
     if (relaxCell) run.map=std::make_unique<const CellWyckoffMap>(ref, ops, ElasticModel{}, 1e-4*aMax);
     else           run.map=std::make_unique<const WyckoffMap>(ref, ops, 1e-4*aMax);
     return run;

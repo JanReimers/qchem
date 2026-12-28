@@ -16,16 +16,16 @@ using namespace qchem;
 
 namespace
 {
-bool Same(const rmat3d_t& A, const rmat3d_t& B)
+bool Same(const rmat3_t& A, const rmat3_t& B)
 {
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::fabs(A(i,j)-B(i,j))>1e-8) return false;
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(A(i,j)-B(i,j))>1e-8) return false;
     return true;
 }
-bool Contains(const std::vector<rmat3d_t>& G, const rmat3d_t& R) { for (const auto& g : G) if (Same(g,R)) return true; return false; }
-bool IsOrthogonal(const rmat3d_t& R)
+bool Contains(const std::vector<rmat3_t>& G, const rmat3_t& R) { for (const auto& g : G) if (Same(g,R)) return true; return false; }
+bool IsOrthogonal(const rmat3_t& R)
 {
-    const rmat3d_t G=Transpose(R)*R;
-    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::fabs(G(i,j)-(i==j?1.0:0.0))>1e-8) return false;
+    const rmat3_t G=Transpose(R)*R;
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(G(i,j)-(i==j?1.0:0.0))>1e-8) return false;
     return true;
 }
 //! MnO AFM-II: the FCC cell doubled along [111], Mn at 0 and (1/2,1/2,1/2), O at (1/4,1/4,1/4) and (3/4,3/4,3/4)

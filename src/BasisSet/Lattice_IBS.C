@@ -135,7 +135,7 @@ public:
     virtual size_t       GetNumFunctions()          const override {return Cast().size();}
     virtual vec_t<T>     operator()(const rvec3_t& r) const override {return ToScalar<T>(Cast().Eval(r));}
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<T>&) const override
+    virtual Outcome<size_t,AutoDiff::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<T>&) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<size_t>("a lattice block", "function jets");}
     //! Batch: route to the evaluator's point-SET Bloch sum where it has one (GPW -- it pushes the image
     //! sum down into the molecular seam, so a transformed basis transforms once per POINT, not per
@@ -183,43 +183,43 @@ public:
     // the image virials, one walk each; any other engine refuses.  PlaneWave_IBS overrides the pullbacks with exact zeros (its functions do
     // not move with the atoms).  A real TRIM block (T = double) hands its adjoint over widened: the Bloch sums at a TRIM k are real.
     virtual bool CanPullbackOverlap() const override {if constexpr (kOneElectronPullback) return Cast().CanOneElectronPullback(); else return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const override
         {return WeightsPullbackOf(0, w, st, "overlap pullback");}
     virtual bool CanPullbackKinetic() const override {if constexpr (kOneElectronPullback) return Cast().CanOneElectronPullback(); else return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override
         {return WeightsPullbackOf(1, w, st, "kinetic pullback");}
     virtual bool CanVirialOverlap() const override {if constexpr (kOneElectronPullback) return Cast().CanOneElectronPullback(); else return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const PairWeights& w, const Structure* st) const override
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const PairWeights& w, const Structure* st) const override
         {return WeightsVirialOf(0, w, st, "overlap virial");}
     virtual bool CanVirialKinetic() const override {if constexpr (kOneElectronPullback) return Cast().CanOneElectronPullback(); else return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure* st) const override
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure* st) const override
         {return WeightsVirialOf(1, w, st, "kinetic virial");}
     virtual bool CanPullbackNuclear() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", "nuclear pullback");}
 private:
     static constexpr bool kOneElectronPullback = requires (const E& e, const PairWeights& w, const Structure* st)
         { e.CanOneElectronPullback(); e.OneElectronPullback(0, w, st); };
     //! The pair weights (user rulings 2026-12-19, V-BLOCK-DENSITY-SEAL; the overlap's W too, "same ruling for the overlap pullback").
-    Outcome<rvec3vec_t,AD::NoGradient> WeightsPullbackOf(int which, const PairWeights& w, const Structure* st, const char* what) const
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> WeightsPullbackOf(int which, const PairWeights& w, const Structure* st, const char* what) const
     {
         if constexpr (kOneElectronPullback)
         {
             const auto r=Cast().OneElectronPullback(which, w, st);
-            if (!r) return Outcome<rvec3vec_t,AD::NoGradient>::Fail(r.Error());
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(r->gradient);
+            if (!r) return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail(r.Error());
+            return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(r->gradient);
         }
         else return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", what);
     }
-    Outcome<rmat3d_t,AD::NoGradient> WeightsVirialOf(int which, const PairWeights& w, const Structure* st, const char* what) const
+    Outcome<rmat3_t,AutoDiff::NoGradient> WeightsVirialOf(int which, const PairWeights& w, const Structure* st, const char* what) const
     {
         if constexpr (kOneElectronPullback)
         {
             const auto r=Cast().OneElectronPullback(which, w, st);
-            if (!r) return Outcome<rmat3d_t,AD::NoGradient>::Fail(r.Error());
-            return Outcome<rmat3d_t,AD::NoGradient>::Ok(r->virial);
+            if (!r) return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail(r.Error());
+            return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(r->virial);
         }
-        else return ::qchem::BasisSet::NoGeometryDerivativeYet<rmat3d_t>("a lattice block", what);
+        else return ::qchem::BasisSet::NoGeometryDerivativeYet<rmat3_t>("a lattice block", what);
     }
 };
 
@@ -245,7 +245,7 @@ public:
     // d/dR (GeometryOptimizationPlan §13.2): the reciprocal-space Hartree has no 3-centre pullback (its force is the PW structure-factor
     // row in OpenWork §2, not this face).
     virtual bool CanPullbackRepulsion3C(const cFIT_CD_ABS&) const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsion3CPullback(const cFIT_CD_ABS&, const hmat_t<T>&, const cvec_t&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsion3CPullback(const cFIT_CD_ABS&, const hmat_t<T>&, const cvec_t&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", "3-centre repulsion pullback");}
 };
 

@@ -28,7 +28,7 @@ double PropagatedFockBound(const rmat_t& absV, const rmat_t& E, const rmat_t& ab
     if (E.rows()!=n || E.columns()!=n || absDprime.rows()!=m || absDprime.columns()!=m)
         throw std::invalid_argument("PropagatedFockBound: V is "+std::to_string(n)+"x"+std::to_string(m)+", E "+std::to_string(E.rows())
                                     +", D' "+std::to_string(absDprime.rows())+" -- E must be n x n and D' m x m");
-    const rmat_t B=rmat_t(blaze::trans(absV)*E)*absV;   // |V|^dag E |V|
+    const rmat_t B=rmat_t(blazem::trans(absV)*E)*absV;   // |V|^dag E |V|
     const rmat_t Y=B*absDprime;
     double s=0.0;
     for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) { const double y=Y(i,j)+Y(j,i); s+=y*y; }

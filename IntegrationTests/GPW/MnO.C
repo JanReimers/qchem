@@ -32,7 +32,7 @@
 #include "forward.H"          // BandsTests: the band gate's door to the run's own basis and Hamiltonian at the converged D
 
 import qchem.Structure;                          // Molecule, Atom
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.SCFCap;                             // IterationBudget: the convergence PANEL's budget (doc/SCFRobustnessPlan.md §4)
 import qchem.UnitCell;                           // UnitCell, FCCUnitCell
 import qchem.Matrix3D;                           // Matrix3D<double> (the rhombohedral AFM-II cell matrix)
@@ -136,7 +136,7 @@ TEST(GPW_MnO, Γ_Pol_SeedMirror)
     auto sphereMoment=[&](const rvec3_t& c)
     {
         const int nr=32, nt=12, np=24;
-        const double R=2.0, dr=R/nr, dc=2.0/nt, dp=2*Pi/np;
+        const double R=2.0, dr=R/nr, dc=2.0/nt, dp=2*π/np;
         double m=0;
         for (int i=0;i<nr;i++) for (int j=0;j<nt;j++) for (int k=0;k<np;k++)
         {

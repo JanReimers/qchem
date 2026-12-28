@@ -4,7 +4,7 @@
 //! \ingroup qcStructure
 export module qchem.ReciprocalLattice;
 import std.compat;
-import qchem.Constants;   // FourPi
+import qchem.Constants;   // Fourπ
 export import qchem.UnitCell;
 import qchem.Vector3D;    // rvec3_t + its dot product (G*G)
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
@@ -40,18 +40,18 @@ public:
     {
         if (m.x==0 && m.y==0 && m.z==0) return 0.0;
         rvec3_t G=itsCell.ToCartesian(rvec3_t(m));   // G = B m
-        return FourPi/(G*G);
+        return Fourπ/(G*G);
     }
     //! \brief Its STRAIN derivative (doc/Records/CellHalf_Design.md §5): under \f$A\to(1+\varepsilon)A\f$ with \a m held, \f$G\to(1+\varepsilon)^{-\top}G\f$,
-    //! so \f$\partial|G|^2/\partial\varepsilon_{ab}=-2G_aG_b\f$ and \f$\partial k/\partial\varepsilon_{ab}=2k\,G_aG_b/|G|^2\f$ (\f$m=0\to0\f$).  Matrix3D is 1-based.
-    rmat3d_t CoulombKernelStrain(const ivec3_t& m) const
+    //! so \f$\partial|G|^2/\partial\varepsilon_{ab}=-2G_aG_b\f$ and \f$\partial k/\partial\varepsilon_{ab}=2k\,G_aG_b/|G|^2\f$ (\f$m=0\to0\f$).
+    rmat3_t CoulombKernelStrain(const ivec3_t& m) const
     {
-        rmat3d_t d(0,0,0, 0,0,0, 0,0,0);
+        rmat3_t d(0,0,0, 0,0,0, 0,0,0);
         if (m.x==0 && m.y==0 && m.z==0) return d;
         const rvec3_t G=itsCell.ToCartesian(rvec3_t(m));
-        const double G2=G*G, s=2.0*FourPi/(G2*G2);
+        const double G2=G*G, s=2.0*Fourπ/(G2*G2);
         const double c[3]={G.x,G.y,G.z};
-        for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) d(a,b)=s*c[a-1]*c[b-1];
+        for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) d(a,b)=s*c[a]*c[b];
         return d;
     }
     //! \brief The same kernel at a SHIFTED wave vector, \f$4\pi/|G+q|^2\f$ with \f$G+q=B(m+q)\f$ and \a q fractional
@@ -62,7 +62,7 @@ public:
         const rvec3_t mq=rvec3_t(m)+q;
         if (mq.x==0.0 && mq.y==0.0 && mq.z==0.0) return 0.0;
         rvec3_t G=itsCell.ToCartesian(mq);
-        return FourPi/(G*G);
+        return Fourπ/(G*G);
     }
 
 private:

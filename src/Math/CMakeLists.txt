@@ -19,7 +19,7 @@ target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Constants.C
     intpow.C
     Factorials.C
-    BlazeCore.C
+    Internal/BlazeCore.C
     Blaze.C
     BlasProducts.C                        # explicit BLAS products for the shapes Blaze keeps on its own kernel (n x n result, long reduction)
     Types.C

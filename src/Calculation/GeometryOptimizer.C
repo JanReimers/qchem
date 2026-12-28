@@ -18,8 +18,9 @@
 export module qchem.GeometryOptimizer;
 import std.compat;
 export import qchem.PotentialEnergySurface;   // the surface it drives, PESGeometry, PESFailure
-export import qchem.Optimize;                 // the cost faces, the stepper, Minimize, BFGS-RFO
-export import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3d_t
+export import qchem.Optimize.Minimize;        // the cost faces, the stepper, the stopping rule, the driver
+export import qchem.Optimize.TrustRegion;     // TrustOptions
+export import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3_t
 import qchem.Blaze;                           // eigen
 import qchem.Reporting;                       // the point's SCF iterations, into the minimizer's row
 import qchem.Policy;                          // the Auto algorithm choice reports itself
@@ -52,7 +53,7 @@ public:
 //! One point-group operation for \c CartesianMap's symmetrization: atom a goes to atom \c perm[a], at \c rotation · R_a (about the origin).
 struct SymmetryOperation
 {
-    rmat3d_t            rotation;
+    rmat3_t            rotation;
     std::vector<size_t> perm;
 };
 
@@ -138,7 +139,7 @@ public:
     //! THROWS when \a energyNoise < 0 or \a atomCurvature <= 0.
     PESCost(PotentialEnergySurface& surface, const CoordinateMap& map, double energyNoise, double atomCurvature);
     size_t Dimension() const override {return itsMap.Dimension();}
-    Outcome<Optimize::CostValue, PESFailure> EvaluateTyped(const rvec_t& q, const Optimize::Want&) override;
+    Outcome<Optimize::CostValue, PESFailure> EvaluateTyped(const rvec_t& q) override;
     rvec_t Project(const rvec_t& q, const rvec_t& v) const override {return itsMap.Project(q, v);}
     //! The larger of HALF the client's energy noise (one point's share) and the value's roundoff.
     double Noise(const rvec_t&, double value) const override;

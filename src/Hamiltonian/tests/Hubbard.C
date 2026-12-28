@@ -240,15 +240,15 @@ AoLMultiplet DMultiplet(size_t offset=0)
 }
 
 //! O_h as the 48 signed permutation matrices.
-std::vector<rmat3d_t> Oh()
+std::vector<rmat3_t> Oh()
 {
-    std::vector<rmat3d_t> ops;
+    std::vector<rmat3_t> ops;
     int perm[6][3]={{0,1,2},{0,2,1},{1,0,2},{1,2,0},{2,0,1},{2,1,0}};
     for (auto& pm : perm)
         for (int sgn=0; sgn<8; sgn++)
         {
-            rmat3d_t R(0,0,0, 0,0,0, 0,0,0);
-            for (int r=0;r<3;r++) R(r+1, pm[r]+1) = ((sgn>>r)&1) ? -1.0 : 1.0;   // Matrix3D is 1-based
+            rmat3_t R(0,0,0, 0,0,0, 0,0,0);
+            for (int r=0;r<3;r++) R(r, pm[r]) = ((sgn>>r)&1) ? -1.0 : 1.0;
             ops.push_back(R);
         }
     return ops;

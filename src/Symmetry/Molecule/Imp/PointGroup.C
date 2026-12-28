@@ -1,7 +1,7 @@
 // File: Symmetry/Imp/PointGroup.C  Implementation of point-group operations + primitives.
 module qchem.Symmetry.Molecule.PointGroup;
 import std.compat;
-import qchem.Constants;   // Pi, Square
+import qchem.Constants;   // π, Square
 import qchem.Matrix3D;      // Matrix3D, Eigen3 + SymEigen3 (real symmetric 3x3 eigensolve)
 
 namespace qchem::Symmetry::Molecule
@@ -39,9 +39,9 @@ using PointOp=SymOp;
 static PointOp At(const Matrix3D<double>& W) {return {W, rvec3_t(0,0,0), SpinAction::None};}
 PointOp E        () {return At(Matrix3D<double>(1,0,0, 0,1,0, 0,0,1));}
 PointOp Inversion() {return At(Matrix3D<double>(-1,0,0,0,-1,0,0,0,-1));}
-PointOp Cn   (const rvec3_t& axis, int n, int power) {const rvec3_t u=Normalize(axis); return At(RotMatrix(u, 2.0*Pi*power/n));}
+PointOp Cn   (const rvec3_t& axis, int n, int power) {const rvec3_t u=Normalize(axis); return At(RotMatrix(u, 2.0*π*power/n));}
 PointOp Sigma(const rvec3_t& normal)                 {return At(ReflMatrix(Normalize(normal)));}
-PointOp Sn   (const rvec3_t& axis, int n, int power) {const rvec3_t u=Normalize(axis); return At(ReflMatrix(u) * RotMatrix(u, 2.0*Pi*power/n));}
+PointOp Sn   (const rvec3_t& axis, int n, int power) {const rvec3_t u=Normalize(axis); return At(ReflMatrix(u) * RotMatrix(u, 2.0*π*power/n));}
 } // namespace Op
 
 rvec3_t Centroid(const std::vector<SymPoint>& pts)

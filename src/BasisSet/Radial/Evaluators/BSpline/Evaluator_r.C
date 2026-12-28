@@ -6,7 +6,7 @@ module;
 #include <cassert>
 export module qchem.BasisSet.Radial.Evaluators.BSpline.IBS_r;
 import std.compat;
-import qchem.Constants;   // FourPi
+import qchem.Constants;   // Fourπ
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.Common;
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.GLQuadrature;
@@ -35,12 +35,12 @@ public:
 
     double Overlap(size_t i,size_t j) const 
     {
-        return BilinearForm{IdentityOperator{}}(splines[i],splines[j])*FourPi*ns[i]*ns[j]; 
+        return BilinearForm{IdentityOperator{}}(splines[i],splines[j])*Fourπ*ns[i]*ns[j]; 
     } 
     double Grad2  (size_t i,size_t j) const 
     {
         static const auto T = -Dx<2>{};
-        return BilinearForm{T}(splines[i],splines[j])*FourPi*ns[i]*ns[j]; 
+        return BilinearForm{T}(splines[i],splines[j])*Fourπ*ns[i]*ns[j]; 
     } 
     double Inv_r1 (size_t i,size_t j) const 
     {
@@ -50,7 +50,7 @@ public:
             assert(r!=0.0);
             return a(r)*b(r)/r;
         };
-        return itsGL1D->Integrate(xm1)*FourPi*ns[i]*ns[j];
+        return itsGL1D->Integrate(xm1)*Fourπ*ns[i]*ns[j];
     } 
     double Inv_r2 (size_t i,size_t j) const 
     {
@@ -60,22 +60,22 @@ public:
             assert(r!=0.0);
             return a(r)*b(r)/(r*r);
         };
-        return itsGL1D->Integrate(xm2)*FourPi*ns[i]*ns[j];
+        return itsGL1D->Integrate(xm2)*Fourπ*ns[i]*ns[j];
     } 
     double Charge (size_t i) const
     {
-        return LinearForm{IdentityOperator{}}(splines[i])*ns[i]*FourPi;
+        return LinearForm{IdentityOperator{}}(splines[i])*ns[i]*Fourπ;
     }
     double Norm   (size_t i) const
     {
-        return 1.0/sqrt(BilinearForm{IdentityOperator{}}(splines[i],splines[i])*FourPi);
+        return 1.0/sqrt(BilinearForm{IdentityOperator{}}(splines[i],splines[i])*Fourπ);
     }
 
     // Future RKB support.
     // double Grad2  (size_t i,size_t j,const Evaluator_r& b) const 
     // {
     //     static const auto T = -Dx<2>{};
-    //     return BilinearForm{T}(splines[i],b.splines[j])*FourPi*ns[i]*b.ns[j]; 
+    //     return BilinearForm{T}(splines[i],b.splines[j])*Fourπ*ns[i]*b.ns[j]; 
     // } 
     // double Inv_r2 (size_t i,size_t j,const Evaluator_r& _b) const 
     // {
@@ -85,7 +85,7 @@ public:
     //         assert(r!=0.0);
     //         return a(r)*b(r)/(r*r);
     //     };
-    //     return itsGL1D->Integrate(xm2)*FourPi*ns[i]*_b.ns[j];
+    //     return itsGL1D->Integrate(xm2)*Fourπ*ns[i]*_b.ns[j];
     // } 
 
     using Evaluators::Evaluator::Norm;

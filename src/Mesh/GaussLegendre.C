@@ -11,7 +11,7 @@
 // on a size-n vector.  The Fortran uses x(n+1-i), i.e. 0-based x[n-i].  We follow the Fortran.
 export module qchem.Mesh.GaussLegendre;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 export import qchem.Types;
 
 export namespace qchem::qcMesh
@@ -38,7 +38,7 @@ GaussLegendre::GaussLegendre(int n, double a, double b)
     double xm=0.5*(b+a), xl=0.5*(b-a);
     for (int i=1; i<=m; i++)
     {
-        double z=cos(Pi*(i-0.25)/(n+0.5)), z1, pp;
+        double z=cos(π*(i-0.25)/(n+0.5)), z1, pp;
         do
         {
             double p1=1.0, p2=0.0;

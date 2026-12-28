@@ -14,7 +14,9 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-import qchem.Optimize;
+import qchem.Optimize.Minimize;
+import qchem.Optimize.BFGS_RFO;
+import qchem.Optimize.L_BFGS;
 import qchem.Blaze;
 
 using namespace qchem;
@@ -30,12 +32,12 @@ public:
     using G_t = std::function<rvec_t(const rvec_t&)>;
     Model(size_t n, V_t v, G_t g) : itsN(n), itsV(std::move(v)), itsG(std::move(g)) {}
     size_t Dimension() const override {return itsN;}
-    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q, const Want& want) override
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) override
     {
         ++evaluations; visited.push_back(q);
         if (failAt && evaluations==*failAt) return Outcome<CostValue, CostFailure>::Fail({"model failure"});
         CostValue c; c.value=itsV(q);
-        if (want.gradient) c.gradient=itsG(q);
+        c.gradient=itsG(q);
         return Outcome<CostValue, CostFailure>::Ok(c);
     }
     size_t evaluations=0;
@@ -184,7 +186,7 @@ class NoisyValueBowl : public virtual Cost
 public:
     explicit NoisyValueBowl(double amp) : itsAmp(amp) {}
     size_t Dimension() const override {return 3;}
-    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q, const Want&) override
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) override
     {
         ++evaluations;
         double h=0.0; for (size_t i=0;i<3;++i) h+=std::sin(1e4*q[i]*(i+1.37));
@@ -240,7 +242,7 @@ class HeldBowl : public virtual Cost, public virtual Projected
 public:
     explicit HeldBowl(rmat_t A) : itsA(std::move(A)) {}
     size_t Dimension() const override {return itsA.rows();}
-    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q, const Want&) override
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) override
     {
         ++evaluations; visited.push_back(q);
         return Outcome<CostValue, CostFailure>::Ok(CostValue{0.5*blazem::dot(q, rvec_t(itsA*q)), itsA*q});
@@ -256,7 +258,7 @@ class ExactHessianBowl : public virtual Cost, public virtual ModelHessian
 public:
     explicit ExactHessianBowl(rmat_t A) : itsA(std::move(A)) {}
     size_t Dimension() const override {return itsA.rows();}
-    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q, const Want&) override
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) override
     {
         ++evaluations;
         return Outcome<CostValue, CostFailure>::Ok(CostValue{0.5*blazem::dot(q, rvec_t(itsA*q)), itsA*q});
@@ -316,11 +318,11 @@ TEST(Minimize, ACarriedCurvatureResumesWhereTheStoppedRunLeftOff)
     BFGS_RFO s1(UnitCurvature());
     auto F=Minimize(first, s1, Tight(cut), start);
     ASSERT_FALSE(bool(F)) << "capped at " << cut << " steps";
-    // The incumbent it stopped at: the last ACCEPTED evaluation (the history and the model's visited points run in step).
+    const rvec_t stoppedAt=F.Error().q;   // the last ACCEPTED evaluation (the history and the model's visited points run in step)
     const auto& h=F.Error().history;
     ASSERT_EQ(h.size(), first.visited.size());
     size_t inc=0; for (size_t k=0;k<h.size();++k) if (h[k].accepted) inc=k;
-    const rvec_t stoppedAt=first.visited[inc];
+    EXPECT_EQ(stoppedAt, first.visited[inc]);
     Model second=Bowl(A, Vec({0,0,0,0,0,0}));
     BFGS_RFO s2(UnitCurvature());
     s2.Seed(s1.Carried());
@@ -332,6 +334,9 @@ TEST(Minimize, ACarriedCurvatureResumesWhereTheStoppedRunLeftOff)
     Model third=Bowl(A, Vec({0,0,0,0,0,0}));
     ASSERT_TRUE(bool(Minimize(third, s3, Tight(), start)));
     EXPECT_FALSE(s3.Seeded()) << "a 2 x 2 curvature is not a 6-d cost's";
+    s3.Seed({rmat_t(2, 6, 1.0), 0.1});
+    s3.Start(third, start);
+    EXPECT_FALSE(s3.Seeded()) << "nor is a 2 x 6 one";
 }
 
 namespace
@@ -342,7 +347,7 @@ class TypedBowl : public virtual tCost<TypedFailure>
 {
 public:
     size_t Dimension() const override {return 3;}
-    Outcome<CostValue, TypedFailure> EvaluateTyped(const rvec_t& q, const Want&) override
+    Outcome<CostValue, TypedFailure> EvaluateTyped(const rvec_t& q) override
     {
         if (++evaluations==3) return Outcome<CostValue, TypedFailure>::Fail({42, "typed model failure"});
         return Outcome<CostValue, TypedFailure>::Ok(CostValue{0.5*blazem::dot(q, q), q});
@@ -355,7 +360,7 @@ class NeedsLeastSquares : public virtual Stepper
 public:
     std::string                Name() const override {return "test-LM";}
     std::optional<std::string> Refuse(const Cost&) const override {return "needs LeastSquares; this cost offers Cost";}
-    void     Start  (const Cost&, const rvec_t&, const CostValue&) override {}
+    void     Start  (const Cost&, const rvec_t&) override {}
     Proposal Propose(const rvec_t&, const CostValue&) override {return {};}
     Verdict  Tell   (const rvec_t&, const CostValue&, double) override {return {};}
 };
@@ -381,6 +386,14 @@ TEST(Minimize, RefusalsAndFailuresAreOutcomes)
         EXPECT_EQ(R.Error().why, Failure::Why::MaxSteps);
         EXPECT_EQ(S.evaluations, 3u);
     }
+    {   // a budget of no steps at all: the start is evaluated, and nothing else
+        Model S=Bowl(Diag({1.0, 1.0, 1.0}), Vec({0,0,0}));
+        BFGS_RFO bfgs;
+        auto R=Minimize(S, bfgs, Tight(0), Vec({1,1,1}));
+        ASSERT_FALSE(bool(R));
+        EXPECT_EQ(R.Error().why, Failure::Why::MaxSteps);
+        EXPECT_EQ(S.evaluations, 1u);
+    }
     {   // a stepper that needs a missing face refuses BEFORE any evaluation
         Model S=Bowl(Diag({1.0, 1.0, 1.0}), Vec({0,0,0}));
         NeedsLeastSquares lm;
@@ -402,6 +415,7 @@ TEST(Minimize, RefusalsAndFailuresAreOutcomes)
         Model S=Bowl(Diag({1.0, 1.0, 1.0}), Vec({0,0,0}));
         BFGS_RFO bfgs;
         EXPECT_THROW((void)Minimize(S, bfgs, Tight(), Vec({1,1})), std::invalid_argument);
+        EXPECT_EQ(S.evaluations, 0u) << "the driver says so, before the cost is asked";
         BFGS_RFO::Options o; o.trust.min=0.0;
         EXPECT_THROW(BFGS_RFO{o}, std::invalid_argument);
         EXPECT_THROW(GradientStepValue(0.0, 1e-4, 1e-3, 1e-6, 10), std::invalid_argument);
@@ -413,17 +427,18 @@ TEST(Minimize, TheConventionalRuleJudgesGradientThenStepOrValue)
     const GradientStepValue rule(1e-4, 1e-4, 1e-3, 1e-6, 5);
     const rvec_t small=Vec({1e-5, -1e-5}), big=Vec({1e-3, 0.0}), tiny=Vec({1e-4, 0.0}), long_=Vec({1e-2, 0.0});
     using D=StoppingRule::Decision;
-    EXPECT_EQ(rule.Judge({0, 1.0, &small, nullptr, 0.0}),   D::Converged) << "at the start the gradient alone decides";
-    EXPECT_EQ(rule.Judge({1, 1.0, &small, &tiny, 1e-3}),    D::Converged) << "a short step";
-    EXPECT_EQ(rule.Judge({1, 1.0, &small, &long_, 1e-7}),   D::Converged) << "a long step with a small value change";
-    EXPECT_EQ(rule.Judge({1, 1.0, &small, &long_, 1e-3}),   D::Continue)  << "a long step and a large change";
-    EXPECT_EQ(rule.Judge({1, 1.0, &big, &tiny, 0.0}),       D::Continue)  << "the gradient fails";
-    EXPECT_EQ(rule.Judge({5, 1.0, &big, &tiny, 0.0}),       D::Budget);
+    EXPECT_EQ(rule.Judge({0, 1.0, small, nullptr, 1.0}),   D::Converged) << "at the start the gradient alone decides: no step yet, so no change to look at";
+    EXPECT_EQ(rule.Judge({1, 1.0, small, &tiny, 1e-3}),    D::Converged) << "a short step";
+    EXPECT_EQ(rule.Judge({1, 1.0, small, &long_, 1e-7}),   D::Converged) << "a long step with a small value change";
+    EXPECT_EQ(rule.Judge({1, 1.0, small, &long_, 1e-3}),   D::Continue)  << "a long step and a large change";
+    EXPECT_EQ(rule.Judge({1, 1.0, small, &long_, -1e-3}),   D::Continue)  << "a large fall is a large change";
+    EXPECT_EQ(rule.Judge({1, 1.0, big, &tiny, 0.0}),       D::Continue)  << "the gradient fails";
+    EXPECT_EQ(rule.Judge({5, 1.0, big, &tiny, 0.0}),       D::Budget);
     // A NaN component never reads as small (D-NAN-SWALLOW-PROD): std::max dropped it, so a step {1e-4, NaN} read as a short step and stopped.
     const double nan=std::numeric_limits<double>::quiet_NaN();
     const rvec_t nanStep=Vec({1e-4, nan}), nanGrad=Vec({1e-5, nan});
-    EXPECT_EQ(rule.Judge({1, 1.0, &small, &nanStep, 1e-3}), D::Continue)  << "a NaN step is not a short step";
-    EXPECT_EQ(rule.Judge({1, 1.0, &nanGrad, &tiny, 0.0}),   D::Continue)  << "a NaN gradient is not a small one";
+    EXPECT_EQ(rule.Judge({1, 1.0, small, &nanStep, 1e-3}), D::Continue)  << "a NaN step is not a short step";
+    EXPECT_EQ(rule.Judge({1, 1.0, nanGrad, &tiny, 0.0}),   D::Continue)  << "a NaN gradient is not a small one";
 }
 
 // A value or a gradient that is not finite is a FAILED EVALUATION, whichever stepper asked and wherever in the run it happens.  Without the
@@ -472,6 +487,10 @@ TEST(Minimize, TheTrustRadiiAreOrdered)
     for (const TrustOptions bad : {TrustOptions{0.3, 1.0, 2.0}, TrustOptions{0.3, 1.0, 0.5}, TrustOptions{0.3, 0.2, 1e-6}, TrustOptions{0.3, 1.0, 0.0}})
         EXPECT_THROW(TrustRegion{bad}, std::invalid_argument) << "initial " << bad.initial << " max " << bad.max << " min " << bad.min;
     EXPECT_NO_THROW((TrustRegion{TrustOptions{0.3, 0.3, 0.3}})) << "a fixed radius is allowed";
+    TrustRegion r({0.3, 1.0, 1e-3});
+    r.ResetTo(7.0);  EXPECT_EQ(r.Radius(), 1.0);
+    r.ResetTo(1e-9); EXPECT_EQ(r.Radius(), 1e-3);
+    r.Reset();       EXPECT_EQ(r.Radius(), 0.3);
 }
 
 // A resumed run may stop before its first step (its start already meets the rule).  What it was handed must still be there to hand on, and
@@ -504,10 +523,11 @@ TEST(Minimize, EachGradientThresholdOfTheRuleIsHeldByItself)
     using D=StoppingRule::Decision;
     const rvec_t even(9, 4.0e-4), small(9, 2.0e-4), step(9, 1e-5);
     rvec_t spike(9, 0.0); spike[4]=8.0e-4;                             // rms 2.7e-4
-    EXPECT_EQ(rule.Judge({1, 1.0, &even,  &step, 0.0}), D::Continue)  << "the largest component passes, the rms does not";
-    EXPECT_EQ(rule.Judge({1, 1.0, &spike, &step, 0.0}), D::Continue)  << "the rms passes, the largest component does not";
-    EXPECT_EQ(rule.Judge({1, 1.0, &small, &step, 0.0}), D::Converged) << "both pass";
-    EXPECT_EQ(rule.Judge({0, 1.0, &even,  nullptr, 0.0}), D::Continue) << "the start is held to both as well";
+    EXPECT_EQ(rule.Judge({1, 1.0, even,  &step, 0.0}), D::Continue)  << "the largest component passes, the rms does not";
+    EXPECT_EQ(rule.Judge({1, 1.0, spike, &step, 0.0}), D::Continue)  << "the rms passes, the largest component does not";
+    EXPECT_EQ(rule.Judge({1, 1.0, -spike, &step, 0.0}), D::Continue) << "nor when that component points the other way";
+    EXPECT_EQ(rule.Judge({1, 1.0, small, &step, 0.0}), D::Converged) << "both pass";
+    EXPECT_EQ(rule.Judge({0, 1.0, even,  nullptr, 0.0}), D::Continue) << "the start is held to both as well";
 }
 
 // The radius schedule, one trial at a time.  Every prediction here is far above the noise.
@@ -522,6 +542,7 @@ TEST(Minimize, TheTrustRadiusFollowsItsSchedule)
                           Case{"half of what was predicted: held",                  0.2,   {.change=-0.5, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.2},
                           Case{"a tenth of what was predicted: shrinks",            0.2,   {.change=-0.1, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.1},
                           Case{"the same, near the smallest radius: no further",    1.5e-3,{.change=-0.1, .predicted=-1.0, .noise=1e-6, .length=1.5e-3,.limited=true},  K::Accept,    1e-3},
+                          Case{"a promise below the noise says nothing: held",      0.2,   {.change= 0.0, .predicted=-1e-7, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.2},
                           Case{"a rise: rejected, and cut harder",                  0.2,   {.change= 1.0, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Reject,    0.05},
                           Case{"a rise at the smallest radius: the run is over",    1e-3,  {.change= 1.0, .predicted=-1.0, .noise=1e-6, .length=1e-3,  .limited=true},  K::Collapsed, 0.25e-3}})
     {
@@ -540,7 +561,7 @@ class TurningSpaceBowl : public virtual Cost, public virtual Projected
 public:
     explicit TurningSpaceBowl(bool turns) : itsTurns(turns) {}
     size_t Dimension() const override {return 3;}
-    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q, const Want&) override {return Outcome<CostValue, CostFailure>::Ok(At(q));}
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) override {return Outcome<CostValue, CostFailure>::Ok(At(q));}
     rvec_t Project(const rvec_t& q, const rvec_t& v) const override {return itsTurns ? rvec_t(v-(blazem::dot(q, v)/blazem::dot(q, q))*q) : v;}
     //! What the driver hands a stepper: the value and the projected gradient.
     CostValue At(const rvec_t& q) const {const rvec_t g=Vec({q[0]+0.3*q[1], 2.0*q[1]+0.3*q[0], 5.0*q[2]}); return {0.5*blazem::dot(q, g), Project(q, g)};}
@@ -560,7 +581,7 @@ TEST_P(BothSteppers, AStepTeachesTheModelItsCurvatureAcceptedOrNot)
         const rvec_t q=Vec({0.6,-0.5,0.4});
         const CostValue here=S.At(q);
         auto stepper=Make(12.0);   // far stiffer than the bowl: a short step, inside the radius
-        stepper->Start(S, q, here);
+        stepper->Start(S, q);
         const Proposal p=stepper->Propose(q, here);
         ASSERT_EQ(p.step.size(), 3u) << what;
         ASSERT_FALSE(p.limited) << what;
@@ -580,6 +601,302 @@ TEST_P(BothSteppers, AStepTeachesTheModelItsCurvatureAcceptedOrNot)
             EXPECT_LT(blazem::norm(rvec_t(d/blazem::norm(d)-back/blazem::norm(back))), 1e-12) << what;
         }
     }
+}
+
+namespace
+{
+//! A slope whose "projector" halves every vector: not a projector, so no eigenvalue is 1 and the step space reads as empty, while the gradient is there.
+class HalvingSlope : public virtual Cost, public virtual Projected
+{
+public:
+    explicit HalvingSlope(double gradient) : itsGradient(gradient) {}
+    size_t Dimension() const override {return 2;}
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) override {return Outcome<CostValue, CostFailure>::Ok({itsGradient*q[0], Vec({itsGradient, 0.0})});}
+    rvec_t Project(const rvec_t&, const rvec_t& v) const override {return 0.5*v;}
+private:
+    double itsGradient;
+};
+//! A rule that is never content with a start.
+class WantsAStep : public virtual StoppingRule
+{
+public:
+    Decision Judge(const IterationState& s) const override {return s.step ? Decision::Converged : Decision::Continue;}
+};
+}
+
+// AN EMPTY PROPOSAL IS NOT A MINIMUM BY ITSELF.  The driver used to call it converged, which only the stopping rule may say.
+TEST(Minimize, NothingToProposeIsAMinimumOnlyIfTheRuleSaysSo)
+{
+    HalvingSlope S(1.0);
+    BFGS_RFO bfgs;
+    auto R=Minimize(S, bfgs, Tight(), Vec({0.0,0.0}));
+    ASSERT_FALSE(bool(R)) << "a slope of 1 ended as a minimum";
+    EXPECT_EQ(R.Error().why, Failure::Why::NothingMoves) << R.Error().details;
+    EXPECT_EQ(R.Error().history.size(), 1u);
+    // L-BFGS proposes nothing only where the gradient is exactly zero.  A rule that wants a step all the same does not get a minimum either.
+    Model flat(2, [](const rvec_t&){return 0.0;}, [](const rvec_t&){return Vec({0.0,0.0});});
+    L_BFGS lbfgs;
+    auto F=Minimize(flat, lbfgs, WantsAStep(), Vec({0.0,0.0}));
+    ASSERT_FALSE(bool(F));
+    EXPECT_EQ(F.Error().why, Failure::Why::NothingMoves) << F.Error().details;
+}
+
+TEST(Minimize, TheSteppersRefuseOptionsThatMeanNothing)
+{
+    EXPECT_THROW((BFGS_RFO{{.trust={}, .initialCurvature=0.0}}), std::invalid_argument);
+    EXPECT_THROW((L_BFGS{{.trust={}, .initialCurvature=-1.0, .memory=8}}), std::invalid_argument);
+    EXPECT_THROW((L_BFGS{{.trust={}, .initialCurvature=0.5, .memory=0}}), std::invalid_argument);
+    EXPECT_THROW((L_BFGS{{.trust={0.3, 0.1, 1e-6}, .initialCurvature=0.5, .memory=8}}), std::invalid_argument);
+}
+
+// THE MODEL'S PROMISE is the whole quadratic, not its slope alone.  Here the model is exact, so a step cut by the radius comes out exactly as promised and the radius doubles.
+// By the slope alone the promise would be 0.15 for a gain of 0.105: a ratio of 0.7, and no growth.
+TEST_P(BothSteppers, AnExactModelIsTrustedFurther)
+{
+    Model S=Bowl(Diag({1.0, 1.0}), Vec({0,0}));
+    auto stepper=Make(1.0);
+    const rvec_t q=Vec({0.5, 0.0});
+    const CostValue here=*S.Evaluate(q);
+    stepper->Start(S, q);
+    const Proposal p=stepper->Propose(q, here);
+    ASSERT_TRUE(p.limited);
+    EXPECT_EQ(p.bound, 0.3);
+    EXPECT_NEAR(blazem::norm(p.step), 0.3, 1e-14);
+    const rvec_t q1=q+p.step;
+    const CostValue there=*S.Evaluate(q1);
+    ASSERT_NEAR(there.value-here.value, -0.105, 1e-14);
+    ASSERT_EQ(stepper->Tell(p.step, there, 0.0).kind, Verdict::Kind::Accept);
+    EXPECT_EQ(stepper->Propose(q1, there).bound, 0.6);
+    // Half of what the model promised: neither good enough to grow nor bad enough to shrink.
+    stepper->Start(S, q);
+    const Proposal again=stepper->Propose(q, here);
+    ASSERT_EQ(stepper->Tell(again.step, CostValue{here.value-0.5*0.105, there.gradient}, 0.0).kind, Verdict::Kind::Accept);
+    EXPECT_EQ(stepper->Propose(q1, there).bound, 0.3);
+}
+
+// A STEPPER STARTS EACH RUN AFRESH: the radius and what it learned belong to the run before, unless they are handed over on purpose (CurvatureCarrier).
+TEST_P(BothSteppers, ANewRunForgetsTheLast)
+{
+    Model S=Bowl(Diag({1.0, 3.0}), Vec({0,0}));
+    auto stepper=Make(2.0);
+    const rvec_t q=Vec({2.0, 0.5});
+    const CostValue here=*S.Evaluate(q);
+    stepper->Start(S, q);
+    const Proposal first=stepper->Propose(q, here);
+    const rvec_t q1=q+first.step;
+    const CostValue there=*S.Evaluate(q1);
+    ASSERT_EQ(stepper->Tell(first.step, there, 0.0).kind, Verdict::Kind::Accept);
+    const Proposal second=stepper->Propose(q, here);   // asked the same question
+    ASSERT_GT(second.bound, first.bound) << "the run did not change the radius: the test shows nothing";
+    ASSERT_GT(blazem::norm(rvec_t(second.step/blazem::norm(second.step)-first.step/blazem::norm(first.step))), 1e-3) << "nor the model";
+    stepper->Start(S, q);
+    const Proposal fresh=stepper->Propose(q, here);
+    EXPECT_EQ(fresh.bound, first.bound);
+    EXPECT_EQ(blazem::norm(rvec_t(fresh.step-first.step)), 0.0);
+}
+
+// A step along which the slope FELL is not a curvature a quasi-Newton model can hold: the model stays as it was.
+TEST_P(BothSteppers, ANegativeCurvatureTeachesNothing)
+{
+    Model S=Bowl(Diag({1.0, 1.0}), Vec({0,0}));
+    const rvec_t q=Vec({0.2, 0.1});
+    const CostValue here=*S.Evaluate(q);
+    auto stepper=Make(2.0);
+    stepper->Start(S, q);
+    const Proposal before=stepper->Propose(q, here);
+    ASSERT_FALSE(before.limited);
+    ASSERT_EQ(stepper->Tell(before.step, CostValue{here.value-1.0, rvec_t(here.gradient-before.step)}, 0.0).kind, Verdict::Kind::Accept);
+    const Proposal after=stepper->Propose(q, here);   // asked the same question
+    ASSERT_EQ(after.step.size(), 2u);
+    EXPECT_LT(blazem::norm(rvec_t(after.step-before.step)), 1e-15);
+}
+
+namespace
+{
+//! Records the noise it is told; proposes one step and accepts it.
+class Listener : public virtual Stepper
+{
+public:
+    std::string                Name() const override {return "listener";}
+    std::optional<std::string> Refuse(const Cost&) const override {return std::nullopt;}
+    void     Start  (const Cost&, const rvec_t&) override {}
+    Proposal Propose(const rvec_t&, const CostValue&) override {return {Vec({1.0}), 0.0, false};}
+    Verdict  Tell   (const rvec_t&, const CostValue&, double noise) override {heard=noise; return {};}
+    double heard=-1.0;
+};
+//! f = 2 + q, whose noise depends on where it is and on the value found there.
+class PlacedNoise : public virtual Cost, public virtual ValueNoise
+{
+public:
+    size_t Dimension() const override {return 1;}
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) override {return Outcome<CostValue, CostFailure>::Ok({2.0+q[0], Vec({1.0})});}
+    double Noise(const rvec_t& q, double value) const override {return 0.25+q[0]+10.0*value;}
+};
+}
+
+// The noise of a CHANGE is that of both its ends, each asked at its own point.
+TEST(Minimize, TheNoiseOfATrialIsThatOfBothItsEnds)
+{
+    Listener hears;
+    PlacedNoise S;
+    (void)Minimize(S, hears, Tight(1), Vec({0.0}));
+    EXPECT_DOUBLE_EQ(hears.heard, (0.25+0.0+20.0)+(0.25+1.0+30.0));
+    Model exact(1, [](const rvec_t& q){return -2.0-q[0];}, [](const rvec_t&){return Vec({-1.0});});   // it states none: roundoff, of the size of the value
+    (void)Minimize(exact, hears, Tight(1), Vec({0.0}));
+    EXPECT_DOUBLE_EQ(hears.heard, RoundoffNoise(2.0)+RoundoffNoise(3.0));
+    EXPECT_DOUBLE_EQ(RoundoffNoise(-2.0), 32.0*std::numeric_limits<double>::epsilon());
+}
+
+// A gradient that vanishes where the value is HIGHER is not the value's gradient there.  The run says so, and where it stood.
+TEST_P(BothSteppers, AZeroGradientAtAHigherValueIsNotAMinimum)
+{
+    const rvec_t start=Vec({0.5, 0.0});
+    Model S(2, [&](const rvec_t& q){return q[0]==start[0] ? 0.0 : 1.0;}, [&](const rvec_t& q){return q[0]==start[0] ? Vec({1.0, 0.0}) : Vec({0.0, 0.0});});
+    auto stepper=Make();
+    auto R=Minimize(S, *stepper, GradientStepValue(1e-7, 1e-7, 1.0, 0.0, 50), start);   // content with any step
+    ASSERT_FALSE(bool(R)) << "ended at value " << R->value;
+    EXPECT_EQ(R.Error().why, Failure::Why::GradientDisagrees) << R.Error().details;
+    EXPECT_EQ(S.evaluations, 2u);
+    ASSERT_EQ(R.Error().q.size(), 2u);
+    EXPECT_EQ(R.Error().q[0], start[0]);
+}
+
+namespace
+{
+//! The conventional rule, which also writes down the value changes it is told.
+class WritesChanges : public virtual StoppingRule
+{
+public:
+    Decision Judge(const IterationState& s) const override {if (s.step) heard.push_back(s.valueChange); return itsRule.Judge(s);}
+    mutable std::vector<double> heard;
+private:
+    GradientStepValue itsRule=Tight();
+};
+}
+
+// The gradient is exactly zero after one long step.  L-BFGS then has nothing to propose; the rule, asked again without a step, is content.
+TEST(Minimize, ARunThatLandsOnTheMinimumStopsThere)
+{
+    Model S=Bowl(Diag({1.0, 1.0}), Vec({0,0}));
+    L_BFGS lbfgs({.trust={}, .initialCurvature=1.0, .memory=8});
+    const WritesChanges rule;
+    auto R=Minimize(S, lbfgs, rule, Vec({0.25, 0.0}));
+    ASSERT_TRUE(bool(R)) << R.Error().details;
+    EXPECT_EQ(S.evaluations, 2u);
+    EXPECT_EQ(R->q[0], 0.0);
+    EXPECT_EQ(R->history.at(1).stepLength, 0.25);
+    ASSERT_EQ(rule.heard.size(), 1u);
+    EXPECT_EQ(rule.heard[0], -0.03125) << "a fall is a negative change";
+}
+
+namespace
+{
+//! Two wells at x = -1 and 1 with a ridge between them, and its exact second derivatives as the model.
+class TwoWells : public virtual Cost, public virtual ModelHessian
+{
+public:
+    size_t Dimension() const override {return 2;}
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) override
+    {
+        const double x=q[0], y=q[1];
+        return Outcome<CostValue, CostFailure>::Ok({0.25*(x*x-1.0)*(x*x-1.0)+0.5*y*y, Vec({x*(x*x-1.0), y})});
+    }
+    rvec_t ApplyH0(const rvec_t& q, const rvec_t& v) const override {return Vec({(3.0*q[0]*q[0]-1.0)*v[0], v[1]});}
+};
+}
+
+// THE RATIONAL-FUNCTION STEP GOES DOWNHILL whatever the curvature: from near the ridge, where Newton's step climbs to its top, into the well.
+TEST(Minimize, AModelThatCurvesDownIsLeftDownhill)
+{
+    TwoWells S;
+    BFGS_RFO bfgs;
+    const rvec_t start=Vec({0.1, 0.2});
+    bfgs.Start(S, start);
+    const Proposal p=bfgs.Propose(start, *S.Evaluate(start));
+    EXPECT_GT(p.step[0], 0.0) << "away from the ridge";
+    EXPECT_LT(p.step[1], 0.0) << "down the other way too";
+    auto R=Minimize(S, bfgs, Tight(), start);
+    ASSERT_TRUE(bool(R)) << R.Error().details;
+    EXPECT_NEAR(R->q[0], 1.0, 1e-6);
+    // ON the ridge the slope along it is zero, the lowest eigenvector is the ridge's own direction with no share in the last component, and there is no rational-function
+    // step at all: steepest descent then.
+    const rvec_t top=Vec({0.0, 0.2});
+    BFGS_RFO onTop;
+    onTop.Start(S, top);
+    const Proposal d=onTop.Propose(top, *S.Evaluate(top));
+    EXPECT_NEAR(d.step[0], 0.0, 1e-15);
+    EXPECT_NEAR(d.step[1], -0.2, 1e-15);
+}
+
+// L-BFGS remembers only so many pairs: what it learned before them leaves no trace.
+TEST(Minimize, TheOldestPairsAreForgotten)
+{
+    const Model S=Bowl(Diag({1.0, 2.0, 5.0}), Vec({0,0,0}));
+    const rvec_t q=Vec({0.01, 0.02, -0.01}), zero=Vec({0,0,0});
+    const std::vector<std::pair<rvec_t, rvec_t>> pairs{{Vec({0.1,0,0}), Vec({0.4,0.1,0})}, {Vec({0,0.1,0}), Vec({0,0.2,0.1})}, {Vec({0,0.1,0.1}), Vec({0.1,0.2,0.5})}};
+    auto after=[&](size_t memory, size_t first)
+    {
+        L_BFGS l({.trust={}, .initialCurvature=1.0, .memory=memory});
+        l.Start(S, zero);
+        for (size_t k=first;k<pairs.size();++k)
+        {
+            (void)l.Propose(zero, CostValue{0.0, q});
+            EXPECT_EQ(l.Tell(pairs[k].first, CostValue{0.0, rvec_t(q+pairs[k].second)}, 1.0).kind, Verdict::Kind::Accept);
+        }
+        return l.Propose(zero, CostValue{0.0, q}).step;
+    };
+    EXPECT_EQ(blazem::norm(rvec_t(after(2, 0)-after(2, 1))), 0.0) << "the first of three pairs is gone";
+    EXPECT_GT(blazem::norm(rvec_t(after(3, 0)-after(3, 1))), 1e-4) << "with room for three it counts";
+}
+
+// A seed is made symmetric, and one without a radius starts from the usual one.
+TEST(Minimize, ASeedIsTakenAsItIsMeant)
+{
+    Model S=Bowl(Diag({1.0, 1.0}), Vec({0,0}));
+    BFGS_RFO s;
+    rmat_t H=Diag({2.0, 3.0}); H(0,1)=0.5;
+    s.Seed({H, 0.0});
+    s.Start(S, Vec({0.1, 0.1}));
+    EXPECT_TRUE(s.Seeded());
+    EXPECT_EQ(s.Carried().curvature(0,1), 0.25);
+    EXPECT_EQ(s.Carried().curvature(1,0), 0.25);
+    EXPECT_EQ(s.Carried().curvature(1,1), 3.0);
+    EXPECT_EQ(s.Carried().trustRadius, 0.3);
+}
+
+// So is a cost's own model: an ApplyH0 that is symmetric only to its roundoff, or not at all, gives a symmetric curvature.
+TEST(Minimize, ACostsModelIsMadeSymmetric)
+{
+    class Lopsided : public virtual Cost, public virtual ModelHessian
+    {
+    public:
+        size_t Dimension() const override {return 2;}
+        Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) override {return Outcome<CostValue, CostFailure>::Ok({0.5*blazem::dot(q, q), q});}
+        rvec_t ApplyH0(const rvec_t&, const rvec_t& v) const override {return Vec({2.0*v[0]+0.5*v[1], 3.0*v[1]});}
+    } S;
+    BFGS_RFO s;
+    s.Start(S, Vec({0.1, 0.1}));
+    EXPECT_EQ(s.Carried().curvature(0,1), 0.25);
+    EXPECT_EQ(s.Carried().curvature(1,0), 0.25);
+}
+
+// The client's own failure is the LAST evaluation's: a later success clears it, and a number that is not finite is not one.
+TEST(Minimize, TheTypedFailureIsTheLastEvaluations)
+{
+    TypedBowl S;
+    const rvec_t q=Vec({1,1,1});
+    (void)S.Evaluate(q); (void)S.Evaluate(q);
+    EXPECT_FALSE(S.LastFailure().has_value());
+    const auto third=S.Evaluate(q);
+    ASSERT_FALSE(bool(third));
+    EXPECT_EQ(third.Error().details, "typed model failure");
+    ASSERT_TRUE(S.LastFailure().has_value());
+    EXPECT_EQ(S.LastFailure()->code, 42);
+    BFGS_RFO bfgs;
+    auto R=Minimize(S, bfgs, Tight(), Vec({std::numeric_limits<double>::infinity(),1,1}));
+    ASSERT_FALSE(bool(R));
+    EXPECT_EQ(R.Error().why, Failure::Why::Cost);
+    EXPECT_FALSE(R.Error().cost.has_value()) << "the cost answered; the number was the trouble";
 }
 
 INSTANTIATE_TEST_SUITE_P(Minimize, BothSteppers, ::testing::Values(Algo::BFGS_RFO, Algo::L_BFGS),

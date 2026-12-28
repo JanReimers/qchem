@@ -1,4 +1,4 @@
-// File: Optimize/Imp/BFGS_RFO.C  BFGS + RFO + trust radius (the header says why, and the three noise rules).
+// File: Optimize/Imp/BFGS_RFO.C  BFGS + the RFO step (the interface unit gives the formulas).
 module qchem.Optimize.BFGS_RFO;
 import std.compat;
 import qchem.Blaze;
@@ -8,8 +8,6 @@ namespace qchem::Optimize
 
 namespace
 {
-rvec_t Apply(const Projected* P, const rvec_t& q, const rvec_t& v) {return P ? P->Project(q, v) : v;}
-
 //! An orthonormal basis (the columns) of the step space at q: the eigenvectors of the projector with eigenvalue ~ 1.
 rmat_t StepBasis(const Projected* P, const rvec_t& q)
 {
@@ -34,43 +32,40 @@ rmat_t StepBasis(const Projected* P, const rvec_t& q)
 
 BFGS_RFO::BFGS_RFO() : BFGS_RFO(Options{}) {}
 
-BFGS_RFO::BFGS_RFO(const Options& options) : itsOpts(options), itsTrust(options.trust)
+BFGS_RFO::BFGS_RFO(const Options& options) : TrustStepper(options.trust), itsInitialCurvature(options.initialCurvature)
 {
-    if (!(itsOpts.initialCurvature>0.0)) throw std::invalid_argument("BFGS_RFO: the initial curvature must be > 0");
+    if (!(itsInitialCurvature>0.0)) throw std::invalid_argument("BFGS_RFO: the initial curvature must be > 0");
 }
 
-void BFGS_RFO::Start(const Cost& cost, const rvec_t& q, const CostValue& here)
+void BFGS_RFO::Begin(const Cost& cost, const rvec_t& q)
 {
     const size_t n=q.size();
-    itsProjected=dynamic_cast<const Projected*>(&cost);
     itsH=rmat_t(n, n, 0.0);
     const std::optional<CarriedCurvature> seed=std::exchange(itsSeed, std::nullopt);   // one seed serves one run
     itsSeeded = seed && seed->curvature.rows()==n && seed->curvature.columns()==n;
-    if (itsSeeded) itsH=0.5*(seed->curvature+blazem::trans(seed->curvature));   // a carried curvature (a resumed run): what BFGS learned
+    if (itsSeeded)
+    {
+        itsH=0.5*(seed->curvature+blazem::trans(seed->curvature));
+        if (seed->trustRadius>0.0) Trust().ResetTo(seed->trustRadius);
+    }
     else if (const auto* M=dynamic_cast<const ModelHessian*>(&cost))
     {
         for (size_t j=0;j<n;++j) { rvec_t e(n, 0.0); e[j]=1.0; const rvec_t c=M->ApplyH0(q, e); for (size_t i=0;i<n;++i) itsH(i,j)=c[i]; }
         itsH=0.5*(itsH+blazem::trans(itsH));
     }
     else
-        for (size_t i=0;i<n;++i) itsH(i,i)=itsOpts.initialCurvature;
-    itsTrust.Reset();
-    if (itsSeeded && seed->trustRadius>0.0) itsTrust.ResetTo(seed->trustRadius);   // and the radius it had reached
-    itsQ=q; itsG=here.gradient; itsValue=here.value;
+        for (size_t i=0;i<n;++i) itsH(i,i)=itsInitialCurvature;
 }
 
-CarriedCurvature BFGS_RFO::Carried() const {return itsSeed ? *itsSeed : CarriedCurvature{itsH, itsTrust.Radius()};}
+CarriedCurvature BFGS_RFO::Carried() const {return itsSeed ? *itsSeed : CarriedCurvature{itsH, Trust().Radius()};}
 
-Proposal BFGS_RFO::Propose(const rvec_t& q, const CostValue& here)
+TrustStepper::Step BFGS_RFO::Move(const rvec_t& q, const rvec_t& g, double radius)
 {
-    itsQ=q; itsG=here.gradient; itsValue=here.value;
-    // THE RFO STEP in the step space: the lowest eigenvector of [[Hr, gr], [grᵀ, 0]] gives s = v/v_last, a descent direction for any Hr.
-    const rmat_t B=StepBasis(itsProjected, q);
+    const rmat_t B=StepBasis(StepSpace(), q);
     const size_t m=B.columns();
-    Proposal p; p.bound=itsTrust.Radius();
-    if (m==0) return p;   // nothing may move
+    if (m==0) return {};   // nothing may move
     const rmat_t Hr=blazem::trans(B)*itsH*B;
-    const rvec_t gr=blazem::trans(B)*itsG;
+    const rvec_t gr=blazem::trans(B)*g;
     rhmat_t A(m+1);
     for (size_t i=0;i<m;++i) { for (size_t j=i;j<m;++j) A(i,j)=0.5*(Hr(i,j)+Hr(j,i)); A(i,m)=gr[i]; }
     A(m,m)=0.0;
@@ -79,36 +74,19 @@ Proposal BFGS_RFO::Propose(const rvec_t& q, const CostValue& here)
     rvec_t sr(m);
     if (std::fabs(V(m,0))>1e-12) for (size_t i=0;i<m;++i) sr[i]=V(i,0)/V(m,0);
     else                         sr=-gr;   // the RFO's degenerate case: fall back on steepest descent, which the radius then caps
-    if (const double l=blazem::norm(sr); l>p.bound) { sr*=p.bound/l; p.limited=true; }
-    p.step=Apply(itsProjected, q, rvec_t(B*sr));
-    itsPredicted=blazem::dot(itsG, p.step)+0.5*blazem::dot(p.step, rvec_t(itsH*p.step));
-    itsLimited=p.limited;
-    return p;
+    Step step;
+    if (const double l=blazem::norm(sr); l>radius) { sr*=radius/l; step.limited=true; }
+    step.s=Project(q, rvec_t(B*sr));
+    step.predicted=blazem::dot(g, step.s)+0.5*blazem::dot(step.s, rvec_t(itsH*step.s));
+    return step;
 }
 
-Verdict BFGS_RFO::Tell(const rvec_t& step, const CostValue& there, double noise)
+void BFGS_RFO::Learn(const rvec_t& s, const rvec_t& y, double sy)
 {
-    // BFGS on the step that was TAKEN, accepted or not: a rejected step's (s, y) is curvature measured all the same, and dropping it
-    // wastes the evaluation (the 6-d bowl from 1.5 bohr: 3 rejections without this update, 2 with it, 2026-11-07).
-    // H += y yᵀ/(yᵀs) − (Hs)(Hs)ᵀ/(sᵀHs), skipped when the curvature condition fails, which keeps H positive definite.
-    bool learned=false;
-    {
-        const rvec_t q1=itsQ+step;
-        const rvec_t y=Apply(itsProjected, q1, rvec_t(there.gradient-itsG));
-        const double sy=blazem::dot(step, y);
-        learned = sy>1e-12*blazem::norm(step)*blazem::norm(y);
-        if (learned)
-        {
-            const rvec_t Hs=itsH*step;
-            const double sHs=blazem::dot(step, Hs);
-            itsH+=(y*blazem::trans(y))/sy;
-            if (sHs>0.0) itsH-=(Hs*blazem::trans(Hs))/sHs;
-        }
-    }
-    const Verdict v=itsTrust.Judge({.change=there.value-itsValue, .predicted=itsPredicted, .noise=noise, .length=blazem::norm(step), .limited=itsLimited, .learned=learned});
-    if (v.kind!=Verdict::Kind::Accept) return v;
-    itsQ+=step; itsG=there.gradient; itsValue=there.value;
-    return {Verdict::Kind::Accept, {}};
+    const rvec_t Hs=itsH*s;
+    const double sHs=blazem::dot(s, Hs);
+    itsH+=(y*blazem::trans(y))/sy;
+    if (sHs>0.0) itsH-=(Hs*blazem::trans(Hs))/sHs;
 }
 
 } // namespace qchem::Optimize

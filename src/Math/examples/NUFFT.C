@@ -16,7 +16,7 @@ int main()
     for (const rvec3_t& s : {rvec3_t(0.1, 0.27, 0.93), rvec3_t(0.5, 0.0, 0.31), rvec3_t(-1.2, 2.4, 0.7)})
     {
         dcmplx direct(0.0);
-        for (const auto& [k, ck] : c) direct += ck*std::polar(1.0, 2*Pi*(k.x*s.x + k.y*s.y + k.z*s.z));
+        for (const auto& [k, ck] : c) direct += ck*std::polar(1.0, 2*π*(k.x*s.x + k.y*s.y + k.z*s.z));
         if (std::abs(plan.Interpolate(grid, s) - direct) > plan.Bound()*size) return 1;
     }
     return plan.Bound() < 1e-7 ? 0 : 2;

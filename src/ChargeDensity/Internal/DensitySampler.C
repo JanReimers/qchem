@@ -176,17 +176,17 @@ public:
     //! REFUSED by name on an IMPOSED mesh (a fold: ρ is star-averaged on orbit-rotated grids), on a mesh without owners or a weight response,
     //! and on a block without the face.
     bool CanPullbackMatrix(const tobs_t<T>* bs) const override;
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullback(const tobs_t<T>* bs, const rvec_t& v, const hmat_t<T>& D, const Structure* st) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullback(const tobs_t<T>* bs, const rvec_t& v, const hmat_t<T>& D, const Structure* st) const override;
     bool CanVirialMatrix(const tobs_t<T>* bs) const override;
-    Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirial(const tobs_t<T>* bs, const rvec_t& v, const hmat_t<T>& D, const Structure* st) const override;
+    Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirial(const tobs_t<T>* bs, const rvec_t& v, const hmat_t<T>& D, const Structure* st) const override;
     //! \brief THE k-FOLD of the two above (user ruling 2026-11-22 "yes"): blocks of one parent basis that MY fold plan names (\c BasisSet::FoldPlan,
     //! equal domains) and that see the SAME field go through the first one's \c IrrepFoldAdjoint::AdjointFolded together -- the functions evaluated once per point
     //! for all of them -- and the per-point terms ride their owners once.  Every other block goes alone, as \c MakeMatrixPullback.
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const override;
-    Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocks  (const SampledBlocks<T>& b, const Structure* st) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const override;
+    Outcome<rmat3_t,AutoDiff::NoGradient>   MakeMatrixVirialBlocks  (const SampledBlocks<T>& b, const Structure* st) const override;
     //! My weights' response: the mesh builder's (\c qcMesh::Mesh::WeightResponse), on a free mesh.
     bool HasQuadratureResponse() const override;
-    Outcome<typename tDensitySampler<T>::QuadraturePullback,AD::NoGradient> MakeQuadraturePullback(const rvec_t& f, const Structure* st) const override;
+    Outcome<typename tDensitySampler<T>::QuadraturePullback,AutoDiff::NoGradient> MakeQuadraturePullback(const rvec_t& f, const Structure* st) const override;
     //! \f$\int w_A f\f$ per site over the INJECTED quadrature's mesh; empty when none was injected (or it
     //! has no site blocks -- a uniform grid has no atomic basins).  Ask, do not assume.  The MnO campaign's
     //! point probe (\f$m(r)\f$ 0.7 bohr off the nucleus, a spin DENSITY along one direction of an anisotropic
@@ -203,16 +203,16 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! Empty when my mesh can give the derivatives (free, owners, a weight response); otherwise why not.
     std::string MeshDerivativeGap() const;
     //! The block-generic bodies of the pullback and virial (U the block scalar): \a virial picks which.
-    template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>
+    template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AutoDiff::NoGradient>
         PointSetOf(const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const;
-    template <class U> Outcome<rvec3vec_t,AD::NoGradient> PullbackT(const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const;
-    template <class U> Outcome<rmat3d_t,AD::NoGradient>   VirialT  (const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const;
+    template <class U> Outcome<rvec3vec_t,AutoDiff::NoGradient> PullbackT(const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const;
+    template <class U> Outcome<rmat3_t,AutoDiff::NoGradient>   VirialT  (const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const;
     template <class U> bool CanT(const tobs_t<U>* bs) const;
     //! The two finishes of a point-set result: the points ride their owners (pullback), or the moment less perPoint (x) u (virial).
     template <class P> rvec3vec_t FinishPullback(const P& p) const;
-    template <class P> rmat3d_t   FinishVirial  (const P& p) const;
+    template <class P> rmat3_t   FinishVirial  (const P& p) const;
     //! The GGA sibling of \c PointSetOf: \f$c_g=w_gv_g\f$, \f$\mathbf b_g=w_g\mathbf w_g\f$ through the block's \c AdjointGGA.
-    template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>
+    template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AutoDiff::NoGradient>
         GGAPointSetOf(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
     //! ONE block of a whole-density call, either scalar (exactly one of the two (block, D) pairs set); \c w null is an LDA field.
     struct FoldEntry
@@ -228,9 +228,9 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     };
     //! The fold of the whole-density calls: \a finish turns each group's or block's point-set result into the answer (summed by \a add).
     //! Entries of one fold domain and one field go through the lead's folded face together (the GGA one when \c w is set).
-    template <class Res, class Finish, class Add> Outcome<Res,AD::NoGradient>
+    template <class Res, class Finish, class Add> Outcome<Res,AutoDiff::NoGradient>
         FoldedEntriesT(const std::vector<FoldEntry>& e, const Structure* st, Res zero, Finish finish, Add add) const;
-    template <class Res, class Finish, class Add> Outcome<Res,AD::NoGradient>
+    template <class Res, class Finish, class Add> Outcome<Res,AutoDiff::NoGradient>
         FoldedBlocksT(const SampledBlocks<T>& b, const Structure* st, Res zero, Finish finish, Add add) const;
     // ⛔ Symmetrize / SymmetrizeSpin ARE GONE FROM THIS CLASS (2026-09-09, user).  They were two members
     // on the FITTING interface until 2026-08-24, moved here, then became one-line forwards when
@@ -348,9 +348,9 @@ public:
     using tSinglesDensitySampler<dcmplx>::CanVirialMatrix;
     //! The real TRIM block's derivatives: the Bloch block's bodies on its own scalar.
     bool CanPullbackMatrix(const robs_t* bs) const override;
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullback(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullback(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
     bool CanVirialMatrix(const robs_t* bs) const override;
-    Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirial(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
+    Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirial(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
 };
 
 //! \brief THE GRADIENT PROJECTOR (GGA stages 2-3): the density's ONE operation (\c ρ::Project) onto the δ basis's GRADIENT
@@ -428,14 +428,14 @@ public:
     mat_t<T> Matrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const vec_t<T>& v, const std::array<vec_t<T>,3>& W, const rvec3_t& q) const override;
     //! The GGA force's orbital side: the LDA pullback's route (\c PointSetOf) with the gradient adjoints beside the weights.
     bool CanPullbackMatrixGGA(const tobs_t<T>* bs) const override;
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullbackGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
                                                              const Structure* st) const override;
-    Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirialGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
+    Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirialGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
                                                          const Structure* st) const override;
     //! THE k-FOLD of the two above (lane S 2026-11-29), as \c MakeMatrixPullbackBlocks is of \c MakeMatrixPullback: the base's fold with each
     //! block's {v, w}.
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const override;
-    Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocksGGA  (const SampledBlocksGGA<T>& b, const Structure* st) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const override;
+    Outcome<rmat3_t,AutoDiff::NoGradient>   MakeMatrixVirialBlocksGGA  (const SampledBlocksGGA<T>& b, const Structure* st) const override;
     //! Samples ρ spin-resolved whatever \a polarized says (the run's shape is the term's collapse, not this cache's); the total is its sum.
     void RefreshForDensity(const ρ* cd, bool polarized) const override;
     void RefreshGradientForDensity(const ρ* cd) const override;
@@ -444,8 +444,8 @@ protected:
     template <class U> hmat_t<U> MatrixVW(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w) const;
     //! The GGA force and virial on a block of scalar \a U (either lineage's block, or the periodic run's real TRIM block).
     template <class U> bool CanGGA(const tobs_t<U>* bs) const;
-    template <class U> Outcome<rvec3vec_t,AD::NoGradient> PullbackGGAT(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
-    template <class U> Outcome<rmat3d_t,AD::NoGradient>   VirialGGAT  (const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
+    template <class U> Outcome<rvec3vec_t,AutoDiff::NoGradient> PullbackGGAT(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
+    template <class U> Outcome<rmat3_t,AutoDiff::NoGradient>   VirialGGAT  (const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
 private:
     //! The fold engine's entries for \a b (THROWS on a block without its w).
     std::vector<typename Base::FoldEntry> GGAEntries(const SampledBlocksGGA<T>& b) const;
@@ -474,10 +474,10 @@ public:
     using tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::MakeMatrixVirialGGA;
     rsmat_t Matrix(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w) const override {return this->template MatrixVW<double>(bs, v, w);}
     bool CanPullbackMatrixGGA(const robs_t* bs) const override {return this->template CanGGA<double>(bs);}
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
                                                              const Structure* st) const override
     {return this->template PullbackGGAT<double>(bs, v, w, D, st);}
-    Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirialGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
+    Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirialGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
                                                          const Structure* st) const override
     {return this->template VirialGGAT<double>(bs, v, w, D, st);}
 };
@@ -580,13 +580,13 @@ public:
     //! the Gaussians keep their shapes; it moves only with the strained centres, which the moment carries).
     bool CanPullbackMatrix(const cobs_t* bs) const override;
     bool CanPullbackMatrix(const robs_t* bs) const override;
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullback(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const override;
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullback(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullback(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullback(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
     bool HasDilationVirial() const override {return true;}
     bool CanVirialMatrix(const cobs_t* bs) const override;
     bool CanVirialMatrix(const robs_t* bs) const override;
-    Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirial(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const override;
-    Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirial(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
+    Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirial(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const override;
+    Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirial(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
 private:
     template <class U> hmat_t<U> MatrixT(const tobs_t<U>* bs, const rvec_t& v) const;
     //! The block's raw tensor when it carries the derivative realizations (null: it refuses).
@@ -702,12 +702,12 @@ public:
     //! \f$\nabla\rho\f$ (\c tVxc_DFT_GGA::AddVirial).  No weight response: the raster's points stay fractional (\c HasDilationVirial).
     bool CanPullbackMatrixGGA(const cobs_t* bs) const override {return CanPullbackMatrix(bs);}
     bool CanPullbackMatrixGGA(const robs_t* bs) const override {return CanPullbackMatrix(bs);}
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const cobs_t* bs, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const override;
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const override;
-    Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialGGA  (const cobs_t* bs, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const override;
-    Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialGGA  (const robs_t* bs, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const override;
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<dcmplx>& b, const Structure* st) const override;
-    Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocksGGA  (const SampledBlocksGGA<dcmplx>& b, const Structure* st) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullbackGGA(const cobs_t* bs, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const override;
+    Outcome<rmat3_t,AutoDiff::NoGradient>   MakeMatrixVirialGGA  (const cobs_t* bs, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const override;
+    Outcome<rmat3_t,AutoDiff::NoGradient>   MakeMatrixVirialGGA  (const robs_t* bs, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<dcmplx>& b, const Structure* st) const override;
+    Outcome<rmat3_t,AutoDiff::NoGradient>   MakeMatrixVirialBlocksGGA  (const SampledBlocksGGA<dcmplx>& b, const Structure* st) const override;
     //! \f$v-\nabla\!\cdot\mathbf w\f$ on the raster: the scalar field the gather contracts (public for its gate).
     rvec_t EffectivePotential(const rvec_t& v, const rvec3vec_t& w) const;
 private:
@@ -773,16 +773,16 @@ public:
     //! contraction (V1.34), so it refuses by name.  (Lane B's ball-route override, moved here from the pair sampler, 2026-11-10.)
     bool CanPullbackMatrix(const cobs_t* bs) const override;
     bool CanPullbackMatrix(const robs_t*) const override {return false;}
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullback(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const override;
-    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullback(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullback(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeMatrixPullback(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
     //! The strain derivative (CellHalf_Design §5): my raster is the fit basis's uniform FFT raster, fixed in fractional coordinates with
     //! weights Ω/N, so the quadrature side is the pure dilation; the orbital side is the scalar fitter's, at the same fit of \a v that
     //! \c Matrix contracts (a plane-wave block: an exact zero).  A real block refuses, as its pullback does.
     bool HasDilationVirial() const override {return true;}
     bool CanVirialMatrix(const cobs_t* bs) const override;
     bool CanVirialMatrix(const robs_t*) const override {return false;}
-    Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirial(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const override;
-    Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirial(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
+    Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirial(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const override;
+    Outcome<rmat3_t,AutoDiff::NoGradient> MakeMatrixVirial(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
 private:
     const BasisSet::G_RasterTransform& Raster() const;
     //! \f$P\rho\f$ of ONE density object on my raster: its own projection onto the ball, then the inverse FFT.

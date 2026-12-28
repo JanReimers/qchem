@@ -96,7 +96,7 @@ public:
     virtual double DM_Contract(const tDynamic_CC<T>*,const tDM_CD<T>*) const override;
     //! The term's per-block call on (basis, spin, my PAIR WEIGHTS) -- D stays here (user rulings 2026-12-19, V-BLOCK-DENSITY-SEAL).
     virtual rvec3vec_t DM_Pullback(const tStatic_PC<T>* v, const Structure* st) const override;
-    virtual rmat3d_t   DM_Virial  (const tStatic_VC<T>* v, const Structure* st) const override;
+    virtual rmat3_t   DM_Virial  (const tStatic_VC<T>* v, const Structure* st) const override;
     virtual double DM_ContractBlocks(const tBlockedMatrix<T>&) const override;
     //! \copydoc ρ::Project -- the PERIODIC lineage: contract my D into the block's forward.
     virtual Projections Project(const BasisSet::PairProjector<dcmplx>&) const override;

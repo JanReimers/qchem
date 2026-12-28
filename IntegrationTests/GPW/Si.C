@@ -2099,10 +2099,10 @@ TEST(GPW_Si, k333_RelaxesToCP2KsCell_Long)
             std::cout<<"[relax]   "<<std::setw(3)<<it.index<<"  E "<<std::setprecision(10)<<std::fixed<<it.value<<std::defaultfloat
                      <<"  max|g| "<<std::setprecision(3)<<std::scientific<<it.maxGradient<<"  |s| "<<it.stepLength
                      <<std::defaultfloat<<(it.accepted ? "" : "  rejected")<<std::endl;
-        const rmat3d_t& A=*r->geometry.cell;
-        const double a=2.0*A(2,1);   // the fcc primitive vector (0, a/2, a/2) in column 1
+        const rmat3_t& A=*r->geometry.cell;
+        const double a=2.0*A(1,0);   // the fcc primitive vector (0, a/2, a/2) is the first column
         std::cout<<std::setprecision(10)<<"[relax] Si a "<<a<<"  E "<<r->value<<"  (CP2K a 10.242904, E -7.849454525)"<<std::endl;
-        EXPECT_NEAR(A(1,1), 0.0, 1e-8); EXPECT_NEAR(A(3,1), A(2,1), 1e-8);   // still fcc (the map holds it)
+        EXPECT_NEAR(A(0,0), 0.0, 1e-8); EXPECT_NEAR(A(2,0), A(1,0), 1e-8);   // still fcc (the map holds it)
         // MEASURED 2026-11-20 (33 min on 4 threads, 3 evaluations; most of it the pilot's 4 audit rounds): a 10.243201, E -7.8494563, 3e-4 bohr
         // and 1.8 μHa from CP2K's.  THE DEFAULT ACCURACY IS THE POINT: the pilot doubles the density ball 4 -> 32 Ha (round 0 delivered 8.4e-3
         // in Eee on the 4 Ha start) and settles Becke (100, 53).  At accuracy 0 the same relaxation stops at a 10.2324, E -7.8502356: the

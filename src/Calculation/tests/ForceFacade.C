@@ -208,7 +208,7 @@ public:
         return Imp(*c.Ham()).MakeTermVirials(c.BasisView(), c.StageDensity(), &c.ForceStructure());
     }
     static std::vector<std::string>            MissingdE_dε(const SolidCalculation& c) {return c.MissingdE_dε();}
-    static rmat3d_t                            Virial(const SolidCalculation& c) {return c.ForceVirial();}
+    static rmat3_t                            Virial(const SolidCalculation& c) {return c.ForceVirial();}
     static std::vector<Hamiltonian::TermEnergy> FrozenAt(const SolidCalculation& c, const UnitCell& cell) {return EnergiesOf(c.FrozenTermEnergiesAt(cell));}
     //! THE SAVED DENSITY READ BACK (StateSinkDesign §8 step 3, "which D"): the energy the run REPORTED (the file's), the energy AT the
     //! file's D on the run's own basis and Hamiltonian (no SCF step; the run's own -TS added), and how far that D is from the density
@@ -779,19 +779,19 @@ TEST(HamiltonianStress, OnPlaneWavesEachTermsVirialAtFixedDIsItsEnergysStrainFin
     const auto V=ForceFacadeTests::TermVirials(*c0);
     const double h=1e-4;
     std::vector<std::vector<Hamiltonian::TermEnergy>> Ep(9), Em(9);
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
     {
-        Ep[3*(i-1)+j-1]=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j, h));
-        Em[3*(i-1)+j-1]=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j,-h));
+        Ep[3*i+j]=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j, h));
+        Em[3*i+j]=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j,-h));
     }
     ASSERT_EQ(Ep[0].size(), V.size()) << "MakeTermVirials is MakeTermEnergies' twin, index for index";
     double largest=0.0;
     for (size_t t=0;t<V.size();t++)
     {
         ASSERT_TRUE(V[t].missing.empty()) << V[t].label << ": " << V[t].missing;
-        for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
+        for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
         {
-            const size_t k=3*(i-1)+j-1;
+            const size_t k=3*i+j;
             const double fd=(Ep[k][t].E-Em[k][t].E)/(2*h), an=V[t].V(i,j);
             std::cout << "[stress] PW " << V[t].label << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             // h²/6 |E‴| at h = 1e-4 is ~1e-7 on terms of a few Ha; the energies are deterministic (D frozen, no SCF).
@@ -809,17 +809,17 @@ TEST(HamiltonianStress, OnPlaneWavesTheWholeVirialIsTheStrainDerivativeOfTheReco
     const auto setup=PWStressSetup();
     auto c0=SolidCalculation::Prepare(setup).TakeValue(); (void)c0->Converge();
     ASSERT_TRUE(c0->Result());
-    const rmat3d_t Vdoor=ForceFacadeTests::Virial(*c0);
+    const rmat3_t Vdoor=ForceFacadeTests::Virial(*c0);
     SolidSession pes(setup, {SCFStage{PWStressParams(), SCFAccelerators::Type::Auto}});
     const PESGeometry ref=pes.Reference();
     auto p0=pes.ConvergeAt(ref.cell, ref.R, {.stress=true});
     ASSERT_TRUE(p0) << p0.Error().details;
     ASSERT_TRUE(p0->stress);
     const double Ω=std::fabs(Determinant(*ref.cell));
-    rmat3d_t V; for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) V(i,j)=(*p0->stress)(i,j)*Ω;
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) EXPECT_NEAR(V(i,j), Vdoor(i,j), 1e-8) << "the session's σΩ is the door's virial (" << i << "," << j << ")";
+    rmat3_t V; for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) V(i,j)=(*p0->stress)(i,j)*Ω;
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) EXPECT_NEAR(V(i,j), Vdoor(i,j), 1e-8) << "the session's σΩ is the door's virial (" << i << "," << j << ")";
     const double h=5e-4;
-    const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
+    const std::pair<size_t,size_t> comps[]={{0,0},{1,1},{2,2},{0,1},{1,2},{2,0}};
     for (const auto& [i,j] : comps)
     {
         auto E=[&](double s)
@@ -861,10 +861,10 @@ TEST(HamiltonianStress, OnAGPWBasisEachTermsVirialAtFixedDIsItsEnergysStrainFini
     const auto V=ForceFacadeTests::TermVirials(*c0);
     const double h=1e-4;
     std::vector<std::vector<Hamiltonian::TermEnergy>> Ep(9), Em(9);
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
     {
-        Ep[3*(i-1)+j-1]=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j, h));
-        Em[3*(i-1)+j-1]=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j,-h));
+        Ep[3*i+j]=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j, h));
+        Em[3*i+j]=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j,-h));
     }
     ASSERT_EQ(Ep[0].size(), V.size()) << "MakeTermVirials is MakeTermEnergies' twin, index for index";
     double largest=0.0;
@@ -874,9 +874,9 @@ TEST(HamiltonianStress, OnAGPWBasisEachTermsVirialAtFixedDIsItsEnergysStrainFini
         if (!V[t].missing.empty()) { std::cout << "[stress] GPW " << V[t].label << ": " << V[t].missing << std::endl; continue; }
         if (V[t].label=="Vee_Fit") sawHartree=true;
         if (V[t].label=="Vxc_DFT") sawXC=true;
-        for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
+        for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
         {
-            const size_t k=3*(i-1)+j-1;
+            const size_t k=3*i+j;
             const double fd=(Ep[k][t].E-Em[k][t].E)/(2*h), an=V[t].V(i,j);
             std::cout << "[stress] GPW " << V[t].label << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << V[t].label << " (" << i << "," << j << ")";
@@ -934,7 +934,7 @@ TEST(HamiltonianForces, OnRealTRIMBlocksAtK222EachTermsForceAndVirialAtFixedDAre
             bigF=qchem::NanMax(bigF, std::fabs(fd));
         }
     }
-    const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
+    const std::pair<size_t,size_t> comps[]={{0,0},{1,1},{2,2},{0,1},{1,2},{2,0}};
     for (const auto& [i,j] : comps)
     {
         const auto Ep=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j, h)), Em=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j,-h));
@@ -1029,7 +1029,7 @@ void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool 
     const auto V=ForceFacadeTests::TermVirials(*c0);
     ASSERT_LT(t, V.size());
     ASSERT_TRUE(V[t].missing.empty()) << V[t].missing;
-    const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
+    const std::pair<size_t,size_t> comps[]={{0,0},{1,1},{2,2},{0,1},{1,2},{2,0}};
     for (const auto& [i,j] : comps)
     {
         const double fd=(ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j, h))[t].E-ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j,-h))[t].E)/(2*h);
@@ -1115,7 +1115,7 @@ TEST(HamiltonianForces, OnAFreeBeckeMeshEachTermsForceAndVirialAtFixedDAreItsEne
             if (F[t].label=="Vxc_DFT") { sawXC=true; bigF=qchem::NanMax(bigF, std::fabs(fd)); }
         }
     }
-    const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
+    const std::pair<size_t,size_t> comps[]={{0,0},{1,1},{2,2},{0,1},{1,2},{2,0}};
     for (const auto& [i,j] : comps)
     {
         const auto Ep=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j, h)), Em=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j,-h));
@@ -1201,7 +1201,7 @@ void PBEForceAndVirialAtFixedDAreTheFiniteDifference(const char* what, const PBE
             if (F[t].label=="Vxc_DFT") { sawXC=true; bigF=qchem::NanMax(bigF, std::fabs(fd)); }
         }
     }
-    const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
+    const std::pair<size_t,size_t> comps[]={{0,0},{1,1},{2,2},{0,1},{1,2},{2,0}};
     for (const auto& [i,j] : comps)
     {
         const auto Ep=strained(i,j, h), Em=strained(i,j,-h);
@@ -1362,10 +1362,10 @@ TEST(HamiltonianForces, OnAGPWRasterTheSessionsForceAndStressAreTheDerivativesOf
         worstF=qchem::NanMax(worstF, std::fabs(an-fd)); bigF=qchem::NanMax(bigF, std::fabs(fd));
     }
     const double Ω=std::fabs(Determinant(*ref.cell));
-    rmat3d_t V; for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) V(i,j)=(*p0->stress)(i,j)*Ω;
+    rmat3_t V; for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) V(i,j)=(*p0->stress)(i,j)*Ω;
     double worstV=0.0, bigV=0.0;
     const double hs=5e-4;
-    const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
+    const std::pair<size_t,size_t> comps[]={{0,0},{1,1},{2,2},{0,1},{1,2},{2,0}};
     for (const auto& [i,j] : comps)
     {
         auto E=[&](double s)
@@ -1388,7 +1388,7 @@ TEST(HamiltonianForces, OnAGPWRasterTheSessionsForceAndStressAreTheDerivativesOf
     // over h plus h^2 |E'''|/6; the raster's egg-box |ΣF| 2.2e-5 is no gate here.  A missing term of this cell's size (>= 1e-3) cannot hide.
     EXPECT_LT(worstF, 1e-6) << "the GPW force is not the derivative of the re-converged energy";
     EXPECT_LT(worstV, 1e-5) << "the GPW virial is not the strain derivative of the re-converged energy";
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) EXPECT_NEAR(V(i,j), V(j,i), 1e-7) << "the converged virial is symmetric (" << i << "," << j << ")";
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) EXPECT_NEAR(V(i,j), V(j,i), 1e-7) << "the converged virial is symmetric (" << i << "," << j << ")";
 }
 
 TEST(HamiltonianStress, OnPlaneWavesSisStressIsQEs)
@@ -1404,11 +1404,11 @@ TEST(HamiltonianStress, OnPlaneWavesSisStressIsQEs)
     const double Sqe[3][3]={{ 0.00253100, 0.00002719,-0.00023264},   // QE's "total stress" (Ry/bohr³) = −σ
                             { 0.00002719, 0.00251660, 0.00010460},
                             {-0.00023264, 0.00010460, 0.00256588}};
-    const rmat3d_t V=ForceFacadeTests::Virial(*c);
+    const rmat3_t V=ForceFacadeTests::Virial(*c);
     std::cout << std::setprecision(10) << "[stress vs QE] E = " << c->Result()->Energy() << "  QE " << Eqe << "  diff " << c->Result()->Energy()-Eqe << std::endl;
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
     {
-        const double ours=V(i,j)/Om, qe=-Sqe[i-1][j-1]*Ry;
+        const double ours=V(i,j)/Om, qe=-Sqe[i][j]*Ry;
         std::cout << "[stress vs QE] σ(" << i << "," << j << ") = " << ours << "  QE " << qe << "  diff " << ours-qe
                   << " Ha/bohr³ (" << (ours-qe)*2.9421015697e5 << " kbar)" << std::endl;
         // MEASURED 2026-11-10: |Δσ| <= 2.7e-9 Ha/bohr³ (0.0008 kbar) -- QE prints the stress to 1e-8 Ry/bohr³ = 5e-9 Ha/bohr³, so this
@@ -1462,11 +1462,11 @@ TEST(HamiltonianStress, OnPlaneWavesNaFsStressIsQEs)
     const double Sqe[3][3]={{-0.01330020, 0.00045062,-0.00024944},   // QE's "total stress" (Ry/bohr³) = −σ
                             { 0.00045062,-0.01371509, 0.00021505},
                             {-0.00024944, 0.00021505,-0.01370339}};
-    const rmat3d_t V=ForceFacadeTests::Virial(*c);
+    const rmat3_t V=ForceFacadeTests::Virial(*c);
     std::cout << std::setprecision(10) << "[stress vs QE] NaF E = " << c->Result()->Energy() << "  QE " << Eqe << "  diff " << c->Result()->Energy()-Eqe << std::endl;
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++)
     {
-        const double ours=V(i,j)/Om, qe=-Sqe[i-1][j-1]*Ry;
+        const double ours=V(i,j)/Om, qe=-Sqe[i][j]*Ry;
         std::cout << "[stress vs QE] NaF σ(" << i << "," << j << ") = " << ours << "  QE " << qe << "  diff " << ours-qe
                   << " Ha/bohr³ (" << (ours-qe)*2.9421015697e5 << " kbar)" << std::endl;
         // MEASURED 2026-11-10: |Δσ| <= 4.8e-9 Ha/bohr³ (0.0014 kbar), QE's print precision (5e-9), as on Si.

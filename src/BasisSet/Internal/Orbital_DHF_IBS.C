@@ -70,19 +70,19 @@ public:
     virtual smat_t<T> MakeNuclear (const Structure*) const override;
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
     virtual bool CanPullbackOverlap() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the Dirac (RKB) block", "overlap pullback");}
     virtual bool CanPullbackKinetic() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeKineticPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the Dirac (RKB) block", "kinetic pullback");}
     virtual bool CanPullbackNuclear() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the Dirac (RKB) block", "nuclear pullback");}
     virtual smat_t<T> MakeRestMass() const override;
     
     virtual size_t GetNumFunctions() const override {return itsRKBL->GetNumFunctions() + itsRKBS->GetNumFunctions(); }
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<T>&) const override
+    virtual Outcome<size_t,AutoDiff::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<T>&) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<size_t>("the Dirac (RKB) block", "function jets");}
     virtual vec_t<T> operator() (const rvec3_t& r) const override 
     {
@@ -158,9 +158,9 @@ template <class T> class Orbital_RKB_HF_IBS_Imp
 public:
     // d/dR (GeometryOptimizationPlan §13.2): a Dirac (RKB) block is radial (one centre): no geometry to move.
     virtual bool CanPullbackERI4(const Orbital_HF_IBS<T>*) const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeDirectPullback(const smat_t<T>&, const smat_t<T>&, const Orbital_HF_IBS<T>*, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeDirectPullback(const smat_t<T>&, const smat_t<T>&, const Orbital_HF_IBS<T>*, const Structure*) const override
         {return NoGeometryDerivativeYet<rvec3vec_t>("a Dirac (RKB) block", "Coulomb pullback");}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeExchangePullback(const smat_t<T>&, const smat_t<T>&, const Orbital_HF_IBS<T>*, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeExchangePullback(const smat_t<T>&, const smat_t<T>&, const Orbital_HF_IBS<T>*, const Structure*) const override
         {return NoGeometryDerivativeYet<rvec3vec_t>("a Dirac (RKB) block", "exchange pullback");}
 protected:
     Orbital_RKB_HF_IBS_Imp(Orbital_RKBL_IBS<T>* rkbl,Orbital_RKBS_IBS<T>* rkbs) : Orbital_RKB_IBS_Imp<T>(rkbl,rkbs) {};

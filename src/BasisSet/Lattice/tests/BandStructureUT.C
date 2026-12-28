@@ -11,7 +11,7 @@
 #include "gtest/gtest.h"
 
 import qchem.BasisSet.Lattice.BandStructure;   // SolveBands, KPath
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS;
 import qchem.BasisSet.Lattice.LAPW_IBS;
 import qchem.Lattice_3D;                          // UnitCell, Lattice_3D, ReciprocalLattice
@@ -28,7 +28,7 @@ namespace
 // Lowest free-electron energies 1/2|k+G|^2 (cubic, B=(2pi/a)I) at k = kIndex/N, ascending.
 std::vector<double> FreeEnergies(double a, ivec3_t N, ivec3_t kIndex, int mr)
 {
-    double b=2*Pi/a;
+    double b=2*π/a;
     rvec3_t kf(kIndex.x/double(N.x), kIndex.y/double(N.y), kIndex.z/double(N.z));
     std::vector<double> e;
     for (int mx=-mr;mx<=mr;mx++) for (int my=-mr;my<=mr;my++) for (int mz=-mr;mz<=mr;mz++)

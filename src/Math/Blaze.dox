@@ -2,22 +2,21 @@
 \page blaze_levels Blaze in qchem: which module to import
 
 [Blaze](https://bitbucket.org/blaze-lib/blaze) is the C++ library that supplies our matrices and vectors.  It is made of headers, and it has no C++ modules of its own, so
-qchem wraps it.  The wrapping has three levels, and a fourth module stands beside them:
+qchem wraps it in three modules.  Import the one that does what your file needs:
 
-| module | what it exports | import it when | size of the compiled module |
+| module | what it gives you | import it when | size of the compiled module |
 |---|---|---|---|
-| \ref BlazeCore_usage "qchem.Blaze.Core" | the names we use from Blaze, still in the namespace `blaze`, and \ref qchem::Schur "Schur(A, B)" | never: only the next two levels do | 79 MB |
 | \ref Types_usage "qchem.Types" | the type names: `rvec_t`, `rmat_t`, `hmat_t<T>`, `rvec3_t`, `dcmplx` ... | your file only *names* the types, for example in a function's signature | 1 MB |
-| \ref Blaze_usage "qchem.Blaze" | both levels above, the arithmetic (`+`, `*`, `+=` ...), Blaze's functions in the namespace `qchem::blazem`, and our own helpers | your file *computes* with matrices or vectors | 0.3 MB |
-| \ref BlasProducts_usage "qchem.BlasProducts" | a few matrix products that call BLAS directly | the result is small and the sum behind it is very long | 0.03 MB |
+| \ref Blaze_usage "qchem.Blaze" | `qchem.Types`, the arithmetic (`+`, `*`, `+=` ...), Blaze's functions in the namespace `qchem::blazem`, and our own helpers | your file *computes* with matrices or vectors | 0.3 MB |
+| \ref BlasProducts_usage "qchem.BlasProducts" | `qchem.Types` and a few matrix products that call BLAS directly | the result is small and the sum behind it is very long | 0.03 MB |
 
-Not sure?  Import `qchem.Blaze`: it is always enough.
+Not sure?  Import `qchem.Blaze`.  Only the special products of the third module are not in it.
 
-\section blaze_levels_core Why the first level exists
+\section blaze_levels_core One copy of Blaze
 A module that includes a header keeps a compiled copy of everything in that header.  For Blaze that copy is large: 79 MB, twice the size of the whole standard
 library's.  The size is not the problem, because the compiler reads from it only what a file uses.  Two copies are the problem: `qchem.Types` and `qchem.Blaze` both need
-Blaze, a file that imports both would see every Blaze template twice, and the compiler cannot tell which one to use.  So Blaze is included once, in
-`qchem.Blaze.Core`, and everything else imports that one copy.
+Blaze, a file that imports both would see every Blaze template twice, and the compiler cannot tell which one to use.  So Blaze is included once, in an internal module
+(`Math/Internal/BlazeCore.C`) that only these two import.
 
 The same reason forbids `#include <blaze/Math.h>` in a file that also imports one of these modules.
 

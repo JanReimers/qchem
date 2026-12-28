@@ -174,7 +174,7 @@ public:
     void SymmetrizeSiteVectors(rvec3vec_t& g) const;
     //! \brief The same for a 3x3 tensor (the virial): \f$V\leftarrow\tfrac1{|H|}\sum_k W_k V W_k^\top\f$.  A member's contribution is the
     //! representative's rotated, \f$t(Rr)=W\,t(r)\,W^\top\f$, so the full sum is this projection of \f$\sum_o|o|\,t(r_o)\f$.
-    void SymmetrizeTensor(rmat3d_t& V) const;
+    void SymmetrizeTensor(rmat3_t& V) const;
 
 private:
     std::shared_ptr<const Mesh> itsMesh;

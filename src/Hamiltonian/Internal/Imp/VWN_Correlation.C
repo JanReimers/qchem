@@ -9,8 +9,8 @@
 // count, is absent: the value is straight-line scalar code.
 module qchem.Hamiltonian.Internal.VWN_Correlation;
 import std.compat;
-import qchem.Constants;   // FourPi
-import qchem.AD.Enzyme;
+import qchem.Constants;   // Fourπ
+import qchem.AutoDiff.Enzyme;
 
 namespace qchem::Hamiltonian
 {
@@ -37,7 +37,7 @@ inline double VWN_G(double x, const VWN_Params& p)
 }
 //! x = sqrt(rs), rs = (3/4 pi rho)^{1/3}, with the constant outside the cube root: cbrt(3/(4 pi rho)) overflows to inf for
 //! rho below ~1e-308 (an atom's far tail reaches the subnormals), and inf - inf in G and its derivative is NaN.
-const double kVWN_rs1=std::cbrt(3.0/FourPi);   // rs at rho = 1
+const double kVWN_rs1=std::cbrt(3.0/Fourπ);   // rs at rho = 1
 inline double VWN_x(double rho) { return std::sqrt(kVWN_rs1/std::cbrt(rho)); }
 //! f(zeta), the spin interpolation from paramagnetic (0) to ferromagnetic (1).
 inline double VWN_f(double z) { return (std::pow(1.0+z,4.0/3.0)+std::pow(1.0-z,4.0/3.0)-2.0)/kVWN_Den; }
@@ -92,9 +92,9 @@ inline VWN_Point VWN_KernelPoint(double up, double dn)   // up, dn > 0
 }
 
 // ---- the derivatives (Enzyme) ------------------------------------------------------------------------------------------
-double VWN_VP(double rho) { return AD::Derivative<VWN_EP>(rho); }
-double VWN_Vup(double up, double dn) { return AD::Gradient2<VWN_E>(up,dn)[0]; }
-double VWN_Vdn(double up, double dn) { return AD::Gradient2<VWN_E>(up,dn)[1]; }
+double VWN_VP(double rho) { return AutoDiff::Gradient<VWN_EP>(rho); }
+double VWN_Vup(double up, double dn) { return AutoDiff::Gradient<VWN_E>(up,dn)[0]; }
+double VWN_Vdn(double up, double dn) { return AutoDiff::Gradient<VWN_E>(up,dn)[1]; }
 
 //! THE EDGE: one channel empty or negative.  GetVxc reads v^s there at the fully polarized point (rho, zeta = +-1) of the same total
 //! (VWN_Physical), so v^s moves with EITHER channel only through rho = up + dn, and its slope is dv^s/drho at that fixed zeta: finite, the
@@ -104,12 +104,12 @@ double VWN_Vdn(double up, double dn) { return AD::Gradient2<VWN_E>(up,dn)[1]; }
 double VWN_EZ(double rho, double z) { return rho*VWN_Eps(rho,z); }
 template <int s> double VWN_VZ(double rho, double z)   // s = 0 up, 1 down
 {
-    const auto [dRho,dZeta]=AD::Gradient2<VWN_EZ>(rho,z);
+    const auto [dRho,dZeta]=AutoDiff::Gradient<VWN_EZ>(rho,z);
     return dRho + dZeta*(s==0 ? 1.0-z : -(1.0+z))/rho;
 }
 double VWN_FEdge(double rho, double z, int s)
 {
-    return s==0 ? AD::ForwardDerivative<VWN_VZ<0>>(rho,z) : AD::ForwardDerivative<VWN_VZ<1>>(rho,z);   // zeta held constant
+    return s==0 ? AutoDiff::Partial<VWN_VZ<0>,0>(rho,z) : AutoDiff::Partial<VWN_VZ<1>,0>(rho,z);   // zeta held constant
 }
 
 // ---- the faces -----------------------------------------------------------------------------------------------------------
@@ -147,8 +147,8 @@ double VWN_Correlation::GetFxc(double rup, double rdn, const Spin& s, const Spin
     if (rdn<=0.0) return VWN_FEdge(rup+rdn,  1.0, s==Spin::Down ? 1 : 0);
     if (rup<=0.0) return VWN_FEdge(rup+rdn, -1.0, s==Spin::Down ? 1 : 0);
     const VWN_Point p=VWN_KernelPoint(rup,rdn);
-    if (s==Spin::Down) return t==Spin::Down ? AD::ForwardPartial<VWN_Vdn,1>(p.up,p.dn) : AD::ForwardPartial<VWN_Vdn,0>(p.up,p.dn);
-    return                    t==Spin::Down ? AD::ForwardPartial<VWN_Vup,1>(p.up,p.dn) : AD::ForwardPartial<VWN_Vup,0>(p.up,p.dn);
+    if (s==Spin::Down) return t==Spin::Down ? AutoDiff::Partial<VWN_Vdn,1>(p.up,p.dn) : AutoDiff::Partial<VWN_Vdn,0>(p.up,p.dn);
+    return                    t==Spin::Down ? AutoDiff::Partial<VWN_Vup,1>(p.up,p.dn) : AutoDiff::Partial<VWN_Vup,0>(p.up,p.dn);
 }
 
 } //namespace qchem::Hamiltonian

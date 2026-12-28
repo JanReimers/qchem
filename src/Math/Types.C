@@ -4,7 +4,7 @@
 //! \ingroup qcMath
 //!
 //! Import this module when your code only names the types.  To compute with them, import \ref Blaze_usage "qchem.Blaze" instead, which re-exports
-//! this one (\ref blaze_levels compares the levels).  It also re-exports the standard library and \c Vector3D and \c Matrix3D.
+//! this one (\ref blaze_levels compares the two).  It also re-exports the standard library and \c Vector3D and \c Matrix3D.
 //!
 //! \par How the names are built
 //! The end says what it is; a letter in front says what it holds.  Without a letter it is a template that takes the element type.
@@ -17,19 +17,19 @@
 //! | `hmat_t<T>` | \c rhmat_t | \c chmat_t | a Hermitian matrix: see below |
 //! | \c vec3_t<T> | \c rvec3_t | | three numbers x, y, z (\c ivec3_t holds \c int) |
 //! | \c vec3vec_t<T> | \c rvec3vec_t | \c cvec3vec_t | a vector of those, for example a list of points |
-//! | \c mat3d_t<T> | \c rmat3d_t | | a 3 x 3 matrix |
+//! | \c mat3_t<T> | \c rmat3_t | | a 3 x 3 matrix |
 //!
 //! \par hmat_t\<T\>: one name for "Hermitian", real or complex
-//! An overlap or a Hamiltonian is Hermitian: \f$H_{ij}=\overline{H_{ji}}\f$.  When its elements are real, the conjugate does nothing and "Hermitian" is the
+//! An overlap or a Hamiltonian is Hermitian: \f$H=H^\dagger\f$, that is \f$H_{ij}=H_{ji}^*\f$.  When its elements are real, the conjugate does nothing and "Hermitian" is the
 //! same as "symmetric".  Blaze has a different class for each case, and `hmat_t<T>` picks the right one:
 //!
 //! | \c T | `hmat_t<T>` is | an assignment to \c H(i,j) also sets |
 //! |---|---|---|
 //! | \c double | \c blaze::SymmetricMatrix | \f$H_{ji}=H_{ij}\f$ |
-//! | \c dcmplx | \c blaze::HermitianMatrix | \f$H_{ji}=\overline{H_{ij}}\f$ (and a diagonal element must be real) |
+//! | \c dcmplx | \c blaze::HermitianMatrix | \f$H_{ji}=H_{ij}^*\f$ (and a diagonal element must be real) |
 //!
 //! So a template written for `hmat_t<T>` serves a real block and a complex block alike.  (`smat_t<dcmplx>` would be the unusual thing: a complex matrix with
-//! \f$H_{ij}=H_{ji}\f$ and no conjugate.)
+//! \f$H=H^T\f$ and no conjugate.)
 //!
 //! \par A new matrix is not zero
 //! `hmat_t<T>`(n) and \c rmat_t(m,n) leave their elements unset.  Write `hmat_t<T>`(n, 0.0) and \c rmat_t(m,n, 0.0).
@@ -41,7 +41,7 @@ export module qchem.Types;
 // std as a MODULE, RE-EXPORTED: every importer of Types sees std's operators on dcmplx (operator*, std::conj).  A plain import would leave
 // them reachable but not VISIBLE to an importer (lane G import-std study, 2026-11-25).  std.compat, not std: the code uses ::size_t, ::abs.
 export import std.compat;
-import qchem.Blaze.Core;   // the one copy of Blaze (BlazeCore.C); the aliases below name its exported types
+import qchem.Blaze.Internal.Core;   // the one copy of Blaze (Internal/BlazeCore.C); the aliases below name its exported types
 export import qchem.Vector3D;
 export import qchem.Matrix3D;   // fixed 3x3 (brings Vector3D too)
 
@@ -52,10 +52,10 @@ using std::size_t;
 using dcmplx=std::complex<double>;                                //!< a complex number
 
 template <typename T> using vec3_t = qchem::Vector3D<T>;          //!< three numbers x, y, z
-template <typename T> using mat3d_t = qchem::Matrix3D<T>;         //!< a 3 x 3 matrix
+template <typename T> using mat3_t = qchem::Matrix3D<T>;         //!< a 3 x 3 matrix
 template <typename T> using  mat_t = blaze::DynamicMatrix<T,blaze::columnMajor>;   //!< a matrix, stored column by column
-template <typename T> using smat_t = blaze::SymmetricMatrix<mat_t<T>>;             //!< a symmetric matrix, \f$S_{ij}=S_{ji}\f$
-//! A Hermitian matrix, \f$H_{ij}=\overline{H_{ji}}\f$: Blaze's symmetric matrix for a real \c T, its Hermitian matrix for a complex one.
+template <typename T> using smat_t = blaze::SymmetricMatrix<mat_t<T>>;             //!< a symmetric matrix, \f$S=S^T\f$
+//! A Hermitian matrix, \f$H=H^\dagger\f$: Blaze's symmetric matrix for a real \c T, its Hermitian matrix for a complex one.
 template <typename T> using hmat_t = std::conditional_t<
     std::is_floating_point_v<T>,
     blaze::SymmetricMatrix<mat_t<T>>,
@@ -71,7 +71,7 @@ using  rmat_t= mat_t<double>;         //!< a real matrix
 using rsmat_t=smat_t<double>;         //!< a real symmetric matrix
 using rhmat_t=hmat_t<double>;         //!< a real Hermitian matrix, which is a symmetric one: the same type as \c rsmat_t
 using rvec3_t=vec3_t<double>;         //!< a point or a direction in space
-using rmat3d_t=mat3d_t<double>;       //!< a real 3 x 3 matrix: a rotation, a unit cell, an inertia tensor
+using rmat3_t=mat3_t<double>;       //!< a real 3 x 3 matrix: a rotation, a unit cell, an inertia tensor
 using rvec3vec_t=vec3vec_t<double>;   //!< a list of points
 using ivec3_t = vec3_t<int>;          //!< three integers: a lattice translation, a grid's divisions
 

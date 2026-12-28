@@ -10,7 +10,8 @@ import qchem.UnitCell;   // UnitCell (CollocateDensity grid<->cell map)
 import qchem.Symmetry.Unit;
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoLMultiplets(const PGData&) -- for GetAoLMultiplets()
 import qchem.Blaze;
-import qchem.Constants;   // Pi: the Contraction's primitive norms
+import qchem.Constants;   // π: the Contraction's primitive norms
+import qchem.Factorials;   // DoubleFactorial: the same norms
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
 import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Parallel;        // InnerThreads (QCHEM_OPENMP_THREADS): the molecular point-set pullback is per-point-chunk parallel
@@ -118,13 +119,13 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std
             throw std::invalid_argument("PG_Cart::IrrepBasisSet: a Contraction needs l >= 0 and one coefficient per exponent (l="
                                         +std::to_string(sh.l)+", "+std::to_string(sh.exponents.size())+" exponents, "
                                         +std::to_string(sh.coefficients.size())+" coefficients)");
-        double dfact=1.0; for (int k=2*sh.l-1;k>1;k-=2) dfact*=k;   // (2l-1)!!
+        const double dfact=DoubleFactorial(2*sh.l-1);
         rvec_t c(sh.exponents.size());
         for (size_t i=0;i<c.size();i++)
         {
             const double a=sh.exponents[i];
             if (!(a>0.0)) throw std::invalid_argument("PG_Cart::IrrepBasisSet: a Contraction's exponent "+std::to_string(a)+" is not positive");
-            const double inv2=std::pow(Pi/(2.0*a),1.5)*dfact/std::pow(4.0*a,sh.l);   // N_i^{-2}
+            const double inv2=std::pow(π/(2.0*a),1.5)*dfact/std::pow(4.0*a,sh.l);   // N_i^{-2}
             c[i]=sh.coefficients[i]*std::sqrt(inv2);
         }
         Block* bfb=new Block(new GaussianRF(c, sh.exponents, sh.centre, sh.l));
@@ -232,7 +233,7 @@ rvec3vec_t IrrepBasisSet::HessianTimes(const rvec3_t& r, const rvec3_t& v) const
 // THE JETS of this block's functions on a slab of points riding with atom `owner` (GeometryOptimizationPlan §13.2): φ from operator(), ∇φ
 // from Gradient(r) (the user's ruling, 2026-11-08; Enzyme's since 2026-11-09, GaussianRF_AD.C), and each function's centre matched to an atom of `st`.  The jet itself
 // (φ, (centre, -∇φ), (owner, +∇φ)) is PointJets' to assemble.
-Outcome<size_t,AD::NoGradient> IrrepBasisSet::Forward(const rvec3vec_t& pts, size_t owner, const Structure* st, qchem::BasisSet::CentreJets<double>& out) const
+Outcome<size_t,AutoDiff::NoGradient> IrrepBasisSet::Forward(const rvec3vec_t& pts, size_t owner, const Structure* st, qchem::BasisSet::CentreJets<double>& out) const
 {
     if (!st) throw std::invalid_argument("PG_Cart::IrrepBasisSet::Forward: the jets need the structure (the atoms the functions sit on)");
     std::vector<rvec3_t> R; st->ForEachSite([&](int, const rvec3_t& r, bool){ R.push_back(r); });
@@ -254,7 +255,7 @@ Outcome<size_t,AD::NoGradient> IrrepBasisSet::Forward(const rvec3vec_t& pts, siz
         const rvec3vec_t g=Gradient(pts[q]);
         for (size_t i=0;i<n;i++) { t.phi(q,i)=v[i]; t.grad[0](q,i)=g[i].x; t.grad[1](q,i)=g[i].y; t.grad[2](q,i)=g[i].z; }
     }
-    return Outcome<size_t,AD::NoGradient>::Ok(pts.size());
+    return Outcome<size_t,AutoDiff::NoGradient>::Ok(pts.size());
 }
 
 std::string IrrepBasisSet::Name() const 
@@ -554,7 +555,7 @@ Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackOn(co
         if (t.first->rows()!=n) throw std::invalid_argument("BlochPointPullback: D is "+std::to_string(t.first->rows())+" square for "+std::to_string(n)+" functions");
     if (!st) throw std::invalid_argument("BlochPointPullback: the pullback needs the structure (the sites the functions sit on)");
     const std::vector<size_t> atom=NR_Evaluator::ComponentSites(st, "BlochPointPullback");
-    PointPullback out{rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0), rvec3vec_t(npts, rvec3_t(0,0,0))};
+    PointPullback out{rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0), rvec3vec_t(npts, rvec3_t(0,0,0))};
     if (npts==0) return out;
     qchem::report::Timed timer("force: point-set quadrature pullback (Bloch jets)");
     // The images and screens of BlochPointValues, verbatim.
@@ -646,7 +647,7 @@ Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackOn(co
                 }
             }
         }
-        out.moment=rmat3d_t(M[0][0],M[0][1],M[0][2], M[1][0],M[1][1],M[1][2], M[2][0],M[2][1],M[2][2]);
+        out.moment=rmat3_t(M[0][0],M[0][1],M[0][2], M[1][0],M[1][1],M[1][2], M[2][0],M[2][1],M[2][2]);
         return out;
     }
     for (size_t q=0;q<npts;q++)
@@ -697,7 +698,7 @@ Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackOn(co
             }
         }
     }
-    out.moment=rmat3d_t(M[0][0],M[0][1],M[0][2], M[1][0],M[1][1],M[1][2], M[2][0],M[2][1],M[2][2]);
+    out.moment=rmat3_t(M[0][0],M[0][1],M[0][2], M[1][0],M[1][1],M[1][2], M[2][0],M[2][1],M[2][2]);
     return out;
 }
 
@@ -712,27 +713,27 @@ Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackOn(co
 //   g = 2[(c_q z_qi + y_qi) ∇χ_i + z_qi (∇∇χ_i) b_q],
 // used exactly as w ∇χ_i above (gradient -= g, perPoint += g, moment += g ⊗ (r_q - X_i)).  ∇∇χ_i b_q is HessianTimes (Enzyme's).  The
 // reach screen still holds: beyond it χ, ∇χ and ∇∇χ are all below the value screen.
-Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AD::NoGradient>
+Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AutoDiff::NoGradient>
 Orbital_IBS::Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const
 {return PointSetPullbackOn(pts, c, nullptr, D, st);}
-Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AD::NoGradient>
+Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AutoDiff::NoGradient>
 Orbital_IBS::AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const
 {
     if (b.size()!=pts.size()) throw std::invalid_argument("AdjointGGA: the gradient adjoints are "+std::to_string(b.size())+" for "+std::to_string(pts.size())+" points");
     return PointSetPullbackOn(pts, c, &b, D, st);
 }
-Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AD::NoGradient>
+Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AutoDiff::NoGradient>
 Orbital_IBS::PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t* bq, const hmat_t<double>& D, const Structure* st) const
 {
     using Res=::qchem::BasisSet::CentreAdjoint<double>::Result;
-    using R=Outcome<Res,AD::NoGradient>;
+    using R=Outcome<Res,AutoDiff::NoGradient>;
     const size_t n=GetNumFunctions(), npts=pts.size();
     if (c.size()!=npts) throw std::invalid_argument("Adjoint: the weights are "+std::to_string(c.size())+" for "+std::to_string(npts)+" points");
     if (D.rows()!=n) throw std::invalid_argument("Adjoint: D is "+std::to_string(D.rows())+" square for "+std::to_string(n)+" functions");
     if (!st) throw std::invalid_argument("Adjoint: the pullback needs the structure (the sites the functions sit on)");
     const std::vector<size_t> atom=NR_Evaluator::ComponentSites(st, "Adjoint");
     const size_t natom=st->GetNumAtoms();
-    Res out{rvec3vec_t(natom, rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0), rvec3vec_t(npts, rvec3_t(0,0,0))};
+    Res out{rvec3vec_t(natom, rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0), rvec3vec_t(npts, rvec3_t(0,0,0))};
     if (npts==0) return R::Ok(std::move(out));
     qchem::report::Timed timer("force: point-set quadrature pullback (molecular jets)");
     const rvec_t& reach=Reaches();
@@ -815,7 +816,7 @@ Orbital_IBS::PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rv
         for (size_t a=0;a<natom;a++) out.gradient[a]+=P.g[a];
         for (int a=0;a<3;a++) for (int bb=0;bb<3;bb++) M[a][bb]+=P.M[a][bb];
     }
-    out.moment=rmat3d_t(M[0][0],M[0][1],M[0][2], M[1][0],M[1][1],M[1][2], M[2][0],M[2][1],M[2][2]);
+    out.moment=rmat3_t(M[0][0],M[0][1],M[0][2], M[1][0],M[1][1],M[1][2], M[2][0],M[2][1],M[2][2]);
     return R::Ok(std::move(out));
 }
 
@@ -982,7 +983,7 @@ rvec3vec_t Orbital_IBS::IntegratePotentialPullback(const std::vector<rvec_t>& V_
                                                    const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                    double relFieldSharp, const Structure* st, const StaticFieldRoute* staticField) const
 {   return NR_Evaluator::IntegratePotentialPullback(V_L,D,phase,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
-rmat3d_t Orbital_IBS::IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
+rmat3_t Orbital_IBS::IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                                const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                double relFieldSharp, const StaticFieldRoute* staticField) const
@@ -992,7 +993,7 @@ rvec3vec_t Orbital_IBS::IntegratePotentialPullbackFolded(const std::vector<rvec_
                                                          const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                          double relFieldSharp, const Structure* st, const StaticFieldRoute* staticField) const
 {   return NR_Evaluator::IntegratePotentialPullbackFolded(V_L,terms,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
-rmat3d_t Orbital_IBS::IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
+rmat3_t Orbital_IBS::IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                      const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                      const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                      double relFieldSharp, const StaticFieldRoute* staticField) const
@@ -1002,7 +1003,7 @@ rvec3vec_t Orbital_IBS::IntegratePotentialPullback(const std::vector<rvec_t>& V_
                                                    const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                    double relFieldSharp, const Structure* st, const StaticFieldRoute* staticField) const
 {   return NR_Evaluator::IntegratePotentialPullback(V_L,w,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
-rmat3d_t Orbital_IBS::IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
+rmat3_t Orbital_IBS::IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
                                                const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                double relFieldSharp, const StaticFieldRoute* staticField) const

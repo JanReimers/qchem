@@ -321,7 +321,7 @@ template <class T> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlocks(const ChargeDensit
     if (!r) throw std::logic_error("tVxc_DFT_GGA::PullbackBlocks: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
     return *r;
 }
-template <class T> rmat3d_t tVxc_DFT_GGA<T>::VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
+template <class T> rmat3_t tVxc_DFT_GGA<T>::VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     const auto r=itsSampler->MakeMatrixVirialBlocksGGA(SampledGGA(b, "VirialBlocks"), st);
     if (!r) throw std::logic_error("tVxc_DFT_GGA::VirialBlocks: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");
@@ -360,7 +360,7 @@ template <class T> std::string tVxc_DFT_GGA<T>::MissingdE_dε(const tbs_t<T>* bs
     return g.empty() ? g : "Vxc_DFT_GGA: no virial (its XC quadrature gives no GGA matrix virial on this run)";
 }
 
-template <class T> template <class U> rmat3d_t tVxc_DFT_GGA<T>::VirialBlock(const tobs_t<U>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
+template <class T> template <class U> rmat3_t tVxc_DFT_GGA<T>::VirialBlock(const tobs_t<U>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const Refreshed& R=itsRefreshed;
     const int c=FieldChannel(s, "Virial");
@@ -378,14 +378,14 @@ template <class T> template <class U> rmat3d_t tVxc_DFT_GGA<T>::VirialBlock(cons
     return *r;
 }
 
-template <class T> void tVxc_DFT_GGA<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const
+template <class T> void tVxc_DFT_GGA<T>::AddVirial(rmat3_t& V, const tDM_CD<T>* D, const Structure* st) const
 {
     if (!(DensityID(D)==itsRefreshed.id))
         throw std::logic_error("tVxc_DFT_GGA::AddVirial: the refresh built {v, w} for another density (refresh with the basis for D first)");
     if (!itsSampler->HasQuadratureResponse() && !itsSampler->HasDilationVirial())
         throw std::logic_error("tVxc_DFT_GGA::AddVirial: "+MissingdE_dε(nullptr, st));
-    const rmat3d_t orb=D->DM_Virial(this, st);   // the orbital side, block by block and spin by spin
-    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=orb(a,b);
+    const rmat3_t orb=D->DM_Virial(this, st);   // the orbital side, block by block and spin by spin
+    for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)+=orb(a,b);
     const GGAInput in=InputAt(D);
     GGAOutput out(in);
     itsXc->Evaluate(in, out);
@@ -415,18 +415,18 @@ template <class T> void tVxc_DFT_GGA<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>*
             for (int a=0;a<3;a++) for (int b=0;b<3;b++) strained[a][b][g]=ga[0][a]*wb[0][b]+ga[1][a]*wb[1][b];
         }
         const double dilation=itsSampler->Integrate(out.e)-itsSampler->Integrate(pair);
-        for (size_t a=1;a<=3;a++) V(a,a)+=dilation;
-        for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)-=itsSampler->Integrate(strained[a-1][b-1]);
+        for (size_t a=0;a<3;a++) V(a,a)+=dilation;
+        for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)-=itsSampler->Integrate(strained[a][b]);
         return;
     }
     const auto q=itsSampler->MakeQuadraturePullback(out.e, st);   // the weights' strain response, against e
     if (!q) throw std::logic_error("tVxc_DFT_GGA::AddVirial: "+q.Error().why+" (MissingdE_dε() names it before a stress is asked)");
-    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=q->virial(a,b);
+    for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) V(a,b)+=q->virial(a,b);
 }
 
 template class tVxc_DFT_GGA<double>;   // stage 2: the molecular point route
 template class tVxc_DFT_GGA<dcmplx>;
 template rvec3vec_t tVxc_DFT_GGA<dcmplx>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
-template rmat3d_t   tVxc_DFT_GGA<dcmplx>::VirialBlock<double>  (const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;   // stage 3: the periodic point route
+template rmat3_t   tVxc_DFT_GGA<dcmplx>::VirialBlock<double>  (const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;   // stage 3: the periodic point route
 
 } //namespace

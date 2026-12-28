@@ -14,7 +14,7 @@
 #include <memory>
 #include <iostream>
 import qchem.BasisSet.Radial.Factory;            // atomic basis blocks for the per-l oracle
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.BasisSet;                        // Real_BS
 import qchem.BasisSet.ImplicitAngular_IBS;    // the radial/implicit-Y_lm capability under test
 import qchem.Hamiltonian.Internal.Terms;      // PP_NonLocal (the atomic KB assembly under test)
@@ -236,7 +236,7 @@ TEST(A_PP, PerLKleinmanBylanderOracle)
             double maxV=0, maxRef=0, maxDiff=0;
             for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
             {
-                const double ref = (lBlk==lProj) ? 4.0*Pi*D*bref[i]*bref[j] : 0.0;
+                const double ref = (lBlk==lProj) ? 4.0*π*D*bref[i]*bref[j] : 0.0;
                 maxV=qchem::NanMax(maxV,std::fabs(V(i,j))); maxRef=qchem::NanMax(maxRef,std::fabs(ref));
                 maxDiff=qchem::NanMax(maxDiff,std::fabs(V(i,j)-ref));
             }

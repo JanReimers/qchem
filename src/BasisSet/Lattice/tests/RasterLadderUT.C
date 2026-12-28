@@ -21,7 +21,7 @@ import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.BasisSet.PlaneWave.Evaluators;        // PW_Grid_Evaluator, CubeRaster, NyquistRaster (a unit test may reach the grid)
 import qchem.ReciprocalLattice;                    // the cell's reciprocal (the level G sets)
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Vector3D;                             // norm, * (the dot product)
 
 using namespace qchem;
@@ -153,10 +153,10 @@ TEST(RasterLadder, ThePredictedFFTGridIsTheBuiltOneOverCellsCutoffsAndRasters)
 {
     UnitCell sized=SiDiamond();
     sized.SetSizingCell(1.03*sized.GetCellMatrix());
-    const rmat3d_t F(1.020, 0.006, -0.004,  0.006, 0.990, 0.008,  -0.004, 0.008, 1.012);
+    const rmat3_t F(1.020, 0.006, -0.004,  0.006, 0.990, 0.008,  -0.004, 0.008, 1.012);
     UnitCell strained(F*SiDiamond().GetCellMatrix());
     strained.SetSizingCell(sized.SizingGeometry().GetCellMatrix());
-    UnitCell rod(rmat3d_t(5.1,0,0, 0,7.3,0, 1.2,0.4,23.0));   // triclinic and elongated: the axes' extents differ
+    UnitCell rod(rmat3_t(5.1,0,0, 0,7.3,0, 1.2,0.4,23.0));   // triclinic and elongated: the axes' extents differ
     const std::vector<std::pair<std::string,UnitCell>> cells={{"Si FCC", SiDiamond()}, {"MnO FCC", MnORocksalt()}, {"O2 box", O2Box()},
                                                               {"Si sized", sized}, {"Si strained", strained}, {"triclinic rod", rod}};
     for (const auto& [name, cell] : cells)
@@ -266,11 +266,11 @@ TEST(RasterLadder, VlocLongsAuditIsAFunctionOfTheLadderAndThePP)
 TEST(RasterLadder, AStrainedCellCarryingTheReferencesSizingBoxKeepsEverySet)
 {
     const UnitCell plain=SiDiamond();
-    const rmat3d_t A=plain.GetCellMatrix();
+    const rmat3_t A=plain.GetCellMatrix();
     UnitCell ref=plain;
     ref.SetSizingCell(1.03*A);
     // A general strain (no symmetry kept), largest principal stretch < 1.03, inside the allowance.
-    const rmat3d_t F(1.020, 0.006, -0.004,  0.006, 0.990, 0.008,  -0.004, 0.008, 1.012);
+    const rmat3_t F(1.020, 0.006, -0.004,  0.006, 0.990, 0.008,  -0.004, 0.008, 1.012);
     UnitCell strained(F*A);
     strained.SetSizingCell(ref.SizingGeometry().GetCellMatrix());
     for (Site s : ref.Sites()) { s.R=F*s.R; strained.Insert(s); }
@@ -320,12 +320,12 @@ double HartreeOnLevel(const BasisSet::PlaneWave::PW_Grid_Evaluator& g, const Uni
     const rvec3_t a[3]={cell.ToCartesian(rvec3_t(1,0,0)), cell.ToCartesian(rvec3_t(0,1,0)), cell.ToCartesian(rvec3_t(0,0,1))};
     const ReciprocalLattice recip(cell.MakeReciprocal());
     const rvec3_t b[3]={recip.GetCell().ToCartesian(rvec3_t(1,0,0)), recip.GetCell().ToCartesian(rvec3_t(0,1,0)), recip.GetCell().ToCartesian(rvec3_t(0,0,1))};
-    const double norm3=std::pow(p/Pi, 1.5);
+    const double norm3=std::pow(p/π, 1.5);
     const rvec3vec_t& r=g.GridPoints();
     rvec_t rho(r.size());
     for (size_t i=0;i<r.size();++i)
     {
-        rvec3_t f(((b[0])*(r[i]))/(2*Pi), ((b[1])*(r[i]))/(2*Pi), ((b[2])*(r[i]))/(2*Pi));   // fractional (a_i . b_j = 2 pi delta_ij)
+        rvec3_t f(((b[0])*(r[i]))/(2*π), ((b[1])*(r[i]))/(2*π), ((b[2])*(r[i]))/(2*π));   // fractional (a_i . b_j = 2 pi delta_ij)
         f=rvec3_t(f.x-std::round(f.x), f.y-std::round(f.y), f.z-std::round(f.z));         // the nearest image of the origin
         double s=0.0;
         for (int i1=-1;i1<=1;++i1) for (int i2=-1;i2<=1;++i2) for (int i3=-1;i3<=1;++i3)
@@ -341,7 +341,7 @@ double HartreeOnLevel(const BasisSet::PlaneWave::PW_Grid_Evaluator& g, const Uni
     {
         if (m.x==0 && m.y==0 && m.z==0) continue;
         const rvec3_t G=g.GetGCartesian(m);
-        e+=4*Pi*std::norm(g.GridCoeff(rt,m))/((G)*(G));
+        e+=4*π*std::norm(g.GridCoeff(rt,m))/((G)*(G));
     }
     return 0.5*g.Volume()*e;
 }
@@ -353,7 +353,7 @@ double HartreeAnalytic(const UnitCell& cell, double p)
     const BasisSet::PlaneWave::PW_Evaluator probe(recip, rvec3_t(0,0,0), 1.0);        // Volume and G = B m (the ball alone)
     const double gmax=std::sqrt(2*p*45.0);                                           // e^{-G^2/2p} < 1e-19 beyond it
     const rvec3_t a1=cell.ToCartesian(rvec3_t(1,0,0)), a2=cell.ToCartesian(rvec3_t(0,1,0)), a3=cell.ToCartesian(rvec3_t(0,0,1));
-    const int M1=int(std::ceil(gmax*norm(a1)/(2*Pi)))+1, M2=int(std::ceil(gmax*norm(a2)/(2*Pi)))+1, M3=int(std::ceil(gmax*norm(a3)/(2*Pi)))+1;
+    const int M1=int(std::ceil(gmax*norm(a1)/(2*π)))+1, M2=int(std::ceil(gmax*norm(a2)/(2*π)))+1, M3=int(std::ceil(gmax*norm(a3)/(2*π)))+1;
     double e=0.0;
     for (int i=-M1;i<=M1;++i) for (int j=-M2;j<=M2;++j) for (int k=-M3;k<=M3;++k)
     {
@@ -363,7 +363,7 @@ double HartreeAnalytic(const UnitCell& cell, double p)
         if (g2>gmax*gmax) continue;
         e+=std::exp(-g2/(2*p))/g2;
     }
-    return 2*Pi*e/probe.Volume();
+    return 2*π*e/probe.Volume();
 }
 }
 
@@ -386,7 +386,7 @@ double HartreePredicted(const BasisSet::PlaneWave::PW_Grid_Evaluator& g, double 
             c+=std::exp(-(K*K)/(4*p));
         }
         const rvec3_t G=g.GetGCartesian(m);
-        e+=4*Pi*c*c/(G*G);
+        e+=4*π*c*c/(G*G);
     }
     return 0.5*e/g.Volume();   // (Omega/2) sum 4 pi |c/Omega|^2 / G^2
 }

@@ -385,7 +385,7 @@ public:
     //! last the overlap's virial at the energy-weighted density (the Pulay term, entering as in the forces).  UNSYMMETRISED: the
     //! antisymmetric part is a rotation and must vanish at a converged density (the client's gate).  Takes the CELL, so a molecule cannot
     //! ask (no cell, no stress, at compile time).  THROWS when MissingdE_dε() is not empty or a block gives no overlap virial, as Forces does.
-    rmat3d_t   Stress(const BlockedMatrix& W, const UnitCell& cell) const;
+    rmat3_t   Stress(const BlockedMatrix& W, const UnitCell& cell) const;
     //! The terms' summed roundoff bound at this density, spin \a s (\c tHamiltonian::MakeRoundoffBound): a computation, not a block read.
     std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s) const;
     //! \brief THIS HAMILTONIAN'S TERMS FROZEN AT THIS DENSITY (CleanCode D-TERMS-OMIT-HF step 3b; user rulings 2026-12-20, "Yes to both:
@@ -523,7 +523,7 @@ public:
     virtual TermGaps MissingdE_dε(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
     //!@}
     //! The virial sum behind tHamiltonianAt::Stress: Σ_terms ∂E_term/∂ε at \a D minus the overlap's virial at \a W, gradient sign, Ha.
-    virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const=0;
+    virtual rmat3_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const=0;
     //! \brief THE REFRESH: build every term's density-dependent state for \a cd, then every block of \a wholeBasis from it.
     //!
     //! After it the block queries are pure reads, checked against \a cd (see \c tDynamic_HT::RefreshForDensity and
@@ -585,14 +585,14 @@ template <class T> rvec3vec_t tHamiltonianAt<T>::Forces(const BlockedMatrix& W, 
     if (!dm) throw std::logic_error("tHamiltonianAt::Forces: a force needs a density-MATRIX density (this one is a seed or a fit)");
     return itsH->MakeForces(itsWholeBasis, dm, W, st);
 }
-template <class T> rmat3d_t tHamiltonianAt<T>::Stress(const BlockedMatrix& W, const UnitCell& cell) const
+template <class T> rmat3_t tHamiltonianAt<T>::Stress(const BlockedMatrix& W, const UnitCell& cell) const
 {
     auto* dm=dynamic_cast<const tDM_CD<T>*>(itsCD);   // abstract -> abstract
     if (!dm) throw std::logic_error("tHamiltonianAt::Stress: a stress needs a density-MATRIX density (this one is a seed or a fit)");
-    const rmat3d_t V=itsH->MakeVirial(itsWholeBasis, dm, W, &cell);
+    const rmat3_t V=itsH->MakeVirial(itsWholeBasis, dm, W, &cell);
     const double Ω=cell.GetCellVolume();
-    rmat3d_t σ(0,0,0, 0,0,0, 0,0,0);
-    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) σ(a,b)=V(a,b)/Ω;
+    rmat3_t σ(0,0,0, 0,0,0, 0,0,0);
+    for (size_t a=0;a<3;a++) for (size_t b=0;b<3;b++) σ(a,b)=V(a,b)/Ω;
     return σ;
 }
 template <class T> TermValues<T> tHamiltonianAt<T>::MakeTermValues() const

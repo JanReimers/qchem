@@ -1,6 +1,6 @@
 // The trace of a product, without forming the product.
 import std;
-import qchem.Blaze;                              // re-exports qchem.Blaze.Core
+import qchem.Blaze;
 using namespace qchem;
 
 int main()

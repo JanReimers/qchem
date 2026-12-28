@@ -11,7 +11,7 @@ int main()
     if (n != 45) return 1;
 
     cvec_t signal(n);
-    for (size_t j=0; j<n; j++) signal[j] = 3.0*std::cos(2*Pi*7*double(j)/double(n));   // 1.5 e^{ix} + 1.5 e^{-ix}
+    for (size_t j=0; j<n; j++) signal[j] = 3.0*std::cos(2*π*7*double(j)/double(n));   // 1.5 e^{ix} + 1.5 e^{-ix}
     const cvec_t f = FFT::FFT1D(signal, -1);
     if (std::abs(f[7]/double(n) - 1.5) > 1e-13 || std::abs(f[8]) > 1e-12) return 2;
     if (std::abs(f[n-7]/double(n) - 1.5) > 1e-13) return 3;  // frequency -7 is stored at n-7

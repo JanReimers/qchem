@@ -109,7 +109,7 @@ static GridOp MakeGridOp(const Matrix3D<double>& U, const ivec3_t& N, const rvec
     for (int a=0;a<3;++a)
     for (int c=0;c<3;++c)
     {
-        const double m =double(n[a])*U(a+1,c+1)/double(n[c]);   // (D U D^{-1})_ac
+        const double m =double(n[a])*U(a,c)/double(n[c]);   // (D U D^{-1})_ac
         const long   im=lround(m);
         if (fabs(m-double(im))>1e-6) return g;                  // U does not map this MESH onto itself
         g.M[a][c]=im;
@@ -485,7 +485,7 @@ std::vector<char> FlipFixedPointsPeriodic(const std::vector<rvec3_t>& pts,
 namespace {
 bool SameOp(const SymOp& a, const SymOp& b, double tol)
 {
-    for (int r=1;r<=3;r++) for (int c=1;c<=3;c++) if (fabs(a.W(r,c)-b.W(r,c))>tol) return false;
+    for (int r=0;r<3;r++) for (int c=0;c<3;c++) if (fabs(a.W(r,c)-b.W(r,c))>tol) return false;
     if (a.sigma!=b.sigma) return false;
     const double dx=TorusDelta(Wrap01(a.tau.x),Wrap01(b.tau.x));   // tau is periodic: 0 and 1 are the same
     const double dy=TorusDelta(Wrap01(a.tau.y),Wrap01(b.tau.y));

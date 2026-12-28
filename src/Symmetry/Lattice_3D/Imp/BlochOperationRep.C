@@ -1,7 +1,7 @@
 // File: Symmetry/Lattice_3D/Imp/BlochOperationRep.C  LMultiplet permutation x angular rep x Bloch phase.
 module qchem.Symmetry.Lattice_3D.BlochOperationRep;
 import std.compat;
-import qchem.Constants;   // Pi
+import qchem.Constants;   // π
 import qchem.Matrix3D;
 
 namespace qchem::Symmetry::Lattice_3D
@@ -21,14 +21,14 @@ dcmplx BlochPhase(const rvec3_t& kFrac, const ivec3_t& n, bool trim)
         return dcmplx((p & 1L) ? -1.0 : 1.0, 0.0);
     }
     const double kn=kFrac.x*n.x + kFrac.y*n.y + kFrac.z*n.z;
-    return std::exp(dcmplx(0.0, 2.0*Pi*kn));
+    return std::exp(dcmplx(0.0, 2.0*π*kn));
 }
 
-mat_t<dcmplx> BuildBlochOperationRep(const std::vector<Molecule::AoLMultiplet>& lMultiplets, const rmat3d_t& A,
+mat_t<dcmplx> BuildBlochOperationRep(const std::vector<Molecule::AoLMultiplet>& lMultiplets, const rmat3_t& A,
                                      const SymOp& g, const rvec3_t& kFrac, double tol, bool trim)
 {
-    const rmat3d_t Ainv=Invert(A);
-    const rmat3d_t Wc  =A*g.W*Ainv;                 // the Cartesian rotation the angular reps act with
+    const rmat3_t Ainv=Invert(A);
+    const rmat3_t Wc  =A*g.W*Ainv;                 // the Cartesian rotation the angular reps act with
     const rvec3_t  kp  =ImageOfK(g, kFrac);
     const double   twoPi=8.0*std::atan(1.0);
 

@@ -255,10 +255,10 @@ rvec3_t RasterGrid::EvalFieldGradient(const ΔG_Map& c, const rvec3_t& r) const
     return g;
 }
 
-std::shared_ptr<const RasterGrid> RasterGridRegistry::Get(const rmat3d_t& A, const rmat3d_t& B, double volume, const ivec3_t& N)
+std::shared_ptr<const RasterGrid> RasterGridRegistry::Get(const rmat3_t& A, const rmat3_t& B, double volume, const ivec3_t& N)
 {
     ++itsAsks;
-    const Key k{{B.M11,B.M12,B.M13, B.M21,B.M22,B.M23, B.M31,B.M32,B.M33}, volume, {N.x, N.y, N.z}};
+    const Key k{{B(0,0),B(0,1),B(0,2), B(1,0),B(1,1),B(1,2), B(2,0),B(2,1),B(2,2)}, volume, {N.x, N.y, N.z}};
     std::lock_guard<std::mutex> lock(itsMutex);   // the build is cheap (the mesh is lazy), so it runs under the lock
     auto& g=itsGrids[k];
     if (!g)

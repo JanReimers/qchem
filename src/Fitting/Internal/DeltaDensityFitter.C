@@ -77,16 +77,16 @@ public:
     //! Leg 2 of the force for one block: \f$\sum_g w_gv_g\,\partial\rho_D(r_g)\f$, the block's functions moving and the points riding their
     //! owners, the weights held (the block's own \c Adjoint with \f$c_g=w_gv_g\f$).
     bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
-    Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>& orb, const hmat_t<double>& D,
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>& orb, const hmat_t<double>& D,
                                                              const Structure* st) const override;
     //! \brief Leg 2 for the WHOLE density (D-IRREPFOLD-SALC): the blocks MY fold plan names with one fold domain (the SALC blocks of one raw
     //! basis, both spins: the Hartree field is spin-free) go through their lead's \c IrrepFoldAdjoint::AdjointFolded, ONE raw walk for the
     //! group; the rest go alone.  Linear in D, so it is the per-block sum.
-    Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
                                                                    const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const override;
     //! Legs 1 and 3, the fit side: \f$\sum_gv_g\rho_g\,\partial w_g+\tfrac12q^T\partial Kq\f$.
     bool CanPullbackHartree() const override {return ForceGap().empty();}
-    Outcome<rvec3vec_t,AD::NoGradient> MakeHartreePullback(const Structure* st) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeHartreePullback(const Structure* st) const override;
     double Integral() const override;
     // PairProjector<double>
     const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override {return Integrator(orb);}
