@@ -62,6 +62,19 @@ steppers and the driver, which gives the step counts written in the tests; lane 
 halving on a poor ratio deleted; the curvature of rejected steps dropped; the quadratic term dropped from the RFO prediction.  And by reading: the carried-state test never compares step
 counts, so dropping the carried radius passes; no test demands `GradientDisagrees`; none covers an indefinite starting Hessian, the RFO's fallback or an empty step space.
 
+**Lane H's planted errors, gated 2026-12-27.**  Lane H planted 11 errors here and 5 passed every short test (`doc/Records/FastTierMeasurement.md` §7).  Each now fails a unit test, and none of the tests
+counts steps, so none was left out.  Planted for real in a scratch worktree, with nine near relatives: 14 of 14 caught.
+
+| planted error | caught by | the claim |
+|---|---|---|
+| the rms threshold dropped from the stopping rule; the same for the largest component | `Minimize.EachGradientThresholdOfTheRuleIsHeldByItself` | a gradient that passes one test and fails the other does not stop the run |
+| a rejected step's curvature thrown away, in either stepper | `BothSteppers.AStepTeachesTheModelItsCurvatureAcceptedOrNot` | after a step, accepted or not, the model maps the step onto the gradient change it measured (the secant condition) |
+| the gradient difference not projected, in either stepper | the same | the change is taken in the step space of the point reached.  Seen only where that space turns from point to point: in a fixed one the two gradients are projected already and the error changes nothing |
+| the radius never grows; and six more in the schedule | `Minimize.TheTrustRadiusFollowsItsSchedule` | the rule's table, one trial at a time, each prediction far above the noise |
+| a resumed run does not take up its saved radius | `Minimize.ACarriedCurvatureOutlivesARunThatStopsAtItsStart` | was already caught: this test landed with land177, after lane H's measurement |
+
+Left out on purpose: the radius BELOW the noise, whose rule awaits the ruling.  If the ruling also resets the radius on a collapse, the last line of the schedule's table changes with it.
+
 **Checked and found right**: the BFGS update and its skip, the RFO eigenproblem, the two-loop recursion, both predicted changes, the projections, the order of budget and convergence, the typed
 failure path.
 
