@@ -15,9 +15,11 @@
 #include <string>
 #include <vector>
 import qchem.Optimize.Minimize;
-import qchem.Optimize.BFGS_RFO;
-import qchem.Optimize.L_BFGS;
+import qchem.Optimize.Factory;
+import qchem.Optimize.Internal.BFGS_RFO;
+import qchem.Optimize.Internal.L_BFGS;
 import qchem.Blaze;
+import qchem.Reporting;
 
 using namespace qchem;
 using namespace qchem::Optimize;
@@ -63,17 +65,17 @@ rvec_t Vec(std::vector<double> x)  {rvec_t v(x.size()); for (size_t i=0;i<x.size
 //! The tight rule of the moved tests: |g| 1e-7, step 1e-6, value change 1e-14.
 GradientStepValue Tight(size_t maxIterations=200, double g=1e-7) {return GradientStepValue(g, g, 1e-6, 1e-14, maxIterations);}
 
-BFGS_RFO::Options UnitCurvature() {BFGS_RFO::Options o; o.initialCurvature=1.0; return o;}
+StepperOptions UnitCurvature() {StepperOptions o; o.initialCurvature=1.0; return o;}
 
 //! THE LSP PAIR (V-OPTIMIZE-DIP §8 step 3): every model-cost test below runs, unchanged, under each stepper.
-enum class Algo {BFGS_RFO, L_BFGS};
+using Algo = Algorithm;
 std::string Name(Algo a) {return a==Algo::BFGS_RFO ? "BFGS_RFO" : "L_BFGS";}
-//! gtest prints the parameter with this (ctest names the case by it, not by its bytes).
-void PrintTo(Algo a, std::ostream* os) {*os << Name(a);}
+//! The parameter: gtest prints it with PrintTo, which it looks for beside the type (ctest names the case by it, not by its bytes).
+struct Which {Algo a; operator Algo() const {return a;}};
+void PrintTo(const Which& w, std::ostream* os) {*os << Name(w.a);}
 std::unique_ptr<Stepper> Make(Algo a, double initialCurvature=0.5)
 {
-    if (a==Algo::BFGS_RFO) { BFGS_RFO::Options o; o.initialCurvature=initialCurvature; return std::make_unique<BFGS_RFO>(o); }
-    L_BFGS::Options o; o.initialCurvature=initialCurvature; return std::make_unique<L_BFGS>(o);
+    return Factory(a, {.initialCurvature=initialCurvature});
 }
 
 //! The 6-d coupled bowl, condition number 10.
@@ -86,7 +88,7 @@ rmat_t Coupled6()
 }
 }
 
-class BothSteppers : public ::testing::TestWithParam<Algo>
+class BothSteppers : public ::testing::TestWithParam<Which>
 {
 protected:
     std::unique_ptr<Stepper> Make(double initialCurvature=0.5) const {return ::Make(GetParam(), initialCurvature);}
@@ -416,7 +418,7 @@ TEST(Minimize, RefusalsAndFailuresAreOutcomes)
         BFGS_RFO bfgs;
         EXPECT_THROW((void)Minimize(S, bfgs, Tight(), Vec({1,1})), std::invalid_argument);
         EXPECT_EQ(S.evaluations, 0u) << "the driver says so, before the cost is asked";
-        BFGS_RFO::Options o; o.trust.min=0.0;
+        StepperOptions o; o.trust.min=0.0;
         EXPECT_THROW(BFGS_RFO{o}, std::invalid_argument);
         EXPECT_THROW(GradientStepValue(0.0, 1e-4, 1e-3, 1e-6, 10), std::invalid_argument);
     }
@@ -542,7 +544,13 @@ TEST(Minimize, TheTrustRadiusFollowsItsSchedule)
                           Case{"half of what was predicted: held",                  0.2,   {.change=-0.5, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.2},
                           Case{"a tenth of what was predicted: shrinks",            0.2,   {.change=-0.1, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.1},
                           Case{"the same, near the smallest radius: no further",    1.5e-3,{.change=-0.1, .predicted=-1.0, .noise=1e-6, .length=1.5e-3,.limited=true},  K::Accept,    1e-3},
-                          Case{"a promise below the noise says nothing: held",      0.2,   {.change= 0.0, .predicted=-1e-7, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.2},
+                          Case{"below the noise the gradients judge: as promised",  0.2,   {.change= 9e-7, .slopeChange=-1e-7, .predicted=-1e-7, .noise=1e-6, .length=0.2, .limited=true},  K::Accept, 0.4},
+                          Case{"the same, a step inside the radius: held",          0.2,   {.change= 9e-7, .slopeChange=-1e-7, .predicted=-1e-7, .noise=1e-6, .length=0.1, .limited=false}, K::Accept, 0.2},
+                          Case{"the same, half of what was promised: held",         0.2,   {.change= 9e-7, .slopeChange=-5e-8, .predicted=-1e-7, .noise=1e-6, .length=0.2, .limited=true},  K::Accept, 0.2},
+                          Case{"the same, uphill by the gradients: shrinks",        0.2,   {.change=-9e-7, .slopeChange= 1e-7, .predicted=-1e-7, .noise=1e-6, .length=0.2, .limited=true},  K::Accept, 0.1},
+                          Case{"above the noise the gradients have no say",         0.2,   {.change=-1.0, .slopeChange= 1.0, .predicted=-1.0, .noise=1e-6, .length=0.2, .limited=true},      K::Accept, 0.4},
+                          Case{"nor three times above it",                          0.2,   {.change=-3e-6, .slopeChange= 1.0, .predicted=-3e-6, .noise=1e-6, .length=0.2, .limited=true},    K::Accept, 0.4},
+                          Case{"nor in a rise beyond the noise",                    0.2,   {.change= 1.0, .slopeChange=-1e-7, .predicted=-1e-7, .noise=1e-6, .length=0.2, .limited=true},    K::Reject, 0.05},
                           Case{"a rise: rejected, and cut harder",                  0.2,   {.change= 1.0, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Reject,    0.05},
                           Case{"a rise at the smallest radius: the run is over",    1e-3,  {.change= 1.0, .predicted=-1.0, .noise=1e-6, .length=1e-3,  .limited=true},  K::Collapsed, 0.25e-3}})
     {
@@ -643,10 +651,68 @@ TEST(Minimize, NothingToProposeIsAMinimumOnlyIfTheRuleSaysSo)
 
 TEST(Minimize, TheSteppersRefuseOptionsThatMeanNothing)
 {
-    EXPECT_THROW((BFGS_RFO{{.trust={}, .initialCurvature=0.0}}), std::invalid_argument);
-    EXPECT_THROW((L_BFGS{{.trust={}, .initialCurvature=-1.0, .memory=8}}), std::invalid_argument);
-    EXPECT_THROW((L_BFGS{{.trust={}, .initialCurvature=0.5, .memory=0}}), std::invalid_argument);
-    EXPECT_THROW((L_BFGS{{.trust={0.3, 0.1, 1e-6}, .initialCurvature=0.5, .memory=8}}), std::invalid_argument);
+    for (Algo a : {Algo::BFGS_RFO, Algo::L_BFGS})
+    {
+        EXPECT_THROW(Factory(a, {.initialCurvature= 0.0}), std::invalid_argument) << Name(a);
+        EXPECT_THROW(Factory(a, {.initialCurvature=-1.0}), std::invalid_argument) << Name(a);
+        EXPECT_THROW(Factory(a, {.trust={0.3, 0.1, 1e-6}}), std::invalid_argument) << Name(a);
+    }
+    EXPECT_THROW   (Factory(Algo::L_BFGS,   {.memory=0}), std::invalid_argument);
+    EXPECT_NO_THROW(Factory(Algo::BFGS_RFO, {.memory=0})) << "it keeps no steps";
+    EXPECT_THROW   (Factory(Algo(17)), std::invalid_argument) << "no such algorithm";
+}
+
+// THE FACTORY makes the algorithm it is asked for, and each option reaches it.
+TEST_P(BothSteppers, TheFactoryHandsOverEveryOption)
+{
+    Model bowl=Bowl(Diag({1.0}), Vec({0.0}));
+    const rvec_t q=Vec({1.0});
+    auto first=[&](const StepperOptions& o)
+    {
+        auto s=Factory(GetParam(), o);
+        s->Start(bowl, q);
+        return s->Propose(q, *bowl.Evaluate(q));
+    };
+    EXPECT_EQ(Make()->Name(), GetParam()==Algo::BFGS_RFO ? "BFGS-RFO" : "L-BFGS");
+    EXPECT_EQ(first({}).bound, 0.3);
+    EXPECT_EQ(first({.trust={.initial=0.1}}).bound, 0.1);
+    const double soft=blazem::norm(first({.trust={.initial=50.0, .max=50.0}, .initialCurvature=2.0}).step), stiff=blazem::norm(first({.trust={.initial=50.0, .max=50.0}, .initialCurvature=8.0}).step);
+    EXPECT_GT(soft, 2.0*stiff) << "a stiffer first model takes a shorter first step";
+    EXPECT_EQ(dynamic_cast<const CurvatureCarrier*>(Make().get())!=nullptr, GetParam()==Algo::BFGS_RFO);
+}
+
+namespace
+{
+//! The method of Barzilai and Borwein: the model's curvature is one number, taken from the last step.
+class BarzilaiBorwein : public TrustStepperImp
+{
+public:
+    BarzilaiBorwein() : TrustStepperImp(TrustOptions{}) {}
+    std::string Name() const override {return "Barzilai-Borwein";}
+protected:
+    void Begin(const Cost&, const rvec_t&) override {itsCurvature=1.0;}
+    Step Move(const rvec_t&, const rvec_t& g, double radius) override
+    {
+        const double length=blazem::norm(g)/itsCurvature;
+        if (length==0.0) return {};
+        const bool   cut=length>radius;
+        const rvec_t s=-(cut ? radius/length : 1.0)/itsCurvature*g;
+        return {s, blazem::dot(g, s)+0.5*itsCurvature*blazem::dot(s, s), cut};
+    }
+    void Learn(const rvec_t& s, const rvec_t&, double sy) override {itsCurvature=sy/blazem::dot(s, s);}
+private:
+    double itsCurvature=1.0;
+};
+}
+
+// A NEW ALGORITHM is its model and nothing else: the common half does the rest, unchanged (the open-closed principle).
+TEST(Minimize, ANewAlgorithmSuppliesOnlyItsModel)
+{
+    Model bowl=Bowl(Diag({1.0, 2.0, 5.0}), Vec({0,0,0}));
+    BarzilaiBorwein s;
+    const auto R=Minimize(bowl, s, GradientStepValue(1e-8, 1e-8, 1e-4, 1e-12, 200), Vec({1.0, -1.0, 0.5}));
+    ASSERT_TRUE(bool(R)) << R.Error().details;
+    EXPECT_LT(blazem::norm(R->q), 2e-8);
 }
 
 // THE MODEL'S PROMISE is the whole quadratic, not its slope alone.  Here the model is exact, so a step cut by the radius comes out exactly as promised and the radius doubles.
@@ -899,5 +965,160 @@ TEST(Minimize, TheTypedFailureIsTheLastEvaluations)
     EXPECT_FALSE(R.Error().cost.has_value()) << "the cost answered; the number was the trouble";
 }
 
-INSTANTIATE_TEST_SUITE_P(Minimize, BothSteppers, ::testing::Values(Algo::BFGS_RFO, Algo::L_BFGS),
-                         [](const ::testing::TestParamInfo<Algo>& i){return Name(i.param);});
+namespace
+{
+//! A bowl in one dimension whose value is known no better than \a noise at each point, as a self-consistent energy is; each value IS off, by up to that much.
+class NoisyBowl : public Model, public virtual ValueNoise
+{
+public:
+    NoisyBowl(double k, double noise)
+        : Model(1, [this,k,noise](const rvec_t& q){return 0.5*k*q[0]*q[0]+0.9*noise*std::sin(12.9898*double(evaluations));}, [k](const rvec_t& q){return Vec({k*q[0]});}), itsNoise(noise) {}
+    double Noise(const rvec_t&, double) const override {return itsNoise;}
+private:
+    double itsNoise;
+};
+
+std::unique_ptr<Stepper> MakeWithTrust(Algo a, const TrustOptions& trust)
+{
+    return Factory(a, {.trust=trust});
+}
+}
+
+// THE CHANGE FROM THE GRADIENTS is half the sum of the two slopes along the step.  A bowl 1.8 times as stiff as the model thinks gains a fifth of what the model promises, so the radius halves.
+// The sum without the half would say two fifths, and the first slope alone twice the promise: both would leave the radius as it is.
+TEST_P(BothSteppers, BelowTheNoiseBothSlopesJudgeTheStep)
+{
+    Model bowl=Bowl(Diag({1.8}), Vec({0.0}));
+    const rvec_t q=Vec({0.01});
+    auto stepper=Make(1.0);
+    stepper->Start(bowl, q);
+    const CostValue here=*bowl.Evaluate(q);
+    const Proposal p=stepper->Propose(q, here);
+    ASSERT_FALSE(p.limited);
+    const rvec_t q1=q+p.step;
+    ASSERT_EQ(stepper->Tell(p.step, *bowl.Evaluate(q1), 1.0).kind, Verdict::Kind::Accept);   // the noise is far above every value here
+    EXPECT_DOUBLE_EQ(stepper->Propose(q1, *bowl.Evaluate(q1)).bound, 0.5*p.bound);
+}
+
+// A SMALL RADIUS GROWS BACK, also where no step's change can be seen in the values.  The numbers are a relaxation's at eps 1e-5: a soft mode of
+// curvature 0.1, 0.3 from its minimum, values good to 5e-6.  Judged by the values alone the radius was held, and 200 steps from 1e-6 covered 2e-4.
+TEST_P(BothSteppers, ASmallRadiusGrowsBackBelowTheValueNoise)
+{
+    NoisyBowl S(0.1, 5e-6);
+    TrustOptions trust; trust.initial=trust.min;
+    auto stepper=MakeWithTrust(GetParam(), trust);
+    report::Begin("small radius");
+    auto R=Minimize(S, *stepper, GradientStepValue(4.5e-4, 3.0e-4, 1.8e-3, 1e-5, 200), Vec({0.3}));
+    const report::json rows=report::CurrentRunReport().at("optimizer");
+    report::End();
+    ASSERT_TRUE(bool(R)) << R.Error().details << "; last radius " << R.Error().history.back().bound << ", at q " << S.visited.back()[0];
+    EXPECT_LE(R->Steps(), 25u) << "about 18 doublings from 1e-6 to 0.3";
+    EXPECT_LT(std::fabs(R->q[0]), 4.5e-3) << "the gradient's threshold over the curvature";
+    // The report says who judged each step: the gradients while it was too short for the values, the values once it was not.
+    ASSERT_EQ(rows.size(), R->history.size());
+    size_t byGradients=0, byValue=0;
+    for (size_t k=1;k<rows.size();++k)
+    {
+        const std::string by=rows[k].at("judgedBy");
+        EXPECT_TRUE(by=="gradients" || by=="value") << by;
+        ++(by=="gradients" ? byGradients : byValue);
+        const double promise=0.1*0.3*rows[k].at("stepLength").get<double>();   // at most
+        if (promise<1e-5) { EXPECT_EQ(by, "gradients") << "step " << k; }
+        EXPECT_FALSE(rows[k].contains("reset")) << "step " << k;
+    }
+    EXPECT_GT(byGradients, 5u);
+    EXPECT_GT(byValue, 0u);
+}
+
+namespace
+{
+//! A cost that breaks: from the \a from-th evaluation on every value is 10 too high, more than the bowls here are deep, and every gradient off by up to \a wrong, as when a calculation starts to converge to a wrong solution.
+class Breaking : public virtual Cost
+{
+public:
+    Breaking(Cost& c, size_t from, double wrong) : itsCost(c), itsFrom(from), itsWrong(wrong) {}
+    size_t Dimension() const override {return itsCost.Dimension();}
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) override
+    {
+        auto e=itsCost.Evaluate(q);
+        CostValue v=e.TakeValue();
+        if (++evaluations>=itsFrom)
+        {
+            v.value+=10.0;
+            for (size_t i=0;i<v.gradient.size();++i) v.gradient[i]+=itsWrong*std::sin(12.9898*double(evaluations)+78.233*double(i+1));
+        }
+        return Outcome<CostValue, CostFailure>::Ok(v);
+    }
+    size_t evaluations=0;
+private:
+    Cost& itsCost; size_t itsFrom; double itsWrong;
+};
+}
+
+// WHAT A COLLAPSED RUN HANDS ON: the curvature it had at its last accepted point, to the last bit, and the initial radius.  The collapse itself is
+// a dozen ever shorter steps, and a gradient wrong by 0.05 over a step of 1e-6 writes curvatures of 1e4 and more: carried on, those made two of four relaxations
+// of hydrogen peroxide fail (MolecularRelaxation.HFPeroxideGoesOnAfterACollapse_Long is that case).
+TEST(Minimize, ACollapsedRunHandsOnItsLastGoodModel)
+{
+    const rmat_t A=Coupled6();
+    const rvec_t zero=Vec({0,0,0,0,0,0}), start=Vec({0.18,-0.12,0.25,1.05,0.43,-0.32});
+    for (double wrong : {0.0, 1e-3, 0.05}) for (size_t from : {2, 4})
+    {
+        const std::string what="gradients wrong by "+std::to_string(wrong)+" from evaluation "+std::to_string(from);
+        Model good=Bowl(A, zero);
+        Breaking bad(good, from, wrong);
+        StepperOptions o=UnitCurvature(); o.trust.initial=0.25;
+        BFGS_RFO broken(o);
+        report::Begin("collapse");
+        auto R=Minimize(bad, broken, Tight(), start);
+        const report::json rows=report::CurrentRunReport().at("optimizer");
+        report::End();
+        ASSERT_FALSE(bool(R)) << what;
+        ASSERT_EQ(R.Error().why, Failure::Why::TrustCollapsed) << what << ": " << R.Error().details;
+        size_t accepted=0;
+        for (const auto& i : R.Error().history) accepted+=i.accepted;
+        ASSERT_EQ(accepted, from-1) << what << ": every point after the break was rejected";
+
+        // The same run, stopped by its budget at that point: its curvature is what the collapsed one must hand on.
+        Model again=Bowl(A, zero);
+        BFGS_RFO stopped(o);
+        const auto B=Minimize(again, stopped, Tight(from-2), start);
+        ASSERT_FALSE(bool(B)) << what;
+        EXPECT_EQ(B.Error().q, R.Error().q) << what;
+        EXPECT_EQ(broken.Carried().curvature, stopped.Carried().curvature) << what;
+        EXPECT_EQ(broken.Carried().trustRadius, 0.25) << what << ": the initial radius";
+
+        // The report: only the last trial fired the reset.
+        for (size_t k=0;k<rows.size();++k) EXPECT_EQ(rows[k].contains("reset"), k+1==rows.size()) << what << ", row " << k;
+
+        // And a run that goes on from there does so as well as one that was never broken.
+        Model healthy=Bowl(A, zero);
+        BFGS_RFO next(o);
+        next.Seed(broken.Carried());
+        const auto N=Minimize(healthy, next, Tight(), R.Error().q);
+        ASSERT_TRUE(bool(N)) << what << ": " << N.Error().details;
+        Model whole=Bowl(A, zero);
+        BFGS_RFO never(o);
+        const auto W=Minimize(whole, never, Tight(), start);
+        ASSERT_TRUE(bool(W));
+        EXPECT_LE(N->Steps()+from-2, W->Steps()+3) << what;
+    }
+}
+
+// A collapse before any step was accepted hands on the model that the run started with: the seed.
+TEST(Minimize, ARunThatNeverMovedHandsOnItsSeed)
+{
+    Model good=Bowl(Diag({1.0, 4.0}), Vec({0,0}));
+    Breaking bad(good, 2, 0.05);
+    BFGS_RFO s;
+    const rmat_t H=Diag({1.5, 3.0});
+    s.Seed({H, 0.1});
+    const auto R=Minimize(bad, s, Tight(), Vec({0.4, 0.3}));
+    ASSERT_FALSE(bool(R));
+    ASSERT_EQ(R.Error().why, Failure::Why::TrustCollapsed) << R.Error().details;
+    EXPECT_EQ(s.Carried().curvature, H);
+    EXPECT_EQ(s.Carried().trustRadius, TrustOptions{}.initial);
+}
+
+INSTANTIATE_TEST_SUITE_P(Minimize, BothSteppers, ::testing::Values(Which{Algo::BFGS_RFO}, Which{Algo::L_BFGS}),
+                         [](const ::testing::TestParamInfo<Which>& i){return Name(i.param);});

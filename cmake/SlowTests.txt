@@ -274,6 +274,7 @@ MeshPilot.AnEnergyRunSettlesWhereItsAuditMeetsEps | twin not checked
 Mesh_Angular.CanonicalLebedevOrdersHaveClaimedDegree | twin not checked
 Mesh_AngularDegree.LebedevOrdersMeetTheirClaimedDegree | twin not checked
 MolecularPointGroupMesh.AnInvariantMeshWhoseOuterRadialSphereIsAt5e7BohrBuilds | twin not checked
+MolecularRelaxation.HFWaterGoesOnAfterACollapse | twin: Minimize.ACollapsedRunHandsOnItsLastGoodModel
 NuclearBuildHealth.ASolidNeverBuildsANuclearMatrixTwice | twin not checked
 OrbitalHessian.GPW_Si_k311_ComplexBlocksAreTheEnergysSecondDerivative | twin not checked
 OrbitalHessian.GPW_Si_Γ_ComplexBlocksAreTheEnergysSecondDerivative | twin not checked

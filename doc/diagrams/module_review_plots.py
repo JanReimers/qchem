@@ -12,11 +12,13 @@ Literal colours (an image viewer ignores CSS variables; doc/diagrams/library_dag
   --before RECORD.md: step 8b.  The baseline's table in the library's review record (| module | files | libs | Ca | Ce | I | A | D |) is drawn as
   hollow dots, with the modules that left the library since listed under the table.
   STABILITY.txt may be - : no volatility plot (8b right after a review would measure the review's own edits).
-Usage: doc/diagrams/module_review_plots.py TABLE.md STABILITY.txt LIB OUT_PREFIX [--compare LIB2] [--title TEXT] [--files TSV] [--before RECORD.md]"""
+Usage: doc/diagrams/module_review_plots.py TABLE.md STABILITY.txt LIB OUT_PREFIX [--compare LIB2] [--title TEXT] [--files TSV] [--before RECORD.md [--before-name TEXT]] [--running]"""
 import re, sys, html
 a=sys.argv[1:]
 table, stab, lib, out = a[:4]
 cmp_lib = a[a.index('--compare')+1] if '--compare' in a else None
+running = '  Not counted: tests, samples, factory implementations.' if '--running' in a else ''   # the TABLE must come from importtable --running
+before_name = a[a.index('--before-name')+1] if '--before-name' in a else 'at the start of the review (step 8a)'
 rows={}
 for l in open(table):
     c=[x.strip() for x in l.split('|')]
@@ -47,11 +49,11 @@ CSS='''<style>
 </style>'''
 def esc(s): return html.escape(s)
 # ---- main sequence
-W,H,L,T,P=840,600,70,60,440
+W,H,L,T,P=900,600,70,60,440
 x=lambda I: L+I*P; y=lambda A: T+(1-A)*P
 o=[f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">',CSS,f'<rect class="bg" width="{W}" height="{H}"/>',
    f'<text class="ink" x="{L}" y="28" font-size="17" font-weight="600">{esc(lib)}: abstractness A against instability I (Martin)</text>',
-   f'<text class="ink2" x="{L}" y="46" font-size="12">One dot per module with a defined A.  Dashed: the main sequence A + I = 1; distance D = |A + I − 1|.</text>']
+   f'<text class="ink2" x="{L}" y="46" font-size="12">One dot per module with a defined A.  Dashed: the main sequence A + I = 1; distance D = |A + I − 1|.{running}</text>']
 for t in (0,.25,.5,.75,1):
     o.append(f'<line class="grid" x1="{x(t)}" y1="{T}" x2="{x(t)}" y2="{T+P}"/><line class="grid" x1="{L}" y1="{y(t)}" x2="{L+P}" y2="{y(t)}"/>')
     o.append(f'<text class="ink2" x="{x(t)}" y="{T+P+16}" font-size="11" text-anchor="middle">{t:g}</text><text class="ink2" x="{L-8}" y="{y(t)+4}" font-size="11" text-anchor="end">{t:g}</text>')
@@ -78,22 +80,22 @@ for (I,A),ms in sorted(groups(lib).items()):
     lab.append((x(I),y(A),ms))
 # the modules pile up near I = 0 (the bottom of the DAG), so direct labels would collide: a table beside the plot instead
 tx=L+P+30
-o.append(f'<text class="ink" x="{tx}" y="{T+4}" font-size="12" font-weight="600">{esc(lib)} module</text><text class="ink" x="{tx+170}" y="{T+4}" font-size="12" font-weight="600" text-anchor="end">I</text><text class="ink" x="{tx+210}" y="{T+4}" font-size="12" font-weight="600" text-anchor="end">A</text><text class="ink" x="{tx+250}" y="{T+4}" font-size="12" font-weight="600" text-anchor="end">D</text>')
+o.append(f'<text class="ink" x="{tx}" y="{T+4}" font-size="12" font-weight="600">{esc(lib)} module</text><text class="ink" x="{tx+230}" y="{T+4}" font-size="12" font-weight="600" text-anchor="end">I</text><text class="ink" x="{tx+270}" y="{T+4}" font-size="12" font-weight="600" text-anchor="end">A</text><text class="ink" x="{tx+310}" y="{T+4}" font-size="12" font-weight="600" text-anchor="end">D</text>')
 rowsd=sorted(((abs(A+I-1),m,I,A) for (I,A),ms in groups(lib).items() for m in ms),reverse=True)
 for k,(D,m,I,A) in enumerate(rowsd):
     yy=T+24+16*k
-    o.append(f'<text class="ink" x="{tx}" y="{yy}" font-size="12">{esc(m)}</text><text class="ink2" x="{tx+170}" y="{yy}" font-size="12" text-anchor="end">{I:.2f}</text><text class="ink2" x="{tx+210}" y="{yy}" font-size="12" text-anchor="end">{A:.2f}</text><text class="ink" x="{tx+250}" y="{yy}" font-size="12" text-anchor="end">{D:.2f}</text>')
+    o.append(f'<text class="ink" x="{tx}" y="{yy}" font-size="12">{esc(m)}</text><text class="ink2" x="{tx+230}" y="{yy}" font-size="12" text-anchor="end">{I:.2f}</text><text class="ink2" x="{tx+270}" y="{yy}" font-size="12" text-anchor="end">{A:.2f}</text><text class="ink" x="{tx+310}" y="{yy}" font-size="12" text-anchor="end">{D:.2f}</text>')
 gone=sorted(m for m in before if 'qchem.'+m not in rows or rows['qchem.'+m]['lib']!=lib)
 if gone:
     yy=T+24+16*len(rowsd)+18
     o.append(f'<text class="ink" x="{tx}" y="{yy}" font-size="12" font-weight="600">left {esc(lib)} (values at the start)</text>')
     for k,m in enumerate(gone):
         I,A=before[m]; yk=yy+20+16*k
-        o.append(f'<text class="ink2" x="{tx}" y="{yk}" font-size="12">{esc(m)}</text><text class="ink2" x="{tx+170}" y="{yk}" font-size="12" text-anchor="end">{I:.2f}</text><text class="ink2" x="{tx+210}" y="{yk}" font-size="12" text-anchor="end">{A:.2f}</text><text class="ink2" x="{tx+250}" y="{yk}" font-size="12" text-anchor="end">{abs(A+I-1):.2f}</text>')
+        o.append(f'<text class="ink2" x="{tx}" y="{yk}" font-size="12">{esc(m)}</text><text class="ink2" x="{tx+230}" y="{yk}" font-size="12" text-anchor="end">{I:.2f}</text><text class="ink2" x="{tx+270}" y="{yk}" font-size="12" text-anchor="end">{A:.2f}</text><text class="ink2" x="{tx+310}" y="{yk}" font-size="12" text-anchor="end">{abs(A+I-1):.2f}</text>')
 ly=T+P+58
 o.append(f'<circle class="s1" cx="{L+6}" cy="{ly-4}" r="6"/><text class="ink" x="{L+18}" y="{ly}" font-size="12">{esc(lib)}</text>')
 if cmp_lib: o.append(f'<circle class="s2" cx="{L+130}" cy="{ly-4}" r="5" fill-opacity="0.55"/><text class="ink" x="{L+142}" y="{ly}" font-size="12">{esc(cmp_lib)} (for comparison)</text>')
-if before: o.append(f'<circle class="b0" cx="{L+136}" cy="{ly-4}" r="8" stroke-width="2" fill="none"/><text class="ink" x="{L+150}" y="{ly}" font-size="12">at the start of the review (step 8a)</text>')
+if before: o.append(f'<circle class="b0" cx="{L+136}" cy="{ly-4}" r="8" stroke-width="2" fill="none"/><text class="ink" x="{L+150}" y="{ly}" font-size="12">{esc(before_name)}</text>')
 und=', '.join(undefined); wrap=[]; cur=''
 for w in und.split(', '):
     if len(cur)+len(w)>110: wrap.append(cur); cur=''

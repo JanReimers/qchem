@@ -1,14 +1,12 @@
-// File: Optimize/Imp/L_BFGS.C  Limited-memory BFGS (the interface unit says what it does).
-module qchem.Optimize.L_BFGS;
+// File: Optimize/Internal/Imp/L_BFGS.C  Limited-memory BFGS (the interface unit says what it does).
+module qchem.Optimize.Internal.L_BFGS;
 import std.compat;
 import qchem.Blaze;
 
 namespace qchem::Optimize
 {
 
-L_BFGS::L_BFGS() : L_BFGS(Options{}) {}
-
-L_BFGS::L_BFGS(const Options& options) : TrustStepper(options.trust), itsInitialCurvature(options.initialCurvature), itsMemory(options.memory)
+L_BFGS::L_BFGS(const StepperOptions& options) : TrustStepperImp(options.trust), itsInitialCurvature(options.initialCurvature), itsMemory(options.memory)
 {
     if (!(itsInitialCurvature>0.0)) throw std::invalid_argument("L_BFGS: the initial curvature must be > 0");
     if (itsMemory==0)               throw std::invalid_argument("L_BFGS: the memory must be > 0");
@@ -37,7 +35,7 @@ rvec_t L_BFGS::InverseHessianTimes(const rvec_t& g) const
     return r;
 }
 
-TrustStepper::Step L_BFGS::Move(const rvec_t& q, const rvec_t& g, double radius)
+TrustStepperImp::Step L_BFGS::Move(const rvec_t& q, const rvec_t& g, double radius)
 {
     rvec_t d=Project(q, rvec_t(-InverseHessianTimes(g)));
     double gd=blazem::dot(g, d);

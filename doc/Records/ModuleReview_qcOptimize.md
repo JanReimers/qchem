@@ -89,12 +89,12 @@ counts steps, so none was left out.  Planted for real in a scratch worktree, wit
 | the radius never grows; and six more in the schedule | `Minimize.TheTrustRadiusFollowsItsSchedule` | the rule's table, one trial at a time, each prediction far above the noise |
 | a resumed run does not take up its saved radius | `Minimize.ACarriedCurvatureOutlivesARunThatStopsAtItsStart` | was already caught: this test landed with land177, after lane H's measurement |
 
-Left out on purpose: the radius BELOW the noise, whose rule awaits the ruling.  If the ruling also resets the radius on a collapse, the last line of the schedule's table changes with it.
+Left out on purpose: the radius BELOW the noise, whose rule awaited the ruling.  It has its lines since (F10 below).
 
 **Checked and found right**: the BFGS update and its skip, the RFO eigenproblem, the two-loop recursion, both predicted changes, the projections, the order of budget and convergence, the typed
 failure path.
 
-### What waits for the user: F10, the radius below the noise
+### F10, the radius below the noise: the question, the measurement, the ruling
 
 The hold is the approved design's rule 2 (`doc/Records/VOptimizeDIP_Design.md` §4).  The controller takes the question to the user, with a measurement (2026-12-27).
 
@@ -194,7 +194,31 @@ If the cause of the collapse is still there, the resumed run collapses again aft
 
 The comparison is on the local branch `scratch-radius-rules` (826062897), never to land; its output, `{rules,both,snap}.real.log` and `{rules,both,snap}.model.txt`, is in
 `~/Code/qchem6-runs/laneB-blocked/qopt/`.
-The rule on `main` and in this lane is unchanged until the user has ruled.
+
+**Ruled, 2026-12-28.**  Asked by the controller: "Should lane B build both optimizer changes (judge by the forces, and reset when stuck), or only the reset?", the user chose **"Both changes"**.  Built on
+the branch `lane-b-radius-rules`:
+
+| what | where |
+|---|---|
+| below the noise the change comes from the gradients, `Trial::slopeChange` | `TrustRegion::Judge`, one named condition, `predictionIsLostInTheNoise`.  The noise is the cost's own bound, as before, and no new number was needed |
+| a collapse puts the model and the radius back | `TrustStepper::Tell`; an algorithm that hands its model on implements `Keep` and `Restore`, which only BFGS-RFO does |
+| the report | the trial's row says `judgedBy` value or gradients, and `reset` on the trial that collapsed; a deck's relaxation adds the policy line `RelaxCurvature` |
+
+| the gate | what it holds |
+|---|---|
+| `Minimize.TheTrustRadiusFollowsItsSchedule`, six new lines | who judges, on either side of the noise |
+| `BothSteppers.ASmallRadiusGrowsBackBelowTheValueNoise` | from 1e-6, on values that carry the noise they state: at most 25 steps, where 200 did not do; and the report's `judgedBy` |
+| `Minimize.ACollapsedRunHandsOnItsLastGoodModel` | the curvature handed on is, bit for bit, that of the same run stopped at its last accepted point, whatever the failing gradients were; the initial radius; the report's `reset`; and the resumed run |
+| `Minimize.ARunThatNeverMovedHandsOnItsSeed` | a collapse before the first accepted step |
+| `MolecularRelaxation.HFWaterGoesOnAfterACollapse` | the same with real energies and forces, in the short tier |
+| `MolecularRelaxation.HFPeroxideGoesOnAfterACollapse_Long` | the case that failed with the full carried curvature |
+| `BothSteppers.BelowTheNoiseBothSlopesJudgeTheStep` | the half and both ends of the step in (g + g') . s / 2 |
+
+**Planted errors, 2026-12-28.**  Fifteen in the new code, twelve caught at once.  The three that no test noticed: the noise taken ten times too large, the half left out of the sum of the slopes, and
+the slope at the far end ignored.  The last test above and one more line of the schedule (a change three times the noise) were written for them; planted again, all three are caught.
+
+**No path moved on TiO2, 2026-12-28.**  `GPW_TiO2.k222_RelaxesToCP2KsCell_Long` with the rules (a951c4061), against the nightly of d1d2b4b9b: the same 6 steps and 7 evaluations, every energy the same to
+all ten decimals printed, and the same cell (a 8.208760089, c 5.433032785, u 0.3021107578).  The water relaxations were compared before: the same steps and energies too.
 
 ### The faults that needed no ruling: fixed 2026-12-27
 
@@ -210,7 +234,7 @@ Each is a fault against the design as written.  Each test was first run against 
 
 F13 could change a real path, because it accepts fewer rises.  **No path moved**: eleven relaxations were run with the old and the new code (water under both steppers, peroxide, Si on plane waves, Si k333
 and NaF k222 with their cells, the deck relaxations), and every printed row is the same, in energy, gradient, step and rejections.  Only the two water runs reject a step, by far more than either
-noise, so the set can hardly feel the change.  `GPW_TiO2.k222_RelaxesToCP2KsCell_Long` was not run.
+noise, so the set can hardly feel the change.
 
 ## Questions for later steps
 
@@ -251,7 +275,7 @@ are caught, and so are 5 more errors, planted in the forms that had not compiled
 | the largest gradient component without its absolute value | a spike pointing down, in `EachGradientThresholdOfTheRuleIsHeldByItself` |
 | no check of the start's length; a budget of no steps ignored at the start; a seed of 2 x 6 taken for a 6-d cost | `RefusalsAndFailuresAreOutcomes`, `ACarriedCurvatureResumesWhereTheStoppedRunLeftOff` |
 | the value change with the wrong sign; the step length missing from the history | `ARunThatLandsOnTheMinimumStopsThere` |
-| the radius judged by a promise below the noise | a line in `TheTrustRadiusFollowsItsSchedule`: the radius holds.  That is today's rule; the line changes with the ruling on F10 |
+| the radius judged by a promise below the noise | a line in `TheTrustRadiusFollowsItsSchedule`: the radius holds.  Since the ruling on F10 the gradients judge there, in six lines |
 | the radius, or L-BFGS's memory, kept from the run before | `BothSteppers.ANewRunForgetsTheLast` |
 | the model Hessian not made symmetric | `ACostsModelIsMadeSymmetric` |
 | the quadratic term of BFGS-RFO's promise doubled | `AnExactModelIsTrustedFurther`: half of the promise neither grows nor shrinks the radius |
@@ -280,3 +304,63 @@ Also found by planting: the rule's "no step yet" was tested with a value change 
 The importer counts include the module's samples.  A change to an algorithm recompiles 6 files where it recompiled 69; a change to a face still reaches everything that reaches the geometry
 optimizer, as a face's change must.  The three faces and `TrustStepper` are abstract with few importers, the two algorithms concrete with few: a library with one client sits where it does
 because it has one client.
+
+## The user's first round (2026-12-28): the algorithms behind a factory
+
+The user: "The Martin AI (pun intended) chart does not look good."  "I think BFGS_RFO and L_BFGS should go Internal, and get created from behind a factory face.  Using a class enum to select
+the type.  It is important that the class enum not appear TrustStepper (or transitively through its base classes).  This will maintian SOLID::OCP."  And of the trust radius: "make an
+Internal/TrustStepperImp class that holds the TrustRegion instance ...  Then (I hope) TrustRegion can move internal.  The public facing TrustStepper can then become much more abstract."
+
+| was | is |
+|---|---|
+| `Optimize.BFGS_RFO`, `Optimize.L_BFGS`, each with its own `Options` | `Optimize.Internal.BFGS_RFO`, `.L_BFGS`; one `StepperOptions` |
+| `Optimize.TrustRegion` | `Optimize.Internal.TrustRegion`; `TrustOptions` went to `Optimize.StepperOptions` |
+| `Optimize.TrustStepper` | `Optimize.Internal.TrustStepperImp` |
+| -- | `Optimize.StepperOptions` (plain data, imports nothing of ours) |
+| -- | `Optimize.Factory`: `enum class Algorithm {BFGS_RFO, L_BFGS}`, `Factory(Algorithm, const StepperOptions& = {})` gives a `unique_ptr<Stepper>` |
+
+**The enum stays out of the algorithms.**  Only `Factory.C` declares it, and no module of the library imports `Optimize.Factory` (the import graph on the library page shows no arrow into it).
+That is why the options are a module apart: the algorithms read them, and would otherwise have to import the factory.  A new algorithm is a new file, a name and a line in the factory.
+
+**No public `TrustStepper` was left.**  The user expected one, more abstract.  Without the radius, the state and the hooks nothing remains that `Stepper` does not already say, and nothing
+outside the library would use it.  `Stepper` is the public face; `CurvatureCarrier` the one capability beside it.
+The user agreed: "TrustStepper was always Internal/TrustStepperImp  i.e. just the common Imp part of BFGS_RFO and L_BFGS", and that the library is not to be reshaped further to please the chart.
+
+The geometry optimizer keeps its `Auto` policy (which algorithm for how many coordinates) and passes its options on in one call; the two mappings field by field are gone.
+
+![qcOptimize main sequence, before and after the factory](../diagrams/ModuleReview_qcOptimize_factory_main_sequence.svg)
+![qcOptimize dependencies, after the factory](../diagrams/ModuleReview_qcOptimize_factory_dependencies.svg)
+
+Before = a951c4061 (with the radius rules, whose report line gave the trust radius one more dependency), measured by the same scripts; its recompile counts are those of step 8b.
+
+| module | Ca | Ce | I | A | D | D before | a change recompiles | before |
+|---|---|---|---|---|---|---|---|---|
+| Internal.BFGS_RFO | 2 | 2 | 0.50 | 0.00 | 0.50 | 0.71 | 3 | 6 |
+| Internal.L_BFGS | 2 | 2 | 0.50 | 0.00 | 0.50 | 0.67 | 3 | 5 |
+| Internal.TrustRegion | 1 | 3 | 0.75 | 0.00 | 0.25 | 0.60 | 9 | 80 |
+| Internal.TrustStepperImp | 2 | 3 | 0.60 | 1.00 | 0.60 | 0.50 | 7 | 12 |
+| Stepper | 3 | 1 | 0.25 | 1.00 | 0.25 | 0.33 | 84 | 83 |
+| Cost | 3 | 2 | 0.40 | 1.00 | 0.40 | 0.40 | 87 | 86 |
+| StoppingRule | 2 | 3 | 0.60 | 1.00 | 0.60 | 0.60 | 75 | 75 |
+| Minimize | 6 | 5 | 0.45 | -- | -- | -- | 72 | 72 |
+| Factory | 7 | 4 | 0.36 | -- | -- | new | 8 | new |
+| StepperOptions | 3 | 0 | 0.00 | -- | -- | new | 82 | new |
+
+The mean distance fell from 0.54 to 0.44.  The trust radius and the two algorithms moved towards the line, as the user expected; `TrustStepperImp` moved away, since it lost an importer (the
+sample) and a class with any pure virtual counts as wholly abstract.  `StoppingRule` did not move.  No point lies on the line.  A module of one class has A = 0 or 1, so it reaches the line only at
+its ends: an abstract one that imports nothing, or a concrete one that nobody imports.  And I is a ratio of counts of 1 to 3 here, where one importer more or less moves a point by 0.1.  The gain that matters is in the last columns: a change to the trust radius
+recompiles 9 files where it recompiled 80.
+
+**Samples and tests.**  `examples/Factory.C`, `StepperOptions.C` (was `L_BFGS.C`) and `CurvatureCarrier.C` (was `BFGS_RFO.C`); every sample gets its algorithm from the factory.  The samples of
+`TrustRegion` and `TrustStepper` are gone with their pages: the schedule is held by `Minimize.TheTrustRadiusFollowsItsSchedule`, and the sample of an algorithm of one's own became
+`Minimize.ANewAlgorithmSuppliesOnlyItsModel`.  New: `BothSteppers.TheFactoryHandsOverEveryOption`.  `Minimize.TheSteppersRefuseOptionsThatMeanNothing` goes through the factory.
+
+**Planted errors, 2026-12-28.**  Fourteen in the factory, the options and the algorithms' constructors: thirteen caught.  Not caught: the default first curvature, 0.5, made 1.0.  Left so: it is a
+starting guess that costs an evaluation or two, not a result, and a test of it would only repeat the number.
+
+**The chart without the wiring, 2026-12-28.**  The user: "I am wondering if the afferent coupling to the Factory imp code should not count in this analysis."  Without tests, samples and the factory's
+implementation both algorithms have I = 1, A = 0, D = 0: on the line, and off it again as soon as something outside the factory names them.  `TrustRegion`, `TrustStepperImp` and `Stepper` stay where they
+were; `Cost` goes from 0.40 to 0.50 and `StoppingRule` from 0.60 to 0.75, because the tests were most of their users.  The library page shows this chart; the pictures above count everything.
+
+**What the factory's interface depends on.**  Not on the algorithms: a change inside one recompiles 3 files.  A new algorithm changes the enum, about 8 files.  A new option changes `StepperOptions`, about
+82 files, and it holds one already that only `L_BFGS` reads, the memory.  Accepted for two algorithms; to be looked at again when a third brings options of its own.

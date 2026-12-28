@@ -2047,6 +2047,7 @@ TEST(CalculationFacade, AHoleLevelHeldInTheNearNullDirectionsFlagsN)
 // RadialMatchEachKeepTheirContractions).  The same contrived pair at 0.008 bohr apart with s 0.4 and 2.0: the basis reader dropped the second
 // H's functions (GaussianRF's 0.01-bohr centre match, scanned over every site), and the imposed run's SALC build dereferenced a null image
 // in Release.  Now both sites keep their basis and the run converges.
+// ⚠ Its energy is no anchor: S's smallest eigenvalue is 9.4e-6, and roundoff in the integrals alone scatters E by 7e-7 Ha; the pair above scatters by 1e-8 (doc/Records/ModuleReview_qcMath.md).
 TEST(CalculationFacade, TwoSitesCloserThanTheRadialMatchBuildAWholeImposedBasis)
 {
     namespace fs=std::filesystem;

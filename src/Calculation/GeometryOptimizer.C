@@ -19,7 +19,7 @@ export module qchem.GeometryOptimizer;
 import std.compat;
 export import qchem.PotentialEnergySurface;   // the surface it drives, PESGeometry, PESFailure
 export import qchem.Optimize.Minimize;        // the cost faces, the stepper, the stopping rule, the driver
-export import qchem.Optimize.TrustRegion;     // TrustOptions
+export import qchem.Optimize.StepperOptions;  // TrustOptions
 export import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3_t
 import qchem.Blaze;                           // eigen
 import qchem.Reporting;                       // the point's SCF iterations, into the minimizer's row

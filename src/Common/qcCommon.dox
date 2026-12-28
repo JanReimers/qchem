@@ -23,9 +23,25 @@ What the library links: its directory graph (the directory page), and the librar
 \section qcCommon_main_sequence How stable, and how abstract
 \image html qcCommon_main_sequence.svg "Each module's abstractness against its instability"
 The two measures are Robert Martin's.  The instability is \f$I=C_e/(C_a+C_e)\f$, where \f$C_a\f$ modules depend on this one and it depends on \f$C_e\f$;
-the abstractness \f$A\f$ is the share of its classes that are abstract.  A design in balance lies on the dashed line \f$A+I=1\f$.  The modules
+the abstractness \f$A\f$ is the share of its classes that are abstract.  Only the running code is counted: tests, samples and the implementations of the factories (modules named
+`....Factory`) are left out, since naming concrete classes is a factory's work.  A design in balance lies on the dashed line \f$A+I=1\f$.  The modules
 of qcCommon sit in the corner \f$A\approx 0,\ I\approx 0\f$ instead: concrete, and used by nearly every library.  That is what a utility library is, and
 the price is that a change to one of these interfaces recompiles a large part of the project.
+
+\subsection qcCommon_reading_the_chart When to act on it
+The distance from the line, \f$D=\lvert A+I-1\rvert\f$, says where to look, not what to change.  Four questions decide:
+
+1. **How many modules are counted?**  With \f$C_a+C_e\f$ below five to ten the position is mostly chance: one importer more or less moves the point by a tenth.  A module with one class has
+   \f$A=0\f$ or \f$A=1\f$, so it can reach the line only at the ends.
+2. **Which corner is near?**  At the bottom left are concrete modules that many use.  They hurt only if they also change often; `qchem.Types` belongs there.  At the top right are abstract
+   modules that few use.  An interface with one client and two implementations is sound; one without a client, or with a single implementation, may not be needed.
+3. **What does a change cost?**  The files that a change to the interface recompiles (`scripts/import-blast` counts them), times how often the module changes.  This is the best single reason to
+   act.
+4. **Do clients name what they need not know?**  A concrete class that only its factory names lies on the line, at the lower right end, by the way of counting.  That shows it is well hidden, not
+   that it is well made.  If it leaves that place, somebody else has begun to name it.  A client that copies a class's options one by one asks for a factory too; that only the code shows.
+
+So a large \f$D\f$ is a reason to act when many modules import this one, when it changes often, or when its clients know too much.  With small counts, or in a module that hardly ever changes, it
+can be left alone.  The numbers in these rules are this project's judgement, not Martin's.
 
 \dir src/Common
 \brief qcCommon: the run report, timing, threads and small shared utilities (library page: \ref qcCommon "qcCommon").

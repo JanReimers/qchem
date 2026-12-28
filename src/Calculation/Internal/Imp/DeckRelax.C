@@ -237,6 +237,9 @@ RelaxResult RunRelax(const RunSpec& spec, const RunSpec::PostAction& a, std::uni
                        "a resumed relax keeps what BFGS learned before it stopped (lane H item 6): the "+std::to_string(map->Dimension())
                        +"-coordinate Hessian its deck carries, not the model Hessian");
     writeDeck();   // once more at the end: the deck carries the FINAL curvature (every BFGS update, the last step's too)
+    if (!r && r.Error().why==Optimize::Failure::Why::TrustCollapsed && run.Carried())
+        policy::Report("RelaxCurvature", "the written deck carries the curvature of the last accepted point and the initial trust radius", policy::Verdict::Choose,
+                       "the relax collapsed: its last, ever shorter steps say more about the errors of the forces than about the surface");
     const std::vector<Optimize::Iteration>& hist= r ? r->history : r.Error().history;
 
     // THE HISTORY TABLE: one row per evaluation, the optimizer's numbers beside the point's (lane H item 3; item 5: what each point paid).

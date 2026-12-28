@@ -125,7 +125,7 @@ every comment answered.
 | qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
 | qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcMath.md |
 | qcAutoDiff | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcAD.md |
-| qcOptimize | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | · | ModuleReview_qcOptimize.md |
+| qcOptimize | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcOptimize.md |
 | qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
@@ -176,11 +176,17 @@ every comment answered.
   - Exp: `BeckePartitionShares` and `PeriodicBeckeShares` have no caller, and five more wrappers only tests; the note "until the mesh recipe states a partition" is out of date.
   - Imp: the partition classes, the differentiated functions and the factories are bodies in the interface unit.
   - Face: `CellPartition` has ten pure virtuals, and a molecule's client uses three of them.
+- **qcStructure, Place** (user, 2026-12-28: "over a thousand lines of mesh building should not actually be in a factory function, it belongs somewhere else"): `Structure/Imp/MeshFactory.C`
+  has 1827 lines, and most of them build rather than choose: the periodic and molecular Becke meshes and their weight responses, the site-adapted angular sets, the orbit folding, the D2h frame and
+  the polishing of the point-group operations, the site partitions.  Move those out by subject and leave the factory its choices.
 - **qcHamiltonian** (the same): `SlaterExchange.C` writes the Slater energy twice, `SlaterEps` with `cbrt` and `SlaterE` with `pow` (each for its own underflow reason), so the
   "written once" in its comments is not so; only the finite-difference test ties them.  The VWN kernel at a negative channel is an OpenWork §3 row.
 - **qcBasisSet, Work** (the same): `CentreJets` (`Jet`, `Density`, `AddDensityPullback`) has only the test `M_GeometryDerivatives` as a client, though its comments speak of
   "what the force calls".  It is also the only library client of `qchem.AutoDiff.Jet`.  Wire it to the δ XC force, or say who will.
 - **qchem, Rules** (lane B, 2026-12-28, qcOptimize F14; not established): a curvature carried into a resumed relax is checked for its size only.  `WyckoffMap` and `CellWyckoffMap` take their
   axes from eigenvectors; where eigenvalues are equal those may turn from one run to the next, and the carried matrix would then stand in the wrong axes.  A poor start, not a wrong minimum.
+- **THE CHART COUNTS THE RUNNING CODE** (user, 2026-12-28: "We are not really trying to SOLID design the chain of factories, we are only trying to SOLID design the running part of the code once
+  initial objects are built"): 8a and 8b use `scripts/importtable --running` and `module_review_plots.py --running`, which leave out tests, samples and the implementations of modules named
+  `....Factory`.  A concrete class at D = 0 that moves off the line has got a client outside its factory.
 - **qcCommon, stability** (lane B, 2026-12-27): run `scripts/interface-stability . src/Common 2026-12-28` about the end of February 2027 and compare with the 8 breaking changes a month
   of `doc/Records/ModuleReview_qcCommon.md` 8a.

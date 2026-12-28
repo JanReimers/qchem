@@ -1,7 +1,7 @@
 // Twenty thousand parameters: a smooth curve through noisy data, near each point and with little change from one to the next.
 import std;
 import qchem.Optimize.Minimize;
-import qchem.Optimize.L_BFGS;
+import qchem.Optimize.Factory;
 using namespace qchem;
 
 struct Smoothing : public virtual Optimize::Cost          // ½ Σ (u_i - d_i)² + ½ stiffness Σ (u_i+1 - u_i)²
@@ -30,8 +30,9 @@ int main()
     std::mt19937 random(1);
     for (std::size_t i=0; i<curve.data.size(); i++) curve.data[i] = std::sin(1e-3*double(i))+0.2*(double(random())/double(random.max())-0.5);
 
-    Optimize::L_BFGS algorithm({.trust={.initial=10.0, .max=1000.0, .min=1e-6}, .initialCurvature=1.0, .memory=10});   // so many parameters make a long step
-    const auto smooth = Optimize::Minimize(curve, algorithm, Optimize::GradientStepValue(1e-6, 1e-6, 1e-4, 1e-9, 500), curve.data);
+    const Optimize::StepperOptions options{.trust={.initial=10.0, .max=1000.0, .min=1e-6}, .initialCurvature=1.0, .memory=10};   // so many parameters make a long step
+    const auto algorithm = Optimize::Factory(Optimize::Algorithm::L_BFGS, options);
+    const auto smooth = Optimize::Minimize(curve, *algorithm, Optimize::GradientStepValue(1e-6, 1e-6, 1e-4, 1e-9, 500), curve.data);
     if (!smooth) return 1;
 
     double sumData = 0.0, sumCurve = 0.0, error = 0.0;

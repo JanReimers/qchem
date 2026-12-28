@@ -10,9 +10,9 @@ The library keeps three things apart, so that each can be changed without the ot
 
 \ref OptimizeMinimize_usage "qchem.Optimize.Minimize" runs one with the others.
 
-Two algorithms come with it.  \ref OptimizeBFGSRFO_usage "BFGS_RFO" is for few parameters and costly evaluations, such as the positions of atoms, and \ref OptimizeLBFGS_usage "L_BFGS"
-for many parameters.  Both limit their steps by a \ref OptimizeTrustRegion_usage "trust radius" and share all but their model of the cost, in
-\ref OptimizeTrustStepper_usage "qchem.Optimize.TrustStepper"; a new algorithm of that kind starts there.
+\ref OptimizeFactory_usage "qchem.Optimize.Factory" makes the algorithms.  There are two, one for few parameters and costly evaluations, such as the positions of atoms, and one for many
+parameters; \ref OptimizeStepperOptions_usage "qchem.Optimize.StepperOptions" is what a client may tell them.  Their classes are internal: a client holds a \c Stepper.  Both limit their
+steps by a \ref OptimizeTrustRegion_rules "trust radius" and share all but their model of the cost.
 
 Nothing here knows any chemistry.  The geometry optimizer (`qchem.GeometryOptimizer`) is the client at present: its cost is the energy of a molecule or a crystal as a function of the
 coordinates its symmetry leaves free.  The self-consistent calculation and the response equations have solvers of their own.
@@ -26,7 +26,8 @@ What the library links: its directory graph (the directory page), and the librar
 \section qcOptimize_main_sequence How stable, and how abstract
 \image html qcOptimize_main_sequence.svg "Each module's abstractness against its instability"
 The two measures are Robert Martin's; the page of \ref qcCommon "qcCommon" explains them.  The faces lie along the top edge and the working classes along the
-bottom.  What a client sees everywhere are the faces; the two algorithms need to be named only in the one file that makes them.
+bottom.  A client sees the faces, the options and the factory; the working classes are internal.  The two algorithms lie on the line, at the lower right end, because only the
+factory names them.
 
 \dir src/Optimize
 \brief qcOptimize: minimizers (library page: \ref qcOptimize "qcOptimize").
