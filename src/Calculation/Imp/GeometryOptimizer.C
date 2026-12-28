@@ -2,8 +2,7 @@
 module qchem.GeometryOptimizer;
 import std.compat;
 import qchem.PotentialEnergySurface;   // the surface it drives, PESGeometry, PESFailure
-import qchem.Optimize.BFGS_RFO;
-import qchem.Optimize.L_BFGS;
+import qchem.Optimize.Factory;
 import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3_t
 import qchem.Blaze;                           // eigen
 import qchem.Reporting;                       // the point's SCF iterations, into the minimizer's row
@@ -167,7 +166,7 @@ double PESCost::Noise(const rvec_t&, double value) const {return std::max(0.5*it
 
 namespace
 {
-//! THE FACTORY for the default stepper, with the \c Auto policy.
+//! The default stepper: the \c Auto policy, then the library's factory.
 std::unique_ptr<Optimize::Stepper> MakeStepper(const OptimizerOptions& o, size_t n)
 {
     using A=OptimizerOptions::Algorithm;
@@ -179,13 +178,8 @@ std::unique_ptr<Optimize::Stepper> MakeStepper(const OptimizerOptions& o, size_t
                        std::to_string(n)+" parameters "+(a==A::BFGS_RFO ? "<=" : ">")+" "+std::to_string(kDenseStepperMaxDimension)
                        +": BFGS-RFO diagonalises a dense step-space projector every step, O(n³)");
     }
-    if (a==A::BFGS_RFO)
-    {
-        Optimize::BFGS_RFO::Options b; b.trust=o.trust; b.initialCurvature=o.initialCurvature;
-        return std::make_unique<Optimize::BFGS_RFO>(b);
-    }
-    Optimize::L_BFGS::Options l; l.trust=o.trust; l.initialCurvature=o.initialCurvature; l.memory=o.memory;
-    return std::make_unique<Optimize::L_BFGS>(l);
+    return Optimize::Factory(a==A::BFGS_RFO ? Optimize::Algorithm::BFGS_RFO : Optimize::Algorithm::L_BFGS,
+                             {.trust=o.trust, .initialCurvature=o.initialCurvature, .memory=o.memory});
 }
 }
 

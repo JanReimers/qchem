@@ -16,6 +16,8 @@
 //! \par Usage
 //! A client that keeps its own loop:
 //! \include Optimize/examples/Stepper.C
+//! A run that stops when its budget is spent, and a second that goes on with what the first had learned (\c CurvatureCarrier):
+//! \include Optimize/examples/CurvatureCarrier.C
 export module qchem.Optimize.Stepper;
 import std.compat;
 export import qchem.Optimize.Cost;

@@ -1,13 +1,14 @@
-// File: Optimize/TrustRegion.C  The trust radius and its noise rules.
+// File: Optimize/Internal/TrustRegion.C  The trust radius and its noise rules.
 //
-// Design: doc/Records/VOptimizeDIP_Design.md §4; below the noise, and after a collapse: doc/Records/ModuleReview_qcOptimize.md, F10 (user 2026-12-28, "Both changes").  In ONE place, so that BFGS-RFO and L-BFGS judge a rise identically (the LSP pair of §8 step 3).  Rule 3 of §4, that every
-// evaluated point is judged by the stopping rule, is the driver's.
+// Design: doc/Records/VOptimizeDIP_Design.md §4; below the noise, and after a collapse: doc/Records/ModuleReview_qcOptimize.md, F10 (user 2026-12-28, "Both changes").
+// In ONE place, so that BFGS-RFO and L-BFGS judge a rise identically (the LSP pair of §8 step 3).  Rule 3 of §4, that every evaluated point is judged by the stopping rule, is the driver's.
 // WHY THE NOISE: the rutile model collapsed its radius at a converged point, because each retry rose by roundoff (lane H, 2026-11-09).
 // The constants 1/4, 3/4, x2, x1/2, x1/4 are the textbook schedule (Nocedal & Wright, Alg. 4.1).
 
-//! \brief qchem.Optimize.TrustRegion: how long a step may be, learned from how the last ones went.
+//! \brief qchem.Optimize.Internal.TrustRegion: how long a step may be, learned from how the last ones went.
 //! \ingroup qcOptimize
 //!
+//! \anchor OptimizeTrustRegion_rules
 //! An algorithm works from a model of the cost, and the model is good only nearby.  The trust radius \f$\Delta\f$ is how far it is trusted.  After each trial the change of the
 //! value, \f$\Delta f\f$, is compared with the change the model predicted, \f$m\f$, and with the noise \f$\delta\f$ of the two values together.  With \f$r\f$ the ratio of the change to the
 //! prediction:
@@ -26,24 +27,13 @@
 //! (\c judgedBy).
 //!
 //! There is no line search: one evaluation may be a whole self-consistent calculation, and a radius needs none beyond the steps themselves.
-//!
-//! \anchor OptimizeTrustRegion_usage
-//! \par Usage
-//! \include Optimize/examples/TrustRegion.C
-export module qchem.Optimize.TrustRegion;
+export module qchem.Optimize.Internal.TrustRegion;
 import std.compat;
-export import qchem.Optimize.Stepper;   // Verdict
+export import qchem.Optimize.Stepper;          // Verdict
+export import qchem.Optimize.StepperOptions;   // TrustOptions
 
 export namespace qchem::Optimize
 {
-
-//! \brief The radii, in the units of the cost's parameters.
-struct TrustOptions
-{
-    double initial = 0.3;
-    double max     = 1.0;
-    double min     = 1.0e-6;   //!< a rejection that cuts the radius below this ends the run
-};
 
 //! \brief What an algorithm knows of a step it tried.
 struct Trial

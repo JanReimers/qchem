@@ -1,5 +1,5 @@
-// File: Optimize/Imp/TrustStepper.C  The common half of the trust-radius steppers.
-module qchem.Optimize.TrustStepper;
+// File: Optimize/Internal/Imp/TrustStepperImp.C  The common half of the trust-radius steppers.
+module qchem.Optimize.Internal.TrustStepperImp;
 import std.compat;
 import qchem.Blaze;
 import qchem.Reporting;   // a reset after a collapse, into the row its caller opened
@@ -7,9 +7,9 @@ import qchem.Reporting;   // a reset after a collapse, into the row its caller o
 namespace qchem::Optimize
 {
 
-rvec_t TrustStepper::Project(const rvec_t& q, const rvec_t& v) const {return itsProjected ? itsProjected->Project(q, v) : v;}
+rvec_t TrustStepperImp::Project(const rvec_t& q, const rvec_t& v) const {return itsProjected ? itsProjected->Project(q, v) : v;}
 
-void TrustStepper::Start(const Cost& cost, const rvec_t& q)
+void TrustStepperImp::Start(const Cost& cost, const rvec_t& q)
 {
     itsProjected=dynamic_cast<const Projected*>(&cost);
     itsTrust.Reset();
@@ -17,7 +17,7 @@ void TrustStepper::Start(const Cost& cost, const rvec_t& q)
     Keep();
 }
 
-Proposal TrustStepper::Propose(const rvec_t& q, const CostValue& here)
+Proposal TrustStepperImp::Propose(const rvec_t& q, const CostValue& here)
 {
     itsQ=q; itsG=here.gradient; itsValue=here.value;
     Step m=Move(q, here.gradient, itsTrust.Radius());
@@ -25,7 +25,7 @@ Proposal TrustStepper::Propose(const rvec_t& q, const CostValue& here)
     return {std::move(m.s), itsTrust.Radius(), m.limited};
 }
 
-Verdict TrustStepper::Tell(const rvec_t& step, const CostValue& there, double noise)
+Verdict TrustStepperImp::Tell(const rvec_t& step, const CostValue& there, double noise)
 {
     // Learn from the step that was TAKEN, accepted or not (the 6-d bowl from 1.5 bohr: 3 rejections without the rejected steps' curvature, 2 with it, 2026-11-07).
     const rvec_t y=Project(rvec_t(itsQ+step), rvec_t(there.gradient-itsG));

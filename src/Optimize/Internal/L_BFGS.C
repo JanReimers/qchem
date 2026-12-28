@@ -1,41 +1,31 @@
-// File: Optimize/L_BFGS.C  Limited-memory BFGS + a trust radius.
+// File: Optimize/Internal/L_BFGS.C  Limited-memory BFGS + a trust radius.
 //
 // The second algorithm of V-OPTIMIZE-DIP §8 step 3: that it SUBSTITUTES for BFGS-RFO on the same cost is the LSP proof of the faces.
 
-//! \brief qchem.Optimize.L_BFGS: the minimizer for many parameters.
+//! \brief qchem.Optimize.Internal.L_BFGS: the minimizer for many parameters.
 //! \ingroup qcOptimize
 //!
+//! \anchor OptimizeLBFGS
 //! It keeps no matrix, only the last few steps \f$\mathbf{s}_k\f$ and the changes \f$\mathbf{y}_k\f$ of the gradient they made, and builds the product of the inverse second derivatives with
 //! the gradient from them (the two-loop recursion; Nocedal and Wright, *Numerical Optimization*, algorithm 7.4).  The recursion starts from
 //! \f$ \gamma=\mathbf{s}\cdot\mathbf{y}/\mathbf{y}\cdot\mathbf{y} \f$ of the newest pair times the unit matrix.  The step \f$-H^{-1}\mathbf{g}\f$ is cut to the
-//! \ref OptimizeTrustRegion_usage "trust radius".
+//! \ref OptimizeTrustRegion_rules "trust radius".
 //!
 //! A step costs \f$O(n)\f$ times the number of pairs kept, so a hundred thousand parameters are no burden.  It takes no \c ModelHessian, since it would need its inverse, and it hands no curvature
-//! on to a later run.  With few parameters \ref OptimizeBFGSRFO_usage "BFGS_RFO" often needs fewer evaluations.
-//!
-//! \anchor OptimizeLBFGS_usage
-//! \par Usage
-//! \include Optimize/examples/L_BFGS.C
-export module qchem.Optimize.L_BFGS;
+//! on to a later run.  With few parameters \ref OptimizeBFGSRFO "BFGS_RFO" often needs fewer evaluations.
+export module qchem.Optimize.Internal.L_BFGS;
 import std.compat;
-export import qchem.Optimize.TrustStepper;
+export import qchem.Optimize.Internal.TrustStepperImp;
 
 export namespace qchem::Optimize
 {
 
-//! \brief Limited-memory BFGS: see \ref OptimizeLBFGS_usage "qchem.Optimize.L_BFGS".
-class L_BFGS : public TrustStepper
+//! \brief Limited-memory BFGS.
+class L_BFGS : public TrustStepperImp
 {
 public:
-    struct Options
-    {
-        TrustOptions trust;
-        double       initialCurvature = 0.5;   //!< the first step is the gradient divided by this
-        size_t       memory           = 8;     //!< pairs kept
-    };
     //! Throws unless the radii are in order (\c TrustRegion) and the curvature and the memory are positive.
-    explicit L_BFGS(const Options& options);
-    L_BFGS();   //!< the default options
+    explicit L_BFGS(const StepperOptions& = {});
     std::string Name() const override {return "L-BFGS";}
 protected:
     void Begin(const Cost&, const rvec_t& q) override;

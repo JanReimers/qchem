@@ -1,8 +1,7 @@
 // One cost, two algorithms, one rule: the curved valley of Rosenbrock, whose lowest point is (1, 1).
 import std;
 import qchem.Optimize.Minimize;
-import qchem.Optimize.BFGS_RFO;
-import qchem.Optimize.L_BFGS;
+import qchem.Optimize.Factory;
 using namespace qchem;
 
 struct Rosenbrock : public virtual Optimize::Cost
@@ -18,10 +17,9 @@ struct Rosenbrock : public virtual Optimize::Cost
 int main()
 {
     const Optimize::GradientStepValue rule(1e-6, 1e-6, 1e-4, 1e-10, 200);   // gradient, its mean, step, change of the value; at most 200 steps
-    Optimize::BFGS_RFO bfgs;
-    Optimize::L_BFGS   lbfgs;
-    for (Optimize::Stepper* algorithm : std::initializer_list<Optimize::Stepper*>{&bfgs, &lbfgs})
+    for (auto which : {Optimize::Algorithm::BFGS_RFO, Optimize::Algorithm::L_BFGS})
     {
+        const auto algorithm = Optimize::Factory(which);
         Rosenbrock valley;
         const auto found = Optimize::Minimize(valley, *algorithm, rule, rvec_t{-1.2, 1.0});
         if (!found)

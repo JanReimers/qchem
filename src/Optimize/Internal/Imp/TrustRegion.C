@@ -1,5 +1,5 @@
-// File: Optimize/Imp/TrustRegion.C  The shared trust radius and its noise rules (the header says why).
-module qchem.Optimize.TrustRegion;
+// File: Optimize/Internal/Imp/TrustRegion.C  The shared trust radius and its noise rules (the header says why).
+module qchem.Optimize.Internal.TrustRegion;
 import std.compat;
 import qchem.Reporting;   // which of the two judged a trial, into the row its caller opened
 

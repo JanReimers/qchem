@@ -15,8 +15,9 @@
 #include <string>
 #include <vector>
 import qchem.Optimize.Minimize;
-import qchem.Optimize.BFGS_RFO;
-import qchem.Optimize.L_BFGS;
+import qchem.Optimize.Factory;
+import qchem.Optimize.Internal.BFGS_RFO;
+import qchem.Optimize.Internal.L_BFGS;
 import qchem.Blaze;
 import qchem.Reporting;
 
@@ -64,17 +65,17 @@ rvec_t Vec(std::vector<double> x)  {rvec_t v(x.size()); for (size_t i=0;i<x.size
 //! The tight rule of the moved tests: |g| 1e-7, step 1e-6, value change 1e-14.
 GradientStepValue Tight(size_t maxIterations=200, double g=1e-7) {return GradientStepValue(g, g, 1e-6, 1e-14, maxIterations);}
 
-BFGS_RFO::Options UnitCurvature() {BFGS_RFO::Options o; o.initialCurvature=1.0; return o;}
+StepperOptions UnitCurvature() {StepperOptions o; o.initialCurvature=1.0; return o;}
 
 //! THE LSP PAIR (V-OPTIMIZE-DIP §8 step 3): every model-cost test below runs, unchanged, under each stepper.
-enum class Algo {BFGS_RFO, L_BFGS};
+using Algo = Algorithm;
 std::string Name(Algo a) {return a==Algo::BFGS_RFO ? "BFGS_RFO" : "L_BFGS";}
-//! gtest prints the parameter with this (ctest names the case by it, not by its bytes).
-void PrintTo(Algo a, std::ostream* os) {*os << Name(a);}
+//! The parameter: gtest prints it with PrintTo, which it looks for beside the type (ctest names the case by it, not by its bytes).
+struct Which {Algo a; operator Algo() const {return a;}};
+void PrintTo(const Which& w, std::ostream* os) {*os << Name(w.a);}
 std::unique_ptr<Stepper> Make(Algo a, double initialCurvature=0.5)
 {
-    if (a==Algo::BFGS_RFO) { BFGS_RFO::Options o; o.initialCurvature=initialCurvature; return std::make_unique<BFGS_RFO>(o); }
-    L_BFGS::Options o; o.initialCurvature=initialCurvature; return std::make_unique<L_BFGS>(o);
+    return Factory(a, {.initialCurvature=initialCurvature});
 }
 
 //! The 6-d coupled bowl, condition number 10.
@@ -87,7 +88,7 @@ rmat_t Coupled6()
 }
 }
 
-class BothSteppers : public ::testing::TestWithParam<Algo>
+class BothSteppers : public ::testing::TestWithParam<Which>
 {
 protected:
     std::unique_ptr<Stepper> Make(double initialCurvature=0.5) const {return ::Make(GetParam(), initialCurvature);}
@@ -417,7 +418,7 @@ TEST(Minimize, RefusalsAndFailuresAreOutcomes)
         BFGS_RFO bfgs;
         EXPECT_THROW((void)Minimize(S, bfgs, Tight(), Vec({1,1})), std::invalid_argument);
         EXPECT_EQ(S.evaluations, 0u) << "the driver says so, before the cost is asked";
-        BFGS_RFO::Options o; o.trust.min=0.0;
+        StepperOptions o; o.trust.min=0.0;
         EXPECT_THROW(BFGS_RFO{o}, std::invalid_argument);
         EXPECT_THROW(GradientStepValue(0.0, 1e-4, 1e-3, 1e-6, 10), std::invalid_argument);
     }
@@ -649,10 +650,68 @@ TEST(Minimize, NothingToProposeIsAMinimumOnlyIfTheRuleSaysSo)
 
 TEST(Minimize, TheSteppersRefuseOptionsThatMeanNothing)
 {
-    EXPECT_THROW((BFGS_RFO{{.trust={}, .initialCurvature=0.0}}), std::invalid_argument);
-    EXPECT_THROW((L_BFGS{{.trust={}, .initialCurvature=-1.0, .memory=8}}), std::invalid_argument);
-    EXPECT_THROW((L_BFGS{{.trust={}, .initialCurvature=0.5, .memory=0}}), std::invalid_argument);
-    EXPECT_THROW((L_BFGS{{.trust={0.3, 0.1, 1e-6}, .initialCurvature=0.5, .memory=8}}), std::invalid_argument);
+    for (Algo a : {Algo::BFGS_RFO, Algo::L_BFGS})
+    {
+        EXPECT_THROW(Factory(a, {.initialCurvature= 0.0}), std::invalid_argument) << Name(a);
+        EXPECT_THROW(Factory(a, {.initialCurvature=-1.0}), std::invalid_argument) << Name(a);
+        EXPECT_THROW(Factory(a, {.trust={0.3, 0.1, 1e-6}}), std::invalid_argument) << Name(a);
+    }
+    EXPECT_THROW   (Factory(Algo::L_BFGS,   {.memory=0}), std::invalid_argument);
+    EXPECT_NO_THROW(Factory(Algo::BFGS_RFO, {.memory=0})) << "it keeps no steps";
+    EXPECT_THROW   (Factory(Algo(17)), std::invalid_argument) << "no such algorithm";
+}
+
+// THE FACTORY makes the algorithm it is asked for, and each option reaches it.
+TEST_P(BothSteppers, TheFactoryHandsOverEveryOption)
+{
+    Model bowl=Bowl(Diag({1.0}), Vec({0.0}));
+    const rvec_t q=Vec({1.0});
+    auto first=[&](const StepperOptions& o)
+    {
+        auto s=Factory(GetParam(), o);
+        s->Start(bowl, q);
+        return s->Propose(q, *bowl.Evaluate(q));
+    };
+    EXPECT_EQ(Make()->Name(), GetParam()==Algo::BFGS_RFO ? "BFGS-RFO" : "L-BFGS");
+    EXPECT_EQ(first({}).bound, 0.3);
+    EXPECT_EQ(first({.trust={.initial=0.1}}).bound, 0.1);
+    const double soft=blazem::norm(first({.trust={.initial=50.0, .max=50.0}, .initialCurvature=2.0}).step), stiff=blazem::norm(first({.trust={.initial=50.0, .max=50.0}, .initialCurvature=8.0}).step);
+    EXPECT_GT(soft, 2.0*stiff) << "a stiffer first model takes a shorter first step";
+    EXPECT_EQ(dynamic_cast<const CurvatureCarrier*>(Make().get())!=nullptr, GetParam()==Algo::BFGS_RFO);
+}
+
+namespace
+{
+//! The method of Barzilai and Borwein: the model's curvature is one number, taken from the last step.
+class BarzilaiBorwein : public TrustStepperImp
+{
+public:
+    BarzilaiBorwein() : TrustStepperImp(TrustOptions{}) {}
+    std::string Name() const override {return "Barzilai-Borwein";}
+protected:
+    void Begin(const Cost&, const rvec_t&) override {itsCurvature=1.0;}
+    Step Move(const rvec_t&, const rvec_t& g, double radius) override
+    {
+        const double length=blazem::norm(g)/itsCurvature;
+        if (length==0.0) return {};
+        const bool   cut=length>radius;
+        const rvec_t s=-(cut ? radius/length : 1.0)/itsCurvature*g;
+        return {s, blazem::dot(g, s)+0.5*itsCurvature*blazem::dot(s, s), cut};
+    }
+    void Learn(const rvec_t& s, const rvec_t&, double sy) override {itsCurvature=sy/blazem::dot(s, s);}
+private:
+    double itsCurvature=1.0;
+};
+}
+
+// A NEW ALGORITHM is its model and nothing else: the common half does the rest, unchanged (the open-closed principle).
+TEST(Minimize, ANewAlgorithmSuppliesOnlyItsModel)
+{
+    Model bowl=Bowl(Diag({1.0, 2.0, 5.0}), Vec({0,0,0}));
+    BarzilaiBorwein s;
+    const auto R=Minimize(bowl, s, GradientStepValue(1e-8, 1e-8, 1e-4, 1e-12, 200), Vec({1.0, -1.0, 0.5}));
+    ASSERT_TRUE(bool(R)) << R.Error().details;
+    EXPECT_LT(blazem::norm(R->q), 2e-8);
 }
 
 // THE MODEL'S PROMISE is the whole quadratic, not its slope alone.  Here the model is exact, so a step cut by the radius comes out exactly as promised and the radius doubles.
@@ -920,8 +979,7 @@ private:
 
 std::unique_ptr<Stepper> MakeWithTrust(Algo a, const TrustOptions& trust)
 {
-    if (a==Algo::BFGS_RFO) { BFGS_RFO::Options o; o.trust=trust; return std::make_unique<BFGS_RFO>(o); }
-    L_BFGS::Options o; o.trust=trust; return std::make_unique<L_BFGS>(o);
+    return Factory(a, {.trust=trust});
 }
 }
 
@@ -992,7 +1050,7 @@ TEST(Minimize, ACollapsedRunHandsOnItsLastGoodModel)
         const std::string what="gradients wrong by "+std::to_string(wrong)+" from evaluation "+std::to_string(from);
         Model good=Bowl(A, zero);
         Breaking bad(good, from, wrong);
-        BFGS_RFO::Options o=UnitCurvature(); o.trust.initial=0.25;
+        StepperOptions o=UnitCurvature(); o.trust.initial=0.25;
         BFGS_RFO broken(o);
         report::Begin("collapse");
         auto R=Minimize(bad, broken, Tight(), start);
@@ -1045,5 +1103,5 @@ TEST(Minimize, ARunThatNeverMovedHandsOnItsSeed)
     EXPECT_EQ(s.Carried().trustRadius, TrustOptions{}.initial);
 }
 
-INSTANTIATE_TEST_SUITE_P(Minimize, BothSteppers, ::testing::Values(Algo::BFGS_RFO, Algo::L_BFGS),
-                         [](const ::testing::TestParamInfo<Algo>& i){return Name(i.param);});
+INSTANTIATE_TEST_SUITE_P(Minimize, BothSteppers, ::testing::Values(Which{Algo::BFGS_RFO}, Which{Algo::L_BFGS}),
+                         [](const ::testing::TestParamInfo<Which>& i){return Name(i.param);});

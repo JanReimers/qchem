@@ -1,7 +1,7 @@
 // A client that keeps its own loop: it asks for a step, looks at the function itself, and says what it found.
 import std;
 import qchem.Blaze;                       // the sum of two vectors
-import qchem.Optimize.BFGS_RFO;
+import qchem.Optimize.Factory;
 using namespace qchem;
 
 struct Valley : public virtual Optimize::Cost       // (x-1)² + 10 y²
@@ -17,18 +17,17 @@ struct Valley : public virtual Optimize::Cost       // (x-1)² + 10 y²
 int main()
 {
     Valley valley;
-    Optimize::BFGS_RFO bfgs;
-    Optimize::Stepper& algorithm = bfgs;            // the loop below works with any
+    const auto algorithm = Optimize::Factory(Optimize::Algorithm::BFGS_RFO);            // the loop below works with any
 
     rvec_t q{0.0, 0.5};
     Optimize::CostValue here = *valley.Evaluate(q);
-    algorithm.Start(valley, q);
+    algorithm->Start(valley, q);
     for (int k=0; k<50 && std::hypot(here.gradient[0], here.gradient[1])>1e-8; k++)
     {
-        const Optimize::Proposal trial = algorithm.Propose(q, here);
+        const Optimize::Proposal trial = algorithm->Propose(q, here);
         const rvec_t there = q+trial.step;
         const Optimize::CostValue found = *valley.Evaluate(there);
-        const auto verdict = algorithm.Tell(trial.step, found, Optimize::RoundoffNoise(found.value));
+        const auto verdict = algorithm->Tell(trial.step, found, Optimize::RoundoffNoise(found.value));
         if (verdict.kind==Optimize::Verdict::Kind::Accept) { q = there; here = found; }
         if (verdict.kind==Optimize::Verdict::Kind::Collapsed) return 1;
     }

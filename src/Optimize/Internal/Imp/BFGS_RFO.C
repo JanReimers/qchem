@@ -1,5 +1,5 @@
-// File: Optimize/Imp/BFGS_RFO.C  BFGS + the RFO step (the interface unit gives the formulas).
-module qchem.Optimize.BFGS_RFO;
+// File: Optimize/Internal/Imp/BFGS_RFO.C  BFGS + the RFO step (the interface unit gives the formulas).
+module qchem.Optimize.Internal.BFGS_RFO;
 import std.compat;
 import qchem.Blaze;
 
@@ -30,9 +30,7 @@ rmat_t StepBasis(const Projected* P, const rvec_t& q)
 }
 }
 
-BFGS_RFO::BFGS_RFO() : BFGS_RFO(Options{}) {}
-
-BFGS_RFO::BFGS_RFO(const Options& options) : TrustStepper(options.trust), itsInitialCurvature(options.initialCurvature)
+BFGS_RFO::BFGS_RFO(const StepperOptions& options) : TrustStepperImp(options.trust), itsInitialCurvature(options.initialCurvature)
 {
     if (!(itsInitialCurvature>0.0)) throw std::invalid_argument("BFGS_RFO: the initial curvature must be > 0");
 }
@@ -59,7 +57,7 @@ void BFGS_RFO::Begin(const Cost& cost, const rvec_t& q)
 
 CarriedCurvature BFGS_RFO::Carried() const {return itsSeed ? *itsSeed : CarriedCurvature{itsH, Trust().Radius()};}
 
-TrustStepper::Step BFGS_RFO::Move(const rvec_t& q, const rvec_t& g, double radius)
+TrustStepperImp::Step BFGS_RFO::Move(const rvec_t& q, const rvec_t& g, double radius)
 {
     const rmat_t B=StepBasis(StepSpace(), q);
     const size_t m=B.columns();
