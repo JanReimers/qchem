@@ -549,6 +549,7 @@ TEST(Minimize, TheTrustRadiusFollowsItsSchedule)
                           Case{"the same, half of what was promised: held",         0.2,   {.change= 9e-7, .slopeChange=-5e-8, .predicted=-1e-7, .noise=1e-6, .length=0.2, .limited=true},  K::Accept, 0.2},
                           Case{"the same, uphill by the gradients: shrinks",        0.2,   {.change=-9e-7, .slopeChange= 1e-7, .predicted=-1e-7, .noise=1e-6, .length=0.2, .limited=true},  K::Accept, 0.1},
                           Case{"above the noise the gradients have no say",         0.2,   {.change=-1.0, .slopeChange= 1.0, .predicted=-1.0, .noise=1e-6, .length=0.2, .limited=true},      K::Accept, 0.4},
+                          Case{"nor three times above it",                          0.2,   {.change=-3e-6, .slopeChange= 1.0, .predicted=-3e-6, .noise=1e-6, .length=0.2, .limited=true},    K::Accept, 0.4},
                           Case{"nor in a rise beyond the noise",                    0.2,   {.change= 1.0, .slopeChange=-1e-7, .predicted=-1e-7, .noise=1e-6, .length=0.2, .limited=true},    K::Reject, 0.05},
                           Case{"a rise: rejected, and cut harder",                  0.2,   {.change= 1.0, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Reject,    0.05},
                           Case{"a rise at the smallest radius: the run is over",    1e-3,  {.change= 1.0, .predicted=-1.0, .noise=1e-6, .length=1e-3,  .limited=true},  K::Collapsed, 0.25e-3}})
@@ -981,6 +982,22 @@ std::unique_ptr<Stepper> MakeWithTrust(Algo a, const TrustOptions& trust)
 {
     return Factory(a, {.trust=trust});
 }
+}
+
+// THE CHANGE FROM THE GRADIENTS is half the sum of the two slopes along the step.  A bowl 1.8 times as stiff as the model thinks gains a fifth of what the model promises, so the radius halves.
+// The sum without the half would say two fifths, and the first slope alone twice the promise: both would leave the radius as it is.
+TEST_P(BothSteppers, BelowTheNoiseBothSlopesJudgeTheStep)
+{
+    Model bowl=Bowl(Diag({1.8}), Vec({0.0}));
+    const rvec_t q=Vec({0.01});
+    auto stepper=Make(1.0);
+    stepper->Start(bowl, q);
+    const CostValue here=*bowl.Evaluate(q);
+    const Proposal p=stepper->Propose(q, here);
+    ASSERT_FALSE(p.limited);
+    const rvec_t q1=q+p.step;
+    ASSERT_EQ(stepper->Tell(p.step, *bowl.Evaluate(q1), 1.0).kind, Verdict::Kind::Accept);   // the noise is far above every value here
+    EXPECT_DOUBLE_EQ(stepper->Propose(q1, *bowl.Evaluate(q1)).bound, 0.5*p.bound);
 }
 
 // A SMALL RADIUS GROWS BACK, also where no step's change can be seen in the values.  The numbers are a relaxation's at eps 1e-5: a soft mode of
