@@ -202,3 +202,31 @@ later row of a density-mixed run, no: the row pairs the Fock of the mixed densit
 (Mn2Box) starts far from its fixed point on purpose and must keep today's start.
 
 Data: `~/Code/qchem6-runs/{MnO2,MnO,NiO}/lanea_restorestart` (decks, logs, `run*.sh`).
+
+## 7. Built: a warm restore on density mixing starts at its saved state (user 2026-12-28, "Yes, build it")
+
+Policy `RestoredStart` (`qchem.SCFRecipe` `ChooseRestoredStart`), filed where the restored graph is built, with its reason; `RestoredPulayStart` (`ChooseRestoredPulay`), where it iterates:
+
+| restore | first working density | Pulay |
+|---|---|---|
+| exact, any accelerator | the saved D (as before) | from the first step, unless stated |
+| warm, density mixing (Null beside Kerker / Pulay), same spins | **the saved D** (was: the first Fock's fill) | from the first step, unless stated |
+| warm, widened to polarized or another multiplicity | the first Fock's fill (as before) | as resolved |
+| warm on DIIS + linear, GDM or the Ladder; a raster pilot's round; atoms and molecules | as before | as before |
+
+**A stated `pulayStart` wins, with a warning** (user ruling 2026-11-19).  This CHANGES the exact resume too, which overrode it until now.  `SeedRole::ExactResume` is now `AtSavedState`.
+
+**Measured.**  β-MnO₂ r015 (the red panel test, its deck, cap, gate and anchor unchanged): 1 row, [F,D] 2.38e-7, E -93.38335764756; the stated start 5 is kept and never comes into play.  NiO k222 panel restore 7 -> 6 (`scf.recipe` MagneticInsulator, which already primed nothing).
+Si Γ, density cutoff 20 -> 30: 6 rows, 7 with a stated start 2.
+
+**Moved atoms take the new start too.**  Their carried D does not hold exactly N electrons, and Kerker's filter is zero at G = 0, so it was measured first (Si Γ, one atom moved; rows, old start -> new; every arm lands on the cold run's E):
+
+| move | electrons carried | Pulay on D (start 5 -> 0) | Kerker+Pulay (start 0 both) |
+|---|---|---|---|
+| 0.036 bohr | 7.9997 | 11 -> 9 | 8 -> 9 |
+| 0.18 bohr | 7.994 | 12 -> 10 | 10 -> 11 |
+
+**One fixed-D anchor re-judged** (pin 10): `GPW_MnO2.Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor` E1 -93.4359630737 -> -93.4415226722.  No operator moved: [F,D] is read at the same density in both and holds its pin.  A row's E is that of its
+OUTPUT density, which is now one undamped step from the saved D, not two.  Routing alone 0.5 nHa from it, both routes 1.22 uHa (18.0 uHa before): `~/Code/qchem6-runs/anchors/lane-a-warmstart`.
+
+**Not measured:** raster-pilot rounds; a warm restore on DIIS + linear or GDM; a changed Hamiltonian is still no cure (§6).
