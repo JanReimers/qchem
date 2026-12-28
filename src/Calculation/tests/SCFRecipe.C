@@ -251,3 +251,45 @@ TEST(SCFRecipe, TheDeckKeyReadsWritesAndRefuses)
     deck::RunSpec warm; deck::FromJson(json{{"structure","Si_diamond"}, {"scf",{{"recipe","Metal"},{"smearingkT",0.01}}}}, warm);
     EXPECT_NO_THROW(deck::Resolve(warm));
 }
+
+// POLICY RestoredStart (user ruling 2026-12-28): the short gate for what only the panel saw (beta-MnO2 r015's warm restore walked away from its
+// own fixed point in 20 rows; doc/Records/ReturnedStateGate.md §6).  The whole table: every restore kind x accelerator x mixer.
+TEST(SCFRecipe, ARestoredRunStartsAtItsSavedStateOnlyWhereThePolicySays)
+{
+    for (T t : {T::Null, T::DIIS, T::GDM, T::Ladder})
+        for (M m : {M::Auto, M::Linear, M::Kerker, M::Pulay})
+            for (bool spins : {false, true})
+            {
+                SCFParams p; p.Mixer=m;
+                const RestoredStart exact=ChooseRestoredStart({.exact=true, .spinsChanged=spins}, t, p);
+                const RestoredStart warm =ChooseRestoredStart({.exact=false, .spinsChanged=spins}, t, p);
+                const bool mixing = t==T::Null && m!=M::Linear;
+                EXPECT_TRUE(exact.atSavedState) << NameOf(t);
+                EXPECT_EQ(warm.atSavedState, mixing && !spins) << NameOf(t) << ", mixer " << int(m) << ", spins changed " << spins;
+                EXPECT_FALSE(warm.decided.empty() || warm.why.empty());
+            }
+}
+
+// ...and its Pulay history starts at once, unless the caller stated a start, which wins with a warning (user ruling 2026-11-19).
+TEST(SCFRecipe, AStatedPulayStartWinsOnARestoredRun)
+{
+    auto resolve=[](const SCFParams& p){ return ResolveMixing(p, /*gSpace*/true, /*fockExtrapolates*/false, AutoMixingRecipe()); };
+    SCFParams unstated;                                             // Auto -> Pulay on D, start 5
+    const RestoredPulay a=ChooseRestoredPulay(unstated, resolve(unstated));
+    ASSERT_GT(resolve(unstated).PulayStart, 0);
+    EXPECT_EQ(a.params.PulayStart, 0);
+    EXPECT_FALSE(a.statedKept);
+    EXPECT_FALSE(a.decided.empty());
+
+    SCFParams stated; stated.PulayDepth=8; stated.KerkerG0=1.0; stated.PulayStart=5;
+    const RestoredPulay b=ChooseRestoredPulay(stated, resolve(stated));
+    EXPECT_EQ(b.params.PulayStart, 5);
+    EXPECT_TRUE(b.statedKept);
+    EXPECT_NE(b.why.find("drop scf.pulayStart"), std::string::npos) << b.why;
+
+    SCFParams startOnly; startOnly.PulayStart=3;                    // Auto fills its own depth and start: the stated 3 still wins
+    EXPECT_EQ(ChooseRestoredPulay(startOnly, resolve(startOnly)).params.PulayStart, 3);
+
+    SCFParams linear; linear.Mixer=M::Linear;
+    EXPECT_TRUE(ChooseRestoredPulay(linear, resolve(linear)).decided.empty()) << "no history: nothing to decide";
+}

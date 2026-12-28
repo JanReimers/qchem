@@ -54,11 +54,11 @@ struct SiRun
     std::unique_ptr<Lattice_3D>                   lat;
     std::shared_ptr<const BasisSet::Real_BS>      mol;
 };
-SiRun Si(ivec3_t N)
+SiRun Si(ivec3_t N, double shift=0.0)   // shift: the second atom's displacement along the diagonal, fractional
 {
     FCCUnitCell cell(10.26);
     cell.AddAtom(14, {0,0,0});
-    cell.AddAtom(14, {0.25,0.25,0.25});
+    cell.AddAtom(14, {0.25+shift,0.25+shift,0.25+shift});
     SiRun r;
     r.lat=std::make_unique<Lattice_3D>(cell, N);
     r.mol=std::shared_ptr<const BasisSet::Real_BS>(
@@ -876,9 +876,9 @@ void ExpectFieldMixerExactResume(double kerkerG0)
     auto r=(*c)->Result();
     ASSERT_TRUE(r);
     ASSERT_FALSE(it.empty());
-    // The exact resume's Pulay start is a POLICY of the facade (R4.1, 2026-11-19), reported as one, naming the stated start it overrides.
-    EXPECT_NE(out.find("policy] ExactResumePulay: pulayStart 2 -> 0 on the first stage of an exact resume (overrides the stated pulayStart 2)"), std::string::npos)
-        << "an exact resume starts AT the fixed point: no plain-Kerker priming (beta-MnO2 r015: 23 -> 4 iterations)";
+    // The restored start's Pulay is a POLICY of the facade (R4.1, 2026-11-19).  This recipe STATES pulayStart 2, which wins, with a warning
+    // (user ruling 2026-11-19; until 2026-12-28 the policy overrode it).
+    EXPECT_NE(out.find("policy] RestoredPulayStart: the stated pulayStart 2 is kept"), std::string::npos) << out;
     EXPECT_NE(it.front().eb.charge.xcRho, "fitted") << "iteration 1's XC must see rho[D] (pin 28), not the fitted field";
     EXPECT_NEAR(it.front().eb.GetTotalEnergy(), saved, 1e-7) << "the first iterate of an exact resume is the saved state";
     EXPECT_NEAR(r->Energy(), saved, 1e-7) << "the reference stopped at drho/N 1e-7: its energy is that far from the fixed point";
@@ -887,6 +887,84 @@ void ExpectFieldMixerExactResume(double kerkerG0)
 } // namespace
 TEST(SolidState, ExactResume_Pulay_Null_StartsAtTheSavedState_Panel)       {ExpectFieldMixerExactResume(0.0);}   // PANEL case 3
 TEST(SolidState, ExactResume_KerkerPulay_Null_StartsAtTheSavedState_Panel) {ExpectFieldMixerExactResume(1.0);}
+
+// POLICY RestoredStart ON A BUILT RUN (user ruling 2026-12-28, "Yes, build it"): a WARM restore on density mixing starts AT the saved state, with
+// Pulay from the first step -- the short twin of GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Saved_eqExactResume_Panel_Long, which only the panel
+// caught.  Si's response is mild, so the claim is the START each restore kind takes (its rows, and the iterator's own line), not a rescue.
+TEST(SolidState, AWarmRestoreOnDensityMixingStartsAtTheSavedState)
+{
+    qchem::testsupport::ScratchDir scratch;
+    const std::string path=scratch.File("si_mixing.h5");
+    SiRun si=Si(ivec3_t(1,1,1));
+    auto options=[&](const std::string& save)
+    {
+        RunOptions o=Options(0, save);
+        o.accelerator=SCFAccelerators::Type::Null;   // beside the Auto mixer: Pulay on D, start 5
+        return o;
+    };
+    double saved=0.0;
+    {
+        auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, options(path))).TakeValue(); (void)calc->Converge();
+        auto r=calc->Result();
+        ASSERT_TRUE(r);
+        saved=r->Energy();
+    }
+    struct Read { std::string start, pulay; std::string out; double energy=0.0; size_t iterations=0; };
+    auto restore=[&](const std::string& name, const SiRun& on, RunOptions o) -> Read
+    {
+        Read x;
+        {
+            report::Run run(name);
+            testing::internal::CaptureStdout();
+            auto R=SolidCalculation::Restart(path, SolidSetup::Resolve(*on.lat, on.mol, o), o.scf);
+            x.out=testing::internal::GetCapturedStdout();
+            EXPECT_TRUE(R) << name << ": " << (R ? std::string() : R.Error().details);
+            if (!R) return x;
+            auto r=(*R)->Result();
+            EXPECT_TRUE(r) << name;
+            if (r) { x.energy=r->Energy(); x.iterations=r->IterationCount(); }
+        }
+        const auto& G=report::GlobalReport();
+        for (auto it=G.begin(); it!=G.end(); ++it)
+            if (it.key().rfind(name,0)==0)
+            {
+                if (const auto rows=policy::Rows(it.value(), "RestoredStart"); !rows.empty()) x.start=rows.front()["decided"].get<std::string>();
+                if (const auto rows=policy::Rows(it.value(), "RestoredPulayStart"); !rows.empty()) x.pulay=rows.front()["decided"].get<std::string>();
+            }
+        std::cout<<"["<<name<<"] "<<x.iterations<<" iterations, E "<<std::setprecision(12)<<x.energy<<"; "<<x.start<<"; "<<x.pulay<<std::endl;
+        return x;
+    };
+    const std::string at="the saved density is the first working density", fill="the first Fock's fill is the first working density";
+    const std::string first="[restored state] iteration 1";   // the iterator measured iteration 1 at the output of a step from the saved D
+
+    RunOptions warm=options(""); warm.solid.densityEcut=30.0;   // a grid change: WARM, the same spins and geometry
+    const Read w=restore("warm mixing", si, warm);
+    EXPECT_NE(w.out.find("WARM START"), std::string::npos);
+    EXPECT_EQ(w.start, at);
+    EXPECT_EQ(w.pulay, "pulayStart 5 -> 0 on a run that starts at its saved state");
+    EXPECT_NE(w.out.find(first), std::string::npos) << w.out;
+    EXPECT_NEAR(w.energy, saved, 1e-3);
+
+    RunOptions stated=warm; stated.scf.PulayDepth=8; stated.scf.PulayStart=2;   // the caller's own priming wins
+    const Read s=restore("warm mixing stated", si, stated);
+    EXPECT_EQ(s.start, at);
+    EXPECT_EQ(s.pulay, "the stated pulayStart 2 is kept on a run that starts at its saved state");
+    EXPECT_NEAR(s.energy, w.energy, 1e-7);
+
+    RunOptions diis=warm; diis.accelerator=SCFAccelerators::Type::DIIS;   // DIIS beside linear mixing: unchanged
+    const Read d=restore("warm diis", si, diis);
+    EXPECT_EQ(d.start, fill);
+    EXPECT_TRUE(d.pulay.empty()) << d.pulay;
+    EXPECT_EQ(d.out.find(first), std::string::npos);
+
+    SiRun moved=Si(ivec3_t(1,1,1), 0.002);   // an atom moved by 0.036 bohr: the same rule, though the carried D holds 7.9997 electrons
+    const Read m=restore("warm moved", moved, options(""));
+    EXPECT_EQ(m.start, at);
+    auto cold=SolidCalculation::Prepare(SolidSetup::Resolve(*moved.lat, moved.mol, options(""))).TakeValue(); (void)cold->Converge();
+    auto c=cold->Result();
+    ASSERT_TRUE(c);
+    EXPECT_NEAR(m.energy, c->Energy(), 1e-7) << "the carried density's missing charge must not survive the restore";
+}
 
 TEST(SolidState, RealnessCrossesBothWays)
 {

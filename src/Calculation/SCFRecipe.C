@@ -21,7 +21,7 @@
 // WHY a named magnetic or metallic regime restores on its OWN mixer (Q-R, user ruling 2026-11-13: "OK b then"): DIIS beside linear
 // D-mixing is the Insulator's restore, and on a smeared, degenerate d frontier the Fock-extrapolating stack fights the frontier where K+P
 // converges it (CLAUDE.md, the TMO note); K+P and Pulay-on-D reach the same NiO state to 1e-9 Ha (lane B, 2026-11-13).  pulayStart 0:
-// a restored density starts AT the fixed point, where priming only hands a soft mode undamped steps (the exact-resume rule, tCalculation::ExactResumeMixing).
+// a restored density starts AT the fixed point, where priming only hands a soft mode undamped steps (the exact-resume rule, tCalculation::RestoredStartMixing).
 // Auto and Insulator keep row 4 as it was.
 //
 // AUTO, in B5, IS TODAY'S POLICY NAMED AND PRINTED, and nothing else: it resolves every stage to the Insulator column, which is exactly what
@@ -97,7 +97,7 @@ inline constexpr MixingRecipe theKerkerPulayRecipe{.relax=0.45, .G0=1.0, .depth=
 inline constexpr double theRestoredLinearStep=0.3;
 //! A named MagneticInsulator / Metal RESTORED stage's Pulay history starts at iteration 1: plain-Kerker priming is for a start far from
 //! the fixed point, and a restored density starts at it (beta-MnO2 A1AFM r015: 23 iterations with pulayStart 5, 4 with 0; Iterate's
-//! exact-resume rule, tCalculation::ExactResumeMixing).  Q-R ruling (b), user 2026-11-13.
+//! exact-resume rule, tCalculation::RestoredStartMixing).  Q-R ruling (b), user 2026-11-13.
 inline constexpr int theRestoredPulayStart=0;
 
 //! The regime the policy RUNS: Auto resolves to Insulator in B5 (see the file comment).
@@ -225,6 +225,39 @@ inline SCFParams CapRestoredStep(SCFStageKind k, SCFAccelerators::Type asked, co
     }
     return q;
 }
+
+//! \name POLICY RestoredStart: WHERE A RESTORED RUN STARTS (user ruling 2026-12-28, "Yes, build it"; doc/Records/ReturnedStateGate.md §6)
+//! A restored D is either the FIRST WORKING DENSITY (the run starts AT the saved state: \c SeedRole::AtSavedState, and Pulay from the first
+//! step), or it only builds the first Fock, whose fill is the working density (\c SeedRole::WorkingDensity): one undamped step away.  That step
+//! multiplies the error by the dielectric response, 26 on beta-MnO2 r015, and priming at 0.45 by 11 more each time.
+//!@{
+//! What the restart judge found, as this policy reads it (\c RestartSummary).
+struct RestoredStateFacts
+{
+    bool exact        = false;   //!< no difference from the saving run
+    bool spinsChanged = false;   //!< widened to polarized, or another multiplicity: far from its fixed point on purpose
+};
+struct RestoredStart
+{
+    bool        atSavedState;   //!< the saved D is the first working density
+    std::string decided, why;
+};
+//! An EXACT resume starts at the saved state on every accelerator.  A WARM one does where the stage runs on DENSITY MIXING (accelerator
+//! \a chosen Null, \a p's mixer not linear) with the same spins; every other warm restore keeps the first Fock's fill.  MOVED ATOMS are no
+//! exception, though the carried D is then not exactly N electrons: Si Gamma moved 0.036 / 0.18 bohr (7.9997 / 7.994 e) lands on the cold energy,
+//! 11 -> 9 and 12 -> 10 iterations on Pulay-D, 8 -> 9 and 10 -> 11 on Kerker-Pulay at pulayStart 0 (lane A 2026-12-28).
+RestoredStart ChooseRestoredStart(const RestoredStateFacts& state, SCFAccelerators::Type chosen, const SCFParams& p);
+//! The mixing such a run iterates on.  \c decided is empty when the mixer has no Pulay history or no priming to drop.
+struct RestoredPulay
+{
+    SCFParams   params;
+    bool        statedKept = false;   //!< the caller's own pulayStart won (user ruling 2026-11-19): the row is a warning
+    std::string decided, why;
+};
+//! \a resolved with its Pulay history from the first step, unless \a stated (the stage's parameters before the mixer was resolved) names a
+//! start of its own, which wins.  (An unstated \c PulayStart is 0, so any other value was stated or is a recipe's fill.)
+RestoredPulay ChooseRestoredPulay(const SCFParams& stated, const SCFParams& resolved);
+//!@}
 
 //! The §3 row a (regime, stage) cell is.
 inline const char* RowOf(SCFRecipe r, SCFStageKind k)
