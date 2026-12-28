@@ -12,6 +12,12 @@ namespace
 {
 std::string Sci(double x) {char b[32]; std::snprintf(b, sizeof b, "%.3g", x); return b;}
 double MaxAbs(const rvec_t& v) {double m=0.0; for (double x : v) m=NanMax(m, std::fabs(x)); return m;}   // a NaN component never reads as small (D-NAN-SWALLOW-PROD)
+bool IsFinite(const CostValue& v)
+{
+    if (!std::isfinite(v.value)) return false;
+    for (double x : v.gradient) if (!std::isfinite(x)) return false;
+    return true;
+}
 double Rms(const rvec_t& v)    {return v.size() ? blazem::norm(v)/std::sqrt(double(v.size())) : 0.0;}
 }
 
@@ -70,6 +76,13 @@ Outcome<Minimum, Failure> Minimize(Cost& cost, Stepper& stepper, const StoppingR
         if (!e) { why=e.Error().details; row.accepted=false; rpt::Set("failed", why); history.push_back(row); return std::nullopt; }
         CostValue v=e.TakeValue();
         if (v.gradient.size()!=n) throw std::logic_error("Minimize: the cost returned a gradient of "+std::to_string(v.gradient.size())+" for dimension "+std::to_string(n));
+        if (!IsFinite(v))   // one check for every cost and stepper: below, a NaN compares false everywhere, so it would be accepted as a good point
+        {
+            why="the value or the gradient is not finite (value "+Sci(v.value)+", max|g| "+Sci(MaxAbs(v.gradient))+")";
+            row.value=v.value; row.maxGradient=MaxAbs(v.gradient); row.rmsGradient=Rms(v.gradient); row.accepted=false;
+            rpt::Set("failed", why); history.push_back(row);
+            return std::nullopt;
+        }
         if (projected) v.gradient=projected->Project(x, v.gradient);
         row.value=v.value; row.maxGradient=MaxAbs(v.gradient); row.rmsGradient=Rms(v.gradient);
         rpt::Set("value", v.value); rpt::Set("maxGradient", row.maxGradient); rpt::Set("rmsGradient", row.rmsGradient);
@@ -84,13 +97,13 @@ Outcome<Minimum, Failure> Minimize(Cost& cost, Stepper& stepper, const StoppingR
     std::optional<CostValue> here;
     { rpt::Row r("optimizer"); here=evaluate(q, Iteration{}, why); if (here) setAccepted(true); }
     if (!here) return fail(Failure::Why::Cost, "the starting point: "+why);
+    stepper.Start(cost, q, *here);   // before the rule: a run that stops here still hands on the state it was given (CurvatureCarrier)
     switch (rule.Judge(IterationState{0, here->value, &here->gradient, nullptr, 0.0}))
     {
         case Decision::Converged: return done(q, here->value);
         case Decision::Budget:    return fail(Failure::Why::MaxSteps, "the rule's budget allows no step");
         case Decision::Continue:  break;
     }
-    stepper.Start(cost, q, *here);
     for (size_t index=1;;++index)
     {
         const Proposal p=stepper.Propose(q, *here);

@@ -74,16 +74,18 @@ Proposal L_BFGS::Propose(const rvec_t& q, const CostValue& here)
 Verdict L_BFGS::Tell(const rvec_t& step, const CostValue& there, double noise)
 {
     // The pair from the step that was TAKEN, accepted or not (BFGS-RFO's reason: a rejected step's curvature is measured all the same).
+    bool learned=false;
     {
         const rvec_t y=Apply(itsProjected, rvec_t(itsQ+step), rvec_t(there.gradient-itsG));
         const double sy=blazem::dot(step, y);
-        if (sy>1e-12*blazem::norm(step)*blazem::norm(y))
+        learned = sy>1e-12*blazem::norm(step)*blazem::norm(y);
+        if (learned)
         {
             itsS.push_back(step); itsY.push_back(y);
             if (itsS.size()>itsOpts.memory) { itsS.pop_front(); itsY.pop_front(); }
         }
     }
-    const Verdict v=itsTrust.Judge(there.value-itsValue, itsPredicted, noise, itsLimited);
+    const Verdict v=itsTrust.Judge({.change=there.value-itsValue, .predicted=itsPredicted, .noise=noise, .length=blazem::norm(step), .limited=itsLimited, .learned=learned});
     if (v.kind!=Verdict::Kind::Accept) return v;
     itsQ+=step; itsG=there.gradient; itsValue=there.value;
     return v;
