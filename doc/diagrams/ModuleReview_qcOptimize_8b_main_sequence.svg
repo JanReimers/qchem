@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 600" width="840" height="600">
+<style>
+ .bg{fill:#ffffff} .ink{fill:#191919} .ink2{fill:#666666} .grid{stroke:#e7e7e7} .axis{stroke:#c2c2c2} .seq{stroke:#9c9c9c}
+ .s1{fill:#257de0} .s2{fill:#f47230} .s3{fill:#00b894} .s1l{stroke:#ffffff} .b0{stroke:#f47230}
+ @media (prefers-color-scheme: dark){ .bg{fill:#191919} .ink{fill:#efefef} .ink2{fill:#9c9c9c} .grid{stroke:#303030}
+   .axis{stroke:#474747} .seq{stroke:#666666} .s1{fill:#338ced} .s2{fill:#e76624} .s3{fill:#00a888} .s1l{stroke:#191919} .b0{stroke:#e76624} }
+ text{font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+</style>
+<rect class="bg" width="840" height="600"/>
+<text class="ink" x="70" y="28" font-size="17" font-weight="600">qcOptimize: abstractness A against instability I (Martin)</text>
+<text class="ink2" x="70" y="46" font-size="12">One dot per module with a defined A.  Dashed: the main sequence A + I = 1; distance D = |A + I − 1|.</text>
+<line class="grid" x1="70" y1="60" x2="70" y2="500"/><line class="grid" x1="70" y1="500" x2="510" y2="500"/>
+<text class="ink2" x="70" y="516" font-size="11" text-anchor="middle">0</text><text class="ink2" x="62" y="504" font-size="11" text-anchor="end">0</text>
+<line class="grid" x1="180.0" y1="60" x2="180.0" y2="500"/><line class="grid" x1="70" y1="390.0" x2="510" y2="390.0"/>
+<text class="ink2" x="180.0" y="516" font-size="11" text-anchor="middle">0.25</text><text class="ink2" x="62" y="394.0" font-size="11" text-anchor="end">0.25</text>
+<line class="grid" x1="290.0" y1="60" x2="290.0" y2="500"/><line class="grid" x1="70" y1="280.0" x2="510" y2="280.0"/>
+<text class="ink2" x="290.0" y="516" font-size="11" text-anchor="middle">0.5</text><text class="ink2" x="62" y="284.0" font-size="11" text-anchor="end">0.5</text>
+<line class="grid" x1="400.0" y1="60" x2="400.0" y2="500"/><line class="grid" x1="70" y1="170.0" x2="510" y2="170.0"/>
+<text class="ink2" x="400.0" y="516" font-size="11" text-anchor="middle">0.75</text><text class="ink2" x="62" y="174.0" font-size="11" text-anchor="end">0.75</text>
+<line class="grid" x1="510" y1="60" x2="510" y2="500"/><line class="grid" x1="70" y1="60" x2="510" y2="60"/>
+<text class="ink2" x="510" y="516" font-size="11" text-anchor="middle">1</text><text class="ink2" x="62" y="64" font-size="11" text-anchor="end">1</text>
+<line class="axis" x1="70" y1="500" x2="510" y2="500"/><line class="axis" x1="70" y1="60" x2="70" y2="500"/>
+<line class="seq" x1="70" y1="60" x2="510" y2="500" stroke-dasharray="6 5" stroke-width="2"/>
+<text class="ink2" x="290.0" y="536" font-size="12" text-anchor="middle">I = Ce / (Ca + Ce)   (0 = everyone depends on it)</text>
+<text class="ink2" transform="translate(22 280.0) rotate(-90)" font-size="12" text-anchor="middle">A = abstract / non-value classes</text>
+<text class="ink2" x="83.2" y="476.4" font-size="11">zone of pain</text><text class="ink2" x="496.8" y="87.20000000000002" font-size="11" text-anchor="end">zone of uselessness</text>
+<circle class="b0" cx="180.0" cy="500.0" r="9" stroke-width="2" fill="none"><title>at the start: Optimize.TrustRegion (I=0.25, A=0.0)</title></circle>
+<circle class="b0" cx="290.0" cy="60.0" r="9" stroke-width="2" fill="none"><title>at the start: Optimize.Cost (I=0.5, A=1.0)</title></circle>
+<circle class="b0" cx="364.8" cy="500.0" r="9" stroke-width="2" fill="none"><title>at the start: Optimize.BFGS_RFO, Optimize.L_BFGS (I=0.67, A=0.0)</title></circle>
+<circle class="b0" cx="364.8" cy="60.0" r="9" stroke-width="2" fill="none"><title>at the start: Optimize.Minimize (I=0.67, A=1.0)</title></circle>
+<circle class="s1 s1l" cx="180.0" cy="500.0" r="6" stroke-width="2"><title>Optimize.TrustRegion (I=0.25, A=0.0)</title></circle>
+<circle class="s1 s1l" cx="197.6" cy="500.0" r="6" stroke-width="2"><title>Optimize.BFGS_RFO (I=0.29, A=0.0)</title></circle>
+<circle class="s1 s1l" cx="215.20000000000002" cy="500.0" r="6" stroke-width="2"><title>Optimize.L_BFGS (I=0.33, A=0.0)</title></circle>
+<circle class="s1 s1l" cx="215.20000000000002" cy="60.0" r="6" stroke-width="2"><title>Optimize.Stepper (I=0.33, A=1.0)</title></circle>
+<circle class="s1 s1l" cx="246.0" cy="60.0" r="6" stroke-width="2"><title>Optimize.Cost, Optimize.TrustStepper (I=0.4, A=1.0)</title></circle>
+<circle class="s1 s1l" cx="334.0" cy="60.0" r="6" stroke-width="2"><title>Optimize.StoppingRule (I=0.6, A=1.0)</title></circle>
+<text class="ink" x="540" y="64" font-size="12" font-weight="600">qcOptimize module</text><text class="ink" x="710" y="64" font-size="12" font-weight="600" text-anchor="end">I</text><text class="ink" x="750" y="64" font-size="12" font-weight="600" text-anchor="end">A</text><text class="ink" x="790" y="64" font-size="12" font-weight="600" text-anchor="end">D</text>
+<text class="ink" x="540" y="84" font-size="12">Optimize.TrustRegion</text><text class="ink2" x="710" y="84" font-size="12" text-anchor="end">0.25</text><text class="ink2" x="750" y="84" font-size="12" text-anchor="end">0.00</text><text class="ink" x="790" y="84" font-size="12" text-anchor="end">0.75</text>
+<text class="ink" x="540" y="100" font-size="12">Optimize.BFGS_RFO</text><text class="ink2" x="710" y="100" font-size="12" text-anchor="end">0.29</text><text class="ink2" x="750" y="100" font-size="12" text-anchor="end">0.00</text><text class="ink" x="790" y="100" font-size="12" text-anchor="end">0.71</text>
+<text class="ink" x="540" y="116" font-size="12">Optimize.L_BFGS</text><text class="ink2" x="710" y="116" font-size="12" text-anchor="end">0.33</text><text class="ink2" x="750" y="116" font-size="12" text-anchor="end">0.00</text><text class="ink" x="790" y="116" font-size="12" text-anchor="end">0.67</text>
+<text class="ink" x="540" y="132" font-size="12">Optimize.StoppingRule</text><text class="ink2" x="710" y="132" font-size="12" text-anchor="end">0.60</text><text class="ink2" x="750" y="132" font-size="12" text-anchor="end">1.00</text><text class="ink" x="790" y="132" font-size="12" text-anchor="end">0.60</text>
+<text class="ink" x="540" y="148" font-size="12">Optimize.TrustStepper</text><text class="ink2" x="710" y="148" font-size="12" text-anchor="end">0.40</text><text class="ink2" x="750" y="148" font-size="12" text-anchor="end">1.00</text><text class="ink" x="790" y="148" font-size="12" text-anchor="end">0.40</text>
+<text class="ink" x="540" y="164" font-size="12">Optimize.Cost</text><text class="ink2" x="710" y="164" font-size="12" text-anchor="end">0.40</text><text class="ink2" x="750" y="164" font-size="12" text-anchor="end">1.00</text><text class="ink" x="790" y="164" font-size="12" text-anchor="end">0.40</text>
+<text class="ink" x="540" y="180" font-size="12">Optimize.Stepper</text><text class="ink2" x="710" y="180" font-size="12" text-anchor="end">0.33</text><text class="ink2" x="750" y="180" font-size="12" text-anchor="end">1.00</text><text class="ink" x="790" y="180" font-size="12" text-anchor="end">0.33</text>
+<circle class="s1" cx="76" cy="554" r="6"/><text class="ink" x="88" y="558" font-size="12">qcOptimize</text>
+<circle class="b0" cx="206" cy="554" r="8" stroke-width="2" fill="none"/><text class="ink" x="220" y="558" font-size="12">at the start of the review (step 8a)</text>
+<text class="ink2" x="70" y="578" font-size="11">No A (no non-value class): Optimize.Minimize</text>
+</svg>

@@ -1,15 +1,34 @@
 /*!
-\defgroup qcOptimize qcOptimize: minimizers: BFGS-RFO, L-BFGS and trust regions
+\defgroup qcOptimize qcOptimize: minimizers
 \ingroup libraries
-\brief Generic minimization over a cost face; the geometry optimizer and the response solvers drive it.
+\brief Find the minimum of any function of many parameters, with any algorithm.
 
-What it holds:
-- the cost faces and `Minimize`;
-- BFGS-RFO, L-BFGS, trust regions.
+The library keeps three things apart, so that each can be changed without the others:
+- what is minimized: \ref OptimizeCost_usage "qchem.Optimize.Cost";
+- how: \ref OptimizeStepper_usage "qchem.Optimize.Stepper", the face of an algorithm;
+- when it is good enough: \ref OptimizeStoppingRule_usage "qchem.Optimize.StoppingRule".
 
-What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+\ref OptimizeMinimize_usage "qchem.Optimize.Minimize" runs one with the others.
+
+Two algorithms come with it.  \ref OptimizeBFGSRFO_usage "BFGS_RFO" is for few parameters and costly evaluations, such as the positions of atoms, and \ref OptimizeLBFGS_usage "L_BFGS"
+for many parameters.  Both limit their steps by a \ref OptimizeTrustRegion_usage "trust radius" and share all but their model of the cost, in
+\ref OptimizeTrustStepper_usage "qchem.Optimize.TrustStepper"; a new algorithm of that kind starts there.
+
+Nothing here knows any chemistry.  The geometry optimizer (`qchem.GeometryOptimizer`) is the client at present: its cost is the energy of a molecule or a crystal as a function of the
+coordinates its symmetry leaves free.  The self-consistent calculation and the response equations have solvers of their own.
+
+\section qcOptimize_graph Which module imports which
+Click a module for its page.  A solid arrow is an import in the module's interface, a dashed one an import in its implementation only.
+\dotfile qcOptimize.dot "The modules of qcOptimize, from their import lines"
+
+What the library links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\section qcOptimize_main_sequence How stable, and how abstract
+\image html qcOptimize_main_sequence.svg "Each module's abstractness against its instability"
+The two measures are Robert Martin's; the page of \ref qcCommon "qcCommon" explains them.  The faces lie along the top edge and the working classes along the
+bottom.  What a client sees everywhere are the faces; the two algorithms need to be named only in the one file that makes them.
 
 \dir src/Optimize
-\brief qcOptimize: minimizers: BFGS-RFO, L-BFGS and trust regions (library page: \ref qcOptimize "qcOptimize").
+\brief qcOptimize: minimizers (library page: \ref qcOptimize "qcOptimize").
 
 */

@@ -1,23 +1,32 @@
-// File: Optimize/Cost.C  The COST face every minimizer drives, and the CAPABILITY faces beside it (V-OPTIMIZE-DIP,
-//! \file Optimize/Cost.C
-//! \brief The COST face every minimizer drives, and the CAPABILITY faces beside it (V-OPTIMIZE-DIP, doc/Records/VOptimizeDIP_Design.md §1;
-//! design approved by the user 2026-11-09).
+// File: Optimize/Cost.C  The cost face every minimizer drives, and the capability faces beside it.
+//
+// Design: doc/Records/VOptimizeDIP_Design.md §1, approved by the user 2026-11-09.  THE FACES ARE EMERGENT (user, 2026-11-09): a best guess, refactored
+// freely; not tier-1 hubs, no hub-interfaces.snapshot entry.  Later faces, each with its first client: LeastSquares (the grid tool), Retraction (GDM),
+// Curvature (Hv, the Newton family).
+//
+// Evaluate once took a Want{gradient} for a value-only ask.  Nothing asked for one and the one real cost ignored it, so it went (module review,
+// 2026-12-28); a derivative-free algorithm brings its own ask.
+
+//! \brief qchem.Optimize.Cost: what a function must offer to be minimized, and what it may offer besides.
 //! \ingroup qcOptimize
-// doc/Records/VOptimizeDIP_Design.md §1; design approved by the user 2026-11-09).
-//
-// A cost is a function of its PARAMETERS q: give it q, get back a value and, when asked, a gradient.  That is all every algorithm
-// needs.  What only SOME costs can answer sits beside it as a separate data-free face (ISP), reached by a cross-cast between pure faces:
-//   Projected     the step space at q (rigid modes, a polar origin, a symmetry's totally symmetric part): an orthogonal projector
-//   ModelHessian  a model curvature to start a quasi-Newton history from (Lindh for a PES, later)
-//   ValueNoise    a bound on the value's evaluation error (an SCF's ΔE gate): a rise inside it is not a rise (§4)
-// Later, each with its first client: LeastSquares (the grid tool), Retraction (GDM), Curvature (Hv, the Newton family).
-//
-// ⚠ THE FACES ARE EMERGENT (user, 2026-11-09): a best guess, refactored freely until two optimizers are LSP-substitutable on one cost.
-// Not tier-1 hubs; no hub-interfaces.snapshot entry.
-//
-// THE ADAPTER (user ruling 2026-11-09, decision 1).  A calculation is NOT a cost: a cost is the calculation PLUS a parameterisation
-// (a PES through a CoordinateMap, a Hamiltonian through exp(κ)).  So a client writes a small adapter class that holds both and
-// implements these faces; neither the calculation nor the minimizer knows the other.
+//!
+//! A cost is a function of its parameters \f$\mathbf{q}\f$ that gives back a value and a gradient (\c Cost).  That is all any algorithm needs.  What only some costs know
+//! stands beside it as a separate face, and an algorithm that can use one asks whether the cost has it:
+//!
+//! | face | what the cost tells | a cost without it |
+//! |---|---|---|
+//! | \c Projected | the directions a step may take | may move in all of them |
+//! | \c ModelHessian | a model of the curvature to start from | starts from a constant |
+//! | \c ValueNoise | how far off its value may be | is exact to roundoff |
+//!
+//! \par A calculation is not a cost
+//! A cost is a calculation together with its parameters: the energy of a crystal as a function of its free coordinates, say.  So a client writes a small class that holds both and
+//! implements these faces.  The calculation then knows nothing of minimizers, and the minimizer nothing of the calculation.
+//!
+//! \anchor OptimizeCost_usage
+//! \par Usage
+//! A chain of springs as a cost that may fail, with the chain held in place by its step space:
+//! \include Optimize/examples/Cost.C
 export module qchem.Optimize.Cost;
 import std.compat;
 export import qchem.Types;      // rvec_t
@@ -26,63 +35,69 @@ export import qchem.Outcome;
 export namespace qchem::Optimize
 {
 
-struct Want      { bool gradient = true; };                    //!< a value-only ask sets gradient = false
-struct CostValue { double value = 0.0; rvec_t gradient; };      //!< \c gradient is empty iff it was not asked for
-//! What the ALGORITHM sees of a failed evaluation.  The client's own typed failure rides beside it (\c tCost, \c Minimize<Fail>).
+struct CostValue { double value = 0.0; rvec_t gradient; };   //!< what one evaluation gives
+//! What the algorithm sees of a failed evaluation.  The client's own typed failure travels beside it (\c tCost).
 struct CostFailure { std::string details; };
 
-//! \brief The one face every algorithm needs.  Data-free and abstract.
+//! \brief A function to minimize: the one face every algorithm needs.
 class Cost
 {
 public:
     virtual ~Cost() = default;
-    virtual size_t Dimension() const = 0;
-    //! Non-const: a PES advances the density it carries from point to point.
-    virtual Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q, const Want& want) = 0;
+    virtual size_t Dimension() const = 0;   //!< the number of parameters
+    //! The value and the gradient at \a q.  Not \c const: a calculation may carry its last solution on to the next point.
+    virtual Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) = 0;
 };
 
-//! \brief The step space at q: \c Project is an ORTHOGONAL projector (P = Pᵀ = P²) applied as an operator, never formed by the cost.
-//! Absent: every direction is free.  The minimizer applies it to every gradient it judges and every step it takes.
+//! \brief The directions a step may take from \a q, as an orthogonal projector \f$P=P^T=P^2\f$.  It is applied to every gradient and every step, and never formed as a matrix by the cost.
 class Projected
 {
 public:
     virtual ~Projected() = default;
-    virtual rvec_t Project(const rvec_t& q, const rvec_t& v) const = 0;
+    virtual rvec_t Project(const rvec_t& q, const rvec_t& v) const = 0;   //!< \f$P(\mathbf{q})\,\mathbf{v}\f$
 };
 
-//! \brief A model Hessian at q, applied to a vector (symmetric, Ha/q² for a PES).  Absent: the algorithm's own c·1.
+//! \brief A model of the second derivatives, to start from.
 class ModelHessian
 {
 public:
     virtual ~ModelHessian() = default;
-    virtual rvec_t ApplyH0(const rvec_t& q, const rvec_t& v) const = 0;
+    virtual rvec_t ApplyH0(const rvec_t& q, const rvec_t& v) const = 0;   //!< \f$H_0(\mathbf{q})\,\mathbf{v}\f$, with \f$H_0\f$ symmetric
 };
 
-//! \brief A bound δ(q) on the evaluation error of the value at q (the value's own units).  Two evaluations differ by up to δ₁ + δ₂ with
-//! no change in the true value: an SCF stops at its ΔE gate, a grid has its delivered error.  Absent: exact to roundoff
-//! (\c RoundoffNoise).
+//! \brief How far off the value may be.
+//!
+//! An iterative calculation stops at a tolerance and an integration grid has an error, so two evaluations can differ with no change in the true value.  A rise smaller than the
+//! noise of the two points together is not taken for a rise.
 class ValueNoise
 {
 public:
     virtual ~ValueNoise() = default;
-    virtual double Noise(const rvec_t& q, double value) const = 0;
+    virtual double Noise(const rvec_t& q, double value) const = 0;   //!< a bound on the error of the \a value found at \a q, in the value's own units
 };
 
-//! \brief THE TYPED ADAPTER BASE (not a face: it holds the last failure).  A client whose evaluation fails with its own type \a Fail
-//! (\c PESFailure) implements \c EvaluateTyped; the algorithms, compiled once and non-template, see only \c CostFailure, and
-//! \c Minimize<Fail> hands the typed failure back BY VALUE (no cast, no std::any).  \a Fail needs a \c details string.
+//! The noise of a cost that states none is \c kRoundoffUnits \f$\times\,\epsilon\,|\mathrm{value}|\f$, where \f$\epsilon\f$ is the spacing of doubles at 1.
+// EMPIRICAL: the rutile model's value rose by ~5 ε relative from one evaluation to the next at |g| 2e-9 (lane H, 2026-11-09); 16 units bounds a short sum's
+// accumulated rounding.
+inline constexpr double kRoundoffUnits = 16.0;
+double RoundoffNoise(double value);   //!< the noise of a value that is exact to roundoff
+
+//! \brief The base of a cost whose evaluations fail with a type of their own.
+//!
+//! The client implements \c EvaluateTyped.  The algorithms see only a \c CostFailure, and \c Minimize hands the client its own \a Fail back.
+//! \tparam Fail the client's failure; it needs a \c std::string member \c details.
 template <class Fail> class tCost : public virtual Cost
 {
 public:
-    virtual Outcome<CostValue, Fail> EvaluateTyped(const rvec_t& q, const Want& want) = 0;
-    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q, const Want& want) final
+    virtual Outcome<CostValue, Fail> EvaluateTyped(const rvec_t& q) = 0;   //!< \c Evaluate, with the client's own failure
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q) final
     {
-        auto r=EvaluateTyped(q, want);
+        auto r=EvaluateTyped(q);
         if (r) { itsFailure.reset(); return Outcome<CostValue, CostFailure>::Ok(r.TakeValue()); }
         itsFailure=r.Error();
         return Outcome<CostValue, CostFailure>::Fail(CostFailure{r.Error().details});
     }
-    //! The failure of the LAST evaluation, if it failed.
+    //! The failure of the last evaluation, if it failed.
     const std::optional<Fail>& LastFailure() const [[clang::lifetimebound]] {return itsFailure;}
 private:
     std::optional<Fail> itsFailure;
