@@ -132,4 +132,6 @@ derivative and those that import the partitions, not the tree.
 Slater's potential is a forward derivative now, and its kernel forward over forward; they were reverse, and forward over reverse.  Enzyme refused one combination on the way, at compile time ("Mismatched
 activity"): a forward derivative of the whole `Gradient` of `pow`, whose second component nobody asked for.  `Partial` of `Partial` is the way there, and what the library does.
 
+**Planted errors in the new templates and their two users in the functionals**: 10, all caught (one by a crash).
+
 `doc/Records` and the queue's history keep the old names.
