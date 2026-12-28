@@ -39,6 +39,7 @@ RULES = [   # (path regex, verdict, reason)
     (r'CMakeLists\.txt$|cmake/|Dependencies$|third_party/|src/(?:.*/)?CMakeLists\.txt$', FULL, 'the build: flags, dependencies, test tiers'),
     # libraries the planted errors covered (17 of 19 caught by the fast tier; the two misses have gates now), or with no slow test and no SCF path
     (r'src/(?:BasisSet|Hamiltonian|Pseudopotential|Symmetry)/', FAST, 'integrals, Fock terms, projectors, k folds: planted errors here are caught fast'),
+    (r'src/Optimize/',                                        FAST, 'the geometry optimizer: no SCF, no grid; planted errors the fast tier misses, the full short tier misses too'),
     (r'src/(?:Common|Math|AD|Testing)/',                      FAST, 'its own tests are all in the fast tier'),
 ]
 CPP = re.compile(r'''R"(\w*)\(.*?\)\1"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|(?P<c>//[^\n]*|/\*.*?\*/)''', re.S)
@@ -72,7 +73,8 @@ def judgeTest(old, new, slow, also):
     """A changed test can only move itself: the slow ones among the changed tests are run BY NAME beside the fast tier.  Shared code of the file
     counts as a change of every test in it; a file with no TEST in it is a harness other files use."""
     if slow is None: return FULL, 'cmake/SlowTests.txt cannot be read'
-    if re.search(r'\bTEST_P\(', old + new): return FULL, 'parameterized tests: their names are not in the source'
+    for suite in set(re.findall(r'\bTEST_P\(\s*(\w+)', old + new)):   # a parameterized test's full name is not in the source, but its suite is
+        if any(re.search(rf'(?:^|/){suite}\.', t) for t in slow): return FULL, f'parameterized tests, some of them slow: {suite}'
     (told, rold), (tnew, rnew) = split(old), split(new)
     if not tnew and not told: return FULL, 'a test harness: slow tests may use it'
     changed = [t for t in tnew if rold != rnew or told.get(t) != tnew[t]]
