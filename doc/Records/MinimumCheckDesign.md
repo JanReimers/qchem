@@ -294,3 +294,45 @@ flat, no external verdict changes.  Of the 255 tests that also stand in the land
 **Two gaps in the step, found on that saddle and fixed in d1b6e6c78.**  (1) Davidson returned at residual 1e-4 Ha whether or not a weaker saddle's direction was resolved to
 0.3 |θ₁|: it now goes on.  (2) The line search tried +y only.  At a weak saddle E's odd terms outweigh λt² at the first trial, and on Ni E rises one way and
 falls 1.7e-6 Ha the other: it now tries -y before giving up.  Ni ends at its minimum from both accelerators at the default gate.
+
+---
+
+## 9. The heavy atoms' missing verdicts: the start vector (lane A, 2026-12-27)
+
+**The defect.**  41 internal checks of 236 on the short tier's atoms (and DZVP atoms and small molecules; no H2O, no O2) stopped at the 60-application
+cap with no verdict, and four one-electron ions read "undecided".  Under HF as under LDA, so not the XC kernel.
+
+**The cause is the START VECTOR**, not the preconditioner, the tolerance or the cap.  It is the smallest-gap unit vector plus a random part of norm 0.3
+(kept: it reaches every symmetry sector, 8.3).  Equal random weight on every rotation includes a heavy atom's steep-core pairs, whose gaps
+reach 1e7 Ha.  Ritz value / residual (Ha) by application, on the operator dumped at the converged state:
+
+| case | start | 1 | 5 | 10 | 20 | 40 | 60 | converged at |
+|---|---|---|---|---|---|---|---|---|
+| Xe LDA, SG High (384 rotations, gaps 0.33 to 1.6e7) | flat random | 6.9e4 / 7.5e5 | 4.7e4 / 5.0e4 | 2.7e4 / 6.5e3 | 2.0e3 / 1.4e3 | 263 / 62 | 55 / 24 | 130 |
+| same | weight 1/gap | 0.41 / 1.2 | 0.35 / 0.55 | | | | | 9 |
+| same | no random part | 0.36 / 0.17 | 0.34 / 2e-4 | | | | | 6 |
+| Kr HF, SG High (262) | flat random | 2.2e4 / 2.1e5 | 1.6e4 / 2.7e4 | 6.4e3 / 8.8e3 | 2.6e3 / 7.6e2 | 519 / 73 | 85 / 29 | 134 |
+| same | weight 1/gap | 0.53 / 1.5 | 0.45 / 7e-3 | | | | | 8 |
+
+The same preconditioner converges in 6 to 9 once the start is soft, so it is sound.
+
+**The fix.**  The random part is weighted by min(1, s/gap), s = max(1 Ha, the smallest gap).  Chosen by a rule stated first: no more false minima
+than today, then most verdicts, then fewest applications.  Offline, on 193 archived molecular Hessians (8.2; 74 saddles, 119 minima):
+
+| weight of the random part | false minima, 74 saddles x 300 starts | minima without an answer | dumped atoms still without a verdict (of 37) |
+|---|---|---|---|
+| flat (before) | 3, in 3 states | 0 | 36 |
+| 1/gap | 0 | 221 (all stretched N2 LDA, an asymmetric operator) | 0 |
+| min(1, s/gap) (BUILT) | 0 | 0 | 0 |
+
+The scale s, 200 other starts per state: 1 and 3 Ha are clean; 0.3 leaves 18 minima unanswered and 0.1 leaves 139 (stretched N2 LDA); 10 gives 1 false
+minimum; 100 gives 6, and 2 atoms hit the cap.
+
+**The one-electron ions** (Ca19+, Nd59+, Rn85+, Fm99+; 34 to 39 rotations) floor at a residual of 1e-3 to 1e-2 Ha on gaps up to 1e10 Ha: the operator's own
+roundoff.  No looser tolerance was needed: once the subspace is the whole space no root can be missed, so theta - |r| > margin proves the sign.
+
+**In production**, the same tests: all 273 checks give a verdict (258 minimum, 11 flat, 4 saddle).  The former 41 take 11.2 applications on
+average, 17 at most.  The 192 checks that had an answer keep it, for 1663 applications against 4000 (mean 8.7 against 20.8); two take one more.
+An UnPolarized heavy atom now also gets its external (RHF -> UHF) check, which was skipped after a failed internal one.
+**One old "minimum" was wrong**: Si 3P LDA (DZVP) has a zero mode (-1e-8 Ha) that the flat start missed; it now reads flat.
+Data: `~/Code/qchem6-runs/MinimumCheck/lane-a-davidson` (operators, replay, both runs' logs).
