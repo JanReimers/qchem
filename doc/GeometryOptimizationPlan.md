@@ -252,7 +252,7 @@ Verbatim; its section numbers are the first version's (§1's FD layer is now §6
 **Automatic differentiation spike (user 2026-11-07, "a very sound use of two days"):** before any term gradient is hand-derived, 1-2 days with Enzyme (an LLVM plugin, built from source against our LLVM 21) on the Becke-mesh δ XC energy at fixed D, H₂O: against the per-term finite difference, Σ_A F_A = 0, cost vs one energy, tape memory, friction with modules / Blaze / OpenMP; then dE/dD by AD against the term's H (a pin 32 checker).  Never differentiate through the SCF iterations: forces are dE/dR at the converged D plus the Pulay term.  The result decides the architecture: libcint for integral derivatives, AD for grid and fit terms (and Hessian-vector products for level 2), or hand derivation.
 
 **AD SPIKE VERDICT (lane B, 2026-11-08; evidence, numbers and friction: `doc/Records/EnzymeSpike.md`).  AD works wherever Enzyme sees the body: a leaf differentiated in its own defining TU, or inline / template code it imports.**
-- **Exact.** The δ XC kernel (`qchem.AD.XCKernel`, a pure E_xc(R, D) on plain arrays) equals the library's term to 8e-13.
+- **Exact.** The δ XC kernel (`qchem.AutoDiff.XCKernel`, a pure E_xc(R, D) on plain arrays) equals the library's term to 8e-13.
   - Its AD dE/dR equals the per-term FD at fixed D to the FD's own error (≤ 2.3e-9), and Σ_A F_A ≈ 1e-16.
   - Its AD dE/dD equals the term's H to 2e-12 (pin 32 holds).
   - Its Becke-weight gradient equals the hand-derived `BeckePartitionGradient` to 1e-13.
@@ -277,9 +277,9 @@ Verbatim; its section numbers are the first version's (§1's FD layer is now §6
     - the XC term's Imp delivers ∂E/∂ρ_g = w_g v_g and ∂E/∂w_g = ρ_g ε_g;
     - the face-level code multiplies them, F_A = Σ_g ρ_g ε_g ∂w_g/∂R_A + Σ_g w_g v_g ∂ρ_g/∂R_A.  That is composition, not a hand derivation of
       a formula.
-  - The spike's `qchem.AD.XCKernel`, a separate library restating the formulas, was the DEMONSTRATION only.  Under this architecture
-    `qcAD` keeps the typed wrapper (`ReverseInto` on Enzyme's marker entry, `NoGradient`), and the restated kernel retires once the leaves
-    land.  *(Done 2026-12-27: the kernel is gone, and the wrapper is the module `qchem.AD.Enzyme`, which every registered file uses.)*
+  - The spike's `qchem.AutoDiff.XCKernel`, a separate library restating the formulas, was the DEMONSTRATION only.  Under this architecture
+    `qcAutoDiff` keeps the typed wrapper (`Gradient` on Enzyme's marker entry, `NoGradient`), and the restated kernel retires once the leaves
+    land.  *(Done 2026-12-27: the kernel is gone, and the wrapper is the module `qchem.AutoDiff.Enzyme`, which every registered file uses.)*
   - What the model COSTS (measured 2026-11-08, scratch probes; record §4 items 1 and 9):
     - **Visibility.** Imported `inline` and template code IS visible to Enzyme, instantiated into the TU's IR.  A non-inline function
       defined in another unit is NOT ("No reverse pass found"), and neither is an in-class member of an exported class: in a module that
@@ -667,7 +667,7 @@ Integrals_Overlap<T>, they (mostly) go together"* and *"yes a large number of th
 versions.  I accept that in advance."*  That pre-approval is in CLAUDE.md's hub bullet (main 75b87fd28): a derivative method beside a hub
 face's existing method needs no design discussion, and the HubInterfaceAudit snapshot commit cites the ruling.  So:
 - **Each integral face gains its derivative beside its method,** as a pullback: given the adjoint A = ∂E/∂M, it returns
-  Σ_ij Re(A_ij* ∂M_ij/∂R_atom) per atom, in the structure's site order, as `Outcome<rvec3vec_t, AD::NoGradient>`.
+  Σ_ij Re(A_ij* ∂M_ij/∂R_atom) per atom, in the structure's site order, as `Outcome<rvec3vec_t, AutoDiff::NoGradient>`.
   - `Integrals_Overlap<T>::MakeOverlapPullback(W, st)` beside `MakeOverlap`: the Pulay term.
   - `Integrals_Kinetic<T>::MakeKineticPullback(D, st)`.
   - `Integrals_Nuclear<T>::MakeNuclearPullback(D, st)`: the basis centres AND the nuclei moving.

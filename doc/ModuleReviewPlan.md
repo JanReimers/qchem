@@ -103,7 +103,7 @@ any order; a library is reviewed only after everything it links.
 | layer | libraries |
 |---|---|
 | 0 | qcCommon, qcMath |
-| 1 | qcAD, qcOptimize, qcSymmetry |
+| 1 | qcAutoDiff, qcOptimize, qcSymmetry |
 | 2 | qcElConfig, qcLASolver, qcMesh |
 | 3 | qcStructure |
 | 4 | qcBasisSet, qcSCFAccelerator |
@@ -124,7 +124,7 @@ every comment answered.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
 | qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcMath.md |
-| qcAD | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | · | ModuleReview_qcAD.md |
+| qcAutoDiff | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcAD.md |
 | qcOptimize | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | · | ModuleReview_qcOptimize.md |
 | qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
@@ -151,7 +151,7 @@ every comment answered.
 
 - Coordinate with lane G's CleanCode D-COMMON-RUN-SPECIFIC step 1 (Climb, RunControl, SCFCap move up; the test main splits): lane B
   edits none of those files while it is open.  Also on this library: D-NANMAX-HOME, OOD-SOLID V-MIXER-HOME and V-RUNPOLICY-IN-LIBRARIES.
-- **Tests** (first look): `src/Common/tests` holds qcMath's tests too (BlasProducts, Blaze, FFT, GaussianSlater (now Rk_Gaussian), NUFFT, PositionJet (now qcAD's Jet),
+- **Tests** (first look): `src/Common/tests` holds qcMath's tests too (BlasProducts, Blaze, FFT, GaussianSlater (now Rk_Gaussian), NUFFT, PositionJet (now qcAutoDiff's Jet),
   ReadOnly, SpecialFunctions): UTCommon reaches outside its purview, as UTMath does.
 - **DAG** (first look): qcCommon links no qc* library; it links OpenBLAS (`PinBlasToOneThread`, qchem.Parallel) and HDF5 privately.
   Fourteen libraries link it directly.
@@ -169,7 +169,7 @@ every comment answered.
   interface is far larger than it needs to be."*).  Lane B cuts nothing from it beforehand.  What it brings to the catch-up stop is a table: each public member of the library's
   faces, who calls it (which libraries, tests only, nobody), and what the caller does with the answer.
 - **qcBasisSet, DAG** (the same): `qchem.InstanceToken` has 8 importing files and recompiles 530, 517 of them through `qchem.BasisSet.IrrepBasisSet`.
-- **qcMesh** (lane B, 2026-12-27, from the independent read of qcAD's clients; each checked in `src/Mesh/BeckePartition.C`):
+- **qcMesh** (lane B, 2026-12-27, from the independent read of qcAutoDiff's clients; each checked in `src/Mesh/BeckePartition.C`):
   - Rules: a partition built with a size table never checks that it is asked about as many sites as the table holds.  A table for 2 atoms asked about 3 reads another pair's
     shift, or past the end.  The factory calls take both from one structure, so nothing reaches it today; check once at the entry and throw.  `WeightGradient` reads `R[owner]`
     unchecked too, while the periodic version checks.
@@ -179,7 +179,7 @@ every comment answered.
 - **qcHamiltonian** (the same): `SlaterExchange.C` writes the Slater energy twice, `SlaterEps` with `cbrt` and `SlaterE` with `pow` (each for its own underflow reason), so the
   "written once" in its comments is not so; only the finite-difference test ties them.  The VWN kernel at a negative channel is an OpenWork §3 row.
 - **qcBasisSet, Work** (the same): `CentreJets` (`Jet`, `Density`, `AddDensityPullback`) has only the test `M_GeometryDerivatives` as a client, though its comments speak of
-  "what the force calls".  It is also the only library client of `qchem.AD.Jet`.  Wire it to the δ XC force, or say who will.
+  "what the force calls".  It is also the only library client of `qchem.AutoDiff.Jet`.  Wire it to the δ XC force, or say who will.
 - **qchem, Rules** (lane B, 2026-12-28, qcOptimize F14; not established): a curvature carried into a resumed relax is checked for its size only.  `WyckoffMap` and `CellWyckoffMap` take their
   axes from eigenvectors; where eigenvalues are equal those may turn from one run to the next, and the carried matrix would then stand in the wrong axes.  A poor start, not a wrong minimum.
 - **qcCommon, stability** (lane B, 2026-12-27): run `scripts/interface-stability . src/Common 2026-12-28` about the end of February 2027 and compare with the 8 breaking changes a month
