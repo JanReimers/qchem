@@ -1243,9 +1243,9 @@ int qcb_space_group(const double* L, const int* species, int nat, const double* 
         const SpaceGroup g = SpaceGroup::Detect(A, basis, tol);
         const auto& ops = g.Ops();
         for (size_t k = 0; k < ops.size() && int(k) < maxops; ++k)
-            for (size_t i = 1; i <= 3; ++i)
-                for (size_t j = 1; j <= 3; ++j)
-                    W9[9*k + 3*(i-1) + (j-1)] = ops[k].W(i, j);
+            for (size_t i = 0; i < 3; ++i)
+                for (size_t j = 0; j < 3; ++j)
+                    W9[9*k + 3*i + j] = ops[k].W(i, j);
         *symmorphic = g.isSymmorphic() ? 1 : 0;
         return int(ops.size());
     }
@@ -1264,7 +1264,7 @@ nlohmann::ordered_json LatticeRows(const std::string& entryJson)
 {
     const auto A=qchem::StructureData::CellFromEntry(entryJson, "entry").GetCellMatrix();   // columns are the lattice vectors
     nlohmann::ordered_json rows=nlohmann::ordered_json::array();
-    for (int i=1;i<=3;i++) rows.push_back({A(1,i), A(2,i), A(3,i)});
+    for (size_t i=0;i<3;i++) rows.push_back({A(0,i), A(1,i), A(2,i)});
     return rows;
 }
 
