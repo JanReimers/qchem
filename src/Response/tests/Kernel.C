@@ -2399,3 +2399,62 @@ TEST(MinimumCheck, Ne_HF_AtomStepHandsTheRotatedDensityToTheNextStage)
     std::cout << std::setprecision(12) << "[atom step] after the step " << calc->Energy() << "  cold tight " << cold->Energy() << std::endl;
     EXPECT_NEAR(calc->Energy(), cold->Energy(), 1e-9) << "the handed density converges to the same minimum";
 }
+
+//=====================================================================================================
+//  ONE STATE, ONE FOCK (lane A 2026-12-27; doc/Records/MinimumCheckDesign.md §10).  A GDM step moves the orbitals and stores the energies of the
+//  Fock it started from.  Ni HF (3d9 4s1, two very soft modes at 6.3e-5 Ha beside two exact zero modes) ended a step with those energies one
+//  step old, and its Hessian read -1.57e-6 Ha outside the state's own margin: a false saddle.  Claims, at the converged D, on the DENSE Hessian:
+//  (1) on the canonical orbitals the lowest eigenvalue is within the margin; (2) the frame diagonalises F[D] between equal occupations, checked
+//  on the stored-orbital route's own numbers: a vector carried back by ToStoredOrbitals has the same E2 (an FD of E along the exact rotation).
+//=====================================================================================================
+TEST(MinimumCheck, Ni_HF_TheHessiansEnergiesBelongToTheStatesOwnFock)
+{
+    using Hamiltonian::Model;
+    Molecule atom; atom.Insert(Site{28, rvec3_t(0,0,0)});
+    SCFParams p; p.MinFD=5e-7;   // tight enough that the zero modes read the last step's lag (measured: a saddle before the fix)
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(atom, {.multiplicity=3, .model=Model::HF,
+                 .accelerator=SCFAccelerators::Type::Ladder, .scf=p, .molecule={.basis="dzvp"}})).TakeValue();
+    ASSERT_TRUE(calc->Converge());
+    const auto& wf=ResponseFacadeTests::WF(*calc);
+    const auto* bs=ResponseFacadeTests::Basis(*calc);
+    auto& H=ResponseFacadeTests::Ham(*calc);
+    const auto D=wf.MakeChargeDensity();
+    const auto own=Response::MakeCanonicalOrbitals(wf, H, bs, D.get());
+    const auto kernel=H.MakeResponseKernel(bs, D.get());
+    auto spectrum=[&](const Response::Reference& ref, const Response::OrbitalFrame<double>& frame)
+    {
+        const Response::OrbitalHessian<double> h(ref, frame, *kernel);
+        const size_t n=h.Dimension();
+        hmat_t<double> A(n);
+        for (size_t j=0;j<n;j++) { vec_t<double> e(n, 0.0); e[j]=1.0; const vec_t<double> c=h.Apply(e, 0.0); for (size_t i=0;i<=j;i++) A(i,j)=c[i]; }
+        rvec_t w; rmat_t U;
+        blazem::eigen(A, w, U);
+        return std::make_pair(w, U);
+    };
+    const Response::Reservoirs all{.acrossK=true, .acrossSpin=false};
+    const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, all, own);
+    const auto frame=Response::MakeOrbitalFrame(ref, wf, bs->GetOverlap(), own);
+    const auto [w, U]=spectrum(ref, frame);
+    const Response::Reference stale=Response::MakeReference(wf, OccupationConfig{}, all, std::numeric_limits<double>::quiet_NaN());
+    const auto staleFrame=Response::MakeOrbitalFrame(stale, wf, bs->GetOverlap());
+    const auto [ws, Us]=spectrum(stale, staleFrame);
+    std::cout << std::scientific << std::setprecision(4) << "[own Fock] margin " << own.fdAllBlocks << "  lowest, own energies " << w[0] << " " << w[1] << " " << w[2]
+              << "  stored energies " << ws[0] << " " << ws[1] << " " << ws[2] << std::endl;
+    EXPECT_GT(own.fdAllBlocks, 0.0);
+    EXPECT_LT(std::abs(w[0]), own.fdAllBlocks) << "the zero mode is within the margin of its own state";
+    EXPECT_GT(w[2], 1e-5) << "two zero modes, then the soft pair";
+
+    // (2) E along the FIFTH mode (stiff, 0.05 Ha), carried back to the stored orbitals, curves by its own eigenvalue.
+    vec_t<double> y(w.size());
+    for (size_t i=0;i<y.size();i++) y[i]=U(i,4);
+    const vec_t<double> ys=Response::ToStoredOrbitals(ref, own, y);
+    auto energyAt=[&](double t)
+    {
+        auto cd=Response::MakeRotatedDensity(stale, wf, bs->GetOverlap(), ChargeDensity::DensityMaker(ChargeDensity::RhoRoute::Direct), ys, t);
+        H.RefreshForDensity(bs, cd.get());
+        return H.GetTotalEnergy(cd.get()).GetTotalEnergy();
+    };
+    const double h=3e-2, curvature=(energyAt(h)+energyAt(-h)-2*energyAt(0.0))/(2*h*h);   // E = E0 + y^T H y t^2
+    std::cout << "[own Fock] mode 5: eigenvalue " << w[4] << "  E's curvature along it " << curvature << std::endl;
+    EXPECT_NEAR(curvature, w[4], 2e-2*w[4]) << "the vector carried back to the stored orbitals is the same rotation (FD truncation ~h^2)";
+}

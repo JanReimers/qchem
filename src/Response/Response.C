@@ -43,6 +43,32 @@ struct Reservoirs
 template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>& wf, const OccupationConfig& occ,
                                            Reservoirs res, double eigenNoise, FoldedBlocks folded=FoldedBlocks::Refuse);
 
+//! \brief A converged state's orbitals made canonical in ITS OWN Fock, F[D] at its own density D: what an orbital Hessian linearises about.
+//!
+//! WHY: the orbital energies a wave function stores belong to the Fock its last step STARTED from (a GDM step moves the orbitals along its
+//! geodesic and keeps the start's ε; a fixed-point step's diagonalise F[D_in]).  Beside a kernel built at D they put two densities into one
+//! Hessian, an error of FIRST order in the last step.  It is invisible in most states and not in a zero mode's eigenvalue: Ni HF read -1.57e-6 Ha,
+//! a "saddle", where the state's own Hessian gives 0 (doc/Records/MinimumCheckDesign.md §10).
+//!
+//! Orbitals of EQUAL occupation are rotated among themselves until F is diagonal there (ascending ε in the places they held), so the density
+//! and every occupation are unchanged.  What is left of F between different occupations is the orbital gradient, measured by \c fdAllBlocks.
+template <class T> struct CanonicalOrbitals
+{
+    //! \c e: the energies \f$(U^\dagger C^\dagger F C U)_{ii}\f$; \c U: the rotation, canonical orbitals = stored orbitals x U.
+    struct Block {Irrep irrep; rvec_t e; mat_t<T> U;};
+    std::vector<Block> blocks;       //!< in the wave function's block order (a \c Reference's)
+    double fdAllBlocks=0.0;          //!< \f$\|[F,D]\|_F\f$ over all blocks (k-weighted) of this same F and D
+};
+//! \a D must be \a wf's own density.  Refreshes \a H at \a D (one Fock build).  THROWS on a block whose scalar is not T.
+template <class T> CanonicalOrbitals<T> MakeCanonicalOrbitals(const WaveFunction::tWaveFunction<T>& wf, Hamiltonian::tHamiltonian<T>& H,
+                                                              const BasisSet::tBasisSet<T>* wholeBasis, const ChargeDensity::ρ* D);
+//! \c MakeReference with the energies of \a own (which must be \a wf's).
+template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>& wf, const OccupationConfig& occ, Reservoirs res,
+                                           const CanonicalOrbitals<T>& own, FoldedBlocks folded=FoldedBlocks::Refuse);
+//! \brief An orbital-Hessian vector \a y (one number per \c Reference::OrbitalRotations pair, real blocks) from the canonical orbitals of
+//! \a own to \a wf's STORED ones, the frame \c MakeRotatedDensity steps in: \f$X\to UXU^T\f$.  \a ref: \a own's reference.
+vec_t<double> ToStoredOrbitals(const Reference& ref, const CanonicalOrbitals<double>& own, const vec_t<double>& y);
+
 //! \brief How far \a wf's orbitals are from EIGENPAIRS of the Fock their own density builds: the largest
 //! \f$|(C^\dagger F C)_{ij}-\varepsilon_i\delta_{ij}|\f$ over every complex block (Hartree), with \f$F=F[D]\f$ built by \a H over
 //! \a wholeBasis.  The sum over states R0 ASSUMES zero; a converged SCF gives its convergence noise.  Consumed by the response,
@@ -55,6 +81,9 @@ double EigenpairResidual(const WaveFunction::cWaveFunction& wf, Hamiltonian::cHa
 //! is R2's business).  \a S: the run's whole-basis overlap (\c tBasisSet::GetOverlap, user ruling Q1 2026-12-13); each frame block holds
 //! its share.
 template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const WaveFunction::tWaveFunction<T>& wf, const SpatialBlockedMatrix& S);
+//! The same on the canonical orbitals of \a own; \a ref must be the reference made with \a own.
+template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const WaveFunction::tWaveFunction<T>& wf, const SpatialBlockedMatrix& S,
+                                                    const CanonicalOrbitals<T>& own);
 
 //! \brief THE ROTATED STATE (doc/MinimumCheckPlan.md M4): the density of \a wf's orbitals rotated by \f$e^{tX}\f$ in each block, with
 //! \f$X_{ai}=-X_{ia}=y_k/\sqrt{w_k}\f$ on each of \a ref's rotations \c k (\c Reference::OrbitalRotations; \a y is the orbital Hessian's

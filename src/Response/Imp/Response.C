@@ -60,8 +60,9 @@ private:
 
 } // namespace
 
-template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>& wf, const OccupationConfig& occ,
-                                           Reservoirs res, double eigenNoise, FoldedBlocks folded)
+namespace {
+//! Every block's values with the wave function's STORED energies, reservoirs assigned.
+template <class T> std::vector<ReferenceBlock> StoredBlocks(const WaveFunction::tWaveFunction<T>& wf, Reservoirs res)
 {
     std::vector<ReferenceBlock> blocks;
     ForEachBlock(wf, [&]<class U>(const Irrep& ir, const Orbitals::TOrbitals<U>& os)
@@ -100,7 +101,97 @@ template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>&
             blocks[b++].reservoir=int(id);
         }
     }
-    return Reference(std::move(blocks), MakeOccupancyRule(occ), eigenNoise, folded);
+    return blocks;
+}
+} // namespace
+
+template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>& wf, const OccupationConfig& occ,
+                                           Reservoirs res, double eigenNoise, FoldedBlocks folded)
+{
+    return Reference(StoredBlocks(wf, res), MakeOccupancyRule(occ), eigenNoise, folded);
+}
+
+template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>& wf, const OccupationConfig& occ, Reservoirs res,
+                                           const CanonicalOrbitals<T>& own, FoldedBlocks folded)
+{
+    std::vector<ReferenceBlock> blocks=StoredBlocks(wf, res);
+    if (own.blocks.size()!=blocks.size()) throw std::invalid_argument("Response::MakeReference: canonical orbitals of another wave function (block count)");
+    for (auto&& [b, c] : std::views::zip(blocks, own.blocks))
+    {
+        if (b.irrep.Label()!=c.irrep.Label() || b.e.size()!=c.e.size())
+            throw std::invalid_argument("Response::MakeReference: canonical orbitals of another wave function (block "+b.irrep.Label()+")");
+        b.e=c.e;
+    }
+    return Reference(std::move(blocks), MakeOccupancyRule(occ), std::numeric_limits<double>::quiet_NaN(), folded);
+}
+template Reference MakeReference<double>(const WaveFunction::tWaveFunction<double>&, const OccupationConfig&, Reservoirs, const CanonicalOrbitals<double>&, FoldedBlocks);
+template Reference MakeReference<dcmplx>(const WaveFunction::tWaveFunction<dcmplx>&, const OccupationConfig&, Reservoirs, const CanonicalOrbitals<dcmplx>&, FoldedBlocks);
+
+template <class T> CanonicalOrbitals<T> MakeCanonicalOrbitals(const WaveFunction::tWaveFunction<T>& wf, Hamiltonian::tHamiltonian<T>& H,
+                                                              const BasisSet::tBasisSet<T>* wholeBasis, const ChargeDensity::ρ* D)
+{
+    //! Fractional occupations this close are equal (roundoff of one fill): their orbitals may mix.  \c Reference::OrbitalRotations' own bound.
+    constexpr double kSameOccupation=1e-12;
+    H.RefreshForDensity(wholeBasis, D);   // the contract: refresh before any block query
+    CanonicalOrbitals<T> out;
+    double fd2=0.0;
+    ForEachBlock(wf, [&]<class V>(const Irrep& ir, const Orbitals::TOrbitals<V>& os)
+    {
+        if constexpr (!std::is_same_v<V,T>)
+            throw std::logic_error("Response::MakeCanonicalOrbitals: block "+ir.Label()+" has another scalar than the run (a REAL TRIM block inside a complex run)");
+        else
+        {
+            const auto* bs=dynamic_cast<const ChargeDensity::tobs_t<T>*>(os.GetBasisSet());
+            if (!bs) throw std::logic_error("Response::MakeCanonicalOrbitals: an orbital block that is not an Orbital_1E_IBS");
+            const size_t m=os.GetNumOrbitals();
+            const mat_t<T> C=Coefficients(os, bs->GetNumFunctions());
+            const mat_t<T> F=blazem::ctrans(C)*mat_t<T>(H.MakeMatrix(bs, ir.ms, D, wholeBasis))*C;
+            rvec_t n(m), f(m);
+            size_t p=0;
+            for (const auto* o : os.Iterate()) {n[p]=o->GetOccupation(); f[p]=n[p]/o->GetDegeneracy(); p++;}
+            double block2=0.0;
+            for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) {const double c=(n[i]-n[j])*std::abs(F(i,j)); block2+=c*c;}
+            fd2+=ir.sym->GetWeight()*block2;
+            typename CanonicalOrbitals<T>::Block b{ir, rvec_t(m), mat_t<T>(m, m, T(0.0))};
+            std::vector<bool> done(m, false);
+            for (size_t i=0;i<m;i++)
+            {
+                if (done[i]) continue;
+                std::vector<size_t> set;   // the orbitals that share orbital i's occupation, in stored order
+                for (size_t j=i;j<m;j++) if (!done[j] && std::abs(f[j]-f[i])<=kSameOccupation) {set.push_back(j); done[j]=true;}
+                hmat_t<T> Fs(set.size());
+                for (size_t r=0;r<set.size();r++) for (size_t c=r;c<set.size();c++)
+                    Fs(r,c)= r==c ? T(std::real(F(set[r],set[r]))) : T(0.5*(F(set[r],set[c])+blazem::conj(F(set[c],set[r]))));
+                rvec_t e; mat_t<T> Us;
+                blazem::eigen(Fs, e, Us);   // ascending
+                for (size_t c=0;c<set.size();c++)
+                {
+                    b.e[set[c]]=e[c];
+                    for (size_t r=0;r<set.size();r++) b.U(set[r],set[c])=Us(r,c);
+                }
+            }
+            out.blocks.push_back(std::move(b));
+        }
+    });
+    out.fdAllBlocks=std::sqrt(fd2);
+    return out;
+}
+template CanonicalOrbitals<double> MakeCanonicalOrbitals<double>(const WaveFunction::tWaveFunction<double>&, Hamiltonian::tHamiltonian<double>&, const BasisSet::tBasisSet<double>*, const ChargeDensity::ρ*);
+template CanonicalOrbitals<dcmplx> MakeCanonicalOrbitals<dcmplx>(const WaveFunction::tWaveFunction<dcmplx>&, Hamiltonian::tHamiltonian<dcmplx>&, const BasisSet::tBasisSet<dcmplx>*, const ChargeDensity::ρ*);
+
+vec_t<double> ToStoredOrbitals(const Reference& ref, const CanonicalOrbitals<double>& own, const vec_t<double>& y)
+{
+    const std::vector<OrbitalRotation> rot=ref.OrbitalRotations();
+    if (y.size()!=rot.size() || own.blocks.size()!=ref.NumBlocks())
+        throw std::invalid_argument("Response::ToStoredOrbitals: the vector or the canonical orbitals are not this reference's");
+    // A pair's weight depends on its occupations alone and U mixes equal occupations only, so sqrt(w) commutes with the rotation: y turns as X does.
+    std::vector<rmat_t> X;
+    for (size_t b=0;b<ref.NumBlocks();b++) X.emplace_back(ref.NumOrbitals(b), ref.NumOrbitals(b), 0.0);
+    for (auto&& [r, yk] : std::views::zip(rot, y)) X[r.block](r.a, r.i)=yk;
+    for (auto&& [x, c] : std::views::zip(X, own.blocks)) x=rmat_t(c.U*x*blazem::trans(c.U));
+    vec_t<double> out(y.size());
+    for (size_t k=0;k<rot.size();k++) out[k]=X[rot[k].block](rot[k].a, rot[k].i);
+    return out;
 }
 template Reference MakeReference<double>(const WaveFunction::tWaveFunction<double>&, const OccupationConfig&, Reservoirs, double, FoldedBlocks);
 template Reference MakeReference<dcmplx>(const WaveFunction::tWaveFunction<dcmplx>&, const OccupationConfig&, Reservoirs, double, FoldedBlocks);
@@ -202,7 +293,10 @@ double EigenpairResidual(const WaveFunction::cWaveFunction& wf, Hamiltonian::cHa
     return worst;
 }
 
-template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const WaveFunction::tWaveFunction<T>& wf, const SpatialBlockedMatrix& S)
+namespace
+{
+//! Every block's frame on the wave function's STORED orbitals.
+template <class T> std::vector<FrameBlock<T>> StoredFrame(const WaveFunction::tWaveFunction<T>& wf, const SpatialBlockedMatrix& S)
 {
     std::vector<FrameBlock<T>> blocks;
     ForEachBlock(wf, [&]<class U>(const Irrep& ir, const Orbitals::TOrbitals<U>& os)
@@ -218,8 +312,25 @@ template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const 
             blocks.push_back({ir, bs, Coefficients(os, bs->GetNumFunctions()), S.template Of<T>()[SpatialIrrep(bs->GetSymt())]});
         }
     });
+    return blocks;
+}
+} // namespace
+
+template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const WaveFunction::tWaveFunction<T>& wf, const SpatialBlockedMatrix& S)
+{
+    return OrbitalFrame<T>(ref, StoredFrame(wf, S));
+}
+template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const WaveFunction::tWaveFunction<T>& wf, const SpatialBlockedMatrix& S,
+                                                    const CanonicalOrbitals<T>& own)
+{
+    std::vector<FrameBlock<T>> blocks=StoredFrame(wf, S);
+    if (own.blocks.size()!=blocks.size()) throw std::invalid_argument("Response::MakeOrbitalFrame: canonical orbitals of another wave function (block count)");
+    for (auto&& [b, c] : std::views::zip(blocks, own.blocks)) b.C=mat_t<T>(b.C*c.U);
     return OrbitalFrame<T>(ref, std::move(blocks));
 }
+template OrbitalFrame<double> MakeOrbitalFrame<double>(const Reference&, const WaveFunction::tWaveFunction<double>&, const SpatialBlockedMatrix&, const CanonicalOrbitals<double>&);
+template OrbitalFrame<dcmplx> MakeOrbitalFrame<dcmplx>(const Reference&, const WaveFunction::tWaveFunction<dcmplx>&, const SpatialBlockedMatrix&, const CanonicalOrbitals<dcmplx>&);
+
 namespace
 {
 //! exp(X) for a real antisymmetric X by scaling and squaring: the series on X / 2^s (norm <= 1/2, terms below 1e-17 within ~20), squared

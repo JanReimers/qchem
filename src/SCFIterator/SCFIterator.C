@@ -373,9 +373,6 @@ public:
     //! \brief The last [F,D] floor the last \c Iterate MEASURED (on a row meeting every other gate with [F,D] >= MinFD), governing or not.
     //! The facade warns from it when the J/K contraction's indicative floor lies above MinFD (policy FDFloorContraction, ruling (c)).
     virtual const std::optional<SCFAccelerators::FDFloor>& LastFDFloor() const = 0;
-    //! \brief \f$\|[F,D]\|_F\f$ over all blocks on the last \c Iterate's last row (\c OccupiedNorm::AllBlocks): how far from stationary the
-    //! state it stopped on is, in total.  NaN: that row measured none.  The minimum check's zero-mode margin (policy \c ZeroModeMargin).
-    virtual double FDAllBlocks() const = 0;
 };
 
 template <class T> class tSCFIterator : public virtual SCFIterator
@@ -508,7 +505,6 @@ public:
     const DegenerateFillRecord& DegenerateIntegerFills() const [[clang::lifetimebound]] override {return itsDegenerateFills;}
     const std::optional<SCFAccelerators::FDFloor>& FDFloorAtStop() const [[clang::lifetimebound]] override {return itsFDFloorAtStop;}
     const std::optional<SCFAccelerators::FDFloor>& LastFDFloor  () const [[clang::lifetimebound]] override {return itsLastFDFloor;}
-    double              FDAllBlocks() const override {return itsFDAllBlocks;}
 
 protected:
     // --- PER-SYSTEM iteration display (doc/GPWPlan1.md item 2) -------------------------------------------
@@ -671,7 +667,6 @@ private:
     //! THE [F,D] ROUNDOFF FLOOR at \a cd (\c tSCFWaveFunction::FDFloor at a READ view: no term refreshes).
     SCFAccelerators::FDFloor FDFloorAt(const ρ* cd);
     std::optional<SCFAccelerators::FDFloor> itsFDFloorAtStop;   //!< \c FDFloorAtStop: reset by every Iterate
-    double itsFDAllBlocks=std::numeric_limits<double>::quiet_NaN();   //!< \c FDAllBlocks: the current row's
     std::optional<SCFAccelerators::FDFloor> itsLastFDFloor;     //!< the last floor measured in this Iterate (the cap message names it)
     bool itsContractionFloorSaid=false;                          //!< this Iterate printed the J/K indicative-floor line already
     double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)

@@ -344,7 +344,6 @@ template <class T> SCFAccelerators::FDReading tBlocked_WF<T>::FDAt(const qchem::
         occ+=std::visit([&](const auto& p){return SCFAccelerators::BlockShare(p->GetIrrep(), g[c], p->TraceDPrime());}, itsIWFs[c]);
     }
     r.perOccupied=occ.Value();
-    r.allBlocks  =occ.AllBlocks();
     return r;
 }
 

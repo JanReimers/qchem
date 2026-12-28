@@ -1972,25 +1972,33 @@ std::optional<policy::MinimumCheckReading> SolidCalculation::CheckMinimum(const 
         policy::ReportMinimumNotChecked(why);
         return std::nullopt;
     }
-    const qchem::Response::Reference ref=qchem::Response::MakeReference(*wf, itsImp->lastOccupation,
-        {.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi},
-        std::numeric_limits<double>::quiet_NaN());
+    const qchem::Response::Reservoirs reservoirs{.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi};
+    // THE SCREEN reads the stored energies (no Fock build): it asks for a gap against 0.25 Ha, far above their lag.
+    const qchem::Response::Reference stored=qchem::Response::MakeReference(*wf, itsImp->lastOccupation, reservoirs, std::numeric_limits<double>::quiet_NaN());
     double minGap=std::numeric_limits<double>::infinity();
-    for (const auto& r : ref.OrbitalRotations()) minGap=NanMin(minGap, r.gap);   // a NaN gap reaches the screen, which then checks (std::min dropped it: +inf, screened out)
+    for (const auto& r : stored.OrbitalRotations()) minGap=NanMin(minGap, r.gap);   // a NaN gap reaches the screen, which then checks (std::min dropped it: +inf, screened out)
     const bool held=!Iterator()->DegenerateIntegerFills().levels.empty();
     const policy::MinimumCheckScreen screen=policy::ScreenMinimumCheck(minGap, held);
     if (!screen.check) { policy::ReportMinimumCheckScreened(screen); return std::nullopt; }
     qchem::report::Timed timed("scf: minimum check (orbital Hessian, Davidson; its kernel builds nest)");   // the cost census
-    std::optional<qchem::Response::OrbitalFrame<dcmplx>> frame;
-    try { frame.emplace(qchem::Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap())); }
+    // The Hessian's gaps, its frame, its kernel and its margin all at ONE density, the state's own (Response::CanonicalOrbitals).
+    const auto D0=wf->MakeChargeDensity();
+    std::optional<qchem::Response::CanonicalOrbitals<dcmplx>> own;
+    std::optional<qchem::Response::Reference> ref;
+    std::optional<qchem::Response::OrbitalFrame<dcmplx>> frame;   // refers to ref
+    try
+    {
+        own.emplace(qchem::Response::MakeCanonicalOrbitals(*wf, *Ham(), BasisView(), D0.get()));
+        ref.emplace(qchem::Response::MakeReference(*wf, itsImp->lastOccupation, reservoirs, *own));
+        frame.emplace(qchem::Response::MakeOrbitalFrame(*ref, *wf, BasisView()->GetOverlap(), *own));
+    }
     catch (const std::logic_error& e)
     {   // a REAL block reached the check (a restored state built before its setup made the blocks complex): say so, never guess
         policy::ReportMinimumNotChecked(std::string("the response frame could not be built on these blocks: ")+e.what());
         return std::nullopt;
     }
-    const auto D0=wf->MakeChargeDensity();
     const auto kernel=Ham()->MakeResponseKernel(BasisView(), D0.get());
-    auto r=policy::CheckMinimum(ref, *frame, *kernel, {.zeroMargin=policy::ZeroModeMargin(Iterator()->FDAllBlocks())});
+    auto r=policy::CheckMinimum(*ref, *frame, *kernel, {.zeroMargin=policy::ZeroModeMargin(own->fdAllBlocks)});
     const std::string scope=std::format("the INTERNAL check at q = 0 (each Bloch block's rotations onto itself, complex; smallest gap {:.4f} Ha, "
         "screen level {:.2f} Ha{}); rotations k -> k+q (a supercell's instabilities) and spin-polarising rotations are not checked; "
         "a solid does not step off a saddle (warn only)", minGap, screen.level, held ? ", held degenerate frontier" : "");
