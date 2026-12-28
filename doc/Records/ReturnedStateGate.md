@@ -191,7 +191,7 @@ Every converged β-MnO₂ arm with the screen off ends at E -93.3833576476 (one 
 MnO's drho falls by 7.5x on the first priming step and NiO's by 2.1x: neither is exposed.  `GPW_MnO.Γ_Becke_U_LMult_Shub_Pol_Smear_Saved_CP2K_Long` (1 row at U 0, 2 at U 4 eV),
 `..._BandsKeepTheRunsOccupations_Long` (2) and `GPW_Mn2Box.Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long` pass with the gate.
 
-**Not a cure for a changed Hamiltonian.**  r015 restored at U(O p_z) = 1 eV does not converge in 20 rows at start 5, at start 0 or on the prototype (E there 85, 9 and 45 mHa above the basin): the
+**Not a cure for a changed Hamiltonian.**  r015 restored at U(O p_z) = 1 eV does not converge in 20 rows at start 5, at start 0 or on the prototype (E at row 20: 94, 9 and 45 mHa above the basin): the
 known U = 1 eV overshoot.
 
 **Can row 1's input state be returned?**  On a warm restore, yes: row 1's Fock is built from D0 and its [F,D] is [F[D0],D0], one state against its own Fock, 2.38e-7 here.  D0 is the output of a real step
