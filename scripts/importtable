@@ -7,6 +7,8 @@
 # not use X at all).  Dependencies are counted AFTER pruning the stale ones only: a redundant import is still a dependency.
 #
 # Per module (Martin's package metrics, user 2026-11-03):
+# A TU DEPENDS on a module it imports, and on one that reaches it through a RE-EXPORT if it names a type of it (text heuristic: a type name that only one module declares; a client that
+# uses functions only is missed).  Before 2026-12-28 only the imports counted, so a client of a re-exported module did not show in its Ca.
 #   files    TUs that depend on it (outside its own units)        libs   distinct libraries those TUs belong to (outside its own)
 #   Ca       distinct dependent modules / non-module TUs           Ce     distinct modules its own units depend on
 #   I        Ce/(Ca+Ce)                                            A      abstract classes / non-value classes in its interface (heuristic)
@@ -33,6 +35,9 @@ UNIT=re.compile(r'^\s*(export\s+)?module\s+([A-Za-z0-9_.:]+)\s*;')
 CLASS=re.compile(r'(?<!enum )(?<!enum\t)\b(class|struct)\s+([A-Za-z_]\w*)\s*(final\s*)?(:[^{;]*)?\{')
 PURE=re.compile(r'\bvirtual\b[^;{}]*\)[^;{}()]*=\s*0\s*;')
 VFUN=re.compile(r'\bvirtual\b[^;{}]*\)')
+OVER=re.compile(r'\)[^()]*\b(?:override|final)\b')
+# the virtual functions of a class body: `virtual ...(...)`, and an override that leaves the word out
+def virtuals(b): return len(VFUN.findall(b))+sum(1 for d in re.split(r'[;{}]',b) if OVER.search(d) and not re.search(r'\bvirtual\b',d))
 MFUN=re.compile(r'\b(~?[A-Za-z_]\w*)\s*\([^;{}]*\)[^;{}()]*[;{]')
 CAST=re.compile(r'dynamic_cast\s*<\s*(const\s+)?([A-Za-z_:][\w:<>, ]*?)\s*[*&]\s*>')
 GET=re.compile(r'\b(Get[A-Z]\w*)\s*\(')
@@ -103,6 +108,23 @@ def main():
                 else: counts['stale']+=1; stale.append((f,t['unit'],i))
             else: counts[v]+=1
         deps[f]=d
+    # the clients of a re-exported module: they see it, and name one of its types
+    code_of=lambda f: re.sub(r'//[^\n]*','',re.sub(r'/\*.*?\*/','',open(f).read(),flags=re.S))
+    where=collections.defaultdict(set)
+    for m,f in iface_file.items():
+        for n in NAME.findall(code_of(f)): where[n].add(m)
+    own_names=collections.defaultdict(list)
+    for n,ms in where.items():
+        if len(ms)==1 and len(n)>3: own_names[next(iter(ms))].append(n)
+    names_one={m:re.compile(r'\b(?:'+'|'.join(map(re.escape,ns))+r')\b') for m,ns in own_names.items()}
+    for f,t in tus.items():
+        seen=closure(deps[f])
+        if t['unit']=='impl' and t['mod'] in iface_file:
+            ii=[i for i,v in tus[iface_file[t['mod']]]['imports'] if v in ('keep','export')]
+            seen|=set(ii)|closure(ii)
+        text=code_of(f)
+        more={m for m in seen-deps[f] if m!=t['mod'] and m in names_one and names_one[m].search(text)}
+        deps[f]=deps[f]|more; counts['named through a re-export']+=len(more)
     owner=lambda f: tus[f]['mod'] if tus[f]['mod'] else f       # a non-module TU is its own node
     modlib={m: lib.get(f,'?') for m,f in iface_file.items()}
     users=collections.defaultdict(set); ce=collections.defaultdict(set)
@@ -124,7 +146,7 @@ def main():
         for c in CLASS.finditer(code):
             b=body(code,c.end()-1)
             name=c.group(2)
-            nv=len(VFUN.findall(b)); npure=len(PURE.findall(b))
+            nv=virtuals(b); npure=len(PURE.findall(b))
             if nv==0:
                 funs=[f for f in MFUN.findall(b) if f not in (name,'~'+name,'operator') and not f.startswith('operator')]
                 if c.group(1)=='struct' or not funs: continue          # a VALUE struct: out of A's denominator
