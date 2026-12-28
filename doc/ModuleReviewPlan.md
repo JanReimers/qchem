@@ -53,6 +53,11 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
      *"Useful history and insider memos are fine in non-doxygen comments"*: they move to a `//` comment beside the `//!` one.  At the start
      about 2000 of the 23600 `//!` lines in interface units carry a date, a ruling, a lane or a tracker id (a grep, so approximate).
 
+  4. The adjoint of a matrix is written with a dagger, \f$H=H^\dagger\f$, \f$S=\Phi^\dagger W\Phi\f$, and the conjugate of a number or a function with a star, \f$f^*(r)\f$ (user
+     2026-12-28: *"I am used to the dagger notation"*).  No bar for either: a bar is an average or an extrapolated quantity.
+  5. A function's comment stands alone (user 2026-12-28, on *"see above"*: *"there is nothing above"*).  Doxygen shows it on the namespace's page too, away from the module's text: say the
+     thing, or give a \ref to it.
+
   Keeping the samples from going stale (lane B's scheme; user 2026-12-26: *"Adopt it"*).  qcCommon, the first library through this step,
   built the machinery; the next library only writes samples.
   - A sample is a complete program, `src/<dir>/examples/<name>.C`, never text typed into a comment.  The module's `//!` block shows it whole
