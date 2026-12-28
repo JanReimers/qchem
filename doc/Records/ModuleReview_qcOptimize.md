@@ -19,7 +19,7 @@ One client in the tree: `qchem.GeometryOptimizer`, through the umbrella.  Tests:
 
 **Stability** (`scripts/interface-stability`, since its birth on 2026-11-09): 2 breaking and 2 adding interface changes in seven weeks, on six modules.
 
-The import table and the Martin plot of step 8a need a compiler pass over the tree and wait until land174 is on main.
+The import table and the Martin plot of step 8a need a compiler pass over the tree: still to be made.
 
 ## Step 1: the dependencies
 
@@ -96,7 +96,21 @@ differences.  GDM asks whether the gradient's NORM fell; (a) integrates the slop
 
 **Still to do, after land174**: the C++ test of the creep, and (a), (b), (c) on the unit cases and on one cheap relaxation.
 
-F1, F2, F3, F11, F12 and F13 need no ruling: each is a fault against the design as written.
+### The faults that needed no ruling: fixed 2026-12-27
+
+Each is a fault against the design as written.  Each test was first run against the unfixed code, where it failed for the reason given.
+
+| # | fix | test | on the unfixed code |
+|---|---|---|---|
+| F1, F2 | the driver, once for every stepper and cost: a value or gradient that is not finite is a failed evaluation (`Why::Cost`) | `BothSteppers.AnEvaluationThatIsNotFiniteIsAFailedEvaluation` | a NaN at the start ended as a minimum |
+| F3 | the trust radius demands 0 < min <= initial <= max | `Minimize.TheTrustRadiiAreOrdered` | no throw |
+| F11 | a rejected step that taught the model nothing cuts from the shorter of the radius and the step | `BothSteppers.ARejectedStepIsNotEvaluatedAgain` | the same point five times |
+| F7, F12 | a seed is `Carried()` until a `Start` takes it, and serves one `Start`; the driver starts the stepper before the rule judges the first point | `Minimize.ACarriedCurvatureOutlivesARunThatStopsAtItsStart` | nothing carried |
+| F13 | the geometry client states half its energy noise per point, so the two of a step add up to it | `GeometryOptimizer.TheEnergyNoiseBoundsTheDifferenceOfTwoPoints` | twice the stated noise |
+
+F13 could change a real path, because it accepts fewer rises.  **No path moved**: eleven relaxations were run with the old and the new code (water under both steppers, peroxide, Si on plane waves, Si k333
+and NaF k222 with their cells, the deck relaxations), and every printed row is the same, in energy, gradient, step and rejections.  Only the two water runs reject a step, by far more than either
+noise, so the set can hardly feel the change.  `GPW_TiO2.k222_RelaxesToCP2KsCell_Long` was not run.
 
 ## Questions for later steps
 
