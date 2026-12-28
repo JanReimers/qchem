@@ -281,3 +281,16 @@ its comparison was too strict for a number near 149, where two doubles one unit 
 
 **Planted errors in the new code**: 34, in `Matrix3D`, `Matrix2D`, the factorials, the constants and `Schur`.  29 were caught by a test, 3 by a check at compile time, and 2 were missed: `Matrix2D`'s second
 column and its default, the unit matrix.  Both have a test now.
+
+**Two contrived H₂ pairs moved by more than the last digits, 2026-12-28** (the landing sweep; UTCalculation).  With the old root of π alone put back into the merged code both energies return exactly,
+at 1 and 4 threads.  The two pairs sit 0.008 and 0.05 bohr apart, and their odd block is nearly singular.  Compared with the same Hartree-Fock problem solved in 113-bit arithmetic:
+
+| pair | smallest eigenvalue of S | exact E | old π12, error | new π12, error | exponents moved by up to 3 last bits, 49 runs with the old π12: error |
+|---|---|---|---|---|---|
+| 0.008 bohr, triplet | 9.35e-6 | 123.3491502940 | −5.8e-8 | +3.7e-7 | −7.5e-7 to +6.4e-7, rms 2.8e-7 |
+| the same at 0.08 bohr | 9.34e-4 | 10.8531138558 | −3.3e-11 | not run | −5.7e-11 to +5.2e-11, rms 2.8e-11 |
+| 0.05 bohr, held excitation | 9.13e-6 | 19.2022512182 | +3.9e-10 | −8.6e-9 | −6.8e-9 to +1.1e-8, rms 4.6e-9 |
+
+So neither number was exact before, and the new ones lie inside the scatter that roundoff alone gives.  The scatter goes with the square of the smallest eigenvalue: a hundred times larger, ten thousand times
+less scatter.  That fits an orbital with coefficients of order 1/√λ, whose repulsion with itself carries four of them; the Coulomb and exchange sums hold that term with opposite signs and different rounding.
+Moving a nucleus by a few last bits shows none of this: the overlap's exponent is about 1e-5 and does not notice.
