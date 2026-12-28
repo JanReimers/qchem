@@ -89,12 +89,12 @@ counts steps, so none was left out.  Planted for real in a scratch worktree, wit
 | the radius never grows; and six more in the schedule | `Minimize.TheTrustRadiusFollowsItsSchedule` | the rule's table, one trial at a time, each prediction far above the noise |
 | a resumed run does not take up its saved radius | `Minimize.ACarriedCurvatureOutlivesARunThatStopsAtItsStart` | was already caught: this test landed with land177, after lane H's measurement |
 
-Left out on purpose: the radius BELOW the noise, whose rule awaits the ruling.  If the ruling also resets the radius on a collapse, the last line of the schedule's table changes with it.
+Left out on purpose: the radius BELOW the noise, whose rule awaited the ruling.  It has its lines since (F10 below).
 
 **Checked and found right**: the BFGS update and its skip, the RFO eigenproblem, the two-loop recursion, both predicted changes, the projections, the order of budget and convergence, the typed
 failure path.
 
-### What waits for the user: F10, the radius below the noise
+### F10, the radius below the noise: the question, the measurement, the ruling
 
 The hold is the approved design's rule 2 (`doc/Records/VOptimizeDIP_Design.md` §4).  The controller takes the question to the user, with a measurement (2026-12-27).
 
@@ -194,7 +194,24 @@ If the cause of the collapse is still there, the resumed run collapses again aft
 
 The comparison is on the local branch `scratch-radius-rules` (826062897), never to land; its output, `{rules,both,snap}.real.log` and `{rules,both,snap}.model.txt`, is in
 `~/Code/qchem6-runs/laneB-blocked/qopt/`.
-The rule on `main` and in this lane is unchanged until the user has ruled.
+
+**Ruled, 2026-12-28.**  Asked by the controller: "Should lane B build both optimizer changes (judge by the forces, and reset when stuck), or only the reset?", the user chose **"Both changes"**.  Built on
+the branch `lane-b-radius-rules`:
+
+| what | where |
+|---|---|
+| below the noise the change comes from the gradients, `Trial::slopeChange` | `TrustRegion::Judge`, one named condition, `predictionIsLostInTheNoise`.  The noise is the cost's own bound, as before, and no new number was needed |
+| a collapse puts the model and the radius back | `TrustStepper::Tell`; an algorithm that hands its model on implements `Keep` and `Restore`, which only BFGS-RFO does |
+| the report | the trial's row says `judgedBy` value or gradients, and `reset` on the trial that collapsed; a deck's relaxation adds the policy line `RelaxCurvature` |
+
+| the gate | what it holds |
+|---|---|
+| `Minimize.TheTrustRadiusFollowsItsSchedule`, six new lines | who judges, on either side of the noise |
+| `BothSteppers.ASmallRadiusGrowsBackBelowTheValueNoise` | from 1e-6, on values that carry the noise they state: at most 25 steps, where 200 did not do; and the report's `judgedBy` |
+| `Minimize.ACollapsedRunHandsOnItsLastGoodModel` | the curvature handed on is, bit for bit, that of the same run stopped at its last accepted point, whatever the failing gradients were; the initial radius; the report's `reset`; and the resumed run |
+| `Minimize.ARunThatNeverMovedHandsOnItsSeed` | a collapse before the first accepted step |
+| `MolecularRelaxation.HFWaterGoesOnAfterACollapse` | the same with real energies and forces, in the short tier |
+| `MolecularRelaxation.HFPeroxideGoesOnAfterACollapse_Long` | the case that failed with the full carried curvature |
 
 ### The faults that needed no ruling: fixed 2026-12-27
 
@@ -251,7 +268,7 @@ are caught, and so are 5 more errors, planted in the forms that had not compiled
 | the largest gradient component without its absolute value | a spike pointing down, in `EachGradientThresholdOfTheRuleIsHeldByItself` |
 | no check of the start's length; a budget of no steps ignored at the start; a seed of 2 x 6 taken for a 6-d cost | `RefusalsAndFailuresAreOutcomes`, `ACarriedCurvatureResumesWhereTheStoppedRunLeftOff` |
 | the value change with the wrong sign; the step length missing from the history | `ARunThatLandsOnTheMinimumStopsThere` |
-| the radius judged by a promise below the noise | a line in `TheTrustRadiusFollowsItsSchedule`: the radius holds.  That is today's rule; the line changes with the ruling on F10 |
+| the radius judged by a promise below the noise | a line in `TheTrustRadiusFollowsItsSchedule`: the radius holds.  Since the ruling on F10 the gradients judge there, in six lines |
 | the radius, or L-BFGS's memory, kept from the run before | `BothSteppers.ANewRunForgetsTheLast` |
 | the model Hessian not made symmetric | `ACostsModelIsMadeSymmetric` |
 | the quadratic term of BFGS-RFO's promise doubled | `AnExactModelIsTrustedFurther`: half of the promise neither grows nor shrinks the radius |

@@ -221,7 +221,8 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                                                          //   it, EXACTLY: the point's SCF state is saved beside it (states/<revision>.relaxed.h5, the deck's
                                                                          //   state.restartFrom), restarted as a geometry client on the grids it ran on (its rasters, ball and Becke
                                                                          //   rung), and the relax carries "hessian" (BFGS's curvature, n x n in the map's coordinates) and
-                                                                         //   "trustRadius", so BFGS continues where it stopped (written values, not knobs: a size that is not the
+                                                                         //   "trustRadius", so BFGS continues where it stopped; after a collapse of the radius they are the
+                                                                         //   last accepted point's curvature and the initial radius (written values, not knobs: a size that is not the
                                                                          //   map's is reported, policy RelaxCurvature, and the model Hessian used).  Record: map, thresholds, resume
                                                                          //   (exact, warm keys, SCF iterations), curvature (carried | model), history (E, max|g|, rms, |s|, accepted,
                                                                          //   SCF iterations, rasters, seconds, cell + R per point), final E.  REFUSED at --check: not last;

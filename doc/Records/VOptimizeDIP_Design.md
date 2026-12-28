@@ -317,6 +317,10 @@ Three rules in the moved BFGS-RFO stepper, each its own named piece:
    answer (return the lower-valued of it and the incumbent).  `TrustCollapsed` then means what it says: the radius fell below
    trustMin while the gradient did NOT meet the rule.
 
+**Rule 2 changed, 2026-12-28 (user: "Both changes").**  A held radius that has become small stays small, because the promise of a short step is below the noise by itself.  So below the noise the ratio is
+now judged by the gradients at the two ends of the step, (g + g')·s / 2 over the prediction; above it nothing changed, and rule 1 still comes first.  And on `TrustCollapsed` the stepper goes back to the
+curvature of its last accepted point and to the initial radius, so what it hands on is what a later run can start from.  Evidence: `ModuleReview_qcOptimize.md`, F10.
+
 Gate: the rutile model at maxGradient 1e-8, WITHOUT the maxStep 1e-4 workaround, converges and reports Converged.  A model PES with
 injected value noise of 1e-8 converges to its gradient threshold instead of collapsing.  The workaround is then removed from the
 test, and the OpenWork row closes.
