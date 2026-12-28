@@ -6226,7 +6226,9 @@ An l the atom does not occupy may still go whole, and an occupied l the file nev
   `AtomSetup.AnLtrimThatUsesUpTheExponentListIsRefused`.
 - Decks: `rundeck --check` on the 16 decks that trim.  14 pass with a trim; two are now refused, both this row's own LiCoO2 case:
   `decks/campaigns/Voltage/LiCoO2_U332_k222_TZV2P_trim.json` and `..._trim_eps147.json`.  The first one's energy effect is the 4.08 Ha above.
-  They are left as they were: their numbers were never a model anyone wanted.
+  BOTH REMOVED at land174 (controller 2026-12-27): diagnostic variants of 2026-12-17 and 12-21 for GDM rows, on a model with no Li s function;
+  `Deck.EveryOtherShippedCampaignDeckVets` went red on them.  Their text is in git at 459cec6df; the untrimmed deck stays.
+  Their numbers were never a model anyone wanted.
 - Known consequence: the GUI's Contraction what-if resolves the deck's setup, so a deck whose autoTrim is refused shows the refusal, not the table.
 
 The second half, trimming by contraction, stays in `doc/OpenWork.md` with its measurement and waits for a ruling.
