@@ -158,3 +158,47 @@ is the warning.  A user who states a minFD that low on such a pool gets the warn
 
 **Not shared: the minimum check's Fock.**  It runs later, from the facade, and nothing tells it that the Hamiltonian still stands at the final density.  Sharing needs a query on the
 Hamiltonian ("refreshed at this density?"), a tier-1 hub change, or a flag through every kind's stage code.
+
+## 6. A warm restore on a soft system walks away from its own fixed point (2026-12-28, land178's one panel failure)
+
+land178 did not land: `GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Saved_eqExactResume_Panel_Long` ran to its cap of 20.  The gate exposed it; it did not cause it.
+
+**The test's restore is WARM since 2026-12-18, not exact.**  Its r015 state was saved with `policy.dAwareScreen` on, now off.  Two rules exist for a restored start, and only an EXACT
+resume gets both: (1) the saved D is the first working density (`SeedRole::ExactResume`); (2) Pulay starts at once (`ExactResumeMixing`).  A warm restore first takes an undamped step,
+D_saved -> D0 (the iteration-0 fill), and row 1 then steps D0 -> D1; this deck then primes with five plain Kerker steps.
+
+**Plain Kerker is unstable at this fixed point.**  A step at relax α multiplies the error by 1-α(1-J).  Measured growth of drho per priming step, r015, kT 1e-3:
+
+| α | growth per step | 1-J from it |
+|---|---|---|
+| 0.45 | -11.1 | 27.0 |
+| 0.2 | -4.4 | 27.0 |
+| 0.1 | -1.7 | 26.9 |
+| 0.05 | -0.34 | 26.9 |
+
+So J is about -26, and priming is stable only below α = 2/27 = 0.074.  An undamped step multiplies the error by 26, which is why D1 is so much worse than D0 ([F,D] 9.64e-6 against 2.38e-7).
+
+**Arms**, all on this branch's gate; rows to converge:
+
+| restored state | as now, start 5 | start 1 | start 0 | saved D as the first working density, start 0 (prototype, not committed) |
+|---|---|---|---|---|
+| β-MnO₂ r015, α 0.45 | not in 20 | 5 | 4 | 1 |
+| MnO k222 uniform | 3 | - | 3 | 3 |
+| NiO k222 (minFD 2e-6, drho 3e-5) | 4 | - | - | 3 |
+
+β-MnO₂ at start 5 with α 0.2 / 0.1 / 0.05: 16 / 9 / 3.  With no accelerator or mixer stated (DIIS + linear 0.3): 6.  A truly exact resume (`dAwareScreen` on, as saved): 1.
+Every converged β-MnO₂ arm with the screen off ends at E -93.3833576476 (one at ...475).
+MnO's drho falls by 7.5x on the first priming step and NiO's by 2.1x: neither is exposed.  `GPW_MnO.Γ_Becke_U_LMult_Shub_Pol_Smear_Saved_CP2K_Long` (1 row at U 0, 2 at U 4 eV),
+`..._BandsKeepTheRunsOccupations_Long` (2) and `GPW_Mn2Box.Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long` pass with the gate.
+
+**Not a cure for a changed Hamiltonian.**  r015 restored at U(O p_z) = 1 eV does not converge in 20 rows at start 5, at start 0 or on the prototype (E there 85, 9 and 45 mHa above the basin): the
+known U = 1 eV overshoot.
+
+**Can row 1's input state be returned?**  On a warm restore, yes: row 1's Fock is built from D0 and its [F,D] is [F[D0],D0], one state against its own Fock, 2.38e-7 here.  D0 is the output of a real step
+from D_saved, with drho 1.89e-7.  The prototype does exactly this: by making D_saved the working density, row 1 IS the step D_saved -> D0, judged at D0, with no extra rule and no kept orbitals.  On any
+later row of a density-mixed run, no: the row pairs the Fock of the mixed density with the previous output's orbitals, and no single state has that reading.  There the check at the output stays the honest one.
+
+**Not measured:** a raster pilot's rounds (also restored stages, with the stated start); the prototype on DIIS + linear, on GDM, or on atoms and molecules.  A restore WIDENED to other spins
+(Mn2Box) starts far from its fixed point on purpose and must keep today's start.
+
+Data: `~/Code/qchem6-runs/{MnO2,MnO,NiO}/lanea_restorestart` (decks, logs, `run*.sh`).
