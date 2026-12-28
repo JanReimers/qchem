@@ -212,6 +212,13 @@ the branch `lane-b-radius-rules`:
 | `Minimize.ARunThatNeverMovedHandsOnItsSeed` | a collapse before the first accepted step |
 | `MolecularRelaxation.HFWaterGoesOnAfterACollapse` | the same with real energies and forces, in the short tier |
 | `MolecularRelaxation.HFPeroxideGoesOnAfterACollapse_Long` | the case that failed with the full carried curvature |
+| `BothSteppers.BelowTheNoiseBothSlopesJudgeTheStep` | the half and both ends of the step in (g + g') . s / 2 |
+
+**Planted errors, 2026-12-28.**  Fifteen in the new code, twelve caught at once.  The three that no test noticed: the noise taken ten times too large, the half left out of the sum of the slopes, and
+the slope at the far end ignored.  The last test above and one more line of the schedule (a change three times the noise) were written for them; planted again, all three are caught.
+
+**No path moved on TiO2, 2026-12-28.**  `GPW_TiO2.k222_RelaxesToCP2KsCell_Long` with the rules (a951c4061), against the nightly of d1d2b4b9b: the same 6 steps and 7 evaluations, every energy the same to
+all ten decimals printed, and the same cell (a 8.208760089, c 5.433032785, u 0.3021107578).  The water relaxations were compared before: the same steps and energies too.
 
 ### The faults that needed no ruling: fixed 2026-12-27
 
@@ -227,7 +234,7 @@ Each is a fault against the design as written.  Each test was first run against 
 
 F13 could change a real path, because it accepts fewer rises.  **No path moved**: eleven relaxations were run with the old and the new code (water under both steppers, peroxide, Si on plane waves, Si k333
 and NaF k222 with their cells, the deck relaxations), and every printed row is the same, in energy, gradient, step and rejections.  Only the two water runs reject a step, by far more than either
-noise, so the set can hardly feel the change.  `GPW_TiO2.k222_RelaxesToCP2KsCell_Long` was not run.
+noise, so the set can hardly feel the change.
 
 ## Questions for later steps
 
