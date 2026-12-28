@@ -140,7 +140,8 @@ public:
     size_t Dimension() const override {return itsMap.Dimension();}
     Outcome<Optimize::CostValue, PESFailure> EvaluateTyped(const rvec_t& q, const Optimize::Want&) override;
     rvec_t Project(const rvec_t& q, const rvec_t& v) const override {return itsMap.Project(q, v);}
-    double Noise(const rvec_t&, double value) const override;   //!< the larger of the client's energy noise and the value's roundoff
+    //! The larger of HALF the client's energy noise (one point's share) and the value's roundoff.
+    double Noise(const rvec_t&, double value) const override;
     rvec_t ApplyH0(const rvec_t& q, const rvec_t& v) const override {return itsMap.ApplyModelHessian(q, v, itsAtomCurvature);}
 private:
     PotentialEnergySurface& itsSurface;

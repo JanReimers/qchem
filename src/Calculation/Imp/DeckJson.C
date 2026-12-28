@@ -8,6 +8,7 @@ import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Gaussian.Point.BasisFiles;   // BasisFileOfName / BasisFileChecksum: a basis is named by its file stem
+import qchem.PeriodicTable;   // basis.trim names its element by symbol
 import qchem.Reporting;
 import qchem.StructureData;   // KindOf
 import qchem.MoleculeSetup;        // MoleculeSetup::Admit, MoleculeQuadratureMesh: a molecule deck's setup (P0c)
@@ -1135,6 +1136,44 @@ PostAction PostFromJson(const json& j, const std::string& path)
     return a;
 }
 
+namespace
+{
+const std::string kLLetters="spdfghik";   // l = 0, 1, 2, ...
+//! One entry of basis.trim: the element ("el": "Li", or "Z": 3), the angular momentum ("l": "s", or 0), and ONE of "contraction" (its number in the
+//! file) and "alpha" (its exponent).
+RunSpec::Basis::Trim TrimFromJson(const json& t, const std::string& path)
+{
+    Fields f(t,path);
+    RunSpec::Basis::Trim x;
+    const auto refuse=[&](const std::string& what)
+    {
+        throw std::runtime_error("deck: '"+path+"' "+what+" -- one entry drops one contraction, e.g. {\"el\": \"Li\", \"l\": \"s\", \"contraction\": 2}: the "
+                                 "second s contraction the basis file lists for Li");
+    };
+    f.Get("Z",x.Z);
+    if (t.contains("el")==t.contains("Z")) refuse("must name its element once, as \"el\" (or \"Z\")");
+    if (t.contains("el"))
+    {
+        std::string el; f.Get("el",el);
+        x.Z=int(thePeriodicTable().GetZ(el));
+        if (x.Z==0) refuse("names no element: \""+el+"\"");
+    }
+    if (const json& l=f.At("l"); l.is_string())
+    {
+        const std::string name=l.get<std::string>();
+        const size_t at=name.size()==1 ? kLLetters.find(name) : std::string::npos;
+        if (at==std::string::npos) refuse("has no angular momentum \""+name+"\" (s, p, d, f, ...)");
+        x.l=int(at);
+    }
+    else f.Get("l",x.l);
+    f.Get("alpha",x.alpha); f.Get("contraction",x.contraction); f.Done();
+    if (t.contains("alpha")==t.contains("contraction")) refuse("must state one of \"contraction\" (its number in the file) and \"alpha\" (its exponent)");
+    if (t.contains("contraction") && x.contraction<1)   refuse("has contraction "+std::to_string(x.contraction)+"; the file's contractions count from 1");
+    if (x.l<0 || x.l>=int(kLLetters.size()))            refuse("has no angular momentum l="+std::to_string(x.l));
+    return x;
+}
+} // namespace
+
 json BasisJson(const RunSpec::Basis& b)
 {
     json j={{"data",b.data},{"angular",NameOf(b.angular,kAngularForm)}};
@@ -1145,7 +1184,11 @@ json BasisJson(const RunSpec::Basis& b)
     if (!b.trim.empty())
     {
         json t=json::array();
-        for (const auto& x : b.trim) t.push_back({{"Z",x.Z},{"l",x.l},{"alpha",x.alpha}});
+        for (const auto& x : b.trim)
+        {
+            if (x.contraction>0) t.push_back({{"el",thePeriodicTable().GetSymbol(x.Z)},{"l",std::string(1,kLLetters[x.l])},{"contraction",x.contraction}});
+            else                 t.push_back({{"Z",x.Z},{"l",x.l},{"alpha",x.alpha}});
+        }
         j["trim"]=t;
     }
     return j;
@@ -1174,12 +1217,7 @@ void BasisFromJson(const json& j, RunSpec::Basis& b)
     if (j.contains("trim"))
     {
         b.trim.clear(); size_t i=0;
-        for (const auto& t : f.At("trim"))
-        {
-            Fields tf(t,"basis.trim."+std::to_string(i++)); RunSpec::Basis::Trim x;
-            tf.Get("Z",x.Z); tf.Get("l",x.l); tf.Get("alpha",x.alpha); tf.Done();
-            b.trim.push_back(x);
-        }
+        for (const auto& t : f.At("trim")) b.trim.push_back(TrimFromJson(t, "basis.trim."+std::to_string(i++)));
     }
     else f.At("trim");
     f.Done();
@@ -1429,7 +1467,7 @@ json ToJson(const SolidSetup& s)
     }
     if (s.recipe)
     {
-        json trim=json::array(); for (const auto& t : s.recipe->trim.removed) trim.push_back({{"Z",t.Z},{"l",t.l},{"exponents",std::vector<double>(t.exponents.begin(),t.exponents.end())}});
+        json trim=json::array(); for (const auto& t : s.recipe->trim.removed) trim.push_back({{"Z",t.Z},{"l",t.l},{"exponents",std::vector<double>(t.exponents.begin(),t.exponents.end())},{"contraction",t.number}});
         j["recipe"]={{"data",int(s.recipe->data)},{"file",s.recipe->file},{"autoTrim",s.recipe->autoTrim},{"angular",int(s.recipe->angular)},
                      {"trim",trim},{"tolerances",ToJson(s.recipe->tolerances)}};
     }

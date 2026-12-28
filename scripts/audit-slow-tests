@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""audit-slow-tests -- cmake/SlowTests.txt against the tests this build tree has (ctest SlowTestsAudit; D-FAST-TIER, user 2026-12-27).
+Red on: a listed name that matches no test (renamed or deleted), a duplicate, a name that is also in the long tier, a listed test without the `slow` label
+or a `slow` label without an entry (the CMake pass and the list disagree), a FixedDCanary or an audit (fast by rule), an entry with no twin field, and a
+twin that is no fast test.  Exit 77, not judged, when a test executable is not built: its names cannot be told from stale ones.
+Usage: audit-slow-tests LIST BUILD_DIR [CTEST]"""
+import json, os, re, subprocess, sys, tempfile
+
+def read(path):
+    """[(line number, name, twin field)] of the list."""
+    out = []
+    for i, line in enumerate(open(path, encoding='utf-8'), 1):
+        line = line.strip()
+        if line and not line.startswith('#'):
+            name, _, twin = line.partition('|')
+            out.append((i, name.strip(), twin.strip()))
+    return out
+
+def main():
+    listed, build = read(sys.argv[1]), sys.argv[2]
+    ctest = sys.argv[3] if len(sys.argv) > 3 else 'ctest'
+    with tempfile.TemporaryDirectory() as d:   # not in BUILD_DIR itself: even a listing ctest overwrites that tree's Testing/Temporary/LastTest.log
+        with open(d + '/CTestTestfile.cmake', 'w') as f: f.write(f'subdirs("{os.path.realpath(build)}")\n')
+        r = subprocess.run([ctest, '--test-dir', d, '--show-only=json-v1'], capture_output=True, text=True)
+    if r.returncode: print(r.stderr); return 1
+    labels = {}
+    for t in json.loads(r.stdout)['tests']:
+        labels[t['name']] = {l for p in t.get('properties', []) if p['name'] == 'LABELS' for l in p['value']}
+    unbuilt = sorted(n for n in labels if n.endswith('NOT_BUILT'))
+    if unbuilt: print(f"NOT JUDGED: {len(unbuilt)} test executables are not built ({', '.join(unbuilt[:4])}...)"); return 77
+    bad, seen = [], set()
+    for i, name, twin in listed:
+        at = f"line {i}: {name}"
+        if name in seen: bad.append(f"{at}: listed twice")
+        seen.add(name)
+        if name not in labels: bad.append(f"{at}: matches no test (renamed or deleted?)"); continue
+        if '.' not in name or name.startswith(('FixedDCanary.', 'Dftd3Smoke.')): bad.append(f"{at}: audits and canaries are fast by rule")
+        if 'long' in labels[name]: bad.append(f"{at}: is in the long tier already")
+        elif 'slow' not in labels[name]: bad.append(f"{at}: does not carry the label `slow`")
+        m = re.fullmatch(r'twin: (\S+)', twin)
+        if m:
+            if m[1] not in labels: bad.append(f"{at}: its twin {m[1]} matches no test")
+            elif labels[m[1]] & {'slow', 'long'}: bad.append(f"{at}: its twin {m[1]} is not in the fast tier")
+        elif twin not in ('no twin', 'twin not checked'): bad.append(f"{at}: say `twin: <test>`, `no twin` or `twin not checked`")
+    bad += [f"{n}: labelled `slow` but not listed" for n, l in labels.items() if 'slow' in l and n not in seen]
+    for b in bad: print(b)
+    print(f"{len(listed)} slow tests listed, {sum(not l & {'slow','long'} for l in labels.values())} tests in the fast tier: {'RED' if bad else 'ok'}")
+    return bool(bad)
+
+sys.exit(main())

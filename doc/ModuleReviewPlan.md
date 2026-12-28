@@ -40,7 +40,9 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
   - **Where**: a scratch worktree under `~/Code` with its own build of that one UT exe, removed afterwards.  A mutation is never committed.
   - **When**: after Tests, so it measures the finished tests, and after Exp and Imp, so nothing is planted in code about to go.
   - **The record** gives a table: the module, the error, and the test that caught it, or the miss and its answer.
-  - Lane H measures the same thing for the fast tier (CleanCode D-FAST-TIER); this step follows what that teaches.
+  - **What pays** (lane H's 19 errors on the fast tier, `doc/Records/FastTierMeasurement.md` §5, and lane B's 271): STRUCTURAL errors, a dropped term, a skipped step, an item left
+    out, are the ones tests miss.  One scale factor per library is enough.  Ask of each formula's test whether a WRONG formula could give the same number there (an exact line search
+    makes Polak-Ribiere and Fletcher-Reeves agree).  Read why each test went red: a catch by accident is a miss waiting to happen.
 - **Threads** -- its OpenMP regions checked against the weekly TSan summary (`~/Code/qchem6-runs/tsan-weekly.d/`).
 - **Docs** -- the Doxygen pages (user 2026-12-26):
   1. *"Focus on modules rather than files."*  The overview is a `//!` block directly above `export module X;`, which Doxygen 1.15 puts on
@@ -109,7 +111,7 @@ any order; a library is reviewed only after everything it links.
 | qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
 | qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcMath.md |
 | qcAD | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcAD.md |
-| qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcOptimize | → | ✓ | → | ✓ | · | · | · | · | · | · | · | · | · | · | · | · | ModuleReview_qcOptimize.md |
 | qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |

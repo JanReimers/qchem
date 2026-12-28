@@ -236,5 +236,15 @@ TEST(GeometryOptimizer, TheForceThresholdIsDerivedFromEpsThroughANamedCalibratio
     EXPECT_THROW(OptimizerOptions::FromEps(0.0), std::invalid_argument);
 }
 
+// The option bounds the difference of TWO evaluations; the cost's face bounds ONE, and the minimizer adds two of them.  The sum is the option.
+TEST(GeometryOptimizer, TheEnergyNoiseBoundsTheDifferenceOfTwoPoints)
+{
+    ModelSurface S=Bowl({rvec3_t(0,0,0)}, {0,0,0}, rmat_t(3,3,0.0));
+    const CartesianMap map(S.Reference());
+    const PESCost cost(S, map, 1e-5, 0.5);
+    const rvec_t q=map.Start();
+    EXPECT_DOUBLE_EQ(cost.Noise(q, -1.0)+cost.Noise(q, -1.0), 1e-5);
+}
+
 INSTANTIATE_TEST_SUITE_P(GeometryOptimizer, GeometryOptimizerBoth, ::testing::Values(Algo::BFGS_RFO, Algo::L_BFGS),
                          [](const ::testing::TestParamInfo<Algo>& i){return Name(i.param);});

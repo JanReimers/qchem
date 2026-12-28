@@ -6,7 +6,9 @@
 #include "gtest/gtest.h"
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <ostream>
 #include <stdexcept>
@@ -422,6 +424,162 @@ TEST(Minimize, TheConventionalRuleJudgesGradientThenStepOrValue)
     const rvec_t nanStep=Vec({1e-4, nan}), nanGrad=Vec({1e-5, nan});
     EXPECT_EQ(rule.Judge({1, 1.0, &small, &nanStep, 1e-3}), D::Continue)  << "a NaN step is not a short step";
     EXPECT_EQ(rule.Judge({1, 1.0, &nanGrad, &tiny, 0.0}),   D::Continue)  << "a NaN gradient is not a small one";
+}
+
+// A value or a gradient that is not finite is a FAILED EVALUATION, whichever stepper asked and wherever in the run it happens.  Without the
+// driver's check a NaN value was accepted (NaN > noise is false), an infinite one too when the cost states no noise (the default noise of
+// inf is inf), and L-BFGS turned a NaN gradient into an empty step, which read as "converged".
+TEST_P(BothSteppers, AnEvaluationThatIsNotFiniteIsAFailedEvaluation)
+{
+    const double nan=std::numeric_limits<double>::quiet_NaN(), inf=std::numeric_limits<double>::infinity();
+    struct Case {const char* what; size_t at; double value, gradient;};
+    for (const Case c : {Case{"NaN value at the start", 1, nan, 0.0}, Case{"NaN gradient at the start", 1, 0.0, nan},
+                         Case{"NaN value at a trial", 3, nan, 0.0},   Case{"+inf value at a trial", 3, inf, 0.0},
+                         Case{"-inf value at a trial", 3, -inf, 0.0}, Case{"NaN gradient at a trial", 3, 0.0, nan},
+                         Case{"infinite gradient at a trial", 3, 0.0, inf}})
+    {
+        size_t values=0, gradients=0;
+        Model S(3, [&](const rvec_t& q){return 0.5*blazem::dot(q, q)+(++values==c.at ? c.value : 0.0);},
+                   [&](const rvec_t& q){rvec_t g=q; if (++gradients==c.at) g[1]+=c.gradient; return g;});
+        auto stepper=Make(3.0);   // softer than the model says: several steps, so a third evaluation exists
+        auto R=Minimize(S, *stepper, Tight(), Vec({1.0,-0.7,0.4}));
+        ASSERT_FALSE(bool(R)) << c.what << " ended as a minimum";
+        EXPECT_EQ(R.Error().why, Failure::Why::Cost) << c.what << ": " << R.Error().details;
+        EXPECT_NE(R.Error().details.find("not finite"), std::string::npos) << c.what << ": " << R.Error().details;
+        EXPECT_EQ(S.evaluations, c.at) << c.what << ": nothing is evaluated after it";
+        EXPECT_EQ(R.Error().history.size(), c.at) << c.what;
+        EXPECT_FALSE(R.Error().history.back().accepted) << c.what;
+    }
+}
+
+// A rejected step that taught the stepper nothing (the slope ROSE against the step, so the pair is not a curvature) leaves the model as it
+// was, and the radius is then all that can change the next proposal: it must be cut below the step that failed, not below itself.  A
+// ripple on a slope: q = 0.001 is a step 300 times shorter than the radius, and the cost rises there.
+TEST_P(BothSteppers, ARejectedStepIsNotEvaluatedAgain)
+{
+    const double k=2.0*std::numbers::pi/0.0018;
+    Model S(1, [=](const rvec_t& q){return -q[0]+0.01*(1.0-std::cos(k*q[0]));}, [=](const rvec_t& q){return Vec({-1.0+0.01*k*std::sin(k*q[0])});});
+    auto stepper=Make(1000.0);
+    auto R=Minimize(S, *stepper, Tight(12), Vec({0.0}));
+    ASSERT_GE(S.visited.size(), 3u);
+    for (size_t i=0;i<S.visited.size();++i)
+        for (size_t j=i+1;j<S.visited.size();++j)
+            EXPECT_NE(S.visited[i][0], S.visited[j][0]) << "evaluations " << i << " and " << j << " are the same point";
+}
+
+TEST(Minimize, TheTrustRadiiAreOrdered)
+{
+    for (const TrustOptions bad : {TrustOptions{0.3, 1.0, 2.0}, TrustOptions{0.3, 1.0, 0.5}, TrustOptions{0.3, 0.2, 1e-6}, TrustOptions{0.3, 1.0, 0.0}})
+        EXPECT_THROW(TrustRegion{bad}, std::invalid_argument) << "initial " << bad.initial << " max " << bad.max << " min " << bad.min;
+    EXPECT_NO_THROW((TrustRegion{TrustOptions{0.3, 0.3, 0.3}})) << "a fixed radius is allowed";
+}
+
+// A resumed run may stop before its first step (its start already meets the rule).  What it was handed must still be there to hand on, and
+// it must say it took it: a relax rewrites its deck after every point.  One seed serves ONE run.
+TEST(Minimize, ACarriedCurvatureOutlivesARunThatStopsAtItsStart)
+{
+    const rmat_t H=Coupled6();
+    Model S=Bowl(H, Vec({0,0,0,0,0,0}));
+    BFGS_RFO s(UnitCurvature());
+    s.Seed({H, 0.07});
+    ASSERT_EQ(s.Carried().curvature.rows(), 6u) << "handed in, not yet started";
+    EXPECT_EQ(s.Carried().trustRadius, 0.07);
+    auto R=Minimize(S, s, Tight(), Vec({0,0,0,0,0,0}));
+    ASSERT_TRUE(bool(R)) << R.Error().details;
+    ASSERT_EQ(R->Steps(), 0u);
+    EXPECT_TRUE(s.Seeded());
+    ASSERT_EQ(s.Carried().curvature.rows(), 6u);
+    for (size_t i=0;i<6;++i) for (size_t j=0;j<6;++j) EXPECT_EQ(s.Carried().curvature(i,j), H(i,j));
+    EXPECT_EQ(s.Carried().trustRadius, 0.07);
+    Model again=Bowl(H, Vec({0,0,0,0,0,0}));
+    ASSERT_TRUE(bool(Minimize(again, s, Tight(), Vec({0.18,-0.12,0.25,1.05,0.43,-0.32}))));
+    EXPECT_FALSE(s.Seeded()) << "the seed was the first run's";
+}
+
+// The rule's TWO gradient thresholds, each alone: many components just inside the largest-component test still make a large gradient, and one
+// large component may hide in a small rms.
+TEST(Minimize, EachGradientThresholdOfTheRuleIsHeldByItself)
+{
+    const GradientStepValue rule(4.5e-4, 3.0e-4, 1.8e-3, 1e-6, 100);   // the 3 : 2 of the conventional sets
+    using D=StoppingRule::Decision;
+    const rvec_t even(9, 4.0e-4), small(9, 2.0e-4), step(9, 1e-5);
+    rvec_t spike(9, 0.0); spike[4]=8.0e-4;                             // rms 2.7e-4
+    EXPECT_EQ(rule.Judge({1, 1.0, &even,  &step, 0.0}), D::Continue)  << "the largest component passes, the rms does not";
+    EXPECT_EQ(rule.Judge({1, 1.0, &spike, &step, 0.0}), D::Continue)  << "the rms passes, the largest component does not";
+    EXPECT_EQ(rule.Judge({1, 1.0, &small, &step, 0.0}), D::Converged) << "both pass";
+    EXPECT_EQ(rule.Judge({0, 1.0, &even,  nullptr, 0.0}), D::Continue) << "the start is held to both as well";
+}
+
+// The radius schedule, one trial at a time.  Every prediction here is far above the noise.
+TEST(Minimize, TheTrustRadiusFollowsItsSchedule)
+{
+    struct Case {const char* what; double from; Trial t; Verdict::Kind kind; double to;};
+    const TrustOptions o{0.2, 1.0, 1e-3};
+    using K=Verdict::Kind;
+    for (const Case& c : {Case{"well predicted, held back by the radius: grows",    0.2,   {.change=-1.0, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.4},
+                          Case{"the same, near the largest radius: no further",     0.8,   {.change=-1.0, .predicted=-1.0, .noise=1e-6, .length=0.8,   .limited=true},  K::Accept,    1.0},
+                          Case{"well predicted, a step inside the radius: held",    0.2,   {.change=-1.0, .predicted=-1.0, .noise=1e-6, .length=0.1,   .limited=false}, K::Accept,    0.2},
+                          Case{"half of what was predicted: held",                  0.2,   {.change=-0.5, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.2},
+                          Case{"a tenth of what was predicted: shrinks",            0.2,   {.change=-0.1, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Accept,    0.1},
+                          Case{"the same, near the smallest radius: no further",    1.5e-3,{.change=-0.1, .predicted=-1.0, .noise=1e-6, .length=1.5e-3,.limited=true},  K::Accept,    1e-3},
+                          Case{"a rise: rejected, and cut harder",                  0.2,   {.change= 1.0, .predicted=-1.0, .noise=1e-6, .length=0.2,   .limited=true},  K::Reject,    0.05},
+                          Case{"a rise at the smallest radius: the run is over",    1e-3,  {.change= 1.0, .predicted=-1.0, .noise=1e-6, .length=1e-3,  .limited=true},  K::Collapsed, 0.25e-3}})
+    {
+        TrustRegion r(o);
+        r.ResetTo(c.from);
+        EXPECT_EQ(r.Judge(c.t).kind, c.kind) << c.what;
+        EXPECT_DOUBLE_EQ(r.Radius(), c.to) << c.what;
+    }
+}
+
+namespace
+{
+//! A bowl whose step space TURNS from point to point (the plane across q, as a molecule's rotations turn with it), or is all of space.
+class TurningSpaceBowl : public virtual Cost, public virtual Projected
+{
+public:
+    explicit TurningSpaceBowl(bool turns) : itsTurns(turns) {}
+    size_t Dimension() const override {return 3;}
+    Outcome<CostValue, CostFailure> Evaluate(const rvec_t& q, const Want&) override {return Outcome<CostValue, CostFailure>::Ok(At(q));}
+    rvec_t Project(const rvec_t& q, const rvec_t& v) const override {return itsTurns ? rvec_t(v-(blazem::dot(q, v)/blazem::dot(q, q))*q) : v;}
+    //! What the driver hands a stepper: the value and the projected gradient.
+    CostValue At(const rvec_t& q) const {const rvec_t g=Vec({q[0]+0.3*q[1], 2.0*q[1]+0.3*q[0], 5.0*q[2]}); return {0.5*blazem::dot(q, g), Project(q, g)};}
+private:
+    bool itsTurns;
+};
+}
+
+// WHAT ONE STEP TEACHES: the model afterwards maps the step s onto the gradient change y it measured (the secant condition), y taken in the
+// step space of the point reached.  Also when the step is REJECTED: the evaluation is paid for, and what it measured still holds.
+TEST_P(BothSteppers, AStepTeachesTheModelItsCurvatureAcceptedOrNot)
+{
+    for (bool turns : {false, true}) for (bool accepted : {true, false})
+    {
+        const std::string what=std::string(turns ? "a turning step space, " : "all of space, ")+(accepted ? "accepted" : "rejected");
+        const TurningSpaceBowl S(turns);
+        const rvec_t q=Vec({0.6,-0.5,0.4});
+        const CostValue here=S.At(q);
+        auto stepper=Make(12.0);   // far stiffer than the bowl: a short step, inside the radius
+        stepper->Start(S, q, here);
+        const Proposal p=stepper->Propose(q, here);
+        ASSERT_EQ(p.step.size(), 3u) << what;
+        ASSERT_FALSE(p.limited) << what;
+        const rvec_t q1=q+p.step;
+        CostValue there=S.At(q1);
+        there.value=here.value+(accepted ? -0.1 : 0.1);   // the values only decide the verdict
+        ASSERT_EQ(stepper->Tell(p.step, there, 0.0).kind, accepted ? Verdict::Kind::Accept : Verdict::Kind::Reject) << what;
+        const rvec_t y=S.Project(q1, rvec_t(there.gradient-here.gradient));
+        if (const auto* c=dynamic_cast<const CurvatureCarrier*>(stepper.get()))
+            EXPECT_LT(blazem::norm(rvec_t(c->Carried().curvature*p.step-y)), 1e-12) << what;
+        else
+        {
+            // No matrix to look at: ask for the step against the gradient y.  The model's answer is -s, along which the radius may cut it.
+            const rvec_t& at= accepted ? q1 : q;
+            const rvec_t back=S.Project(at, rvec_t(-p.step)), d=stepper->Propose(at, CostValue{there.value, y}).step;
+            ASSERT_EQ(d.size(), 3u) << what;
+            EXPECT_LT(blazem::norm(rvec_t(d/blazem::norm(d)-back/blazem::norm(back))), 1e-12) << what;
+        }
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(Minimize, BothSteppers, ::testing::Values(Algo::BFGS_RFO, Algo::L_BFGS),
