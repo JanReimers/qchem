@@ -132,10 +132,39 @@ lengths agree within 5e-5 bohr, the angles within 0.004 degrees and the energies
   let it grow, whatever the model is worth, while (a) still tells a good step from a bad one.  Noisy forces, up to the size of the threshold, cost (a) no evaluation; in four runs its radius
   ended at half of (c)'s, without effect on the count.
 - (b) by itself leaves the slow case inside a run (366 against 236), but for a resumed run it is the cheapest by far: (a) needs about twelve more SCFs to double its way back from 1e-6.
-- So (a), as the controller leaned; and (b) with it, because a collapsed radius says nothing about the surface.  (a) and (b) touch different places and (b) alone decides the first radius, so
-  the pair's counts are column (b)'s from 1e-6 and column (a)'s elsewhere.  That is by reading: the pair was not run as an arm.
+- So (a), as the controller leaned; and (b) with it, because a collapsed radius says nothing about the surface.
 
-The comparison is on the local branch `scratch-radius-rules` (bfdc531ac), never to land; its output, `rules.real.log` and `rules.model.txt`, is in `~/Code/qchem6-runs/laneB-blocked/qopt/`.
+**(a) and (b) together, run 2026-12-27.**  On every case above the pair takes the better of its two halves: (b)'s count from the radius of a collapse, (a)'s everywhere else.  Model problems, twelve
+each: BFGS-RFO 161 / 236 / 161 evaluations from 0.3 / 1e-3 / a collapsed radius, L-BFGS 183 / 226 / 344.  Water: 6 / 8 / 6 at eps 1e-6 and 5 / 7 / 5 at 1e-5.  Peroxide 13 / 20 / 13, where from the
+collapsed radius today's rule is not converged after 41, and (a) and (c) take 29.
+
+**What a resumed run gets after a collapse.**  Today the deck carries the curvature matrix with every update the failing steps made, and the collapsed radius.  Those updates are the trouble: the
+steps shrink to 1e-6 bohr, so an error of the forces is divided by 1e-6 on its way into the curvature.  Tried by making a run fail (from some point on every energy 0.2 Ha too high, as in the
+thread-checker run of 2026-12-02), then resuming it on the healthy surface from its last good point.  Three kinds of failing forces: right; with noise of a third of the force threshold; wrong by 0.05
+Ha/bohr.  Converged, and evaluations of the resumed runs in all:
+
+| the resumed run starts with | model problems, 47 collapses | water, 12 | peroxide, 4 |
+|---|---|---|---|
+| today: carried curvature, collapsed radius | 5 | 0 of the 6 run | 0 of the 2 run |
+| (a) alone, carried curvature | 47, 1150 | 6 of the 6 run, 159 | 1 of the 2 run |
+| (a) + (b), carried curvature | 47, 510 | 12, 165 | **2**, 102 |
+| **(a) + (b), curvature of the last ACCEPTED point** | **47, 311** | **12, 48** | **4, 38** |
+| (a) + (b), the model curvature (nothing carried) | 47, 364 | 12, 54 | 4, 40 |
+
+- With right forces the full carried curvature is the best by a step or so (model problems 81 evaluations against 94).  With forces wrong by 0.05 it holds entries up to 5e8, and peroxide does not
+  converge in 41 evaluations even with both rules.  Noise of an ordinary size already costs water 10 evaluations in place of 6, or of 3.
+- The curvature of the last accepted point keeps what the run learned while it went well and drops what the failing steps wrote.  It is the best in all, and never far from the best in one case
+  except the stiff walls (9 against 3, with right forces).
+
+**How a collapse is known, without a number.**  The stepper itself gives the verdict: `TrustRegion::Judge` returns `Collapsed`, and `Minimize` ends the run with `TrustCollapsed`.  So on that verdict the
+stepper puts its curvature back to the last accepted point and its radius back to the initial one, and what it hands on is right by construction.  The deck format and the reading side do not change, and
+no threshold is compared.  (The carried radius would tell as well: it was below the smallest radius after all 63 collapses, and by the code it can be so at no other time.)  A run stopped by its budget
+is not touched: it keeps its curvature and its radius, and rule (a) lets a small radius grow.
+
+If the cause of the collapse is still there, the resumed run collapses again after about ten evaluations, with the same message.  Today it creeps to the end of its budget instead.
+
+The comparison is on the local branch `scratch-radius-rules` (826062897), never to land; its output, `{rules,both,snap}.real.log` and `{rules,both,snap}.model.txt`, is in
+`~/Code/qchem6-runs/laneB-blocked/qopt/`.
 The rule on `main` and in this lane is unchanged until the user has ruled.
 
 ### The faults that needed no ruling: fixed 2026-12-27
