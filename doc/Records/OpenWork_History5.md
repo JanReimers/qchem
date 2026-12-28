@@ -6179,11 +6179,6 @@ The file's other `std::max` / `std::min` on measured values: the minimum-check s
 
 | **A solid drops a NaN sampling error when it keeps the SCF's worst one** (lane B 2026-12-27, qcMath review; controller: read, not run) | `SolidCalculation.C` keeps `samplingScfWorst=std::max(samplingScfWorst, *r)`, and `std::max(a, NaN)` returns a, so a broken ρ̃ sampler reading looks like no error.  `*r>1.0` just below is false for a NaN too, so "OVER TARGET" does not fire and the next stage does not tighten.  Matters more once lane B's qcMath stage lands: its Fourier error check then reports NaN where it gave 0 | `qchem::NanMax` for the worst, and write the over-target tests so a NaN counts as over; a unit test that a NaN row is reported · `src/Calculation/Imp/SolidCalculation.C` (`samplingScfWorst`, `samplingPending`) |
 
-✅ **CLOSED 2026-12-27 (lane A): the minimum check gave NO verdict on many heavy atoms** (41 atom checks at the 60-application cap, four one-electron ions
-undecided).  The start vector, not the preconditioner: its random part held steep-core rotations (gaps to 1e7 Ha) at the soft ones' weight, so Xe LDA
-started at 6.9e4 Ha and needed 130 applications.  The part is now weighted by min(1, 1 Ha / gap): 11 applications on average, and 8.7 against 20.8 on the checks that
-already converged.  The ions: on the whole space the inclusion bound alone proves the sign.  All 273 atom checks give a verdict.  Record:
-`doc/Records/MinimumCheckDesign.md` §9.  Left open there: stretched N2 LDA's asymmetric Hessian.
 ✅ **CLOSED 2026-12-27 (lane A, 2f6ed09d0): VWN's f_xc is not the slope of its own v_xc where one spin density is negative** (found by lane B's
 qcAD review; the row itself was lane B's).
 
@@ -6237,3 +6232,8 @@ An l the atom does not occupy may still go whole, and an occupied l the file nev
 - Known consequence: the GUI's Contraction what-if resolves the deck's setup, so a deck whose autoTrim is refused shows the refusal, not the table.
 
 The second half, trimming by contraction, stays in `doc/OpenWork.md` with its measurement and waits for a ruling.
+✅ **CLOSED 2026-12-27 (lane A): the minimum check gave NO verdict on many heavy atoms** (41 atom checks at the 60-application cap, four one-electron ions
+undecided).  The start vector, not the preconditioner: its random part held steep-core rotations (gaps to 1e7 Ha) at the soft ones' weight, so Xe LDA
+started at 6.9e4 Ha and needed 130 applications.  The part is now weighted by min(1, 1 Ha / gap): 11 applications on average, and 8.7 against 20.8 on the checks that
+already converged.  The ions: on the whole space the inclusion bound alone proves the sign.  All 273 atom checks give a verdict.  Record:
+`doc/Records/MinimumCheckDesign.md` §9.  Left open there: stretched N2 LDA's asymmetric Hessian.
