@@ -45,10 +45,10 @@ the implementation of A imports B.  Click a module for its page.
 What the library links: its directory graph (the directory page), and the library graph on \ref libraries.
 
 \section qcMath_main_sequence How stable, and how abstract
-\image html qcMath_main_sequence.svg "Each module's abstractness against its instability"
-The two measures are Robert Martin's; the page of \ref qcCommon "qcCommon" explains them.  A design in balance lies on the dashed line \f$A+I=1\f$.
-Most modules here hold only functions or type names, so they have no abstractness and are listed under the plot.  The abstract faces
-(`ScalarFunction`, `VectorFunction`, `PointSet`) lie nearest to the line: other modules use them, and they contain little that can change.
+\image html qcMath_main_sequence.svg "Each class's abstractness against its instability"
+The two measures are explained on the page of \ref qcCommon "qcCommon".  Most modules here hold only functions or type names, and have no dot.  `ScalarFunction` and `VectorFunction` are
+interfaces, but lie below the top edge because they also offer ready-made loops over many points, which a class may replace by faster ones.  At the lower left are the numbers and containers
+that everybody uses.
 
 \dir src/Math
 \brief qcMath: linear algebra, vectors, special functions and FFTs (library page: \ref qcMath "qcMath").

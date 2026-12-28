@@ -17,8 +17,8 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
 6. **Face** -- *"Review the primary external interfaces (clean, focused, brief human readable inline docs, proper latex formulas in doxygen output)."*
 7. **SOLID** -- *"Have an agent look for OOD::SOLID violations in the internal code"* (an independent read: the agent gets the code, not our conclusions).
 8. **Martin** -- *"Update the Robert Martin abstract/dependency diagram, how far are the classes from the main sequence."*  Run as a
-   BASELINE first (8a) and again at the end (8b): A vs I per module (`scripts/importprobe` + `scripts/importtable`,
-   `doc/Records/InterfaceFanIn.md`).  At the bottom of the DAG (stable, concrete utility code, in Martin's "zone of pain" by design)
+   BASELINE first (8a) and again at the end (8b): A vs I per class (`scripts/class-chart`; the modules' fan-in: `scripts/importprobe` +
+   `scripts/importtable`, `doc/Records/InterfaceFanIn.md`).  At the bottom of the DAG (stable, concrete utility code, in Martin's "zone of pain" by design)
    also report VOLATILITY: git churn per module over ~60 days × its importer count (the rebuild blast).  And INTERFACE STABILITY: the
    exported declarations diffed per module between commits (`scripts/audit-hub-interfaces` generalised), each change ADDED / CHANGED /
    REMOVED, weighted by importers; per library the breaking changes per month, the added:breaking ratio, and the interface-unit edits
@@ -77,7 +77,7 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
 
   The library's own page (`src/<dir>/<lib>.dox`) shows two pictures at the end of the review (user 2026-12-27: *"We should put those diagrams on the qcCommon
   group page"*): the module graph, `\dotfile <lib>.dot` from `scripts/module-graph . <lib>`, which the ctest `ModuleGraphsCurrent` keeps true to the import lines;
-  and the Martin plot of the present state, `\image html <lib>_main_sequence.svg`, redrawn by hand with `doc/diagrams/module_review_plots.py` (no `--before`: the
+  and the Martin plot of the present state, `\image html <lib>_main_sequence.svg`, redrawn by hand with `scripts/class-chart` (the
   comparison with the start is history, and stays in the record).
 
 Suggested order inside a library: 8a → 1 → 2 → 7 → 3/4/5 → Exp/Imp/Rules/Tests → Mut → Threads → 6 → Docs → 8b.
@@ -185,8 +185,10 @@ every comment answered.
   "what the force calls".  It is also the only library client of `qchem.AutoDiff.Jet`.  Wire it to the δ XC force, or say who will.
 - **qchem, Rules** (lane B, 2026-12-28, qcOptimize F14; not established): a curvature carried into a resumed relax is checked for its size only.  `WyckoffMap` and `CellWyckoffMap` take their
   axes from eigenvectors; where eigenvalues are equal those may turn from one run to the next, and the carried matrix would then stand in the wrong axes.  A poor start, not a wrong minimum.
-- **THE CHART COUNTS THE RUNNING CODE** (user, 2026-12-28: "We are not really trying to SOLID design the chain of factories, we are only trying to SOLID design the running part of the code once
-  initial objects are built"): 8a and 8b use `scripts/importtable --running` and `module_review_plots.py --running`, which leave out tests, samples and the implementations of modules named
-  `....Factory`.  A concrete class at D = 0 that moves off the line has got a client outside its factory.
+- **THE CHART HAS ONE DOT PER CLASS** (user, 2026-12-28: "I was thinking of a chart with one dot per class"; "Replace it"): 8a and 8b draw it with `scripts/class-chart . build/Release <lib>`, whose head
+  says what counts (the running code only; no value structs, no vocabulary) and how A is measured (the share of the virtual functions still open: "we are implementing something at this level
+  so A should <1").  At each review the library's own classes are gone through for the VOCABULARY list in that script.  `importtable` stays for the modules' fan-in and re-exports.
+- **qchem, Face** (lane B, 2026-12-28): `OptimizerOptions::Rule()` is public and only `GeometryOptimizer`'s implementation calls it; move it there, so that the interface stops naming
+  `Optimize::GradientStepValue`.  A factory for the rule only when a second rule comes.
 - **qcCommon, stability** (lane B, 2026-12-27): run `scripts/interface-stability . src/Common 2026-12-28` about the end of February 2027 and compare with the 8 breaking changes a month
   of `doc/Records/ModuleReview_qcCommon.md` 8a.

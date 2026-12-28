@@ -1,44 +1,61 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" width="900" height="600">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470">
 <style>
- .bg{fill:#ffffff} .ink{fill:#191919} .ink2{fill:#666666} .grid{stroke:#e7e7e7} .axis{stroke:#c2c2c2} .seq{stroke:#9c9c9c}
- .s1{fill:#257de0} .s2{fill:#f47230} .s3{fill:#00b894} .s1l{stroke:#ffffff} .b0{stroke:#f47230}
- @media (prefers-color-scheme: dark){ .bg{fill:#191919} .ink{fill:#efefef} .ink2{fill:#9c9c9c} .grid{stroke:#303030}
-   .axis{stroke:#474747} .seq{stroke:#666666} .s1{fill:#338ced} .s2{fill:#e76624} .s3{fill:#00a888} .s1l{stroke:#191919} .b0{stroke:#e76624} }
+ .bg{fill:#ffffff} .ink{fill:#191919} .ink2{fill:#666666} .grid{stroke:#e7e7e7} .axis{stroke:#c2c2c2} .seq{stroke:#9c9c9c} .s1{fill:#257de0;stroke:#ffffff;stroke-width:2}
+ @media (prefers-color-scheme: dark){ .bg{fill:#191919} .ink{fill:#efefef} .ink2{fill:#9c9c9c} .grid{stroke:#303030} .axis{stroke:#474747} .seq{stroke:#666666} .s1{fill:#338ced;stroke:#191919} }
  text{font-family:system-ui,-apple-system,Segoe UI,sans-serif}
 </style>
-<rect class="bg" width="900" height="600"/>
-<text class="ink" x="70" y="28" font-size="17" font-weight="600">qcCommon: abstractness A against instability I (Martin)</text>
-<text class="ink2" x="70" y="46" font-size="12">One dot per module with a defined A.  Dashed: the main sequence A + I = 1; distance D = |A + I − 1|.  Not counted: tests, samples, factory implementations.</text>
-<line class="grid" x1="70" y1="60" x2="70" y2="500"/><line class="grid" x1="70" y1="500" x2="510" y2="500"/>
-<text class="ink2" x="70" y="516" font-size="11" text-anchor="middle">0</text><text class="ink2" x="62" y="504" font-size="11" text-anchor="end">0</text>
-<line class="grid" x1="180.0" y1="60" x2="180.0" y2="500"/><line class="grid" x1="70" y1="390.0" x2="510" y2="390.0"/>
-<text class="ink2" x="180.0" y="516" font-size="11" text-anchor="middle">0.25</text><text class="ink2" x="62" y="394.0" font-size="11" text-anchor="end">0.25</text>
-<line class="grid" x1="290.0" y1="60" x2="290.0" y2="500"/><line class="grid" x1="70" y1="280.0" x2="510" y2="280.0"/>
-<text class="ink2" x="290.0" y="516" font-size="11" text-anchor="middle">0.5</text><text class="ink2" x="62" y="284.0" font-size="11" text-anchor="end">0.5</text>
-<line class="grid" x1="400.0" y1="60" x2="400.0" y2="500"/><line class="grid" x1="70" y1="170.0" x2="510" y2="170.0"/>
-<text class="ink2" x="400.0" y="516" font-size="11" text-anchor="middle">0.75</text><text class="ink2" x="62" y="174.0" font-size="11" text-anchor="end">0.75</text>
-<line class="grid" x1="510" y1="60" x2="510" y2="500"/><line class="grid" x1="70" y1="60" x2="510" y2="60"/>
-<text class="ink2" x="510" y="516" font-size="11" text-anchor="middle">1</text><text class="ink2" x="62" y="64" font-size="11" text-anchor="end">1</text>
-<line class="axis" x1="70" y1="500" x2="510" y2="500"/><line class="axis" x1="70" y1="60" x2="70" y2="500"/>
-<line class="seq" x1="70" y1="60" x2="510" y2="500" stroke-dasharray="6 5" stroke-width="2"/>
-<text class="ink2" x="290.0" y="536" font-size="12" text-anchor="middle">I = Ce / (Ca + Ce)   (0 = everyone depends on it)</text>
-<text class="ink2" transform="translate(22 280.0) rotate(-90)" font-size="12" text-anchor="middle">A = abstract / non-value classes</text>
-<text class="ink2" x="83.2" y="476.4" font-size="11">zone of pain</text><text class="ink2" x="496.8" y="87.20000000000002" font-size="11" text-anchor="end">zone of uselessness</text>
-<circle class="s1 s1l" cx="70.0" cy="500.0" r="6" stroke-width="2"><title>FaceMissing, FormatGuard, InstanceToken (I=0.0, A=0.0)</title></circle>
-<circle class="s1 s1l" cx="83.2" cy="500.0" r="6" stroke-width="2"><title>PeriodicTable (I=0.03, A=0.0)</title></circle>
-<circle class="s1 s1l" cx="87.6" cy="500.0" r="6" stroke-width="2"><title>Reporting (I=0.04, A=0.0)</title></circle>
-<circle class="s1 s1l" cx="96.4" cy="500.0" r="6" stroke-width="2"><title>SlotMap (I=0.06, A=0.0)</title></circle>
-<circle class="s1 s1l" cx="105.2" cy="500.0" r="6" stroke-width="2"><title>Timing (I=0.08, A=0.0)</title></circle>
-<circle class="s1 s1l" cx="215.20000000000002" cy="500.0" r="6" stroke-width="2"><title>Iterators (I=0.33, A=0.0)</title></circle>
-<text class="ink" x="540" y="64" font-size="12" font-weight="600">qcCommon module</text><text class="ink" x="770" y="64" font-size="12" font-weight="600" text-anchor="end">I</text><text class="ink" x="810" y="64" font-size="12" font-weight="600" text-anchor="end">A</text><text class="ink" x="850" y="64" font-size="12" font-weight="600" text-anchor="end">D</text>
-<text class="ink" x="540" y="84" font-size="12">InstanceToken</text><text class="ink2" x="770" y="84" font-size="12" text-anchor="end">0.00</text><text class="ink2" x="810" y="84" font-size="12" text-anchor="end">0.00</text><text class="ink" x="850" y="84" font-size="12" text-anchor="end">1.00</text>
-<text class="ink" x="540" y="100" font-size="12">FormatGuard</text><text class="ink2" x="770" y="100" font-size="12" text-anchor="end">0.00</text><text class="ink2" x="810" y="100" font-size="12" text-anchor="end">0.00</text><text class="ink" x="850" y="100" font-size="12" text-anchor="end">1.00</text>
-<text class="ink" x="540" y="116" font-size="12">FaceMissing</text><text class="ink2" x="770" y="116" font-size="12" text-anchor="end">0.00</text><text class="ink2" x="810" y="116" font-size="12" text-anchor="end">0.00</text><text class="ink" x="850" y="116" font-size="12" text-anchor="end">1.00</text>
-<text class="ink" x="540" y="132" font-size="12">PeriodicTable</text><text class="ink2" x="770" y="132" font-size="12" text-anchor="end">0.03</text><text class="ink2" x="810" y="132" font-size="12" text-anchor="end">0.00</text><text class="ink" x="850" y="132" font-size="12" text-anchor="end">0.97</text>
-<text class="ink" x="540" y="148" font-size="12">Reporting</text><text class="ink2" x="770" y="148" font-size="12" text-anchor="end">0.04</text><text class="ink2" x="810" y="148" font-size="12" text-anchor="end">0.00</text><text class="ink" x="850" y="148" font-size="12" text-anchor="end">0.96</text>
-<text class="ink" x="540" y="164" font-size="12">SlotMap</text><text class="ink2" x="770" y="164" font-size="12" text-anchor="end">0.06</text><text class="ink2" x="810" y="164" font-size="12" text-anchor="end">0.00</text><text class="ink" x="850" y="164" font-size="12" text-anchor="end">0.94</text>
-<text class="ink" x="540" y="180" font-size="12">Timing</text><text class="ink2" x="770" y="180" font-size="12" text-anchor="end">0.08</text><text class="ink2" x="810" y="180" font-size="12" text-anchor="end">0.00</text><text class="ink" x="850" y="180" font-size="12" text-anchor="end">0.92</text>
-<text class="ink" x="540" y="196" font-size="12">Iterators</text><text class="ink2" x="770" y="196" font-size="12" text-anchor="end">0.33</text><text class="ink2" x="810" y="196" font-size="12" text-anchor="end">0.00</text><text class="ink" x="850" y="196" font-size="12" text-anchor="end">0.67</text>
-<circle class="s1" cx="76" cy="554" r="6"/><text class="ink" x="88" y="558" font-size="12">qcCommon</text>
-<text class="ink2" x="70" y="578" font-size="11">No A (no non-value class): Diagnostics, FPTrap, Json, Outcome, Parallel, Reporting.Render, Strings</text>
+<rect class="bg" width="960" height="470"/>
+<line class="grid" x1="70.0" x2="70.0" y1="92" y2="420"/><line class="grid" x1="70" x2="710" y1="420.0" y2="420.0"/>
+<line class="grid" x1="230.0" x2="230.0" y1="92" y2="420"/><line class="grid" x1="70" x2="710" y1="338.0" y2="338.0"/>
+<line class="grid" x1="390.0" x2="390.0" y1="92" y2="420"/><line class="grid" x1="70" x2="710" y1="256.0" y2="256.0"/>
+<line class="grid" x1="550.0" x2="550.0" y1="92" y2="420"/><line class="grid" x1="70" x2="710" y1="174.0" y2="174.0"/>
+<line class="grid" x1="710.0" x2="710.0" y1="92" y2="420"/><line class="grid" x1="70" x2="710" y1="92.0" y2="92.0"/>
+<line class="seq" x1="70" y1="92" x2="710" y2="420" stroke-dasharray="6 5"/>
+<line class="seq" x1="70.0" x2="70.0" y1="420.0" y2="215.0"/>
+<line class="seq" x1="283.1" x2="283.1" y1="420.0" y2="385.0"/>
+<rect class="bg" x="74.0" y="213.0" width="149" height="17"/>
+<rect class="bg" x="74.0" y="230.0" width="136" height="17"/>
+<rect class="bg" x="74.0" y="247.0" width="78" height="17"/>
+<rect class="bg" x="74.0" y="264.0" width="58" height="17"/>
+<rect class="bg" x="74.0" y="281.0" width="104" height="17"/>
+<rect class="bg" x="74.0" y="298.0" width="90" height="17"/>
+<rect class="bg" x="74.0" y="315.0" width="52" height="17"/>
+<rect class="bg" x="74.0" y="332.0" width="26" height="17"/>
+<rect class="bg" x="74.0" y="349.0" width="84" height="17"/>
+<rect class="bg" x="74.0" y="366.0" width="78" height="17"/>
+<rect class="bg" x="74.0" y="383.0" width="90" height="17"/>
+<rect class="bg" x="74.0" y="400.0" width="45" height="17"/>
+<rect class="bg" x="287.1" y="383.0" width="130" height="17"/>
+<rect class="bg" x="287.1" y="400.0" width="116" height="17"/>
+<text class="ink2" x="70.0" y="438.0" font-size="12" text-anchor="middle" font-weight="400">0</text>
+<text class="ink2" x="58.0" y="424.0" font-size="12" text-anchor="end" font-weight="400">0</text>
+<text class="ink2" x="230.0" y="438.0" font-size="12" text-anchor="middle" font-weight="400">0.25</text>
+<text class="ink2" x="58.0" y="342.0" font-size="12" text-anchor="end" font-weight="400">0.25</text>
+<text class="ink2" x="390.0" y="438.0" font-size="12" text-anchor="middle" font-weight="400">0.5</text>
+<text class="ink2" x="58.0" y="260.0" font-size="12" text-anchor="end" font-weight="400">0.5</text>
+<text class="ink2" x="550.0" y="438.0" font-size="12" text-anchor="middle" font-weight="400">0.75</text>
+<text class="ink2" x="58.0" y="178.0" font-size="12" text-anchor="end" font-weight="400">0.75</text>
+<text class="ink2" x="710.0" y="438.0" font-size="12" text-anchor="middle" font-weight="400">1</text>
+<text class="ink2" x="58.0" y="96.0" font-size="12" text-anchor="end" font-weight="400">1</text>
+<text class="ink2" x="390.0" y="458.0" font-size="12" text-anchor="middle" font-weight="400">I = Ce / (Ca + Ce):  0, others depend on it;  1, it depends on others</text>
+<text class="ink2" x="22" y="256.0" font-size="12" text-anchor="middle" transform="rotate(-90 22 256.0)">A = open / all virtual functions</text>
+<text class="ink" x="70.0" y="28.0" font-size="17" text-anchor="start" font-weight="600">qcCommon: abstractness A against instability I, one dot per class</text>
+<text class="ink2" x="70.0" y="47.0" font-size="12" text-anchor="start" font-weight="400">In brackets: how many use the class, how many it uses.  Dashed: the line A + I = 1.  Dark names lie half the plane or more from it.</text>
+<text class="ink2" x="70.0" y="64.0" font-size="12" text-anchor="start" font-weight="400">Not counted: value structs, tests, samples, factory implementations.  Without brackets: vocabulary, which no class is said to depend on.</text>
+<text class="ink" x="77.0" y="226.0" font-size="12" text-anchor="start" font-weight="400">D_IndexIterator (1, 0)</text>
+<text class="ink" x="77.0" y="243.0" font-size="12" text-anchor="start" font-weight="400">IndexIterator (1, 0)</text>
+<text class="ink" x="77.0" y="260.0" font-size="12" text-anchor="start" font-weight="400">FormatGuard</text>
+<text class="ink" x="77.0" y="277.0" font-size="12" text-anchor="start" font-weight="400">OnceSlot</text>
+<text class="ink" x="77.0" y="294.0" font-size="12" text-anchor="start" font-weight="400">InstanceSlotMap</text>
+<text class="ink" x="77.0" y="311.0" font-size="12" text-anchor="start" font-weight="400">InstanceToken</text>
+<text class="ink" x="77.0" y="328.0" font-size="12" text-anchor="start" font-weight="400">SlotMap</text>
+<text class="ink" x="77.0" y="345.0" font-size="12" text-anchor="start" font-weight="400">Run</text>
+<text class="ink" x="77.0" y="362.0" font-size="12" text-anchor="start" font-weight="400">TimingWindow</text>
+<text class="ink" x="77.0" y="379.0" font-size="12" text-anchor="start" font-weight="400">FaceMissing</text>
+<text class="ink" x="77.0" y="396.0" font-size="12" text-anchor="start" font-weight="400">PeriodicTable</text>
+<text class="ink" x="77.0" y="413.0" font-size="12" text-anchor="start" font-weight="400">SubRun</text>
+<circle class="s1" cx="70.0" cy="420.0" r="6"/>
+<text class="ink" x="290.1" y="396.0" font-size="12" text-anchor="start" font-weight="400">D_IndexProxy (2, 1)</text>
+<text class="ink" x="290.1" y="413.0" font-size="12" text-anchor="start" font-weight="400">IndexProxy (2, 1)</text>
+<circle class="s1" cx="283.1" cy="420.0" r="6"/>
 </svg>

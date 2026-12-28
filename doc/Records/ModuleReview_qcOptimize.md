@@ -359,7 +359,7 @@ recompiles 9 files where it recompiled 80.
 starting guess that costs an evaluation or two, not a result, and a test of it would only repeat the number.
 
 **The chart without the wiring, 2026-12-28.**  The user: "I am wondering if the afferent coupling to the Factory imp code should not count in this analysis."  Without tests, samples and the factory's
-implementation both algorithms have I = 1, A = 0, D = 0: on the line, and off it again as soon as something outside the factory names them.  The library page shows this chart; the pictures above count everything.
+implementation both algorithms have I = 1, A = 0, D = 0: on the line, and off it again as soon as something outside the factory names them.  The pictures above count everything.
 
 **Two errors in the counting, found by the user, 2026-12-28** ("I am wondering if we are somehow incorrectly counting Ca and Ce for this module (or class)", on `StoppingRule` at D = 0.75).
 A: an override written without the word `virtual` was not seen, so `GradientStepValue` was taken for a value struct and left out; this changes A in 2 of 463 modules.  Ca and Ce: only imports counted, so
@@ -376,6 +376,24 @@ errors, the pictures above and those of the qcCommon, qcMath and qcAutoDiff reco
 | `Internal.BFGS_RFO`, `Internal.L_BFGS` | 0 | 0 | 0, 6 and 0, 4; 0 |
 
 `TrustStepperImp` is the point nearest to the upper right corner now.  Accepted: it is the common part of the two algorithms, both use it, and it is internal.
+
+**One dot per class, 2026-12-28.**  The user: "I was thinking of a chart with one dot per class", and on `TrustStepperImp`: "we are assigning A=1.  But we are implementing something at this level so A
+should <1."  `scripts/class-chart` draws it, and the library page shows it in place of the modules' chart.  A is the share of a class's virtual functions that are still open, read from the compiler's
+virtual tables, because a first count from the text was wrong for `tCost`, for overloads and for operators.  The users and the uses come from the text; for these thirteen classes they agree with the
+compiler's, file by file.
+
+| class | A (open / all) | Ca | Ce | D |
+|---|---|---|---|---|
+| `TrustRegion` | 0 | 1 | 0 | 1.00 |
+| `GradientStepValue` | 0 (0/1) | 1 | 1 | 0.50 |
+| `Stepper` | 1 (5/5) | 5 | 1 | 0.17 |
+| `TrustStepperImp` | 0.40 (4/10) | 2 | 4 | 0.07 |
+| `tCost` | 0.67 (2/3) | 2 | 1 | 0 |
+| `BFGS_RFO`, `L_BFGS` | 0 | 0 | 5, 2 | 0 |
+| `Cost`, `Projected`, `ModelHessian`, `ValueNoise`, `CurvatureCarrier`, `StoppingRule` | 1 | 2 to 6 | 0 | 0 |
+
+`TrustStepperImp`, the worst point of the modules' chart, is nearly on the line.  `TrustRegion` depends on nothing, which gives any concrete class D = 1.  `GradientStepValue` is named by the geometry
+optimizer; more users would raise its D, and a factory for a single rule is not worth it.
 
 **What the factory's interface depends on.**  Not on the algorithms: a change inside one recompiles 3 files.  A new algorithm changes the enum, about 8 files.  A new option changes `StepperOptions`, about
 82 files, and it holds one already that only `L_BFGS` reads, the memory.  Accepted for two algorithms; to be looked at again when a third brings options of its own.
