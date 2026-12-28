@@ -246,3 +246,25 @@ sequence.  What the review changed is **how far a change reaches**:
 8a counted the files a module reaches through re-exports only; 8b (`scripts/import-blast`) counts every chain of imports, which is more.  So the falls above are
 real, and at least as large as they look, but a rise may only be the counting: `qchem.PointSet` reads 478 at 8a and 616 here with the same importers.
 `qchem.Types` reaches 998 files and has to.
+
+## The user's second round (2026-12-28)
+
+| comment | done |
+|---|---|
+| the dagger, not a bar | \f$H=H^\dagger\f$, \f$\Phi^\dagger W\Phi\f$; a star for the conjugate of a number or a function.  Now a rule of the Docs step: the other libraries get it in their own reviews, because there a bar also means an average |
+| `mat3d_t` beside `vec3_t` | `mat3_t`, `rmat3_t`; and in two dimensions `mat2_t`, `rmat2_t`, `rvec2_t` |
+| "stands beside them" | the page now shows three modules to choose from |
+| `qchem.Blaze.Core` into Internal | yes: `qchem.Blaze.Internal.Core`.  `qchem.Blaze` used to re-export it, but only four lines outside qcMath wrote `blaze::`; they say `blazem::` now.  `Schur` moved to `qchem.Blaze` |
+| formulas on the BlasProducts page | a table with both |
+| `Matrix3D` counts from 1 | from 0, `Matrix2D` too: 621 index uses outside qcMath, on 293 lines of 92 files, 151 of those lines in the libraries.  The members `M11` ... are gone (one user outside) |
+| `Pi12` rendered badly; π | the hexadecimal literal was to blame.  The names are `π`, `π12`, `π32`, `π52`, `Fourπ`, `Fourπ2`.  The pages' code font drew π like an n: they use DejaVu Sans Mono now |
+| `NMax=19` and g orbitals | the comment was wrong: 19 served g (the largest factorial needed is \f$(4l+2)!\f$, 18! for g) and would have stopped at h (22!).  The table goes to 170 now, the last factorial a `double` holds |
+| double factorials | `DoubleFactorial(n)`, -1 to 300.  It replaces a table and four loops in the code and three copies in tests |
+| "see above" on FFT1D | the formula itself; four such comments in qcCommon's `Reporting` too.  Now a rule of the Docs step |
+
+**Found on the way.**  `Pi12` said "correctly rounded" and was one bit low: it was the root of the rounded π.  `Smearing.C` knew, and kept its own.  The one constant is right now, so results that
+use `π32` and `π52` move by roundoff.
+
+**How the index change was checked.**  The compiler listed every place: the access functions were marked `[[deprecated]]` in a scratch state of the asserts-live build, which gives file, line and column of
+each use, templates and tests included.  A script then lowered each index and its loop, and listed every other use of the loop variable, and every index that came from a caller, for a decision by eye.  The build with live asserts runs the
+tests after the change, where an index of 3 stops the program.
