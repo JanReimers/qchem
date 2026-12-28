@@ -68,7 +68,7 @@ TEST(SolidSetup, ARecipeFreezesTheTrimTheVetLoopDecides)
     const LMultipletTrim& frozen=setup->recipe->trim;
     ASSERT_EQ(frozen.removed.size(), twin.trim.removed.size());
     for (const auto& s : twin.trim.removed)
-        EXPECT_TRUE(frozen.Removes(s.Z, s.l, s.exponents)) << "Z=" << s.Z << " l=" << s.l;
+        EXPECT_TRUE(frozen.Removes(s.Z, s.l, s.exponents, 0)) << "Z=" << s.Z << " l=" << s.l;
     EXPECT_EQ(setup->mol->GetNumFunctions(), twin.mol->GetNumFunctions());
     // Rebuilt from the frozen recipe -- what a geometry step does -- the basis is the trimmed one, with no second vet.
     EXPECT_EQ(setup->recipe->Make(*setup->structure, setup->lattice.GetUnitCell(), *setup->pp)->GetNumFunctions(), twin.mol->GetNumFunctions());

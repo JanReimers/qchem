@@ -75,11 +75,13 @@ json ToJson(const RunOptions&);                    void FromJson(const json&, Ru
 struct RunSpec
 {
     //! The basis the GPW basis is built over: WHICH data file (a file stem, any case, e.g. "VALENCE_LOWQ_VA"), and whether
-    //! it is wrapped in the spherical lattice view (contaminant-free d/f).  (LMultiplet trims are not in the deck yet.)
+    //! it is wrapped in the spherical lattice view (contaminant-free d/f).
     struct Basis
     {
-        //! One LMultiplet removed from the basis (pin 22): element, the angular momentum dropped, and the LMultiplet's (single) exponent that names it.
-        struct Trim { int Z=0; int l=0; double alpha=0.0; };
+        //! One Contraction removed from the basis at every site of its element (pin 22): the element, the angular momentum dropped, and EITHER
+        //! its (single) exponent \a alpha, or its number \a contraction among those of l in the file, counted from 1 (user ruling 2026-12-27: the
+        //! Contractions of a MOLOPT element share their exponents, so only the number tells them apart).  0 = the other names it.
+        struct Trim { int Z=0; int l=0; double alpha=0.0; int contraction=0; };
         //! The basis NAME: a file stem in the shipped BasisSetData directory, any case (D-BASIS-REGISTRY: every .bsd there is
         //! usable by name, registered or not; a name that is not there THROWS when the deck is read, listing the names).
         std::string data = "VALENCE_LOWQ_SR";
@@ -292,10 +294,11 @@ struct BasisContractions
     std::shared_ptr<const SolidSetup>                      setup;
     std::unique_ptr<BasisSet::Lattice::ContractionConditioning> table;
     std::vector<bool> deckKept;       //!< the Contractions the deck's trim keeps: its stated basis.trim, or its autoTrim's frozen choice
-    std::vector<bool> autoTrimKept;   //!< the REFERENCE: what the vet-stage trim keeps at \c floor
+    std::vector<bool> autoTrimKept;   //!< the REFERENCE: what the vet-stage trim keeps at \c floor (everything, when autoTrim refuses)
+    std::string       autoTrimRefused; //!< why autoTrim refuses this basis at \c floor; empty when it does not
     double            floor=0.0;      //!< orthoTol when stated, else the conditioning report's floor
     //! One question, \a kept a flag per Contraction (empty: the deck's own trim).  WRITES ITS RECORD one level in -- the driver opens
-    //! the run (the GUI bridge: \c basisTrimAnalysis): the analysis, then \c floor, \c deckKept and the \c autoTrimKept reference.
+    //! the run (the GUI bridge: \c basisTrimAnalysis): the analysis, then \c floor, \c deckKept, the \c autoTrimKept reference and any \c autoTrimRefused.
     BasisSet::Lattice::ContractionConditioning::Answer Analyze(std::vector<bool> kept) const;
 };
 BasisContractions MakeBasisContractions(RunSpec spec);

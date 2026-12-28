@@ -101,7 +101,9 @@ GaussianBasisRecipe RecipeOf(const RunSpec::Basis& b)
     GaussianBasisRecipe r{.file=b.inlineBsd.empty() ? b.file : MaterializedBasis(b.inlineBsd), .autoTrim=b.autoTrim, .angular=b.angular};
     // A REGISTERED name keeps its typed handle; any other stem in the data directory is read as that file.
     if (!BasisSet::Gaussian::RegisteredBasis(b.data, r.data) && r.file.empty()) r.file=BasisSet::Gaussian::BasisFileOfName(b.data);
-    for (const auto& t : b.trim) r.trim.removed.push_back({t.Z, t.l, rvec_t(1,t.alpha)});
+    for (const auto& t : b.trim)
+        r.trim.removed.push_back(t.contraction>0 ? BasisSet::Gaussian::TrimmedLMultiplet{.Z=t.Z, .l=t.l, .number=size_t(t.contraction)}
+                                                 : BasisSet::Gaussian::TrimmedLMultiplet{.Z=t.Z, .l=t.l, .exponents=rvec_t(1,t.alpha)});
     return r;
 }
 
