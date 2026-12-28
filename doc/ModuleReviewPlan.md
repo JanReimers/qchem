@@ -87,6 +87,14 @@ and Panel sweeps)."*  A tier-1 hub change still goes to the user as a ruling, th
 Layer = the longest link path down to a library with no qc* dependency (CMake `target_link_libraries`, 2026-12-21).  Within a layer
 any order; a library is reviewed only after everything it links.
 
+**Lane B goes ahead, the user reads behind** (user 2026-12-28, "Go ahead", to these terms):
+
+- The user's comments come first: the step in hand is finished, then the comments, then anything new.  A comment that applies to every library is written into the steps above,
+  used from then on, and taken back over the libraries already done.
+- A tier-1 hub still changes only on a ruling.  The question goes to the user early, and lane B works on something else meanwhile.
+- **Catch-up stop before qcBasisSet** (layer 4): lane B does not start it until the user has read qcMath through qcStructure.  A late change to that library's faces costs most.
+- To read, if time is short: the library's group page and its public interfaces.  After qcMath, qcSymmetry first.
+
 | layer | libraries |
 |---|---|
 | 0 | qcCommon, qcMath |
@@ -104,34 +112,35 @@ any order; a library is reviewed only after everything it links.
 
 ## The checklist
 
-`·` = not started, `→` = in progress, `✓` = done (the record says what changed), `–` = nothing applies.
+`·` = not started, `→` = in progress, `✓` = done (the record says what changed), `–` = nothing applies.  **Jan** = the user has read it: `·` not yet, `→` reading, `✓` read and
+every comment answered.
 
-| library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Mut | Threads | 6 Face | Docs | 8b | record |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
-| qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcMath.md |
-| qcAD | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcAD.md |
-| qcOptimize | → | ✓ | → | ✓ | · | · | · | · | · | · | · | · | · | · | · | · | ModuleReview_qcOptimize.md |
-| qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcStructure | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcBasisSet | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcSCFAccelerator | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcFitting | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcPlaneWave_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcPseudopotential | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcRadial_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcChargeDensity | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcGaussian_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcFactory | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcLattice_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcOrbitals | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcHamiltonian | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcWaveFunction | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcResponse | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qchem | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Mut | Threads | 6 Face | Docs | 8b | Jan | record |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
+| qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcMath.md |
+| qcAD | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | · | ModuleReview_qcAD.md |
+| qcOptimize | → | ✓ | → | ✓ | · | · | · | · | · | · | · | · | · | · | · | · | · | ModuleReview_qcOptimize.md |
+| qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcStructure | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcBasisSet | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcSCFAccelerator | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcFitting | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcPlaneWave_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcPseudopotential | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcRadial_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcChargeDensity | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcGaussian_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcFactory | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcLattice_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcOrbitals | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcHamiltonian | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcWaveFunction | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcResponse | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qchem | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 
 ## qcCommon: what is already known at the start
 
