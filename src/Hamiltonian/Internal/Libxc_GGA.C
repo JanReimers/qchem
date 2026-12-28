@@ -33,7 +33,7 @@ public:
     //! \f$e\f$, \f$v_\rho\f$, \f$v_\sigma\f$ for the whole batch.  A negative channel (band-limited ringing) is clamped to 0 on its own,
     //! the rule \c Libxc_LDA follows; \f$\sigma\f$ is passed as given (libxc guards it with its own threshold).
     virtual void Evaluate(const GGAInput& in, GGAOutput& out) const override;
-    //! \f$\partial^2e\f$ for the whole batch (\c xc_gga_fxc), clamped as \c Evaluate.  THROWS if libxc has no second derivative for this id.
+    //! \f$\partial^2e\f$ for the whole batch (\c xc_gga_fxc), clamped as \c Evaluate (\c GGAKernel::moves).  THROWS if libxc has no second derivative for this id.
     virtual void EvaluateKernel(const GGAInput& in, GGAKernel& out) const override;
 
     //! libxc's own KIND for this id: XC_EXCHANGE {Exchange}, XC_CORRELATION {Correlation}, XC_EXCHANGE_CORRELATION both; THROWS on a kind

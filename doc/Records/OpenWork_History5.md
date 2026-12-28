@@ -6184,3 +6184,56 @@ undecided).  The start vector, not the preconditioner: its random part held stee
 started at 6.9e4 Ha and needed 130 applications.  The part is now weighted by min(1, 1 Ha / gap): 11 applications on average, and 8.7 against 20.8 on the checks that
 already converged.  The ions: on the whole space the inclusion bound alone proves the sign.  All 273 atom checks give a verdict.  Record:
 `doc/Records/MinimumCheckDesign.md` §9.  Left open there: stretched N2 LDA's asymmetric Hessian.
+✅ **CLOSED 2026-12-27 (lane A, 2f6ed09d0): VWN's f_xc is not the slope of its own v_xc where one spin density is negative** (found by lane B's
+qcAD review; the row itself was lane B's).
+
+THE FIX.  For n_dn < 0 `GetVxc` reads the polarized point (n, 0) of the same total, so its slope along EITHER channel is dv^s/dn at zeta = +-1.
+`GetFxc` answers that now, by Enzyme in (n, zeta): in (n_up, n_dn) the chain rule meets 0 x f''(1) = 0 x inf.  AT n_dn = 0, n_up > 0, the slope of
+v_dn from above is infinite (v_dn moves as n_dn^(1/3)); every LDA answers the one from BELOW, the only finite one.  An exactly empty channel has
+no density change to multiply it.
+
+THE OTHER KERNELS.  Slater exchange: right.  libxc LDA: right to its own zeta threshold (1e-5 relative, Teter93 6e-4), and changed only AT zero.
+PBE correlation (and PBEsol, LYP): the SAME fault, d v_dn / d rho_dn = 7e6 to -8e11 where nothing moves; exchange is clean.  A GGA record is
+symmetric and the clamped slopes are not, so the clamp's slope sits beside it (`GGAKernel::moves`) and the response multiplies delta rho by it.
+NOT fixed, inside libxc: how the EMPTY channel's own v moves with the live density at its threshold (PBE, PBEsol 1%, LYP the wrong sign).
+A tiny POSITIVE minority below 1e-10 n keeps VWN's floor: 20x too small at 1e-12 n.  A floor-free form gave the same O2 response.
+
+HOW MUCH IT MATTERED: nothing on any run measured.  The response samples rho from D, positive to roundoff, not a band-limited fit.
+
+| run | points | negative | effect |
+|---|---|---|---|
+| O2 triplet, 16-bohr box, raster | 216000 | 84 (0.04%), 5e-14 electrons | U(O 2p) 9.4835757 -> 9.4835756 eV; chi 5e-10 |
+| O2 triplet, 16-bohr box, Becke mesh | 16904 | 0 | none |
+| NiO AFM-II, Γ, Becke mesh | 85056 | 0 | none |
+| O2 relaxation, the seed's tolerance (`SizeFourierSampling`) | 49022 | 0 | none |
+| Fe+, V+, Co+ radial, Slater High | 50 to 75 | 0 (Fe: 4 floored, 1.6e-33 electrons) | none |
+
+THE MINIMUM CHECK.  Nickel's false saddle was measured under HF, which has no kernel.  The LDA Fe / Co / V checks without a verdict are
+bit-identical before and after, and HF fails the same way: the solver, not the kernel.  Not measured: a PBE response, a k-mesh, a surface.
+
+The row as it stood:
+
+· **VWN's f_xc is not the slope of its own v_xc where one spin density rings negative: +3.4e5 where the potential moves by −0.04** (lane B 2026-12-27, found by the qcAD review's independent read, then measured).  For n↓ < 0 `VWN_Correlation::GetVxc` evaluates at the fully polarized point (n, 0) of the same total, so it moves with n↓ only through n.  `GetFxc` floors the minority to 1e-10 n instead (`VWN_KernelPoint`), where f''(ζ) ~ (1−ζ)^(−2/3) is huge.  Measured at (n↑, n↓) = (n+δ, −δ), any δ, f↓↓ against the finite difference of v↓: n = 1: 3.4e5 / −0.041; n = 0.01: 1.7e7 / −2.9; n = 1e-4: 6.5e8 / −145; f↑↓ is wrong by a factor of 10 too.  It is reachable: `PWTerms_XC.C` `Linearise` evaluates the kernel at every raster point, and a band-limited spin density rings below zero in the vacuum and near a fully polarized atom.  So a polarized linear response (Hubbard U, dielectric, Hessian) can be wrong or ill-conditioned there; how much on a real system is NOT measured.  `XCKernel.VWN_FxcIsFiniteAtFullPolarization` checks only that the value is finite.  `Libxc_LDA::GetFxc` answers the slope of its own clamp, which is the rule in `ExchangeFunctional.C`.  Next: for a negative channel return the derivative of `GetVxc` as coded, gate it with the finite difference on both sides of n↓ = 0, then compare one polarized response (NiO or O₂ in a box) before and after · `src/Hamiltonian/Internal/Imp/VWN_Correlation.C` · fits lane A (linear response)
+
+## autoTrim REMOVES AN OCCUPIED CHANNEL: refused at setup (lane S, 2026-12-27, `188eccc06`)
+
+The row as it stood:
+
+| **autoTrim REMOVES AN OCCUPIED CHANNEL, silently: a 4 Ha model change** (lane S 2026-12-17, the LiCoO₂ PBE+U k222 TZV2P trim run on the cloud box, licoo2-tzv2p-trim) | `basis.autoTrim` (pin 22's vet-stage trim) drops whole LMultiplets, and a MOLOPT contraction's s LMultiplet carries ALL its exponents: it removed Li l=0 {7.13, 1.98, 0.61, 0.105, 0.038} from every site, i.e. EVERY Li s function, under a q3 pseudopotential whose pseudo-atom occupies 1s² 2s¹.  min eig S rose 1.4e-6 -> 2.5e-5, and the answer moved 4.08 Ha (cold stage -180.9377 vs -185.0211 untrimmed; gap 94 -> 0.37 mHa; first iterate -57.96 vs -173.6), with NO refusal -- a user who follows CLAUDE.md's "trim the basis" advice gets a wrong number.  A stated `basis.trim` cannot help: it names a Contraction's l (LMultipletTrim::Removes matches the whole exponent set), never one primitive inside it. | Ranked ABOVE the GDM-freeze row.  TZV2P-MOLOPT is GENERALLY contracted (Li: 4 s contractions over ONE shared set of 5 exponents, 2 p over 5, 1 d; Co: 4 s over 6), so every primitive is in every contraction and a primitive trim can never work on this family.  The NATURAL fix shape: trim by CONTRACTION within an LMultiplet, not by exponent set -- drop the contraction(s) carrying the small-eigenvalue directions of S (the vet already holds those eigenvectors, so it can rank contractions by their weight in them), keep at least one contraction in any channel the pseudo-atom occupies, and otherwise REFUSE with the reason.  Other shapes still open (a ruling may be needed): uncontract before trimming, or REFUSE a trim that empties an l the site's pseudo-atom occupies (the reason named, pin 31: a model choice the code must not make silently).  Gate: the LiCoO₂ TZV2P deck's trim, or any cell whose trim would empty an occupied l · console ~/Code/qchem6-runs/cloud/20261217-122109/licoo2-tzv2p-trim |
+
+**CLOSED in its first half: refused.**  Policy `BasisTrim` (`qchem.BasisTrimPolicy`): the vet loop's trim, judged pass by pass before the
+trimmed basis is built, and a stated `basis.trim` may not take an atom's last function of an l that the pseudo-atom occupies at the run's q.
+The radial atom's `atom.ltrim` that uses up its exponent list is refused too: it was an assert, dead in Release.  A molecule has no trim.
+An l the atom does not occupy may still go whole, and an occupied l the file never held is not the trim's doing.
+
+- Gates, all three failing on the code before: `SolidSetup.AnAutoTrimThatEmptiesAnOccupiedChannelIsRefused` (one Li, bcc, TZV2P-MOLOPT,
+  k222, orthoTol 1e-3; the old code went from min eig S 2.56e-6 to 1.06e-2 by removing every s), `SolidSetup.AStatedTrimMayEmptyOnlyAnUnoccupiedChannel`,
+  `AtomSetup.AnLtrimThatUsesUpTheExponentListIsRefused`.
+- Decks: `rundeck --check` on the 16 decks that trim.  14 pass with a trim; two are now refused, both this row's own LiCoO2 case:
+  `decks/campaigns/Voltage/LiCoO2_U332_k222_TZV2P_trim.json` and `..._trim_eps147.json`.  The first one's energy effect is the 4.08 Ha above.
+  BOTH REMOVED at land174 (controller 2026-12-27): diagnostic variants of 2026-12-17 and 12-21 for GDM rows, on a model with no Li s function;
+  `Deck.EveryOtherShippedCampaignDeckVets` went red on them.  Their text is in git at 459cec6df; the untrimmed deck stays.
+  Their numbers were never a model anyone wanted.
+- Known consequence: the GUI's Contraction what-if resolves the deck's setup, so a deck whose autoTrim is refused shows the refusal, not the table.
+
+The second half, trimming by contraction, stays in `doc/OpenWork.md` with its measurement and waits for a ruling.

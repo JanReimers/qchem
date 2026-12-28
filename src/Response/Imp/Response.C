@@ -161,7 +161,7 @@ template <class T> CanonicalOrbitals<T> MakeCanonicalOrbitals(const WaveFunction
                 for (size_t j=i;j<m;j++) if (!done[j] && std::abs(f[j]-f[i])<=kSameOccupation) {set.push_back(j); done[j]=true;}
                 hmat_t<T> Fs(set.size());
                 for (size_t r=0;r<set.size();r++) for (size_t c=r;c<set.size();c++)
-                    Fs(r,c)= r==c ? T(std::real(F(set[r],set[r]))) : T(0.5*(F(set[r],set[c])+blazem::conjs(F(set[c],set[r]))));
+                    Fs(r,c)= r==c ? T(std::real(F(set[r],set[r]))) : T(0.5*(F(set[r],set[c])+blazem::conj(F(set[c],set[r]))));
                 rvec_t e; mat_t<T> Us;
                 blazem::eigen(Fs, e, Us);   // ascending
                 for (size_t c=0;c<set.size();c++)

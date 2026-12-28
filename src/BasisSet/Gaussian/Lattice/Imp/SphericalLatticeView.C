@@ -18,7 +18,7 @@ import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet (+ LMultipletRep::
 import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep -- the view's own LMultiplet reps (GetAoLMultiplets)
 import qchem.BasisSet.AoLMultipletSource;          // the face the inner block answers and this view forwards
 import qchem.BasisSet.BareCoulombSource;      // idem, TRANSFORMED through T (ACBN0, +U increment 3)
-import qchem.Math.Angular;                    // Math::SphericalLMultiplet / Monomial (the C_l source of truth)
+import qchem.Math.SolidHarmonics;                    // Math::SphericalLMultiplet / Monomial (the C_l source of truth)
 import qchem.Structure;
 import qchem.UnitCell;
 import qchem.Blaze;
@@ -518,7 +518,7 @@ private:
     {
         const size_t nS=itsTc.columns();
         mat_t<dcmplx> A=blazem::trans(itsTc)*mat_t<dcmplx>(M)*itsTc;
-        chmat_t H=blazem::zeroH<dcmplx>(nS);
+        chmat_t H(nS, 0.0);
         for (size_t i=0;i<nS;i++)
         {
             H(i,i)=dcmplx(std::real(A(i,i)),0.0);
@@ -580,7 +580,7 @@ private:
     {
         const size_t nC=itsTc.rows();
         mat_t<dcmplx> A=itsTc*mat_t<dcmplx>(Dsph)*blazem::trans(itsTc);
-        chmat_t H=blazem::zeroH<dcmplx>(nC);
+        chmat_t H(nC, 0.0);
         for (size_t i=0;i<nC;i++)
         {
             H(i,i)=dcmplx(std::real(A(i,i)),0.0);

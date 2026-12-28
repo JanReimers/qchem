@@ -128,6 +128,31 @@ TEST(GDMDirection, PolakRibiereCGTerminatesOnAQuadraticWithAnExactLineSearch)
     EXPECT_LE(Iterate(m,sp,50,1e-9), 7u);
 }
 
+// The CG coefficient itself, by hand, after an INEXACT step.  With an exact line search on a quadratic <g1,P^-1 g0> = 0, so
+// Polak-Ribiere and Fletcher-Reeves are the same formula and the termination test above cannot tell them apart: a planted error that
+// dropped the Polak-Ribiere term passed every test (CleanCode D-FAST-TIER, 2026-12-27).  From x = 0 the first step is d0 = -P^-1 g0.
+TEST(GDMDirection, PolakRibiereCGsSecondDirectionIsTheFormulaByHandAfterAnInexactStep)
+{
+    const rmat_t A=TwoBlockA();
+    const rvec_t b=Rhs(), p=WrongDiagonal();
+    ToySpace sp(A, b, p, {3,3}, /*exact*/false);
+    PolakRibiereCG m;
+    m.Step(sp);
+    m.Step(sp);
+    const rvec_t g0=-1.0*b, d0=sp.Directions()[0], g1=A*d0-b;
+    double g0Pg0=0.0, g1Pg1=0.0, g1Pg0=0.0;
+    for (size_t i=0;i<b.size();i++) { g0Pg0+=g0[i]*g0[i]/p[i]; g1Pg1+=g1[i]*g1[i]/p[i]; g1Pg0+=g1[i]*g0[i]/p[i]; }
+    const double beta=(g1Pg1-g1Pg0)/g0Pg0;
+    ASSERT_GT(beta, 0.0) << "the case must not restart";
+    ASSERT_GT(std::fabs(g1Pg0), 0.1*g1Pg1) << "the case must tell Polak-Ribiere from Fletcher-Reeves";
+    rvec_t expected(b.size());
+    for (size_t i=0;i<b.size();i++) expected[i]=-g1[i]/p[i]+beta*d0[i];
+    ASSERT_LT(blazem::dot(g1,expected), 0.0) << "the case must not restart";
+    const rvec_t d1=sp.Directions()[1];   // the model scales the length, never the direction
+    const rvec_t miss=d1/blazem::norm(d1)-expected/blazem::norm(expected);
+    EXPECT_LT(blazem::norm(miss), 1e-13);
+}
+
 // With no history both models take the SAME first step (-Pg at the diagonal-model length), so an A/B between them starts
 // from one iterate.
 TEST(GDMDirection, BothModelsTakeTheSameFirstStep)

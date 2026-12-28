@@ -7,6 +7,7 @@
 // Recip(), kFrac(), GetGCartesian, MakeOverlap, the FFT-grid helpers).
 module qchem.BasisSet.PlaneWave.PlaneWave_IBS;
 import std.compat;
+import qchem.Constants;   // FourPi, Pi
 import qchem.BasisSet.PlaneWave.PlaneWaveFit_IBS;   // the auxiliary density-fit basis CreateCDFitBasisSet builds
 import qchem.Symmetry.Factory;   // BlochFactory (the convenience ctor builds the Bloch irrep)
 import qchem.Symmetry.Lattice_3D.BlochQN;   // Symmetry::Lattice_3D::Getk (prys k out of the abstract Bloch irrep)
@@ -16,7 +17,7 @@ import qchem.SpecialFunctions;   // LegendreP (the (2l+1)P_l angular factor)
 import qchem.BasisSet.PlaneWave.Internal.KPlusG;     // KPlusG (Cartesian k+G, |k+G|, cos gamma)
 import qchem.BasisSet.Internal.PairWeightTable;   // ComplexWeightTable: the one-electron sums' dense table
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs (the enlarged sphere of MakeSetOverlap)
-import qchem.Math.Angular;       // SphericalLMultiplet (the set's raw solid harmonics)
+import qchem.Math.SolidHarmonics;       // SphericalLMultiplet (the set's raw solid harmonics)
 import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Blaze;
 import qchem.Vector3D;           // dot product (operator*) + vector arithmetic
@@ -96,7 +97,7 @@ chmat_t PlaneWave_IBS::MakeProjectorMatrix(const Structure* cl, const SpeciesPro
         for (size_t p=0; p<v.Count(a.Z); p++)
             maxL=std::max(maxL, v.L(a.Z,p));
 
-    chmat_t V=blazem::zeroH<dcmplx>(n);
+    chmat_t V(n, 0.0);
     for (size_t i=0; i<n; i++)
         for (size_t j=i; j<n; j++)
         {
@@ -447,7 +448,7 @@ chmat_t PlaneWave_IBS::MakeSetOverlap(const AtomCentredSet& set) const
     double E=std::max(Ecut(), 10.0);
     addEnergyBand(-1.0, E);
     while (addEnergyBand(E, 2.0*E)>=1e-12) E*=2.0;
-    chmat_t H=blazem::zeroH<dcmplx>(N);
+    chmat_t H(N, 0.0);
     for (size_t a=0;a<N;a++) for (size_t b=a;b<N;b++) H(a,b)= a==b ? dcmplx(std::real(O(a,b)),0.0) : O(a,b);
     return H;
 }

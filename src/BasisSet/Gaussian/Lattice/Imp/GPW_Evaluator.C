@@ -5,13 +5,12 @@ module qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;
 import std.compat;
 import qchem.BasisSet.AoLMultipletSource;  // the LMultiplet table: each centre's own most diffuse exponent (D12)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
-import qchem.Blaze;       // rvec_t, rmat_t, rsmat_t, blazem::zeroH<dcmplx>
+import qchem.Blaze;       // rvec_t, rmat_t, rsmat_t, chmat_t
 import qchem.Vector3D;    // vec3_t + rvec3_t / rvec3vec_t arithmetic (r - R, componentwise add)
 import qchem.Mesh.Quadrature; // qcMesh::MatrixOverlap / Overlap (the real-space PP quadrature primitives)
 import qchem.Mesh.XCPolicy;   // qcMesh::RequiredUniformCutoff (the KB mesh fallback's floor, V2.5)
 import qchem.ScalarFunction;  // ScalarFunction<double> (the V_loc / beta*Ylm fields handed to the quadrature)
 import qchem.Math.SolidHarmonics;   // RealYlm, YlmCartesian, MultiplyR2 (the analytic KB polynomials)
-import qchem.Math.Angular;    // Monomial/CartTerm/SphericalLMultiplet (the analytic KB Cartesian expansion)
 import qchem.Structure;       // Structure / Atom (the PP centres + Z)
 import qchem.UnitCell;        // UnitCell (the direct cell for CollocateDensity / IntegratePotential grid<->cell)
 import qchem.FaceMissing;    // RequireFace: the KB mesh asks the molecular block for its LMultiplets
@@ -83,8 +82,8 @@ public:
     double operator()(const rvec3_t& r) const override
     {
         rvec3_t d=r-R; double rr=norm(d);
-        if (rr<1e-12) return l==0 ? v.RadialR(Z,p,0.0)*RealYlm(0,0,0,0,0) : 0.0;
-        return v.RadialR(Z,p,rr) * RealYlm(l,m, d.x/rr, d.y/rr, d.z/rr);
+        if (rr<1e-12) return l==0 ? v.RadialR(Z,p,0.0)*RealYlm(0, 0, {0,0,1}) : 0.0;
+        return v.RadialR(Z,p,rr) * RealYlm(l, m, d/rr);
     }
 };
 
@@ -1818,7 +1817,7 @@ chmat_t GPW_Evaluator::MakeSetOverlap(const AtomCentredSet_Gaussian& set) const
     else
 #endif
         for (size_t k=0; k<ab.size(); k++) one(k);
-    chmat_t O=blazem::zeroH<dcmplx>(N);
+    chmat_t O(N, 0.0);
     for (size_t k=0; k<ab.size(); k++) O(ab[k].first, ab[k].second)=val[k];
     return O;
 }
@@ -1826,7 +1825,7 @@ chmat_t GPW_Evaluator::MakeSetOverlap(const AtomCentredSet_Gaussian& set) const
 chmat_t GPW_Evaluator::MakeSeparablePP(const Structure* cl, const SpeciesProjectorSet_R& sep) const
 {
     // The lumped matrix == the exact sum of the per-channel decomposition (ONE assembly, two faces).
-    chmat_t H=blazem::zeroH<dcmplx>(itsN);
+    chmat_t H(itsN, 0.0);
     for (const auto& lH : MakeSeparablePPByL(cl,sep)) H+=lH.second;
     return H;
 }
@@ -1853,7 +1852,7 @@ std::map<int,chmat_t> GPW_Evaluator::MakeSeparablePPByL(const Structure* cl, con
         for (auto& lV : vl)
         {
             const mat_t<dcmplx>& V=lV.second;
-            chmat_t H=blazem::zeroH<dcmplx>(n);
+            chmat_t H(n, 0.0);
             for (size_t i=0;i<n;i++)
             {
                 H(i,i)=dcmplx(std::real(V(i,i)),0.0);

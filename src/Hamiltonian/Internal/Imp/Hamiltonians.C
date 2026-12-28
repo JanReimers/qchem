@@ -92,7 +92,7 @@ qcMesh::MeshParams XCQuadratureParams(const qcMesh::MeshParams& quadratureMesh, 
     const std::vector<std::shared_ptr<ExFunctional>> parts=OrDefaultLDA(std::move(functional));
     qcMesh::MeshParams mp=quadratureMesh;
     mp.relCutoff=parts.front()->GridCutoffFactor();
-    for (const auto& f : parts) mp.relCutoff=max(mp.relCutoff, f->GridCutoffFactor());
+    for (const auto& f : parts) mp.relCutoff=std::max(mp.relCutoff, f->GridCutoffFactor());
     return mp;
 }
 

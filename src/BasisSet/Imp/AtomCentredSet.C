@@ -3,8 +3,8 @@ module;
 #include <cmath>
 module qchem.BasisSet.AtomCentredSet;
 import std.compat;
-import qchem.Math.Angular;   // Math::SphericalLMultiplet -- the set's harmonics (BareCoulomb's Gaunt factors)
-import qchem.Math.GaussianSlater;   // Math::SlaterRk: R^k between the radial pair densities (the one kernel, D-RK-ONCE)
+import qchem.Math.SolidHarmonics;   // Math::SphericalLMultiplet -- the set's harmonics (BareCoulomb's Gaunt factors)
+import qchem.Math.Rk_Gaussian;   // Math::Rk_Gaussian: R^k between the radial pair densities (the one kernel, D-RK-ONCE)
 
 namespace qchem::BasisSet
 {
@@ -115,7 +115,7 @@ ERI4Block GaussianAtomCentredSet::BareCoulomb(const std::vector<size_t>& cols) c
                 for (size_t q=0;q<size_t(2*k+1);q++) ang+=gaunt(a,b,k,q)*gaunt(c,d,k,q);
                 if (ang==0.0) continue;
                 double Rk=0.0;
-                for (const Term& s : rho[a][b]) for (const Term& t : rho[c][d]) Rk+=s.c*t.c*Math::SlaterRk(s.P,s.beta,t.P,t.beta,k);
+                for (const Term& s : rho[a][b]) for (const Term& t : rho[c][d]) Rk+=s.c*t.c*Math::Rk_Gaussian(s.P,s.beta,t.P,t.beta,k);
                 v+=4.0*M_PI/(2*k+1)*Rk*ang;
             }
             for (size_t s=0;s<2;s++) for (size_t t=0;t<2;t++)       // the 8-fold symmetry of real functions

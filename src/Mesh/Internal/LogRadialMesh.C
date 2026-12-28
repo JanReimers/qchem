@@ -3,6 +3,7 @@
 // the first node integrates the whole inner sphere, the last only a half annulus).
 module qchem.Mesh.Radial;
 import std.compat;
+import qchem.Constants;   // Cube
 
 namespace qchem::qcMesh
 {

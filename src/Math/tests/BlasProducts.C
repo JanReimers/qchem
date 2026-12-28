@@ -55,28 +55,27 @@ template <class U> void CheckSlab()
 {
     const size_t npts=3001, n=9, m=6, lo=1000, hi=2049;
     const mat_t<U> A=Filled<U>(npts, n, 0.8), B=Filled<U>(n, m, 2.2);
-    const mat_t<U> C0=Filled<U>(npts, m, 3.3);
-    mat_t<U> C=C0;
-    blasm::AddSlabProduct(C, A, B, lo, hi);
-    mat_t<U> ref=C0;
-    blazem::submatrix(ref, lo, 0, hi-lo, m)+=blazem::submatrix(A, lo, 0, hi-lo, n)*B;   // only the slab's rows change
-    const mat_t<double> bound=Abs(C0)+mat_t<double>(Abs(A)*Abs(B));
-    ExpectWithinRoundoff(C, ref, bound, n+1, "AddSlabProduct");
-    for (size_t i=0; i<npts; i++)
-        if (i<lo || i>=hi) for (size_t j=0; j<m; j++) EXPECT_EQ(C(i,j), C0(i,j)) << "a row outside the slab changed: " << i;
+    mat_t<U> C=Filled<U>(hi-lo, m, 3.3);                 // = : of the right size already, and what it held is gone
+    blasm::SlabProduct(C, A, B, lo, hi);
+    mat_t<U> D=Filled<U>(2, 2, 3.3);                     // a matrix of another size is resized
+    blasm::SlabProduct(D, A, B, lo, hi);
+    EXPECT_EQ(D, C);
+    const mat_t<U> As=blazem::submatrix(A, lo, 0, hi-lo, n);
+    const mat_t<double> bound=Abs(As)*Abs(B);
+    ExpectWithinRoundoff(C, mat_t<U>(As*B), bound, n, "SlabProduct");
 }
 } //namespace
 
 TEST(BlasProducts, AdjointProductOfARowSlabMatchesThePlainProductReal)    {CheckAdjoint<double>();}
 TEST(BlasProducts, AdjointProductOfARowSlabMatchesThePlainProductComplex) {CheckAdjoint<dcmplx>();}
-TEST(BlasProducts, SlabProductWritesOnlyItsRowsReal)                      {CheckSlab<double>();}
-TEST(BlasProducts, SlabProductWritesOnlyItsRowsComplex)                   {CheckSlab<dcmplx>();}
+TEST(BlasProducts, SlabProductIsThatSlabOfThePlainProductReal)         {CheckSlab<double>();}
+TEST(BlasProducts, SlabProductIsThatSlabOfThePlainProductComplex)      {CheckSlab<dcmplx>();}
 TEST(BlasProducts, AShapeMismatchThrows)
 {
     mat_t<double> C(3, 2), A(10, 3), B(9, 2);
     EXPECT_THROW(blasm::AddAdjointProduct(C, A, B, 0, 5), std::invalid_argument) << "A and B differ in rows";
     mat_t<double> B2(10, 2);
     EXPECT_THROW(blasm::AddAdjointProduct(C, A, B2, 4, 11), std::invalid_argument) << "the slab runs past the rows";
-    mat_t<double> S(10, 2), Bs(4, 2);
-    EXPECT_THROW(blasm::AddSlabProduct(S, A, Bs, 0, 5), std::invalid_argument) << "A's columns are not B's rows";
+    mat_t<double> S, Bs(4, 2);
+    EXPECT_THROW(blasm::SlabProduct(S, A, Bs, 0, 5), std::invalid_argument) << "A's columns are not B's rows";
 }

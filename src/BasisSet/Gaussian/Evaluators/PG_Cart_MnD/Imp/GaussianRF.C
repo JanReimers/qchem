@@ -5,6 +5,8 @@ module;
 
 module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import std.compat;
+import qchem.Constants;   // Pi
+import qchem.IntPow;   // intpow
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1/2/3
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD;   // generic MnD core (RNLM, ...)
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Index3;   // Index3

@@ -1,5 +1,6 @@
 // File: PeriodicTable.C  Test the periodic table class, or database.
 #include "gtest/gtest.h"
+#include <stdexcept>
 #include <vector>
 #include <filesystem>
 #include <fstream>
@@ -82,4 +83,52 @@ TEST_F(PeriodicTableTests,ReadSaito)
         if (Z>1) EXPECT_LT(pt.GetEnergyHF(Z), 0.0) << pt.GetSymbol(Z);
     }
 
+}
+
+// A few elements whose values are in every textbook, so a column or a row read one off shows.
+TEST_F(PeriodicTableTests,EachColumnIsWhatItSaysItIs)
+{
+    const qchem::PeriodicTable& pt=qchem::thePeriodicTable();
+    EXPECT_EQ(pt.GetZ("Fe"), 26u);
+    EXPECT_EQ(pt.GetSymbol(26), "Fe");
+    EXPECT_EQ(pt.GetZ("Xx"), 0u) << "no such element";
+    // neon: Hartree-Fock, local density and Dirac-Hartree-Fock, hartree
+    EXPECT_NEAR(pt.GetEnergyHF (10), -128.5471, 1e-4);
+    EXPECT_NEAR(pt.GetEnergyDFT(10), -128.2335, 1e-4);
+    EXPECT_NEAR(pt.GetEnergyDHF(10), -128.692,  1e-3);
+    // iron 4s2 3d6, a quintet; gadolinium 4f7 5d1 6s2, a nonet
+    EXPECT_EQ(pt.GetNumUnpairedElectrons(26), 4);
+    EXPECT_EQ(pt.GetNumUnpairedElectrons(64), 8);
+    EXPECT_EQ(pt.GetMaxL(1), 0);
+    EXPECT_EQ(pt.GetMaxL(8), 1);
+    EXPECT_EQ(pt.GetMaxL(26), 2);
+    EXPECT_EQ(pt.GetMaxL(64), 3);
+    auto is=[&pt](size_t Z, std::vector<size_t> v) {return std::vector<size_t>(pt.GetValanceConfiguration(Z), pt.GetValanceConfiguration(Z)+4)==v;};
+    EXPECT_TRUE(is(8,  {2,4,0,0}));
+    EXPECT_TRUE(is(26, {2,0,6,0}));
+    EXPECT_TRUE(is(64, {2,0,1,7}));
+    EXPECT_TRUE(is(10, {0,0,0,0})) << "a noble gas has no valence";
+    // X-alpha: hydrogen and calcium are the ends of the table, scandium is past it
+    EXPECT_EQ(pt.GetSlaterAlpha(1),  0.77679);
+    EXPECT_EQ(pt.GetSlaterAlpha(20), 0.7220);
+    EXPECT_EQ(pt.GetSlaterAlpha(21), 0.70);
+    // Bragg-Slater: hydrogen 0.35 and carbon 0.70 angstrom, in bohr
+    ASSERT_TRUE(pt.GetBraggSlaterRadius(1) && pt.GetBraggSlaterRadius(6));
+    EXPECT_NEAR(*pt.GetBraggSlaterRadius(1), 0.35/0.529177, 1e-4);
+    EXPECT_NEAR(*pt.GetBraggSlaterRadius(6), 0.70/0.529177, 1e-4);
+    EXPECT_FALSE(pt.GetBraggSlaterRadius(10)) << "not tabulated";
+    EXPECT_FALSE(pt.GetBraggSlaterRadius(0));
+    EXPECT_FALSE(pt.GetBraggSlaterRadius(500));
+}
+
+TEST_F(PeriodicTableTests,AnElementOutsideTheTableThrows)
+{
+    const qchem::PeriodicTable& pt=qchem::thePeriodicTable();
+    for (size_t Z : {size_t(0),pt.GetNumElements()+1})
+    {
+        EXPECT_THROW((void)pt.GetSymbol(Z), std::out_of_range) << Z;
+        EXPECT_THROW((void)pt.GetEnergyHF(Z), std::out_of_range) << Z;
+    }
+    EXPECT_THROW((void)pt.GetSlaterAlpha(0), std::out_of_range);
+    EXPECT_THROW((void)pt.GetElectronegativity(0), std::out_of_range);
 }

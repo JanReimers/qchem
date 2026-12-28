@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 #include <vector>
 import qchem.Symmetry.Molecule.PointGroup;
+import qchem.Constants;   // Pi
 import qchem.Symmetry.Molecule.AbelianGroup;   // BuildAbelianGroup (stage 3a-ii)
 using namespace qchem;
 

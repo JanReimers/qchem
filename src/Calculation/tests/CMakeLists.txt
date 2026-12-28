@@ -20,6 +20,7 @@ add_executable(UTCalculation ../../SCFIterator/tests/gtestmainSCF.C   # the SCF-
     SetupDecisions.C    # the structure-neutral setup decisions, one rule for every structure (V-FACADE-SETUP)
     CalculationFacade.C # the front-end face: the ctor observer, levels, the spin density (lane G)
     CrystalOrbitals.C   # a converged crystal draws a level and a band: every occupied band is rho, one level is |psi|^2 weighted (lane G 2026-12-09)
+    FixedDCanary.C      # one Hamiltonian evaluation at a vendored D per route: term energies, H probes, [F,D] (CleanCode D-FAST-TIER, lane H 2026-12-27)
     Bands.C             # e_n(k) along a path at the converged density: the mesh's own k reproduce the run to roundoff, +U included (lane G 2026-12-11)
     AtomOrbitals.C      # an atom's orbitals in 3-D: phi(|r|) Y_lm per (level, m), orthonormal, summing to the run's rho (lane G 2026-12-11)
     SpglibCrossCheck.C  # our SpaceGroup::DetectWithin counts spglib's operations on every shipped material (user ruling 2026-12-11)
@@ -74,6 +75,6 @@ target_include_directories(UTCalculation PRIVATE
 )
 target_include_directories(UTCalculation SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
-target_link_libraries(UTCalculation PRIVATE qchem qcAD qcTesting gtest)
+target_link_libraries(UTCalculation PRIVATE qchem qcTesting gtest)
 
 qchem_discover_tests(UTCalculation)

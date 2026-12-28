@@ -77,7 +77,7 @@ target_include_directories(gth2upf SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-
 target_link_libraries(gth2upf PUBLIC qchem qcMath qcCommon blas)
 
 
-# readonlybench: the V-CACHED-TABLE-RETURN prototype's micro-benchmark (qchem.Math.ReadOnly vs const rsmat_t& on
+# readonlybench: the V-CACHED-TABLE-RETURN prototype's micro-benchmark (qchem.Blaze vs const rsmat_t& on
 # Fit_IBS::Repulsion()-sized tables, the real accessor wrapped once).  An instrument, not a gate.
 add_executable(readonlybench readonlybench.C)
 target_compile_definitions(readonlybench PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})

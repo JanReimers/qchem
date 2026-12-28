@@ -232,7 +232,7 @@ TEST(ΔH, AHamiltoniansSampleHoldsEveryTermsOwnEnergyAndBlockHFTermIncluded)
     const auto cd=rig.Density();
     const size_t n=rig.block->GetNumFunctions();
     qchem::tests::pw::OneBlockBS<double> one(rig.block);
-    const hmat_t<double> J=Block(n, 0.9), zero=blazem::zeroH<double>(n);
+    const hmat_t<double> J=Block(n, 0.9), zero(n, 0.0);
     const auto H=rig.Ham(true, J);
     const rHamiltonianAt at=H->RefreshFor(&one, cd.get());
     const TV s=at.MakeTermValues();
@@ -447,7 +447,7 @@ TEST(ΔE, AHamiltoniansEnergySampleReadsTheSameEnergiesAsItsFullSampleAndNeedsNo
     const auto cd=rig.Density();
     const size_t n=rig.block->GetNumFunctions();
     qchem::tests::pw::OneBlockBS<double> one(rig.block);
-    const hmat_t<double> J=Block(n, 0.9), zero=blazem::zeroH<double>(n);
+    const hmat_t<double> J=Block(n, 0.9), zero(n, 0.0);
     const auto H=rig.Ham(true, J), H0=rig.Ham(true, zero);
     // The full samples' ΔH and the energy samples' ΔE agree term for term, bit for bit (one energy walk).
     const auto dh=H->RefreshFor(&one, cd.get()).MakeTermValues()-H0->RefreshFor(&one, cd.get()).MakeTermValues();

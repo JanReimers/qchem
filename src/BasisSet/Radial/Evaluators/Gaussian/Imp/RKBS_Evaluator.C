@@ -1,6 +1,7 @@
 // File: BasisSet/Radial/Gaussian/RKB/Imp/Evaluator.C
 module qchem.BasisSet.Radial.Evaluators.Gaussian.IBS; 
 import std.compat;
+import qchem.Constants;   // c_light
 import qchem.Types;
 
 namespace qchem::BasisSet::Radial::Evaluators::Gaussian

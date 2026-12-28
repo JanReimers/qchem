@@ -20,6 +20,7 @@ module;
 #include <cassert>
 export module qchem.Ewald;
 import std.compat;
+import qchem.Constants;   // Pi
 import qchem.Types;     // rvec_t, rvec3_t, vec3_t
 import qchem.UnitCell;
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)

@@ -5,6 +5,7 @@ module;
 
 module qchem.BasisSet.Radial.Evaluators.BSpline.IBS_r;
 import std.compat;
+import qchem.IntPow;   // intpow
 
 namespace qchem::BasisSet::Radial::Evaluators::BSpline
 {

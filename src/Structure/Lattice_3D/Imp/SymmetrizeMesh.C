@@ -2,6 +2,7 @@
 // Lattice_3D/SymmetrizeMesh.C, holds the declarations and the toolkit's description).
 module qchem.SymmetrizeMesh;
 import std.compat;
+import qchem.Constants;   // Pi
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Parallel;                        // InnerThreads: the moment-system loops below are threaded, bit-identically
 

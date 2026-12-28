@@ -25,8 +25,7 @@ module;
 export module qchem.Symmetry.BlockedMatrix;
 import std.compat;
 export import qchem.Symmetry.Irrep;
-export import qchem.Math.ReadOnly;
-import qchem.Blaze;
+export import qchem.Blaze;
 
 export namespace qchem
 {

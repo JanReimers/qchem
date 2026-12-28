@@ -12,7 +12,7 @@
 #include <vector>
 
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;      // GaussianRF (Cartesian kernels)
-import qchem.Math.Angular;                                            // SphericalLMultiplet, CartTerm
+import qchem.Math.SolidHarmonics;                                            // SphericalLMultiplet, CartTerm
 import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;            // NR_Evaluator (1E)
 import qchem.BasisSet;                                                // Real_BS / Real_OIBS iteration (view gates)
 import qchem.BasisSet.Orbital_1E_IBS;                                 // Real_OIBS faces
@@ -58,45 +58,6 @@ TEST(M_Spherical, d_orthogonal) { check_orthogonal(2); }
 TEST(M_Spherical, f_orthogonal) { check_orthogonal(3); }
 TEST(M_Spherical, g_orthogonal) { check_orthogonal(4); }
 TEST(M_Spherical, h_orthogonal) { check_orthogonal(5); }
-
-// The GENERATED harmonics (l>=4's only source) reproduce the l<=3 tables up to a POSITIVE scale per m, and are
-// harmonic (Laplacian of each polynomial = 0) for l up to 6.
-TEST(M_Spherical, generated_harmonics_match_tables_and_are_harmonic)
-{
-    using qchem::Math::GenerateSolidHarmonics;
-    using qchem::Math::Monomial;
-    auto coef=[](const std::vector<qchem::Math::CartTerm>& h, const Monomial& p)
-    { for (const auto& t : h) if (t.p==p) return t.c; return 0.0; };
-    for (int l=0;l<=3;l++)
-    {
-        const auto tab=SphericalLMultiplet(l), gen=GenerateSolidHarmonics(l);
-        ASSERT_EQ(gen.size(), tab.size());
-        for (size_t m=0;m<tab.size();m++)
-        {
-            ASSERT_EQ(gen[m].size(), tab[m].size()) << "l="<<l<<" m-index "<<m;
-            const double scale=coef(gen[m], tab[m][0].p)/tab[m][0].c;
-            EXPECT_GT(scale, 0.0) << "l="<<l<<" m-index "<<m<<" sign flipped vs the table";
-            for (const auto& t : tab[m]) EXPECT_NEAR(coef(gen[m], t.p), scale*t.c, 1e-12) << "l="<<l<<" m-index "<<m;
-        }
-    }
-    for (int l=0;l<=6;l++)
-    {
-        const auto gen=GenerateSolidHarmonics(l);
-        ASSERT_EQ(gen.size(), size_t(2*l+1));
-        for (const auto& h : gen)
-        {
-            std::vector<std::pair<Monomial,double>> lap;                   // d2/dx2 + d2/dy2 + d2/dz2
-            for (const auto& t : h)
-                for (int ax=0;ax<3;ax++)
-                    if (t.p[ax]>=2) { Monomial q=t.p; q[ax]-=2; lap.push_back({q, t.c*t.p[ax]*(t.p[ax]-1)}); }
-            for (const auto& [q,c] : lap)
-            {
-                double sum=0.0; for (const auto& [q2,c2] : lap) if (q2==q) sum+=c2;
-                EXPECT_NEAR(sum, 0.0, 1e-10) << "l="<<l<<" not harmonic at x"<<q.n<<"y"<<q.l<<"z"<<q.m;
-            }
-        }
-    }
-}
 
 // --- Increment 2: the 1E spherical evaluator ------------------------------------------------------
 // Two centres on the z-axis, each carrying one s LMultiplet and one d LMultiplet.  Building the evaluator's

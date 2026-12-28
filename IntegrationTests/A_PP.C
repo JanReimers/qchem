@@ -14,6 +14,7 @@
 #include <memory>
 #include <iostream>
 import qchem.BasisSet.Radial.Factory;            // atomic basis blocks for the per-l oracle
+import qchem.Constants;   // Pi
 import qchem.BasisSet;                        // Real_BS
 import qchem.BasisSet.ImplicitAngular_IBS;    // the radial/implicit-Y_lm capability under test
 import qchem.Hamiltonian.Internal.Terms;      // PP_NonLocal (the atomic KB assembly under test)

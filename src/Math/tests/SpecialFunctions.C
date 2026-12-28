@@ -157,3 +157,35 @@ TEST(SpecialFunctions, ANegativeLMaxOrAShortJArrayThrows)
     EXPECT_THROW(SphericalBesselPrime(-1, 1.0, rvec_t(1, 0.0)), std::invalid_argument);
     EXPECT_THROW(SphericalBesselPrime(3, 1.0, SphericalBessel(2, 1.0)), std::invalid_argument);
 }
+
+// For a tiny x the downward recurrence grows by (2l+1)/x per step, up to 1e14, so it must be scaled back well before the largest double.  The answer is the series' first
+// term, x^l/(2l+1)!!, to a relative x^2.
+TEST(SpecialFunctions, SphericalBesselOfATinyArgumentIsItsLeadingTerm)
+{
+    for (double x=1.1e-12; x<1e-8; x*=1.3)
+    {
+        const rvec_t j=qchem::SpecialFunctions::SphericalBessel(6, x);
+        double lead=1.0;
+        for (int l=0; l<=6; l++)
+        {
+            if (l>0) lead*=x/(2*l+1);
+            EXPECT_NEAR(j[l]/lead, 1.0, 1e-13) << "l=" << l << " x=" << x;
+        }
+    }
+}
+
+// Against the polynomials written out, inside [-1,1], at its ends and outside it.
+TEST(SpecialFunctions, LegendrePIsThePolynomial)
+{
+    for (double x : {-1.0,-0.7,0.0,0.3,1.0,1.5})
+    {
+        const double x2=x*x;
+        const std::vector<double> P{1.0, x, (3*x2-1)/2, x*(5*x2-3)/2, (35*x2*x2-30*x2+3)/8, x*(63*x2*x2-70*x2+15)/8};
+        for (int lmax=0; lmax<int(P.size()); lmax++)
+        {
+            const rvec_t p=qchem::SpecialFunctions::LegendreP(lmax, x);
+            ASSERT_EQ(p.size(), size_t(lmax+1));
+            for (int l=0; l<=lmax; l++) EXPECT_NEAR(p[l], P[l], 1e-14*(1.0+std::abs(P[l]))) << "l=" << l << " x=" << x;
+        }
+    }
+}

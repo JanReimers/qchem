@@ -11,6 +11,7 @@
 #include "gtest/gtest.h"
 
 import qchem.BasisSet.Lattice.BandStructure;   // SolveBands, KPath
+import qchem.Constants;   // Pi
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS;
 import qchem.BasisSet.Lattice.LAPW_IBS;
 import qchem.Lattice_3D;                          // UnitCell, Lattice_3D, ReciprocalLattice

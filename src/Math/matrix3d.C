@@ -1,17 +1,27 @@
-//! \file Math/matrix3d.C
-//! \ingroup qcMath
+// File: Math/matrix3d.C  A 3 x 3 matrix, and the eigenvalues of a symmetric one.
 module;
 #include <cassert>
+
+//! \brief qchem.Matrix3D: a 3 x 3 matrix with the usual arithmetic, and \c SymEigen3, the eigenvalues of a symmetric one.
+//! \ingroup qcMath
+//!
+//! For rotations, unit cells, strains and inertia tensors.  Like \ref Vector3D_usage "Vector3D" it is a plain bundle of numbers, and most code uses it through a
+//! short name of \ref Types_usage "qchem.Types", \c rmat3d_t.
+//!
+//! - Elements count from 1: \c M(1,3) is the last one of the first row.  (A Blaze matrix counts from 0.)
+//! - A new matrix is the *identity*, not zero.
+//! - \c * multiplies two matrices, a matrix and a column vector (\c M*v), a row vector and a matrix (\c v*M), or a matrix and a number.
+//! - \c Transpose(M) or \c ~M, \c Determinant(M), \c Invert(M).
+//!
+//! \anchor Matrix3D_usage
+//! \par Usage
+//! \include Math/examples/Matrix3D.C
 export module qchem.Matrix3D;
-import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
+import std.compat;
 export import qchem.Vector3D;
 
-//------------------------------------------------------------------------
-//
-//  Hard coded 3x3 matrix.  Most algebraic operators have
-//  been overloaded.
-//
 export namespace qchem {
+//! \brief Nine elements \f$M_{11}\dots M_{33}\f$ of type \a T: see \ref Matrix3D_usage "qchem.Matrix3D".
 template <class T> class Matrix3D
 {
 public:
@@ -20,21 +30,23 @@ public:
    T M31,M32,M33;
 
 
-  Matrix3D();
+  Matrix3D();   //!< the identity
+  //! From its elements, row by row.
   Matrix3D(const T&,const T&,const T&,
  	   const T&,const T&,const T&,
 	   const T&,const T&,const T&
 	  );
-  explicit Matrix3D(const T& all);   //!< every element \a all (explicit: a scalar never converts to a matrix in an expression)
-  Matrix3D(const T& diag, const T& offdiag);
+  explicit Matrix3D(const T& all);   //!< every element equal to \a all
+  Matrix3D(const T& diag, const T& offdiag);   //!< \a diag on the diagonal and \a offdiag elsewhere
   Matrix3D(const Matrix3D<T>& m);
 
   Matrix3D& operator =(const Matrix3D<T>&);
-  Vector3D<T> GetRow(size_t) const;
-  Vector3D<T> GetCol(size_t) const;
+  Vector3D<T> GetRow(size_t) const;   //!< a row, 1 to 3
+  Vector3D<T> GetCol(size_t) const;   //!< a column, 1 to 3
 
-  //! Element (i,j), 1-indexed.  Through a table of pointers-to-member, not by stepping from &M11: the members are separate
-  //! objects, so pointer arithmetic between them is undefined (qcMath review M11); the table costs one load, as the offset did.
+  // Through a table of pointers-to-member, not by stepping from &M11: the members are separate objects, so pointer arithmetic between
+  // them is undefined (qcMath review M11); the table costs one load, as the offset did.
+  //! \f$M_{ij}\f$, with \a i and \a j counted from 1.
   const T& operator()(size_t i, size_t j) const {return this->*At(i,j);}
         T& operator()(size_t i, size_t j)       {return this->*At(i,j);}
 private:
@@ -122,6 +134,7 @@ bool operator!=(const Matrix3D<T>& a,const Matrix3D<T>& b)
 //
 //  Container stuff.
 //
+//! \f$M^T\f$; \c ~M is the same.
 template <class T> inline Matrix3D<T> Transpose(const Matrix3D<T>& m)
 {
 	return Matrix3D<T>
@@ -211,7 +224,7 @@ Matrix3D<T> operator/(const Matrix3D<T>& m, const T& c)
       );
 }
 
-//! -m, element by element (not transposed: the 9-argument constructor is row-major).
+//! \f$-M\f$.
 template <class T> inline Matrix3D<T> operator-(const Matrix3D<T>& m)
 {
    return Matrix3D<T>
@@ -267,6 +280,7 @@ auto operator*(const Vector3D<T1>& v, const Matrix3D<T2>& m)
    );
 }
 
+//! \f$\det M\f$.
 template <class T> inline T Determinant(const Matrix3D<T>& a)
 {
   return
@@ -276,6 +290,7 @@ template <class T> inline T Determinant(const Matrix3D<T>& a)
   ;
 }
 
+//! \f$M^{-1}\f$.  There is no check for a zero determinant.
 template <class T> inline Matrix3D<T> Invert(const Matrix3D<T>& m)
 {
   T d=(T)(1.0/Determinant(m));
@@ -293,19 +308,20 @@ template <class T> inline Matrix3D<T> Invert(const Matrix3D<T>& m)
 //  real-symmetric-specific (a complex matrix would need the Hermitian variant), so it is NOT a member of
 //  the generic Matrix3D<T>.
 //
-//! Result of SymEigen3: eigenvalue eval[i] with (unit) eigenvector evec[i];  M = sum_i eval[i] evec[i] evec[i]^T.
+//! \brief The result of `SymEigen3`: \f$M=\sum_{i}\lambda_i\,\mathbf{v}_i\mathbf{v}_i^T\f$.
 struct Eigen3
 {
-    double           eval[3];
-    Vector3D<double> evec[3];   //!< the columns of the orthogonal V (M = V diag(eval) V^T)
+    double           eval[3];   //!< the eigenvalues \f$\lambda_i\f$, in ascending order
+    Vector3D<double> evec[3];   //!< the unit eigenvectors \f$\mathbf{v}_i\f$
 };
 
-//! Symmetric 3x3 eigendecomposition by cyclic Jacobi.  Dependency-free (no LAPACK) -- the matrix is tiny.
-//! \c M is ASSUMED symmetric (only the upper triangle's symmetry is relied on).  Eigenvalues come back ASCENDING, each with its
-//! vector; equal eigenvalues keep a fixed order (a selection sort on Jacobi's diagonal, the order PointGroup's ClassifyTop used).
-//! The stop is relative (off-diagonal sum <= 1e-15 of the diagonal's), so a tensor of any magnitude converges to the same precision,
-//! and roundoff off-diagonals of an already-diagonal tensor are left alone (its axes come back exact).  THROWS std::invalid_argument on a non-finite entry and
-//! std::runtime_error if the sweeps do not converge.
+// Dependency-free (no LAPACK): the matrix is tiny.  Equal eigenvalues keep a fixed order (a selection sort on Jacobi's diagonal, the order
+// PointGroup's ClassifyTop used).  The stop is relative (off-diagonal sum <= 1e-15 of the diagonal's), so a tensor of any magnitude converges to the
+// same precision, and roundoff off-diagonals of an already-diagonal tensor are left alone (its axes come back exact).
+//! \brief The eigenvalues and eigenvectors of a real symmetric matrix, by Jacobi rotations.
+//!
+//! \a M is assumed to be symmetric; this is not checked.  A diagonal \a M gives back its axes exactly.  Throws \c std::invalid_argument if an element is not
+//! finite, and \c std::runtime_error if the rotations do not converge.
 Eigen3 SymEigen3(const Matrix3D<double>& M);
 
 template <class T> std::ostream& operator<<(std::ostream& os,const Matrix3D<T>& a);

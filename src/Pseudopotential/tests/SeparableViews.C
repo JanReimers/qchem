@@ -17,6 +17,7 @@
 #include <tuple>             // the slope test's species table
 
 import qchem.Pseudopotential.GTH_Potentials;     // GetGTH, GTH_PP (real HGH parameters)
+import qchem.Constants;   // Pi
 import qchem.Mesh.Quadrature;                     // qcMesh::RadialMesh, MakeRadial
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
 import qchem.Mesh.Radial;   // MakeRadial (V-MESH-FACTORY step 5: qchem.Mesh.Quadrature no longer re-exports the radial factory)

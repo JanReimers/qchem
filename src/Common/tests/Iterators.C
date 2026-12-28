@@ -53,3 +53,28 @@ TEST(Iterators, TheFaceRangeThrowsAtTheElementWithoutTheFaceAndNamesIt)
     try {(void)*it; FAIL() << "element 1 has no Special face";}
     catch (const FaceMissing& e) {EXPECT_NE(std::string(e.what()).find("element 1"), std::string::npos) << e.what();}
 }
+
+TEST(Iterators, BothRangesVisitEveryElementOnceInOrder)
+{
+    const Both a; const Plain b; const Both c;
+    const std::vector<const Face*> v{&a,&b,&c};
+    using C=const std::vector<const Face*>;
+    std::vector<const Face*> seen, faces;
+    for (const Face* f : IndexProxy<C>(&v,v.size()))        seen.push_back(f);
+    for (const Face* f : D_IndexProxy<const Face,C>(&v,v.size())) faces.push_back(f);
+    EXPECT_EQ(seen, v);
+    EXPECT_EQ(faces, v);
+}
+
+TEST(Iterators, APostfixIncrementReturnsWhereItWas)
+{
+    const Both a; const Plain b;
+    const std::vector<const Face*> v{&a,&b};
+    using C=const std::vector<const Face*>;
+    IndexIterator<C> i(&v,0);
+    EXPECT_EQ(*i++, &a);
+    EXPECT_EQ(*i,   &b);
+    D_IndexIterator<const Face,C> j(&v,0);
+    EXPECT_EQ(*j++, &a);
+    EXPECT_EQ(*j,   &b);
+}

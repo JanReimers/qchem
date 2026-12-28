@@ -94,10 +94,10 @@ double Libxc_LDA::GetFxc(double up, double dn, const Spin& s, const Spin& t) con
 {
     if (!(up+dn>0.0)) return 0.0;                       // GetVxc's guard, no stricter (the base class's rule): libxc thresholds both calls alike
     const double rt = t==Spin::Down ? dn : up;
-    if (rt<0.0) return 0.0;                             // GetVxc clamps this channel: v does not move along it
+    if (rt<=0.0) return 0.0;                            // GetVxc clamps this channel: v does not move along it (AT 0: the slope from below)
     if (itsSeparable)
     {
-        if (s!=t || rt==0.0) return 0.0;                // exchange: no cross-channel term; an empty channel has no v
+        if (s!=t) return 0.0;                           // exchange: no cross-channel term
         const double r2=2.0*rt;
         double f; xc_lda_fxc(&itsFunc, 1, &r2, &f);     // dv_x/drho at the doubled density
         return 2.0*f;                                   // chain rule: v^s = v_x(2 rho_s)

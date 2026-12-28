@@ -61,7 +61,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
              "file": "x.bsd",               // OVERRIDE: a .bsd used instead of the file "data" names (no registry entry, no rebuild); `--set basis.file=...`.  A bare name is a shipped BasisSetData file; a relative path resolves beside the deck, then from the repo root; an ABSOLUTE path into the repo (or any checkout's BasisSetData/) is REFUSED with its portable spelling (2026-11-28: a deck must run on any machine)
              "angular": "spherical",      // "cartesian" (default) | "spherical": the spherical lattice view (contaminant-free d/f); refused with VALENCE_LOWQ_SR on a transition-metal cell; the old bool "spherical": true still reads (2026-11-12)
              "trim": [{"Z":28,"l":0,"alpha":0.06}],   // a STATED shell trim (exclusive with autoTrim)
-             "autoTrim": true },           // the pin-22 vet-stage trim at orthoTol (needs it > 0; orthoTol alone never trims)
+             "autoTrim": true },           // the pin-22 vet-stage trim at orthoTol (needs it > 0; orthoTol alone never trims).  Either trim is REFUSED (policy BasisTrim) when it takes an atom's last function of an l its (pseudo-)atom occupies
   "Nelec": 0, "charge": 0,                // Nelec 0 = derived (Σ species valence - charge); a stated Nelec must equal that or the run is REFUSED
   "species": [["Na",9]],                  // per-element valence overrides of the pp set (empty = the material's)
   "pp": "gth-lda-valence",                // the pseudopotential set (absent = the material's)

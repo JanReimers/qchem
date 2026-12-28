@@ -21,7 +21,7 @@ const rvec3vec_t& Mesh::Points() const {return itsR;}
 
 std::unique_ptr<FourierSampler> Mesh::MakeFourierSampler(const FourierBox& b, SamplingTarget* target) const
 {
-    return itsSampling ? itsSampling->Make(itsR, b) : PointSampling::MakeFourierSampler(b, target);
+    return itsSampling ? itsSampling->Make(itsR, b) : PointSet::MakeFourierSampler(b, target);
 }
 
 void Mesh::InstallFourierSampling(std::shared_ptr<const FourierSamplingStrategy> s) {itsSampling=std::move(s);}

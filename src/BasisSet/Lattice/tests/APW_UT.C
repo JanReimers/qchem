@@ -11,6 +11,7 @@
 #include "gtest/gtest.h"
 
 import qchem.BasisSet.Lattice.APW_IBS;
+import qchem.Constants;   // Pi
 import qchem.Lattice_3D;     // UnitCell, Lattice_3D, ReciprocalLattice
 import qchem.Types;
 import qchem.Blaze;

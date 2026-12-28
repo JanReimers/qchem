@@ -1,16 +1,22 @@
-//! \file Math/matrix2d.C
-//! \ingroup qcMath
+// File: Math/matrix2d.C  A 2 x 2 matrix.
 module;
 #include <cassert>
+
+//! \brief qchem.Matrix2D: a 2 x 2 matrix, with the usual arithmetic.
+//! \ingroup qcMath
+//!
+//! The two-dimensional partner of \ref Matrix3D_usage "Matrix3D", with the same conventions: element \c M(i,j) counts from 1, a new matrix is the *identity*
+//! and not zero, and \c * multiplies matrices, vectors and numbers.  The short names \c rmat2d_t and \c rvec2d_t are defined here, not in \c qchem.Types.
+//!
+//! \anchor Matrix2D_usage
+//! \par Usage
+//! \include Math/examples/Matrix2D.C
 export module qchem.Matrix2D;
-import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
+import std.compat;
 export import qchem.Vector2D;
 
-//------------------------------------------------------------------------
-//
-//  Hard coded 2x2 matrix, mirroring Matrix3D.  Default construction is the identity.
-//
 export namespace qchem {
+//! \brief The elements \f$M_{11},M_{12},M_{21},M_{22}\f$, given to the constructor row by row.  A new one is the identity.
 template <class T> class Matrix2D
 {
 public:
@@ -23,11 +29,12 @@ public:
 
    Matrix2D& operator =(const Matrix2D<T>& m) {M11=m.M11;M12=m.M12;M21=m.M21;M22=m.M22;return *this;}
 
-   Vector2D<T> GetRow(size_t r) const {return Vector2D<T>((*this)(r,1),(*this)(r,2));}
-   Vector2D<T> GetCol(size_t c) const {return Vector2D<T>((*this)(1,c),(*this)(2,c));}
+   Vector2D<T> GetRow(size_t r) const {return Vector2D<T>((*this)(r,1),(*this)(r,2));}   //!< row \a r, 1 or 2
+   Vector2D<T> GetCol(size_t c) const {return Vector2D<T>((*this)(1,c),(*this)(2,c));}   //!< column \a c, 1 or 2
 
-   //! Element (i,j), 1-indexed.  Through a table of pointers-to-member, not by stepping from &M11: the members are separate
-   //! objects, so pointer arithmetic between them is undefined (qcMath review M11); the table costs one load, as the offset did.
+   // Through a table of pointers-to-member, not by stepping from &M11: the members are separate objects, so pointer arithmetic between
+   // them is undefined (qcMath review M11); the table costs one load, as the offset did.
+   //! \f$M_{ij}\f$, with \a i and \a j counted from 1.
    const T& operator()(size_t i, size_t j) const {return this->*At(i,j);}
          T& operator()(size_t i, size_t j)       {return this->*At(i,j);}
 private:
@@ -44,6 +51,7 @@ template <class T> inline bool operator==(const Matrix2D<T>& a,const Matrix2D<T>
 { return a.M11==b.M11 && a.M12==b.M12 && a.M21==b.M21 && a.M22==b.M22; }
 template <class T> inline bool operator!=(const Matrix2D<T>& a,const Matrix2D<T>& b) {return !(a==b);}
 
+//! \f$M^T\f$; \c ~M is the same.
 template <class T> inline Matrix2D<T> Transpose(const Matrix2D<T>& m) {return Matrix2D<T>(m.M11,m.M21,m.M12,m.M22);}
 template <class T> inline Matrix2D<T> operator~(const Matrix2D<T>& m) {return Transpose(m);}
 
@@ -82,12 +90,14 @@ auto operator*(const Matrix2D<T2>& m, const Vector2D<T1>& v) {return Vector2D(m.
 template <class T1, class T2> inline
 auto operator*(const Vector2D<T1>& v, const Matrix2D<T2>& m) {return Vector2D(m.M11*v.x + m.M21*v.y, m.M12*v.x + m.M22*v.y);}
 
-//! Outer product  a (x) b :  (a b^T)_{ij} = a_i b_j.
+//! The outer product \f$M_{ij}=a_ib_j\f$.
 template <class T> inline Matrix2D<T> Outer(const Vector2D<T>& a, const Vector2D<T>& b)
 { return Matrix2D<T>(a.x*b.x, a.x*b.y, a.y*b.x, a.y*b.y); }
 
+//! \f$\det M\f$.
 template <class T> inline T Determinant(const Matrix2D<T>& m) {return m.M11*m.M22 - m.M12*m.M21;}
 
+//! \f$M^{-1}\f$.  There is no check for a zero determinant.
 template <class T> inline Matrix2D<T> Invert(const Matrix2D<T>& m)
 {
    T d=(T)(1.0/Determinant(m));
@@ -109,8 +119,8 @@ template <class T> std::ostream& operator<<(std::ostream& os,const Matrix2D<T>& 
 // it alone instead of every importer of Types (module review of qcMath, M1).
 export
 {
-template <typename T> using vec2_t = qchem::Vector2D<T>;
-template <typename T> using mat2d_t = qchem::Matrix2D<T>;
-using rvec2d_t=vec2_t<double>;     // fixed 2-vector (e.g. LAPW matching coefficients)
-using rmat2d_t=mat2d_t<double>;    // fixed 2x2 matrix (e.g. LAPW {u,udot}-basis blocks)
+template <typename T> using vec2_t = qchem::Vector2D<T>;    //!< two numbers
+template <typename T> using mat2d_t = qchem::Matrix2D<T>;   //!< a 2 x 2 matrix
+using rvec2d_t=vec2_t<double>;     //!< two real numbers, e.g. the matching coefficients of an augmented plane wave
+using rmat2d_t=mat2d_t<double>;    //!< a real 2 x 2 matrix
 }

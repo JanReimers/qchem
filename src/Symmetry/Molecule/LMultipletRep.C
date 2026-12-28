@@ -9,7 +9,7 @@
 export module qchem.Symmetry.Molecule.LMultipletRep;
 import std.compat;
 export import qchem.Types;       // rmat_t, rmat3d_t (the fixed 3x3 operation matrix)
-import qchem.Math.Angular;       // Math::Monomial (the Monomials() soft capability)
+import qchem.Math.SolidHarmonics;       // Math::Monomial (the Monomials() soft capability)
 
 export namespace qchem::Symmetry::Molecule
 {

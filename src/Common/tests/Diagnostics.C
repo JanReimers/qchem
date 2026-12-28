@@ -54,3 +54,20 @@ TEST(Diagnostics, ScopedSwitchesOneIdForATestAndRestores)
     EXPECT_FALSE(D::Value("mesh_ortho").has_value());
 }
 
+
+TEST(Diagnostics, ScopesNestAndTheValueOffSwitchesOneOff)
+{
+    const D::Scoped outer("mesh_ortho", "4");
+    {
+        const D::Scoped inner("mesh_ortho", "off");
+        EXPECT_FALSE(D::Enabled("mesh_ortho"));
+    }
+    EXPECT_EQ(*D::Value("mesh_ortho"), "4") << "the outer scope's value is back";
+}
+
+TEST(Diagnostics, EmptyItemsInAListAreIgnored)
+{
+    std::vector<std::string> unknown;
+    EXPECT_EQ(D::ParseList(",dm_rank,,", unknown).size(), 1u);
+    EXPECT_TRUE(unknown.empty());
+}

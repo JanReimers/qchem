@@ -240,7 +240,7 @@ template <class T> std::vector<typename ΔH<T>::ChannelAlong> ΔH<T>::MakeAlong(
             {
                 const hmat_t<T>& d=t.blocks[c];
                 T q(0.0);
-                for (std::size_t i=0;i<n;i++) { T r(0.0); for (std::size_t j=0;j<n;j++) r+=d(i,j)*U(j,k); q+=blazem::conjs(U(i,k))*r; }
+                for (std::size_t i=0;i<n;i++) { T r(0.0); for (std::size_t j=0;j<n;j++) r+=d(i,j)*U(j,k); q+=blazem::conj(U(i,k))*r; }
                 row.push_back(std::real(q));
             }
             out[c].byTerm.push_back(std::move(row));

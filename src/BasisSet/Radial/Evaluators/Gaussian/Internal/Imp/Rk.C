@@ -3,7 +3,7 @@ module;
 #include <cassert>
 module qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.Rk; 
 import std.compat;
-import qchem.Math.GaussianSlater;   // SlaterHalves: the one Gaussian R^k kernel (D-RK-ONCE)
+import qchem.Math.Rk_Gaussian;   // Rk_GaussianHalves
 import qchem.Blaze;
 
 using std::cout;
@@ -19,17 +19,17 @@ namespace qchem::Gaussian
 //    0 <= Lab_m=0.5*(la+lb  -k) <= 2LMax+1
 //    1 <= Lcd_p=0.5*(lc+ld+2+k) <=  LMax
 //
-//  The look-up tables come from Math::SlaterHalves (its declaration carries the derivation).
+//  The look-up tables come from Math::Rk_GaussianHalves (its declaration carries the derivation).
 //
 RkEngine::RkEngine(double _eab, double _ecd, size_t _LMax)
  : eab(_eab), ecd(_ecd), itsLMax(_LMax), Iab(itsLMax+1,2*itsLMax+2,0.0), Icd(itsLMax+1,2*itsLMax+2,0.0)
 {
-    // Column m (1..2LMax+1) of Iab is the s<r half with ab OUTSIDE, for outer powers b=n+1 (row n): Math::SlaterHalves, the one Gaussian
+    // Column m (1..2LMax+1) of Iab is the s<r half with ab OUTSIDE, for outer powers b=n+1 (row n): Math::Rk_GaussianHalves, the one Gaussian
     // R^k kernel (CleanCode D-RK-ONCE); Icd the same with cd outside.  Column 0 is never read (m >= 1: every density carries r^2).
     for (size_t m=1;m<Iab.columns();m++)
     {
-        const rvec_t hab=Math::SlaterHalves(eab, ecd, int(m), int(itsLMax+1));
-        const rvec_t hcd=Math::SlaterHalves(ecd, eab, int(m), int(itsLMax+1));
+        const rvec_t hab=Math::Rk_GaussianHalves(eab, ecd, int(m), int(itsLMax+1));
+        const rvec_t hcd=Math::Rk_GaussianHalves(ecd, eab, int(m), int(itsLMax+1));
         for (size_t n=0;n<=itsLMax;n++) { Iab(n,m)=hab[n]; Icd(n,m)=hcd[n]; }
     }
 }

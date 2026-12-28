@@ -13,11 +13,12 @@ add_executable(UTRadial_BS gtestmain.C
    DiracIntegral.C 
    ERI4.C 
    GaussianIntegral.C 
-   GaussianRk.C          # RkEngine reads the one Gaussian R^k kernel (D-RK-ONCE)
+   GaussianRk.C          # the Gaussian RkEngine reads Math::Rk_Gaussian
 #    GaussianERIIntegral.C
    RelAngular.C 
 #    OpenMP.C
    SlaterIntegral.C 
+   SlaterRk.C            # the Slater RkEngine reads Math::Rk_Slater
 )
 
 target_compile_definitions(UTRadial_BS PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})

@@ -267,7 +267,7 @@ template <class T> hmat_t<T> tHamiltonianImp<T>::MakeMatrix(const tobs_t<T>* bs,
     // call site instead of silently returning a plausible-but-wrong matrix.  See ChargeDensity::Lineage.
     assert((!cd || cd->isActive()) && "Hamiltonian::MakeMatrix computing with a superseded charge density");
     int n=bs->GetNumFunctions();
-    hmat_t<T> H=blazem::zeroH<T>(n);
+    hmat_t<T> H(n, 0.0);
     // Static terms need no density; the others are left out while there is no guess for the charge density.
     ForEachTerm([&](const TermView<T>& t){ if (cd || t.GetFamily()==TermView<T>::Family::Static) H+=t.GetMatrix(bs,S,cd,wholeBasis).Ref(); });
     return H;
@@ -317,7 +317,7 @@ template <class Imp> hmat_t<double> HamiltonianImp_RealBlock<Imp>::MakeMatrix(co
 {
     assert((!cd || cd->isActive()) && "Hamiltonian::MakeMatrix computing with a superseded charge density");
     int n=bs->GetNumFunctions();
-    hmat_t<double> H=blazem::zeroH<double>(n);
+    hmat_t<double> H(n, 0.0);
     // A whole-system HF term THROWS (no periodic exact exchange: a real block asked of one is a wiring error), as before only with a density.
     self().ForEachTerm([&](const TermView<dcmplx>& t){ if (cd || t.GetFamily()==TermView<dcmplx>::Family::Static) H+=t.GetRealMatrix(bs,S,cd).Ref(); });
     return H;

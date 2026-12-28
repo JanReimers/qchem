@@ -13,7 +13,7 @@ import qchem.ChargeDensity.SeedCD;    // SeedCD (the plane-wave SAD seed, dcmplx
 import qchem.ChargeDensity.AtomicDensity;    // GetAtomicDensity, RadialDensity, RecentredAtomicDensity
 import qchem.BasisSet.Orbital_DFT_IBS;           // Orbital_DFT_IBS<dcmplx> (the PW block: CreateCDFitBasisSet for the seed)
 import qchem.Structure;                       // Structure, Atom (atom Z + positions)
-import qchem.Blaze;                           // blazem::zeroH, hmat_t
+import qchem.Blaze;                           // hmat_t
 import qchem.Types;                           // dcmplx
 import qchem.Reporting;                       // report::Scope (SeedFit), report::Set (the seed files what it built, one level in)
 
@@ -125,7 +125,7 @@ template <class T> static ρ* UniformSeed(const BasisSet::tBasisSet<T>* bs, cons
         {
             const size_t n = rb->GetNumFunctions();
             const int    N = ec->GetN(irr);
-            hmat_t<double> D0=blazem::zeroH<double>(n);
+            hmat_t<double> D0(n, 0.0);
             for (size_t i=0;i<n;i++) D0(i,i)=double(N)/double(n);
             // The run's density group, like every composite of this run (SolidState): the seed's ρ̃ AND its raster are star-averaged
             // under it.  Before 2026-11-09 this composite held no ops, yet its raster was averaged anyway (the fit basis carried
@@ -138,7 +138,7 @@ template <class T> static ρ* UniformSeed(const BasisSet::tBasisSet<T>* bs, cons
     const tobs_t<T>* block = (*bs)[0];
     const size_t     n     = block->GetNumFunctions();
     const int        N     = ec->GetN(irr);
-    hmat_t<T> D0=blazem::zeroH<T>(n);
+    hmat_t<T> D0(n, 0.0);
     for (size_t i=0;i<n;i++) D0(i,i)=T(double(N)/double(n));
     return maker.Make<T>(D0, block, bs->GetOverlap().template Of<T>()[SpatialIrrep(block->GetSymt())], irr).release();
 }

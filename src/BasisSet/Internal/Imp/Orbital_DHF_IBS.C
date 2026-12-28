@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.BasisSet.Internal.Orbital_DHF_IBS;
 import std.compat;
+import qchem.Constants;   // c_light
 import qchem.BasisSet.BasisCache;
 import qchem.Blaze;
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
@@ -40,7 +41,7 @@ template <class T> smat_t<T> Orbital_RKB_IBS_Imp<T>::merge_diag(const smat_t<T>&
 {
     size_t Nl=l.rows();
     size_t Ns=s.rows();
-    smat_t<T> ls=blazem::zero<T>(Nl+Ns);
+    smat_t<T> ls(Nl+Ns, 0.0);
     for (auto i:iv_t(0,Nl))
         for (auto j:iv_t(i,Nl))
             ls(i,j)=l(i,j);
@@ -54,7 +55,7 @@ template <class T> smat_t<T> Orbital_RKB_IBS_Imp<T>::merge_off_diag(const mat_t<
     size_t Nl=ls.rows();
     size_t Ns=ls.columns();
     assert(Nl==Ns);
-    smat_t<T> k=blazem::zero<T>(Nl+Ns);
+    smat_t<T> k(Nl+Ns, 0.0);
     for (auto i:iv_t(0,Nl))
         for (auto j:iv_t(0,Nl))
             k(i,Ns+j)=ls(i,j);
@@ -88,7 +89,7 @@ template <class T> smat_t<T> Orbital_RKB_IBS_Imp<T>::MakeNuclear(const Structure
 template <class T> smat_t<T> Orbital_RKB_IBS_Imp<T>::MakeRestMass() const
 {
     smat_t<T> rs=itsRKBS->MakeOverlap();
-    smat_t<T> rl=blazem::zero<T>(rs.rows());
+    smat_t<T> rl(rs.rows(), 0.0);
     return merge_diag(rl,rs);
 }
 

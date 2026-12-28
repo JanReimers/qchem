@@ -11,7 +11,7 @@ import qchem.BasisSet.AoLMultipletSource;
 import qchem.BasisSet.BareCoulombSource;        // the bare integrals a manifold is built over (ACBN0)            // the LMultiplet layout a manifold is selected from
 import qchem.Symmetry.Molecule.OperationRep;    // AoLMultiplet (+ LMultipletRep::L / Monomials)
 import qchem.Symmetry.Molecule.SphericalRep;    // SphericalLMultipletRep -- the site group on a pseudo-atomic manifold's harmonics
-import qchem.Math.Angular;                      // Math::SphericalLMultiplet (the set's m convention)
+import qchem.Math.SolidHarmonics;                      // Math::SphericalLMultiplet (the set's m convention)
 import qchem.BasisSet.AtomCentredSet;           // the pseudo-atomic projector functions + the block's overlaps with them
 import qchem.Reporting;                         // the term's own [+U] line (pin 17: contemporaneous)
 import qchem.Timing;      // the timing ledger
@@ -48,7 +48,7 @@ template <class U> LowdinProjector<U>::LowdinProjector(const hmat_t<U>& S, const
         for (size_t j=0;j<n;j++)
         {
             U s=U(0);
-            for (size_t k=0;k<n;k++) s+=V(i,k)*std::sqrt(std::max(w[k],0.0))*blazem::conjs(V(j,k));
+            for (size_t k=0;k<n;k++) s+=V(i,k)*std::sqrt(std::max(w[k],0.0))*blazem::conj(V(j,k));
             half(i,j)=s;
         }
     for (size_t M=0;M<columns.size();M++)
@@ -80,7 +80,7 @@ template <class U> Projections LowdinProjector<U>::Forward(const hmat_t<U>& D) c
             for (size_t b=0;b<m;b++)
             {
                 U s=U(0);
-                for (size_t i=0;i<T.rows();i++) s+=blazem::conjs(T(i,a))*DT(i,b);   // (T^dagger D T)_{ab}
+                for (size_t i=0;i<T.rows();i++) s+=blazem::conj(T(i,a))*DT(i,b);   // (T^dagger D T)_{ab}
                 out[at+a*m+b]=RealPart(s);   // Hermitian after the k-sum; the imaginary part is checked by the term
             }
         at+=m*m;
@@ -104,7 +104,7 @@ template <class U> hmat_t<U> LowdinProjector<U>::Adjoint(const rvec_t& W) const
     }
     hmat_t<U> H(n);
     for (size_t i=0;i<n;i++)
-        for (size_t j=i;j<n;j++) H(i,j)=U(0.5)*(V(i,j)+blazem::conjs(V(j,i)));   // symmetrise the roundoff away
+        for (size_t j=i;j<n;j++) H(i,j)=U(0.5)*(V(i,j)+blazem::conj(V(j,i)));   // symmetrise the roundoff away
     return H;
 }
 
@@ -129,7 +129,7 @@ template <class U> static mat_t<U> InverseSqrt(const hmat_t<U>& O, const char* w
     if (w[0]<=1e-8*w[m-1]) throw std::runtime_error(what);
     mat_t<U> R(m,m);
     for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++)
-    { U t=U(0); for (size_t k=0;k<m;k++) t+=V(a,k)*(1.0/std::sqrt(w[k]))*blazem::conjs(V(b,k)); R(a,b)=t; }
+    { U t=U(0); for (size_t k=0;k<m;k++) t+=V(a,k)*(1.0/std::sqrt(w[k]))*blazem::conj(V(b,k)); R(a,b)=t; }
     return R;
 }
 
@@ -188,7 +188,7 @@ template <class U> hmat_t<U> LowdinProjector<U>::Represented(const mat_t<U>& B, 
     for (size_t a=0;a<m;a++) for (size_t b=a;b<m;b++)
     {
         U t=U(0);
-        for (size_t k=0;k<n;k++) if (w[k]>floor) t+=blazem::conjs(X(k,a))*X(k,b)/w[k];
+        for (size_t k=0;k<n;k++) if (w[k]>floor) t+=blazem::conj(X(k,a))*X(k,b)/w[k];
         R(a,b)= a==b ? U(RealPart(t)) : t;   // a Hermitian diagonal is real
     }
     return R;
@@ -1036,7 +1036,7 @@ template <class U> hmat_t<U> Hubbard_U::MakeMatrixT(const tobs_t<U>* bs, const S
     if (it==itsChannels.end())
         throw std::logic_error("Hubbard_U: asked for a spin block this term was not built for (SpinIrreps(g))");
     const Channel& ch=it->second;
-    if (ch.W.size()==0 || ch.W.size()!=NumCoefficients()) return blazem::zeroH<U>(bs->GetNumFunctions());   // before any density (both 0 on the seed)
+    if (ch.W.size()==0 || ch.W.size()!=NumCoefficients()) return hmat_t<U>(bs->GetNumFunctions(), 0.0);   // before any density (both 0 on the seed)
     return Projector<U>(orb).Adjoint(ch.W);                       // V_k = T_k W T_k^dagger
 }
 chmat_t Hubbard_U::MakeMatrix(const cobs_t* bs, const Spin& s, DensityID id) const {return MakeMatrixT<dcmplx>(bs,s,id);}

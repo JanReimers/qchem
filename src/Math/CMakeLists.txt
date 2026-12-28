@@ -1,51 +1,45 @@
-# qcMath: the math leaf library (pulled out of qcCommon).  Independent of qcCommon.
-#   - qchem.CMath  : <cmath> + Constants/IntPow/Factorials (the leaf the math core imports)
-#   - qchem.Math   : lean umbrella for outside consumers (re-exports CMath)
-#   - Types/Blaze, fixed Vector/Matrix 2D+3D, SpecialFunctions, FFT,
-#     ScalarFunction, VectorFunction
+# qcMath: the math leaf library; it links no other qchem library.  Its modules, by purpose: qcMath.dox.
 add_library(qcMath)
 # Module implementation units (no module interface; not part of the BMI file set).
 target_sources(qcMath PRIVATE
-    Imp/PointSampling.C
-    Imp/GaussianSlater.C
+    Imp/PointSet.C
+    Imp/RkDerivatives.C   # the recursion under both R^k modules
+    Imp/Rk_Gaussian.C
+    Imp/Rk_Slater.C
     Imp/SpecialFunctions.C  # the spherical Bessel / Legendre bodies (qcMath review M5)
     Imp/NUFFT.C         # the type-2 NUFFT plan bodies (qcMath review M6)
-    Imp/Angular.C       # the solid-harmonic generators (M6)
-    Imp/SolidHarmonics.C  # RealYlm, YlmCartesian, MultiplyR2 (M6)
+    Imp/SolidHarmonics.C  # the generated and tabulated harmonics, RealYlm, YlmCartesian, MultiplyR2
     Imp/DIIS.C          # the DIIS bordered-system solve (M6)
     Imp/Matrix3D.C      # SymEigen3 (M6)
     Imp/FFT.C           # the FFT bodies: PocketFFT stays out of the qchem.FFT BMI
-    Imp/Projections.C   # the projections record's out-of-line bodies (HeldBytes)
+    Imp/Projections.C   # the projections record and the arithmetic on ΔG_Map
     Imp/BlasProducts.C  # the explicit BLAS products (cblas_*)
     )
 target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
-    Constants.cpp
+    Constants.C
     intpow.C
     Factorials.C
-    CMath.C
-    Math.C
     BlazeCore.C
     Blaze.C
     BlasProducts.C                        # explicit BLAS products for the shapes Blaze keeps on its own kernel (n x n result, long reduction)
-    ReadOnly.C                            # an owning read-only matrix returned by value (V-CACHED-TABLE-RETURN prototype)
     Types.C
     vector2d.C
     vector3d.C
     matrix2d.C
     matrix3d.C
     SpecialFunctions.C
-    Angular.C
-    GaussianSlater.C                      # the Gaussian Slater integral R^k kernel, below both radial and atom-centred sets (D-RK-ONCE)
+    Internal/RkDerivatives.C
+    Rk_Gaussian.C                         # Slater integrals R^k between Gaussian densities
+    Rk_Slater.C                           # Slater integrals R^k between Slater densities
     SolidHarmonics.C
     Gaussian.C
     FFT.C
     NUFFT.C
-    PointSampling.C
+    PointSet.C
     ScalarFunction.C
     VectorFunction.C
     DIIS.C
     Projections.C
-    PositionJet.C
     NanMax.C                              # a max that propagates a NaN: every max-error gate (CleanCode D-NAN-SWALLOW-GATE; here since D-NANMAX-HOME)
 )
 
@@ -60,3 +54,4 @@ target_link_libraries(qcMath PUBLIC)
 target_link_libraries(qcMath PRIVATE openblas)   # qchem.BlasProducts calls cblas_* whatever QCHEM_BLAZE_BLAS says (OpenBLAS is required)
 
 add_subdirectory(tests)
+add_subdirectory(examples)

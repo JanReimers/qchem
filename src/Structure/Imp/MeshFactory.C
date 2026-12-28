@@ -233,7 +233,7 @@ static double MinInterplanarSpacing(const UnitCell& cell)
 {
     const Matrix3D<double>& A=cell.GetCellMatrix();
     Matrix3D<double> Minv=Invert(Transpose(A)*A);
-    return 1.0/sqrt(max(Minv(1,1),max(Minv(2,2),Minv(3,3))));
+    return 1.0/sqrt(std::max(Minv(1,1),std::max(Minv(2,2),Minv(3,3))));
 }
 
 qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp,
@@ -378,8 +378,8 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
             tot.im+=c.im; tot.pset+=c.pset;
             tot.retest+=c.retest; tot.final_+=c.final_; tot.bound+=c.bound;
             tot.dead+=c.dead; tot.deadWork+=c.deadWork;
-            tot.imMax=max(tot.imMax,size_t(c.im)); tot.psetMax=max(tot.psetMax,size_t(c.pset));
-            tot.layerMax=max(tot.layerMax,size_t(c.layers));
+            tot.imMax=std::max(tot.imMax,size_t(c.im)); tot.psetMax=std::max(tot.psetMax,size_t(c.pset));
+            tot.layerMax=std::max(tot.layerMax,size_t(c.layers));
         }
         // GPW_BECKE_ATOMS: the PER-ATOM breakdown.  Sum(w) is the partition's share of unity assigned to
         // this atom -- for two crystallographically EQUIVALENT atoms it must be identical, and so must the
@@ -417,7 +417,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
         case qcMesh::RadialKind::DE2:    return "DE2"; }
       return "?"; };
     size_t nDirs=0;
-    if (angPerAtom) for (const auto& a : *angPerAtom) nDirs=max(nDirs, a.size());
+    if (angPerAtom) for (const auto& a : *angPerAtom) nDirs=std::max(nDirs, a.size());
     else            nDirs=ang.size();
     size_t total=0;
     if (angPerAtom) for (const auto& a : *angPerAtom) total+=size_t(rad.size())*a.size();
@@ -442,13 +442,13 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
                  <<"\n[Becke count] BeckeCutoff/live-pt: final="<<tot.final_/perPt
                  <<" retest="<<tot.retest/perPt<<" bound="<<tot.bound/perPt
                  <<"  TOTAL="<<double(calls)
-                 <<"  shares: final="<<100.0*tot.final_/double(max(calls,size_t(1)))<<"%"
-                 <<" retest="<<100.0*tot.retest/double(max(calls,size_t(1)))<<"%"
+                 <<"  shares: final="<<100.0*tot.final_/double(std::max(calls,size_t(1)))<<"%"
+                 <<" retest="<<100.0*tot.retest/double(std::max(calls,size_t(1)))<<"%"
 
                  <<"\n[Becke count] P-set members ending at P=0: "
-                 <<100.0*tot.dead/double(max(tot.pset,size_t(1)))<<"% of members, "
-                 <<100.0*tot.deadWork/double(max(tot.final_,size_t(1)))<<"% OF THE FINAL-LOOP WORK => "
-                 <<1.0/(1.0-double(tot.deadWork)/double(max(tot.final_,size_t(1))))<<"x if avoided"<<std::endl;
+                 <<100.0*tot.dead/double(std::max(tot.pset,size_t(1)))<<"% of members, "
+                 <<100.0*tot.deadWork/double(std::max(tot.final_,size_t(1)))<<"% OF THE FINAL-LOOP WORK => "
+                 <<1.0/(1.0-double(tot.deadWork)/double(std::max(tot.final_,size_t(1))))<<"x if avoided"<<std::endl;
     }
     // ONE LEVEL IN (user ruling 2026-11-02): the CALLER opened a report::Scope naming itself; the builder writes its fields
     // there and picks no key.  Was a root-anchored EmitAt("grids","becke") -- one key, so a second Becke mesh overwrote it.
@@ -521,7 +521,7 @@ void ReportMeshPlaneWaveOrtho(const UnitCell& cell, const qcMesh::Mesh& mesh)
         if (g2<1e-20) { t0=t; continue; }             // Delta G = 0: the T(0)/Omega == 1 self-check
         const double gg=sqrt(g2);
         size_t b=0; while (b+1<kNBin && gg>=edge[b]) b++;
-        binMax[b]=max(binMax[b],t); binSum[b]+=t; binN[b]++;
+        binMax[b]=std::max(binMax[b],t); binSum[b]+=t; binN[b]++;
     }
     std::cout<<"[mesh ortho] npts="<<R.size()<<"  T(0)/Omega="<<t0
              <<" (must be 1)  |Delta G| box M="<<M<<std::endl;

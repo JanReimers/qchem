@@ -410,7 +410,7 @@ public:
     virtual hmat_t<T> Adjoint(const rvec_t& v) const override
     {
         assert(v.size()==itsG.dense.size() && "DensePairProjectionIntegrator::Adjoint: one coefficient per fit function");
-        hmat_t<T> J=blazem::zeroH<T>(itsG.dense.empty() ? 0 : itsG.dense[0].rows());
+        hmat_t<T> J(itsG.dense.empty() ? 0 : itsG.dense[0].rows(), 0.0);
         for (size_t a=0; a<v.size(); ++a) J+=v[a]*itsG.dense[a];
         return J;
     }

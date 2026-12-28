@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.Symmetry.Lattice_3D.SpaceGroup;
 import std.compat;
+import qchem.Constants;   // Pi
 
 namespace qchem::Symmetry::Lattice_3D
 {

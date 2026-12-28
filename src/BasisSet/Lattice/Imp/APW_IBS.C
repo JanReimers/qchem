@@ -4,6 +4,7 @@ module;
 
 module qchem.BasisSet.Lattice.APW_IBS;
 import std.compat;
+import qchem.Constants;   // Cube, FourPi, Pi
 import qchem.Symmetry.Factory;   // BlochFactory
 import qchem.SpecialFunctions;   // SphericalBessel, SphericalBessel1, SphericalBesselPrime, LegendreP
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs
@@ -56,7 +57,7 @@ chmat_t APW_IBS::MakeSecular(double E) const
     std::vector<rvec_t> jKR(n);
     for (size_t i=0; i<n; i++) jKR[i]=SpecialFunctions::SphericalBessel(lmax, kg.Norm(i)*Rmt);
 
-    chmat_t G=blazem::zeroH<dcmplx>(n);
+    chmat_t G(n, 0.0);
     for (size_t i=0; i<n; i++)
         for (size_t j=i; j<n; j++)
         {

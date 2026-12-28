@@ -33,7 +33,7 @@ import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // the identify-and-standa
 import qchem.Symmetry.Group;                   // TranslationGroup: what the periodic A1 set forces (Group face step 3a)
 import qchem.Symmetry.Lattice_3D.Fold;         // MapsMeshOntoItself: a +U k-sum completion needs a fold that respects the mesh
 import qchem.ChargeDensity.DensitySampler;     // LatticeSummedSet: the periodic A1 set + its translations
-import qchem.Blaze;                            // blazem::conjs (the u_bands weights)
+import qchem.Blaze;                            // blazem::conj (the u_bands weights)
 import qchem.PseudoAtomOrbital;                // the pseudo-atom l orbital: the +U projector (HubbardProjectorPlan D5)
 import qchem.Orbitals;                         // TOrbitals/TOrbital -- the ACBN0 feed (EstimateHubbardU)
 import qchem.Diagnostics;                      // u_bands: the per-band +U slot weights (QCHEM_DIAGNOSTICS=u_bands[=N])
@@ -1910,7 +1910,7 @@ void ReportBandSlotWeights(const std::string& label, const qchem::WaveFunction::
                     double w=0.0;
                     const size_t m=amp[M].rows();
                     if (!P) for (size_t a=0;a<m;a++) w+=std::norm(amp[M](a,i));
-                    else    for (size_t a=0;a<m;a++) for (size_t b2=0;b2<m;b2++) w+=std::real(blazem::conjs(amp[M](a,i))*(*P)(a,b2)*amp[M](b2,i));
+                    else    for (size_t a=0;a<m;a++) for (size_t b2=0;b2<m;b2++) w+=std::real(blazem::conj(amp[M](a,i))*(*P)(a,b2)*amp[M](b2,i));
                     b.w[c]+=w;
                 }
             bySpin[s].push_back(std::move(b));
@@ -4624,7 +4624,7 @@ ManifoldWalk WalkManifolds(const qchem::WaveFunction::cWaveFunction& wf, const q
             rmat_t n(m,m,0.0);
             for (size_t i=0;i<occ.size();i++)
                 for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++)
-                    n(a,b)+=occ[i]->GetOccupation()*std::real(amp[M](a,i)*blazem::conjs(amp[M](b,i)));
+                    n(a,b)+=occ[i]->GetOccupation()*std::real(amp[M](a,i)*blazem::conj(amp[M](b,i)));
             n*=w;
             auto add=[&](rmat_t& to, double share){ if (to.rows()==0) to=rmat_t(m,m,0.0); to+=share*n; };
             if      (ir.ms==qchem::Spin::Up)   add(nUp[M],1.0);

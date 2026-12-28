@@ -10,7 +10,7 @@
 export module qchem.Symmetry.Molecule.CartesianRep;
 import std.compat;
 export import qchem.Symmetry.Molecule.LMultipletRep;   // LMultipletRep (the abstraction this implements), rmat_t / Matrix3D
-export import qchem.Math.Angular;                 // Monomial (the shared Cartesian-exponent type)
+export import qchem.Math.SolidHarmonics;                 // Monomial (the shared Cartesian-exponent type)
 
 export namespace qchem::Symmetry::Molecule
 {

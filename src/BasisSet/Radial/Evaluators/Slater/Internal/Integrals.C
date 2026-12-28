@@ -4,7 +4,8 @@
 //! \ingroup qcRadial_BS
 export module qchem.BasisSet.Radial.Evaluators.Slater.Internal.Integrals; 
 import std.compat;
-import qchem.Math;
+import qchem.Constants;   // FourPi
+import qchem.Factorials;   // Factorial
 
 export namespace qchem::Slater
 {

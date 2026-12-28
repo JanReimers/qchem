@@ -11,6 +11,7 @@
 #include "gtest/gtest.h"
 
 import qchem.BasisSet.Lattice.LAPW_IBS;
+import qchem.Constants;   // Pi
 import qchem.Lattice_3D;
 import qchem.LASolver;
 import qchem.Types;

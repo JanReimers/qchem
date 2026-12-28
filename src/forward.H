@@ -26,6 +26,7 @@ class CollocationRouteTests;    // src/BasisSet/Gaussian/tests/M_TransitionCollo
                                 // KERNEL A/B (separable cube vs box walk, exp recurrence vs direct exp) sets the MnD evaluator's private route.
 class BlockedDensityTests;    // src/Calculation/tests/RunPolicyLeak.C -- WHICH ρ route built a converged composite's blocks (factored or
                                 // direct): the composite's face never names its blocks' realization (D-MUTABLE-STATICS-RUNPOLICY leak).
+class FixedDCanaryTests;        // src/Calculation/tests/FixedDCanary.C -- a restored D on a point built only up to its Hamiltonian, no iterator
 class BandsTests;               // src/Calculation/tests/Bands.C -- the band pass at the mesh's own k against the run's own basis and
                                 // Hamiltonian at the converged density (SolidCalculation keeps both private).
 class GDMNoDescentTests;        // src/Calculation/tests/GDMNoDescent.C -- a term whose F carries what its energy does not (H ≠ dE/dD on purpose) is added to

@@ -1,24 +1,30 @@
-// File: Math/Gaussian.C  One radial Gaussian term -- a function, with no context.
-//! \file Math/Gaussian.C
-//! \brief One radial Gaussian term -- a function, with no context.
+// File: Math/Gaussian.C  One radial Gaussian term (V1.2: it replaced two byte-identical structs in two modules).
+
+//! \brief qchem.Math.Gaussian: one term \f$c\,r^{2n}e^{-\alpha r^2}\f$ of a radial function written as a sum of Gaussians.
 //! \ingroup qcMath
-module;
+//!
+//! A pseudopotential, a projector or a fitted density can be given as a list of these terms:
+//! \f[ f(r)=\sum_t c_t\,r^{2n_t}\,e^{-\alpha_tr^2}. \f]
+//! A basis of Gaussian functions integrates such an \f$f\f$ in closed form, where a general \f$f(r)\f$ needs a numerical integration.  So the object that has
+//! the function hands out the list, and the basis set that receives it need not know what the function is.
+//!
+//! The type holds the three numbers and nothing else.  A factor \f$r^l\f$ of an angular momentum channel is not part of the term: whoever owns the
+//! channel knows \f$l\f$.
+//!
+//! \anchor Gaussian_usage
+//! \par Usage
+//! \include Math/examples/Gaussian.C
 export module qchem.Math.Gaussian;
 
 export namespace qchem::Math
 {
 
-//! \brief One term \f$c\,r^{2n}\,e^{-\alpha r^2}\f$: an even polynomial times a Gaussian, in a radial variable.
-//! Pure data, no dependencies.  Anything that expands a radial function in closed Gaussian form -- a
-//! pseudopotential's short-range core, a Kleinman-Bylander projector, a fitted density -- speaks in these; a
-//! consumer holding a Gaussian basis can then integrate against them analytically instead of by quadrature.
-//! (V1.2: this ONE type replaced two byte-identical structs that lived in two modules purely so neither would
-//! name the other.  A channel's \f$r^l\f$, where there is one, is carried by the owner, not the term.)
+//! One term \f$c\,r^{2n}e^{-\alpha r^2}\f$.
 struct Gaussian
 {
-    double c;       //!< coefficient
-    int    n;       //!< polynomial degree, as \f$r^{2n}\f$
-    double alpha;   //!< exponent
+    double c;       //!< the coefficient \f$c\f$
+    int    n;       //!< half the power of \f$r\f$: the term has \f$r^{2n}\f$
+    double alpha;   //!< the exponent \f$\alpha\f$
     bool operator==(const Gaussian&) const = default;
 };
 

@@ -52,8 +52,12 @@ public:
     //! Note v_c^sigma COUPLES both channels (through r_s and zeta) -- it is NOT a function of rho_sigma alone.
     virtual double GetVxc(double rup, double rdn, const Spin& s) const override;
     //! The kernel \f$f_c^{\sigma\sigma'}=\partial v_c^\sigma/\partial\rho_{\sigma'}\f$ (Enzyme, forward over reverse).
-    //! At full polarization it diverges (\f$f''(\zeta)\propto(1\mp\zeta)^{-2/3}\f$), so the minority channel is
-    //! floored at a stated \f$\zeta\f$ threshold first (Imp/VWN_Correlation.C, \c kZetaThreshold).
+    //! A NEGATIVE channel (ringing): \c GetVxc reads the fully polarized point of the same total, so the kernel is that map's slope,
+    //! \f$dv^\sigma(\rho,\zeta=\pm1)/d\rho\f$ for either \f$\sigma'\f$ -- finite, and not symmetric in \f$\sigma\sigma'\f$.
+    //! AT an empty channel (\f$\rho_\downarrow=0,\rho_\uparrow>0\f$) \f$v^\downarrow\f$ has a kink: its slope from above is infinite
+    //! (\f$f''(\zeta)\propto(1\mp\zeta)^{-2/3}\f$), the one from below finite.  The kernel answers the one from BELOW; an exactly empty
+    //! channel has no \f$\delta\rho\f$ to multiply it.  A tiny POSITIVE minority is floored at a stated \f$\zeta\f$ threshold
+    //! (Imp/VWN_Correlation.C, \c kZetaThreshold).
     virtual double GetFxc(double rup, double rdn, const Spin& s, const Spin& t) const override;
 
     virtual TermRoles Role() const override {return TermRole::Correlation;}   //!< VWN: correlation only

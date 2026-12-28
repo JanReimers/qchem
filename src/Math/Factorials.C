@@ -1,23 +1,31 @@
 // File: Factorials.C  The compile-time factorial table and its checked runtime lookup.
-//! \file Math/Factorials.C
-//! \brief The compile-time factorial table and its checked runtime lookup.
+//
+// Built at COMPILE time by a constexpr function: no runtime initialisation pass, no static-initialisation order, no mutable global.  (The
+// double-factorial and 2^n tables had no client and were removed, qcMath review M4.  A raw Fact[n] past the end reads garbage in Release: the
+// Hermite3 failure mode, CLAUDE.md "Where to check".)
+
+//! \brief qchem.Factorials: \f$n!\f$ for \f$0\le n\le19\f$, from a table built by the compiler.
 //! \ingroup qcMath
-module;
-
+//!
+//! Use \c Factorial(n).  It checks \a n, which costs one comparison.
+//!
+//! \par The table itself
+//! \c Fact[n] does not check anything, and past the end it reads garbage.  It is for an inner loop whose largest index is known: check that index once,
+//! before the loop, or with a \c static_assert against \c NMax.
+//!
+//! \anchor Factorials_usage
+//! \par Usage
+//! \include Math/examples/Factorials.C
 export module qchem.Factorials;
-import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
+import std.compat;
 
-// These are pure integer/double recurrences of fixed size, so they are built at COMPILE time by constexpr
-// functions and exposed as immutable constants -- no runtime "Initializing..." pass, no forced static-init-
-// before-main hack, no mutable globals.  Index range is [0,NMax].  (The double-factorial and 2^n tables had no client
-// and were removed, qcMath review M4.)
 export namespace qchem
 {
-    inline constexpr int NMax=19; //Should enable up to f orbitals.
+    inline constexpr int NMax=19;   //!< the largest \f$n\f$ in the table: enough for the integrals of f orbitals
 
     namespace detail
     {
-        constexpr std::array<double,NMax+1> MakeFact()    //!< n!  : 1,1,2,6,24,...
+        constexpr std::array<double,NMax+1> MakeFact()
         {
             std::array<double,NMax+1> a{};
             a[0]=1.0;
@@ -26,12 +34,9 @@ export namespace qchem
         }
     }
 
-    //! Factorials n! lookup table, n in [0,NMax].  For a hot loop whose index range is fixed at COMPILE time (guard it with a
-    //! static_assert on Fact.size(), as Wigner3j does) or checked once at its entry.  Anything else asks Factorial(n).
-    inline constexpr std::array<double,NMax+1> Fact =detail::MakeFact();
+    inline constexpr std::array<double,NMax+1> Fact =detail::MakeFact();   //!< \f$n!\f$ at index \f$n\f$, unchecked
 
-    //! \f$n!\f$ for a RUNTIME \a n: checks \a n against the table and THROWS outside [0,NMax] (a raw Fact[n] past the end reads
-    //! garbage in Release -- the Hermite3 failure mode, CLAUDE.md "Where to check").  One compare per call.
+    //! \f$n!\f$.  Throws \c std::out_of_range unless \f$0\le n\le\f$ \c NMax.
     constexpr double Factorial(int n)
     {
         if (n<0 || n>NMax)
