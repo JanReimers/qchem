@@ -71,7 +71,7 @@ struct MinimumCheckParams
 };
 
 //! \brief THE ZERO-MODE MARGIN: a lowest eigenvalue within this of zero cannot be told from a zero mode on a state the SCF left with
-//! \a fdAllBlocks \f$=\|[F,D]\|_F\f$ over all blocks (\c SCFIterator::FDAllBlocks).  It IS that norm: no fitted constant.
+//! \a fdAllBlocks \f$=\|[F,D]\|_F\f$ over all blocks, of the state's OWN Fock (\c Response::CanonicalOrbitals).  It IS that norm: no fitted constant.
 //!
 //! DERIVATION (doc/Records/MinimumCheckDesign.md §8.7).  Where E does not change along a family of states (an open p shell turned in space),
 //! E(R(φ)x) = E(x) at every φ.  In the check's variables E = E0 + g·y + yᵀHy the family is a curve y(φ) = φ v + φ² a / 2, and its φ² terms must cancel:
@@ -82,8 +82,9 @@ struct MinimumCheckParams
 //! So the norm itself allows a geometric factor up to √2.  NOT A BOUND past that: a larger factor (a shell of high l) or a shared fill's w < 1 can exceed it.
 //! MEASURED (lane A 2026-12-27): 68 zero modes (B, C, O, F, singlet O₂, N₂; gates 1e-2 to 1e-7, GDM and Ladder): |λ0| <= 0.34 of it, over five
 //! decades, both signs.  The weakest TRUE saddle of 82 (H₂O stretched 1.37x, -1.2e-4 Ha) sits at tens of times it, so none is hidden.
-//! OPEN d SHELLS (Sc, Ti, V, Fe, Co, Ni; HF/DZVP, gates 1e-4 to 1e-7, both accelerators): at the run's lowest energy |λ0| <= 0.25 of it, but for Ni 3d8,
-//! which reads up to 1.25 below a gate of 1e-6 (then called a saddle; no step lowers E, so the energy is right and the row warns).  Ni and Fe also have
+//! OPEN d SHELLS (Sc, Ti, V, Fe, Co, Ni; HF/DZVP, gates 1e-4 to 1e-7, both accelerators): at the run's lowest energy |λ0| <= 0.25 of it, but for Ni 3d9 4s1,
+//! which read up to 1.25 below a gate of 1e-6.  That was the check's defect, not the margin's: its orbital energies were one step old (§10; the
+//! geometric factor there is 0.58).  Ni and Fe also have
 //! REAL weak saddles, -2e-6 to -6e-5 Ha (E falls along them): seen once the gate puts the margin below them, flat before.  f shells: not measured.
 inline double ZeroModeMargin(double fdAllBlocks) {return fdAllBlocks;}
 
