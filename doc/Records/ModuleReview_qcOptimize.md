@@ -317,6 +317,7 @@ That is why the options are a module apart: the algorithms read them, and would 
 
 **No public `TrustStepper` was left.**  The user expected one, more abstract.  Without the radius, the state and the hooks nothing remains that `Stepper` does not already say, and nothing
 outside the library would use it.  `Stepper` is the public face; `CurvatureCarrier` the one capability beside it.
+The user agreed: "TrustStepper was always Internal/TrustStepperImp  i.e. just the common Imp part of BFGS_RFO and L_BFGS", and that the library is not to be reshaped further to please the chart.
 
 The geometry optimizer keeps its `Auto` policy (which algorithm for how many coordinates) and passes its options on in one call; the two mappings field by field are gone.
 
