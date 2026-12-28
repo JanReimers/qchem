@@ -32,7 +32,7 @@ export module qchem.Mesh.BeckePartition;
 import std.compat;
 export import qchem.Mesh;      // BeckeCutoff (inline: a leaf this unit differentiates through), rvec3_t
 export import qchem.Mesh.Recipe;   // PartitionRecipe: the tags MakeCellPartition turns into classes
-import qchem.AD.Enzyme;             // the weight's gradient
+import qchem.AutoDiff.Enzyme;             // the weight's gradient
 import qchem.PeriodicTable;        // GetBraggSlaterRadius: the size-adjusted shifts' radii
 
 export namespace qchem::qcMesh
@@ -694,7 +694,7 @@ std::vector<rvec3_t> Partition<Cell,Normalisation,Shift>::WeightGradient(const s
     std::vector<double> x(3*n), g(3*n, 0.0);
     for (size_t i=0;i<n;i++) { x[3*i]=R[i].x; x[3*i+1]=R[i].y; x[3*i+2]=R[i].z; }
     const WeightCtx<Self> c{this, n, owner, offset};
-    AD::ReverseInto<WeightOfPositions<Self>>(AD::Active{x.data(),g.data()}, c);
+    AutoDiff::Gradient<WeightOfPositions<Self>>(AutoDiff::Active{x.data(),g.data()}, c);
     for (size_t i=0;i<n;i++) out[i]=rvec3_t(g[3*i], g[3*i+1], g[3*i+2]);
     return out;
 }
@@ -755,7 +755,7 @@ std::vector<rvec3_t> Partition<Cell,Normalisation,Shift>::PeriodicWeightGradient
         x[3*a]=b.R.x; x[3*a+1]=b.R.y; x[3*a+2]=b.R.z; inP[a]=b.inPSet ? 1 : 0; site[a]=b.atom;
     }
     const ScreenedCtx<Self> c{this, m, t, inP.data(), site.data(), offset};
-    AD::ReverseInto<ScreenedWeightOfPositions<Self>>(AD::Active{x.data(),g.data()}, c);
+    AutoDiff::Gradient<ScreenedWeightOfPositions<Self>>(AutoDiff::Active{x.data(),g.data()}, c);
     for (size_t a=0;a<m;a++) out[act[a]]=rvec3_t(g[3*a], g[3*a+1], g[3*a+2]);
     return out;
 }

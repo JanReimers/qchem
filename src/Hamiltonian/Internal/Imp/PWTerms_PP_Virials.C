@@ -28,7 +28,7 @@ template <class Can> std::string Missing(const tbs_t<dcmplx>* bs, const char* wh
     });
     return why;
 }
-rmat3_t Value(const Outcome<rmat3_t,AD::NoGradient>& r, const char* who)
+rmat3_t Value(const Outcome<rmat3_t,AutoDiff::NoGradient>& r, const char* who)
 {
     if (!r) throw std::logic_error(std::string(who)+"::Virial: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");
     return *r;

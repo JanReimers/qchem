@@ -150,16 +150,16 @@ bool ProjectedDensitySampler::CanPullbackMatrix(const cobs_t* bs) const
     const auto* orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>*>(bs);
     return orb && itsScalarFitter->CanPullbackOverlap(*orb);
 }
-Outcome<rvec3vec_t,AD::NoGradient> ProjectedDensitySampler::MakeMatrixPullback(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> ProjectedDensitySampler::MakeMatrixPullback(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const
 {
     const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*bs, "ProjectedDensitySampler", "basis "+bs->GetID());   // genuine "is it?" cross-cast (throws), as Matrix
     std::lock_guard<std::mutex> lock(itsScalarFitterLock.m);
     itsScalarFitter->DoFit(SampledField(v, NumPoints()));
     return itsScalarFitter->MakeOverlapPullback(orb, D, st);
 }
-Outcome<rvec3vec_t,AD::NoGradient> ProjectedDensitySampler::MakeMatrixPullback(const robs_t* bs, const rvec_t&, const hmat_t<double>&, const Structure*) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> ProjectedDensitySampler::MakeMatrixPullback(const robs_t* bs, const rvec_t&, const hmat_t<double>&, const Structure*) const
 {
-    return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"a real TRIM block on the ball-fit XC route has no contraction, hence no "
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"a real TRIM block on the ball-fit XC route has no contraction, hence no "
                                                      "geometry gradient, on the block "+bs->Name()});
 }
 
@@ -169,16 +169,16 @@ bool ProjectedDensitySampler::CanVirialMatrix(const cobs_t* bs) const
     const auto* orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>*>(bs);
     return orb && itsScalarFitter->CanVirialOverlap(*orb);
 }
-Outcome<rmat3_t,AD::NoGradient> ProjectedDensitySampler::MakeMatrixVirial(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const
+Outcome<rmat3_t,AutoDiff::NoGradient> ProjectedDensitySampler::MakeMatrixVirial(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const
 {
     const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*bs, "ProjectedDensitySampler", "basis "+bs->GetID());   // genuine "is it?" cross-cast (throws), as Matrix
     std::lock_guard<std::mutex> lock(itsScalarFitterLock.m);
     itsScalarFitter->DoFit(SampledField(v, NumPoints()));
     return itsScalarFitter->MakeOverlapVirial(orb, D, st);
 }
-Outcome<rmat3_t,AD::NoGradient> ProjectedDensitySampler::MakeMatrixVirial(const robs_t* bs, const rvec_t&, const hmat_t<double>&, const Structure*) const
+Outcome<rmat3_t,AutoDiff::NoGradient> ProjectedDensitySampler::MakeMatrixVirial(const robs_t* bs, const rvec_t&, const hmat_t<double>&, const Structure*) const
 {
-    return Outcome<rmat3_t,AD::NoGradient>::Fail({"a real TRIM block on the ball-fit XC route has no contraction, hence no virial, on the block "+bs->Name()});
+    return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"a real TRIM block on the ball-fit XC route has no contraction, hence no virial, on the block "+bs->Name()});
 }
 
 cvec_t ProjectedDensitySampler::Sample(const TransitionDensity<dcmplx>&, const Spin&) const

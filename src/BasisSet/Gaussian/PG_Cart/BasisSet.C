@@ -69,7 +69,7 @@ class IrrepBasisSet
         virtual rvec_t     operator() (const rvec3_t&) const override;
         // d/dR, forward (GeometryOptimizationPlan §13.2; the user's ruling 2026-11-08: "Use Gradient(r)"): the jets come from this block's
         // values and its hand Gradient(r), since ∂φ/∂R_centre = -∇_r φ.  So they need no Enzyme, and the block never refuses.
-        virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t& pts, size_t owner, const Structure* st, qchem::BasisSet::CentreJets<double>& out) const override;
+        virtual Outcome<size_t,AutoDiff::NoGradient> Forward(const rvec3vec_t& pts, size_t owner, const Structure* st, qchem::BasisSet::CentreJets<double>& out) const override;
         virtual rvec3vec_t Gradient   (const rvec3_t&) const override;
         //! \f$(\nabla\nabla\phi_i)(r)\,\mathbf v\f$ for every function i of the block, one direction \a v for all (GaussianRF::HessianTimes, Enzyme's).
         //! CLIENT: this block's GGA point-set pullback (GGA stage 5).  Not on a face: no other family has it yet.
@@ -151,16 +151,16 @@ public:
     virtual PointPullback BlochPointPullback(const rvec3vec_t& pts, const rvec_t& c, const chmat_t& D, const cellphase_t& phase,
                                              const UnitCell& A, const Structure* st) const override;
     //! The MOLECULAR twin (the block face's \c CentreAdjoint::Adjoint): the same jets with no images, the functions at their own centres.
-    virtual Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AD::NoGradient>
+    virtual Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AutoDiff::NoGradient>
             Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const override;
     //! The GGA sibling (stage 5b): \c HessianTimes supplies \f$(\nabla\nabla\phi)\,\mathbf b_q\f$.
-    virtual Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AD::NoGradient>
+    virtual Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AutoDiff::NoGradient>
             AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const override;
     virtual bool CanAdjoint   () const override {return true;}
     virtual bool CanAdjointGGA() const override {return true;}
 private:
     //! The ONE body of both point-set pullbacks: \a b == nullptr is \c Adjoint, bit for bit (the LDA arithmetic untouched).
-    Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AD::NoGradient>
+    Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AutoDiff::NoGradient>
             PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t* b, const hmat_t<double>& D, const Structure* st) const;
 public:
     //! \copydoc BasisSet::PointCoulomb::MakePointCoulomb -- the M&D kernel (\c NR_Evaluator::PointCoulombPass), point chunks on
@@ -281,11 +281,11 @@ public:
     virtual rsmat_t MakeOverlap() const override {return MakeOverlap2C(this);}
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative for this fit block yet (the Dunlap increment adds the fit faces').
     virtual bool CanPullbackOverlap() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
         {return qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the PG_Cart fit block", "overlap pullback");}
     // The Coulomb metric's pullback (the Dunlap force, §13.2): Enzyme over this block's own MnD Repulsion2C (Imp/Fit_IBS.C).
     virtual bool CanPullbackRepulsion() const override {return true;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const override;
     virtual  rvec_t MakeCharge   () const override;
     virtual rsmat_t MakeRepulsion() const override {return MakeRepulsion2C(*this);}
     virtual  rmat_t MakeRepulsion(const rFIT_CD_ABS& b) const override;

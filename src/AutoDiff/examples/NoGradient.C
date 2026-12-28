@@ -1,9 +1,9 @@
 // The derivative of a pair energy: one model has it, the other says why it does not.
 import std;
-import qchem.AD;
+import qchem.AutoDiff;
 import qchem.Outcome;
 
-using Slope = qchem::Outcome<double, qchem::AD::NoGradient>;   // dE/dr, or the reason there is none
+using Slope = qchem::Outcome<double, qchem::AutoDiff::NoGradient>;   // dE/dr, or the reason there is none
 
 Slope CoulombSlope(double r)  {return Slope::Ok(-1/(r*r));}
 Slope HardWallSlope(double r) {return Slope::Fail({std::format("the hard wall has a step, no slope at r = {}", r)});}

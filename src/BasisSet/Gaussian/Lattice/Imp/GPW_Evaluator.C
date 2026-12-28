@@ -1173,10 +1173,10 @@ template <class M> chmat_t Widen(const M& m)   // real symmetric -> complex Herm
 // per-ladder block over these functions.
 chmat_t GPW_Evaluator::OverlapMatrix() const {return itsCore->Overlap();}
 chmat_t GPW_Evaluator::KineticMatrix() const {return itsCore->Kinetic();}
-Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::OneElectronPullback(int which, const PairWeights& w,
+Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient> GPW_Evaluator::OneElectronPullback(int which, const PairWeights& w,
                                                                                                    const Structure* st) const
 {
-    using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient>;
+    using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient>;
     if (itsHomeOnly) return R::Fail({"a home-only (molecule in a box) GPW block gives no lattice pullback: its matrices are the finite molecule's"});
     return R::Ok(which==0 ? itsLat->MakeLatticeOverlapPullback(w, itsCell, st)
                           : itsLat->MakeLatticeKineticPullback(w, itsCell, st));
@@ -1613,11 +1613,11 @@ bool GPW_Evaluator::CanPullbackSeparablePP(const SpeciesProjectorSet& sep) const
 // SHORT: M = L - vbar S, L = MakeLocalGaussian(phase, cell, cl, g_Z) and vbar = Sum_a CellMean(Z_a)/Omega (the dropped G = 0 mean).
 // The gradient is L's minus vbar times S's (vbar does not move with the atoms).  The virial: L's and -vbar S's image virials, and vbar's
 // own 1/Omega, d vbar/d eps_ab = -vbar delta_ab, which gives +vbar Re Tr(D S) on the diagonal.
-Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::LocalPPPullback(const Structure* cl, const SpeciesRadialField& loc,
+Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient> GPW_Evaluator::LocalPPPullback(const Structure* cl, const SpeciesRadialField& loc,
                                                                                               FieldRange r, const GpwRasterLadder* ladder, const PairWeights& w,
                                                                                               bool virial) const
 {
-    using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient>;
+    using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient>;
     if (itsHomeOnly) return R::Fail({"a home-only (molecule in a box) GPW block gives no lattice PP pullback: its matrices are the finite molecule's"});
     if (r!=FieldRange::Short && r!=FieldRange::Long) return R::Fail({"a GPW block gives no pullback of the FULL-range sweep (a unit-test oracle)"});
     const auto* gauss=dynamic_cast<const SpeciesRadialField_Gaussian*>(&loc);
@@ -1645,10 +1645,10 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
 
 // KB: M = Sum_{a,p,m} h_p b b^H with b = Sum_t MakeOverlap(phase, cell, g_t) over the projector's radial terms (ProjectOntoGaussianYlm), so
 // Re Tr(D M) = h b^H D b and dE = Re Sum_i conj(u_i) db_i with u = 2 h D b: each term g_t's lattice overlap pullback at that u, g_t on site a.
-Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::SeparablePPPullback(const Structure* cl, const SpeciesProjectorSet& sep,
+Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient> GPW_Evaluator::SeparablePPPullback(const Structure* cl, const SpeciesProjectorSet& sep,
                                                                                                   const chmat_t& D) const
 {
-    using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient>;
+    using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient>;
     if (itsHomeOnly) return R::Fail({"a home-only (molecule in a box) GPW block gives no lattice projector pullback: its matrices are the finite molecule's"});
     const auto* gsep=dynamic_cast<const SpeciesProjectorSet_Gaussian*>(&sep);
     if (!gsep) return R::Fail({"a GPW block's projectors without the closed-Gaussian form ride a mesh quadrature, which has no pullback"});
@@ -1731,11 +1731,11 @@ bool GPW_Evaluator::CanPullbackAtomCentredOverlap(const AtomCentredSet& set) con
 // B's column (M,m) is Sum_t MakeOverlap(phase, cell, g_t) over the manifold's radial terms (ProjectOntoGaussianYlm), so E = Re Sum conj(G) B
 // is, column by column, the KB walk's Re Sum_i conj(u_i) b_i with u = G's column: each term g_t's lattice overlap pullback at that u, g_t on
 // the atom the manifold's centre rides.  The centre must BE that atom's position (a set centred elsewhere has no atom to move with).
-Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::AtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
+Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient> GPW_Evaluator::AtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
                                                                                                           const std::vector<size_t>& centreAtom,
                                                                                                           const mat_t<dcmplx>& G) const
 {
-    using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient>;
+    using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient>;
     if (itsHomeOnly) return R::Fail({"a home-only (molecule in a box) GPW block gives no lattice pullback of its atom-centred overlap"});
     const auto* gset=dynamic_cast<const AtomCentredSet_Gaussian*>(&set);
     if (!gset) return R::Fail({"an atom-centred set without the closed-Gaussian face has no analytic overlap to differentiate"});

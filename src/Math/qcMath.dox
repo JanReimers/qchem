@@ -35,7 +35,7 @@ Each name leads to a page that says what the module is for and shows a small pro
 - \ref PointSet_usage "qchem.PointSet": a set of points that picks the right one of the two
 - \ref Projections_usage "qchem.Projections": the integrals \f$\langle f_a|\rho\rangle\f$ in the form that suits the functions \f$f_a\f$
 
-Derivatives are in another library, \ref qcAD "qcAD".
+Derivatives are in another library, \ref qcAutoDiff "qcAutoDiff".
 
 \section qcMath_graph Which module imports which
 A solid arrow A → B: the interface of A imports B, so a change to B's interface also recompiles everything that imports A.  A dashed arrow: only

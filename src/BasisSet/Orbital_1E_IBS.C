@@ -50,12 +50,12 @@ public:
     //! entering through its PAIR WEIGHTS \a w on my parent's pairs (qchem.BasisSet.PairWeights; user rulings 2026-12-19 "Yes let's try the
     //! PairWeights idea and remove BlockDensity", "Approve PairWeights hubs": D stays in the density).  Exact zeros for functions that do not
     //! move with the atoms (plane waves); NoGradient for a family with no derivative yet.
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const=0;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const=0;
     //! THE STRAIN DERIVATIVE beside it (as Integrals_Overlap::MakeOverlapVirial; CellHalf_Design §5, user ruling §6.2): V_ab = ∂Re Tr(D† K)/∂ε_ab
     //! at fixed D and fractional k (no ½), the channel-A image virial for functions that ride the atoms.  CLIENT: the kinetic term's virial.
     //! NOT pure: a family without a strain derivative refuses by default.
     virtual bool CanVirialKinetic() const {return false;}
-    virtual Outcome<rmat3_t,AD::NoGradient> MakeKineticVirial(const PairWeights&, const Structure*) const
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeKineticVirial(const PairWeights&, const Structure*) const
         {return NoGeometryDerivativeYet<rmat3_t>("this basis block", "kinetic virial (strain derivative)");}
     //!@}
 };
@@ -77,7 +77,7 @@ public:
     //! THE PULLBACK of V: Σ_ij Re(D_ij* ∂V_ij/∂R_A) for every atom A of \a cl, with the basis centres AND the nuclei moving.  On plane waves
     //! the basis does not move but V does: the structure-factor Hellmann-Feynman force.  NoGradient for a family with no derivative yet.  The
     //! density enters through its pair weights \a w (as \c MakeKineticPullback).
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* cl) const=0;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* cl) const=0;
     //!@}
 };
 

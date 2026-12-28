@@ -14,7 +14,7 @@
 // filling a loop-local array through an inner loop with a data-dependent trip count, is absent here: both loops accumulate a scalar.
 module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import std.compat;
-import qchem.AD.Enzyme;
+import qchem.AutoDiff.Enzyme;
 import qchem.BasisSet.Gaussian.Evaluators.Internal.Boys.AuxillaryFJ;   // F_j (the nuclear twin)
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.RNLM;          // HermiteCoulomb
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Triangle3D;    // the layer/row index of a Hermite-Coulomb triangle
@@ -36,7 +36,7 @@ rvec3_t GaussianRF::Gradient(const Polarization& p, const rvec3_t& r) const
 {
     double x[3]={r.x,r.y,r.z}, g[3]={0.0,0.0,0.0};
     const PolarizedRadialCtx c{this, p};
-    AD::ReverseInto<PolarizedRadialAt>(AD::Active{x,g}, c);
+    AutoDiff::Gradient<PolarizedRadialAt>(AutoDiff::Active{x,g}, c);
     return rvec3_t(g[0],g[1],g[2]);
 }
 
@@ -50,14 +50,14 @@ rvec3_t GaussianRF::Gradient(const rvec3_t& r) const
 void PolarizedGradientAt(const double* x, double* g, const PolarizedRadialCtx* c)
 {
     g[0]=0.0; g[1]=0.0; g[2]=0.0;
-    AD::ReverseInto<PolarizedRadialAt>(AD::Active{x,g}, *c);
+    AutoDiff::Gradient<PolarizedRadialAt>(AutoDiff::Active{x,g}, *c);
 }
 
 rvec3_t GaussianRF::HessianTimes(const Polarization& p, const rvec3_t& r, const rvec3_t& v) const
 {
     double x[3]={r.x,r.y,r.z}, dx[3]={v.x,v.y,v.z}, g[3]={0.0,0.0,0.0}, dg[3]={0.0,0.0,0.0};
     const PolarizedRadialCtx c{this, p};
-    AD::ForwardInto<PolarizedGradientAt>(AD::Active{x,dx}, AD::Active{g,dg}, c);
+    AutoDiff::DirectionalDerivative<PolarizedGradientAt>(AutoDiff::Active{x,dx}, AutoDiff::Active{g,dg}, c);
     return rvec3_t(dg[0],dg[1],dg[2]);
 }
 
@@ -97,7 +97,7 @@ void GaussianRF::SetPointGradients(const SetPointInput& s, const rvec3_t& r, dou
     double dx[9]={1.0,0.0,0.0, 0.0,1.0,0.0, 0.0,0.0,1.0};   // the three seeds, one 3-vector each
     for (size_t q=0;q<3*s.np;q++) de[q]=0.0;
     for (size_t k=0;k<3*s.N;k++)  dout[k]=0.0;
-    AD::ForwardInto3<SetPointValuesAt>(AD::Active{x,dx}, 3, AD::Active{out,dout}, s.N, AD::Active{e,de}, s.np, s);
+    AutoDiff::DirectionalDerivative<SetPointValuesAt,3>(AutoDiff::Active{x,dx}, 3, AutoDiff::Active{out,dout}, s.N, AutoDiff::Active{e,de}, s.np, s);
     for (size_t k=0;k<s.N;k++) { gx[k]=dout[k]; gy[k]=dout[s.N+k]; gz[k]=dout[2*s.N+k]; }
 }
 
@@ -222,12 +222,12 @@ rvec3_t GaussianRF::KetGradient(TwoCentre K, rf_t& rb, const rvec3_t& B, const P
         const Internal::Boys::AuxillaryFJ Fj(itsL+rb.itsL);   // throws past the Boys table, before the AD call
         const KetCoulombCtx c{ea.data(), itsCoeff.data(), ea.size(), itsL, A, eb.data(), rb.itsCoeff.data(), eb.size(), rb.itsL,
                               pa, na, pb, nb, W, &Ω::GetNMLs(itsL), &Fj, h.data(), hOff.data()};
-        AD::ReverseInto<KetCoulombAt>(AD::Active{x,g}, c);
+        AutoDiff::Gradient<KetCoulombAt>(AutoDiff::Active{x,g}, c);
         return rvec3_t(g[0],g[1],g[2]);
     }
     const KetPairCtx c{K, ea.data(), itsCoeff.data(), ea.size(), itsL, A, eb.data(), rb.itsCoeff.data(), eb.size(), rb.itsL,
                        pa, na, pb, nb, W};
-    AD::ReverseInto<KetPairAt>(AD::Active{x,g}, c);
+    AutoDiff::Gradient<KetPairAt>(AutoDiff::Active{x,g}, c);
     return rvec3_t(g[0],g[1],g[2]);
 }
 
@@ -300,7 +300,7 @@ void GaussianRF::NuclearGradient(rf_t& rb, const Polarization* pa, size_t na, co
     std::vector<double> x(6+3*C.size()), g(x.size(),0.0);
     x[0]=itsCenter.x; x[1]=itsCenter.y; x[2]=itsCenter.z; x[3]=rb.itsCenter.x; x[4]=rb.itsCenter.y; x[5]=rb.itsCenter.z;
     for (size_t k=0;k<C.size();k++) { x[6+3*k]=C[k].x; x[7+3*k]=C[k].y; x[8+3*k]=C[k].z; }
-    AD::ReverseInto<NucPairAt>(AD::Active{x.data(),g.data()}, c);
+    AutoDiff::Gradient<NucPairAt>(AutoDiff::Active{x.data(),g.data()}, c);
     gA=rvec3_t(g[0],g[1],g[2]); gB=rvec3_t(g[3],g[4],g[5]);
     gC.assign(C.size(), rvec3_t(0,0,0));
     for (size_t k=0;k<C.size();k++) gC[k]=rvec3_t(g[6+3*k],g[7+3*k],g[8+3*k]);
@@ -415,7 +415,7 @@ void GaussianRF::ThreeCentreGradient(ThreeCentre K, rf_t& ra, rf_t& rb, const Po
                       &Ω::GetNMLs(ra.itsL+rb.itsL), Fj.get(), hc.data(), hcOff.data()};
     double x[9]={ra.itsCenter.x,ra.itsCenter.y,ra.itsCenter.z, rb.itsCenter.x,rb.itsCenter.y,rb.itsCenter.z, itsCenter.x,itsCenter.y,itsCenter.z};
     double g[9]={0,0,0,0,0,0,0,0,0};
-    AD::ReverseInto<ThreeCAt>(AD::Active{x,g}, c);
+    AutoDiff::Gradient<ThreeCAt>(AutoDiff::Active{x,g}, c);
     gA=rvec3_t(g[0],g[1],g[2]); gB=rvec3_t(g[3],g[4],g[5]); gC=rvec3_t(g[6],g[7],g[8]);
 }
 
@@ -533,20 +533,20 @@ void GaussianRF::FourCentreGradient(rf_t& ra, rf_t& rb, rf_t& rc, const Polariza
                     c.coef=r[0]->itsCoeff[i]*r[1]->itsCoeff[j]*r[2]->itsCoeff[k]*r[3]->itsCoeff[l];
                     std::fill(ds.begin(), ds.end(), 0.0);
                     const size_t ab=(i*np[1]+j)*nab, cd=(k*np[3]+l)*ncd;
-                    AD::ReverseInto<FourCAt>(AD::Active{x,g}, AD::Active{s.data(),ds.data()}, AD::Active{&Hab[ab],&dHab[ab]}, AD::Active{&Hcd[cd],&dHcd[cd]}, c);
+                    AutoDiff::Gradient<FourCAt>(AutoDiff::Active{x,g}, AutoDiff::Active{s.data(),ds.data()}, AutoDiff::Active{&Hab[ab],&dHab[ab]}, AutoDiff::Active{&Hcd[cd],&dHcd[cd]}, c);
                 }
     // STAGE 2: per primitive pair, the summed adjoint of its block back to its two centres.
     for (size_t i=0;i<np[0];i++) for (size_t j=0;j<np[1];j++)
     {
         const HermiteCtx h{e(0,i),e(1,j),abCtx.LA,abCtx.LB};
         const size_t ab=(i*np[1]+j)*nab;
-        AD::ReverseInto<HermiteAt>(AD::Active{x,g}, AD::Active{&Hab[ab],&dHab[ab]}, h);
+        AutoDiff::Gradient<HermiteAt>(AutoDiff::Active{x,g}, AutoDiff::Active{&Hab[ab],&dHab[ab]}, h);
     }
     for (size_t k=0;k<np[2];k++) for (size_t l=0;l<np[3];l++)
     {
         const HermiteCtx h{e(2,k),e(3,l),cdCtx.LA,cdCtx.LB};
         const size_t cd=(k*np[3]+l)*ncd;
-        AD::ReverseInto<HermiteAt>(AD::Active{x+6,g+6}, AD::Active{&Hcd[cd],&dHcd[cd]}, h);
+        AutoDiff::Gradient<HermiteAt>(AutoDiff::Active{x+6,g+6}, AutoDiff::Active{&Hcd[cd],&dHcd[cd]}, h);
     }
     gA=rvec3_t(g[0],g[1],g[2]); gB=rvec3_t(g[3],g[4],g[5]); gC=rvec3_t(g[6],g[7],g[8]); gD=rvec3_t(g[9],g[10],g[11]);
 }

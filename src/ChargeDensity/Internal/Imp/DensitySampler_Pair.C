@@ -441,33 +441,33 @@ bool PairDensitySampler::CanPullbackMatrix(const robs_t* bs) const {return RawDe
 bool PairDensitySampler::CanVirialMatrix  (const cobs_t* bs) const {return RawDerivativeTensor(bs)!=nullptr;}
 bool PairDensitySampler::CanVirialMatrix  (const robs_t* bs) const {return RawDerivativeTensor(bs)!=nullptr;}
 
-Outcome<rvec3vec_t,AD::NoGradient> PairDensitySampler::MakeMatrixPullback(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> PairDensitySampler::MakeMatrixPullback(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const
 {
     const auto* g=RawDerivativeTensor(bs);
-    if (!g) return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"the raw raster XC gather has no geometry gradient on the block "+bs->Name()
+    if (!g) return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"the raw raster XC gather has no geometry gradient on the block "+bs->Name()
                                                              +" (its tensor carries no applyRawAdjointPullback)"});
-    return Outcome<rvec3vec_t,AD::NoGradient>::Ok(g->applyRawAdjointPullback(v, D, st));
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(g->applyRawAdjointPullback(v, D, st));
 }
-Outcome<rvec3vec_t,AD::NoGradient> PairDensitySampler::MakeMatrixPullback(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> PairDensitySampler::MakeMatrixPullback(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const
 {
     const auto* g=RawDerivativeTensor(bs);
-    if (!g) return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"the raw raster XC gather has no geometry gradient on the real block "+bs->Name()
+    if (!g) return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"the raw raster XC gather has no geometry gradient on the real block "+bs->Name()
                                                              +" (its tensor carries no applyRawAdjointPullback)"});
-    return Outcome<rvec3vec_t,AD::NoGradient>::Ok(g->applyRawAdjointPullback(v, WidenD<double>(D), st));
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(g->applyRawAdjointPullback(v, WidenD<double>(D), st));
 }
-Outcome<rmat3_t,AD::NoGradient> PairDensitySampler::MakeMatrixVirial(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const
+Outcome<rmat3_t,AutoDiff::NoGradient> PairDensitySampler::MakeMatrixVirial(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const
 {
     const auto* g=RawDerivativeTensor(bs);
-    if (!g) return Outcome<rmat3_t,AD::NoGradient>::Fail({"the raw raster XC gather has no virial on the block "+bs->Name()
+    if (!g) return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"the raw raster XC gather has no virial on the block "+bs->Name()
                                                            +" (its tensor carries no applyRawAdjointVirial)"});
-    return Outcome<rmat3_t,AD::NoGradient>::Ok(g->applyRawAdjointVirial(v, D, st));
+    return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(g->applyRawAdjointVirial(v, D, st));
 }
-Outcome<rmat3_t,AD::NoGradient> PairDensitySampler::MakeMatrixVirial(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const
+Outcome<rmat3_t,AutoDiff::NoGradient> PairDensitySampler::MakeMatrixVirial(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const
 {
     const auto* g=RawDerivativeTensor(bs);
-    if (!g) return Outcome<rmat3_t,AD::NoGradient>::Fail({"the raw raster XC gather has no virial on the real block "+bs->Name()
+    if (!g) return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"the raw raster XC gather has no virial on the real block "+bs->Name()
                                                            +" (its tensor carries no applyRawAdjointVirial)"});
-    return Outcome<rmat3_t,AD::NoGradient>::Ok(g->applyRawAdjointVirial(v, WidenD<double>(D), st));
+    return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(g->applyRawAdjointVirial(v, WidenD<double>(D), st));
 }
 
 } //namespace
@@ -556,18 +556,18 @@ mat_t<dcmplx> PairGradientSampler::Matrix(const cobs_t*, const cobs_t*, const cv
                            "should have refused it (policy GGARoute); state the Becke XC mesh for GGA linear response");
 }
 // THE GGA FORCE AND VIRIAL (step R3; the physics at the declaration): the LDA pair derivatives at the fixed scalar v - div w.
-Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackGGA(const cobs_t* bs, const rvec_t& v, const rvec3vec_t& w, const chmat_t& D, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> PairGradientSampler::MakeMatrixPullbackGGA(const cobs_t* bs, const rvec_t& v, const rvec3vec_t& w, const chmat_t& D, const Structure* st) const
 {return MakeMatrixPullback(bs, EffectivePotential(v, w), D, st);}
-Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> PairGradientSampler::MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D, const Structure* st) const
 {return MakeMatrixPullback(bs, EffectivePotential(v, w), D, st);}
-Outcome<rmat3_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialGGA(const cobs_t* bs, const rvec_t& v, const rvec3vec_t& w, const chmat_t& D, const Structure* st) const
+Outcome<rmat3_t,AutoDiff::NoGradient> PairGradientSampler::MakeMatrixVirialGGA(const cobs_t* bs, const rvec_t& v, const rvec3vec_t& w, const chmat_t& D, const Structure* st) const
 {return MakeMatrixVirial(bs, EffectivePotential(v, w), D, st);}
-Outcome<rmat3_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D, const Structure* st) const
+Outcome<rmat3_t,AutoDiff::NoGradient> PairGradientSampler::MakeMatrixVirialGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D, const Structure* st) const
 {return MakeMatrixVirial(bs, EffectivePotential(v, w), D, st);}
 // The k-fold: block by block (each block's own {v, w}), the first refusal the answer.
-Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<dcmplx>& b, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> PairGradientSampler::MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<dcmplx>& b, const Structure* st) const
 {
-    using R=Outcome<rvec3vec_t,AD::NoGradient>;
+    using R=Outcome<rvec3vec_t,AutoDiff::NoGradient>;
     rvec3vec_t F;
     auto add=[&](const R& r) -> bool
     {
@@ -580,9 +580,9 @@ Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackBlocks
     for (const auto& x : b.real)   if (auto r=MakeMatrixPullbackGGA(x.bs, *x.v, *x.w, *x.D, st); !add(r)) return r;
     return R::Ok(F);
 }
-Outcome<rmat3_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialBlocksGGA(const SampledBlocksGGA<dcmplx>& b, const Structure* st) const
+Outcome<rmat3_t,AutoDiff::NoGradient> PairGradientSampler::MakeMatrixVirialBlocksGGA(const SampledBlocksGGA<dcmplx>& b, const Structure* st) const
 {
-    using R=Outcome<rmat3_t,AD::NoGradient>;
+    using R=Outcome<rmat3_t,AutoDiff::NoGradient>;
     rmat3_t V(0,0,0, 0,0,0, 0,0,0);
     for (const auto& x : b.blocks) { auto r=MakeMatrixVirialGGA(x.bs, *x.v, *x.w, *x.D, st); if (!r) return r; V+=*r; }
     for (const auto& x : b.real)   { auto r=MakeMatrixVirialGGA(x.bs, *x.v, *x.w, *x.D, st); if (!r) return r; V+=*r; }

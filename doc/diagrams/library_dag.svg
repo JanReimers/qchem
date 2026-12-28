@@ -53,7 +53,7 @@
 <path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M590.0,213.0 C590.0,664.8 395.7,765.2 395.7,1217.0"/>
 <path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M590.0,213.0 C590.0,243.6 590.0,250.4 590.0,281.0"/>
 <g text-anchor="middle"><rect class="k-base sk" x="986.2" y="1221.0" width="58.8" height="30" rx="7" fill="#e8f0fe" stroke="#3c3c43" stroke-width="1.2"/>
-<text class="fg" fill="#1d1d1f" font-size="14" x="1015.6" y="1241.0">qcAD</text></g>
+<text class="fg" fill="#1d1d1f" font-size="14" x="1015.6" y="1241.0">qcAutoDiff</text></g>
 <g text-anchor="middle"><rect class="k-basis sk" x="760.4" y="909.0" width="108.0" height="30" rx="7" fill="#e6f4ea" stroke="#3c3c43" stroke-width="1.2"/>
 <text class="fg" fill="#1d1d1f" font-size="14" x="814.4" y="929.0">qcBasisSet</text></g>
 <g text-anchor="middle"><rect class="k-phys sk" x="306.1" y="701.0" width="149.0" height="30" rx="7" fill="#fef3e0" stroke="#3c3c43" stroke-width="1.2"/>

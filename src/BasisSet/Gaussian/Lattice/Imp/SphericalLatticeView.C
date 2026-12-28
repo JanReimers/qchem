@@ -202,7 +202,7 @@ public:
 
     // ---- point values (the GPW mesh path): v_sph = T^T v_cart ----
     // d/dR, forward (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
-    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, qchem::BasisSet::CentreJets<double>&) const override
+    virtual Outcome<size_t,AutoDiff::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, qchem::BasisSet::CentreJets<double>&) const override
         {return qchem::BasisSet::NoGeometryDerivativeYet<size_t>("the spherical lattice view", "function jets");}
     virtual rvec_t operator()(const rvec3_t& r) const override
     {
@@ -233,13 +233,13 @@ public:
     virtual hmat_t<double> MakeNuclear(const Structure* cl) const override {return CongruenceR(itsObs->MakeNuclear(cl));}
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
     virtual bool CanPullbackOverlap() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "overlap pullback");}
     virtual bool CanPullbackKinetic() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeKineticPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "kinetic pullback");}
     virtual bool CanPullbackNuclear() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "nuclear pullback");}
 
     // ---- LatticeSum1E: matrices/vectors by congruence, densities expanded, policy faces forwarded ----

@@ -64,19 +64,19 @@ public:
     virtual chmat_t MakeNuclear(const Structure*) const override; //!< <phi_i|V|phi_j>, V=-Z/r (uses the ctor Z)
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
     virtual bool CanPullbackOverlap() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("LAPW", "overlap pullback");}
     virtual bool CanPullbackKinetic() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeKineticPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("LAPW", "kinetic pullback");}
     virtual bool CanPullbackNuclear() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("LAPW", "nuclear pullback");}
 
     // VectorFunction: interstitial plane-wave value (in-sphere augmentation not evaluated pointwise).
     virtual cvec_t     operator() (const rvec3_t& r) const override;
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<dcmplx>&) const override
+    virtual Outcome<size_t,AutoDiff::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<dcmplx>&) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<size_t>("LAPW", "function jets");}
     virtual cvec3vec_t Gradient   (const rvec3_t& r) const override;
 

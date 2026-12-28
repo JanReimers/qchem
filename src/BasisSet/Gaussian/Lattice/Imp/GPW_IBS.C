@@ -184,36 +184,36 @@ template <class T> mat_t<dcmplx> WidenG(const mat_t<T>& G)
     if constexpr (std::is_same_v<T,dcmplx>) return G;
     else { mat_t<dcmplx> c(G.rows(), G.columns()); for (size_t i=0;i<G.rows();i++) for (size_t j=0;j<G.columns();j++) c(i,j)=dcmplx(G(i,j),0.0); return c; }
 }
-template <class V> Outcome<V,AD::NoGradient> Part(const Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient>& r, V Gaussian::LatticeSum1E::GeometryPullback::* m)
+template <class V> Outcome<V,AutoDiff::NoGradient> Part(const Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient>& r, V Gaussian::LatticeSum1E::GeometryPullback::* m)
 {
-    if (!r) return Outcome<V,AD::NoGradient>::Fail(r.Error());
-    return Outcome<V,AD::NoGradient>::Ok((*r).*m);
+    if (!r) return Outcome<V,AutoDiff::NoGradient>::Fail(r.Error());
+    return Outcome<V,AutoDiff::NoGradient>::Ok((*r).*m);
 }
 } //anon
 
-template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r,
+template <class T> Outcome<rvec3vec_t,AutoDiff::NoGradient> tGPW_IBS<T>::MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r,
                                                                                          const IrrepBasisSet_IDs* raster, const PairWeights& w) const
 {return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, r==FieldRange::Long ? &LongRaster(raster) : nullptr, w), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
-template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
+template <class T> Outcome<rvec3vec_t,AutoDiff::NoGradient> tGPW_IBS<T>::MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
 {return Part(GPW_Evaluator::SeparablePPPullback(cl, ps, WidenD<T>(D)), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
-template <class T> Outcome<rmat3_t,AD::NoGradient> tGPW_IBS<T>::MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r,
+template <class T> Outcome<rmat3_t,AutoDiff::NoGradient> tGPW_IBS<T>::MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r,
                                                                                      const IrrepBasisSet_IDs* raster, const PairWeights& w) const
 {return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, r==FieldRange::Long ? &LongRaster(raster) : nullptr, w, /*virial*/true), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
-template <class T> Outcome<rmat3_t,AD::NoGradient> tGPW_IBS<T>::MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
+template <class T> Outcome<rmat3_t,AutoDiff::NoGradient> tGPW_IBS<T>::MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
 {return Part(GPW_Evaluator::SeparablePPPullback(cl, ps, WidenD<T>(D)), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 
-template <class T> Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+template <class T> Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>
 tGPW_IBS<T>::Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<T>& D, const Structure* st) const
 {
-    using R=Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullback(pts, c, WidenD<T>(D), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
-template <class T> Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+template <class T> Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>
 tGPW_IBS<T>::AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<T>& D, const Structure* st) const
 {
-    using R=Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullbackGGA(pts, c, b, WidenD<T>(D), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
@@ -229,19 +229,19 @@ static std::vector<KFoldTerm> BlochTerms(const std::vector<IrrepFoldTerm>& terms
     }
     return k;
 }
-template <class T> Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+template <class T> Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>
 tGPW_IBS<T>::AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<IrrepFoldTerm>& terms, const Structure* st) const
 {
-    using R=Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullbackFolded(pts, c, BlochTerms(terms), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
-template <class T> Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+template <class T> Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>
 tGPW_IBS<T>::AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<IrrepFoldTerm>& terms,
                                            const Structure* st) const
 {
-    using R=Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullbackGGAFolded(pts, c, b, BlochTerms(terms), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
@@ -258,10 +258,10 @@ template <class T> std::map<int,hmat_t<T>> tGPW_IBS<T>::MakeProjectorMatrixByL(c
     return out;
 }
 
-template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
+template <class T> Outcome<rvec3vec_t,AutoDiff::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
                                                                                                 const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
 {return Part(GPW_Evaluator::AtomCentredOverlapPullback(cl, set, centreAtom, WidenG<T>(G)), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
-template <class T> Outcome<rmat3_t,AD::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapVirial(const Structure* cl, const AtomCentredSet& set,
+template <class T> Outcome<rmat3_t,AutoDiff::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapVirial(const Structure* cl, const AtomCentredSet& set,
                                                                                               const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
 {return Part(GPW_Evaluator::AtomCentredOverlapPullback(cl, set, centreAtom, WidenG<T>(G)), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 

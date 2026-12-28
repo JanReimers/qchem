@@ -139,9 +139,9 @@ public:
     //! The evaluator's lattice walk (\c GPW_Evaluator::AtomCentredOverlapPullback), one walk giving the gradient and the virial; a real TRIM
     //! block hands its G over widened (its Bloch sums are real).
     virtual bool CanPullbackAtomCentredOverlap(const AtomCentredSet& set) const override {return GPW_Evaluator::CanPullbackAtomCentredOverlap(set);}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeAtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeAtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
                                                                               const std::vector<size_t>& centreAtom, const mat_t<T>& G) const override;
-    virtual Outcome<rmat3_t,AD::NoGradient> MakeAtomCentredOverlapVirial(const Structure* cl, const AtomCentredSet& set,
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeAtomCentredOverlapVirial(const Structure* cl, const AtomCentredSet& set,
                                                                             const std::vector<size_t>& centreAtom, const mat_t<T>& G) const override;
     // (The old MakeOverlap overload-set merge is gone with the field bridge -- V1.1(iii): only the no-arg
     //  <i|j> build exists now, and the 1E mixin's override dominates the shared virtual base's.)
@@ -205,33 +205,33 @@ public:
     //! home-only mode refuses by name.  A real TRIM block hands its D over widened (the Bloch sums at a TRIM k are real).
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField& f, FieldRange r) const override {return GPW_Evaluator::CanPullbackLocalPP(f, r);}
     virtual bool CanPullbackProjectors  (const SpeciesProjectorSet& ps)            const override {return GPW_Evaluator::CanPullbackSeparablePP(ps);}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
     virtual bool CanVirialSpeciesField(const SpeciesRadialField& f, FieldRange r) const override {return GPW_Evaluator::CanVirialLocalPP(f, r);}
     virtual bool CanVirialProjectors  (const SpeciesProjectorSet& ps)            const override {return GPW_Evaluator::CanPullbackSeparablePP(ps);}
-    virtual Outcome<rmat3_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
-    virtual Outcome<rmat3_t,AD::NoGradient> MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
     virtual std::map<int,hmat_t<T>> MakeProjectorMatrixByL(const Structure* cl, const SpeciesProjectorSet& nl) const override;
 
     //! \copydoc BasisSet::CentreAdjoint::Adjoint
     //! The molecular seam's \c LatticeCollocation::BlochPointPullback at this block's phase and cell; a real TRIM block's D widened.  The
     //! home-only mode refuses (its functions are the finite molecule's).
-    virtual Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+    virtual Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>
         Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<T>& D, const Structure* st) const override;
     //! \copydoc BasisSet::CentreAdjoint::AdjointGGA -- \c GPW_Evaluator::PointSetPullbackGGA (the Bloch GGA jets, GGA
     //! stage 5c); a real TRIM block's D widened.  The home-only mode refuses, as \c Adjoint.
-    virtual Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+    virtual Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>
         AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<T>& D, const Structure* st) const override;
     //! \copydoc BasisSet::CentreAdjoint::CanAdjoint -- false exactly in the home-only mode, where every Adjoint above refuses.
     virtual bool CanAdjoint() const override {return GPW_Evaluator::CanOneElectronPullback();}
     virtual bool CanAdjointGGA() const override {return GPW_Evaluator::CanOneElectronPullback();}
     //! \copydoc BasisSet::IrrepFoldAdjoint::AdjointFolded -- \c GPW_Evaluator::PointSetPullbackFolded, each member's Bloch phases read off its
     //! fold transform (the members of my domain are k-blocks of my basis, so a Bloch transform; any other THROWS).
-    virtual Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+    virtual Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>
         AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<IrrepFoldTerm>& terms,
                                    const Structure* st) const override;
     //! \copydoc BasisSet::IrrepFoldAdjoint::AdjointGGAFolded -- \c GPW_Evaluator::PointSetPullbackGGAFolded.
-    virtual Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+    virtual Outcome<typename CentreAdjoint<T>::Result,AutoDiff::NoGradient>
         AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<IrrepFoldTerm>& terms,
                                       const Structure* st) const override;
     //! \brief THE FOLDED FORWARD, Bloch realization (\c IrrepFoldForward; V-ONE-FOLD (ii), lane B 2026-12-19): the parent is my lattice basis's
@@ -267,7 +267,7 @@ protected:
     //! The reciprocal-space Hartree has no 3-centre pullback face here (its force goes through the fit's contraction pullback), as for every
     //! lattice block (what the shared \c Lattice::Orbital_DFT_IBS mixin said before S4c step 3 left it).
     virtual bool CanPullbackRepulsion3C(const cFIT_CD_ABS&) const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsion3CPullback(const cFIT_CD_ABS&, const hmat_t<T>&, const cvec_t&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsion3CPullback(const cFIT_CD_ABS&, const hmat_t<T>&, const cvec_t&, const Structure*) const override
         {return NoGeometryDerivativeYet<rvec3vec_t>("a GPW block", "3-centre repulsion pullback");}
 
     // (The ctor-injected density group lives on GPW_Evaluator -- its group ctor argument: the T1 {G}-star fold asks it.  The

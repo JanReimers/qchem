@@ -185,23 +185,23 @@ rsmat_t SymmetryAdapted_IBS::FoldUp(const rsmat_t& D) const
 namespace
 {
 const Orbital_PP_IBS<double>* RawPP(const Orbital_1E_IBS<double>* raw) {return dynamic_cast<const Orbital_PP_IBS<double>*>(raw);}  // abstract -> abstract
-Outcome<rvec3vec_t,AD::NoGradient> NoRaw(const char* face, const char* what)
+Outcome<rvec3vec_t,AutoDiff::NoGradient> NoRaw(const char* face, const char* what)
 {return NoGeometryDerivativeYet<rvec3vec_t>(std::string("a symmetry-adapted (SALC) block whose raw basis has no ")+face, what);}
 }
 
 bool SymmetryAdapted_IBS::CanPullbackOverlap() const {return itsRaw->CanPullbackOverlap();}
 bool SymmetryAdapted_IBS::CanPullbackKinetic() const {return itsRaw->CanPullbackKinetic();}
 bool SymmetryAdapted_IBS::CanPullbackNuclear() const {return itsRaw->CanPullbackNuclear();}
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeOverlapPullback(const PairWeights& w, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> SymmetryAdapted_IBS::MakeOverlapPullback(const PairWeights& w, const Structure* st) const
 {return itsRaw->MakeOverlapPullback(OnRaw(w, "overlap pullback"), st);}
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeKineticPullback(const PairWeights& w, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> SymmetryAdapted_IBS::MakeKineticPullback(const PairWeights& w, const Structure* st) const
 {return itsRaw->MakeKineticPullback(OnRaw(w, "kinetic pullback"), st);}
 bool SymmetryAdapted_IBS::CanAdjoint() const {return itsRaw->CanAdjoint();}
-Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>
 SymmetryAdapted_IBS::Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const
 {
     if (!itsRaw->CanAdjoint())
-        return Outcome<CentreAdjoint<double>::Result,AD::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no point-set pullback"});
+        return Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no point-set pullback"});
     return itsRaw->Adjoint(pts, c, FoldUp(D), st);
 }
 // THE IRREP FOLD (D-IRREPFOLD-SALC, lane B 2026-12-05).  My domain is my raw basis (its instance serial; no grid ladder: 0), so every SALC
@@ -229,28 +229,28 @@ rsmat_t SymmetryAdapted_IBS::FoldUp(const std::vector<IrrepFoldTerm>& terms) con
     }
     return Dao;
 }
-Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>
 SymmetryAdapted_IBS::AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<IrrepFoldTerm>& terms, const Structure* st) const
 {
     if (!itsRaw->CanAdjoint())
-        return Outcome<CentreAdjoint<double>::Result,AD::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no point-set pullback"});
+        return Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no point-set pullback"});
     return itsRaw->Adjoint(pts, c, FoldUp(terms), st);
 }
-Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>
 SymmetryAdapted_IBS::AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<IrrepFoldTerm>& terms,
                                       const Structure* st) const
 {
     if (!itsRaw->CanAdjointGGA())
-        return Outcome<CentreAdjoint<double>::Result,AD::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no GGA point-set pullback"});
+        return Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no GGA point-set pullback"});
     return itsRaw->AdjointGGA(pts, c, b, FoldUp(terms), st);
 }
 
 bool SymmetryAdapted_IBS::CanAdjointGGA() const {return itsRaw->CanAdjointGGA();}
-Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>
 SymmetryAdapted_IBS::AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const
 {
     if (!itsRaw->CanAdjointGGA())
-        return Outcome<CentreAdjoint<double>::Result,AD::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no GGA point-set pullback"});
+        return Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no GGA point-set pullback"});
     return itsRaw->AdjointGGA(pts, c, b, FoldUp(D), st);
 }
 bool SymmetryAdapted_IBS::CanPointCoulomb() const
@@ -272,11 +272,11 @@ PairProjection<double> SymmetryAdapted_IBS::MakePointCoulomb(const rvec3vec_t& p
 }
 bool SymmetryAdapted_IBS::CanVirialOverlap() const {return itsRaw->CanVirialOverlap();}
 bool SymmetryAdapted_IBS::CanVirialKinetic() const {return itsRaw->CanVirialKinetic();}
-Outcome<rmat3_t,AD::NoGradient> SymmetryAdapted_IBS::MakeOverlapVirial(const PairWeights& w, const Structure* st) const
+Outcome<rmat3_t,AutoDiff::NoGradient> SymmetryAdapted_IBS::MakeOverlapVirial(const PairWeights& w, const Structure* st) const
 {return itsRaw->MakeOverlapVirial(OnRaw(w, "overlap virial"), st);}
-Outcome<rmat3_t,AD::NoGradient> SymmetryAdapted_IBS::MakeKineticVirial(const PairWeights& w, const Structure* st) const
+Outcome<rmat3_t,AutoDiff::NoGradient> SymmetryAdapted_IBS::MakeKineticVirial(const PairWeights& w, const Structure* st) const
 {return itsRaw->MakeKineticVirial(OnRaw(w, "kinetic virial"), st);}
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeNuclearPullback(const PairWeights& w, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> SymmetryAdapted_IBS::MakeNuclearPullback(const PairWeights& w, const Structure* st) const
 {return itsRaw->MakeNuclearPullback(OnRaw(w, "nuclear pullback"), st);}
 const PairWeights& SymmetryAdapted_IBS::OnRaw(const PairWeights& w, const char* what) const
 {
@@ -296,14 +296,14 @@ bool SymmetryAdapted_IBS::CanPullbackProjectors(const SpeciesProjectorSet& ps) c
     const auto* pp=RawPP(itsRaw);
     return pp && pp->CanPullbackProjectors(ps);
 }
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeSpeciesFieldPullback(const Structure* st, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> SymmetryAdapted_IBS::MakeSpeciesFieldPullback(const Structure* st, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster,
                                                                                 const PairWeights& w) const
 {
     const auto* pp=RawPP(itsRaw);
     if (!pp) return NoRaw("species-field face", "species-field pullback");
     return pp->MakeSpeciesFieldPullback(st, f, r, raster, OnRaw(w, "species-field pullback"));
 }
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeProjectorPullback(const Structure* st, const SpeciesProjectorSet& ps, const hmat_t<double>& D) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> SymmetryAdapted_IBS::MakeProjectorPullback(const Structure* st, const SpeciesProjectorSet& ps, const hmat_t<double>& D) const
 {
     const auto* pp=RawPP(itsRaw);
     if (!pp) return NoRaw("species-field face", "projector pullback");
@@ -311,7 +311,7 @@ Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeProjectorPullback(co
 }
 
 bool SymmetryAdapted_IBS::CanPullbackRepulsion3C(const rFIT_CD_ABS& c) const {return itsRawDFT && itsRawDFT->CanPullbackRepulsion3C(c);}
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeRepulsion3CPullback(const rFIT_CD_ABS& c, const hmat_t<double>& D, const rvec_t& a,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> SymmetryAdapted_IBS::MakeRepulsion3CPullback(const rFIT_CD_ABS& c, const hmat_t<double>& D, const rvec_t& a,
                                                                                const Structure* st) const
 {
     if (!itsRawDFT) return NoRaw("DFT face", "3-centre repulsion pullback");
@@ -324,7 +324,7 @@ bool SymmetryAdapted_IBS::CanPullbackERI4(const Orbital_HF_IBS<double>* other) c
     const auto* ws=dynamic_cast<const WholeSystemFock_IBS<double>*>(other);
     return ws && ws->AODimension()==AODimension() && itsRawHF && itsRawHF->CanPullbackERI4(itsRawHF);
 }
-static Outcome<rvec3vec_t,AD::NoGradient> PairERI4(const SymmetryAdapted_IBS& self, const Orbital_HF_IBS<double>* rawHF, const rsmat_t& Dao_a,
+static Outcome<rvec3vec_t,AutoDiff::NoGradient> PairERI4(const SymmetryAdapted_IBS& self, const Orbital_HF_IBS<double>* rawHF, const rsmat_t& Dao_a,
                                                     const rsmat_t& Db, const Orbital_HF_IBS<double>* other, const Structure* st, bool exchange)
 {
     const char* what = exchange ? "exchange pullback" : "Coulomb pullback";
@@ -335,21 +335,21 @@ static Outcome<rvec3vec_t,AD::NoGradient> PairERI4(const SymmetryAdapted_IBS& se
     RequireFace<WholeSystemFock_IBS<double>>(*other, "SymmetryAdapted_IBS", "the raw basis").AddAODensity(Dao_b, Db);   // the partner uses its OWN columns
     return exchange ? rawHF->MakeExchangePullback(Dao_a, Dao_b, rawHF, st) : rawHF->MakeDirectPullback(Dao_a, Dao_b, rawHF, st);
 }
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeDirectPullback(const rsmat_t& Da, const rsmat_t& Db, const Orbital_HF_IBS<double>* other,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> SymmetryAdapted_IBS::MakeDirectPullback(const rsmat_t& Da, const rsmat_t& Db, const Orbital_HF_IBS<double>* other,
                                                                           const Structure* st) const
 {return PairERI4(*this, itsRawHF, FoldUp(Da), Db, other, st, false);}
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeExchangePullback(const rsmat_t& Da, const rsmat_t& Db, const Orbital_HF_IBS<double>* other,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> SymmetryAdapted_IBS::MakeExchangePullback(const rsmat_t& Da, const rsmat_t& Db, const Orbital_HF_IBS<double>* other,
                                                                             const Structure* st) const
 {return PairERI4(*this, itsRawHF, FoldUp(Da), Db, other, st, true);}
 
 // The whole-system twin of MakeAOFock: ONE raw pullback with the assembled AO density on both sides.
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeAOPullback(const rsmat_t& Dao, bool exchange, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> SymmetryAdapted_IBS::MakeAOPullback(const rsmat_t& Dao, bool exchange, const Structure* st) const
 {
     const char* what = exchange ? "exchange pullback" : "Coulomb pullback";
     if (!itsRawHF || !itsRawHF->CanPullbackERI4(itsRawHF)) return NoRaw("ERI pullback", what);
     if (!st) throw std::invalid_argument("SymmetryAdapted_IBS::MakeAOPullback: a geometry pullback needs the structure");
     if (Dao.rows()!=AODimension()) throw std::logic_error("SymmetryAdapted_IBS::MakeAOPullback: the AO density is not AO-sized");
-    if (blazem::max(blazem::abs(Dao))==0.0) return Outcome<rvec3vec_t,AD::NoGradient>::Ok(rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)));   // bilinear: an empty density gives zero
+    if (blazem::max(blazem::abs(Dao))==0.0) return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)));   // bilinear: an empty density gives zero
     return exchange ? itsRawHF->MakeExchangePullback(Dao, Dao, itsRawHF, st) : itsRawHF->MakeDirectPullback(Dao, Dao, itsRawHF, st);
 }
 

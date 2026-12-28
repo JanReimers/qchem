@@ -82,28 +82,28 @@ public:
     //! plane-wave block's is an exact zero (no centre); a GPW block's is the jet walk of the gather.
     virtual bool CanPullbackOverlap(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override
     {return RealisesAdjointPullback(itsFitBasis->Overlap3C(orb));}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb, const chmat_t& D,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb, const chmat_t& D,
                                                                    const Structure* st) const override
     {
         const PairProjection<dcmplx>& g=itsFitBasis->Overlap3C(orb);
         if (!RealisesAdjointPullback(g))
-            return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"the block "+orb.Name()+"'s overlap tensor against the plane-wave fit gives no pullback"});
+            return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"the block "+orb.Name()+"'s overlap tensor against the plane-wave fit gives no pullback"});
         const BasisSet::G_RasterTransform& fit=FitRaster();
-        return Outcome<rvec3vec_t,AD::NoGradient>::Ok(ContractAdjointPullback(g, [&](const ivec3_t& dm)->dcmplx {return fit.GridCoeff(itsVt, dm);}, D, st));
+        return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(ContractAdjointPullback(g, [&](const ivec3_t& dm)->dcmplx {return fit.GridCoeff(itsVt, dm);}, D, st));
     }
 
     //! The orbital side of its strain derivative at my FIXED \f$\tilde v\f$ (CellHalf_Design §5): the same tensor's adjoint virial, the same
     //! coefficient lookup.  A plane-wave block's is an exact zero.
     virtual bool CanVirialOverlap(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override
     {return RealisesAdjointVirial(itsFitBasis->Overlap3C(orb));}
-    virtual Outcome<rmat3_t,AD::NoGradient> MakeOverlapVirial(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb, const chmat_t& D,
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb, const chmat_t& D,
                                                                const Structure* st) const override
     {
         const PairProjection<dcmplx>& g=itsFitBasis->Overlap3C(orb);
         if (!RealisesAdjointVirial(g))
-            return Outcome<rmat3_t,AD::NoGradient>::Fail({"the block "+orb.Name()+"'s overlap tensor against the plane-wave fit gives no virial"});
+            return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"the block "+orb.Name()+"'s overlap tensor against the plane-wave fit gives no virial"});
         const BasisSet::G_RasterTransform& fit=FitRaster();
-        return Outcome<rmat3_t,AD::NoGradient>::Ok(ContractAdjointVirial(g, [&](const ivec3_t& dm)->dcmplx {return fit.GridCoeff(itsVt, dm);}, D, st));
+        return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(ContractAdjointVirial(g, [&](const ivec3_t& dm)->dcmplx {return fit.GridCoeff(itsVt, dm);}, D, st));
     }
 
     virtual void ReScale(double factor) override

@@ -51,7 +51,7 @@ public:
     //! THE PULLBACK of Repulsion3C(c) (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval of derivative faces), for the
     //! factored adjoint D ⊗ a (the Dunlap force's: D the block's density matrix, a the fit coefficients): F[A] = Σ_ijk Re(D_ij* a_k*
     //! ∂(ij|k)/∂R_A) for every atom A, the orbital AND the fit centres moving.  \a D Hermitian.  A family without it refuses with NoGradient.
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsion3CPullback(const FIT_CD_ABS<TFit>& c, const hmat_t<T>& D, const vec_t<TFit>& a,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsion3CPullback(const FIT_CD_ABS<TFit>& c, const hmat_t<T>& D, const vec_t<TFit>& a,
                                                                        const Structure* st) const=0;
 
     //! The Coulomb (rho) fit basis: 100% ANALYTIC, no grid (user 2026-11-11: "The rho fit should be 100% analytic, no grid").  It

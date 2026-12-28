@@ -1,0 +1,37 @@
+/*!
+\defgroup qcAutoDiff qcAutoDiff: automatic differentiation
+\ingroup libraries
+\brief Exact derivatives without writing them by hand: by arithmetic (Jet), or by the compiler (Enzyme).
+
+What it holds:
+- \ref AutoDiffJet_usage "qchem.AutoDiff.Jet": a value that carries its first derivatives through arithmetic; it needs no plugin;
+- \ref AutoDiffEnzyme_usage "qchem.AutoDiff.Enzyme": derivatives of ordinary functions, made by the compiler plugin Enzyme;
+- \ref AutoDiff_usage "qchem.AutoDiff": \c NoGradient, the reason a function gives when it has no derivative.
+
+A test must compare each derivative with a finite difference of the function itself.
+
+Which of the two?  Enzyme for a formula, a jet to combine the results of formulas: \ref AutoDiffJet_usage "the page of qchem.AutoDiff.Jet" says more.  The words "forward" and
+"reverse" are explained \ref AutoDiffEnzyme_modes "here".
+
+\section qcAutoDiff_why Why it is not part of qcMath
+It is mathematics, and it needs nothing but qcMath.  It is a library of its own for two reasons:
+- **It stands on a compiler plugin.**  Enzyme is built for one version of one compiler, and a file that uses `qchem.AutoDiff.Enzyme` must be compiled with it.  qcMath is at the
+  bottom of everything and needs nothing but Blaze and a BLAS library.  It should stay that easy to build and to use elsewhere.
+- **Its users are few.**  Almost every file uses qcMath.  Derivatives are used by three libraries, \ref qcMesh "qcMesh", \ref qcBasisSet "qcBasisSet" and its Gaussian
+  part, and \ref qcHamiltonian "qcHamiltonian": the ones whose formulas have derivatives in the forces.  What is not used together is better kept apart.
+
+\section qcAutoDiff_graph Which module imports which
+Click a module for its page.  There are no arrows: no module here imports another, so a file takes only the one it needs.
+\dotfile qcAutoDiff.dot "The modules of qcAutoDiff, from their import lines"
+
+What the library links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\section qcAutoDiff_main_sequence How stable, and how abstract
+\image html qcAutoDiff_main_sequence.svg "Each module's abstractness against its instability"
+The two measures are Robert Martin's; the page of \ref qcCommon "qcCommon" explains them.  There is nothing abstract here: a small value class and some templates.  That suits
+a library this low, as long as it seldom changes, because a change to `qchem.AutoDiff` or `qchem.AutoDiff.Jet` recompiles about 500 files.
+
+\dir src/AutoDiff
+\brief qcAutoDiff: automatic differentiation (library page: \ref qcAutoDiff "qcAutoDiff").
+
+*/

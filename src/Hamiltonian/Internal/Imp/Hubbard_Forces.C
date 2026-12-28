@@ -87,7 +87,7 @@ template <class U> mat_t<U> Hubbard_U::DerivativeWeight(const tobs_t<U>* bs, con
 
 namespace
 {
-template <class T> T Value(const Outcome<T,AD::NoGradient>& r, const char* what)
+template <class T> T Value(const Outcome<T,AutoDiff::NoGradient>& r, const char* what)
 {
     if (!r) throw std::logic_error(std::string("Hubbard_U::")+what+": "+r.Error().why+" (MissingdE_dR() / MissingdE_dε() name it first)");
     return *r;

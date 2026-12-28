@@ -44,7 +44,7 @@ import qchem.UnitCell;                             // UnitCell (the direct latti
 import qchem.Structure;                            // Structure (the nuclear-attraction centres)
 import qchem.Types;                                // rvec3_t, cvec_t, cvec3vec_t, chmat_t, rmat_t
 import qchem.Outcome;                              // OneElectronPullback's refusal
-import qchem.AD;                                   // AD::NoGradient
+import qchem.AutoDiff;                                   // AutoDiff::NoGradient
 import qchem.Parallel;                             // LazyLock (the transition ladders, filled from outer-loop workers)
 
 export namespace qchem::BasisSet::Gaussian
@@ -153,7 +153,7 @@ public:
                                                                           const std::vector<KFoldTerm>& terms, const Structure* st) const;
     //! The lattice overlap (\a which 0) or kinetic (1) pullback and image virial, the density entering as its PAIR WEIGHTS \a w (user
     //! rulings 2026-12-19, V-BLOCK-DENSITY-SEAL; the Pulay leg's energy-weighted W the same way, "same ruling for the overlap pullback").
-    Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> OneElectronPullback(int which, const PairWeights& w, const Structure* st) const;
+    Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient> OneElectronPullback(int which, const PairWeights& w, const Structure* st) const;
 
     // --- isLattice_DFT_Evaluator surface: the DFT tier by COLLOCATION on the density grid (the genuinely-new GPW
     //     primitive).  All three route through the held PlaneWave::PW_Grid_Evaluator (its {r}/{G}/FFT/Poisson). ---
@@ -254,10 +254,10 @@ public:
     bool CanVirialLocalPP(const SpeciesRadialField& loc, FieldRange r) const;
     //! The local PP's density enters as its PAIR WEIGHTS \a w (user rulings 2026-12-19); the projectors keep a D (ruling (b)).
     //! \a ladder: the fit's, for the LONG range (as \c MakeLocalPPLong); null for the short range.
-    Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> LocalPPPullback(const Structure* cl, const SpeciesRadialField& loc,
+    Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient> LocalPPPullback(const Structure* cl, const SpeciesRadialField& loc,
                                                                                     FieldRange r, const GpwRasterLadder* ladder, const PairWeights& w,
                                                                                     bool virial=false) const;
-    Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> SeparablePPPullback(const Structure* cl, const SpeciesProjectorSet& sep,
+    Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient> SeparablePPPullback(const Structure* cl, const SpeciesProjectorSet& sep,
                                                                                         const chmat_t& D) const;
     //! \brief The overlap of every Bloch orbital with every function of an atom-centred set (HubbardProjectorPlan
     //! D2): \f$B_{i,(M,m)}=\sum_Re^{ik\cdot R}\langle\chi_i|R_MY_{lm}(\cdot-C_M-R)\rangle\f$, \f$n\times\f$ \c NumFunctions(),
@@ -271,7 +271,7 @@ public:
     //! overlap pullback, exactly as \c SeparablePPPullback walks the KB columns, manifold \f$M\f$'s terms on atom \a centreAtom[M].
     //! Refuses a home-only block and a set without the closed-Gaussian face.
     bool CanPullbackAtomCentredOverlap(const AtomCentredSet& set) const;
-    Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> AtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
+    Outcome<Gaussian::LatticeSum1E::GeometryPullback,AutoDiff::NoGradient> AtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
                                                                                                 const std::vector<size_t>& centreAtom,
                                                                                                 const mat_t<dcmplx>& G) const;
 

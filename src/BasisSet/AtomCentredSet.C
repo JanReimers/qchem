@@ -26,7 +26,7 @@ export import qchem.Math.Gaussian;            // Math::Gaussian -- one c r^{2n} 
 export import qchem.BasisSet.BareCoulombSource; // the set's own bare integrals (ACBN0 over a pseudo-atomic manifold, HubbardProjectorPlan D6)
 import qchem.Types;                           // rvec3_t, mat_t<T>
 import qchem.Structure;                       // the atoms a derivative is taken in (the +U force and stress)
-export import qchem.AD;                       // NoGradient: a family with no derivative of B refuses
+export import qchem.AutoDiff;                       // NoGradient: a family with no derivative of B refuses
 export import qchem.Outcome;
 
 export namespace qchem::BasisSet
@@ -119,12 +119,12 @@ public:
     //! exactly when either \c Make refuses.
     //!@{
     virtual bool CanPullbackAtomCentredOverlap(const AtomCentredSet&) const {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeAtomCentredOverlapPullback(const Structure*, const AtomCentredSet&,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeAtomCentredOverlapPullback(const Structure*, const AtomCentredSet&,
                                                                               const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
-    {return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"this basis gives no pullback of its overlap with an atom-centred set"});}
-    virtual Outcome<rmat3_t,AD::NoGradient> MakeAtomCentredOverlapVirial(const Structure*, const AtomCentredSet&,
+    {return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"this basis gives no pullback of its overlap with an atom-centred set"});}
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeAtomCentredOverlapVirial(const Structure*, const AtomCentredSet&,
                                                                             const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
-    {return Outcome<rmat3_t,AD::NoGradient>::Fail({"this basis gives no virial of its overlap with an atom-centred set"});}
+    {return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"this basis gives no virial of its overlap with an atom-centred set"});}
     //!@}
 };
 

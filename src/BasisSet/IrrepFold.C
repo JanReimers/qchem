@@ -38,10 +38,10 @@ template <class T> class IrrepFoldAdjoint : public virtual IrrepFold
 {
 public:
     using Result=typename CentreAdjoint<T>::Result;
-    virtual Outcome<Result,AD::NoGradient> AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<IrrepFoldTerm>& terms,
+    virtual Outcome<Result,AutoDiff::NoGradient> AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<IrrepFoldTerm>& terms,
                                                          const Structure* st) const=0;
     //! The GGA sibling (lane S 2026-11-29): one field {\a c, \a b} (one spin's), each term with its own D.
-    virtual Outcome<Result,AD::NoGradient> AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
+    virtual Outcome<Result,AutoDiff::NoGradient> AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
                                                             const std::vector<IrrepFoldTerm>& terms, const Structure* st) const=0;
 };
 

@@ -97,9 +97,9 @@ public:
     virtual std::unique_ptr<const DensityResponseFit> FitResponse(const Projections& dp) const override;
     // d/dR (GeometryOptimizationPlan §13.2, lane B): the two pieces of the Dunlap force at fixed c, each forwarded to the basis face that owns it.
     virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<T,T>&) const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<T,T>&, const hmat_t<T>& D, const Structure* st) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<T,T>&, const hmat_t<T>& D, const Structure* st) const override;
     virtual bool CanPullbackSelfRepulsion() const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSelfRepulsionPullback(const Structure* st) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeSelfRepulsionPullback(const Structure* st) const override;
 private:
     //! \brief THE CONSTRAINT AXIS (V-FIT-AXES): \f$g\cdot c=N\f$ exactly, by one Lagrange correction of the unconstrained fit.
     //!

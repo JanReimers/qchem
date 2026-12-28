@@ -56,7 +56,7 @@ namespace qchem::BasisSet {
         virtual const PairProjection<TFit>& Overlap3C (const FIT_SF_ABS<TFit>& c) const=0;
         virtual const PairProjection<TFit>& Repulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
         virtual bool CanPullbackRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
-        virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsion3CPullback(const FIT_CD_ABS<TFit>& c, const hmat_t<T>& D, const vec_t<TFit>& a, const Structure* st) const=0;
+        virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsion3CPullback(const FIT_CD_ABS<TFit>& c, const hmat_t<T>& D, const vec_t<TFit>& a, const Structure* st) const=0;
         virtual FIT_CD_ABS<TFit>* CreateCDFitBasisSet (const Structure*, const FitRecipe_CD& recipe) const=0;
         virtual FIT_SF_ABS<TFit>* CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc& recipe) const=0;
     protected:
@@ -91,7 +91,7 @@ namespace qchem::BasisSet {
         virtual rvec_t Charge() const=0;
         virtual ReadOnly<rsmat_t> Repulsion () const=0;
         virtual bool CanPullbackRepulsion() const=0;
-        virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const=0;
+        virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const=0;
         virtual ReadOnly< rmat_t> Repulsion (const rFIT_CD_ABS& g) const=0;
         virtual rvec_t SolveRepulsion(const rvec_t& p) const=0;
     };
@@ -148,15 +148,15 @@ namespace qchem::BasisSet {
     public:
         virtual hmat_t<T> MakeKinetic() const=0;
         virtual bool CanPullbackKinetic() const=0;
-        virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const=0;
+        virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const=0;
         virtual bool CanVirialKinetic() const;
-        virtual Outcome<rmat3_t,AD::NoGradient> MakeKineticVirial(const PairWeights&, const Structure*) const;
+        virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeKineticVirial(const PairWeights&, const Structure*) const;
     };
     template <class T> class Integrals_Nuclear : public virtual IrrepBasisSet_IDs {
     public:
         virtual hmat_t<T> MakeNuclear(const Structure* cl) const=0;
         virtual bool CanPullbackNuclear() const=0;
-        virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* cl) const=0;
+        virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* cl) const=0;
     };
     template <class T> class Orbital_1E_IBS : public virtual Evaluatable_IBS<T> , public virtual Integrals_Overlap<T> , public virtual Integrals_Kinetic<T> , public virtual Integrals_Nuclear<T> {
     public:
@@ -695,9 +695,9 @@ namespace qchem::Fitting {
         virtual ~FitContraction() = default;
         virtual hmat_t<U> Overlap(const BasisSet::Orbital_DFT_IBS<U,TFit>&) const=0;
         virtual bool CanPullbackOverlap(const BasisSet::Orbital_DFT_IBS<U,TFit>&) const;
-        virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const BasisSet::Orbital_DFT_IBS<U,TFit>& orb, const hmat_t<U>&, const Structure*) const;
+        virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const BasisSet::Orbital_DFT_IBS<U,TFit>& orb, const hmat_t<U>&, const Structure*) const;
         virtual bool CanVirialOverlap(const BasisSet::Orbital_DFT_IBS<U,TFit>&) const;
-        virtual Outcome<rmat3_t,AD::NoGradient> MakeOverlapVirial(const BasisSet::Orbital_DFT_IBS<U,TFit>& orb, const hmat_t<U>&, const Structure*) const;
+        virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const BasisSet::Orbital_DFT_IBS<U,TFit>& orb, const hmat_t<U>&, const Structure*) const;
     };
     template <class T> class ScalarFit : public virtual FunctionFitter_Scalar , public virtual FitContraction<T,T> {
     };
@@ -921,7 +921,7 @@ namespace qchem::BasisSet {
 
 ### qchem.BasisSet.IrrepBasisSet   (src/BasisSet/IrrepBasisSet.C)   re-exported by qchem.BasisSet.Orbital_DFT_IBS, qchem.BasisSet.Orbital_1E_IBS
 export import :CentreJets;
-export import qchem.AD;
+export import qchem.AutoDiff;
 export import qchem.Outcome;
 export import qchem.Structure;
 export import qchem.Symmetry.Irrep;
@@ -939,14 +939,14 @@ namespace qchem::BasisSet {
         virtual std::string GetID() const;
         virtual const InstanceToken& Instance() const=0;
     };
-    template <class V> Outcome<V,AD::NoGradient> NoGeometryDerivativeYet(const std::string& family, const std::string& what);
+    template <class V> Outcome<V,AutoDiff::NoGradient> NoGeometryDerivativeYet(const std::string& family, const std::string& what);
     template <class T> class Integrals_Overlap : public virtual IrrepBasisSet_IDs {
     public:
         virtual hmat_t<T> MakeOverlap() const=0;
         virtual bool CanPullbackOverlap() const=0;
-        virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const=0;
+        virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const=0;
         virtual bool CanVirialOverlap() const;
-        virtual Outcome<rmat3_t,AD::NoGradient> MakeOverlapVirial(const PairWeights&, const Structure*) const;
+        virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const PairWeights&, const Structure*) const;
     };
     template <class T> class IrrepBasisSet : public virtual IrrepBasisSet_IDs , public virtual Symmetry::Representation<T> {
     public:
@@ -962,7 +962,7 @@ namespace qchem::BasisSet {
     template <class T> class CentreForward {
     public:
         virtual ~CentreForward() = default;
-        virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t& pts, size_t owner, const Structure* st, CentreJets<T>& out) const=0;
+        virtual Outcome<size_t,AutoDiff::NoGradient> Forward(const rvec3vec_t& pts, size_t owner, const Structure* st, CentreJets<T>& out) const=0;
     protected:
         static typename CentreJets<T>::Tables FillJets(CentreJets<T>& out, size_t owner, size_t nPoints, const std::vector<size_t>& centres);
     };
@@ -975,8 +975,8 @@ namespace qchem::BasisSet {
             rvec3vec_t perPoint;
         };
         virtual bool CanAdjoint() const;
-        virtual Outcome<Result,AD::NoGradient> Adjoint(const rvec3vec_t& , const rvec_t& , const hmat_t<T>& , const Structure* ) const;
-        virtual Outcome<Result,AD::NoGradient> AdjointGGA(const rvec3vec_t& , const rvec_t& , const rvec3vec_t& , const hmat_t<T>& , const Structure* ) const;
+        virtual Outcome<Result,AutoDiff::NoGradient> Adjoint(const rvec3vec_t& , const rvec_t& , const hmat_t<T>& , const Structure* ) const;
+        virtual Outcome<Result,AutoDiff::NoGradient> AdjointGGA(const rvec3vec_t& , const rvec_t& , const rvec3vec_t& , const hmat_t<T>& , const Structure* ) const;
         virtual bool CanAdjointGGA() const;
     };
     template <class T> class Evaluatable_IBS : public virtual IrrepBasisSet<T> , public virtual VectorFunction<T> , public virtual CentreForward<T> , public virtual CentreAdjoint<T> {
@@ -986,7 +986,7 @@ namespace qchem::BasisSet {
 }
 
 ### qchem.BasisSet.IrrepBasisSet:CentreJets   (src/BasisSet/CentreJets.C)   re-exported by qchem.BasisSet.Orbital_DFT_IBS, qchem.BasisSet.Orbital_1E_IBS
-export import qchem.AD.Jet;
+export import qchem.AutoDiff.Jet;
 export import qchem.Types;
 namespace qchem::BasisSet {
     template <class T> class CentreForward;
@@ -995,8 +995,8 @@ namespace qchem::BasisSet {
         size_t NumPoints () const;
         size_t NumFunctions() const;
         size_t Owner () const;
-        AD::Jet<double> Jet(size_t q, size_t i) const;
-        AD::Jet<double> Density(size_t q, const rmat_t& D) const;
+        AutoDiff::Jet<double> Jet(size_t q, size_t i) const;
+        AutoDiff::Jet<double> Density(size_t q, const rmat_t& D) const;
         void AddDensityPullback(const rmat_t& D, const rvec_t& a, rvec3vec_t& F) const;
         struct Tables {
             rmat_t& phi;

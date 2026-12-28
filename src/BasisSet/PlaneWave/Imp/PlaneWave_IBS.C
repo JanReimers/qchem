@@ -159,37 +159,37 @@ chmat_t DensityTable(const PairWeights& w, size_t n, const char* who)
 }
 } //anon
 
-Outcome<rvec3vec_t,AD::NoGradient> PlaneWave_IBS::MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange rng, const IrrepBasisSet_IDs*,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> PlaneWave_IBS::MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange rng, const IrrepBasisSet_IDs*,
                                                                           const PairWeights& w) const
 {
     const chmat_t D=DensityTable(w, GetNumFunctions(), "PlaneWave_IBS::MakeSpeciesFieldPullback");
     const double Om=Volume();
-    return Outcome<rvec3vec_t,AD::NoGradient>::Ok(StructureFactorPullback(cl, D, [&](size_t, size_t, size_t a, const rvec3_t& dG)
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(StructureFactorPullback(cl, D, [&](size_t, size_t, size_t a, const rvec3_t& dG)
     {
         const Site& s=cl->Sites()[a];
         return f.ValueQ(s.Z, dG*dG, rng)*std::exp(dcmplx(0.0,-(dG*s.R)))/Om;
     }));
 }
 
-Outcome<rvec3vec_t,AD::NoGradient> PlaneWave_IBS::MakeNuclearPullback(const PairWeights& w, const Structure* cl) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> PlaneWave_IBS::MakeNuclearPullback(const PairWeights& w, const Structure* cl) const
 {
     const chmat_t D=DensityTable(w, GetNumFunctions(), "PlaneWave_IBS::MakeNuclearPullback");
     const double Om=Volume();
-    return Outcome<rvec3vec_t,AD::NoGradient>::Ok(StructureFactorPullback(cl, D, [&](size_t, size_t, size_t a, const rvec3_t& dG)
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(StructureFactorPullback(cl, D, [&](size_t, size_t, size_t a, const rvec3_t& dG)
     {
         const Site& s=cl->Sites()[a];
         return (-Fourπ*s.Z/(dG*dG))*std::exp(dcmplx(0.0,-(dG*s.R)))/Om;
     }));
 }
 
-Outcome<rvec3vec_t,AD::NoGradient> PlaneWave_IBS::MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& v, const chmat_t& D) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> PlaneWave_IBS::MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& v, const chmat_t& D) const
 {
     const CellGeometry& B=Recip().GetCell();
     Internal::KPlusG kg(B, kFrac(), Gs());
     int maxL=0;
     for (const Site& a : cl->Sites()) for (size_t p=0; p<v.Count(a.Z); p++) maxL=std::max(maxL, v.L(a.Z,p));
     const double Om=Volume();
-    return Outcome<rvec3vec_t,AD::NoGradient>::Ok(StructureFactorPullback(cl, D, [&](size_t i, size_t j, size_t a, const rvec3_t& dG)
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(StructureFactorPullback(cl, D, [&](size_t i, size_t j, size_t a, const rvec3_t& dG)
     {
         const Site& s=cl->Sites()[a];
         const rvec_t P=SpecialFunctions::LegendreP(maxL, kg.CosGamma(i,j));
@@ -226,21 +226,21 @@ double LegendreSlope(int l, double c)
 }
 } // namespace
 
-Outcome<rmat3_t,AD::NoGradient> PlaneWave_IBS::MakeKineticVirial(const PairWeights& w, const Structure*) const
+Outcome<rmat3_t,AutoDiff::NoGradient> PlaneWave_IBS::MakeKineticVirial(const PairWeights& w, const Structure*) const
 {
     const size_t n=GetNumFunctions();
     const chmat_t D=DensityTable(w, n, "PlaneWave_IBS::MakeKineticVirial");
     Internal::KPlusG kg(Recip().GetCell(), kFrac(), Gs());
     rmat3_t V=Zero3();
     for (size_t i=0;i<n;i++) AddOuter(V, -2.0*std::real(D(i,i)), kg.K(i), kg.K(i));   // ∂|q_i|²/∂ε_ab = −2 q_a q_b
-    return Outcome<rmat3_t,AD::NoGradient>::Ok(V);
+    return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(V);
 }
 
-Outcome<rmat3_t,AD::NoGradient> PlaneWave_IBS::MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange rng, const IrrepBasisSet_IDs*,
+Outcome<rmat3_t,AutoDiff::NoGradient> PlaneWave_IBS::MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange rng, const IrrepBasisSet_IDs*,
                                                                       const PairWeights& w) const
 {
     if (!cl) throw std::invalid_argument("PlaneWave_IBS: a strain derivative needs the structure");
-    if (!f.CanSlopeQ()) return Outcome<rmat3_t,AD::NoGradient>::Fail({"the species field gives no q-slope"});
+    if (!f.CanSlopeQ()) return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"the species field gives no q-slope"});
     const size_t n=GetNumFunctions();
     const chmat_t D=DensityTable(w, n, "PlaneWave_IBS::MakeSpeciesFieldVirial");
     const CellGeometry& B=Recip().GetCell();
@@ -266,16 +266,16 @@ Outcome<rmat3_t,AD::NoGradient> PlaneWave_IBS::MakeSpeciesFieldVirial(const Stru
             AddOuter(V, -2.0*std::real(cD*dm)/Om, dG, dG);   // ∂|ΔG|²/∂ε_ab = −2 ΔG_a ΔG_b
         }
     for (size_t a=0;a<3;a++) V(a,a)-=trDM;
-    return Outcome<rmat3_t,AD::NoGradient>::Ok(V);
+    return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(V);
 }
 
 // THE KB VIRIAL.  M_ij = (1/Ω) Σ_atoms e^{−iΔG·τ} F_ij with F_ij = Σ_p w_p (2l+1) P_l(c_ij) β_p(|q_i|) β_p(|q_j|), c_ij = q̂_i·q̂_j.  Then
 //   ∂F/∂q_i = Σ_p w_p (2l+1) [P_l β'_p(|q_i|) β_p(|q_j|) q̂_i + P'_l β_p(|q_i|) β_p(|q_j|) (q̂_j − c q̂_i)/|q_i|],
 // and ∂F/∂ε_ab = −q_{i,a} ∂F/∂q_{i,b} − q_{j,a} ∂F/∂q_{j,b}.  A q = 0 wave contributes nothing through its own derivative (its q_a = 0).
-Outcome<rmat3_t,AD::NoGradient> PlaneWave_IBS::MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& v, const chmat_t& D) const
+Outcome<rmat3_t,AutoDiff::NoGradient> PlaneWave_IBS::MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& v, const chmat_t& D) const
 {
     if (!cl) throw std::invalid_argument("PlaneWave_IBS: a strain derivative needs the structure");
-    if (!v.CanSlopeQ()) return Outcome<rmat3_t,AD::NoGradient>::Fail({"the projector set gives no q-slope"});
+    if (!v.CanSlopeQ()) return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"the projector set gives no q-slope"});
     const size_t n=GetNumFunctions();
     if (D.rows()!=n) throw std::invalid_argument("PlaneWave_IBS::MakeProjectorVirial: D is "+std::to_string(D.rows())+" square for "+std::to_string(n)+" plane waves");
     const CellGeometry& B=Recip().GetCell();
@@ -315,7 +315,7 @@ Outcome<rmat3_t,AD::NoGradient> PlaneWave_IBS::MakeProjectorVirial(const Structu
             }
         }
     for (size_t a=0;a<3;a++) V(a,a)-=trDM;
-    return Outcome<rmat3_t,AD::NoGradient>::Ok(V);
+    return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(V);
 }
 
 //------------------------------------------------------------------------------ the +U projector set (OpenWork PW-3)

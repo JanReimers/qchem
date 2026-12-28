@@ -599,7 +599,7 @@ message(STATUS "Enzyme: ${_qchemEnzymeRev} (pin ${QCHEM_ENZYME_PIN}), plugin ${Q
 # flags: the per-file -O2 -mprefer-vector-width=128 they carried until 2026-11-13 dodged EnzymeAD/Enzyme#3747 (a wrong adjoint at -O3) and
 # #3748 (an AVX2 segfault), both fixed at the pin.  Per FILE, so no other TU of the target changes.
 # OBJECT_DEPENDS on the plugin: ninja does not see a -fplugin= .so as an input, so without it a rebuilt plugin at the same path left these
-# objects as the OLD plugin compiled them (controller ruling 2026-11-13).  A registered file asks for its derivatives through qchem.AD.Enzyme.
+# objects as the OLD plugin compiled them (controller ruling 2026-11-13).  A registered file asks for its derivatives through qchem.AutoDiff.Enzyme.
 function(qchem_enzyme_sources target)
     set_source_files_properties(${ARGN} TARGET_DIRECTORY ${target} PROPERTIES
         COMPILE_OPTIONS "-fplugin=${QCHEM_ENZYME_PLUGIN}"
@@ -829,7 +829,7 @@ endif()
 add_custom_target(allTests
     COMMENT "Build all unit test executables"
 )
-add_dependencies(allTests allApps allBenches allExamples ITMain UTAD UTCommon UTMath UTState UTOptimize UTCalculation UTHamiltonian UTChargeDensity UTDensityMixing UTPseudopotential UTMesh UTStructure UTSymmetry UTElConfig UTRadial_BS UTGaussian_BS UTLattice_BS UTLASolver UTSCFAccelerator UTSCFIterator UTResponse UTWaveFunction)   # add_dependencies, not DEPENDS: the executable audit below reads it
+add_dependencies(allTests allApps allBenches allExamples ITMain UTAutoDiff UTCommon UTMath UTState UTOptimize UTCalculation UTHamiltonian UTChargeDensity UTDensityMixing UTPseudopotential UTMesh UTStructure UTSymmetry UTElConfig UTRadial_BS UTGaussian_BS UTLattice_BS UTLASolver UTSCFAccelerator UTSCFIterator UTResponse UTWaveFunction)   # add_dependencies, not DEPENDS: the executable audit below reads it
 if(QCHEM_DFTD3_FOUND)
     add_dependencies(allTests Dftd3Smoke)
 endif()

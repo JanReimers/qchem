@@ -122,21 +122,21 @@ public:
     virtual bool CanPullbackOverlap() const override {return kMnD;}
     virtual bool CanPullbackKinetic() const override {return kMnD;}
     virtual bool CanPullbackNuclear() const override {return kMnD;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const override
     {
         if constexpr (kMnD)
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(Cast().MolecularOneElectronPullback(E::SeriesKernel::Overlap, w, st));
+            return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(Cast().MolecularOneElectronPullback(E::SeriesKernel::Overlap, w, st));
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", "overlap pullback");
     }
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override
     {
         if constexpr (kMnD)
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(Cast().MolecularOneElectronPullback(E::SeriesKernel::Kinetic, w, st));
+            return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(Cast().MolecularOneElectronPullback(E::SeriesKernel::Kinetic, w, st));
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", "kinetic pullback");
     }
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* st) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* st) const override
     {
-        if constexpr (kMnD) return Outcome<rvec3vec_t,AD::NoGradient>::Ok(Cast().MolecularNuclearPullback(w, st));
+        if constexpr (kMnD) return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(Cast().MolecularNuclearPullback(w, st));
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", "nuclear pullback");
     }
 private:
@@ -237,7 +237,7 @@ public:
     // pullback weights by (b_i = <i|β Y_lm>) are this engine's, exactly as MakeProjectorMatrix forms them.
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField& f, FieldRange) const override {return kMnD && CanAssembleField(f);}
     virtual bool CanPullbackProjectors(const SpeciesProjectorSet& ps) const override {return kMnD && CanAssembleProjectors(ps);}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* st, const SpeciesRadialField& f, FieldRange range, const IrrepBasisSet_IDs* /*raster: analytic*/,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeSpeciesFieldPullback(const Structure* st, const SpeciesRadialField& f, FieldRange range, const IrrepBasisSet_IDs* /*raster: analytic*/,
                                                                         const PairWeights& w) const override
     {
         if constexpr (kMnD)
@@ -263,11 +263,11 @@ public:
                     add(e.GaussianRepulsionPullback(A, q.alpha, Dd, st), -q.q*std::pow(q.alpha/π,1.5));
                 }
             }
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(F);
+            return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(F);
         }
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", "species-field pullback");
     }
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure* st, const SpeciesProjectorSet& ps, const hmat_t<double>& D) const override
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeProjectorPullback(const Structure* st, const SpeciesProjectorSet& ps, const hmat_t<double>& D) const override
     {
         if constexpr (kMnD)
         {
@@ -308,7 +308,7 @@ public:
                     }
                 }
             }
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(F);
+            return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(F);
         }
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", "projector pullback");
     }
@@ -362,7 +362,7 @@ public:
         if constexpr (kMnD) return dynamic_cast<const E*>(&c)!=nullptr;
         else return false;
     }
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsion3CPullback(const rFIT_CD_ABS& c, const hmat_t<double>& D, const rvec_t& a,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsion3CPullback(const rFIT_CD_ABS& c, const hmat_t<double>& D, const rvec_t& a,
                                                                        const Structure* st) const override
     {
         if constexpr (kMnD)
@@ -371,7 +371,7 @@ public:
             if (!st) throw std::invalid_argument("Gaussian Orbital_DFT_IBS: a geometry pullback needs the structure");
             const E& e=dynamic_cast<const E&>(*this);
             const rmat_t Dd(D);   // both triangles; the evaluator checks the size
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(e.RepulsionThreeCPullback(RequireFace<E>(c, "Gaussian IrrepBasisSet::PullbackRepulsion3C", "the partner block (an evaluator of this family)"), Dd, a, st));
+            return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(e.RepulsionThreeCPullback(RequireFace<E>(c, "Gaussian IrrepBasisSet::PullbackRepulsion3C", "the partner block (an evaluator of this family)"), Dd, a, st));
         }
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", "3-centre repulsion pullback");
     }
@@ -626,13 +626,13 @@ public:
         if constexpr (kMnD) return dynamic_cast<const E*>(other)!=nullptr;
         else return false;
     }
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeDirectPullback(const rsmat_t& Da, const rsmat_t& Db, const ::qchem::BasisSet::Orbital_HF_IBS<double>* other,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeDirectPullback(const rsmat_t& Da, const rsmat_t& Db, const ::qchem::BasisSet::Orbital_HF_IBS<double>* other,
                                                                   const Structure* st) const override {return ERI4Pullback(Da, Db, other, st, false);}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeExchangePullback(const rsmat_t& Da, const rsmat_t& Db, const ::qchem::BasisSet::Orbital_HF_IBS<double>* other,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeExchangePullback(const rsmat_t& Da, const rsmat_t& Db, const ::qchem::BasisSet::Orbital_HF_IBS<double>* other,
                                                                     const Structure* st) const override {return ERI4Pullback(Da, Db, other, st, true);}
 private:
     static constexpr bool kMnD=std::same_as<E, Evaluators::PG_Cart_MnD::NR_Evaluator>;
-    Outcome<rvec3vec_t,AD::NoGradient> ERI4Pullback(const rsmat_t& Da, const rsmat_t& Db, const ::qchem::BasisSet::Orbital_HF_IBS<double>* other,
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> ERI4Pullback(const rsmat_t& Da, const rsmat_t& Db, const ::qchem::BasisSet::Orbital_HF_IBS<double>* other,
                                                     const Structure* st, bool exchange) const
     {
         const char* what = exchange ? "exchange pullback" : "Coulomb pullback";
@@ -640,7 +640,7 @@ private:
         {
             if (!CanPullbackERI4(other)) return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block against a partner of another family", what);
             const E& a=dynamic_cast<const E&>(*this);
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(a.ERI4Pullback(RequireFace<E>(*other, "Gaussian IrrepBasisSet::PullbackERI4", "the partner block (an evaluator of this family)"), Da, Db, exchange, st));
+            return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(a.ERI4Pullback(RequireFace<E>(*other, "Gaussian IrrepBasisSet::PullbackERI4", "the partner block (an evaluator of this family)"), Da, Db, exchange, st));
         }
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", what);
     }

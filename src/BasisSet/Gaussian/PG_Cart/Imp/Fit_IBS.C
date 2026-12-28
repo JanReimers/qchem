@@ -41,10 +41,10 @@ rmat_t EFit_IBS::MakeRepulsion(const rFIT_CD_ABS& _b) const
     return s;
 }
 
-Outcome<rvec3vec_t,AD::NoGradient> EFit_IBS::MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const
+Outcome<rvec3vec_t,AutoDiff::NoGradient> EFit_IBS::MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const
 {
     const NR_Evaluator& e=*this;   // the block IS-A MnD evaluator (IrrepBasisSet's base): Enzyme over its own Repulsion2C
-    return Outcome<rvec3vec_t,AD::NoGradient>::Ok(e.RepulsionTwoCPullback(A, st));
+    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(e.RepulsionTwoCPullback(A, st));
 }
 
 } //namespace

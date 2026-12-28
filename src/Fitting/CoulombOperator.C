@@ -77,13 +77,13 @@ public:
     //! CLIENT: Vee_Fit's force.
     //!@{
     virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&, const hmat_t<double>& D,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&, const hmat_t<double>& D,
                                                                      const Structure* st) const=0;
     //! \brief THE WHOLE DENSITY's orbital side (the irrep fold, D-IRREPFOLD-SALC, lane B 2026-12-05; the `<dcmplx>` face's k-fold twin): the SUM
     //! of \c MakeRepulsionPullback over \a blocks, each with its D in \a Ds (the same order), asked once.  A fit whose blocks share one raw
     //! walk (the δ fitter over a SALC basis, through the fold plan its factory hands it) overrides it to walk once.  DEFAULT: block by
     //! block, the first refusal the answer.  CLIENT: Vee_Fit's PullbackBlocks.
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
                                                                            const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const;
     //!@}
     //! \name THE FIT SIDE of the fixed-D force, the derivative of \c HartreeEnergy beside it (lane S 2026-11-23; the user's 2026-11-08
@@ -94,8 +94,8 @@ public:
     //! CLIENT: Vee_Fit's force.
     //!@{
     virtual bool CanPullbackHartree() const {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeHartreePullback(const Structure*) const
-    {return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"this density fit gives no fit-side Hartree pullback"});}
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeHartreePullback(const Structure*) const
+    {return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"this density fit gives no fit-side Hartree pullback"});}
     //!@}
 };
 template <> class FirstOrderDensityFit<dcmplx> : public virtual BasisSet::PairProjector<dcmplx>
@@ -117,16 +117,16 @@ public:
     //!@{
     virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&) const=0;
     virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const=0;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&, const hmat_t<double>& D,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&, const hmat_t<double>& D,
                                                                      const Structure* st) const=0;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&, const hmat_t<dcmplx>& D,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&, const hmat_t<dcmplx>& D,
                                                                      const Structure* st) const=0;
     //!@}
     //! \name The fit side of the fixed-D force, as on \c FirstOrderDensityFit<double>.
     //!@{
     virtual bool CanPullbackHartree() const {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeHartreePullback(const Structure*) const
-    {return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"this density fit gives no fit-side Hartree pullback"});}
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeHartreePullback(const Structure*) const
+    {return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"this density fit gives no fit-side Hartree pullback"});}
     //!@}
     //! \name THE STRAIN DERIVATIVES beside them (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10).  The first-order
     //! \f$E_H\f$'s fixed-D virial splits in two (\c BasisSet::PairProjection::applyAdjointVirial):
@@ -138,25 +138,25 @@ public:
     //! Default: a named refusal (a fit with no strain derivative yet).
     //!@{
     virtual bool CanHartreeVirial() const {return false;}
-    virtual Outcome<rmat3_t,AD::NoGradient> MakeHartreeVirial() const
-    {return Outcome<rmat3_t,AD::NoGradient>::Fail({"this density fit gives no Hartree virial"});}
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeHartreeVirial() const
+    {return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"this density fit gives no Hartree virial"});}
     virtual bool CanVirialRepulsion(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&) const {return false;}
     virtual bool CanVirialRepulsion(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const {return false;}
-    virtual Outcome<rmat3_t,AD::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&, const hmat_t<double>&,
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&, const hmat_t<double>&,
                                                                  const Structure*) const
-    {return Outcome<rmat3_t,AD::NoGradient>::Fail({"this density fit gives no repulsion virial"});}
-    virtual Outcome<rmat3_t,AD::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&, const hmat_t<dcmplx>&,
+    {return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"this density fit gives no repulsion virial"});}
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&, const hmat_t<dcmplx>&,
                                                                  const Structure*) const
-    {return Outcome<rmat3_t,AD::NoGradient>::Fail({"this density fit gives no repulsion virial"});}
+    {return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"this density fit gives no repulsion virial"});}
     //!@}
     //! \name THE WHOLE DENSITY's orbital-side derivatives (user ruling 2026-11-22 "yes", the k-fold): the SUM of \c MakeRepulsionPullback /
     //! \c MakeRepulsionVirial over \a blocks (each with its D in \a Ds, the same order), asked once.  A fit whose blocks share one jet walk
     //! (GPW: one lattice basis at several k) overrides them to walk once.  DEFAULT: block by block, the first refusal the answer.
     //! CLIENT: Vee_Fit's PullbackBlocks / VirialBlocks.
     //!@{
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<BasisSet::FoldBlockRef>& blocks,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<BasisSet::FoldBlockRef>& blocks,
                                                                            const std::vector<BasisSet::FoldBlockD>& Ds, const Structure* st) const;
-    virtual Outcome<rmat3_t,AD::NoGradient>   MakeRepulsionVirialBlocks  (const std::vector<BasisSet::FoldBlockRef>& blocks,
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient>   MakeRepulsionVirialBlocks  (const std::vector<BasisSet::FoldBlockRef>& blocks,
                                                                            const std::vector<BasisSet::FoldBlockD>& Ds, const Structure* st) const;
     //!@}
 };
@@ -189,11 +189,11 @@ public:
     //!@{
     //! \f$F_A=\sum_{ij}D_{ij}\,\partial\,\mathrm{Repulsion}(orb)_{ij}/\partial R_A\f$, the block's and the fit's centres moving.
     virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&, const hmat_t<double>& D,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&, const hmat_t<double>& D,
                                                                      const Structure* st) const=0;
     //! \f$\partial\,\mathrm{SelfRepulsion}()/\partial R_A\f$, the fit's centres moving -- scaled as the value is (the ½ included).
     virtual bool CanPullbackSelfRepulsion() const=0;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSelfRepulsionPullback(const Structure* st) const=0;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeSelfRepulsionPullback(const Structure* st) const=0;
     //!@}
 };
 

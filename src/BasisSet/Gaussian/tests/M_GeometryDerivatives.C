@@ -810,7 +810,7 @@ TEST(GeometryDerivatives, SALCPullbacksAreTheFiniteDifferenceOfTheirOwnBlocksWit
     }
     const size_t nat=R.size();
     rvec3vec_t FS(nat, rvec3_t(0,0,0)), FK=FS, FV=FS, FJ=FS, FX=FS;
-    auto add=[](rvec3vec_t& F, const Outcome<rvec3vec_t,AD::NoGradient>& g){ ASSERT_TRUE(bool(g)) << (g ? "" : g.Error().why); for (size_t A=0;A<F.size();A++) F[A]+=(*g)[A]; };
+    auto add=[](rvec3vec_t& F, const Outcome<rvec3vec_t,AutoDiff::NoGradient>& g){ ASSERT_TRUE(bool(g)) << (g ? "" : g.Error().why); for (size_t A=0;A<F.size();A++) F[A]+=(*g)[A]; };
     for (size_t k=0;k<B.size();k++)
     {
         const auto w=BasisSet::MakePairWeights(D[k], dynamic_cast<const BasisSet::IrrepFold*>(B[k]));   // the block's D folded up, as the density does

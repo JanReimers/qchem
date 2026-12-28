@@ -6,7 +6,7 @@ usage: plant-errors TREE LIST [--only TEXT]     TREE: a scratch worktree with a 
 LIST is text.  A line `@ EXE FILE` names the unit-test target that must notice, and the source file.  Each following line is one error,
 `old text ==> new text`; the old text must stand in the file exactly once.  `#` starts a comment.  Example:
 
-    @ UTAD src/AD/Jet.C
+    @ UTAutoDiff src/AutoDiff/Jet.C
     T(0.5)/s ==> T(0.5)*s
 
 Each error is planted, EXE built and run, and the file restored.  The verdict: CAUGHT (with the tests that failed), CRASHED (the exe died: also a catch), HUNG (over
