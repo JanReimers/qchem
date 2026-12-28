@@ -297,3 +297,52 @@ Also found by planting: the rule's "no step yet" was tested with a value change 
 The importer counts include the module's samples.  A change to an algorithm recompiles 6 files where it recompiled 69; a change to a face still reaches everything that reaches the geometry
 optimizer, as a face's change must.  The three faces and `TrustStepper` are abstract with few importers, the two algorithms concrete with few: a library with one client sits where it does
 because it has one client.
+
+## The user's first round (2026-12-28): the algorithms behind a factory
+
+The user: "The Martin AI (pun intended) chart does not look good."  "I think BFGS_RFO and L_BFGS should go Internal, and get created from behind a factory face.  Using a class enum to select
+the type.  It is important that the class enum not appear TrustStepper (or transitively through its base classes).  This will maintian SOLID::OCP."  And of the trust radius: "make an
+Internal/TrustStepperImp class that holds the TrustRegion instance ...  Then (I hope) TrustRegion can move internal.  The public facing TrustStepper can then become much more abstract."
+
+| was | is |
+|---|---|
+| `Optimize.BFGS_RFO`, `Optimize.L_BFGS`, each with its own `Options` | `Optimize.Internal.BFGS_RFO`, `.L_BFGS`; one `StepperOptions` |
+| `Optimize.TrustRegion` | `Optimize.Internal.TrustRegion`; `TrustOptions` went to `Optimize.StepperOptions` |
+| `Optimize.TrustStepper` | `Optimize.Internal.TrustStepperImp` |
+| -- | `Optimize.StepperOptions` (plain data, imports nothing of ours) |
+| -- | `Optimize.Factory`: `enum class Algorithm {BFGS_RFO, L_BFGS}`, `Factory(Algorithm, const StepperOptions& = {})` gives a `unique_ptr<Stepper>` |
+
+**The enum stays out of the algorithms.**  Only `Factory.C` declares it, and no module of the library imports `Optimize.Factory` (the import graph on the library page shows no arrow into it).
+That is why the options are a module apart: the algorithms read them, and would otherwise have to import the factory.  A new algorithm is a new file, a name and a line in the factory.
+
+**No public `TrustStepper` was left.**  The user expected one, more abstract.  Without the radius, the state and the hooks nothing remains that `Stepper` does not already say, and nothing
+outside the library would use it.  `Stepper` is the public face; `CurvatureCarrier` the one capability beside it.
+
+The geometry optimizer keeps its `Auto` policy (which algorithm for how many coordinates) and passes its options on in one call; the two mappings field by field are gone.
+
+![qcOptimize main sequence, before and after the factory](../diagrams/ModuleReview_qcOptimize_factory_main_sequence.svg)
+![qcOptimize dependencies, after the factory](../diagrams/ModuleReview_qcOptimize_factory_dependencies.svg)
+
+Before = a951c4061 (with the radius rules, whose report line gave the trust radius one more dependency), measured by the same scripts; its recompile counts are those of step 8b.
+
+| module | Ca | Ce | I | A | D | D before | a change recompiles | before |
+|---|---|---|---|---|---|---|---|---|
+| Internal.BFGS_RFO | 2 | 2 | 0.50 | 0.00 | 0.50 | 0.71 | 3 | 6 |
+| Internal.L_BFGS | 2 | 2 | 0.50 | 0.00 | 0.50 | 0.67 | 3 | 5 |
+| Internal.TrustRegion | 1 | 3 | 0.75 | 0.00 | 0.25 | 0.60 | 9 | 80 |
+| Internal.TrustStepperImp | 2 | 3 | 0.60 | 1.00 | 0.60 | 0.50 | 7 | 12 |
+| Stepper | 3 | 1 | 0.25 | 1.00 | 0.25 | 0.33 | 84 | 83 |
+| Cost | 3 | 2 | 0.40 | 1.00 | 0.40 | 0.40 | 87 | 86 |
+| StoppingRule | 2 | 3 | 0.60 | 1.00 | 0.60 | 0.60 | 75 | 75 |
+| Minimize | 6 | 5 | 0.45 | -- | -- | -- | 72 | 72 |
+| Factory | 7 | 4 | 0.36 | -- | -- | new | 8 | new |
+| StepperOptions | 3 | 0 | 0.00 | -- | -- | new | 82 | new |
+
+The mean distance fell from 0.54 to 0.44.  The trust radius and the two algorithms moved towards the line, as the user expected; `TrustStepperImp` moved away, since it lost an importer (the
+sample) and a class with any pure virtual counts as wholly abstract.  `StoppingRule` did not move.  No point lies on the line.  A module of one class has A = 0 or 1, so it reaches the line only at
+its ends: an abstract one that imports nothing, or a concrete one that nobody imports.  And I is a ratio of counts of 1 to 3 here, where one importer more or less moves a point by 0.1.  The gain that matters is in the last columns: a change to the trust radius
+recompiles 9 files where it recompiled 80.
+
+**Samples and tests.**  `examples/Factory.C`, `StepperOptions.C` (was `L_BFGS.C`) and `CurvatureCarrier.C` (was `BFGS_RFO.C`); every sample gets its algorithm from the factory.  The samples of
+`TrustRegion` and `TrustStepper` are gone with their pages: the schedule is held by `Minimize.TheTrustRadiusFollowsItsSchedule`, and the sample of an algorithm of one's own became
+`Minimize.ANewAlgorithmSuppliesOnlyItsModel`.  New: `BothSteppers.TheFactoryHandsOverEveryOption`.  `Minimize.TheSteppersRefuseOptionsThatMeanNothing` goes through the factory.
