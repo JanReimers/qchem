@@ -104,4 +104,39 @@ SCFParams ResolveStageMixer(const SCFParams& p, bool gSpace, SCFAccelerators::Ty
     return ResolveMixing(p, gSpace, ExtrapolatesFock(chosen), autoRecipe);
 }
 
+RestoredStart ChooseRestoredStart(const RestoredStateFacts& state, SCFAccelerators::Type chosen, const SCFParams& p)
+{
+    const std::string at="the saved density is the first working density", fill="the first Fock's fill is the first working density";
+    if (state.exact)
+        return {true, at, "an exact resume: the saved state is this run's own (beta-MnO2 r015: one undamped step away re-opened drho 6e-6 as 1e-2)"};
+    const bool densityMixing = chosen==SCFAccelerators::Type::Null && p.Mixer!=SCFParams::Mixing::Linear;
+    if (!densityMixing)
+        return {false, fill, "a warm restore that does not run on density mixing alone: starting at the saved density is not measured there"};
+    if (state.spinsChanged)
+        return {false, fill, "the run changes the saved spin arrangement, so it starts far from its fixed point on purpose"};
+    return {true, at, "a warm restore on density mixing: the step to the first Fock's fill is undamped and leaves a soft fixed point (beta-MnO2 "
+                      "r015: not converged in 20 rows, 1 from the saved density; NiO k222 4 -> 3, MnO k222 3 -> 3; user ruling 2026-12-28)"};
+}
+
+RestoredPulay ChooseRestoredPulay(const SCFParams& stated, const SCFParams& resolved)
+{
+    RestoredPulay r{.params=resolved};
+    if (resolved.PulayDepth<=0) return r;
+    if (stated.PulayStart>0)
+    {
+        r.params.PulayStart=stated.PulayStart;   // Auto with no stated depth fills its recipe's start over it
+        r.statedKept=true;
+        r.decided="the stated pulayStart "+std::to_string(stated.PulayStart)+" is kept on a run that starts at its saved state";
+        r.why="a stated knob wins (user ruling 2026-11-19), but plain-Kerker priming is for a start far from the fixed point and can walk a soft "
+              "system away from it (beta-MnO2 A1AFM r015: 23 iterations with pulayStart 5, 4 with 0) -- To fix this, please drop scf.pulayStart";
+        return r;
+    }
+    if (resolved.PulayStart<=0) return r;
+    r.params.PulayStart=0;
+    r.decided="pulayStart "+std::to_string(resolved.PulayStart)+" -> 0 on a run that starts at its saved state";
+    r.why="it starts at or next to the fixed point, and plain-Kerker priming is for a start far from it (beta-MnO2 A1AFM r015: 23 iterations with "
+          "pulayStart 5, 4 with 0)";
+    return r;
+}
+
 } // namespace qchem

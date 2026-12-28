@@ -822,24 +822,25 @@ private:
     //! \a mol: the molecular basis AT \a lat's geometry (the setup's own at the reference; a geometry step's, made from its recipe).
     void BuildPoint(std::shared_ptr<const SolidSetup> setup, const Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol);
     //! The +U manifolds' groups and radials, the Hamiltonian, the accelerator, the seed (\a seed, or
-    //! \c opts.seed when null), the iterator and the run banner.  \a exactResume: \a seed is a restored state with no
-    //! WARM difference (SeedRole::ExactResume -- it becomes the first working density, not just the first Fock's).
+    //! \c opts.seed when null), the iterator and the run banner.
     //! \a accel: the first stage's accelerator, as asked.  \a start: Restored = \a seed is a SAVED state (Restart); PilotRound = the
     //! D the raster pilot audited, on the grids it changed; Fresh = a seed, or a carried D (a geometry step: the Hamiltonian moved with the
     //! atoms).  The Auto accelerator policy reads the first two as a restored stage; the GDM direction policy tells them apart.
     //! \a adopt: \a seed is a converged state whose orbitals \c Adopt installs (SeedRole::Adopted: the iterator builds nothing from it).
     void BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
-                  SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool exactResume, bool adopt=false);
+                  SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool adopt=false);
     //! \brief BuildRun's FIRST HALF (V-PES-ISP step 3.1): the point's static Hamiltonian -- the +U manifolds' groups and radials, the
     //! Hamiltonian over this point's basis and meshes, and the quotient range audit of its static terms, whose setup ladder rebuilds the
     //! point one raster rung finer (\c BuildPoint) and builds again.  Reads \a params only for the XC sampler's density gate.  Nothing
     //! here depends on the density the run will start from.
     void BuildHamiltonian(const SCFParams& params);
+    //! Policy \c RestoredStart for the RESTORED stage whose accelerator was just chosen: what its saved density is to the iterator; files the row.
+    qchem::SCFIterator::SeedRole RestoredRole(const SCFParams& params) const;
     //! \brief BuildRun's SECOND HALF (V-PES-ISP step 3.1): the run's start on the Hamiltonian \c BuildHamiltonian built -- the
     //! accelerator, the seed (\a seed, or \c opts.seed when null), the iterator, the seed's range audit, the probes and the run banner.
     //! The arguments are \c BuildRun's.
     void StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
-                   SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool exactResume, bool adopt);
+                   SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool adopt);
     //! \c PrepareRestart's body; \a adopt builds the iterator to ADOPT the restored state (\c Adopt) instead of iterating from it.
     static Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
         PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params, Observer onIteration,

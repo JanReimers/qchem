@@ -84,7 +84,7 @@ public:
     //! The molecular twins of \c SolidCalculation::Restart / \c PrepareRestart.  The state's fingerprint is judged against THIS
     //! setup's (\c Calculation::JudgeRestart): REFUSED on another kind, another basis, other electrons or blocks (a value, never a
     //! throw: the caller decides on a fresh run); an EXACT RESUME when nothing differs -- the saved D drives the first Fock
-    //! (\c SeedRole::ExactResume) and a Ladder starts on its GDM rung (kT = 0), so the run starts AT the saved answer -- else a WARM
+    //! (\c SeedRole::AtSavedState) and a Ladder starts on its GDM rung (kT = 0), so the run starts AT the saved answer -- else a WARM
     //! START (\c SeedRole::WorkingDensity), every difference named.  At MOVED atoms the density is carried as AO coefficients
     //! (\c CarryRule::AO, the measured best first iterate).  A setup whose XC mesh is neither stated nor sized ADOPTS the saved state's mesh when the
     //! state was made for the same accuracy eps (its pilot sized it for that eps): no second pilot, and the resume stays exact.

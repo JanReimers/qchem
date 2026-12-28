@@ -306,7 +306,7 @@ template <class T> void tSCFIterator<T>::Initialize(ρ* seed, const tbs_t<T>* bs
     std::shared_ptr<tDM_CD<T>> seedDM;
     if (auto* dm=dynamic_cast<tDM_CD<T>*>(seed)) { seedOwner.release(); seedDM.reset(dm); }
     RecordFockInput(seedDM);
-    itsFreshSeedFill = role!=SeedRole::WorkingDensity && role!=SeedRole::ExactResume;   // see itsFreshSeedFill
+    itsFreshSeedFill = role!=SeedRole::WorkingDensity && role!=SeedRole::AtSavedState;   // see itsFreshSeedFill
     // A CARRIED seed -- a restored state (Restart), an anneal / +-alpha / U-loop stage; the CALLER says so (SeedRole).  The
     // fill above runs on the policy's DEFAULT (integer aufbau, kT = 0, no MOM: this run's own policy is only set in Iterate),
     // and iteration 1 used to start from that kT = 0 RE-FILL (OpenWork §3 "A carried density is re-filled at kT = 0",
@@ -316,11 +316,11 @@ template <class T> void tSCFIterator<T>::Initialize(ρ* seed, const tbs_t<T>* bs
     // (+-alpha, a new U) still takes its full first step.  At kT = 0 without MOM, filling orbital by orbital, the fill above
     // already IS the run's, and the path stays bit-identical.  (Making the carried density the working density outright was tried first: the +-alpha stages
     // lost that first step and limit-cycled once the linear mixer grew relax 0.2 -> 1.0.)
-    if (role==SeedRole::WorkingDensity || role==SeedRole::ExactResume)
+    if (role==SeedRole::WorkingDensity || role==SeedRole::AtSavedState)
     {
         if (!seedDM) throw std::logic_error("SCFIterator: a WorkingDensity seed must be matrix-backed (a converged state of this graph)");
         itsCarried=seedDM;
-        itsCarriedIsWorking = role==SeedRole::ExactResume;
+        itsCarriedIsWorking = role==SeedRole::AtSavedState;
     }
 }
 // The history behind ExtrapolatedInput (see itsFockInputs).  Bounded: no DIIS depth is near it, and ExtrapolatedInput trims it to the
@@ -488,7 +488,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                                "a state that fails its check is restarted on a fresh iterator");
     itsIterationCount=0;
     // THE MIXER IS RESOLVED ABOVE (policy StageMixer, qchem.SCFRecipe ResolveStageMixer; OOD-SOLID G5, 2026-12-16): CreateMixer builds it
-    // as given.  A restart's mixing policy (the exact resume's pulayStart -> 0) is the facade's too (tCalculation::ExactResumeMixing).
+    // as given.  A restart's mixing policy (the exact resume's pulayStart -> 0) is the facade's too (tCalculation::RestoredStartMixing).
     RequireResolvedMixer(callerParams);
     const SCFParams& ipar=callerParams;
     itsStageParams=ipar;
@@ -612,7 +612,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     itsUnphysicalStop.clear();      // set when iteration 1's energy is physically impossible (UnphysicalStop)
     itsNoDescentStop.clear();       // set when a line search finds E not following its own first-order slope (NoDescentStop)
     itsEnergyFloor={};              // set when a direct-min line search reaches GDM's energy floor (EnergyFloor)
-    itsFDFloorAtStop.reset(); itsLastFDFloor.reset(); itsContractionFloorSaid=false;   // FDFloorAtStop: set only by a stop the roundoff floor governed
+    itsReturnedFD.reset(); itsFDFloorAtStop.reset(); itsLastFDFloor.reset(); itsContractionFloorSaid=false;   // FDFloorAtStop: set only by a stop the roundoff floor governed
     itsLineMemoryT=1.0; itsFloorMemoryT=0.0; itsStepCurvature=1.0; itsENoiseLimited=false;
     itsHeldE0.reset(); itsCDRefreshed=false; itsCDRefreshedWithBasis=false;   // a stage's first E(t=0) is measured, never carried (DirectMinStep)   // the line search's step memory and measured curvature are per stage (DirectMinStep)
     itsStoppedByControl=false;      // set when the run-control boundary hook ends the loop (SetBoundaryHook)
@@ -830,13 +830,16 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // D_in' the orbitals F[D_in] gave -- both are the stationarity of a state the run holds, and at convergence they agree.  The
         // accelerator was told before the step that this row's error is roundoff (SeedRow): DIIS appends no entry, the Ladder tracks no
         // best and makes no hand-off on it.  It is never handed D_out's commutator beside F[D_in] (an inconsistent pair, lane B review).
+        itsReturnedFD.reset();
+        bool rowReadItsOutput=false;   // this row's [F,D] is already the returned state's (the two measurements below)
         if (exactResumeRow && !lineSearch)
         {
+            rowReadItsOutput=true;
             const double roundoff=FD;
             const SCFAccelerators::FDReading r=FDRefreshedAt(itsCD.get());
             FD=r.perOccupied; FDmax=r.worstBlock;
             qchem::FormatGuard keep(cout);
-            cout << "[exact resume] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD;
+            cout << "[restored state] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD;
             if (roundoff!=0.0) cout << " (the accelerator read " << roundoff << ": F[D_in] against the restored orbitals, roundoff when they are F[D_in]'s own)";
             else               cout << " (the accelerator took this row as a seed row: no error read)";
             cout << endl;
@@ -852,6 +855,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                               && (!virialValid || Meets(ipar.MinVirial, fabs(eb.GetVirial()+idealVirial)));
         if (std::isnan(FD) && ipar.MinFD && !lineSearch && metBesideFD)
         {
+            rowReadItsOutput=true;
             const SCFAccelerators::FDReading r=FDRefreshedAt(itsCD.get());
             FD=r.perOccupied; FDmax=r.worstBlock;
             qchem::FormatGuard keep(cout);
@@ -972,11 +976,38 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                      Meets(ipar.MinVirial, fabs(eb.GetVirial()+idealVirial)))  //   does not hold (PP runs)
                   ;
         if (itsConverged) RequireLiveGates(FD, ipar.MinFD, itsIterationCount);
+        // THE STATE THIS STOP WOULD RETURN MEETS THE GATE TOO, OR THE RUN GOES ON (ReturnedFD; user ruling 2026-12-27, option (b) of
+        // doc/Records/ReturnedStateGate.md).  The row's FD belongs to the state its step started from.  The roundoff floor judges the
+        // returned value as well: a state roundoff holds above MinFD would otherwise run to the cap.
+        if (itsConverged && ipar.MinFD)
+        {
+            const SCFAccelerators::FDReading out = rowReadItsOutput ? SCFAccelerators::FDReading{FD,FDmax} : FDAtTheOutput();
+            if (!(out.perOccupied<*fdGate) && !rowFloor)
+            {
+                rowFloor=FDFloorAt(itsCD.get());
+                itsLastFDFloor=rowFloor;
+                fdGate=rowFloor->Gate(*ipar.MinFD);
+            }
+            itsReturnedFD=ReturnedFD{out.perOccupied, out.worstBlock, *fdGate, rowReadItsOutput ? std::nullopt : std::optional<double>(FD)};
+            itsConverged=itsReturnedFD->Met();
+            if (!itsConverged)
+            {
+                qchem::FormatGuard keep(cout);
+                cout << "[F,D] iteration " << itsIterationCount << ": the row reads " << std::scientific << std::setprecision(2) << FD
+                     << ", but the state it made has " << itsReturnedFD->fd << ", over the gate " << itsReturnedFD->gate
+                     << (itsIterationCount<ipar.NMaxIter ? ": going on" : ": NOT converged, no iteration left") << endl;
+                qchem::report::Row miss("fdReturnedMisses");
+                qchem::report::Set("iteration", itsIterationCount);
+                qchem::report::Set("fdRow", FD);
+                qchem::report::Set("fdReturned", itsReturnedFD->fd);
+                qchem::report::Set("gate", itsReturnedFD->gate);
+            }
+        }
         if (itsConverged && rowFloor && rowFloor->FloorGoverns(*ipar.MinFD))
         {
             itsFDFloorAtStop=rowFloor;
             qchem::FormatGuard keep(cout);
-            cout << "  converged at floor: [F,D] " << std::scientific << std::setprecision(3) << FD << ", floor " << rowFloor->Floor()
+            cout << "  converged at floor: [F,D] " << std::scientific << std::setprecision(3) << itsReturnedFD->fd << ", floor " << rowFloor->Floor()
                  << ", MinFD " << *ipar.MinFD << "  (floor = transform " << rowFloor->rigorousT << " x " << std::defaultfloat << rowFloor->etaT
                  << ")" << endl;
         }
@@ -1048,7 +1079,9 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     {
         const double ET=E;
         lastRowET=ET;
-        eb=TotalEnergy(itsCD.get());
+        // A converged row was just judged at this density over the whole basis (FDAtTheOutput): its energy is a READ of that refresh.
+        const bool refreshedAtOutput = itsConverged && itsReturnedFD && itsReturnedFD->rowFD;
+        eb = refreshedAtOutput ? TotalEnergyRead(itsCD.get()) : TotalEnergy(itsCD.get());
         assert(EnergyDensityIsTheOutput() && "SCF: the final energy is evaluated on a density that is not the C f C† output");
         E=eb.GetTotalEnergy();
         energyIsTaylor=false;
@@ -1075,12 +1108,20 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     qchem::ReportSCFIterations(itsIterationCount);   // the convergence panel's IterationBudget counts every Iterate
     // THE STOP IN BOTH MEASURES (OpenWork row 386): the gate's [F,D]_occ and the worst block's [F,D], once per Iterate, while both are
     // in use (a reader compares an old stop with a new one; anchordiff and the conversion of stated MinFDs read this line).
-    qchem::report::Set("fdAtStop", FD);
-    qchem::report::Set("fdMaxAtStop", FDmax);
+    // At the state the run RETURNS when its last row met every gate (ReturnedFD), else the last row's own, read before its step.
+    const double fdStop=itsReturnedFD ? itsReturnedFD->fd : FD, fdMaxStop=itsReturnedFD ? itsReturnedFD->fdMax : FDmax;
+    qchem::report::Set("fdAtStop", fdStop);
+    qchem::report::Set("fdMaxAtStop", fdMaxStop);
+    qchem::report::Set("fdAtStopReadAt", itsReturnedFD ? "the returned state" : "the last row, before its step");
+    if (itsReturnedFD && itsReturnedFD->rowFD) qchem::report::Set("fdLastRow", *itsReturnedFD->rowFD);
     {
         qchem::FormatGuard keep(cout);
-        cout << "[F,D] at stop: " << std::scientific << std::setprecision(3) << FD << " per occupied orbital (the gate's), " << FDmax
-             << " worst block" << endl;
+        cout << "[F,D] at stop: " << std::scientific << std::setprecision(3) << fdStop << " per occupied orbital ";
+        if (itsReturnedFD) cout << "at the returned state (gate " << std::setprecision(1) << itsReturnedFD->gate << std::setprecision(3) << "), ";
+        else               cout << "on the last row, before its step, ";
+        cout << fdMaxStop << " worst block";
+        if (itsReturnedFD && itsReturnedFD->rowFD) cout << "; the last row read " << *itsReturnedFD->rowFD << " before its step";
+        cout << endl;
     }
     // AN SCF THAT ENDS AT ITS CAP IS REPORTED (qchem.SCFCap; user 2026-10-29: "All SCF tests should fail if they hit max
     // iterations") -- the test mains make it a failure of the running test; a production driver installs no hook.
@@ -1090,11 +1131,11 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         auto gate=[](const Gate& g){std::ostringstream o; if (g) o << std::scientific << std::setprecision(2) << *g; else o << "off"; return o.str();};
         os << "the SCF ended at its iteration cap (NMaxIter " << ipar.NMaxIter << ") UNCONVERGED: last drho/N "
            << std::scientific << std::setprecision(2) << ChargeDensityChange << " (gate " << gate(ipar.MinΔρPerElectron) << "), [F,D] "
-           << FD << " (gate " << gate(ipar.MinFD);
+           << fdStop << (itsReturnedFD ? " at the returned state" : "") << " (gate " << gate(ipar.MinFD);
         if (itsLastFDFloor) os << ", roundoff floor " << itsLastFDFloor->Floor();
         os << "), " << StopEnergyText(E, lastRowET)
            << " -- assert convergence with gates the run can meet, or wrap a deliberately bounded loop in qchem::BoundedSCF";
-        qchem::ReportSCFCapHit({ipar.NMaxIter, ChargeDensityChange, FD, E, os.str()});
+        qchem::ReportSCFCapHit({ipar.NMaxIter, ChargeDensityChange, fdStop, E, os.str()});
     }
     // The print width from the LARGEST energy term's integer digits.  |Een|, floored at 1: a GPW Een can be POSITIVE (Al, Na: the local
     // PP's repulsive part), and log10 of a negative is a NaN whose size_t is UB (the NaN trap, doc/Records/FPTrap.md site 5).
@@ -1762,14 +1803,24 @@ private:
 
 // The [F,D] at cd with a fresh refresh over the whole basis (tSCFWaveFunction::FDAt takes the Hamiltonian AT cd; the iterator
 // owns the refresh, user ruling 2026-12-07).
-template <class T> SCFAccelerators::FDReading tSCFIterator<T>::FDRefreshedAt(const ρ* cd)
+template <class T> SCFAccelerators::FDReading tSCFIterator<T>::FDRefreshedAt(const ρ* cd, const std::string& bucket)
 {
     std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
     {
-        qchem::report::Timed timed("scf: line-search [F,D] trial refresh (density-derived, k-independent)");
+        qchem::report::Timed timed(bucket);
         H.emplace(itsHamiltonian->RefreshFor(itsBS, cd));
     }
     return itsWaveFunction->FDAt(*H);
+}
+
+template <class T> SCFAccelerators::FDReading tSCFIterator<T>::FDAtTheOutput()
+{
+    const bool committedHere = itsHeldE0 && itsHeldE0->cd==itsCD;   // this row committed a geodesic step
+    const bool standsHere    = committedHere && itsHeldE0->fockRefreshed && !LambdaMinColumn();   // (that column's probe refreshes on its own)
+    const SCFAccelerators::FDReading r = standsHere ? itsWaveFunction->FDAt(itsHamiltonian->Read(itsBS, itsCD.get())) 
+                                                     : FDRefreshedAt(itsCD.get(), "scf: returned state's [F,D], its refresh (density-derived, k-independent)");
+    if (committedHere) itsHeldE0->fockRefreshed=true;
+    return r;
 }
 
 // NO REFRESH (controller 2026-12-20): the transform's bound reads the Fock this row's own measurement built (each block's itsF), and the
@@ -2166,6 +2217,17 @@ double IterationRow::ValueOf(std::string_view title) const
     return std::numeric_limits<double>::quiet_NaN();
 }
 
+void IterationRow::TakeReturnedFD(const ReturnedFD& r)
+{
+    returned=r;
+    auto take=[&](std::string_view title, double v)
+    {
+        std::ostringstream os; os<<std::scientific<<std::setprecision(2)<<v;
+        for (auto& c : cells) if (c.title==title) {c.value=v; c.text=os.str();}
+    };
+    take("[F,D]", r.fd); take("[F,D]max", r.fdMax);
+}
+
 std::vector<GateReading> IterationRow::Gates() const
 {
     std::vector<GateReading> g;
@@ -2189,7 +2251,13 @@ std::string IterationRow::GatesText() const
     {
         if (!r.threshold) continue;   // an OFF gate
         if (!r.met) { os<<(first ? "" : ", ")<<r.title<<" not measured (gate "<<*r.threshold<<")"; first=false; continue; }   // a live gate with no number
-        os<<(first ? "" : ", ")<<r.title<<" "<<r.last<<(*r.met ? " < " : " > ")<<*r.threshold<<(*r.met ? " (met)" : " (missed)");
+        os<<(first ? "" : ", ")<<r.title<<" "<<r.last<<(*r.met ? " < " : " > ")<<*r.threshold<<(*r.met ? " (met" : " (missed");
+        if (returned && r.title=="[F,D]")   // the row now speaks for the returned state (TakeReturnedFD): keep its own reading beside it
+        {
+            os<<" at the returned state";
+            if (returned->rowFD) os<<"; the last row read "<<*returned->rowFD<<" before its step";
+        }
+        os<<")";
         first=false;
     }
     return first ? std::string("no gated column") : os.str();
