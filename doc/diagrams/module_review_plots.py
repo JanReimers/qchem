@@ -12,11 +12,12 @@ Literal colours (an image viewer ignores CSS variables; doc/diagrams/library_dag
   --before RECORD.md: step 8b.  The baseline's table in the library's review record (| module | files | libs | Ca | Ce | I | A | D |) is drawn as
   hollow dots, with the modules that left the library since listed under the table.
   STABILITY.txt may be - : no volatility plot (8b right after a review would measure the review's own edits).
-Usage: doc/diagrams/module_review_plots.py TABLE.md STABILITY.txt LIB OUT_PREFIX [--compare LIB2] [--title TEXT] [--files TSV] [--before RECORD.md [--before-name TEXT]]"""
+Usage: doc/diagrams/module_review_plots.py TABLE.md STABILITY.txt LIB OUT_PREFIX [--compare LIB2] [--title TEXT] [--files TSV] [--before RECORD.md [--before-name TEXT]] [--running]"""
 import re, sys, html
 a=sys.argv[1:]
 table, stab, lib, out = a[:4]
 cmp_lib = a[a.index('--compare')+1] if '--compare' in a else None
+running = '  Not counted: tests, samples, factory implementations.' if '--running' in a else ''   # the TABLE must come from importtable --running
 before_name = a[a.index('--before-name')+1] if '--before-name' in a else 'at the start of the review (step 8a)'
 rows={}
 for l in open(table):
@@ -52,7 +53,7 @@ W,H,L,T,P=900,600,70,60,440
 x=lambda I: L+I*P; y=lambda A: T+(1-A)*P
 o=[f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">',CSS,f'<rect class="bg" width="{W}" height="{H}"/>',
    f'<text class="ink" x="{L}" y="28" font-size="17" font-weight="600">{esc(lib)}: abstractness A against instability I (Martin)</text>',
-   f'<text class="ink2" x="{L}" y="46" font-size="12">One dot per module with a defined A.  Dashed: the main sequence A + I = 1; distance D = |A + I − 1|.</text>']
+   f'<text class="ink2" x="{L}" y="46" font-size="12">One dot per module with a defined A.  Dashed: the main sequence A + I = 1; distance D = |A + I − 1|.{running}</text>']
 for t in (0,.25,.5,.75,1):
     o.append(f'<line class="grid" x1="{x(t)}" y1="{T}" x2="{x(t)}" y2="{T+P}"/><line class="grid" x1="{L}" y1="{y(t)}" x2="{L+P}" y2="{y(t)}"/>')
     o.append(f'<text class="ink2" x="{x(t)}" y="{T+P+16}" font-size="11" text-anchor="middle">{t:g}</text><text class="ink2" x="{L-8}" y="{y(t)+4}" font-size="11" text-anchor="end">{t:g}</text>')

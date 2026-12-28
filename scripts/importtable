@@ -25,7 +25,7 @@
 # imports what it uses directly, so a redundant direct import is correct style and the re-export it duplicates is what to shrink),
 # with the re-exporting module's importer count; and, with --stale OUT.tsv, every STALE import (file, unit, import) to remove.
 #
-# Usage: scripts/importtable SNAPSHOT_BUILD_DIR PROBE.tsv OUT.md [--min-files N] [--stale STALE.tsv]
+# Usage: scripts/importtable SNAPSHOT_BUILD_DIR PROBE.tsv OUT.md [--min-files N] [--stale STALE.tsv] [--running]
 import json, os, re, subprocess, sys, collections
 
 IMPORT=re.compile(r'^\s*(export\s+)?import\s+([A-Za-z0-9_.:]+)\s*;')
@@ -37,6 +37,12 @@ MFUN=re.compile(r'\b(~?[A-Za-z_]\w*)\s*\([^;{}]*\)[^;{}()]*[;{]')
 CAST=re.compile(r'dynamic_cast\s*<\s*(const\s+)?([A-Za-z_:][\w:<>, ]*?)\s*[*&]\s*>')
 GET=re.compile(r'\b(Get[A-Z]\w*)\s*\(')
 NAME=re.compile(r'\b(?:class|struct|enum(?:\s+class)?|using|typedef)\s+([A-Za-z_]\w*)')
+
+# THE RUNNING CODE (--running; user 2026-12-28: "we are only trying to SOLID design the running part of the code once initial objects are built"): a factory's implementation
+# names concrete classes because that is its job, and a test or sample names whatever it likes, so none of them counts as a dependent or a dependency.  A concrete class that only
+# its factory names then has I = 1 and D = 0, and D > 0 says that somebody else names it.  A factory is a module whose name ENDS in `.Factory`: qchem.Structure.MeshFactory builds
+# meshes itself, and counts.
+WIRING=lambda file,unit,mod: bool(re.search(r'/(tests|examples|IntegrationTests)/',file)) or (unit=='impl' and mod.endswith('.Factory'))
 
 def target_of(output):
     m=re.search(r'CMakeFiles/([^/]+)\.dir/',output)
@@ -62,6 +68,7 @@ def main():
     for e in db:
         if 'clang++' in e['command'] and 'scan-deps' not in e['command']: lib[e['file']]=target_of(e['output'])
     rows=[l.rstrip('\n').split('\t') for l in open(probe) if l.strip()]
+    if '--running' in a: rows=[r for r in rows if not WIRING(r[0],r[1],r[2])]
     tus=collections.OrderedDict()
     for f,unit,mod,imp,verdict,_ in rows:
         t=tus.setdefault(f,{'unit':unit,'mod':mod,'imports':[]})

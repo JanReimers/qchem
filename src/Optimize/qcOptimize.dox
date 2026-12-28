@@ -26,8 +26,8 @@ What the library links: its directory graph (the directory page), and the librar
 \section qcOptimize_main_sequence How stable, and how abstract
 \image html qcOptimize_main_sequence.svg "Each module's abstractness against its instability"
 The two measures are Robert Martin's; the page of \ref qcCommon "qcCommon" explains them.  The faces lie along the top edge and the working classes along the
-bottom.  A client sees the faces, the options and the factory; the working classes are internal, and only the factory names the
-two algorithms.
+bottom.  A client sees the faces, the options and the factory; the working classes are internal.  The two algorithms lie on the line, at the lower right end, because only the
+factory names them.
 
 \dir src/Optimize
 \brief qcOptimize: minimizers (library page: \ref qcOptimize "qcOptimize").

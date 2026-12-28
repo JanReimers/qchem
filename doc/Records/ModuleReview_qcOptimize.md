@@ -357,3 +357,10 @@ recompiles 9 files where it recompiled 80.
 
 **Planted errors, 2026-12-28.**  Fourteen in the factory, the options and the algorithms' constructors: thirteen caught.  Not caught: the default first curvature, 0.5, made 1.0.  Left so: it is a
 starting guess that costs an evaluation or two, not a result, and a test of it would only repeat the number.
+
+**The chart without the wiring, 2026-12-28.**  The user: "I am wondering if the afferent coupling to the Factory imp code should not count in this analysis."  Without tests, samples and the factory's
+implementation both algorithms have I = 1, A = 0, D = 0: on the line, and off it again as soon as something outside the factory names them.  `TrustRegion`, `TrustStepperImp` and `Stepper` stay where they
+were; `Cost` goes from 0.40 to 0.50 and `StoppingRule` from 0.60 to 0.75, because the tests were most of their users.  The library page shows this chart; the pictures above count everything.
+
+**What the factory's interface depends on.**  Not on the algorithms: a change inside one recompiles 3 files.  A new algorithm changes the enum, about 8 files.  A new option changes `StepperOptions`, about
+82 files, and it holds one already that only `L_BFGS` reads, the memory.  Accepted for two algorithms; to be looked at again when a third brings options of its own.
