@@ -1,6 +1,7 @@
 # The returned state can miss its own [F,D] gate: measurement and options
 
-Lane A, 2026-12-27.  DESIGN AND MEASUREMENT ONLY, nothing is built: it changes when every run stops, so it needs the user's decision.
+Lane A, 2026-12-27.  RULED (user 2026-12-27, "Yes to all three"): option (b), and BUILT the same day; section 5 is the record of the build.  Sections before it are the
+measurement the ruling was made on.
 Data, scripts and the throwaway instrument: `~/Code/qchem6-runs/MinimumCheck/lane-a-stopfd` (`instrument2.patch`, `an*.py`).
 
 ## The page for the decision
@@ -121,3 +122,39 @@ Both of the scan's modes contain the extra build, so these times show only the a
 - Saving left open: the minimum check builds the same Fock.  Handing it over crosses from the iterator to the policy layer, so it is a second step.
 - That Fock could also give the returned state its own orbital energies, which is the forces and response row in `doc/OpenWork.md`.
 - Risk: slow linear tails near the cap (B above), iteration budgets and anchors of tests that miss today.  Only a landing sweep can count them.
+
+## 5. Built (2026-12-27)
+
+**Where.**  `tSCFIterator::Iterate`, at the one place it sets `itsConverged`: every kind and accelerator.  `ReturnedFD` holds the reading (value, worst block, gate, the
+row's own value); `SCFIterator::FDAtReturnedState()` hands it out, and `CalculationImp::IterateGraph` writes it into the facade's last row, so the failure message, `result.gates`, a saved
+state's residual and the solid response's noise all speak for the returned state.  No tier-1 hub changed.
+
+**Cost.**  At most one Fock build per stop.  None when the row had already measured its output (an exact resume's first row, a row whose accelerator computed none) or when the line
+search's last trial stands there.  A mixed run's final energy now reads this refresh instead of making its own; a miss after a GDM step leaves its Fock to the next step.
+
+**The roundoff floor** judges the returned value too.
+
+**Report keys.**  `fdAtStop`, `fdMaxAtStop` (at the returned state when it was read), `fdAtStopReadAt` (which of the two), `fdLastRow`, and one `fdReturnedMisses` row per miss.
+
+**Gates.**  `ReturnedStateGate.Ni_HF_Ladder_AConvergedStateMeetsItsOwnGate` (red before: 7.75e-6 against 2e-6, by the response's own route) and
+`..._AMissOnTheLastIterationIsNotConverged`.
+
+**Movers**, all 687 short tests that end an SCF (1365 stops, 796 of them judged at the returned state) against land176; every test passes:
+
+| test | iterations | row, returned, gate |
+|---|---|---|
+| `DZVP_H2O.DeltaFit_LDA_TheHybridMatchesPySCF` | 8 -> 10 | 1.95e-6, 2.64e-6, 2e-6 |
+| `DZVP_O2.LDA_M3_LiesBelowTheSinglet_Panel` | 23 -> 25 | 1.49e-8, 3.58e-8, 2e-8 |
+| `CalculationFacade.AWarmRestoredSharedFillOffGDMsManifoldGoesCold` | 14 -> 15 | 7.14e-7, 4.26e-6, 2e-6 |
+| `SL_Kr.WarnsOfItsJKFloorUnderAnUnreachableMinFD` | 22 -> 40, its cap | 2.58e-10, 5.99e-10, 2.94e-10 |
+| `SL_Xe.WarnsOfItsJKFloorUnderAnUnreachableMinFD` | 37 -> 40, its cap | 9.19e-10, 1.57e-9, 9.26e-10 |
+
+The largest energy move is 1e-10 Ha.  `GPW_MnO2.Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchorAtTheBeckeLimit` (a one-step probe) also says "not converged" now: its row reads 2.59e-7, the
+state it makes 1.05e-5.
+
+**FINDING: a gate below the J/K roundoff.**  Kr and Xe on the Slater pool state minFD 1e-11.  The floor that gates is the transform's only (ruling 2026-12-20, (c)); the J/K contraction holds
+[F,D] near 5e-10 and 1.5e-9, above it.  Those runs used to stop when one reading dipped under the floor by chance; two readings in a row must dip now.  Both are bounded tests whose claim
+is the warning.  A user who states a minFD that low on such a pool gets the warning and a cap hit instead of a chance "converged".
+
+**Not shared: the minimum check's Fock.**  It runs later, from the facade, and nothing tells it that the Hamiltonian still stands at the final density.  Sharing needs a query on the
+Hamiltonian ("refreshed at this density?"), a tier-1 hub change, or a flag through every kind's stage code.
