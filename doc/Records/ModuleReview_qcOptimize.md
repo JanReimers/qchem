@@ -354,3 +354,6 @@ recompiles 9 files where it recompiled 80.
 **Samples and tests.**  `examples/Factory.C`, `StepperOptions.C` (was `L_BFGS.C`) and `CurvatureCarrier.C` (was `BFGS_RFO.C`); every sample gets its algorithm from the factory.  The samples of
 `TrustRegion` and `TrustStepper` are gone with their pages: the schedule is held by `Minimize.TheTrustRadiusFollowsItsSchedule`, and the sample of an algorithm of one's own became
 `Minimize.ANewAlgorithmSuppliesOnlyItsModel`.  New: `BothSteppers.TheFactoryHandsOverEveryOption`.  `Minimize.TheSteppersRefuseOptionsThatMeanNothing` goes through the factory.
+
+**Planted errors, 2026-12-28.**  Fourteen in the factory, the options and the algorithms' constructors: thirteen caught.  Not caught: the default first curvature, 0.5, made 1.0.  Left so: it is a
+starting guess that costs an evaluation or two, not a result, and a test of it would only repeat the number.
