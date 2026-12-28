@@ -118,7 +118,7 @@ export namespace blaze
     using blaze::trtri;
     using blaze::begin;
     using blaze::end;
-    // Operators (qchem.Blaze exports them again, all but the %).
+    // Operators (qchem.Blaze exports them again).  No %: see ElementProduct below.
     using blaze::operator==;
     using blaze::operator!=;
     using blaze::operator+;
@@ -130,6 +130,12 @@ export namespace blaze
     using blaze::operator*=;
     using blaze::operator/=;
     using blaze::operator<<;
-    using blaze::operator%;      // for qchem::Schur alone: qchem.Blaze gives an importer no %
-    using blaze::IsMatrix_v;     // Schur's constraint
+}
+
+// `A % B` under a name, for qchem::Schur alone.  Blaze's % on two VECTORS is the cross product, and a using-declaration cannot export one overload without
+// the other, so the % itself is exported nowhere, not even from here (D-BLAZE-PERCENT).
+export namespace qchem::Internal
+{
+    template <class M> concept BlazeMatrix = blaze::IsMatrix_v<std::remove_cvref_t<M>>;
+    template <BlazeMatrix MT1, BlazeMatrix MT2> decltype(auto) ElementProduct(const MT1& a, const MT2& b) {return a % b;}
 }

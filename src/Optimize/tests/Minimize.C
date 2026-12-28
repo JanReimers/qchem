@@ -427,7 +427,7 @@ TEST(Minimize, TheConventionalRuleJudgesGradientThenStepOrValue)
     const GradientStepValue rule(1e-4, 1e-4, 1e-3, 1e-6, 5);
     const rvec_t small=Vec({1e-5, -1e-5}), big=Vec({1e-3, 0.0}), tiny=Vec({1e-4, 0.0}), long_=Vec({1e-2, 0.0});
     using D=StoppingRule::Decision;
-    EXPECT_EQ(rule.Judge({0, 1.0, small, nullptr, 0.0}),   D::Converged) << "at the start the gradient alone decides";
+    EXPECT_EQ(rule.Judge({0, 1.0, small, nullptr, 1.0}),   D::Converged) << "at the start the gradient alone decides: no step yet, so no change to look at";
     EXPECT_EQ(rule.Judge({1, 1.0, small, &tiny, 1e-3}),    D::Converged) << "a short step";
     EXPECT_EQ(rule.Judge({1, 1.0, small, &long_, 1e-7}),   D::Converged) << "a long step with a small value change";
     EXPECT_EQ(rule.Judge({1, 1.0, small, &long_, 1e-3}),   D::Continue)  << "a long step and a large change";

@@ -46,12 +46,8 @@ export namespace qchem
     //! Like Blaze's own operators it returns an expression, not a matrix: nothing is computed, and no temporary is made, until the whole
     //! expression is assigned or summed (\ref blaze_levels_expression).  Two vectors are refused at compile time.  \ref blaze_levels_percent says why
     //! this is not an operator.
-    template <class MT1, class MT2>
-        requires (blaze::IsMatrix_v<std::remove_cvref_t<MT1>> && blaze::IsMatrix_v<std::remove_cvref_t<MT2>>)
-    decltype(auto) Schur(const MT1& a, const MT2& b)
-    {
-        return blaze::operator%(a, b);
-    }
+    template <Internal::BlazeMatrix MT1, Internal::BlazeMatrix MT2>
+    decltype(auto) Schur(const MT1& a, const MT2& b) {return Internal::ElementProduct(a, b);}
 }
 
 //! \brief The Blaze functions qchem uses, under one name, and two helpers of our own.
