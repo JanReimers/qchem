@@ -284,10 +284,11 @@ flat, no external verdict changes.  Of the 255 tests that also stand in the land
 |---|---|---|
 | Sc 3d¹, Ti 3d², V 3d³, Co 3d⁷ | 0.17, 0.08, 0.12, 0.04 | flat at every gate |
 | Fe 3d⁶ | 0.23 | flat down to 5e-7; at 1e-7 GDM a real saddle of -2.0e-6 Ha (3.0 m; E falls 4e-8 Ha along it, then the run caps) |
-| Ni 3d⁸ | 1.25 (at 5e-7); 0.25 at the default gate | see below |
+| Ni 3d⁹4s¹ (first written 3d⁸, wrong: §10) | 1.25 (at 5e-7); 0.25 at the default gate | see below; the 1.25 is a defect of the check, §10 |
 
 - At the default gate no d-shell zero mode is misread.  Ni near its minimum at a gate of 5e-7 reads 1.25 m and is called a saddle; no step lowers E, so the energy is right
-  and the row warns.  The geometric factor there is at least 1.8, past the √2 the margin allows.  The margin is NOT widened for one reading at a gate nobody asks for by default.
+  and the row warns.  CORRECTED (§10): this was read as a geometric
+  factor of at least 1.8, past the √2 the margin allows; the factor there is 0.58, and the reading comes from stale orbital energies.  The margin is NOT widened.
 - Ni has a REAL weak saddle, -3.9e-5 to -6.3e-5 Ha, 6 to 7 μHa above its minimum -1506.44144342.  At gates of 1e-5 and looser the margin covers it and the run
   stops there as flat: what the message's last sentence says.
 
@@ -336,3 +337,61 @@ average, 17 at most.  The 192 checks that had an answer keep it, for 1663 applic
 An UnPolarized heavy atom now also gets its external (RHF -> UHF) check, which was skipped after a failed internal one.
 **One old "minimum" was wrong**: Si 3P LDA (DZVP) has a zero mode (-1e-8 Ha) that the flat start missed; it now reads flat.
 Data: `~/Code/qchem6-runs/MinimumCheck/lane-a-davidson` (operators, replay, both runs' logs).
+
+---
+
+## 10. Nickel's false saddle at tight gates: stale orbital energies (lane A, 2026-12-27; cause found at fixed D, NOT fixed yet)
+
+**The symptom.**  Ni HF/DZVP, Ladder, gate 5e-7: λ = -1.572e-6 Ha against a margin m = 1.257e-6, so "saddle", though E rises 1.0e-7 Ha both ways along it.
+
+**Not the start vector (§9).**  A Ritz value is an upper bound on λ_min, so no start vector can take a reading below -m away.
+
+**Not the geometry.**  PySCF on our own basis (Cartesian DZVP) lands on the same state, E = -1506.44144342 Ha.  Its exact Hessian there has two zero modes, two soft
+modes at +6.31e-5 Ha, then 0.053 Ha.  The turn's curvature allows |λ₀| <= 0.41 m, and 260 displaced states near it reach 0.411 m, never more.  1.25 m is
+impossible for a Hessian and an m that belong to one state.
+
+**The cause.**  The Hessian's diagonal is ε_a - ε_i from the STORED orbital energies (`OrbitalHessian.C`, `Reference::OrbitalRotations`).  A GDM step moves the orbitals but
+stores the ε of the step's START (`SCFAcceleratorGDM.C`, `OrbitalsAt`: `itsSeo`, `itsSev`).  The kernel is built at the END density.  So H mixes two densities, and
+its error is FIRST order in the last step, while [F,D] is blind to a step along a soft mode: 6.3e-5 Ha times the displacement.
+A fixed-point step has the same lag in principle (its orbitals diagonalise F[D_in]); not measured.
+
+**The test, at fixed D in PySCF.**  Displace the minimum along a soft mode, take ε there, take everything else at the minimum:
+
+| displacement | Δρ per electron | lowest λ, stale ε | lowest λ, own ε |
+|---|---|---|---|
+| 1e-5 | 4.3e-7 | ±6.07e-7 | 0 (1e-14) |
+| 3e-5 | 1.30e-6 | ±1.82e-6 | 0 |
+| 1e-4 | 4.3e-6 | ±6.07e-6 | 0 |
+
+The two zero modes split into a +/- pair, 1.39 to 1.40 times Δρ (1.31 to 1.32 if Δρ is summed spin by spin).  The failing run's last row has Δρ = 1.19e-6: predicted
+-1.56e-6 to -1.67e-6, read -1.572e-6.
+
+**The archived runs agree.**  Every reading at this minimum at gates of 2e-6 and tighter (both accelerators, both signs):
+
+| Δρ of the last row | λ read | abs(λ) / Δρ |
+|---|---|---|
+| 1.31e-7 | -1.57e-7 | 1.20 |
+| 3.60e-7 | +4.49e-7 | 1.25 |
+| 4.00e-7 | +5.28e-7 | 1.32 |
+| 4.84e-7 | +5.99e-7 | 1.24 |
+| 5.38e-7 | +7.11e-7 | 1.32 |
+| 8.59e-7 | +1.04e-6 | 1.21 |
+| 1.19e-6 | -1.57e-6 | 1.32 |
+| 1.89e-6 | -2.46e-6 | 1.30 |
+
+(m comes from the step's start too.  That only makes it larger here, so it hid part of the error.)
+
+**What it touches.**  Energies: no.  Real saddles: no, theirs are far larger.  Zero modes: the readings of §8.7 were taken with the lag, so its "largest |λ₀| / m" columns may
+measure the lag rather than the state; re-measure after a fix.  The other users of the stored ε after a GDM stop (polarizability, solid response) carry the same first-order error; its
+size there is not measured.
+
+**The fix proposed (needs the controller's go).**  Where the check builds its reference, build F at the state's own density once, take ε and the occupied and virtual frames
+from it (diagonalise the occupied-occupied and virtual-virtual blocks), and take m from that same F.  Cost: one Fock build.  The faces exist (`EigenpairResidual` uses
+them, for complex blocks); no hub changes.  Gate: a fixed-D test on a displaced open-d state, zero modes against m, which fails today.
+The margin itself: with one state's H and m it is safe up to a turn factor of √2.  Ideal d shapes: z² 0.58, cubic pair 0.50, but one electron or hole in xy or x²-y² 1.73,
+so such a state could still read past m.  None has at a minimum so far.
+
+**A lower nickel state.**  PySCF's default guess reaches -1506.48210328 Ha (3d⁸4s²), 40.7 mHa BELOW the state our runs report (3d⁹4s¹).  Both are minima, so the check cannot
+tell; its own row in `doc/OpenWork.md`, beside Fe's.
+
+Data and scripts: `~/Code/qchem6-runs/MinimumCheck/lane-a-nickel` (`stale.py`, `stale2.py`, `samp.py`, `hess2.py`); the runs: `lane-a-flat/temp2.log` to `temp4.log`.
