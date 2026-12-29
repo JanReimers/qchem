@@ -4,8 +4,9 @@ import std.compat;
 import qchem.GeometryOptimizer;                     // CoordinateMap, PESGeometry
 import qchem.Symmetry.Lattice_3D.SpaceGroup;        // SpaceGroup, SymOp (the imposed group's {W|τ})
 import qchem.Symmetry.SymmetryRelatedAtoms;         // which atoms are related, and by which rotations
+import qchem.Symmetry.SymmetricMoves;               // the displacements and strains that keep the symmetry
 import qchem.Symmetry.Lattice_3D.Fold;              // RequireClosedGroup
-import qchem.Blaze;                                        // eigen, rmat_t
+import qchem.Blaze;                                        // rmat_t
 
 namespace qchem
 {
@@ -36,48 +37,11 @@ WyckoffMap::WyckoffMap(const PESGeometry& reference, const Symmetry::Lattice_3D:
     : WyckoffMap(reference, group.Ops(), symTol) {}
 
 WyckoffMap::WyckoffMap(const PESGeometry& reference, const std::vector<Symmetry::SymOp>& ops, double symTol)
-    : itsRef(reference), itsAtoms(RelatedAtoms(reference, ops, symTol))
+    : itsRef(reference), itsAtoms(RelatedAtoms(reference, ops, symTol)), itsJ(Symmetry::SymmetricDisplacements(itsAtoms))
 {
     const size_t N=itsRef.R.size();
 
-    // THE ORBITS (Wyckoff sets), one per representative.
-    std::vector<rvec_t> columns;
-    for (size_t a=0;a<N;++a)
-    {
-        if (itsAtoms.RepresentativeOf(a)!=a) continue;
-        ++itsOrbitCount;
-        std::vector<size_t> members;
-        for (size_t b=a;b<N;++b) if (itsAtoms.RepresentativeOf(b)==a) members.push_back(b);
-        // THE SITE GROUP's fixed subspace: P = (1/|S|) Σ_{s∈S} C_s over the rotations that leave a in place.  Symmetric for orthogonal C_s;
-        // its eigenvalue-1 eigenvectors are the free directions.
-        rhmat_t P(3);
-        for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)=0.0;
-        const std::vector<rmat3_t> S=itsAtoms.RotationsAbout(a);
-        for (const rmat3_t& C : S)
-            for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)+=0.5*(C(i,j)+C(j,i));
-        for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)/=double(S.size());
-        rvec_t w; rmat_t U;
-        blazem::eigen(P, w, U);
-        const double scale=1.0/std::sqrt(double(members.size()));
-        for (size_t e=0;e<3;++e)
-        {
-            if (w[e]<0.5) continue;
-            const rvec3_t u(U(0,e), U(1,e), U(2,e));
-            rvec_t col(3*N, 0.0);
-            for (const size_t b : members) { const rvec3_t d=itsAtoms.RotationFromRepresentative(b)*u; for (size_t k=0;k<3;++k) col[3*b+k]=scale*Comp(d,k); }
-            columns.push_back(col);
-        }
-    }
-    itsJ=rmat_t(3*N, columns.size());
-    for (size_t c=0;c<columns.size();++c) for (size_t i=0;i<3*N;++i) itsJ(i,c)=columns[c][i];
-    {
-        // J's columns are orthonormal by construction; a cell the ops do not preserve (C not orthogonal) would break it -- check once.
-        const rmat_t JtJ=blazem::trans(itsJ)*itsJ;
-        for (size_t i=0;i<JtJ.rows();++i) for (size_t j=0;j<JtJ.columns();++j)
-            if (std::fabs(JtJ(i,j)-(i==j ? 1.0 : 0.0))>1e-8)
-                throw std::logic_error("WyckoffMap: the free modes are not orthonormal (JᵀJ off by "+std::to_string(JtJ(i,j)-(i==j))
-                                       +"): the operations do not preserve the cell's metric");
-    }
+    for (size_t a=0;a<N;++a) if (itsAtoms.RepresentativeOf(a)==a) ++itsOrbitCount;
     rvec_t R0(3*N);
     for (size_t a=0;a<N;++a) for (size_t k=0;k<3;++k) R0[3*a+k]=Comp(itsRef.R[a], k);
     itsQ0=blazem::trans(itsJ)*R0;
@@ -132,6 +96,8 @@ rvec_t WyckoffMap::Project(const rvec_t&, const rvec_t& v) const
     return out;
 }
 
+std::vector<rmat3_t> WyckoffMap::FreeStrains() const {return Symmetry::SymmetricStrains(itsAtoms.Rotations());}
+
 double WyckoffMap::Asymmetry(const rvec_t& q) const
 {
     const PESGeometry g=At(q);
@@ -148,15 +114,6 @@ namespace
 {
 rmat3_t Zero3() {return rmat3_t(0,0,0, 0,0,0, 0,0,0);}
 rmat3_t One3()  {return rmat3_t(1,0,0, 0,1,0, 0,0,1);}
-//! The Frobenius-orthonormal basis of the symmetric 3x3 matrices: e_i e_iᵀ, and (e_i e_jᵀ + e_j e_iᵀ)/√2.
-std::vector<rmat3_t> SymmetricBasis()
-{
-    std::vector<rmat3_t> B;
-    for (size_t i=0;i<3;++i) { rmat3_t m=Zero3(); m(i,i)=1.0; B.push_back(m); }
-    for (size_t i=0;i<3;++i) for (size_t j=i+1;j<3;++j) { rmat3_t m=Zero3(); m(i,j)=m(j,i)=1.0/std::sqrt(2.0); B.push_back(m); }
-    return B;
-}
-double Frobenius(const rmat3_t& a, const rmat3_t& b) {double s=0; for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) s+=a(i,j)*b(i,j); return s;}
 double Trace(const rmat3_t& a) {return a(0,0)+a(1,1)+a(2,2);}
 }
 
@@ -165,37 +122,12 @@ CellWyckoffMap::CellWyckoffMap(const PESGeometry& reference, const Symmetry::Lat
 
 CellWyckoffMap::CellWyckoffMap(const PESGeometry& reference, const std::vector<Symmetry::SymOp>& ops, const ElasticModel& model, double symTol)
     : itsInternal(reference, ops, symTol)   // THROWS on every refusal the positions-only map makes (no cell among them)
-    , itsAref(*reference.cell), itsModel(model)
+    , itsAref(*reference.cell), itsE(itsInternal.FreeStrains()), itsModel(model)
 {
     if (!(itsModel.bulkModulus>0.0) || !(itsModel.poisson>-1.0 && itsModel.poisson<0.5))
         throw std::invalid_argument("CellWyckoffMap: the elastic model needs B > 0 and −1 < ν < ½");
     itsOmegaRef=std::fabs(Determinant(itsAref));
     itsL=std::cbrt(itsOmegaRef);
-    // THE INVARIANT STRAINS: the average of ε → C ε Cᵀ over the group, a symmetric projector on the 6-d symmetric matrices (C orthogonal:
-    // the positions-only map checked that the ops preserve the metric).  Its eigenvalue-1 eigenvectors are the free strains.
-    const rmat3_t Ainv=Invert(itsAref);
-    const std::vector<rmat3_t> B=SymmetricBasis();
-    rhmat_t P(6);
-    for (size_t m=0;m<6;++m) for (size_t n=m;n<6;++n) P(m,n)=0.0;
-    for (const auto& op : ops)
-    {
-        const rmat3_t C=itsAref*op.W*Ainv;
-        for (size_t n=0;n<6;++n)
-        {
-            const rmat3_t CBC=C*B[n]*Transpose(C);
-            for (size_t m=0;m<=n;++m) P(m,n)+=Frobenius(B[m], CBC)/double(ops.size());
-        }
-    }
-    rvec_t w; rmat_t U;
-    blazem::eigen(P, w, U);
-    for (size_t e=0;e<6;++e)
-    {
-        if (w[e]<0.5) continue;
-        rmat3_t E=Zero3();
-        for (size_t m=0;m<6;++m) E+=U(m,e)*B[m];
-        itsE.push_back(E);
-    }
-    if (itsE.empty()) throw std::logic_error("CellWyckoffMap: no invariant strain -- the hydrostatic one is invariant under every orthogonal op");
 }
 
 rmat3_t CellWyckoffMap::Strain(const rvec_t& q) const

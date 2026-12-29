@@ -122,7 +122,7 @@
 <text class="ink2" x="397.0" y="655.2" font-size="12" text-anchor="start" font-weight="400">MonomialRepresentation (1, 1)</text>
 <circle class="s1" cx="390.0" cy="682.2" r="6"/>
 <text class="ink" x="77.0" y="753.0" font-size="12" text-anchor="start" font-weight="400">tBlockedMatrix (18, 0)</text>
-<text class="ink" x="77.0" y="770.0" font-size="12" text-anchor="start" font-weight="400">SymmetryRelatedAtoms (11, 0)</text>
+<text class="ink" x="77.0" y="770.0" font-size="12" text-anchor="start" font-weight="400">SymmetryRelatedAtoms (12, 0)</text>
 <text class="ink" x="77.0" y="787.0" font-size="12" text-anchor="start" font-weight="400">SpaceGroup (7, 0)</text>
 <text class="ink" x="77.0" y="804.0" font-size="12" text-anchor="start" font-weight="400">StarTable (5, 0)</text>
 <text class="ink" x="77.0" y="821.0" font-size="12" text-anchor="start" font-weight="400">Generator (4, 0)</text>

@@ -9,7 +9,7 @@
 // qchem::CellWyckoffMap -- the same, plus the CELL's free strains (the cell half, doc/Records/CellHalf_Design.md §2): see its class.
 //
 // THE MAP.  Each orbit of the group (a Wyckoff set) has a representative atom a.  Its SITE GROUP S_a (the ops that fix it modulo the
-// lattice, as \c SpaceGroup::SiteStabilizer) leaves a subspace of displacements fixed: the range of P_a = (1/|S_a|) Σ_{s∈S_a} C_s,
+// lattice) leaves a subspace of displacements fixed: the range of P_a = (1/|S_a|) Σ_{s∈S_a} C_s,
 // with C = A W A⁻¹ the op's Cartesian linear part (orthogonal, so P_a is an orthogonal projector).  Its orthonormal basis u_1..u_k
 // are the representative's free directions -- the Wyckoff letter's x, y, z, up to a rotation within the subspace.  A member b = g·a
 // of the orbit then moves by C_g δR_a (the translation τ_g and the lattice vector that brought b home are fixed by the reference),
@@ -20,6 +20,8 @@
 // Hessian in q is Jᵀ H_R J.  dE/dq = −Jᵀ F is the forces' totally symmetric part: asymmetric force noise drops out, and R(q) is on
 // the group for EVERY q to roundoff, by construction.
 //
+// Symmetry::SymmetricDisplacements makes J, and Symmetry::SymmetricStrains the free strains; this module adds the optimizer's part.
+//
 // THE FLOATING ORIGIN.  In a polar group a rigid translation along the polar axis is a free Wyckoff parameter of every orbit, and a
 // zero mode of any periodic energy.  \c Dimension() counts it (it IS a free parameter); \c Project holds it fixed, so the optimizer
 // steps in Dimension() minus the polar-axis count.
@@ -28,7 +30,7 @@ import std.compat;
 export import qchem.GeometryOptimizer;                     // CoordinateMap, PESGeometry
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;        // SpaceGroup, SymOp (the imposed group's {W|τ})
 import qchem.Symmetry.SymmetryRelatedAtoms;                // the reference's atoms under the group
-import qchem.Blaze;                                        // eigen, rmat_t
+import qchem.Blaze;                                        // rmat_t
 
 export namespace qchem
 {
@@ -64,6 +66,8 @@ public:
 
     //! The largest |W f_a + τ − f_{g(a)}| (Cartesian, minimum image, bohr) over the ops and atoms at \a q: 0 on the group to roundoff.
     double Asymmetry(const rvec_t& q) const;
+    //! The strains of the reference cell that keep the group (\c Symmetry::SymmetricStrains): \c CellWyckoffMap's cell coordinates.
+    std::vector<rmat3_t> FreeStrains() const;
     size_t Orbits() const {return itsOrbitCount;}   //!< the number of Wyckoff sets (orbits of the group on the atoms)
     size_t HeldModes() const {return itsHeld.size();} //!< the floating-origin modes \c Project removes (0 unless the group is polar)
 
