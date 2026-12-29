@@ -1,6 +1,6 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE, UNDER DISCUSSION (lane B, 2026-12-29).  It reopens step 3 (OOD) of the qcSymmetry review.  Nothing here is built.  It retires to `doc/Records/` when the last case is settled.
+LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 and 2 are built, the others are open.  It retires to `doc/Records/` when the last case is settled.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
 should ask: 1) What operations are you going to do with those SymOps? 2) Why not ask qcSymmetry to do those operations?  What we often find is that operations in question need the SymOps \*and\* some
@@ -38,8 +38,8 @@ The dependency stays qcMesh, qcStructure, qcBasisSet -> qcSymmetry, never back.
 
 | # | what the client does with the operations | where | what it adds of its own | way |
 |---|---|---|---|---|
-| 1 | finds the atom each operation sends each atom to | `WyckoffMap`, `SymmetrySnap`, `MeshFactory` (three times), `SolidCalculation` (+U), `QStars` | positions and species | ASK |
-| 2 | finds the operations that keep an atom in place, as Cartesian rotations | `Lattice_3D::SiteRotations`, `MeshFactory` (twice), `WyckoffMap` | the same | ASK, same object as 1 |
+| 1 ✅ | finds the atom each operation sends each atom to | `WyckoffMap`, `SymmetrySnap`, `MeshFactory` (three times), `SolidCalculation` (+U), `QStars` | positions and species | ASK |
+| 2 ✅ | finds the operations that keep an atom in place, as Cartesian rotations | `Lattice_3D::SiteRotations`, `MeshFactory` (twice), `WyckoffMap` | the same | ASK, same object as 1 |
 | 3 | finds the displacements of the atoms, and the strains of the cell, that keep the symmetry | `WyckoffMap`, `CellWyckoffMap` constructors | the same, and the cell | ASK; the optimizer's part stays |
 | 4 | rebuilds a molecule's symmetry axes from its operations, sharpens them on the atoms, moves them to the centre | `MeshFactory`, about 250 lines | positions and species | MOVE: `AbelianGroup` had the axes, the list of operations lost them |
 | 5 | picks a subgroup: spin-preserving, without translation, the stated one, those that keep the k mesh | `Imposition.C`, `SolidSetup` (the stated one again), `Lattice/BasisSet` | the k mesh's size and shift | MOVE |
@@ -56,32 +56,28 @@ The dependency stays qcMesh, qcStructure, qcBasisSet -> qcSymmetry, never back.
 
 `Image(g, ...)`, `MakeRepMatrix(g)` and `OrbitalImage(g)` on the basis sets are not cases: they hand the operation to qcSymmetry's own code unopened.
 
-## Case 1, proposed
+## Cases 1 and 2, built: `SymmetryRelatedAtoms`
 
-**1) What does the client do?**  For every operation and every atom: the image position, then the atom of the same species there.  The answer is a permutation, sometimes with the lattice vector that was
-taken off, and the operation's Cartesian rotation.
+The user, 2026-12-29: *"Yes let's do this.  My only reservation is the name SiteAction, Action is a little vague."*, and on the name: *"If the class is SymmetryRelatedAtoms, the Find() is good enough
+for the name."*
 
-**2) Why not qcSymmetry?**  No reason was found.  Positions and species are plain values that the library already takes when it detects a group.  Nothing private is needed, so no face and no double dispatch.
+`qchem.Symmetry.SymmetryRelatedAtoms`.  `Find(cell, species, positions, ops, tol)` (or without a cell, for a molecule) looks up every atom's image once, or says why the operations do not fit the atoms.
+The object answers with the image, the lattice shift, the Cartesian rotations, the representative of each atom, the rotations about an atom, the averages of forces and stress over the group, and how far
+moved atoms are from the symmetry.  It has no accessor for the operations it was made from.
 
-`FoldedMesh::SiteAction` in qcMesh already is this record (a rotation and a permutation for each operation), with the averages of forces and of a stress beside it.  The proposal: it moves to qcSymmetry
-as a class that a group makes for a list of sites.
+- **One rule for "the same place"**: the nearest atom of the species, in bohr, over all lattice translations.  Each client passes its own tolerance.  The three clients that had a fractional one pass
+  that number times the longest cell edge.
+- **New refusals**: two atoms that land on one, and operations that the atoms show not to be a group.
+- **Clients switched**: `WyckoffMap` (it no longer holds operations at all), `SnapToSpaceGroup`, `Lattice_3D::SiteRotations`, the +U k-sum completion, `FoldQMesh`, and in `MeshFactory` the invariant
+  molecular mesh, the site-adapted angular sets and the site partition.  `FoldedMesh::SiteAction` is gone; `FoldedMesh::RelatedAtoms()` replaces it.
+- **Stricter in two places.**  The site-adapted angular sets used to skip an operation that does not fit an atom; now it is an error that names the operation, the atom and the distance.  `FoldQMesh`
+  and the +U completion used to check only the atoms that carry a channel; now they check all.
 
-```cpp
-class SiteAction                        // how a group moves the sites of one structure
-{
-public:
-    size_t NumOrbits() const;
-    size_t ImageOf(size_t op, size_t site) const;
-    std::vector<rmat3_t> RotationsAbout(size_t site) const;     // case 2
-    void AverageVectors(rvec3vec_t& perSite) const;             // forces
-    void AverageTensor (rmat3_t& t) const;                      // stress
-};
-Outcome<SiteAction,std::string> ...ActOn(sites, tolerance);     // fails, by name, when an operation sends an atom to no atom of its species
-```
+**On the chart** the new class is a dot at A = 0, I = 0, D = 1, with 11 users: it is concrete, and others use it.  That is the price of asking for an answer in plain values.  It does no harm while the
+class does not change, and there is only one way to do this work, so a face would have one realization.
 
-- One rule for "the same place": the nearest atom of the species, by its distance in bohr.  Each client keeps its own tolerance and passes it.
-- Order: `WyckoffMap` and `SymmetrySnap` first, then +U and `QStars`, then the three in `MeshFactory`.  Every one has tests, and none should move a number beyond roundoff.
-- Case 3 then has the two things it needs, and most of the two constructors goes with it.
+**Left of these two cases**: `CartesianMap` (`GeometryOptimizer.C`) takes a list of its own record (a rotation and a permutation, `SymmetryOperation`); only a test fills it, so it changes when the
+molecule's relaxation imposes a group.  `SpaceGroup::SiteStabilizer` answers the same question for a point where no atom need be; only tests and the sample call it.
 
 **Open**: which object is "the group" that is asked?  `StarGroup` hides its operations but knows only stars; `SpaceGroup` and `AbelianGroup` hand theirs out; `Group` is the Cartesian face that admission
-uses.  Case 1 does not need the answer, because the class can be built by a free function at first.  Cases 5 to 8 do.
+uses.  Cases 5 to 8 need the answer.  Until then `Find` takes the list.
