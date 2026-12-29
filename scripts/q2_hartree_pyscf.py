@@ -12,7 +12,7 @@ import os, re, sys, time, resource, json
 from pyscf import gto, dft, lib
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'BasisSetData')
-L = {'S': 0, 'P': 1, 'D': 2, 'F': 3}
+L = {'S': 0, 'P': 1, 'D': 2, 'F': 3, 'G': 4}
 def g94(name, el):
     """One element's block of a Gaussian94 .bsd file as a PySCF basis (as pyscf_molecule_oracle.py, which runs its cases on import)."""
     txt = open(os.path.join(DATA, name)).read()
@@ -39,8 +39,8 @@ def atoms(name):
 
 # The PP runs read the files our decks name: the molopt GTH bases (H C O in dzvp_molopt_gth, F Te in dzvp_molopt_sr_gth; no S file, so
 # SF6 is all-electron only), GTH-PADE (our gth-lda-valence) at each file's PP-PROVENANCE charge (Te q6).
-PPBASIS = {'H': 'dzvp_molopt_gth.bsd', 'C': 'dzvp_molopt_gth.bsd', 'O': 'dzvp_molopt_gth.bsd', 'F': 'dzvp_molopt_sr_gth.bsd', 'Te': 'dzvp_molopt_sr_gth.bsd'}
-PPNAME  = {'Te': 'gth-pade-q6'}
+PPBASIS = {'H': 'dzvp_molopt_gth.bsd', 'C': 'dzvp_molopt_gth.bsd', 'O': 'dzvp_molopt_gth.bsd', 'F': 'dzvp_molopt_sr_gth.bsd', 'Te': 'dzvp_molopt_sr_gth.bsd', 'U': 'dzvp_molopt_sr_gth.bsd', 'W': 'dzvp_molopt_sr_gth.bsd'}
+PPNAME  = {'Te': 'gth-pade-q6', 'W': 'gth-pade-q14'}
 
 def run(name, basis, pseudo, tol):
     t0 = time.perf_counter()

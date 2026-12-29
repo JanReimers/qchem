@@ -41,6 +41,7 @@ SOURCES = {   # file -> source (see the docstring)
     "A1_coul.bsd": "BSE:DgaussA1_dft_cfit.dat", "cd.bsd": "BSE:DgaussA1_dft_cfit.dat", "A1_exch.bsd": "BSE:DgaussA1_dft_xfit.dat",
     "x.bsd": "BSE:DgaussA1_dft_xfit.dat", "A2_coul.bsd": "BSE:DgaussA2_dft_cfit.dat", "A2_exch.bsd": "BSE:DgaussA2_dft_xfit.dat",
     "dzvp_molopt_gth.bsd": "CP2K:BASIS_MOLOPT", "dzvp_molopt_sr_gth.bsd": "CP2K:BASIS_MOLOPT", "dzvp_molopt_sr_pbe.bsd": "CP2K:BASIS_MOLOPT",
+    "dzvp_molopt_sr_gth.bsd U": "CP2K:BASIS_MOLOPT_PSI",   # "file element": one element's own source, where it is not the file's
     "tzv2p_molopt_gth.bsd": "CP2K:BASIS_MOLOPT", "tzv2p_molopt_pbe.bsd": "CP2K:BASIS_MOLOPT_UZH",
     "dzvp_test.bsd": "TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read",
     "tzvp.bsd": "VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored",
@@ -219,7 +220,7 @@ def same_shell(a, b):
 
 
 def verify_basis(fname, el, shells, cache):
-    src = SOURCES.get(fname, GENERATED)
+    src = SOURCES.get(f"{fname} {el}") or SOURCES.get(fname, GENERATED)
     kind, _, what = src.partition(':')
     if kind == 'BSE':
         key = ('bse', what)

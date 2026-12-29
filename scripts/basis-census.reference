@@ -255,6 +255,8 @@ basis dzvp_molopt_gth.bsd N	c6c06e371db8baf4	CP2K:BASIS_MOLOPT
 basis dzvp_molopt_gth.bsd O	b071f7e1178fbf4c	CP2K:BASIS_MOLOPT
 basis dzvp_molopt_sr_gth.bsd Te	417f4fdca458cdf7	CP2K:BASIS_MOLOPT
 basis dzvp_molopt_sr_gth.bsd F	4bab024ad3f2d410	CP2K:BASIS_MOLOPT
+basis dzvp_molopt_sr_gth.bsd U	7ab53230dca67d5b	CP2K:BASIS_MOLOPT_PSI
+basis dzvp_molopt_sr_gth.bsd W	f70ce527d6c95a5b	CP2K:BASIS_MOLOPT
 basis dzvp_molopt_sr_pbe.bsd Li	8f987043fd51881d	CP2K:BASIS_MOLOPT
 basis dzvp_molopt_sr_pbe.bsd Co	a979df3f348f4960	CP2K:BASIS_MOLOPT
 basis dzvp_molopt_sr_pbe.bsd O	ceb21f5cdaef1e73	CP2K:BASIS_MOLOPT
