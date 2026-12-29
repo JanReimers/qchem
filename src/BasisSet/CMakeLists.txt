@@ -15,6 +15,7 @@ target_sources(qcBasisSet PRIVATE
   Imp/CoulombMetricSolver.C
   Internal/Imp/Fit_IBS.C
   Internal/Imp/BasisSetImp.C            # the whole-basis S, T (cached) and V (counted) (rulings Q1/Q2/Q5 2026-12-13)
+  Internal/Imp/BasisSet_DFTImp.C        # the Vxc fit's representation choice, and the delta fit over a set's blocks
   Imp/DeltaFit_IBS.C
   Internal/Imp/SymmetryAdapted_IBS.C
   Internal/Imp/Orbital_DHF_IBS.C
@@ -81,6 +82,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
   RasterDensityProjector.C              # the raw rho_DM projector on a fit raster (R1.0n/o, 2026-11-19)
   Internal/SymmetryAdapted_IBS.C
   Internal/BasisSetImp.C
+  Internal/BasisSet_DFTImp.C            # what every BasisSet_DFT shares (V-DFT-BASISSET stage A)
   Internal/IrrepBasisSetImp.C
   Internal/CacheSlot.C                  # a block's slot in its parent's cache + the cached overlap (D-BASISCACHE-FANIN, 2026-11-18)
   Internal/CachedIntegrals.C            # the cached kinetic and 3-centre accessors through it

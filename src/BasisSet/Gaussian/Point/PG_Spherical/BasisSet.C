@@ -17,6 +17,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;              // NR_E
 import qchem.BasisSet.Gaussian.Point.IBS;                                      // Gaussian::Orbital_{1E,HF}_IBS<E> mixins
 
 import qchem.BasisSet.Internal.BasisSetImp;
+import qchem.BasisSet.Internal.BasisSet_DFTImp;   // the DFT face's common part (V-DFT-BASISSET)
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
 import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.BasisSet.HartreeExpansion;   // the exact Hartree energy of a D
@@ -75,8 +76,6 @@ public:
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, Reader*, const Structure*);
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L, const Structure*);
 
-    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const override;
-    virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc& recipe) const override;
 
     //! The pair products in Hermite Gaussians (\c Cart::HermiteDensity), through the solid harmonics' monomials.
     virtual std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> MakeHartreeExpansion() const override;
@@ -121,11 +120,17 @@ private:
 class BasisSet
     : public virtual ::qchem::BasisSet::tBasisSet<double>
     , public ::qchem::BasisSet::BasisSetImp<double>
+    , public ::qchem::BasisSet::BasisSet_DFTImp<double>   // serves density fits (its Gaussian auxiliary sets, or delta)
 {
 public:
     BasisSet() {};
     BasisSet(Reader*, const Structure*);
     virtual void Insert(obs_t* bs);
+    //! The A1 Coulomb set on \a cl's sites (Z = 1-54).
+    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const override;
+private:
+    //! The A1 exchange set on \a cl's sites, projecting on \a recipe.quad (REQUIRED).
+    virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
 };
 
 } //namespace

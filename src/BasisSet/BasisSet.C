@@ -387,7 +387,7 @@ typedef std::vector<Irrep> irrepv_t;
 //! similar to the recent Hamiltonian base question" -- item 4 = option (b): every scalar-free query \c tBasisSet<T> had, MOVED here with no
 //! signature change).  The house pattern (\c Calculation, \c Hamiltonian::Hamiltonian, \c SCFIterator::SCFIterator): the owner of a run's
 //! basis holds it through this face and a typed view of \c tBasisSet<T> beside it.  Everything typed stays on \c tBasisSet<T>: the
-//! fit-basis factories and the block walks (\c Iterate, \c ForEachBlock, \c operator[]).  \c MakeResolution is here as a PURE virtual
+//! block walks (\c Iterate, \c ForEachBlock, \c operator[]).  \c MakeResolution is here as a PURE virtual
 //! (the user's refinement of the same day, verbatim: "Are we in the process of making a non template BasisSet base class?  If so I think
 //! we should put a pure virtual MakeResolution.  "body walks the typed blocks" this should probably be at the BasisSetImp level."): its
 //! answer carries no scalar, and its block walk is \c BasisSetImp's, which holds the blocks.  Data-free, so it is inherited virtually like
@@ -461,41 +461,6 @@ template <class T> class tBasisSet
 public:
     typedef Orbital_1E_IBS<T> obs_t;
 
-    virtual FIT_CD_ABS<T>* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const;   //!< analytic: no mesh (Orbital_DFT_IBS::CreateCDFitBasisSet)
-    //! \brief The \f$v_{xc}\f$ fit basis for this run: \a fit picks the REPRESENTATION and \a mp the
-    //! POINTS, and ONE object comes back carrying both -- because a fit basis is a family of weight vectors
-    //! over shared points, so its mesh is constitutive of it, not a sibling return value.
-    //!
-    //! THIS is the level that chooses between representations (a Bloch BLOCK's own factory builds only the
-    //! lineage's fitted basis): \c VxcFit::Delta returns the \f$\delta\f$ basis over the run's XC
-    //! quadrature, anything else the lineage's fitted one.  A molecular caller passes \c Auto and gets its Gaussian
-    //! auxiliary basis, as always.
-    //! \a recipe.quad: the real-space QUADRATURE a \c VxcFit::Delta basis is built over -- REQUIRED for Delta, ignored otherwise.
-    //! It comes IN (V-BS-SYMMETRY S2, 2026-11-03): it is constitutive of a δ basis, and the CALLER builds it (through the run point's
-    //! mesh maker and symmetry source, V-MESH-FACTORY §4.1) -- this factory used to build it and hand a copy
-    //! back out, because the basis held the ops it is built under.  The caller hands the same quadrature to the XC term.
-    //!
-    //! The WHOLE bundle since 2026-08-24, not just its mesh.  Two of its fields were reaching consumers by
-    //! the other route -- as \c FIT_SF_ABS::Symmetrize / \c SymmetrizeSpin, i.e. as OPERATIONS on the fit
-    //! face, which is precisely where the orbit fold and the Shubnikov tags do not belong (a fit basis is a
-    //! family of functions; star-averaging a coefficient vector over a crystal group is not a fitting
-    //! question).  Handing the sibling fields the same way as the mesh removes both members and lets the
-    //! consumer call the free \c SymmetrizeValues / \c SymmetrizeValuesSigned directly.  The mesh alone is
-    //! still what the ATOMIC PARTITION observable needs, which is why it was the first field to travel.
-    //! \a recipe.phiTables (user ruling 2026-11-19, "Yes a all the way.  Good call."): the POLICY layer's door for HOW a δ fit holds its per-k
-    //! orbital tables (dense, or one shared image record -- a memory-vs-speed choice) AND, since user ruling 2026-12-01 (C) ("Everything Phi related
-    //! in struct/object"), the run's shared store of built tables for this quadrature: \c PhiTableInputs.  Injected at creation so the factory
-    //! that gathers the blocks decides with them; empty = dense (every lineage without lattice images, and every caller that states none).
-    //! \a recipe.raster.cover (V-MESH-FACTORY §5, user ruling 2026-11-21): the fit-grid multiplier a G-grid fit reads (CP2K REL_CUTOFF), which
-    //! rode in \c MeshParams::relCutoff until then; a quadrature fit reads \a quad instead.  Neither realization reads a mesh RECIPE: the
-    //! caller builds the quadrature once and every fit that projects on points shares it.
-    //! ONE recipe since 2026-12-21 (GridOwnershipDesign §5, the user's ruling "3. Yes"): \a recipe.quad, \a recipe.raster.cover and
-    //! \a recipe.phiTables are the three loose arguments described above, folded into the one record each family reads its part of; the Vxc
-    //! family's own \c FitRecipe_Vxc since 2026-12-22 (S4a, "OK go with the two types.").
-    virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const;
-
-
-
     //! \brief Visit every block at the scalar it was CONSTRUCTED with: \a f(i, block) gets a <tt>const Orbital_1E_IBS<double>*</tt> for a
     //! real block (a TRIM k of a complex-faced set) and a <tt>const obs_t*</tt> otherwise.  THE ONE PLACE the real/complex branch lives
     //! (user 2026-12-12, on GetRealIBS: "I think your ForEachBlock idea is better"), so \a f is a generic lambda.  For \c T=double there
@@ -534,6 +499,61 @@ protected:
 
 typedef tBasisSet<double>    Real_BS;
 typedef tBasisSet<dcmplx> Complex_BS;
+
+//! \brief THE DENSITY-FUNCTIONAL FACE OF A WHOLE BASIS SET, inherited only by the sets that can serve a density fit (OOD-SOLID
+//! V-DFT-BASISSET; user 2026-12-29, "I prefer BasisSet_DFT", on doc/DFT_BasisSetDesign.md).  A Hartree-Fock-only set (libcint, the
+//! B-spline atom, RKB) is not one, so asking it for a fit does not compile, or is refused at the one cast (\c RequireDFT).
+//!
+//! \tparam T the FIT's scalar, the run's (dcmplx on a periodic set, whose blocks may each be real or complex).
+//!
+//! WHY the set and not a block makes the fit: every block of a run shares one fit, and what a fit is built from (the structure, the
+//! quadrature, a periodic point's rasters) is the set's.  Data-free, inherited virtually like every face here.  The 3-index integrals over
+//! every block join it in the design's stage B.
+template <class T> class BasisSet_DFT
+{
+public:
+    virtual ~BasisSet_DFT() {};
+    //! \brief The Coulomb (rho) fit basis: 100% ANALYTIC, no grid (user 2026-11-11: "The rho fit should be 100% analytic, no grid").
+    //! A field that is only a function on space integrates itself on points it owns (\c SelfIntegratingField), so a Coulomb fit holds no
+    //! INTEGRATION grid (doc/Pins.md).  \a recipe is what the fit is built from (\c FitRecipe_CD, rulings 2026-12-21/22); only a
+    //! plane-wave set reads it: the raster its exact-cover ball sits on.
+    virtual FIT_CD_ABS<T>* CreateCDFitBasisSet (const Structure* cl, const FitRecipe_CD& recipe) const=0;
+    //! \brief The \f$v_{xc}\f$ fit basis for this run: \a fit picks the REPRESENTATION and \a recipe the
+    //! POINTS, and ONE object comes back carrying both -- because a fit basis is a family of weight vectors
+    //! over shared points, so its mesh is constitutive of it, not a sibling return value.
+    //!
+    //! THIS is the level that chooses between representations: \c VxcFit::Delta returns the \f$\delta\f$ basis over the run's XC
+    //! quadrature, anything else the lineage's fitted one.  A molecular caller passes \c Auto and gets its Gaussian
+    //! auxiliary basis, as always.
+    //! \a recipe.quad: the real-space QUADRATURE a \c VxcFit::Delta basis is built over -- REQUIRED for Delta, ignored otherwise.
+    //! It comes IN (V-BS-SYMMETRY S2, 2026-11-03): it is constitutive of a δ basis, and the CALLER builds it (through the run point's
+    //! mesh maker and symmetry source, V-MESH-FACTORY §4.1) -- this factory used to build it and hand a copy
+    //! back out, because the basis held the ops it is built under.  The caller hands the same quadrature to the XC term.
+    //!
+    //! The WHOLE bundle since 2026-08-24, not just its mesh.  Two of its fields were reaching consumers by
+    //! the other route -- as \c FIT_SF_ABS::Symmetrize / \c SymmetrizeSpin, i.e. as OPERATIONS on the fit
+    //! face, which is precisely where the orbit fold and the Shubnikov tags do not belong (a fit basis is a
+    //! family of functions; star-averaging a coefficient vector over a crystal group is not a fitting
+    //! question).  Handing the sibling fields the same way as the mesh removes both members and lets the
+    //! consumer call the free \c SymmetrizeValues / \c SymmetrizeValuesSigned directly.  The mesh alone is
+    //! still what the ATOMIC PARTITION observable needs, which is why it was the first field to travel.
+    //! \a recipe.phiTables (user ruling 2026-11-19, "Yes a all the way.  Good call."): the POLICY layer's door for HOW a δ fit holds its per-k
+    //! orbital tables (dense, or one shared image record -- a memory-vs-speed choice) AND, since user ruling 2026-12-01 (C) ("Everything Phi related
+    //! in struct/object"), the run's shared store of built tables for this quadrature: \c PhiTableInputs.  Injected at creation so the factory
+    //! that gathers the blocks decides with them; empty = dense (every lineage without lattice images, and every caller that states none).
+    //! \a recipe.raster.cover (V-MESH-FACTORY §5, user ruling 2026-11-21): the fit-grid multiplier a G-grid fit reads (CP2K REL_CUTOFF), which
+    //! rode in \c MeshParams::relCutoff until then; a quadrature fit reads \a quad instead.  Neither realization reads a mesh RECIPE: the
+    //! caller builds the quadrature once and every fit that projects on points shares it.
+    //! ONE recipe since 2026-12-21 (GridOwnershipDesign §5, the user's ruling "3. Yes"): \a recipe.quad, \a recipe.raster.cover and
+    //! \a recipe.phiTables are the three loose arguments described above, folded into the one record each family reads its part of; the Vxc
+    //! family's own \c FitRecipe_Vxc since 2026-12-22 (S4a, "OK go with the two types.").
+    virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const=0;
+};
+
+//! \brief THE ONE CAST from a run's basis to its density-functional face, for the factories that wire a run together (the Hamiltonian's
+//! terms, the plane-wave seed, the G-space mixer).  A set without the face THROWS \c FaceMissing naming \a who: by then it is a broken
+//! invariant, because the setups refuse a density run on such a basis (policies \c AtomBasisDFT and \c MoleculeBasisDFT).
+template <class T> const BasisSet_DFT<T>& RequireDFT(const tBasisSet<T>* bs, std::string_view who);
 
 
 }//namespace

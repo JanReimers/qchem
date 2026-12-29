@@ -538,6 +538,21 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         s->opts.seed=seed.seed;
         s->seedKey=seed.key;
         RefuseMatrixFreeSeedUnderDirac(*opts.model, seed.seed);   // policy DiracSeed: DHF has no matrix-free bootstrap
+        // POLICY MoleculeBasisDFT (V-DFT-BASISSET, the user's ruling 2026-12-29; the molecule's AtomBasisDFT): libcint's basis is Hartree-Fock
+        // only.  A density run reads the DFT integrals on every iteration, and a Hartree-Fock run started from an atom-library density reads
+        // them once, through the density-functional start that turns the seed into a density matrix.
+        if (!BasisSet::Gaussian::ProvidesDFTIntegrals(opts.molecule.engine))
+        {
+            const bool SeedNeedsADensityFunctionalStart = seed.seed==SeedStrategy::SAD || seed.seed==SeedStrategy::IonicSAD;
+            if (dft)
+                policy::Refuse("MoleculeBasisDFT", "a density-functional molecule on an integral engine without DFT integrals",
+                    "the libcint engine (basis.engine) provides Hartree-Fock integrals only, so the density cannot be fitted or sampled on its basis -- To "
+                    "fix this, please state basis.engine MnD, or model HF");
+            if (SeedNeedsADensityFunctionalStart)
+                policy::Refuse("MoleculeBasisDFT", "a Hartree-Fock molecule seeded from atomic densities on an integral engine without DFT integrals",
+                    "the atomic-density seed becomes a density matrix through one density-functional step, and the libcint engine (basis.engine) provides "
+                    "Hartree-Fock integrals only -- To fix this, please state basis.engine MnD, or seed CoreGuess");
+        }
     }
 
     // THE XC MESH (pin 31; doc/GeometryOptimizationPlan.md §14.1): an axis left at 0 is unstated and takes the entry rung's; a mesh with

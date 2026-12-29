@@ -33,8 +33,12 @@ SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBas
 
     // The raw S and <p^2> read ONCE, from the raw basis's one cached copy (user ruling Q1 2026-12-13), and handed to every irrep block.
     const SpatialIrrep rawSym(rawIBS->GetSymt());
-    auto* sab = new ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet(rawIBS, rawBasis->GetOverlap().Of<double>()[rawSym],
-                                                                         rawBasis->GetKinetic().Of<double>()[rawSym], salc);
+    const auto rawS=rawBasis->GetOverlap().Of<double>()[rawSym], rawT=rawBasis->GetKinetic().Of<double>()[rawSym];
+    // The adapted set serves density fits exactly when the raw one does (libcint's does not): the factory's choice of class.
+    using namespace ::qchem::BasisSet::Gaussian;
+    const auto* rawDFT=dynamic_cast<const ::qchem::BasisSet::BasisSet_DFT<double>*>(rawBasis.get());
+    SymmetryAdaptedBasisSet* sab = rawDFT ? new SymmetryAdaptedBasisSet_DFT(rawIBS, rawS, rawT, salc, *rawDFT)
+                                          : new SymmetryAdaptedBasisSet    (rawIBS, rawS, rawT, salc);
     sab->KeepAlive(rawBasis);                    // self-contained: holds the raw basis alive
     return sab;
 }

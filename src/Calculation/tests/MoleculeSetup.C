@@ -17,6 +17,7 @@ import qchem.Vector3D;             // norm(rvec3_t)
 import qchem.Structure.MeshFactory; // MakeMesh: what a point's maker must build (V-MESH-FACTORY)
 import qchem.Reporting;             // report::Run / GlobalReport: the MeshSymmetry rows
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
+import qchem.BasisSet.Gaussian.Point.Factory;   // ProvidesDFTIntegrals(Engine)
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // ImportGaussian94: a downloaded set with ECPs for other elements
 import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
@@ -594,4 +595,25 @@ TEST(MoleculeSetup, AtAccuracy0AStatedMeshIsTakenAsIsAndAnUnstatedOneIsRefused)
     RunOptions hf{.model=Model::HF, .molecule={.basis="dzvp"}};
     hf.accuracy.eps=0.0;
     EXPECT_TRUE(MoleculeSetup::Admit(Water(), hf)) << "HF has no XC mesh to size: accuracy 0 refuses nothing";
+}
+
+// libcint's basis is Hartree-Fock only (V-DFT-BASISSET; the molecule's AtomBasisDFT): a density run on it, and a Hartree-Fock run that starts
+// from atomic densities (one density-functional step makes the seed a density matrix), are refused by name before anything is built.  Until
+// then they threw FaceMissing inside the first Fock build.
+TEST(MoleculeSetup, AnEngineWithoutDFTIntegralsIsRefusedByNameForADensityRunAndAnAtomicDensitySeed)
+{
+    ASSERT_FALSE(BasisSet::Gaussian::ProvidesDFTIntegrals(Engine::LibCint));
+    ASSERT_TRUE (BasisSet::Gaussian::ProvidesDFTIntegrals(Engine::MnD));
+    const RunOptions hf{.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::LibCint}};
+    RunOptions lda=hf; lda.model=Model::LDA;
+    RunOptions seeded=hf; seeded.seed=ChargeDensity::SeedStrategy::SAD;
+    for (const RunOptions& o : {lda, seeded})
+    {
+        const auto r=MoleculeSetup::Admit(OneAtom(10), o);
+        ASSERT_FALSE(r) << int(*o.model);
+        EXPECT_EQ(r.Error().policy, "MoleculeBasisDFT") << r.Error().reason;
+        EXPECT_NE(r.Error().reason.find("To fix this, please state"), std::string::npos) << r.Error().reason;
+    }
+    const auto r=MoleculeSetup::Admit(OneAtom(10), hf);
+    EXPECT_TRUE(r) << "HF on it, from the core guess: " << (r ? "" : r.Error().reason);
 }

@@ -27,4 +27,19 @@ SymmetryAdaptedBasisSet::SymmetryAdaptedBasisSet(const ::qchem::BasisSet::Orbita
     }
 }
 
+SymmetryAdaptedBasisSet_DFT::SymmetryAdaptedBasisSet_DFT(const ::qchem::BasisSet::Orbital_1E_IBS<double>* raw, ReadOnly<rsmat_t> rawS,
+                                                         ReadOnly<rsmat_t> rawT, const Symmetry::Molecule::SALCs& salc,
+                                                         const ::qchem::BasisSet::BasisSet_DFT<double>& rawDFT)
+    : SymmetryAdaptedBasisSet(raw, std::move(rawS), std::move(rawT), salc)
+    , itsRawDFT(rawDFT)
+{}
+rFIT_CD_ABS* SymmetryAdaptedBasisSet_DFT::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const
+{
+    return itsRawDFT.CreateCDFitBasisSet(cl, recipe);
+}
+rFIT_SF_ABS* SymmetryAdaptedBasisSet_DFT::MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const
+{
+    return itsRawDFT.CreateVxcFitBasisSet(cl, VxcFit::Auxiliary, recipe);
+}
+
 } //namespace

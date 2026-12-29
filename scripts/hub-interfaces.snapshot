@@ -31,8 +31,6 @@ namespace qchem::BasisSet {
     template <class T> class tBasisSet : public virtual BasisSet {
     public:
         typedef Orbital_1E_IBS<T> obs_t;
-        virtual FIT_CD_ABS<T>* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const;
-        virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const;
         template <class F> void ForEachBlock(F&& f) const;
         auto Iterate() const;
         template <class D> auto Iterate() const;
@@ -43,6 +41,13 @@ namespace qchem::BasisSet {
     };
     typedef tBasisSet<double> Real_BS;
     typedef tBasisSet<dcmplx> Complex_BS;
+    template <class T> class BasisSet_DFT {
+    public:
+        virtual ~BasisSet_DFT();
+        virtual FIT_CD_ABS<T>* CreateCDFitBasisSet (const Structure* cl, const FitRecipe_CD& recipe) const=0;
+        virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const=0;
+    };
+    template <class T> const BasisSet_DFT<T>& RequireDFT(const tBasisSet<T>* bs, std::string_view who);
 }
 
 ### qchem.BasisSet.Orbital_DFT_IBS   (src/BasisSet/Orbital_DFT_IBS.C)
@@ -57,8 +62,6 @@ namespace qchem::BasisSet {
         virtual const PairProjection<TFit>& Repulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
         virtual bool CanPullbackRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
         virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsion3CPullback(const FIT_CD_ABS<TFit>& c, const hmat_t<T>& D, const vec_t<TFit>& a, const Structure* st) const=0;
-        virtual FIT_CD_ABS<TFit>* CreateCDFitBasisSet (const Structure*, const FitRecipe_CD& recipe) const=0;
-        virtual FIT_SF_ABS<TFit>* CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc& recipe) const=0;
     protected:
         virtual PairProjection<TFit> MakeOverlap3C (const FIT_SF_ABS<TFit>& c) const=0;
         virtual PairProjection<TFit> MakeRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;

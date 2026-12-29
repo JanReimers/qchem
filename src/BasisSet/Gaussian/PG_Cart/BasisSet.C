@@ -15,6 +15,7 @@ import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;            // Gaussian::Lat
 import qchem.UnitCell;                                 // UnitCell (CollocateDensity grid<->cell map)
 
 import qchem.BasisSet.Internal.BasisSetImp;
+import qchem.BasisSet.Internal.BasisSet_DFTImp;   // the DFT face's common part (V-DFT-BASISSET)
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
 import qchem.Structure;
 import qchem.Symmetry.Group;   // Symmetry::GroupPtr / TrivialGroup (Forces, Group face step 3)
@@ -110,8 +111,6 @@ public:
     //! functions for a d, not one LMultiplet per Primitive (D-CONTRACTED-SHELL).
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets);
 
-    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const override;
-    virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc& recipe) const override;
 
     //! This basis's AO LMultiplets in Cartesian-monomial form (delegates to ExtractAoLMultiplets on its own PGData).
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
@@ -301,15 +300,20 @@ private:
 class BasisSet 
     : public virtual ::qchem::BasisSet::tBasisSet<double>
     , public ::qchem::BasisSet::BasisSetImp<double>
+    , public ::qchem::BasisSet::BasisSet_DFTImp<double>   // serves density fits (its Gaussian auxiliary sets, or delta)
     , public virtual Gaussian::ToleranceBinding   // the builder binds every block's pair-loop tolerances (D-ENV-TOL option A)
 {
 public:
     BasisSet() {};
     BasisSet( Reader*, const Structure*);
     virtual void Insert(obs_t* bs);
+    //! The A1 Coulomb set on \a cl's sites (Z = 1-54).
+    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const override;
     virtual void BindTolerances(const GPWTolerances& t) override;   //!< each block that can take them
     virtual void BindImageScreen(const CellGeometry& cell, double tau) override;   //!< each block that can take it
-
+private:
+    //! The A1 exchange set on \a cl's sites, projecting on \a recipe.quad (REQUIRED).
+    virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
 };
 
 } //namespace

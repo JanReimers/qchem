@@ -78,7 +78,7 @@ rsmat_t WaterRepulsion(int k)
     }
     using namespace BasisSet::Gaussian;
     std::unique_ptr<BasisSet::Real_BS> bs(Factory(BasisSetData::DZVP, &m, Engine::MnD, Angular::Cartesian));
-    std::unique_ptr<const BasisSet::rFIT_CD_ABS> fit(bs->CreateCDFitBasisSet(&m, {}));
+    std::unique_ptr<const BasisSet::rFIT_CD_ABS> fit(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&m, {}));
     return RequireFace<BasisSet::FIT_CD_NonOrtho>(*fit, "readonlybench", "the density fit").Repulsion().Ref();   // the hub accessor (a ReadOnly since batch 1), copied once
 }
 

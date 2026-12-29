@@ -22,6 +22,8 @@
 import qchem.StructureData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;     // PGData (the IBS IS-A one)
 import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;        // the evaluator under test
+import qchem.BasisSet.Gaussian.Point.Factory;   // the whole set a fit comes from
+import qchem.BasisSet;   // RequireDFT
 import qchem.BasisSet.Gaussian.PG_Cart;                           // Orbital_IBS (M&D reference)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;            // NR_Evaluator: the group blocks and pullbacks the Coulomb fit runs on
 import qchem.BasisSet.Orbital_1E_IBS;
@@ -42,6 +44,13 @@ using PGData      = BasisSet::Gaussian::Evaluators::PG_Cart_MnD::PGData;
 
 // The shared water geometry (bohr) from the structure data -- D-STRUCTDATA; was a private Angstrom-valued copy.
 static Molecule* MakeWater() { return new Molecule(qchem::StructureData::GetMolecule("H2O")); }
+
+namespace
+{
+//! The whole DZVP set of \a st: the DFT face the A1 fits come from (they are atom-centred, no block's).
+std::unique_ptr<const BasisSet::Real_BS> FitSource(const Structure* st)
+{return std::unique_ptr<const BasisSet::Real_BS>(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st, BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));}
+}
 
 TEST(M_LibCint, matrix_1E_matches_scalar)
 {
@@ -98,9 +107,9 @@ TEST(M_LibCint, matrix_3C_4C_match_scalar)
     EXPECT_LT(fnorm(lc.ExchangeMatrix(lc), hf.Exchange(ibs)), 1e-10);
 
     // 3-centre (DFT): a real Coulomb-fit basis from the orbital IBS; reference = public Overlap3C/Repulsion3C.
-    auto  cdfit = ibs.CreateCDFitBasisSet(h2o, {});
+    auto  cdfit = BasisSet::RequireDFT(&*FitSource(h2o), "test").CreateCDFitBasisSet(h2o, {});
     const BasisSet::FitQuadrature vxcq=MakeMeshMaker(*h2o)->Make(qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=30, .mhl_m=2, .mhl_alpha=2.0, .angular=qcMesh::AngularKind::Lebedev, .angularDegree=3, .beckeOrder=3}, qcMesh::NoSymmetry());
-    auto vxcfit = ibs.CreateVxcFitBasisSet(h2o, {.quad=&vxcq});
+    auto vxcfit = BasisSet::RequireDFT(&*FitSource(h2o), "test").CreateVxcFitBasisSet(h2o, BasisSet::VxcFit::Auxiliary, {.quad=&vxcq});
     LibCintEval lcdfit(dynamic_cast<const PGData&>(*cdfit), h2o);
     LibCintEval lvxcfit(dynamic_cast<const PGData&>(*vxcfit), h2o);
     const BasisSet::Orbital_DFT_IBS<double>& dft = ibs;
@@ -211,7 +220,7 @@ TEST(M_LibCint, coulomb_fit_geometry_gradients_match_finite_differences_of_the_M
     auto build=[&](const Structure* st)
     {
         auto ibs=std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, st);                 // s + p
-        std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(ibs->CreateCDFitBasisSet(st, {}));
+        std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(BasisSet::RequireDFT(&*FitSource(st), "test").CreateCDFitBasisSet(st, {}));
         return std::pair{std::move(ibs), std::move(fit)};
     };
     auto [ibs, fit]=build(h2o);

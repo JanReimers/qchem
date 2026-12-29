@@ -106,20 +106,6 @@ template <class T> mat_t<dcmplx> tGPW_IBS<T>::OrbitalImage(const Symmetry::SymOp
 // So a reader sees BOTH bases here, and for LDA both are the one density grid.  (History: a temporary
 // GPW_CDFIT_SCALE knob that forked a SECOND, denser grid is RETIRED -- resolving the product is cutoffFactor's
 // job, one grid.  doc/GPWPlan §0e step 2.)
-// The block's own fit factories THROW (GridOwnershipDesign S4c step 3; D1 ruled 2026-12-24, stage 1): a GPW fit is made over the point's
-// ladder, and only the whole set holds one (GPW_BasisSet's overrides of the set-level factories, MakeGpwDensityFit / MakeGpwVxcFit).
-// No production caller asks a block: the set-level factories are overridden, and the sets that forward to a block are other families'.
-template <class T> cFIT_CD_ABS* tGPW_IBS<T>::CreateCDFitBasisSet(const Structure*, const FitRecipe_CD&) const
-{
-    throw std::logic_error("tGPW_IBS::CreateCDFitBasisSet: a GPW block holds no raster ladder (GridOwnershipDesign S4c step 3).  Ask the whole set "
-                           "(GPW_BasisSet::CreateCDFitBasisSet), or build the fit over the point's ladder (MakeGpwDensityFit)");
-}
-template <class T> cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc&) const
-{
-    throw std::logic_error("tGPW_IBS::CreateVxcFitBasisSet: a GPW block holds no raster ladder (GridOwnershipDesign S4c step 3).  Ask the whole set "
-                           "(GPW_BasisSet::CreateVxcFitBasisSet), or build the fit over the point's ladder (MakeGpwVxcFit)");
-}
-
 // The species-field integral service: UNCACHED builds (doc/IntegralCacheOwnershipPlan.md S4).  Both matrices are STATIC across
 // an SCF, and the PP terms that call them (Ven_PP_Short / _Long / _NonLocal, PP_Local / PP_NonLocal) hold the one copy in their
 // static per-block cache; the structure they depend on is the term's, not the basis's.  (These were Makes that CACHED, in the

@@ -175,10 +175,7 @@ public:
     // from Orbital_DFT_IBS unchanged: they key the *transformed* block under this irrep's
     // AngularID and, on a miss, call our MakeXxx3C below.  MakeXxx3C transforms the raw basis's
     // *cached* 3C (now safe -- the integral cache is re-entrant), so the raw 3C is computed once
-    // and shared by every irrep.  Fit bases are atom-centred (geometry, not symmetry), so creation
-    // delegates to the raw DFT basis.
-    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const override;
-    virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc& recipe) const override;
+    // and shared by every irrep.
 protected:
     virtual PairProjection<double> MakeOverlap3C  (const rFIT_SF_ABS& c) const override;
     virtual PairProjection<double> MakeRepulsion3C(const rFIT_CD_ABS& c) const override;
@@ -218,7 +215,7 @@ private:
 
     const Orbital_1E_IBS<double>*  itsRaw;            // raw whole-molecule AO basis (not owned)
     const Orbital_HF_IBS<double>*  itsRawHF;          // same object, HF interface (for the AO J/K build)
-    const Orbital_DFT_IBS<double>* itsRawDFT;         // same object, DFT interface (raw 3C + fit bases)
+    const Orbital_DFT_IBS<double>* itsRawDFT;         // same object, DFT interface (raw 3C)
     ReadOnly<rsmat_t>             itsRawS, itsRawT;   // the raw basis's S and <p^2>: shares of its one cached copy
     rmat_t                        itsO;               // this irrep's SALC columns (nAO x dGamma)
     std::string                   itsLabel;           // Mulliken irrep label

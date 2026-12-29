@@ -1,157 +1,17 @@
-// File: BasisSetImp.C Quantum Chemistry basis set expressed as a sequence of Irrep basis sets.
+// File: BasisSet/Imp/BasisSet.C  The one cast to a basis set's density-functional face.
 module qchem.BasisSet;
 import std.compat;
-import qchem.BasisSet.Orbital_DFT_IBS;   // the per-block fit factories this whole-set layer delegates to
-import qchem.BasisSet.DeltaFit_IBS;      // DeltaFit_IBS -- the delta representation this layer builds itself
-import qchem.Symmetry.Factory;           // BlochFactory (the delta basis's Gamma irrep)
-import qchem.Symmetry.Unit;              // UnitQN: the molecular fit lineage's trivial irrep (the real delta basis's)
-import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
+import qchem.FaceMissing;   // RequireFace
 
 namespace qchem::BasisSet
 {
 
-// MIXED-AWARE first-block walk (doc/RealComplexPlan.md 3c-3): the run's fit basis / XC quadrature is a
-// RUN property (V1.1) every block shares, so the FIRST block able to serve does.  After the factory
-// flip a real TRIM block may sit at index 0 (Γ-first), where the same-scalar Iterate view throws -- so
-// probe the cross-scalar view first: a real block IS-A Orbital_DFT_IBS<double,dcmplx>, whose FIT side
-// is already the run's complex G-space basis, so both alternatives serve the same complex factories.
-template <class F> static auto FirstPeriodicDFT(const tBasisSet<dcmplx>& bs, F&& serve)
+template <class T> const BasisSet_DFT<T>& RequireDFT(const tBasisSet<T>* bs, std::string_view who)
 {
-    std::optional<decltype(serve(static_cast<const Orbital_DFT_IBS<dcmplx>*>(nullptr)))> out;
-    bs.ForEachBlock([&]<class U>(size_t, const Orbital_1E_IBS<U>* b)
-    {
-        if (out) return;
-        if (const auto* dft=dynamic_cast<const Orbital_DFT_IBS<U,dcmplx>*>(b)) out.emplace(serve(dft));
-    });
-    if (!out) throw std::logic_error("tBasisSet<dcmplx>: no block carries the periodic DFT (fit-factory) face");
-    return std::move(*out);
+    return RequireFace<BasisSet_DFT<T>>(bs, who, "a density fit was asked of this basis set",
+        "state a basis that provides DFT integrals, or a Hartree-Fock model (the setup should have refused this run)");
 }
-// THE REAL (MOLECULAR) PATH'S FIRST DFT-CAPABLE BLOCK -- the double sibling of FirstPeriodicDFT above.
-//
-// ⛔ V1.15 (2026-09-09): THIS USED TO BE `*Iterate<Orbital_DFT_IBS<double>>().begin()`, WHICH IS A NULL
-// DEREFERENCE IN RELEASE ON ANY BASIS WITHOUT THE FACE.  `D_IndexIterator::operator*` does the
-// dynamic_cast and then `assert(d)` -- compiled out under NDEBUG, i.e. in every production run and every
-// benchmark -- so a 1E/HF-only basis got a null back and called through it.  Worse, `begin()` on an EMPTY
-// set equals `end()`, so the same expression also indexed block 0 of a basis that has none.  Same ruling
-// as R1.0i and RequireSiteBlocks: a composition error no caller can act on THROWS, and it says what the
-// basis was asked for.
-//
-// ⚠ AND THE `<double>` IN THE GENERIC BODY IS DELIBERATE, NOT AN OVERSIGHT.  `tBasisSet<dcmplx>`
-// specializes every one of these factories (just below), so the template body IS the real/molecular path
-// and there is no T for which asking for the dcmplx face would be right here.  Naming it once, here,
-// beats repeating the reasoning at each site.
-template <class T> static const Orbital_DFT_IBS<double>* FirstRealDFT(const tBasisSet<T>& bs, const char* who)
-{
-    for (size_t i=0;i<bs.GetNumIBS();++i)
-        if (const auto* dft=dynamic_cast<const Orbital_DFT_IBS<double>*>(bs[i])) return dft;
-    throw std::logic_error(std::string(who)+": no block of this basis carries the DFT fit-factory face "
-        "(Orbital_DFT_IBS<double>), so it cannot build a fit basis.  A 1E- or HF-only basis reaches here "
-        "when something asked it to fit a density or a potential -- that is a composition error, not a "
-        "recoverable condition.");
-}
-
-template <class T> FIT_CD_ABS<T>* tBasisSet<T>::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const
-{
-    return FirstRealDFT(*this, "tBasisSet::CreateCDFitBasisSet")->CreateCDFitBasisSet(cl,recipe);
-}
-template <class T> FIT_SF_ABS<T>* tBasisSet<T>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const
-{   // recipe.phiTables is not read: real blocks have no lattice images, so their δ tables are dense
-    const FitQuadrature* quad=recipe.quad;
-    // The REAL (molecular) path's two representations (2026-10-31, user: "replace the Vxc fit basis with delta functions
-    // ... if our OOD design (LSP) is working correctly, this should just work"):
-    //   Delta -- the delta basis over this structure's own XC mesh (the Becke build at \a mp), with the molecular fit
-    //            lineage's trivial irrep (v_xc is totally symmetric).  It was a THROW until the class was templated on the
-    //            fit axis's scalar: DeltaFit_IBS was complex-only, which its comment blamed on the Bloch irrep.  The quadrature
-    //            comes in from the caller, exactly as on the periodic path.
-    //   Auxiliary (and an unresolved Auto) -- the lineage's own fitted auxiliary basis (A1 Gaussians on a molecule, the radial
-    //            fit set on an atom), which keeps its own private quadrature mesh.  The molecular / atom Hamiltonians resolve
-    //            Auto to Delta (the default, user 2026-10-31).
-    //   PlaneWave -- no realization on this lineage: an open gap of the product space (pin 30), named, not substituted.
-    if (fit==VxcFit::Delta)
-    {
-        if (!quad) throw std::invalid_argument("tBasisSet::CreateVxcFitBasisSet: VxcFit::Delta is built over a quadrature, and none was "
-                                               "handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
-        auto* d=new DeltaFit_IBS<double>(std::make_shared<BasisCache>(), *quad, sym_t(new UnitQN));   // a fit basis gets its OWN cache (S3a)
-        // THE FORWARD FOLD (D-IRREPFOLD-FORWARD): the SALC blocks of one raw basis fill their Φ tables in one raw pass.  The concrete wiring is
-        // HERE: the closure is the factory's abstract-to-abstract cross-cast (as the periodic path's imageSourceOf), and the δ fit never casts.
-        std::vector<const Orbital_1E_IBS<double>*> blocks;
-        for (size_t i=0;i<this->GetNumIBS();i++) blocks.push_back(this->GetIBS(i));
-        d->UseFolds({}, {}, blocks, [](const Orbital_1E_IBS<double>& b){return dynamic_cast<const IrrepFoldForward<double>*>(&b);});
-        return d;
-    }
-    if (fit==VxcFit::PlaneWave)
-        throw std::logic_error("tBasisSet: VxcFit::PlaneWave has no realization on a non-periodic (molecular / atom) basis -- an open "
-                               "gap of the Vxc product space (pin 30); use Delta or Auxiliary");
-    return FirstRealDFT(*this, "tBasisSet::CreateVxcFitBasisSet")->CreateVxcFitBasisSet(cl,recipe);
-}
-
-// The plane-wave (dcmplx) density-fit basis is created THROUGH the orbital basis's own factory, exactly
-// as the double path delegates to Orbital_DFT_IBS: iterate to the Orbital_DFT_IBS<dcmplx> (the reciprocal-space DFT
-// capability, realized by the plane-wave basis) and let it build its auxiliary cFIT_CD_ABS.
-template <> FIT_CD_ABS<dcmplx>* tBasisSet<dcmplx>::CreateCDFitBasisSet (const Structure* cl, const FitRecipe_CD& recipe) const
-{
-    return FirstPeriodicDFT(*this, [&](const auto* dft){return dft->CreateCDFitBasisSet(cl,recipe);});
-}
-
-// The periodic (dcmplx) Vxc fit basis.  THE ONE SITE THAT CHOOSES A REPRESENTATION (2026-08-22):
-//   Delta -- the delta basis over this run's XC quadrature, which the caller built (the run point's mesh maker: the mesh work --
-//            grid build, invariance under the imposed ops, fold + Shubnikov tags -- is the imposition's, V-BS-SYMMETRY S2)
-//            and hands in.  Gamma Bloch irrep: the mesh is cell-periodic and carries no crystal momentum of its own.
-//   else  -- the lineage's own fitted representation, from the first periodic DFT block's factory (an
-//            unresolved Auto lands here, the historical pairing).
-template <> FIT_SF_ABS<dcmplx>* tBasisSet<dcmplx>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const
-{
-    const FitQuadrature* quad=recipe.quad;
-    const PhiTableInputs& phiTables=recipe.phiTables;
-    if (fit==VxcFit::Auxiliary)
-        throw std::logic_error("tBasisSet<dcmplx>: VxcFit::Auxiliary (a molecular / atom auxiliary fit) has no realization on a periodic basis -- an "
-                               "open gap of the Vxc product space (pin 30); use Delta or PlaneWave");
-    if (fit==VxcFit::Delta)
-    {
-        // ONE quadrature, built ONCE by the caller (the run point's mesh maker), INJECTED into both collaborators that need it (user,
-        // 2026-08-23): the delta basis (for which it is constitutive) and the XC term, which needs the ATOMIC PARTITION the mesh
-        // carries and the ORBIT FOLD and the Shubnikov tags for the rho star-average.  Both hold the same immutable Mesh through
-        // the same shared_ptr, so their orderings agree by construction rather than by convention.
-        if (!quad) throw std::invalid_argument("tBasisSet<dcmplx>::CreateVxcFitBasisSet: VxcFit::Delta is built over a quadrature, and "
-                                               "none was handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
-        FitQuadrature q;
-        {
-            // A full COPY of the quadrature -- mesh handle (cheap), but also the orbit fold, the σ tags and the flip-fixed flags
-            // over every mesh point.  Priced because "hand the same bundle to both collaborators" is an ownership decision, and
-            // nobody had ever asked what it costs.
-            qchem::report::Timed timed("setup: XC quadrature copy (to the term stack)");
-            q=*quad;
-        }
-        qchem::report::Timed timed("setup: DeltaFit_IBS ctor");
-        // THE SHARED Φ (lane S 2026-11-19): every block of mine that is a phased sum of lattice images can hand them over (BlochImageSource),
-        // so the δ fit can hold one image record per lattice basis instead of a dense table per k-block.  The concrete wiring is HERE: the
-        // closure is the factory's abstract-to-abstract cross-cast, and the δ fit never casts.
-        auto imageSourceOf=[](const IrrepBasisSet_IDs& b){return dynamic_cast<const BlochImageSource*>(&b);};
-        auto* d=new DeltaFit_IBS<dcmplx>(std::make_shared<BasisCache>(), std::move(q),
-                                         Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), {}, imageSourceOf);
-        // Which realization (dense tables or the shared images) is the POLICY layer's decision, made here at setup on both footprints.
-        std::vector<const Orbital_1E_IBS<dcmplx>*> cblocks;
-        std::vector<const Orbital_1E_IBS<double>*> rblocks;
-        for (size_t i=0;i<GetNumIBS();i++)
-            if (const auto* rb=GetRealIBS(i)) rblocks.push_back(rb);
-            else                              cblocks.push_back(GetIBS(i));
-        d->UseStore(phiTables.store);   // the run's built tables for THIS quadrature (THROWS on another quadrature's store); first, so the images land in it
-        d->ChoosePhiRealization(cblocks, rblocks, phiTables.choose);
-        // THE FORWARD FOLD (V-ONE-FOLD (ii)): the k-blocks of one lattice basis fill their dense Φ tables from one image enumeration per point
-        // chunk.  The concrete wiring is HERE (as imageSourceOf): a block folds forward when it offers the face AND has lattice images (a
-        // molecule-in-a-box block has none, and fills alone).
-        auto foldOf=[]<class U>(const Orbital_1E_IBS<U>& b) -> const IrrepFoldForward<U>*
-        {
-            const auto* src=dynamic_cast<const BlochImageSource*>(&b);
-            return src && src->CanMakePointImages() ? dynamic_cast<const IrrepFoldForward<U>*>(&b) : nullptr;
-        };
-        d->UseFolds(cblocks, [foldOf](const Orbital_1E_IBS<dcmplx>& b){return foldOf(b);}, rblocks, [foldOf](const Orbital_1E_IBS<double>& b){return foldOf(b);});
-        return d;
-    }
-    return FirstPeriodicDFT(*this, [&](const auto* dft){return dft->CreateVxcFitBasisSet(cl,recipe);});
-}
-
-template class tBasisSet<double>;
-template class tBasisSet<dcmplx>;
+template const BasisSet_DFT<double>& RequireDFT(const tBasisSet<double>*, std::string_view);
+template const BasisSet_DFT<dcmplx>& RequireDFT(const tBasisSet<dcmplx>*, std::string_view);
 
 } //namespace

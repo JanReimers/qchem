@@ -175,6 +175,12 @@ std::unique_ptr<Orbital_IBS> Dzvp(const Structure* st, std::shared_ptr<::qchem::
     BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile("dzvp.bsd"));
     return std::make_unique<Orbital_IBS>(cache, &reader, st);
 }
+//! The whole DZVP set of \a st, Cartesian or spherical: the DFT face the fits come from (they are atom-centred, no block's).
+template <class Set=BasisSet::Gaussian::PG_Cart::BasisSet> std::unique_ptr<Set> DzvpSet(const Structure* st)
+{
+    BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile("dzvp.bsd"));
+    return std::make_unique<Set>(&reader, st);
+}
 double TrAM(const hmat_t<double>& A, const hmat_t<double>& M)
 { double t=0.0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.rows();j++) t+=A(i,j)*M(i,j); return t; }
 }
@@ -433,7 +439,7 @@ TEST(GeometryDerivatives, PG_CartsCoulombFitPullbacksAreTheFiniteDifferenceOfIts
     auto build=[&](const Structure* st)
     {
         auto b=Dzvp(st);
-        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(b->CreateCDFitBasisSet(st, {}));
+        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(DzvpSet(st)->CreateCDFitBasisSet(st, {}));
         return std::pair{std::move(b), std::move(f)};
     };
     auto [ibs, fit]=build(h2o.get());
@@ -491,7 +497,7 @@ TEST(GeometryDerivatives, PG_CartsCoulombFitPullbacksAgreeWithLibcintsGradients)
 {
     const auto h2o=Water();
     auto ibs=Dzvp(h2o.get());
-    std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(ibs->CreateCDFitBasisSet(h2o.get(), {}));
+    std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(DzvpSet(h2o.get())->CreateCDFitBasisSet(h2o.get(), {}));
     const BasisSet::Orbital_DFT_IBS<double>& dft=*ibs;
     const auto& metric=dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit);
     const size_t n=dft.GetNumFunctions(), nf=fit->GetNumFunctions();
@@ -623,9 +629,12 @@ TEST(GeometryDerivatives, EachCoulombFitCanQueryAgreesWithWhetherItsMethodAnswer
     BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile("dzvp.bsd"));
     const BasisSet::Gaussian::PG_Spherical::Orbital_IBS sph(std::make_shared<::qchem::BasisSet::BasisCache>(), &reader, h2o.get());
     const auto cart=Dzvp(h2o.get());
-    for (const BasisSet::Orbital_DFT_IBS<double>* b : {static_cast<const BasisSet::Orbital_DFT_IBS<double>*>(&sph), static_cast<const BasisSet::Orbital_DFT_IBS<double>*>(cart.get())})
+    const auto cartSet=DzvpSet(h2o.get());
+    const auto sphSet=DzvpSet<BasisSet::Gaussian::PG_Spherical::BasisSet>(h2o.get());
+    using Case=std::pair<const BasisSet::Orbital_DFT_IBS<double>*, const BasisSet::BasisSet_DFT<double>*>;   // a block, and the set its fit comes from
+    for (const auto& [b, set] : {Case{&sph, sphSet.get()}, Case{cart.get(), cartSet.get()}})
     {
-        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(b->CreateCDFitBasisSet(h2o.get(), {}));
+        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(set->CreateCDFitBasisSet(h2o.get(), {}));
         const auto& metric=dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*f);
         const auto r3=b->MakeRepulsion3CPullback(*f, hmat_t<double>(b->GetNumFunctions()), rvec_t(f->GetNumFunctions(), 0.0), h2o.get());
         const auto r2=metric.MakeRepulsionPullback(rsmat_t(f->GetNumFunctions()), h2o.get());
@@ -633,7 +642,7 @@ TEST(GeometryDerivatives, EachCoulombFitCanQueryAgreesWithWhetherItsMethodAnswer
         if (!r3) EXPECT_FALSE(r3.Error().why.empty());
         if (!r2) EXPECT_FALSE(r2.Error().why.empty());
     }
-    std::unique_ptr<BasisSet::rFIT_CD_ABS> fc(cart->CreateCDFitBasisSet(h2o.get(), {})), fs(sph.CreateCDFitBasisSet(h2o.get(), {}));
+    std::unique_ptr<BasisSet::rFIT_CD_ABS> fc(cartSet->CreateCDFitBasisSet(h2o.get(), {})), fs(sphSet->CreateCDFitBasisSet(h2o.get(), {}));
     EXPECT_TRUE(cart->CanPullbackRepulsion3C(*fc)) << "PG_Cart with its own fit gives it";
     EXPECT_FALSE(sph.CanPullbackRepulsion3C(*fs)) << "PG_Spherical has no geometry derivative yet";
     EXPECT_FALSE(cart->CanPullbackRepulsion3C(*fs)) << "a fit of another family: refused, not cast";
@@ -1014,7 +1023,8 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
         const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*mol);
         const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
         const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
-        const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
+        const auto rawSet=DzvpSet(mol.get());   // the raw set's DFT face, which the adapted set refers to
+        const BasisSet::Gaussian::SymmetryAdaptedBasisSet_DFT sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc, *rawSet);
         std::vector<const SALCBlock*> B;
         for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(dynamic_cast<const SALCBlock*>(oi));   // a test may cheat
         ASSERT_GE(B.size(), 4u) << name << ": blocked";
@@ -1102,7 +1112,8 @@ TEST(GeometryDerivatives, AMoleculesRealTransitionPairIsTheGroundStateTensorAtQZ
     const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*mol);
     const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
     const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
-    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
+    const auto rawSet=DzvpSet(mol.get());   // the raw set's DFT face, which the adapted set refers to
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet_DFT sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc, *rawSet);
     std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*> B;
     for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(&dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>&>(*oi));
     ASSERT_GE(B.size(), 2u);

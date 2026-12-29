@@ -32,7 +32,7 @@ export namespace qchem::BasisSet::Radial
         std::optional<std::map<int,std::vector<double>>> exponentsByL;   //!< INDEPENDENT per-l lists, keyed by l
         std::optional<Knots>                         knots;
     };
-    //! \brief Does a \a t basis carry the DFT integrals face (\c Orbital_DFT_IBS: the three-centre overlap and repulsion a density fit or
+    //! \brief Does a \a t basis carry the DFT integrals face (\c BasisSet_DFT over \c Orbital_DFT_IBS blocks: the three-centre overlap and repulsion a density fit or
     //! sampler reads)?  A family may support the integrals of only some theories, BY DESIGN (user, 2026-12-06: the B-splines are HF-only,
     //! showing that a new basis need not implement every face for every level of theory); the policy layer asks this before it builds, so a
     //! run needing the face is refused by name.  Answered from the class the factory builds for \a t (UTRadial_BS checks the two agree).

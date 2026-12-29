@@ -62,7 +62,7 @@ struct GField
 inline constexpr const char* kMixerStarAverageBucket="mixer: rho-tilde IBZ star-average (SymmetrizeGMap)";
 
 //! \brief THE DENSITY'S G-SPACE, as the ρ̃ mixers consume it (OOD V-MIXER-GBALL, 2026-12-06): what a mixer reads a density's field
-//! on, built ONCE by the mixer factory from the run's DENSITY fit (the Hartree ball, \c Orbital_DFT_IBS::CreateCDFitBasisSet) and shared
+//! on, built ONCE by the mixer factory from the run's DENSITY fit (the Hartree ball, \c BasisSet_DFT::CreateCDFitBasisSet) and shared
 //! by every leaf and the polarized composition.  Kerker's metric is Hartree's 4π/G², and ρ̃ is the density fit's own coefficients.
 //! No mixer holds a fit basis: it consumes these four things and nothing else.  (It was the Vxc fit until 2026-12-06: the user,
 //! "The Vxc fitting framework is not a public service for providing {G} balls".)  A record built with only \c recip drives the
