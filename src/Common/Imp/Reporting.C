@@ -100,6 +100,11 @@ void RequireRunThread(const char* what)
                                "run report and the console (an outer-loop worker may Accumulate or Max)");
 }
 
+// THE OPEN TABLE FILES (TableFile): non-owning, each entered by its constructor and removed by its destructor.  A MUTABLE STATIC with the
+// console's justification: the driver says where a run's rows go and the code that files them does not know.  One per process as the run
+// stack is; written and read only by the run's own thread, outside a parallel region.
+std::vector<TableFile*> g_tables;
+
 // Resolve the current cursor node within the current run's doc (null if no run open).
 json* cursorNode()
 {
@@ -437,8 +442,50 @@ Row::Row(const std::string& key, RowConsole console) : itsDepth(g_cursor.size())
     g_cursor.push_back(PathSeg::Index(arr.size() - 1));
 }
 
+TableFile::TableFile(const std::string& array, const std::filesystem::path& path) : itsArray(array), itsPath(path), itsRunDepth(Depth())
+{
+    RequireRunThread("TableFile");
+    g_tables.push_back(this);
+}
+TableFile::~TableFile() { std::erase(g_tables, this); }
+
+void TableFile::Append(const std::string& heading, const json& row)
+{
+    if (itsFailed) return;
+    if (!itsFile.is_open())
+    {
+        itsFile.open(itsPath, std::ios::trunc);
+        if (!itsFile)
+        {
+            itsFailed=true;
+            Console() << "[report] cannot write " << itsPath.string() << ": the rows of " << itsArray << " are in the run report only" << std::endl;
+            return;
+        }
+    }
+    const std::string head="# "+heading+"\n"+TextTitles(row)+"\n";
+    if (head!=itsHead) itsFile << (itsHead.empty() ? "" : "\n") << head;
+    itsHead=head;
+    itsFile << TextRow(row) << std::endl;   // flushed: a reader follows the file as the run goes
+}
+
+std::optional<std::filesystem::path> TableFilePath(const std::string& array)
+{
+    for (const TableFile* t : g_tables)
+        if (t->itsArray==array && t->itsRunDepth==Depth() && !t->itsFailed) return t->itsPath;
+    return std::nullopt;
+}
+
 Row::~Row()
 {
+    if (!g_stack.empty() && g_cursor.size()==itsDepth+2)   // the row's own node is the cursor: copy it to the files that follow its array
+        for (TableFile* t : g_tables)
+        {
+            if (t->itsRunDepth!=Depth() || t->itsArray!=g_cursor[itsDepth].key || cursorNode()->empty()) continue;
+            std::string heading;
+            for (std::size_t i=0; i<=itsDepth; ++i)
+                heading += (heading.empty() ? "" : " ▸ ") + (g_cursor[i].isIndex ? std::to_string(g_cursor[i].idx) : g_cursor[i].key);
+            t->Append(heading, *cursorNode());
+        }
     // An OnClose row renders itself, headed by its path without the index ("policy", "hamiltonian ▸ policy"), unless an open Section
     // will: that Section renders its whole node at close, the row among its siblings.  Collected BY VALUE before the stamp (see
     // renderSectionToConsole).

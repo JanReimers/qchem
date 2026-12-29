@@ -302,6 +302,40 @@ private:
     double      itsT0;   //!< RunElapsed() at OPEN, for an OnClose render's span
 };
 
+// User 2026-12-29, on the error/epsilon table: enhance Reporting rather than go around it.
+//! \brief RAII: while open, every \c Row of the array \a array is ALSO appended to the text file \a path as it closes, one line per row,
+//! so a table too wide for the console can be followed while the run goes (`tail -f`).
+//!
+//! The DRIVER opens it (a deck runner); the code that files the rows writes them as ever and does not know.  The file is a copy: the json
+//! holds every row.  Rows of the run open at construction only, never a nested run's.  The file is created at the first row, so a run that
+//! files none leaves none; one that cannot be opened is said once on the console and the run goes on.  Each group of rows is headed by its
+//! path ("# stages ▸ 1 ▸ errorOverEpsTrace") and its column titles, repeated when either changes.  A member that is itself an object or an
+//! array of objects is not a column.
+//!
+//! \par Usage
+//! \snippet Common/examples/ReportingScopes.C tablefile
+//! From \ref ReportingScopes_usage "the module's sample".
+class TableFile
+{
+public:
+    TableFile(const std::string& array, const std::filesystem::path& path);
+    ~TableFile();
+    TableFile(const TableFile&)            = delete;
+    TableFile& operator=(const TableFile&) = delete;
+private:
+    friend class Row;
+    friend std::optional<std::filesystem::path> TableFilePath(const std::string& array);
+    void Append(const std::string& heading, const json& row);
+    std::string           itsArray;
+    std::filesystem::path itsPath;
+    int                   itsRunDepth;   //!< \c Depth() at construction: a nested run's rows are not this table's
+    std::ofstream         itsFile;
+    bool                  itsFailed=false;
+    std::string           itsHead;       //!< the last heading and titles written
+};
+//! Where the current run's rows of \a array are being copied (\c TableFile), if anywhere: for the line that tells a user which file to follow.
+std::optional<std::filesystem::path> TableFilePath(const std::string& array);
+
 //! RAII: descend into the OBJECT `key` under the current cursor (created if absent), so every Set(...) until this
 //! scope closes -- here AND in code this scope calls into -- lands ONE LEVEL IN.  The nested-object twin of \c Row,
 //! and like it purely RELATIVE: a caller names ITSELF where it stands and never an absolute path, so the callee it
