@@ -47,52 +47,80 @@ struct HermiteTable
 //! A fixed table of index arithmetic, built once (thread-safe by the language) and never written again: CLAUDE.md's cache of a pure function.
 const HermiteTable& Table() {static const HermiteTable t; return t;}
 
-//! One worker's scratch: the Boys values and two layers of the recursion.
+//! Partners evaluated together: every step of the kernel is a loop over this many lanes, which the compiler vectorizes.
+constexpr size_t W=8;
+typedef std::array<double,W> lanes_t;
+
+//! One worker's scratch: two layers of the recursion, and one partner's Boys values.
 struct Scratch
 {
     double Fj[2*LPairMax+1];
-    std::array<double,NHermite(2*LPairMax)> w[2];
+    std::array<lanes_t,2*LPairMax+1>           F;
+    std::array<lanes_t,NHermite(2*LPairMax)>   R[2];
+    std::array<lanes_t,NHermite(LPairMax)>     hB;
 };
 //! \c AuxillaryFJ writes through size() and []: a fixed buffer seen that way.
 struct BoysView {double* p; size_t n; size_t size() const {return n;} double& operator[](size_t i) {return p[i];}};
 
-//! \f$R_{tuv}\f$, t+u+v <= L (McMurchie-Davidson 4.6-4.8), for reduced exponent \a alpha and separation \a d: layer by layer over the index table.
-//! \c Internal::MnD::RNLM is the same recursion for one table at a time; this one shares \c HermiteTable's order, so a whole pair of distributions
-//! contracts by a table read.  Gated against the four-centre J.
-const double* HermiteCoulombTable(const HermiteTable& T, int L, double alpha, const rvec3_t& d, Scratch& s)
+//! \f$F_j(T)\f$, j <= L.  From T = 34 the asymptote is exact in double (what it leaves out is below \f$e^{-T}\f$) and needs no exponential.
+void Boys(const AuxillaryFJ& table, int L, double T, double* F)
 {
-    BoysView F{s.Fj, size_t(L+1)};
-    AuxillaryFJ(L).GetFjAt(alpha*(d*d), F);
-    double f=1.0;
-    for (int m=0;m<=L;m++) {s.Fj[m]*=f; f*=-2.0*alpha;}
-    const double x[3]={d.x,d.y,d.z};
-    double *cur=s.w[0].data(), *next=s.w[1].data();
-    cur[0]=s.Fj[L];
-    for (int m=L-1;m>=0;m--)
-    {
-        next[0]=s.Fj[m];
-        const size_t n=NHermite(L-m);
-        for (size_t k=1;k<n;k++) {const auto& q=T.step[k]; next[k]=x[q.axis]*cur[q.one]+q.n*cur[q.two];}
-        std::swap(cur,next);
-    }
-    return cur;
+    if (T<34.0) {BoysView v{F, size_t(L+1)}; table.GetFjAt(T, v); return;}
+    F[0]=0.5*std::sqrt(π/T);
+    for (int j=0;j<L;j++) F[j+1]=(2*j+1)*F[j]/(2.0*T);
 }
 
-//! \f$(\mu|\nu)\f$ of two distributions with coefficients \a hA, \a hB.
-double Repulsion(const HermiteTable& T, double p, const rvec3_t& P, int LA, const double* hA, double q, const rvec3_t& Q, int LB, const double* hB, Scratch& s)
+//! One distribution as the kernel reads it.
+struct Side {double p; rvec3_t P; const double* h;};
+
+//! \f$\sum_\nu(\mu|\nu)\f$ over \a n <= W partners \a B, all of degree \a LB.  \f$R_{tuv}\f$ (McMurchie-Davidson 4.6-4.8) goes layer by layer
+//! over \c HermiteTable; \c Internal::MnD::RNLM is the same recursion for one table at a time.  Gated against the four-centre J.
+double Repulsion(const HermiteTable& T, const Side& A, int LA, const Side* const* B, size_t n, int LB, Scratch& s)
 {
-    const double* R=HermiteCoulombTable(T, LA+LB, p*q/(p+q), P-Q, s);
+    static const double prefactor=2.0*std::pow(π,2.5);   // a constant; std::pow is not constexpr
+    const int L=LA+LB;
+    const AuxillaryFJ table(L);
+    lanes_t x[3], c;
+    for (size_t w=0;w<W;w++)
+    {
+        const Side& b=*B[std::min(w,n-1)];
+        const double p=A.p, q=b.p, alpha=p*q/(p+q);
+        const rvec3_t d=A.P-b.P;
+        x[0][w]=d.x; x[1][w]=d.y; x[2][w]=d.z;
+        c[w]=w<n ? prefactor/(p*q*std::sqrt(p+q)) : 0.0;   // an idle lane repeats the last partner at weight zero
+        if (w<n) Boys(table, L, alpha*(d*d), s.Fj);
+        double f=1.0;
+        for (int m=0;m<=L;m++) {s.F[m][w]=s.Fj[m]*f; f*=-2.0*alpha;}
+    }
+    lanes_t *cur=s.R[0].data(), *next=s.R[1].data();
+    cur[0]=s.F[L];
+    for (int m=L-1;m>=0;m--)
+    {
+        next[0]=s.F[m];
+        const size_t nk=NHermite(L-m);
+        for (size_t k=1;k<nk;k++)
+        {
+            const auto& q=T.step[k];
+            const lanes_t &d=x[q.axis], &one=cur[q.one], &two=cur[q.two];
+            for (size_t w=0;w<W;w++) next[k][w]=d[w]*one[w]+q.n*two[w];
+        }
+        std::swap(cur,next);
+    }
     const size_t na=NHermite(LA), nb=NHermite(LB), stride=NHermite(LPairMax);
-    double e=0.0;
+    for (size_t w=0;w<W;w++) {const double* h=B[std::min(w,n-1)]->h; for (size_t j=0;j<nb;j++) s.hB[j][w]=h[j];}
+    lanes_t e{};
     for (size_t j=0;j<nb;j++)
     {
         const unsigned* at=&T.sum[j*stride];
-        double v=0.0;
-        for (size_t i=0;i<na;i++) v+=hA[i]*R[at[i]];
-        const auto& [t,u,w]=T.idx[j];
-        e+=(((t+u+w)&1) ? -hB[j] : hB[j])*v;
+        lanes_t v{};
+        for (size_t i=0;i<na;i++) {const lanes_t& r=cur[at[i]]; const double h=A.h[i]; for (size_t w=0;w<W;w++) v[w]+=h*r[w];}
+        const auto& [t,u,m]=T.idx[j];
+        const double sign=((t+u+m)&1) ? -1.0 : 1.0;
+        for (size_t w=0;w<W;w++) e[w]+=sign*s.hB[j][w]*v[w];
     }
-    return e*2.0*std::pow(π,2.5)/(p*q*std::sqrt(p+q));
+    double sum=0.0;
+    for (size_t w=0;w<n;w++) sum+=c[w]*e[w];
+    return sum;
 }
 
 //! \f$E^{ij}_t\f$, one axis, i <= la, j <= lb, t <= i+j (McMurchie-Davidson 2.20-2.22), without the pair's Gaussian factor.
@@ -207,7 +235,9 @@ HermiteDensity::SelfEnergy HermiteDensity::SelfRepulsion(const rvec_t& h, double
         for (unsigned mu=0;mu<itsDist.size();mu++)
         {
             const Distribution& d=itsDist[mu];
-            const double self=Repulsion(T, d.p,d.P,d.L,&h[d.at], d.p,d.P,d.L,&h[d.at], s);
+            const Side  me{d.p,d.P,&h[d.at]};
+            const Side* partner=&me;
+            const double self=Repulsion(T, me, d.L, &partner, 1, d.L, s);
             loud.push_back({std::sqrt(std::max(0.0,self)), self, mu});
         }
     }
@@ -240,15 +270,30 @@ HermiteDensity::SelfEnergy HermiteDensity::SelfRepulsion(const rvec_t& h, double
     }
     else lo=hi;
     const double left=dropped(lo);   // and fills keep
+    std::vector<Side> side(n);
+    std::array<std::vector<unsigned>,LPairMax+1> ofL;   // the ranks of each degree, louder first: a batch of partners shares its degree
+    for (size_t i=0;i<n;i++)
+    {
+        const Distribution& d=itsDist[loud[i].mu];
+        side[i]={d.p,d.P,&h[d.at]};
+        ofL[d.L].push_back(unsigned(i));
+    }
     std::vector<double> e(n,0.0);
     auto row=[&](size_t i, Scratch& s)
     {
-        const Distribution& a=itsDist[loud[i].mu];
         double v=0.5*loud[i].self;
-        for (size_t j=0;j<keep[i];j++)
+        const int LA=itsDist[loud[i].mu].L;
+        for (int LB=0;LB<=LPairMax;LB++)
         {
-            const Distribution& b=itsDist[loud[j].mu];
-            v+=Repulsion(T, a.p,a.P,a.L,&h[a.at], b.p,b.P,b.L,&h[b.at], s);
+            const Side* batch[W];
+            size_t m=0;
+            for (unsigned j : ofL[LB])
+            {
+                if (j>=keep[i]) break;
+                batch[m++]=&side[j];
+                if (m==W) {v+=Repulsion(T, side[i], LA, batch, m, LB, s); m=0;}
+            }
+            if (m>0) v+=Repulsion(T, side[i], LA, batch, m, LB, s);
         }
         e[i]=v;
     };

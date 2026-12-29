@@ -15,7 +15,8 @@ import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing na
 namespace qchem::Hamiltonian
 {
 
-Vee_FitDunlap::Vee_FitDunlap(FitPtr fit, double numElectrons) : itsFit(std::move(fit)), itsNumElectrons(numElectrons)
+Vee_FitDunlap::Vee_FitDunlap(FitPtr fit, double numElectrons, std::unique_ptr<const Fitting::ExactHartree> exact)
+    : itsFit(std::move(fit)), itsNumElectrons(numElectrons), itsExact(std::move(exact))
 {
     if (!itsFit) throw std::logic_error("Vee_FitDunlap: no fitter");
     if (!(itsNumElectrons>0.0)) throw std::logic_error("Vee_FitDunlap: the charge constraint needs the electron count N > 0");
@@ -42,7 +43,15 @@ rsmat_t Vee_FitDunlap::MakeMatrix(const robs_t* bs,const Spin& s,DensityID id) c
 // Fit ONCE per density, here: MakeMatrix only reads the fit and throws when it is another density's (RequireFitFor).
 void Vee_FitDunlap::RefreshForDensity(const ρ* cd) const
 {
-    if (cd && newCD(cd)) Fit(*cd);
+    if (!cd || !newCD(cd)) return;
+    Fit(*cd);
+    // The fit's measure, once per density (its energy is read several times); a seed with no density matrix has no exact pair expansion.
+    itsExactEnergy.reset();
+    if (itsExact && dynamic_cast<const rDM_CD*>(cd))
+    {
+        qchem::report::Timed timed("fit error: exact Hartree energy");
+        itsExactEnergy=itsExact->Energy(cd->Project(*itsExact));
+    }
 }
 
 void Vee_FitDunlap::GetEnergy(EnergyBreakdown& te,const rDM_CD* cd) const
@@ -56,6 +65,7 @@ void Vee_FitDunlap::GetEnergy(EnergyBreakdown& te,const rDM_CD* cd) const
     te.AddDiagnostic("EeeFit",    eeeFit);
     te.AddDiagnostic("EeeFitFit", eeeFitFit);
     te.Add("Eee", 2*eeeFit - eeeFitFit, EnergyRole::Potential);
+    if (itsExactEnergy) te.AddDiagnostic("EeeFitError", *itsExactEnergy - (2*eeeFit - eeeFitFit));
 }
 
 // THE RESPONSES (lane A 2026-12-19).  Dunlap: J_ab = Σ_f c_f (ab|f) with c the fixed-N Coulomb fit, affine in D, so δJ_ab = Σ_f δc_f (ab|f) with δc
