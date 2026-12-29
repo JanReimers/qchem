@@ -125,6 +125,28 @@ TEST(Imposition, TheFoldIsTheSymmorphicGroupAboutABondCentredOrigin)
     }
 }
 
+//! A STATED SUBGROUP ON A SUPERCELL.  The subgroup lists linear parts W, and a cell holding two primitive cells carries each W with two
+//! translations: both belong to the imposed group, so {E, inversion} is four operations there and two on the primitive cell.  A listed W the
+//! cell does not have is refused.
+TEST(Imposition, AStatedSubgroupKeepsEveryTranslationOfItsOperations)
+{
+    const Matrix3D<double> E(1,0,0, 0,1,0, 0,0,1);
+    const std::vector<Matrix3D<double>> Ci={E, -1.0*E};
+    for (const int n : {1, 2})
+    {
+        const Lattice_3D lat(Supercell(SiDiamond(), ivec3_t(1,1,n)), ivec3_t(1,1,1));
+        ASSERT_EQ(WhyNotSubgroupOf(lat, Ci, {}), "");
+        const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .subgroupW=Ci, .subgroupName="Ci"});
+        EXPECT_EQ(imp.directDensity.size(), size_t(2*n)) << "a cell of " << n << " primitive cells";
+        for (const auto& op : imp.directDensity) EXPECT_TRUE(Same(op.W, Ci[0]) || Same(op.W, Ci[1]));
+    }
+    // Four-fold about z is no operation of the cell stretched along one fcc vector.
+    const Lattice_3D lat(Supercell(SiDiamond(), ivec3_t(1,1,2)), ivec3_t(1,1,1));
+    const std::vector<Matrix3D<double>> notHere={E, Matrix3D<double>(0,1,0, 1,0,0, 1,0,1)};
+    EXPECT_NE(WhyNotSubgroupOf(lat, notHere, {}), "");
+    EXPECT_THROW(ResolveImposition(lat, {.imposeSymmetry=true, .subgroupW=notHere, .subgroupName="X"}), std::invalid_argument);
+}
+
 //! Magnetic imposition: the Shubnikov group of the decoration, closed; the density faces are its σ=None subgroup (a sublattice
 //! swap is not a symmetry of one channel); the k fold is that σ=None subgroup's τ=0 ops (each maps every spin channel onto itself),
 //! linear + time reversal, and \c foldDirect holds the same ops' direct parts.  An all-zero decoration is the grey case.

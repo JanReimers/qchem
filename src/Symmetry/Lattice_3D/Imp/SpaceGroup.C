@@ -21,13 +21,11 @@ static Matrix3D<double> FromColumns(const rvec3_t& c1, const rvec3_t& c2, const 
                             c1.z, c2.z, c3.z);
 }
 
-//! Reduce one coordinate into [0,1), snapping values within \a tol of an integer to 0.
+//! Reduce one coordinate into [0,1); a value within \a tol of an integer is exactly 0.
 static double Frac1(double x, double tol)
 {
     double r = x - floor(x);
-    if (r > 1.0 - tol) r -= 1.0;   // snap the just-below-1 case down to 0
-    if (r < 0.0) r += 1.0;
-    return r;
+    return r > 1.0 - tol || r < tol ? 0.0 : r;
 }
 
 //! Do two fractional positions coincide modulo a lattice translation, within \a tol?
@@ -76,41 +74,39 @@ static std::vector<Matrix3D<double>> Holohedry(const Matrix3D<double>& A, double
 {
     const Matrix3D<double> M = Transpose(A) * A;   // metric: M(i,j) = a_i . a_j
 
-    // Enumerate lattice vectors A*n for small integer n, tagged with their integer coords.
-    // nmax=2 comfortably covers the same-length images for standard (cubic/FCC/BCC/hex) cells,
-    // whose symmetry images have coordinates in {-1,0,1}.
-    struct LVec { rvec3_t n; rvec3_t v; double len2; };
-    std::vector<LVec> lattice;
-    const int nmax = 2;
-    for (int i = -nmax; i <= nmax; ++i)
-        for (int j = -nmax; j <= nmax; ++j)
-            for (int k = -nmax; k <= nmax; ++k)
-            {
-                rvec3_t n{double(i), double(j), double(k)};
-                rvec3_t v = A * n;
-                lattice.push_back({n, v, dot(v,v)});
-            }
-
     // Length tolerance on |v|^2 (scaled so tol is a fractional length tolerance).
     const double cellScale = M(0,0) + M(1,1) + M(2,2);
     const double len2tol = 2.0 * tol * cellScale + tol * tol;
 
-    // Candidate images for each of the three lattice vectors (same length).
+    // An image v = A n of a lattice vector a has a's length, and n_i = b_i.v with b_i the reciprocal vector, so |n_i| <= |a| |b_i|: every
+    // image lies inside that box, however the cell is stated.  (A fixed box of [-2,2] lost images of a sheared or an elongated cell.)
+    const Matrix3D<double> Minv = Invert(M);
     std::vector<rvec3_t> cand[3];
     for (int col = 0; col < 3; ++col)
-        for (const auto& lv : lattice)
-            if (fabs(lv.len2 - M(col,col)) <= len2tol)
-                cand[col].push_back(lv.n);
+    {
+        const double longest2 = M(col,col) + len2tol;
+        int n[3];
+        for (int i = 0; i < 3; ++i) n[i] = int(floor(sqrt(longest2*Minv(i,i)) + 1e-6));
+        for (int i = -n[0]; i <= n[0]; ++i)
+            for (int j = -n[1]; j <= n[1]; ++j)
+                for (int k = -n[2]; k <= n[2]; ++k)
+                {
+                    const rvec3_t nv{double(i), double(j), double(k)}, v = A*nv;
+                    if (fabs(dot(v,v) - M(col,col)) <= len2tol) cand[col].push_back(nv);
+                }
+    }
 
     std::vector<Matrix3D<double>> ops;
     for (const auto& n1 : cand[0])
     for (const auto& n2 : cand[1])
-    for (const auto& n3 : cand[2])
     {
-        Matrix3D<double> W = FromColumns(n1, n2, n3);   // columns = integer images
-        // Metric preservation  W^T M W == M  <=>  (A n_p).(A n_q) == M(p,q) for all p,q.
-        if (MatEqual(Transpose(W) * M * W, M, len2tol))
-            ops.push_back(W);
+        if (fabs(dot(A*n1, A*n2) - M(0,1)) > len2tol) continue;   // the pair already fails: no third image can mend it
+        for (const auto& n3 : cand[2])
+        {
+            Matrix3D<double> W = FromColumns(n1, n2, n3);   // columns = integer images
+            // Metric preservation  W^T M W == M  <=>  (A n_p).(A n_q) == M(p,q) for all p,q.
+            if (MatEqual(Transpose(W) * M * W, M, len2tol)) ops.push_back(W);
+        }
     }
     return ops;
 }

@@ -174,7 +174,12 @@ std::optional<Mat> LatticeIntersection(const Mat& A1, const Mat& A2, double tolL
     for (size_t j=3;j<6;j++)
         if (cols[j]!=IVec{0,0,0}) throw std::logic_error("LatticeIntersection: [qI|-N] is not rank 3");
     rvec3_t b[3];
-    for (int k=0;k<3;k++) b[k]=A1*rvec3_t(double(U[3+k][0]), double(U[3+k][1]), double(U[3+k][2]));
+    for (int k=0;k<3;k++)
+    {
+        b[k]=A1*rvec3_t(double(U[3+k][0]), double(U[3+k][1]), double(U[3+k][2]));
+        // The rounding of one coordinate grows with the multiple: the common vector itself must be a vector of BOTH lattices.
+        if (Norm(b[k]-A2*rvec3_t(double(U[3+k][3]), double(U[3+k][4]), double(U[3+k][5])))>tolLength) return std::nullopt;
+    }
     return FromColumns(b[0], b[1], b[2]);
 }
 

@@ -136,6 +136,19 @@ TEST(Group, TwoLatticesMeetInTheirCommonSublattice)
     }
 }
 
+//! The tolerance bounds the COMMON lattice's vectors, not only the coordinates they were found from: 408 x 10 bohr is within 0.009 bohr of
+//! 288.5 x 10 sqrt(2) and of no whole multiple, so at 1e-4 bohr these two have no common vector along z.
+TEST(Group, ANearCommonMultipleIsNotACommonLattice)
+{
+    const GroupTolerance loose{.length=1e-4, .angle=1e-4};
+    const auto r=TranslationGroup(Diag(5,5,10), loose)->Intersect(*TranslationGroup(Diag(5,5,10*std::sqrt(2.0)), loose));
+    EXPECT_FALSE(r) << r.Value()->Describe();
+    // A true common multiple whose coordinates are stated to 1e-5 bohr is still found.
+    const auto common=TranslationGroup(Diag(5,5,10), loose)->Intersect(*TranslationGroup(Diag(5,5,15+1e-5), loose));
+    ASSERT_TRUE(common);
+    EXPECT_TRUE(common.Value()->Contains(Generator::Translations(Diag(5,5,30))));
+}
+
 TEST(Group, IncommensurateLatticesAreARefusalNotAnApproximation)
 {
     const auto r=TranslationGroup(I3(), tol)->Intersect(*TranslationGroup(Diag(std::sqrt(2.0), 1, 1), tol));

@@ -176,9 +176,12 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
     {
         const size_t nDetected=ops.directDensity.size();
         std::erase_if(ops.directDensity, [&](const auto& op){ return !InSubgroup(o.subgroupW, op.W); });
-        if (ops.directDensity.size()!=o.subgroupW.size())
+        // Counted by LINEAR PART: a cell of N primitive cells carries each W with N translations, and the imposed group holds them all.
+        const size_t nFound=std::ranges::count_if(o.subgroupW, [&](const Matrix3D<double>& W)
+            { return std::ranges::any_of(ops.directDensity, [&](const auto& op){ return SameW(op.W, W); }); });
+        if (nFound!=o.subgroupW.size())
             throw std::invalid_argument("ResolveImposition: the stated subgroup "+o.subgroupName+" lists "+std::to_string(o.subgroupW.size())
-                                        +" operations, of which the cell's group holds "+std::to_string(ops.directDensity.size())+" (WhyNotSubgroupOf first)");
+                                        +" operations, of which the cell's group holds "+std::to_string(nFound)+" (WhyNotSubgroupOf first)");
         std::cout << "[symmetry] IMPOSING the STATED SUBGROUP " << o.subgroupName << ": " << ops.directDensity.size() << " of the "
                   << nDetected << " detected ops" << std::endl;
         report::Set("subgroup", report::json{{"group",o.subgroupName},{"detected",nDetected},{"kept",ops.directDensity.size()}});

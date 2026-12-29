@@ -3,6 +3,7 @@
 #include <vector>
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.Symmetry.Lattice_3D.BZReduction;
+import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // spglib: the independent count of the operations
 using namespace qchem;
 using namespace qchem::Symmetry::Lattice_3D;
 
@@ -76,6 +77,76 @@ TEST(SpaceGroup, LowSymmetry_generic_cell_has_only_inversion)
     std::vector<AtomSite> basis = {{14, rvec3_t(0,0,0)}};
     SpaceGroup sg = SpaceGroup::Detect(A, basis);
     EXPECT_EQ(sg.Order(), 2u);   // E and inversion
+}
+
+//---------------------------------------------------------------------------------------
+//  THE CELL AS STATED.  A crystal's group does not depend on which lattice vectors state it, so a sheared cell and a long supercell get the
+//  operations spglib counts, and they close.  (The images of the lattice vectors were searched in [-2,2] only: a sheared fcc cell lost a third
+//  of its operations and the rest did not close, so no solid run could start on it; a 1x1x3 supercell lost two thirds without a word.)
+//
+namespace
+{
+struct Crystal {const char* name; Matrix3D<double> A; std::vector<AtomSite> atoms;};
+//! The same crystal on the cell A N (N integer, det >= 1): every atom of the old cell in each of the det N old cells the new one holds.
+Crystal Restated(const Crystal& c, const Matrix3D<double>& N)
+{
+    const Matrix3D<double> Ni=Invert(N);
+    Crystal out{c.name, c.A*N, {}};
+    const int m=8;
+    for (const AtomSite& a : c.atoms)
+        for (int i=-m;i<=m;i++) for (int j=-m;j<=m;j++) for (int k=-m;k<=m;k++)
+        {
+            const rvec3_t f=Ni*(a.f+rvec3_t(i,j,k));
+            if (f.x>=-1e-9 && f.x<1-1e-9 && f.y>=-1e-9 && f.y<1-1e-9 && f.z>=-1e-9 && f.z<1-1e-9) out.atoms.push_back({a.species, f});
+        }
+    return out;
+}
+void ExpectSpglibsGroup(const Crystal& c, const std::string& how)
+{
+    const auto spglib=MakeSpglibIdentifier()->Identify(c.A, c.atoms, 1e-5);
+    ASSERT_TRUE(spglib) << c.name << ", " << how;
+    for (const SpaceGroup& g : {SpaceGroup::Detect(c.A, c.atoms, 1e-6), SpaceGroup::DetectWithin(c.A, c.atoms, 1e-5)})
+    {
+        EXPECT_EQ(g.Order(), spglib.Value().operations.size()) << c.name << ", " << how;
+        std::vector<SymOp> ops;
+        for (const auto& o : g.Ops()) ops.push_back({o.W, o.tau});
+        EXPECT_TRUE(IsClosedGroup(ops)) << c.name << ", " << how;
+    }
+}
+std::vector<Crystal> Crystals()
+{
+    const double a=10.26;
+    return {{"Si",      FCC(a), {{14, {0,0,0}}, {14, {0.25,0.25,0.25}}}},
+            {"bcc Fe",  Matrix3D<double>(-a/2,a/2,a/2, a/2,-a/2,a/2, a/2,a/2,-a/2), {{26, {0,0,0}}}},
+            {"cubic",   a*Matrix3D<double>(1,0,0, 0,1,0, 0,0,1), {{84, {0,0,0}}}},
+            {"hexagonal", Matrix3D<double>(a,-a/2,0, 0,a*std::sqrt(3.0)/2,0, 0,0,1.3*a), {{12, {0,0,0}}}}};
+}
+}
+
+TEST(SpaceGroup, AShearedCellHasTheWholeGroup)
+{
+    // Each shear adds lattice vectors to a lattice vector: the same crystal in cells nobody has reduced.
+    const std::vector<Matrix3D<double>> shears={{1,0,1, 0,1,0, 0,0,1}, {1,-1,0, 0,1,0, 0,0,1}, {1,0,2, 0,1,0, 0,0,1}, {1,0,3, 0,1,-2, 0,0,1}, {1,1,0, 0,1,0, 2,2,1}};
+    for (const Crystal& c : Crystals())
+        for (size_t s=0;s<shears.size();s++) ExpectSpglibsGroup(Restated(c, shears[s]), "shear "+std::to_string(s));
+}
+
+TEST(SpaceGroup, ALongSupercellHasTheWholeGroup)
+{
+    const std::vector<Matrix3D<double>> cells={{1,0,0, 0,1,0, 0,0,3}, {1,0,0, 0,2,0, 0,0,3}, {1,0,0, 0,1,0, 0,0,6}};
+    for (const Crystal& c : Crystals())
+        for (size_t s=0;s<cells.size();s++) ExpectSpglibsGroup(Restated(c, cells[s]), "supercell "+std::to_string(s));
+}
+
+//! A translation that is a lattice vector up to roundoff is EXACTLY zero, wherever the first atom sits: rock salt with its first atom at the
+//! body centre, whose image differences come out at 1 - 1e-7.
+TEST(SpaceGroup, ATranslationWithinToleranceOfALatticeVectorIsZero)
+{
+    const double d=1e-7;
+    const SpaceGroup g=SpaceGroup::Detect(FCC(), {{17, {0.5+d,0.5,0.5-d}}, {11, {0,0,0}}});
+    ASSERT_EQ(g.Order(), 48u);
+    for (const auto& op : g.Ops()) EXPECT_TRUE(op.tau.x==0.0 && op.tau.y==0.0 && op.tau.z==0.0) << op.tau.x << " " << op.tau.y << " " << op.tau.z;
+    EXPECT_TRUE(g.isSymmorphic());
 }
 
 //---------------------------------------------------------------------------------------
