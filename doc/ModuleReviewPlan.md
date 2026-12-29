@@ -188,7 +188,5 @@ every comment answered.
 - **THE CHART HAS ONE DOT PER CLASS** (user, 2026-12-28: "I was thinking of a chart with one dot per class"; "Replace it"): 8a and 8b draw it with `scripts/class-chart . build/Release <lib>`, whose head
   says what counts (the running code only; no value structs, no vocabulary) and how A is measured (the share of the virtual functions still open: "we are implementing something at this level
   so A should <1").  At each review the library's own classes are gone through for the VOCABULARY list in that script.  `importtable` stays for the modules' fan-in and re-exports.
-- **qchem, Face** (lane B, 2026-12-28): `OptimizerOptions::Rule()` is public and only `GeometryOptimizer`'s implementation calls it; move it there, so that the interface stops naming
-  `Optimize::GradientStepValue`.  A factory for the rule only when a second rule comes.
 - **qcCommon, stability** (lane B, 2026-12-27): run `scripts/interface-stability . src/Common 2026-12-28` about the end of February 2027 and compare with the 8 breaking changes a month
   of `doc/Records/ModuleReview_qcCommon.md` 8a.

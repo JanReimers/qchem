@@ -393,7 +393,13 @@ compiler's, file by file.
 | `Cost`, `Projected`, `ModelHessian`, `ValueNoise`, `CurvatureCarrier`, `StoppingRule` | 1 | 2 to 6 | 0 | 0 |
 
 `TrustStepperImp`, the worst point of the modules' chart, is nearly on the line.  `TrustRegion` depends on nothing, which gives any concrete class D = 1.  `GradientStepValue` is named by the geometry
-optimizer; more users would raise its D, and a factory for a single rule is not worth it.
+optimizer; more users would raise its D.
+
+**The usual rule behind the factory too, 2026-12-28.**  The user: "`Optimize::GradientStepValue Rule() const;` should be declared as `Optimize::StoppingRule* Rule() const;` ... GradientStepValue should be
+created with another factory function that returns `Optimize::StoppingRule*` (or a managed ptr).  And then GradientStepValue also moves Internal."  Done: `Factory(const StoppingThresholds&)` returns a
+`std::unique_ptr<StoppingRule>`, and so does `OptimizerOptions::Rule()`.  The thresholds are a struct with names, since five plain numbers in a row are easily swapped; it belongs to the factory's module, and the
+rule's class, which reads five numbers, sees neither.  With its last user outside the factory gone, `GradientStepValue` has Ca = 0 and D = 0, on the line beside the two algorithms.  New tests:
+`Minimize.TheFactoryHandsOverEveryThreshold`, `GeometryOptimizer.TheRuleHasTheOptionsThresholds`.
 
 **What the factory's interface depends on.**  Not on the algorithms: a change inside one recompiles 3 files.  A new algorithm changes the enum, about 8 files.  A new option changes `StepperOptions`, about
 82 files, and it holds one already that only `L_BFGS` reads, the memory.  Accepted for two algorithms; to be looked at again when a third brings options of its own.
