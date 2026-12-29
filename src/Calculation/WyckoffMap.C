@@ -9,7 +9,7 @@
 // qchem::CellWyckoffMap -- the same, plus the CELL's free strains (the cell half, doc/Records/CellHalf_Design.md §2): see its class.
 //
 // THE MAP.  Each orbit of the group (a Wyckoff set) has a representative atom a.  Its SITE GROUP S_a (the ops that fix it modulo the
-// lattice, as \c SpaceGroup::SiteStabilizer) leaves a subspace of displacements fixed: the range of P_a = (1/|S_a|) Σ_{s∈S_a} C_s,
+// lattice) leaves a subspace of displacements fixed: the range of P_a = (1/|S_a|) Σ_{s∈S_a} C_s,
 // with C = A W A⁻¹ the op's Cartesian linear part (orthogonal, so P_a is an orthogonal projector).  Its orthonormal basis u_1..u_k
 // are the representative's free directions -- the Wyckoff letter's x, y, z, up to a rotation within the subspace.  A member b = g·a
 // of the orbit then moves by C_g δR_a (the translation τ_g and the lattice vector that brought b home are fixed by the reference),
@@ -20,31 +20,30 @@
 // Hessian in q is Jᵀ H_R J.  dE/dq = −Jᵀ F is the forces' totally symmetric part: asymmetric force noise drops out, and R(q) is on
 // the group for EVERY q to roundoff, by construction.
 //
+// Symmetry::SymmetricMoves gives J and the free strains; this module adds the optimizer's part.
+//
 // THE FLOATING ORIGIN.  In a polar group a rigid translation along the polar axis is a free Wyckoff parameter of every orbit, and a
 // zero mode of any periodic energy.  \c Dimension() counts it (it IS a free parameter); \c Project holds it fixed, so the optimizer
 // steps in Dimension() minus the polar-axis count.
 export module qchem.WyckoffMap;
 import std.compat;
 export import qchem.GeometryOptimizer;                     // CoordinateMap, PESGeometry
-export import qchem.Symmetry.Lattice_3D.SpaceGroup;        // SpaceGroup, SymOp (the imposed group's {W|τ})
-import qchem.Blaze;                                        // eigen, rmat_t
+export import qchem.Symmetry.SymmetricMoves;                // the moves that keep the group
+import qchem.Blaze;                                        // rmat_t
 
 export namespace qchem
 {
 
 //! \brief THE SOLID MAP, level 1: q = the free Wyckoff parameters of the atoms under the imposed group; the cell is the reference's.
 //!
-//! The group is handed in as its DIRECT-frame operations \f$\{W|\tau\}\f$ (fractional, \f$f \to W f + \tau\f$): a plain space
-//! group's \c Ops(), or a magnetic run's \c ShubnikovOps (the spin action \f$\sigma\f$ acts on field channels, never on positions,
-//! so it is ignored here).  It must be the group the SESSION imposes: the factory that builds the session hands both the same ops.
+//! The group comes in as the moves that keep it, found on the reference.  It must be the group the SESSION imposes: the factory that builds
+//! the session takes both from one setup (\c SolidSetup::KeptSymmetry).
 class WyckoffMap : public virtual CoordinateMap
 {
 public:
-    //! THROWS (broken invariants, no caller can act on them): the reference has no cell or no atoms; \a ops is empty or not a closed
-    //! group; or the reference is not symmetric under \a ops to \a symTol (bohr) -- an op maps an atom onto no atom of its species.
-    WyckoffMap(const PESGeometry& reference, const std::vector<Symmetry::SymOp>& ops, double symTol=1e-6);
-    //! The same, from a detected \c SpaceGroup (its \c Ops()).
-    WyckoffMap(const PESGeometry& reference, const Symmetry::Lattice_3D::SpaceGroup& group, double symTol=1e-6);
+    //! THROWS (broken invariants, no caller can act on them): \a moves is null; the reference has no cell, no atoms, or another number of
+    //! atoms than \a moves; or it is not symmetric: an atom lands farther from its image than 1e-4 of the longest lattice vector.
+    WyckoffMap(const PESGeometry& reference, std::shared_ptr<const Symmetry::SymmetricMoves> moves);
 
     size_t      Dimension() const override {return itsJ.columns();}   //!< the number of free Wyckoff parameters (floating origin included)
     rvec_t      Start() const override {return itsQ0;}                 //!< q₀ = Jᵀ R₀
@@ -63,18 +62,14 @@ public:
 
     //! The largest |W f_a + τ − f_{g(a)}| (Cartesian, minimum image, bohr) over the ops and atoms at \a q: 0 on the group to roundoff.
     double Asymmetry(const rvec_t& q) const;
-    size_t Orbits() const {return itsOrbitCount;}   //!< the number of Wyckoff sets (orbits of the group on the atoms)
     size_t HeldModes() const {return itsHeld.size();} //!< the floating-origin modes \c Project removes (0 unless the group is polar)
 
 private:
     PESGeometry                     itsRef;
-    rmat3_t                        itsA, itsAinv;
-    std::vector<Symmetry::SymOp>    itsOps;
-    std::vector<std::vector<size_t>> itsPerm;   //!< itsPerm[g][a] = the atom op g maps atom a onto (fixed at the reference)
+    std::shared_ptr<const Symmetry::SymmetricMoves> itsMoves;
     rmat_t                          itsJ;       //!< ∂R/∂q, 3N x D, orthonormal columns
     rvec_t                          itsQ0;
     std::vector<rvec_t>             itsHeld;    //!< orthonormal q-space floating-origin modes
-    size_t                          itsOrbitCount=0;
 };
 
 //! The isotropic elastic model of a cell's curvature, for \c CellWyckoffMap's model Hessian.  A GUESS, stated: it only seeds the
@@ -113,8 +108,7 @@ class CellWyckoffMap : public virtual CoordinateMap
 {
 public:
     //! THROWS as \c WyckoffMap does.
-    CellWyckoffMap(const PESGeometry& reference, const std::vector<Symmetry::SymOp>& ops, const ElasticModel& model={}, double symTol=1e-6);
-    CellWyckoffMap(const PESGeometry& reference, const Symmetry::Lattice_3D::SpaceGroup& group, const ElasticModel& model={}, double symTol=1e-6);
+    CellWyckoffMap(const PESGeometry& reference, std::shared_ptr<const Symmetry::SymmetricMoves> moves, const ElasticModel& model={});
 
     size_t      Dimension() const override {return InternalDimension()+CellDimension();}
     rvec_t      Start() const override;

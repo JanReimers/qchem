@@ -1,8 +1,4 @@
 // File: Symmetry/Lattice_3D/BandPathHPKOT.C  The literature band path of any crystal: Hinuma, Pizzi, Kumagai, Oba and Tanaka's HPKOT
-//! \file Symmetry/Lattice_3D/BandPathHPKOT.C
-//! \brief The literature band path of any crystal: Hinuma, Pizzi, Kumagai, Oba and Tanaka's HPKOT convention, "Band structure diagram paths
-//! based on crystallography", Comp.
-//! \ingroup qcSymmetry
 // convention, "Band structure diagram paths based on crystallography", Comp. Mat. Sci. 128, 140 (2017), DOI 10.1016/j.commatsci.2016.10.015.
 //
 // WHY (OpenWork "Band paths from the space group"; user ruling 2026-12-11, "A: link spglib (Recommended)").  A band plot's path is a
@@ -26,6 +22,16 @@
 // THE MAP TO THE RUN'S CELL is exact and rational: with the standard setting's (a_s b_s c_s) = (a b c) P^{-1} (its transformation P), the
 // rotation R of its idealization, and HPKOT's primitive (a_p b_p c_p) = (a_s b_s c_s) Q (Table 3's P, or the Niggli cell for aP), a point k_p in the
 // primitive reciprocal basis is k = (Q^{-1} P)^T k_p in the run's reciprocal basis -- R and the idealization drop out.
+
+//! \brief qchem.Symmetry.Lattice_3D.BandPathHPKOT: the lines in k space along which a crystal's bands are usually drawn.
+//! \ingroup qcSymmetry
+//!
+//! The convention of Hinuma, Pizzi, Kumagai, Oba and Tanaka, Comp. Mat. Sci. 128, 140 (2017), DOI 10.1016/j.commatsci.2016.10.015.  It gives each crystal a list of named
+//! points and the lines between them, chosen by its space group and the shape of its cell.
+//!
+//! \anchor SymmetryBandPath_usage
+//! \par Usage
+//! \include Symmetry/examples/BandPathHPKOT.C
 export module qchem.Symmetry.Lattice_3D.BandPathHPKOT;
 import std.compat;
 export import qchem.Types;                           // rvec3_t
@@ -36,26 +42,25 @@ export import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // CrystalIdentity:
 export namespace qchem::Symmetry::Lattice_3D
 {
 
-//! A crystal's HPKOT band path, in the RUN'S reciprocal basis.
+//! A band path: named points and the lines between them, in the reciprocal axes of the given cell.
 struct HPKOTPath
 {
-    int                       spaceGroup = 0;    //!< the International number (1..230), from the identity's standard setting
-    std::string               international;     //!< its short Hermann-Mauguin symbol ("Fd-3m")
-    std::string               bravais;           //!< the Bravais lattice ("cF", "tP", "aP", ...)
-    std::string               extendedBravais;   //!< HPKOT's case ("cF2", "tI1", "aP3", ...): what picks the labels and the path
-    std::vector<std::string>  labels;            //!< every point the case defines, HPKOT's labels in display form ("Γ", "X", "Σ₀", "W₂")
-    std::vector<rvec3_t>      points;            //!< ... at k FRACTIONAL in the run's reciprocal basis (labels' order)
-    //! The path, as HPKOT states it: (from, to) label pairs.  Consecutive pairs that do not share a label are a JUMP (a new segment).
+    int                       spaceGroup = 0;    //!< its number, 1 to 230
+    std::string               international;     //!< its symbol, "Fd-3m"
+    std::string               bravais;           //!< the lattice: "cF", "tP", "aP", ...
+    std::string               extendedBravais;   //!< the convention's case: "cF2", "tI1", "aP3", ...
+    std::vector<std::string>  labels;            //!< the names of the points: "Γ", "X", "Σ₀", ...
+    std::vector<rvec3_t>      points;            //!< where they are, in the order of the names
+    //! The lines, each from one name to another.  Where a line does not start at the end of the one before, the path jumps.
     std::vector<std::pair<std::string,std::string>> segments;
-    std::vector<std::string>  notes;             //!< HPKOT's edge-case warnings (a cell on the border between two cases), one line each
-    //! The point labelled \a label; THROWS when the case has none.
+    std::vector<std::string>  notes;             //!< warnings, such as a cell on the border between two cases
+    //! Where the point \a label is.  Throws when there is none of that name.
     rvec3_t Point(const std::string& label) const;
 };
 
-//! \brief THE HPKOT PATH of a crystal whose identity is \a id (a \c CrystalIdentifier's answer for its cell), with time reversal (a
-//! non-magnetic crystal's convention: no augmented -k path), in the identified cell's reciprocal basis.  \a reducer: the face whose Niggli
-//! reduction standardizes a TRICLINIC cell (asked only for aP); \a tolerance its tolerance.  FAILS (the reason) when \a id has no
-//! standard setting (\c CrystalIdentity::whyNoStandard) or the reduction is refused.
+//! \brief The band path of the crystal \a id, without magnetic moments.
+//!
+//! \a reducer and \a tolerance serve a cell without any symmetry, whose lattice must first be reduced.  Fails, with the reason, when \a id has no standard cell.
 Outcome<HPKOTPath, std::string> MakeHPKOTPath(const CrystalIdentity& id, const CrystalIdentifier& reducer, double tolerance);
 
 } // namespace qchem::Symmetry::Lattice_3D

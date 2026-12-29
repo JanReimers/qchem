@@ -6259,3 +6259,11 @@ those that share exponents), and its autoTrim reference says when autoTrim would
   those lines deleted, and the fingerprint), `Deck.ABasisTrimThatNamesNoContractionIsRefusedWithTheOnesThatExist`,
   `Deck.ANumberedTrimKeepsAnOccupiedLAndWarnsBelowItsOccupiedLevels`, `Deck.AnAutoTrimThatWouldTakeSeveralContractionsAtOnceIsRefusedWithTheCandidates`
   (an unoccupied p pair was accepted before).  `Deck.TheContractionTableListsEachContractionAndSaysWhenAutoTrimWouldRefuse` uses fields that are new.
+
+## Molecular point-group detection needed exact axes ✅ 2026-12-28 (lane B, the qcSymmetry review, branch `lane-b-symmetry-review`)
+
+The row, verbatim: | [G3] **Molecular point-group detection needs EXACT axes from the eigensolver** (lane B, 2026-12-22, found by the qcMath review's M10) | `ClassifyTop` takes the principal axes from `SymEigen3`, and the ops are then matched against them EXACTLY.  M10's first cut rotated an already-diagonal inertia tensor (roundoff off-diagonals) by ~1e-17 rad, and nine H2O SALC / folded-XC / fold-audit tests failed with "block 0 is not under op 1" (log `~/Code/qchem6-runs/laneB-blocked/LastTest.short.review-math-M1011-fail9.log`).  M10b restored a roundoff stop, so nothing fails today; but a molecule PLACED a roundoff off its principal frame reaches the same failure with no solver change | a unit test that rotates H2O by ~1e-14 rad and expects the same group and the same irrep blocks; then the fix with `symmetryTol` (ops matched within the Cartesian tolerance, not exactly), owned by the qcSymmetry module review · M10b's commit message (c5df42ac5) |
+
+Closed by the exact frame: `AxisFrame` is orthonormal by construction, the operations are built in it and each is tested on the atoms within the tolerance, so nothing is compared exactly.
+Gates: `SALC.ATurnOfARoundoffChangesNoBlock` (water turned by 1e-17 to 1e-5 rad about four axes: the same group and the same irrep on every column) and
+`SALC.AMoleculeInAnyOrientationHasBlocksThatSpanItsBasis` (seven molecules, sixty orientations each).

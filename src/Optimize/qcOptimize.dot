@@ -4,6 +4,7 @@ digraph qcOptimize {
   "qchem.Optimize.Cost" [URL="\ref OptimizeCost_usage", label="Optimize.Cost", tooltip="qchem.Optimize.Cost"];
   "qchem.Optimize.Factory" [URL="\ref OptimizeFactory_usage", label="Optimize.Factory", tooltip="qchem.Optimize.Factory"];
   "qchem.Optimize.Internal.BFGS_RFO" [label="Optimize.Internal.BFGS_RFO", tooltip="qchem.Optimize.Internal.BFGS_RFO"];
+  "qchem.Optimize.Internal.GradientStepValue" [label="Optimize.Internal.GradientStepValue", tooltip="qchem.Optimize.Internal.GradientStepValue"];
   "qchem.Optimize.Internal.L_BFGS" [label="Optimize.Internal.L_BFGS", tooltip="qchem.Optimize.Internal.L_BFGS"];
   "qchem.Optimize.Internal.TrustRegion" [label="Optimize.Internal.TrustRegion", tooltip="qchem.Optimize.Internal.TrustRegion"];
   "qchem.Optimize.Internal.TrustStepperImp" [label="Optimize.Internal.TrustStepperImp", tooltip="qchem.Optimize.Internal.TrustStepperImp"];
@@ -12,10 +13,13 @@ digraph qcOptimize {
   "qchem.Optimize.StepperOptions" [URL="\ref OptimizeStepperOptions_usage", label="Optimize.StepperOptions", tooltip="qchem.Optimize.StepperOptions"];
   "qchem.Optimize.StoppingRule" [URL="\ref OptimizeStoppingRule_usage", label="Optimize.StoppingRule", tooltip="qchem.Optimize.StoppingRule"];
   "qchem.Optimize.Factory" -> "qchem.Optimize.Internal.BFGS_RFO" [style=dashed];
+  "qchem.Optimize.Factory" -> "qchem.Optimize.Internal.GradientStepValue" [style=dashed];
   "qchem.Optimize.Factory" -> "qchem.Optimize.Internal.L_BFGS" [style=dashed];
   "qchem.Optimize.Factory" -> "qchem.Optimize.Stepper";
   "qchem.Optimize.Factory" -> "qchem.Optimize.StepperOptions";
+  "qchem.Optimize.Factory" -> "qchem.Optimize.StoppingRule";
   "qchem.Optimize.Internal.BFGS_RFO" -> "qchem.Optimize.Internal.TrustStepperImp";
+  "qchem.Optimize.Internal.GradientStepValue" -> "qchem.Optimize.StoppingRule";
   "qchem.Optimize.Internal.L_BFGS" -> "qchem.Optimize.Internal.TrustStepperImp";
   "qchem.Optimize.Internal.TrustRegion" -> "qchem.Optimize.Stepper";
   "qchem.Optimize.Internal.TrustRegion" -> "qchem.Optimize.StepperOptions";

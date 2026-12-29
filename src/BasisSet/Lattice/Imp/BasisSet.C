@@ -204,7 +204,7 @@ static std::vector<KBlock> BuildKBlocks(const ::qchem::Lattice_3D& lat, const GP
         }
         return blocks;
     }
-    if (!cops.policy.Imposes())
+    if (!cops.Imposes())
     {
         for (const auto& kp : lat.MakeKMesh(kShift))
             blocks.push_back({ivec3_t(std::lround(kp.k.x*N.x-kShift.x), std::lround(kp.k.y*N.y-kShift.y),
@@ -278,7 +278,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     // auto-arm criterion.  policy.streamFold=false is the opt-OUT, resolved by the run's setup with the other
     // CP2K deviations (N5) and handed in as GPWParams::streamFold -- an A/B states it on each arm's options.
     std::shared_ptr<const Gaussian::StreamFold> streamFold;      // the Γ block's fold (null = free), handed to it: the basis is never armed
-    if (ops.policy.Imposes() && p.kList.empty() && blocks.size()==1
+    if (ops.Imposes() && p.kList.empty() && blocks.size()==1
         && blocks[0].ik.x==0 && blocks[0].ik.y==0 && blocks[0].ik.z==0
         && kShift.x==0.0 && kShift.y==0.0 && kShift.z==0.0)
     {
@@ -288,10 +288,10 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
             // flip op relates D_up to D_dn -- so a magnetic imposition may fold streams only under the
             // σ=None (sublattice-preserving) subgroup.  Folding is merely reduced, never wrong.
             namespace SL = qchem::Symmetry::Lattice_3D;
-            std::vector<SL::DirectOp> streamOps;
+            std::vector<SL::SymOp> streamOps;
             if (ops.magneticDirect.empty()) streamOps = ops.directDensity;
             else for (const auto& op : ops.magneticDirect)
-                if (op.sigma==SL::SpinAction::None) streamOps.push_back({op.W, op.tau});
+                if (op.sigma==SL::SpinAction::None) streamOps.push_back(op);
             const Real_OIBS* orb=nullptr;
             for (auto ibs : mol->Iterate<Real_OIBS>()) { orb=ibs; break; }
             // THE NARROW FACE (ISP split 2026-09-08): building the fold is all this does, so it names the

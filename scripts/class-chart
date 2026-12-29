@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""ONE library's classes on Robert Martin's chart, abstractness A against instability I, for its doxygen page (its .dox includes it with \\image).
+
+  A    the share of the class's virtual functions, the inherited ones included, that it leaves open (pure).  A face has 1, a finished class or one without virtual functions 0,
+       a common base that does part of the work something between (user 2026-12-28: "we are implementing something at this level so A should <1").  Overloads count one by one,
+       destructors not.  Asked of the COMPILER (clang's virtual tables), since an inherited function may be filled by a sibling base or an instantiation.
+  Ca   how many use the class: each class that names it is one, and the free functions of a module together are one.
+  Ce   how many classes the class names itself, in its declaration or in its functions' bodies.
+  I = Ce/(Ca+Ce);  D = |A+I-1|, the distance from the line A+I = 1.
+
+WHAT COUNTS (user 2026-12-28).  "I was thinking of a chart with one dot per class"; "We obviously do not want to count things like std::string in Ce":
+  - Every class with behaviour of its own, with or without virtual functions: a dependency on a concrete class is what dependency inversion warns of.
+  - Not a value struct (public data, no virtual function, no counted base): neither a dot nor a dependency.  It can be a user.
+  - Not VOCABULARY, the list below: no dependency on it counts.  It is shown on its own library's chart, without its counts.
+  - Not the wiring: tests, samples, and the implementations of modules named `....Factory`, whose work is to name concrete classes.  "We are only trying to SOLID design the
+    running part of the code once initial objects are built."
+A class nested in another is part of it.  pybind/ is not read.
+
+Ca AND Ce ARE READ FROM THE TEXT.  A name counts where the class is in reach of the file's imports, re-exports included; if two classes of that name are in reach, the
+namespace decides, and a name that stays open is reported.  An alias (`using X = ...Class...`, `typedef`) stands for its class.
+A user is missed that never names the class: it holds one by `auto`, or uses only free functions declared beside it.
+
+usage: class-chart ROOT BUILD LIBRARY [--list]    write doc/diagrams/<LIBRARY>_main_sequence.svg; --list prints every class with its users and what it uses
+       class-chart ROOT BUILD --all               print the concrete classes with the most users in the whole project (minutes: one compilation for each class)
+BUILD is a build directory that is up to date: its module files are read, nothing in it is written.
+A template is tried with double, complex and the arguments the sources give it.  Where none compiles the class is named and the chart is NOT drawn (--all goes on, with A = 0): give
+arguments() what that template needs, at its library's review."""
+import collections, concurrent.futures, functools, html, itertools, os, re, subprocess, sys, tempfile
+
+# Classes that nobody means when speaking of a design's dependencies: numbers, containers, reports, refusals.  A library's part of the list is decided at its review; it holds what
+# has been reviewed so far, qcCommon and qcMath.  A class that keeps changing does not belong here.
+VOCABULARY = {
+    'qcCommon': {'FaceMissing', 'FormatGuard', 'InstanceToken', 'InstanceSlotMap', 'OnceSlot', 'PeriodicTable', 'Run', 'SlotMap', 'SubRun', 'TimingWindow'},
+    'qcMath':   {'Matrix2D', 'Matrix3D', 'ReadOnly', 'VecBuilder', 'Vector2D', 'Vector3D'},
+}
+
+root, build, arg, options = sys.argv[1], os.path.abspath(sys.argv[2]), sys.argv[3], sys.argv[4:]
+UNIT  = re.compile(r'^\s*(export\s+)?module\s+([\w.]+)\s*;', re.M)
+IMP   = re.compile(r'^\s*(export\s+)?import\s+([\w.]+)\s*;', re.M)
+CLASS = re.compile(r'(?<!enum )\b(class|struct)\s+([^\W\d]\w*)\s*(?:final\s*)?(:[^{;]*)?\{')
+ALIAS = re.compile(r'\busing\s+(\w+)\s*=\s*([^;]*);')
+TYPEDEF=re.compile(r'\btypedef\s+([^;]*?)\s*\b(\w+)\s*;')
+VIRT  = re.compile(r'\bvirtual\b[^;{}]*\)|\)[^();{}]*\b(?:override|final)\b')
+FUN   = re.compile(r'\b(~?[^\W\d]\w*)\s*\([^;{}]*\)[^;{}()]*[;{]')
+SPACE = re.compile(r'\bnamespace\s+([\w:]+)?\s*\{')
+MEMBER= re.compile(r'\b([^\W\d]\w*)(?:<[^<>;{}]*>)?::~?[^\W\d]\w*\s*\([^;{}]*\)[^;{}]*\{')
+WORD  = re.compile(r'\b[^\W\d]\w*\b')
+
+def end_of(t, i):
+    """the index after the brace that closes the one at i"""
+    depth = 0
+    for k in range(i, len(t)):
+        if t[k] == '{': depth += 1
+        elif t[k] == '}':
+            depth -= 1
+            if not depth: return k+1
+    return len(t)
+
+def code(text):
+    """no comments, string contents, enumerators, import lines or forward declarations"""
+    text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
+    text = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', re.sub(r'//[^\n]*', '', re.sub(r'"[^"\n]*//[^"\n]*"', '""', text)))
+    text = re.sub(r'^\s*(?:export\s+)?(?:import|module)\b[^\n]*$', '', text, flags=re.M)
+    text = re.sub(r'\benum\b[^;{]*\{[^}]*\}', '', text)
+    return re.sub(r'\b(?:friend\s+)?(?:class|struct)\s+\w+\s*;', '', text)
+
+class Class: pass
+files, group, exports, direct, iface = {}, {}, collections.defaultdict(set), {}, {}
+for top in ('src', 'CLIapps'):
+    for d, dirs, names in os.walk(os.path.join(root, top)):
+        dirs[:] = sorted(x for x in dirs if x not in ('tests', 'bench', 'examples', 'Data'))
+        for name in sorted(names):
+            if not name.endswith('.C'): continue
+            path = os.path.join(d, name)
+            with open(path, encoding='utf-8') as f: s = f.read()
+            u = UNIT.search(s); mod = u.group(2) if u else None; isface = bool(u and u.group(1))
+            direct[path] = {m for _, m in IMP.findall(s)}
+            if isface:
+                iface[mod] = path; exports[mod] = {m for e, m in IMP.findall(s) if e}
+                g = re.search(r'\\ingroup\s+(\w+)', s)
+                if g: group[mod] = g.group(1)
+            if mod and mod.endswith('.Factory') and not isface: continue
+            files[path] = (mod, isface, code(s))
+
+def reach(path):
+    mod, isface, _ = files[path]
+    todo = set(direct[path]) | ({mod} if mod else set()) | (direct[iface[mod]] if mod in iface else set())
+    seen = set()
+    while todo:
+        m = todo.pop()
+        if m in seen: continue
+        seen.add(m); todo |= exports.get(m, set())
+    return seen
+
+reach_of = functools.cache(reach)
+spaces, named, spans = set(), collections.defaultdict(list), {}
+for path, (mod, isface, t) in files.items():
+    within = [(m.start(), end_of(t, m.end()-1), (m.group(1) or '').split('::')) for m in SPACE.finditer(t)]
+    for *_, s in within: spaces |= set(s)
+    spaces |= set(re.findall(r'\bnamespace\s+(\w+)\s*=', t))
+    spans[path] = found = []
+    for m in CLASS.finditer(t):
+        if any(a <= m.start() < b for a, b, _ in found): continue        # nested: part of the outer class
+        b = end_of(t, m.end()-1); body = t[m.end()-1:b]
+        c = Class(); c.name, c.module, c.path, c.iface = m.group(2), mod, path, isface
+        c.space = [x for a, e, s in within if a <= m.start() < e for x in s if x]
+        c.bases = set(WORD.findall(m.group(3) or ''))
+        functions = [f for f in FUN.findall(body) if f.lstrip('~') != c.name and not f.startswith('operator')]
+        c.counted = bool(VIRT.search(body)) or (m.group(1) == 'class' and bool(functions))
+        c.marked = bool(VIRT.search(body)); c.final = bool(re.search(r'\bfinal\b', m.group(0)))
+        g = re.search(r'\btemplate\s*<([^{};]*)>\s*$', t[:m.start()]); c.parameters = g and g.group(1)
+        c.uses, c.users = set(), set()
+        found.append((m.start(), b, c)); named[c.name].append(c)
+while True:                                                             # a class that only inherits its behaviour
+    more = [c for cs in named.values() for c in cs if not c.counted and any(b.counted for n in c.bases for b in named.get(n, ()))]
+    if not more: break
+    for c in more: c.counted = True
+library = lambda c: group.get(c.module, '')
+vocabulary = lambda c: c.name in VOCABULARY.get(library(c), ())
+shown = lambda c: c.counted and c.iface
+sole = collections.defaultdict(list)
+for cs in named.values():
+    for c in cs:
+        if shown(c): sole[c.module].append(c)
+
+unclear = set()
+stands_for = collections.defaultdict(list)                              # an alias -> (module, file, the names in its definition)
+for path, (mod, isface, t) in files.items():
+    if isface:
+        for m in ALIAS.finditer(t): stands_for[m.group(1)].append((mod, path, m.group(2)))
+        for m in TYPEDEF.finditer(t): stands_for[m.group(2)].append((mod, path, m.group(1)))
+def resolve(name, qualifier, where, seen, mod):
+    """the class that `name` means in a file that sees the modules `seen`"""
+    cs = [c for c in named[name] if c.path == where or (c.iface and c.module in seen)]
+    if qualifier: cs = [c for c in cs if qualifier in c.space] if qualifier in spaces else []
+    if len(cs) > 1:
+        own = [c for c in cs if c.module == mod]
+        if own: cs = own
+    if len(cs) > 1: unclear.add((os.path.relpath(where, root), name)); return None
+    return cs[0] if cs else None
+
+for path, (mod, isface, t) in files.items():
+    seen = reach_of(path); here = list(spans[path])
+    for m in MEMBER.finditer(t):
+        c = resolve(m.group(1), None, path, seen, mod)
+        if c: here.append((t.rfind('\n', 0, m.start())+1, end_of(t, m.end()-1), c))
+    here.sort(key=lambda s: (s[0], -s[1]))
+    for w in WORD.finditer(t):
+        if w.group() not in named and w.group() not in stands_for: continue
+        q = re.search(r'(\w+)\s*(?:<[^<>;]*>)?\s*::\s*$', t[max(0, w.start()-80):w.start()])
+        q = q and q.group(1)
+        if w.group() in named: cs = [resolve(w.group(), q, path, seen, mod)]
+        elif w.group() in stands_for and (not q or q in spaces):
+            cs = [resolve(n, None, p, reach_of(p), m) for m, p, d in stands_for[w.group()] if m in seen for n in WORD.findall(d) if n in named]
+        else: continue
+        user = next((s[2] for s in here if s[0] <= w.start() < s[1]), None)
+        if not user and len(sole[mod]) == 1: user = sole[mod][0]          # helpers and constructors in the module of one class are that class
+        for c in cs:
+            if not c or not shown(c) or user is c or (not user and c.module == mod): continue
+            c.users.add(user or 'the functions of '+(mod or os.path.relpath(path, root)))
+            if user: user.uses.add(c)
+
+# ---- A, from the virtual table of a class derived from c that adds one function; defining that function makes the compiler lay the table out
+def flags():
+    text = subprocess.run(['ninja', '-C', build, '-t', 'commands', 'UTOptimize'], capture_output=True, text=True, check=True).stdout
+    command = next(l for l in text.split('\n') if 'clang++' in l and ' -c ' in l and '/src/Optimize/tests/' in l and 'scan-deps' not in l).split('&& ')[-1].split()
+    keep = []
+    for k, w in enumerate(command):
+        if w in ('-MD', '-c') or w[0] == '@' or w in ('-MT', '-MF', '-o') or command[k-1] in ('-MT', '-MF', '-o', '-c') or w == '-Werror': continue
+        keep.append(w.replace('\\"', '"'))
+    where = sorted({d for d, _, names in os.walk(build) if any(n.endswith('.pcm') for n in names)})
+    return keep+['-w', '-O0']+['-fprebuilt-module-path='+d for d in where]
+def arguments(c):
+    """what to try for the parameters of a template: how the sources instantiate it, then the scalars"""
+    if c.parameters is None: return [('', '')]
+    kinds = [re.sub(r'\s*=.*', '', p).split()[0] for p in c.parameters.split(',')]
+    plain = [''.join(['<', ', '.join(x if k in ('class', 'typename') else '1' for k in kinds), '>']) for x in ('double', 'std::complex<double>')]
+    seen = collections.Counter(a for _, _, t in files.values() for a in re.findall(r'\b'+c.name+r'(<[\w:, ]+>)', t))
+    tries = [('', a) for a in plain]
+    for a, _ in seen.most_common(8):                                    # a class of ours as the argument: its module, and its full name
+        ours = {n: b for n in WORD.findall(a) for b in named.get(n, ()) if b.iface}
+        tries.append((''.join(f'import {b.module};\n' for b in ours.values()), WORD.sub(lambda w: '::'.join(ours[w.group()].space+[w.group()]) if w.group() in ours else w.group(), re.sub(r'\w+::', '', a))))
+    return tries
+def has_virtual(c, busy=frozenset()):
+    return c.marked or any(has_virtual(b, busy|{c}) for n in c.bases for b in named.get(n, ()) if b is not c and b not in busy)
+def openness(c):
+    """(functions left open, all virtual functions), or None if no try compiles"""
+    if not has_virtual(c) or c.final: return 0, 0                       # a final class leaves nothing open, and nothing can be derived from it
+    for modules, a in arguments(c):
+        source = f'import std.compat;\nimport qchem.Types;\n{modules}import {c.module};\nnamespace {"::".join(c.space) or "Probe"} {{ struct ProbeOf : {c.name}{a} {{ virtual void KeyOfTheProbe(); }}; void ProbeOf::KeyOfTheProbe() {{}} }}\n'
+        with tempfile.TemporaryDirectory() as d:
+            with open(d+'/probe.cpp', 'w') as f: f.write(source)
+            x = subprocess.run(common+['-Xclang', '-fdump-vtable-layouts', '-c', d+'/probe.cpp', '-o', d+'/probe.o'], capture_output=True, text=True, cwd=build)
+        if x.returncode: c.why = x.stderr[:300]; continue
+        table = (x.stdout+x.stderr).split("ProbeOf' (", 1)[1].split('VTable indices for', 1)[0]
+        entries = {e.strip() for e in re.findall(r'^ *\d+ \| (.*\).*)$', table, re.M) if not re.search(r'~|KeyOfTheProbe|_offset|offset_to_top| RTTI$|vtable address', e)}
+        return sum('[pure]' in e for e in entries), len(entries)
+common = flags()
+everything = [c for cs in named.values() for c in cs if shown(c) and (arg == '--all' or library(c) == arg)]
+with concurrent.futures.ThreadPoolExecutor(3) as pool: answers = list(pool.map(openness, everything))
+failed = []
+for c, a in zip(everything, answers):
+    c.open, c.all = a or (0, 0); c.A = c.open/c.all if c.all else 0.0
+    if not a: failed.append(c)
+if failed:
+    for c in failed: print(f'class-chart: no virtual table for {c.name} ({c.module}): {c.why}', file=sys.stderr)
+    if arg != '--all': sys.exit(1)
+for c in everything:
+    c.Ce = {x for x in c.uses if not vocabulary(x)}
+    ca, ce = len(c.users), len(c.Ce)
+    c.I = ce/(ca+ce) if ca+ce else 0.0
+    c.D = abs(c.A+c.I-1)
+title = lambda x: x if isinstance(x, str) else x.name
+line = lambda c: f'{c.name:32s} A {c.A:.2f} ({c.open}/{c.all})  Ca {len(c.users):2d}  Ce {len(c.Ce):2d}  I {c.I:.2f}  D {c.D:.2f}' + ('  vocabulary' if vocabulary(c) else '')
+
+if arg == '--all':
+    print(f'{len(everything)} classes, {sum(c.D == 0 for c in everything)} on the line; {len(unclear)} names left open: {sorted(unclear)[:12]}')
+    print('concrete, most users first:')
+    for c in sorted((c for c in everything if not c.A and not vocabulary(c)), key=lambda c: -len(c.users))[:40]: print('  '+line(c), library(c))
+    sys.exit(0)
+mine = sorted((c for c in everything if library(c) == arg), key=lambda c: (-c.D, c.name))
+if not mine: sys.exit(f'class-chart: {arg} has no class to show')
+if '--list' in options:
+    for c in mine: print(line(c)); print('      used by', sorted(map(title, c.users))); print('      uses   ', sorted(map(title, c.Ce)))
+    print('names left open, all libraries:', sorted(unclear))
+
+# ---- the drawing: one dot for each place on the plane, the names of its classes beside it
+W, L, P, ROW, TOP = 960, 70, 640, 17, 92
+labels = lambda c: c.name if vocabulary(c) else f'{c.name} ({len(c.users)}, {len(c.Ce)})'
+at = collections.defaultdict(list)
+for c in mine: at[round(c.I, 3), round(c.A, 3)].append(c)
+H = max(320, len(mine)*ROW+90); BOT = TOP+H; height = BOT+50
+X, Y = lambda i: L+P*i, lambda a: BOT-H*a
+under, over, texts, taken = [], [], [], []
+def text(x, y, s, cls='ink2', size=12, anchor='start', weight=400):
+    texts.append(f'<text class="{cls}" x="{x:.1f}" y="{y:.1f}" font-size="{size}" text-anchor="{anchor}" font-weight="{weight}">{html.escape(s)}</text>')
+for k in range(5):
+    v = k/4
+    under.append(f'<line class="grid" x1="{X(v)}" x2="{X(v)}" y1="{TOP}" y2="{BOT}"/><line class="grid" x1="{L}" x2="{X(1)}" y1="{Y(v)}" y2="{Y(v)}"/>')
+    text(X(v), BOT+18, f'{v:g}', anchor='middle'); text(L-12, Y(v)+4, f'{v:g}', anchor='end')
+under.append(f'<line class="seq" x1="{L}" y1="{TOP}" x2="{X(1)}" y2="{BOT}" stroke-dasharray="6 5"/>')
+text(X(.5), BOT+38, 'I = Ce / (Ca + Ce):  0, others depend on it;  1, it depends on others', anchor='middle')
+texts.append(f'<text class="ink2" x="22" y="{(TOP+BOT)/2}" font-size="12" text-anchor="middle" transform="rotate(-90 22 {(TOP+BOT)/2})">A = open / all virtual functions</text>')
+text(L, 28, f'{arg}: abstractness A against instability I, one dot per class', 'ink', 17, weight=600)
+text(L, 47, 'In brackets: how many use the class, how many it uses.  Dashed: the line A + I = 1.  Dark names lie half the plane or more from it.')
+text(L, 64, 'Not counted: value structs, tests, samples, factory implementations.'+('  Without brackets: vocabulary, which no class is said to depend on.' if any(map(vocabulary, mine)) else ''))
+for (i, a), cs in sorted(at.items(), key=lambda p: (-p[0][1], p[0][0])):
+    cs.sort(key=lambda c: (vocabulary(c), -len(c.users), c.name)); x, y, n = X(i), Y(a), len(cs); wide = max(len(labels(c)) for c in cs)*6.6+14
+    step = 1 if a > 0.5 else -1; y0 = y+9 if a > 0.5 else y-n*ROW-3                    # the block of names: below a high dot, above a low one
+    while any(x+4 < r and x+4+wide > l and y0 < b and y0+n*ROW > t for l, t, r, b in taken): y0 += step*4
+    taken.append((x+4, y0, x+4+wide, y0+n*ROW))
+    under.append(f'<line class="seq" x1="{x:.1f}" x2="{x:.1f}" y1="{y:.1f}" y2="{y0+n*ROW-2 if step > 0 else y0+2:.1f}"/>')
+    for k, c in enumerate(cs):
+        over.append(f'<rect class="bg" x="{x+4:.1f}" y="{y0+k*ROW:.1f}" width="{len(labels(c))*6.5+6:.0f}" height="{ROW}"/>')
+        text(x+7, y0+k*ROW+13, labels(c), 'ink' if c.D >= 0.5 else 'ink2')
+    texts.append(f'<circle class="s1" cx="{x:.1f}" cy="{y:.1f}" r="6"/>')
+CSS = '''<style>
+ .bg{fill:#ffffff} .ink{fill:#191919} .ink2{fill:#666666} .grid{stroke:#e7e7e7} .axis{stroke:#c2c2c2} .seq{stroke:#9c9c9c} .s1{fill:#257de0;stroke:#ffffff;stroke-width:2}
+ @media (prefers-color-scheme: dark){ .bg{fill:#191919} .ink{fill:#efefef} .ink2{fill:#9c9c9c} .grid{stroke:#303030} .axis{stroke:#474747} .seq{stroke:#666666} .s1{fill:#338ced;stroke:#191919} }
+ text{font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+</style>'''
+out = os.path.join(root, 'doc', 'diagrams', arg+'_main_sequence.svg')
+with open(out, 'w') as f:
+    f.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" width="{W}" height="{height}">\n{CSS}\n<rect class="bg" width="{W}" height="{height}"/>\n'+'\n'.join(under+over+texts)+'\n</svg>\n')
+print(f'wrote {out} ({len(mine)} classes)')

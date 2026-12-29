@@ -1,8 +1,4 @@
 // File: Symmetry/IsotypicDecomposition.C  A finite orthogonal matrix representation decomposed into its irreps,
-//! \file Symmetry/IsotypicDecomposition.C
-//! \brief A finite orthogonal matrix representation decomposed into its irreps, their isotypic projectors, and the BRANCHING of a
-//! subgroup's irreps against a parent group's.
-//! \ingroup qcSymmetry
 // their isotypic projectors, and the BRANCHING of a subgroup's irreps against a parent group's.
 //
 // Moved out of qcHamiltonian (OOD-SOLID-Cleanup V1.40, 2026-12-07): it was three quarters of the DFT+U term's
@@ -14,6 +10,16 @@
 // eigen-decomposed: a degenerate cluster IS an irrep copy, and its character vector \f$\chi(g)=\mathrm{Tr}(P D(g))\f$
 // names it (two clusters with equal characters are the same irrep).  This needs a symmetric eigensolver
 // (`blazem::eigen`): LAPACK in qcSymmetry was ruled "a totally harmless dependency" (user, 2026-09-21).
+
+//! \brief qchem.Symmetry.IsotypicDecomposition: finds the irreps in a list of matrices, and names the eigenvectors of a matrix by them.
+//! \ingroup qcSymmetry
+//!
+//! No character table is needed.  A symmetric matrix is averaged over the group and diagonalized: vectors with one eigenvalue belong to one irrep, and the traces of
+//! the operations on them name it.  A second, larger group may be given, to say which of its irreps each one comes from.
+//!
+//! \anchor SymmetryIsotypicDecomposition_usage
+//! \par Usage
+//! \include Symmetry/examples/IsotypicDecomposition.C
 export module qchem.Symmetry.IsotypicDecomposition;
 import std.compat;
 export import qchem.Types;   // rvec_t, rmat_t, rsmat_t

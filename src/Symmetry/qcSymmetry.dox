@@ -1,15 +1,80 @@
 /*!
 \defgroup qcSymmetry qcSymmetry: point groups, space groups, irreps and the symmetry labels
 \ingroup libraries
-\brief Every symmetry family the code blocks by: atoms (spherical), molecules (point groups, SALCs) and crystals (space groups, Bloch labels).
+\brief Finds the symmetry of an atom, a molecule or a crystal, names the blocks it sorts the orbitals into, and carries matrices and densities from place to place with it.
 
-What it holds:
-- the `Symmetry` face, irreps, orbits, labels and blocked matrices (`qchem.Symmetry.Representation` is a tier-1 hub);
-- molecular point groups, character tables and SALCs;
-- space groups, Bloch quantum numbers, the BZ reduction and fold, the HPKOT band path (spglib behind `CrystalIdentifier`);
-- imposition: running a calculation in a chosen subgroup.
+\section qcSymmetry_words What the library works with
+- An <b>operation</b> takes every point \f$r\f$ to \f$Wr+\tau\f$ and may exchange the two spins.  There is one type for all structures, `SymOp`.
+- A <b>group</b> is a set of operations that holds every product of two of them.  `PointGroup` finds a molecule's and `SpaceGroup` a crystal's.
+- A <b>label</b> names one block of orbitals: the \f$l\f$ of an atom, the irrep of a molecule, the k point of a crystal.  It is held as a `sym_t`, together with a spin as an `Irrep`.
+- A <b>star</b> is the set of points that a group takes into each other.  What is known at one of them is known at all.
 
-What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+\section qcSymmetry_modules The modules
+Each name leads to a page that says what the module is for and shows a small program that uses it.
+
+<b>Labels</b>
+- \ref SymmetryLabel_usage "qchem.Symmetry": the face of a label, and the order of two labels
+- \ref SymmetrySpin_usage "qchem.Symmetry.Spin": up, down, or both in one orbital
+- \ref SymmetryIrrep_usage "qchem.Symmetry.Irrep": a label with a spin
+- \ref SymmetryOrbital_usage "qchem.Symmetry.Orbital": one level of a block
+- \ref SymmetryFactory_usage "qchem.Symmetry.Factory": makes labels
+- \ref SymmetryUnit_usage "qchem.Symmetry.Unit": the label of no symmetry
+- \ref SymmetrySpherical_usage "qchem.Symmetry.Atom.Spherical": \f$l\f$, \f$m\f$, \f$\kappa\f$ and \f$m_j\f$ of an atom's label
+- \ref SymmetryMoleculeIrrep_usage "qchem.Symmetry.Molecule.Irrep": a molecule's label
+- \ref SymmetryBlochQN_usage "qchem.Symmetry.Lattice_3D.BlochQN": a crystal's label, a k point
+- \ref SymmetryLabels_usage "qchem.Symmetry.Labels": quantum numbers as text
+- \ref SymmetrySelectionRule_usage "qchem.Symmetry.SelectionRule": which blocks a perturbation couples
+
+<b>Matrices in blocks</b>
+- \ref SymmetryBlockedMatrix_usage "qchem.Symmetry.BlockedMatrix": one block per label
+
+<b>Operations and groups</b>
+- \ref SymmetrySymOp_usage "qchem.Symmetry.SymOp": one operation
+- \ref SymmetryStructureSymmetry_usage "qchem.Symmetry.StructureSymmetry": a structure's symmetry group together with the atoms it moves
+- \ref SymmetryRelatedAtoms_usage "qchem.Symmetry.SymmetryRelatedAtoms": which atom each operation takes each atom to
+- \ref SymmetrySymmetricMoves_usage "qchem.Symmetry.SymmetricMoves": the moves of the atoms and the cell that keep the symmetry
+- \ref SymmetryGroup_usage "qchem.Symmetry.Group": any group, asked what it contains
+- \ref SymmetryPointGroup_usage "qchem.Symmetry.Molecule.PointGroup": finds a molecule's group
+- \ref SymmetryCharacterTable_usage "qchem.Symmetry.Molecule.CharacterTable", \ref SymmetryAbelianGroup_usage "qchem.Symmetry.Molecule.AbelianGroup": the part of it that sorts the orbitals
+- \ref SymmetryAxes_usage "qchem.Symmetry.Molecule.SymmetryAxes": that part's three perpendicular axes, sharpened on the atoms
+- \ref SymmetrySpaceGroup_usage "qchem.Symmetry.Lattice_3D.SpaceGroup": finds a crystal's group
+- \ref SymmetryCrystalIdentifier_usage "qchem.Symmetry.Lattice_3D.CrystalIdentifier": the same through a face, with the group's name
+- \ref SymmetryBandPath_usage "qchem.Symmetry.Lattice_3D.BandPathHPKOT": the usual lines for a plot of the bands
+
+<b>What an operation does to functions and matrices</b>
+- \ref SymmetryRepresentation_usage "qchem.Symmetry.Representation": to a matrix over any set of functions
+- \ref SymmetryLMultipletRep_usage "qchem.Symmetry.Molecule.LMultipletRep", with \ref SymmetryCartesianRep_usage "CartesianRep" and \ref SymmetrySphericalRep_usage "SphericalRep": to the functions of one \f$l\f$ on one atom
+- \ref SymmetryOperationRep_usage "qchem.Symmetry.Molecule.OperationRep": to a whole basis of a molecule
+- \ref SymmetryBlochOperationRep_usage "qchem.Symmetry.Lattice_3D.BlochOperationRep": to the Bloch orbitals of a crystal
+- \ref SymmetrySALC_usage "qchem.Symmetry.Molecule.SALC": combines a molecule's functions so that each belongs to one irrep
+- \ref SymmetryIsotypicDecomposition_usage "qchem.Symmetry.IsotypicDecomposition": finds the irreps in a list of matrices
+
+<b>Stars, and imposing a symmetry</b>
+- \ref SymmetryFold_usage "qchem.Symmetry.Lattice_3D.Fold": sorts points into stars
+- \ref SymmetryBZReduction_usage "qchem.Symmetry.Lattice_3D.BZReduction": the k points that a crystal needs
+- \ref SymmetryStarGroup_usage "qchem.Symmetry.StarGroup": averages a field over a group
+- \ref SymmetryImposition_usage "qchem.Symmetry.Imposition": holds the density matrices of a run to a symmetry
+
+\section qcSymmetry_frames Which axes
+| who | positions and operations |
+|---|---|
+| `SpaceGroup`, `Fold`, `StarGroup` for a crystal | fractional: \f$r=Af\f$, the columns of \f$A\f$ are the lattice vectors in bohr |
+| a molecule's or an atom's operations | Cartesian, bohr, about an origin that the caller holds |
+| `Group` | Cartesian, bohr, always |
+| k points | fractional reciprocal coordinates; an operation takes \f$k\f$ to \f$W^{-\mathsf T}k\f$ |
+
+\section qcSymmetry_graph Which module imports which
+A solid arrow A → B: the interface of A imports B, so a change to B's interface also recompiles everything that imports A.  A dashed arrow: only
+the implementation of A imports B.  Click a module for its page.
+\dotfile qcSymmetry.dot "The modules of qcSymmetry, from their import lines"
+
+What the library links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\section qcSymmetry_main_sequence How stable, and how abstract
+\image html qcSymmetry_main_sequence.svg "Each class's abstractness against its instability"
+The two measures are explained on the page of \ref qcCommon "qcCommon".  The interfaces lie at the upper left.  At the lower right are the kinds of label (`Ylm`, `BlochQN` and the others),
+which only the factory names.  At the lower left are the values that every layer hands on: a label with its spin (`Irrep`), the matrices in blocks, the crystal's group.  Many classes use
+them and they have no second version, so an interface in front of them would hide nothing; a change to one is felt everywhere.
 
 \dir src/Symmetry
 \brief qcSymmetry: point groups, space groups, irreps and the symmetry labels (library page: \ref qcSymmetry "qcSymmetry").

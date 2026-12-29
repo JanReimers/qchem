@@ -17,6 +17,8 @@ import qchem.Symmetry.Group; // Symmetry::Frame, TrivialGroup, kAdmissionToleran
 import qchem.Reporting;      // the meshes' fields, one level into the caller's report scope (inert when no run is open)
 import qchem.Timing;      // the timing ledger
 import qchem.FormatGuard;   // FormatGuard
+import qchem.Symmetry.Molecule.SymmetryAxes;  // a molecule's group on perpendicular axes, sharpened on its atoms
+import qchem.Symmetry.StructureSymmetry;      // the group with the atoms: which atom each operation takes each atom to
 import qchem.Symmetry.Lattice_3D.Fold;   // FlipFixedPointsPeriodic (a Shubnikov fold's m = 0 points)
 import qchem.Matrix3D;                   // Invert (fractional mesh coordinates)
 
@@ -551,8 +553,7 @@ static qcMesh::MeshParams AsUniform(qcMesh::MeshParams mp) {mp.cellKind=qcMesh::
 struct SiteAngularSets
 {
     std::vector<qcMesh::AngularMesh> ang;
-    std::vector<rvec3_t>             F;    // fractional atom sites
-    Symmetry::Lattice_3D::Fold       af;   // atom orbits + the rep->partner edge ops
+    std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms;   // which atoms are equivalent, and the rotations between them
     std::vector<std::vector<Matrix3D<double>>> stab;   // per REPRESENTATIVE, its site group's Cartesian rotations (one partition per stabilizer orbit)
 };
 static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops,
@@ -563,18 +564,9 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
     qchem::report::Timed timed("setup: site-adapted angular sets (W2b)");
     std::vector<rvec3_t> F;                         // fractional atom sites
     for (const Site& a : cell.Sites()) F.push_back(cell.ToFractional(a.R));
-    SL::Fold af = SL::FoldPointsPeriodic(F, ops, 1e-6);   // atom orbits + the rep->partner edge ops
-
-    const Matrix3D<double>& A = cell.GetCellMatrix();
-    const Matrix3D<double> Ainv = Invert(A);
-    auto cart  = [&](const Matrix3D<double>& W) {return A*W*Ainv;};   // fractional op -> Cartesian rotation
-    auto fixes = [&](const SL::SymOp& op, const rvec3_t& f)           // torus site-stabilizer test
-    {
-        rvec3_t im = op.W*f + op.tau;
-        double dx = im.x-f.x, dy = im.y-f.y, dz = im.z-f.z;
-        dx -= floor(dx+0.5); dy -= floor(dy+0.5); dz -= floor(dz+0.5);
-        return dx*dx+dy*dy+dz*dz < 1e-12;
-    };
+    const auto found=cell.DetectSymmetry(ops, 1e-6*cell.GetMaximumCellEdge());
+    if (!found) throw std::logic_error("the site-adapted Becke mesh: the imposed group does not fit the cell's atoms: "+found.Error());
+    const Symmetry::SymmetryRelatedAtoms& atoms=**found;
 
     // The mixed rule's ATOM-SPECIFIC bad-direction list (§6a W2): the atom's actual bond directions
     // -- unit vectors to its nearest-neighbour images (first CoordinationSphere, 5% width; the +-1 cell range
@@ -603,13 +595,12 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
 
     std::vector<qcMesh::AngularMesh> ang(F.size());
     std::vector<std::vector<Matrix3D<double>>> stab(F.size());
-    for (size_t o = 0; o < af.Reps(); ++o)
+    for (size_t rep = 0; rep < F.size(); ++rep)
     {
-        const rvec3_t& fr = F[af.repRaw[o]];
-        std::vector<Matrix3D<double>> siteOps;
-        for (const auto& op : ops) if (fixes(op, fr)) siteOps.push_back(cart(op.W));
-        stab[size_t(af.repRaw[o])] = siteOps;
-        auto built=TryInvariantAngularMesh(siteOps, L, bondDirs(fr));
+        if (atoms.RepresentativeOf(rep)!=rep) continue;
+        const std::vector<Matrix3D<double>> siteOps=atoms.RotationsAbout(rep);
+        stab[rep] = siteOps;
+        auto built=TryInvariantAngularMesh(siteOps, L, bondDirs(F[rep]));
         if (!built)
             {
                 // The builder's failure, said for THIS site and THIS run's cause.  The commonest one measured (lane H's LiCoO2, 2026-11-29): a
@@ -622,26 +613,26 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
                     for (int i=0;i<3;i++) for (int j=0;j<3;j++) orthErr=std::max(orthErr, std::fabs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
                 }
                 std::ostringstream os;
-                os<<"the site-adapted Becke mesh: atom "<<af.repRaw[o]<<" (site group of "<<siteOps.size()<<" ops) has no positive exact angular rule "
+                os<<"the site-adapted Becke mesh: atom "<<rep<<" (site group of "<<siteOps.size()<<" ops) has no positive exact angular rule "
                   <<"of degree "<<L<<"; its Cartesian ops are orthogonal to "<<std::scientific<<std::setprecision(1)<<orthErr<<" (max |R^T R - I|)";
                 if (orthErr>1e-12) os<<" -- the cell carries its symmetry group only to that, so state the lattice vectors to full precision";
                 os<<".  "<<(!why ? "" : *why==qcMesh::MeshInvariance::ImposedSymmetry ? "Or lower mesh.angularDegree, or run without imposeSymmetry."
                                                                                         : "Or build the plain mesh on this FREE run (solid.meshSymmetric false), or lower xcMesh.angularDegree.")
                   <<"  ("<<built.Error()<<")";
-                return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Fail({L, af.repRaw[o], os.str()});
+                return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Fail({L, int(rep), os.str()});
             }
         const qcMesh::Mesh& aq=built.Value();
-        for (auto [mi, oi] : af.members[o])
+        for (size_t mi = rep; mi < F.size(); ++mi)
         {
-            assert(oi>=0 && "site-adapted Becke mesh: the imposed op set must be a group (edge op per partner)");
-            const Matrix3D<double> Rrot = cart(ops[oi].W);
+            if (atoms.RepresentativeOf(mi)!=rep) continue;
+            const Matrix3D<double>& Rrot = atoms.RotationFromRepresentative(mi);
             rvec3vec_t d(aq.size());
             rvec_t     w(aq.size());
             for (size_t i = 0; i < aq.size(); ++i) {d[i] = Rrot*aq.Points()[i]; w[i] = aq.Weights()[i];}
             ang[mi] = qcMesh::AngularMesh(std::move(d), std::move(w));
         }
     }
-    return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Ok({std::move(ang), std::move(F), std::move(af), std::move(stab)});
+    return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Ok({std::move(ang), *found, std::move(stab)});
 }
 
 //! The maker's memo of BUILT site angular sets (SiteAngularSetMemo's doc in the interface).  The key is (L, the ops' W and tau, exactly):
@@ -737,15 +728,12 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
     auto sets=SiteAngularSetsAt(cell, L, ops, why, memo);
     if (!sets) throw std::runtime_error(sets.Error().why);   // this caller DEMANDS the rule (the stated or climbed degree): nothing here can act on its absence
     const SiteAngularSets& built=*sets.Value();
-    const std::vector<rvec3_t>& F=built.F;
-    const SL::Fold& af=built.af;
     const std::vector<qcMesh::AngularMesh>& ang=built.ang;
     // V1.22: one partition per ATOM ORBIT, copied to its members point for point (see MakePeriodicBeckeMesh) -- the mesh is
     // orbit-consistent by construction.  This replaced the post-filter that dropped orbit-INCOMPLETE eps-borderline points
     // (the builder's per-point tail drops were bit-different across an orbit) with a SECOND full orbit fold over ~97k points.
-    std::vector<size_t> repOf(F.size());
-    for (size_t o = 0; o < af.Reps(); ++o)
-        for (auto [mi, oi] : af.members[o]) repOf[mi] = size_t(af.repRaw[o]);
+    std::vector<size_t> repOf(built.atoms->NumAtoms());
+    for (size_t a = 0; a < repOf.size(); ++a) repOf[a] = built.atoms->RepresentativeOf(a);
     qcMesh::Mesh mb = MakePeriodicBeckeMesh(cell, mp, &ang, &repOf, &built.stab);
     RequireSiteBlocks(mb, "MakeMesh(UnitCell, imposed, Becke)");
     ReportMeshPlaneWaveOrtho(cell, mb);   // the BECKE arm: built for cusps, asked about plane waves
@@ -1092,114 +1080,6 @@ qcMesh::FoldedMesh MakeFoldedMesh(const Atom& atom, const qcMesh::MeshParams& mp
 // so the mesh is invariant with NO new rule and no site adaptation; a group beyond D2h type (a C3, a C6) is refused by name -- the full
 // point group is the follow-up the design note lists, through the site-adapted builder the solid uses.
 
-//! The molecule's ops as they act on Cartesian points: {W | c - W c}, about the centroid \a c.
-static std::vector<Symmetry::SymOp> AboutCentre(const std::vector<Symmetry::SymOp>& ops, const rvec3_t& c)
-{
-    std::vector<Symmetry::SymOp> out;
-    out.reserve(ops.size());
-    for (const Symmetry::SymOp& op : ops) out.push_back({op.W, c-op.W*c, op.sigma});
-    return out;
-}
-
-//! THROWS unless every op is a point-group op this build handles: tau = 0, no spin action, W orthogonal.
-static void RequirePointGroupOps(const std::vector<Symmetry::SymOp>& ops, const char* who)
-{
-    for (size_t k=0; k<ops.size(); k++)
-    {
-        const Symmetry::SymOp& op=ops[k];
-        if (norm(op.tau)>0.0)
-            throw std::invalid_argument(std::string(who)+"(Molecule): op "+std::to_string(k)+" carries a translation; a point-group op is "
-                                        "{W | 0}, acting about the molecule's centroid (Symmetry/SymOp.C)");
-        if (op.sigma!=Symmetry::SpinAction::None)
-            throw std::invalid_argument(std::string(who)+"(Molecule): op "+std::to_string(k)+" carries a spin action; a molecule's magnetic "
-                                        "(Shubnikov) imposition is not built");
-        const Matrix3D<double> P=Transpose(op.W)*op.W;
-        for (size_t i=0; i<3; i++)
-            for (size_t j=0; j<3; j++)
-                if (std::abs(P(i,j)-(i==j ? 1.0 : 0.0))>1e-10)
-                    throw std::invalid_argument(std::string(who)+"(Molecule): op "+std::to_string(k)+" is not orthogonal");
-    }
-}
-
-//! \brief THE FRAME of a D2h-type op set, from the ops alone (no geometry).  Each op W != E is a symmetric involution, so (I+W)/2 and
-//! (I-W)/2 project onto its +1 and -1 eigenspaces; a rank-1 projector names an AXIS (a C2 axis, a mirror normal).  The axes of a D2h-type
-//! set are mutually orthogonal; completed to an orthonormal frame (the lab axes taken where they are free), they give the frame every
-//! op is diagonal (+-1) in.  The frame may be improper: the Lebedev set is invariant under the frame's reflections too.  The frame keeps the LAB axes wherever the ops allow (each frame axis is matched to the lab
-//! axis it lies closest to, sign positive), so a deck that already aligns its molecule with x, y, z gets the identity: the same mesh as
-//! the plain build.  Sets \a why (and returns the identity) when an op is not diagonal in the frame: a C3, C4 or C6, outside D2h type.
-static Matrix3D<double> D2hFrame(const std::vector<Symmetry::SymOp>& ops, std::string& why)
-{
-    std::vector<rvec3_t> axes;
-    auto addAxis=[&](const rvec3_t& a)
-    {
-        for (const rvec3_t& b : axes) if (std::abs(a*b)>1.0-1e-8) return;   // the same axis (either sign)
-        axes.push_back(a);
-    };
-    const Matrix3D<double> I(1,0,0, 0,1,0, 0,0,1);
-    for (const Symmetry::SymOp& op : ops)
-        for (double s : {+1.0, -1.0})
-        {
-            Matrix3D<double> Pr=I+op.W*s;   // 2x the projector onto the s eigenspace
-            const double tr=Pr(0,0)+Pr(1,1)+Pr(2,2);
-            if (std::abs(tr-2.0)>1e-8) continue;   // not rank 1 (an involution's projector has trace = rank, here doubled)
-            rvec3_t best(0,0,0);
-            for (size_t j=0; j<3; j++)
-            {
-                const rvec3_t col(Pr(0,j), Pr(1,j), Pr(2,j));
-                if (norm(col)>norm(best)) best=col;
-            }
-            if (norm(best)>1e-8) addAxis(best/norm(best));
-        }
-    for (size_t i=0; i<axes.size(); i++)
-        for (size_t j=i+1; j<axes.size(); j++)
-            if (std::abs(axes[i]*axes[j])>1e-8)
-            {
-                why="two of its symmetry axes are not perpendicular (a C3 or C6 family, outside D2h type)";
-                return I;
-            }
-    if (axes.size()>3) { why="it has more than three symmetry axes (outside D2h type)"; return I; }
-    // Complete with the lab axes, least aligned with the span first (Gram-Schmidt).
-    const rvec3_t lab[3]={rvec3_t(1,0,0), rvec3_t(0,1,0), rvec3_t(0,0,1)};
-    while (axes.size()<3)
-    {
-        int pick=-1; double least=1e300;
-        for (int k=0; k<3; k++)
-        {
-            double proj=0.0; for (const rvec3_t& a : axes) proj+=(a*lab[k])*(a*lab[k]);
-            if (proj<least-1e-12) { least=proj; pick=k; }
-        }
-        rvec3_t v=lab[pick];
-        for (const rvec3_t& a : axes) v-=(a*v)*a;
-        axes.push_back(v/norm(v));
-    }
-    // Match each lab axis to the frame axis closest to it (greedy on |cos|), sign positive: the identity when the deck is aligned.
-    Matrix3D<double> F;
-    std::vector<bool> used(3, false);
-    for (int k=0; k<3; k++)
-    {
-        int best=-1; double bc=-1.0;
-        for (int a=0; a<3; a++) if (!used[a] && std::abs(axes[a]*lab[k])>bc+1e-12) { bc=std::abs(axes[a]*lab[k]); best=a; }
-        used[best]=true;
-        const rvec3_t v=(axes[best]*lab[k]<0.0) ? -1.0*axes[best] : axes[best];
-        F(0,k)=v.x; F(1,k)=v.y; F(2,k)=v.z;
-    }
-    for (size_t k=0; k<ops.size(); k++)
-    {
-        const Matrix3D<double> D=Transpose(F)*ops[k].W*F;
-        for (size_t i=0; i<3; i++)
-            for (size_t j=0; j<3; j++)
-            {
-                const double want = i!=j ? 0.0 : (D(i,i)>0.0 ? 1.0 : -1.0);
-                if (std::abs(D(i,j)-want)>1e-8)
-                {
-                    why="op "+std::to_string(k)+" is not a reflection of the frame axes (outside D2h type: a C3, C4 or C6)";
-                    return I;
-                }
-            }
-    }
-    return F;
-}
-
 //! The nearest point of \a pts within \a tol of \a r, or -1: \c Symmetry::Lattice_3D::PointIndex (a sparse bucket grid; the fold's matcher)
 //! on a copy of the points.  It was a sorted-by-x window search, which scans the whole slab |x - x_r| <= tol: an invariant mesh's mirror
 //! planes put thousands of points at one x (SF₆: as slow as the fold itself, on every mesh-pilot round).
@@ -1215,156 +1095,37 @@ private:
     Symmetry::Lattice_3D::PointIndex      itsIndex;
 };
 
-//! The sites of a structure, as the polish and the geometry checks read them.
-struct SitePoints
-{
-    std::vector<rvec3_t> R;
-    std::vector<int>     Z;
-    rvec3_t              c=rvec3_t(0,0,0);   //!< the unweighted centroid: the point the ops act about
-};
-static SitePoints SitesOf(const Structure& s)
-{
-    SitePoints p;
-    s.ForEachSite([&p](int Z, const rvec3_t& r, bool){ p.R.push_back(r); p.Z.push_back(Z); });
-    for (const rvec3_t& r : p.R) p.c+=r;
-    if (!p.R.empty()) p.c=p.c/double(p.R.size());
-    return p;
-}
-
-//! The nearest site of species \a Z to \a r (no tolerance: the caller judges the distance).
-static size_t NearestSite(const SitePoints& p, int Z, const rvec3_t& r)
-{
-    size_t best=0; double bd=1e300;
-    for (size_t j=0; j<p.R.size(); j++)
-        if (p.Z[j]==Z && norm(p.R[j]-r)<bd) { bd=norm(p.R[j]-r); best=j; }
-    return best;
-}
-
-//! \brief The D2h-type ops POLISHED against the geometry: the same group, exact to roundoff for a geometry that carries it to roundoff.
-//! The ops a source hands over are DETECTED: built from axes found to the detection tolerance, so on a deck turned off the lab axes they
-//! are exact only to that axis search, and a mesh carried by them would inherit its error as an orientation dependence.  So the maker
-//! re-derives each frame axis from the ATOMS (the geometry it owns, V-MESH-FACTORY's rule), through an
-//! op that has that axis as its one-dimensional eigenspace (eigenvalue s: a C2 axis, s = +1; a mirror normal, s = -1).  With x = R_i - c
-//! and y = W x its image site's offset, x + s y = 2 (x.v) v exactly: the axis is the largest such vector.  When every such vector
-//! vanishes (all atoms in the plane perpendicular to v) the axis is that plane's normal, the largest cross product of two offsets; when
-//! that vanishes too (a linear molecule's free axes) nothing fixes it, and the detected axis is kept.  The axes are re-orthonormalized
-//! (the fixed ones first), and the ops rebuilt as W = F D F^T from the frame's sign matrices D.  Pure: ops in, ops out, no tolerance.
-static std::vector<Symmetry::SymOp> PolishedOps(const SitePoints& p, const std::vector<Symmetry::SymOp>& ops, const Matrix3D<double>& F)
-{
-    std::vector<Matrix3D<double>> D(ops.size());
-    for (size_t k=0; k<ops.size(); k++)
-    {
-        const Matrix3D<double> M=Transpose(F)*ops[k].W*F;
-        D[k]=Matrix3D<double>(M(0,0)>0 ? 1 : -1,0,0, 0,M(1,1)>0 ? 1 : -1,0, 0,0,M(2,2)>0 ? 1 : -1);
-    }
-    rvec3_t axis[3];
-    bool    fixed[3]={false, false, false};
-    double  scale=0.0;
-    for (const rvec3_t& r : p.R) scale=std::max(scale, norm(r-p.c));
-    const double zero=1e-6*std::max(scale, 1.0);   // "vanishes": far below any bond, far above roundoff
-    for (int j=0; j<3; j++)
-    {
-        const rvec3_t approx(F(0,j), F(1,j), F(2,j));
-        axis[j]=approx;
-        for (size_t k=0; k<ops.size() && !fixed[j]; k++)
-        {
-            const double s=D[k](j,j);
-            if (D[k]((j+1)%3,(j+1)%3)!=-s || D[k]((j+2)%3,(j+2)%3)!=-s) continue;   // axis j is not this op's 1-D eigenspace
-            rvec3_t best(0,0,0);
-            for (size_t i=0; i<p.R.size(); i++)
-            {
-                const rvec3_t x=p.R[i]-p.c;
-                const rvec3_t y=p.R[NearestSite(p, p.Z[i], ops[k].W*x+p.c)]-p.c;
-                const rvec3_t v=x+s*y;
-                if (norm(v)>norm(best)) best=v;
-            }
-            if (norm(best)<=zero)   // every atom in the plane perpendicular to the axis: its normal
-                for (size_t a=0; a<p.R.size(); a++)
-                    for (size_t b=a+1; b<p.R.size(); b++)
-                    {
-                        const rvec3_t v=Cross(p.R[a]-p.c, p.R[b]-p.c);
-                        if (norm(v)>norm(best)) best=v;
-                    }
-            if (norm(best)>zero*zero) { axis[j]=(best*approx<0.0 ? -1.0 : 1.0)*best/norm(best); fixed[j]=true; }
-        }
-    }
-    // Gram-Schmidt, the atom-fixed axes first (they are orthogonal to roundoff already; this only removes the roundoff).
-    int order[3], n=0;
-    for (int j=0; j<3; j++) if ( fixed[j]) order[n++]=j;
-    for (int j=0; j<3; j++) if (!fixed[j]) order[n++]=j;
-    for (int a=0; a<3; a++)
-    {
-        rvec3_t v=axis[order[a]];
-        for (int b=0; b<a; b++) v-=(axis[order[b]]*v)*axis[order[b]];
-        axis[order[a]]=v/norm(v);
-    }
-    Matrix3D<double> P;
-    for (int j=0; j<3; j++) { P(0,j)=axis[j].x; P(1,j)=axis[j].y; P(2,j)=axis[j].z; }
-    std::vector<Symmetry::SymOp> out;
-    out.reserve(ops.size());
-    for (size_t k=0; k<ops.size(); k++) out.push_back({P*D[k]*Transpose(P), ops[k].tau, ops[k].sigma});
-    return out;
-}
-
-//! How far the sites are from carrying \a ops about their centroid (bohr): the largest distance from an op's image of a site to the
-//! nearest site of its species.
-static double GeometryError(const SitePoints& p, const std::vector<Symmetry::SymOp>& ops)
-{
-    double d=0.0;
-    for (const Symmetry::SymOp& op : ops)
-        for (size_t i=0; i<p.R.size(); i++)
-        {
-            const rvec3_t img=op.W*(p.R[i]-p.c)+p.c;
-            d=std::max(d, norm(p.R[NearestSite(p, p.Z[i], img)]-img));
-        }
-    return d;
-}
-
-//! The frame of \a ops and the ops polished against \a s; THROWS by name outside D2h type.
-static std::pair<Matrix3D<double>, std::vector<Symmetry::SymOp>> FrameAndPolishedOps(const SitePoints& p,
-                                                                                     const std::vector<Symmetry::SymOp>& ops, const char* who)
-{
-    std::string why;
-    const Matrix3D<double> F0=D2hFrame(ops, why);
-    if (!why.empty())
-        throw std::invalid_argument(std::string(who)+"(Molecule, "+std::to_string(ops.size())+" ops): a mesh invariant under this group is not "
-                                    "built: "+why+".  The molecular mesh is built for groups of D2h type, the abelian subgroup the SALC blocking "
-                                    "uses (OOD-SOLID V-FOLD-NEUTRAL; the full point group is its follow-up)");
-    std::vector<Symmetry::SymOp> polished=PolishedOps(p, ops, F0);
-    std::string why2;
-    const Matrix3D<double> F=D2hFrame(polished, why2);   // the polished axes, matched to the lab axes as before
-    assert(why2.empty());
-    return {F, std::move(polished)};
-}
-
-double PointGroupGeometryError(const Structure& s, const std::vector<Symmetry::SymOp>& ops)
-{
-    RequirePointGroupOps(ops, "PointGroupGeometryError");
-    const SitePoints p=SitesOf(s);
-    std::string why;
-    (void)D2hFrame(ops, why);
-    if (!why.empty()) return std::numeric_limits<double>::infinity();
-    return GeometryError(p, FrameAndPolishedOps(p, ops, "PointGroupGeometryError").second);
-}
-
 // The invariant molecular mesh, and when \a images is non-null the image table its invariance check searched: images[k*n + i] = the
-// point op k (the polished ops about the centroid, in the caller's order) carries point i onto.  The check finds every image or throws,
+// point op k (the sharpened ops about the centroid, in the caller's order) carries point i onto.  The check finds every image or throws,
 // so the table is complete.
-static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops,
-                                           std::vector<int>* images)
+struct InvariantMolecularBuild
+{
+    qcMesh::Mesh                   mesh;
+    std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms;   //!< the atoms (one site block each) under the ops the mesh was built with
+};
+static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops,
+                                                      std::vector<int>* images)
 {
     // The molecular cost census (2026-12-05): a fifth of an H2O LDA pilot run (each candidate rung's mesh), and no bucket named it.
     qchem::report::Timed timed("setup: molecular XC mesh build (invariant points + the image check)");
     assert(!ops.empty());
-    RequirePointGroupOps(ops, "MakeMesh");
-    Symmetry::Lattice_3D::RequireClosedGroup(ops, "MakeMesh(Molecule, ops)");
     if (mp.angular==qcMesh::AngularKind::None)
         throw std::invalid_argument("MakeMesh(Molecule, ops): the radial-only set exists only on an atom (doc/Pins.md pin 30)");
 
-    const SitePoints sites=SitesOf(mol);
+    // THE GEOMETRY IS THE MAKER'S (V-MESH-FACTORY): the source's ops are exact only to its search, and are taken again from these atoms.
+    std::vector<Symmetry::Molecule::SymPoint> pts;
+    for (const Site& s : mol.Sites()) pts.push_back({s.Z, s.R});
+    const auto found=Symmetry::Molecule::SymmetryAxes::Detect(pts, ops);
+    if (!found)
+        throw std::invalid_argument("MakeMesh(Molecule, "+std::to_string(ops.size())+" ops): a mesh invariant under this group is not built: "+found.Error()
+                                    +".  The molecular mesh is built for groups of D2h type, the abelian subgroup the SALC blocking uses "
+                                    "(OOD-SOLID V-FOLD-NEUTRAL; the full point group is its follow-up)");
+    const Symmetry::Molecule::SymmetryAxes&      axes =*found;
+    const std::vector<Symmetry::SymOp>&          opsC =axes.Ops();
+    const Symmetry::SymmetryRelatedAtoms&        atoms=*axes.Symmetry();
+    const rvec3_t                                centre=Symmetry::Molecule::Centroid(pts);
     MolecularOrbitBuild sym;
-    auto [frame, polished]=FrameAndPolishedOps(sites, ops, "MakeMesh");
-    sym.frame=frame;
+    sym.frame=axes.Axes();
 
     if (mp.angRot!=0.0)
         throw std::invalid_argument("MakeMesh(Molecule, ops): the angular rule is stated ROTATED (angRot "+std::to_string(mp.angRot)+" rad), an "
@@ -1377,10 +1138,9 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
         EuclideanIndex index(a.Dirs(), 1e-10);
         for (size_t k=0; k<ops.size(); k++)
         {
-            const Matrix3D<double> D=Transpose(sym.frame)*ops[k].W*sym.frame;
             for (size_t i=0; i<a.size(); i++)
             {
-                const long j=index.Find(D*a.Dirs()[i]);
+                const long j=index.Find(axes.Signs(k)*a.Dirs()[i]);
                 if (j<0 || std::abs(a.W()[size_t(j)]-a.W()[i])>1e-12*std::abs(a.W()[i]))
                     throw std::invalid_argument(std::string("MakeMesh(Molecule, ops): the ")+AngularName(mp.angular)+" angular rule of degree "
                                                 +std::to_string(mp.angularDegree)+" ("+std::to_string(a.size())+" directions) does not carry the "
@@ -1394,39 +1154,20 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
     // The ATOM ORBITS and the edge op onto each member.  The geometry must carry the ops to the mesh match tolerance (a tenth of it, so the
     // carried points stay within it): a deck symmetric only to the detection tolerance (1e-4) cannot have an invariant mesh.
     const size_t natom=mol.GetNumAtoms();
-    const std::vector<Symmetry::SymOp> opsC=AboutCentre(polished, sites.c);
-    const std::vector<rvec3_t>& Rv=sites.R;
-    const std::vector<int>&     Z =sites.Z;
-    rvec3vec_t R(natom);
-    for (size_t i=0; i<natom; i++) R[i]=Rv[i];
-    const double atomTol=kMeshGeometryTol;
+    if (!(axes.LargestMiss()<=kMeshGeometryTol))
     {
-        EuclideanIndex index(R, atomTol);
-        for (size_t k=0; k<opsC.size(); k++)
-            for (size_t i=0; i<natom; i++)
-            {
-                const long j=index.Find(opsC[k].W*R[i]+opsC[k].tau);
-                if (j<0 || Z[size_t(j)]!=Z[i])
-                    throw std::invalid_argument("MakeMesh(Molecule, ops): op "+std::to_string(k)+" does not map atom "+std::to_string(i)
-                                                +" onto an atom of its element within "+std::to_string(atomTol)+" bohr -- the geometry does "
-                                                "not carry this point group to the precision an invariant mesh needs");
-            }
+        std::ostringstream o; o << std::scientific << std::setprecision(1) << axes.LargestMiss() << " bohr, and it needs " << kMeshGeometryTol;
+        throw std::invalid_argument("MakeMesh(Molecule, ops): the geometry does not carry this point group to the precision an invariant mesh needs: "
+                                    "an atom misses its image by "+o.str());
     }
-    const Symmetry::Lattice_3D::Fold af=Symmetry::Lattice_3D::FoldPoints(Rv, opsC, atomTol);
-    sym.repOf.assign(natom, 0);
-    sym.edge.assign(natom, Matrix3D<double>(1,0,0, 0,1,0, 0,0,1));
-    for (size_t o=0; o<af.Reps(); o++)
-        for (auto [mi, oi] : af.members[o])
-        {
-            if (oi<0) throw std::logic_error("MakeMesh(Molecule, ops): an atom orbit member with no edge op in a closed group");
-            sym.repOf[size_t(mi)]=size_t(af.repRaw[o]);
-            sym.edge [size_t(mi)]=polished[size_t(oi)].W;
-        }
+    std::vector<rvec3_t> Rv; std::vector<int> Z;
+    for (const auto& p : pts) { Rv.push_back(p.r); Z.push_back(p.species); }
     sym.stab.assign(natom, {});
-    for (size_t o=0; o<af.Reps(); o++)   // each representative's stabilizer: the ops (about the centre) that fix it
+    for (size_t a=0; a<natom; a++)
     {
-        const size_t i=size_t(af.repRaw[o]);
-        for (const auto& op : opsC) if (norm(op.W*R[i]+op.tau-R[i])<atomTol) sym.stab[i].push_back(op.W);
+        sym.repOf.push_back(atoms.RepresentativeOf(a));
+        sym.edge .push_back(atoms.RotationFromRepresentative(a));
+        if (atoms.RepresentativeOf(a)==a) sym.stab[a]=atoms.RotationsAbout(a);
     }
 
     qcMesh::Mesh m=AtomCentredMesh(mol, mp, &sym);
@@ -1458,9 +1199,9 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
     // for an MHL map: dr / r ~ m dx / (x (1 - x)), dx = 1 / (nR + 1)).  Inside R_min nothing changes.
     const auto compress=[&](const rvec3_t& p)
     {
-        const rvec3_t x=p-sites.c;
+        const rvec3_t x=p-centre;
         const double  r=norm(x);
-        return r<=rMin ? p : rvec3_t(sites.c+x*(rMin*(1.0+std::log(r/rMin))/r));
+        return r<=rMin ? p : rvec3_t(centre+x*(rMin*(1.0+std::log(r/rMin))/r));
     };
     double spread=0.0;
     {
@@ -1475,7 +1216,7 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
         for (size_t i=0; i<m.size(); i++)
         {
             const double P= w[i]==0.0 ? 0.0 : part->Weight(Rv, siteOf[i], m.Points()[i]);   // once per point
-            const double reach=std::max(1.0, norm(m.Points()[i]-sites.c)/rMin);
+            const double reach=std::max(1.0, norm(m.Points()[i]-centre)/rMin);
             for (size_t k=0; k<opsC.size(); k++)
             {
                 const long j=index.Find(compress(opsC[k].W*m.Points()[i]+opsC[k].tau));
@@ -1502,12 +1243,12 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
         qchem::report::Set("pointGroupOps", (long)ops.size());
         qchem::report::Set("frame", fs.str());   // rows of the matrix whose columns are the frame axes
     }
-    return m;
+    return {std::move(m), axes.Symmetry()};
 }
 
 qcMesh::Mesh MakeMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance)   // replaces no recipe: the one Lebedev set is rotated into the frame
 {
-    return InvariantMolecularMesh(mol, mp, ops, nullptr);
+    return InvariantMolecularMesh(mol, mp, ops, nullptr).mesh;
 }
 
 qcMesh::FoldedMesh MakeFoldedMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
@@ -1516,41 +1257,14 @@ qcMesh::FoldedMesh MakeFoldedMesh(const Molecule& mol, const qcMesh::MeshParams&
     // partitions those same matches.  FoldPoints would repeat the search (a second index, n x |ops| nearest-point queries): 29% of building
     // SF₆'s pilot-raised 1.0M-point mesh, on every candidate mesh the pilot climbs (lane H 2026-11-25).
     std::vector<int> images;
-    qcMesh::Mesh mesh=InvariantMolecularMesh(mol, mp, ops, &images);
-    const SitePoints sites=SitesOf(mol);   // the ops the mesh was built under: polished against the same geometry
-    const std::vector<Symmetry::SymOp> opsC=AboutCentre(FrameAndPolishedOps(sites, ops, "MakeFoldedMesh").second, sites.c);
+    auto [mesh, atoms]=InvariantMolecularMesh(mol, mp, ops, &images);   // one site block per atom, in the same order (RequireSiteBlocks)
+    const size_t npoints=mesh.size();
     auto fold=[&]{ qchem::report::Timed timed("setup: XC mesh orbit fold (FoldMesh)");
-                   return Symmetry::Lattice_3D::FoldByImages(images, mesh.size(), opsC.size()); }();
-    // The SITE ACTION: which atom each op carries each atom onto.  The site blocks are the atoms in ForEachSite order (RequireSiteBlocks in
-    // MakeMesh), and MakeMesh already refused a geometry an op does not map onto itself, so every image is found.
-    qcMesh::FoldedMesh::SiteAction act;
-    {
-        const size_t natom=sites.R.size();
-        if (mesh.NSites()!=natom)
-            throw std::logic_error("MakeFoldedMesh(Molecule): the mesh has "+std::to_string(mesh.NSites())+" site blocks for "+std::to_string(natom)
-                                   +" atoms -- not a mesh MakeMesh(Molecule, ops) built");
-        rvec3vec_t R(natom);
-        for (size_t i=0; i<natom; i++) R[i]=sites.R[i];
-        EuclideanIndex index(R, kMeshGeometryTol);
-        for (const Symmetry::SymOp& op : opsC)
-        {
-            std::vector<size_t> img(natom);
-            for (size_t i=0; i<natom; i++)
-            {
-                const long j=index.Find(op.W*R[i]+op.tau);
-                if (j<0 || sites.Z[size_t(j)]!=sites.Z[i])
-                    throw std::logic_error("MakeFoldedMesh(Molecule): an op does not map atom "+std::to_string(i)+" onto an atom of its element, "
-                                           "though MakeMesh accepted the geometry");
-                img[i]=size_t(j);
-            }
-            act.W.push_back(op.W);
-            act.image.push_back(std::move(img));
-        }
-    }
-    std::cout << "[Becke grid] molecular point group (" << ops.size() << " ops): invariant mesh " << mesh.size() << " points in "
+                   return Symmetry::Lattice_3D::FoldByImages(images, npoints, ops.size()); }();
+    std::cout << "[Becke grid] molecular point group (" << ops.size() << " ops): invariant mesh " << npoints << " points in "
               << fold.Reps() << " orbits; rho star-averaged each iteration" << std::endl;
     qchem::report::Set("foldOps", (long)ops.size()); qchem::report::Set("orbits", (long)fold.Reps());   // the same, in the caller's scope
-    return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(fold), std::move(act)};
+    return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(fold), std::move(atoms)};
 }
 
 // ------------------------------------------------------------------ the site partition (qcMesh::MeshMaker::MakeSitePartition)
@@ -1762,31 +1476,18 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& c
     // a site of the same species (else the ops are not this structure's symmetry), and maps every point onto a point of the set (a raster
     // under a glide that is not a whole number of voxels does not: diamond's 1/4 on an odd N).  The spin action of a Shubnikov op is
     // irrelevant: a share is geometry, not magnetisation.
-    const std::vector<int> Z=SiteNumbers(cell);
     const Matrix3D<double> Ainv=Invert(cell.GetCellMatrix());
-    auto orbits=[ops,R,Z,Ainv](const rvec3vec_t& pts) -> SiteOrbitRoute
+    auto orbits=[ops,found=cell.DetectSymmetry(ops, 1e-6*cell.GetMaximumCellEdge()),Ainv](const rvec3vec_t& pts) -> SiteOrbitRoute
     {
         const double tol=kMeshMatchTol;
         auto wrap=[](double x){double r=x-std::floor(x); return r<1.0 ? r : 0.0;};
-        auto torus=[&](const rvec3_t& a, const rvec3_t& b)
-        {
-            rvec3_t d=a-b;
-            d=rvec3_t(d.x-std::round(d.x), d.y-std::round(d.y), d.z-std::round(d.z));
-            return norm(d);
-        };
         SiteOrbitPlan plan;
+        if (!found) return {std::nullopt, "the ops are not this structure's: "+found.Error()};
+        const Symmetry::SymmetryRelatedAtoms& atoms=**found;
         for (size_t k=0; k<ops.size(); k++)
         {
-            std::vector<uint32_t> sigma(R.size());
-            for (size_t a=0; a<R.size(); a++)
-            {
-                const rvec3_t img=ops[k].W*(Ainv*R[a])+ops[k].tau;
-                size_t hit=R.size();
-                for (size_t b=0; b<R.size(); b++) if (Z[b]==Z[a] && torus(img, Ainv*R[b])<1e-6) {hit=b; break;}
-                if (hit==R.size())
-                    return {std::nullopt, "op "+std::to_string(k)+" maps site "+std::to_string(a)+" onto no site of its species (the ops are not this structure's)"};
-                sigma[a]=uint32_t(hit);
-            }
+            std::vector<uint32_t> sigma(atoms.NumAtoms());
+            for (size_t a=0; a<sigma.size(); a++) sigma[a]=uint32_t(atoms.ImageOf(k,a));
             plan.perm.push_back(std::move(sigma));
         }
         std::vector<rvec3_t> frac(pts.size());

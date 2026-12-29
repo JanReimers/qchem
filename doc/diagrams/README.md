@@ -20,6 +20,8 @@ Design diagrams (SVG) and measurement plots (PNG), one line each.  The records a
   `Hamiltonian::GetMatrix`).
 - `scf_strategy_roles.svg`: SCF convergence as role seams with one shared extrapolator, the occupation seam and smearing
   (`Records/SCFStrategyPlan.md`).
+- `structure_symmetry_design.svg`: step 1 of 4 built: who makes a structure's symmetry group and which face each client holds
+  (`SymmetryClientsPlan.md`).  Redraw: `dot -Tsvg structure_symmetry_design.dot`.
 
 ## Measurement plots
 

@@ -84,28 +84,14 @@ FoldedMesh::FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold,
     }
 }
 
-FoldedMesh::FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, SiteAction sites)
-    : FoldedMesh(std::move(mesh), std::move(fold), {}, {}, sites.W)   // the site action's Cartesian W are the ops' rotations: vectors fold too
+FoldedMesh::FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms)
+    : FoldedMesh(std::move(mesh), std::move(fold), {}, {}, atoms ? atoms->Rotations() : throw std::invalid_argument("qcMesh::FoldedMesh: null atoms"))
 {
-    auto fail=[](const std::string& what)
-        {throw std::runtime_error("qcMesh::FoldedMesh: the site action "+what+" -- it must come from the construction that built the "
-                                  "mesh's site blocks and the fold's ops");};
-    if (!itsMesh) fail("was supplied without a mesh");
-    if (sites.W.size()!=sites.image.size())
-        fail("has "+std::to_string(sites.W.size())+" rotations but "+std::to_string(sites.image.size())+" site images");
-    const size_t ns=itsMesh->NSites();
-    for (size_t k=0; k<sites.image.size(); ++k)
-    {
-        if (sites.image[k].size()!=ns)
-            fail("of op "+std::to_string(k)+" maps "+std::to_string(sites.image[k].size())+" sites, but the mesh has "+std::to_string(ns));
-        std::vector<char> hit(ns, 0);
-        for (size_t a : sites.image[k])
-        {
-            if (a>=ns || hit[a]) fail("of op "+std::to_string(k)+" is not a permutation of the site blocks");
-            hit[a]=1;
-        }
-    }
-    itsSites=std::move(sites);
+    if (!itsMesh) throw std::runtime_error("qcMesh::FoldedMesh: atoms were supplied without a mesh");
+    if (atoms->NumAtoms()!=itsMesh->NSites())
+        throw std::runtime_error("qcMesh::FoldedMesh: "+std::to_string(atoms->NumAtoms())+" atoms for a mesh of "+std::to_string(itsMesh->NSites())
+                                 +" site blocks -- both must come from the construction that built the mesh");
+    itsAtoms=std::move(atoms);
 }
 
 void FoldedMesh::Symmetrize(rvec_t& f) const
@@ -232,10 +218,8 @@ rvec_t FoldedMesh::ScatterToRepresentatives(const rvec_t& repValues) const
 
 void FoldedMesh::SymmetrizeTensor(rmat3_t& V) const
 {
-    if (!HasSiteAction()) throw std::logic_error("qcMesh::FoldedMesh::SymmetrizeTensor: no site action was supplied with this fold");
-    rmat3_t out(0,0,0, 0,0,0, 0,0,0);
-    for (const auto& W : itsSites.W) out+=W*V*Transpose(W);
-    V=(1.0/double(itsSites.W.size()))*out;
+    if (!itsAtoms) throw std::logic_error("qcMesh::FoldedMesh::SymmetrizeTensor: no related atoms were supplied with this fold");
+    itsAtoms->Average(V);
 }
 
 rvec_t FoldedMesh::CopyOut(const rvec_t& repValues) const
@@ -255,19 +239,8 @@ rvec_t FoldedMesh::CopyOut(const rvec_t& repValues) const
 
 void FoldedMesh::SymmetrizeSiteVectors(rvec3vec_t& g) const
 {
-    if (!HasSiteAction()) throw std::logic_error("qcMesh::FoldedMesh::SymmetrizeSiteVectors: no site action was supplied with this fold");
-    const size_t ns=itsSites.image.front().size();
-    if (g.size()!=ns)
-        throw std::invalid_argument("qcMesh::FoldedMesh::SymmetrizeSiteVectors: "+std::to_string(g.size())+" vectors for "
-                                    +std::to_string(ns)+" sites");
-    const double inv=1.0/double(itsSites.image.size());
-    rvec3vec_t out(ns, rvec3_t(0,0,0));
-    for (size_t k=0; k<itsSites.image.size(); ++k)
-    {
-        const Matrix3D<double> Wt=Transpose(itsSites.W[k]);
-        for (size_t a=0; a<ns; ++a) out[a]+=Wt*g[itsSites.image[k][a]];
-    }
-    for (size_t a=0; a<ns; ++a) g[a]=inv*out[a];
+    if (!itsAtoms) throw std::logic_error("qcMesh::FoldedMesh::SymmetrizeSiteVectors: no related atoms were supplied with this fold");
+    itsAtoms->Average(g);
 }
 
 } // namespace

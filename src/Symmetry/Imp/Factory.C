@@ -11,20 +11,17 @@ namespace qchem::Symmetry
 {
 using namespace Atom::Internal;
 
-sym_t YFactory(size_t l,const ivec_t& mls)
+sym_t YFactory(size_t l) {return std::make_shared<const Yl>(l);}
+sym_t YFactory(size_t l, const ivec_t& mls)
 {
-    if (mls.size()==0)
-        return sym_t(new Yl(l));
-    else
-        return sym_t(new Ylm(l,mls));
+    if (mls.size()==0) throw std::invalid_argument("YFactory: an empty set of m is no symmetry (YFactory(l) is every m)");
+    return std::make_shared<const Ylm>(l,mls);
 }
-
-sym_t     ΩFactory(int κ,const rvec_t& mjs)
+sym_t ΩFactory(int κ) {return std::make_shared<const Ωκ>(κ);}
+sym_t ΩFactory(int κ, const rvec_t& mjs)
 {
-     if (mjs.size()==0)
-        return sym_t(new Ωκ(κ));
-    else
-        return sym_t(new Ωκmj(κ,mjs));
+    if (mjs.size()==0) throw std::invalid_argument("ΩFactory: an empty set of m_j is no symmetry (ΩFactory(κ) is every m_j)");
+    return std::make_shared<const Ωκmj>(κ,mjs);
 }
 sym_t BlochFactory(ivec3_t N, ivec3_t k, double weight, rvec3_t shift)
 {

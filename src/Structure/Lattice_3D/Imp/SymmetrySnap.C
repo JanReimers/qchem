@@ -6,6 +6,7 @@ import qchem.Structure;
 import qchem.Matrix3D;
 import qchem.Vector3D;
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
+import qchem.Symmetry.StructureSymmetry;   // which atom each operation takes each atom to
 
 namespace qchem {
 namespace {
@@ -45,8 +46,6 @@ double MaxAbsDiff(const M3& a, const M3& b)
     return d;
 }
 
-rvec3_t RoundVec(const rvec3_t& v) {return rvec3_t(std::round(v.x), std::round(v.y), std::round(v.z));}
-
 //! One 3-row block of the constraint matrix B: the atoms it touches and their 3x3 coefficient blocks.
 struct ConstraintBlock
 {
@@ -61,20 +60,21 @@ SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
 {
     const Structure& st=cell;
     const SL::SpaceGroup sg=cell.DetectSpaceGroup(tolLength);
-    const std::vector<SL::SpaceGroupOp>& ops=sg.Ops();
+    std::vector<SL::SymOp> ops=sg.Ops();
+    for (SL::SymOp& op : ops) op.W=Rounded(op.W);   // whole numbers in fact, now to the last bit
     const M3& A=cell.GetCellMatrix();
 
     std::vector<Site>    sites;
+    std::vector<int>     Z;
     std::vector<rvec3_t> f;
-    for (const Site& s : st.Sites()) {sites.push_back(s); f.push_back(cell.ToFractional(s.R));}
+    for (const Site& s : st.Sites()) {sites.push_back(s); Z.push_back(s.Z); f.push_back(cell.ToFractional(s.R));}
     const size_t N=sites.size();
 
     // THE METRIC: averaged over the DISTINCT linear parts (a coset's W repeats; the average over the point group is the projector).
     std::vector<M3> P;
-    for (const SL::SpaceGroupOp& op : ops)
+    for (const SL::SymOp& op : ops)
     {
-        const M3 W=Rounded(op.W);
-        if (std::none_of(P.begin(), P.end(), [&](const M3& Q){return MaxAbsDiff(Q, W)<0.5;})) P.push_back(W);
+        if (std::none_of(P.begin(), P.end(), [&](const M3& Q){return MaxAbsDiff(Q, op.W)<0.5;})) P.push_back(op.W);
     }
     const M3 M=Transpose(A)*A;
     M3 Mp=Zero3();
@@ -84,43 +84,27 @@ SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
     const M3 ApInv=Invert(Ap);
 
     // THE ATOMS.  Each op's site permutation and lattice shifts, read off the STATED fractional coordinates: W f_i + τ = f_π(i) + n_i.
+    // The detection matched every site within tolLength (on A); A' differs from A by at most about that again.
     std::vector<rvec3_t> r(N);
     for (size_t i=0;i<N;i++) r[i]=Ap*f[i];
+    const auto found=Symmetry::StructureSymmetry::Detect(Ap, Z, f, ops, 4.0*tolLength);
+    if (!found) throw std::logic_error("SnapToSpaceGroup: the detection and the snap disagree: "+found.Error());
+    const Symmetry::SymmetryRelatedAtoms& atoms=**found;
+    auto shift=[&](size_t k, size_t i) {const ivec3_t n=atoms.LatticeShift(k,i); return rvec3_t(n.x, n.y, n.z);};
     std::vector<ConstraintBlock> blocks;
     const M3 I3;   // the identity
-    for (const SL::SpaceGroupOp& op : ops)
+    for (size_t k=0;k<atoms.NumOps();k++)
     {
-        const M3 W=Rounded(op.W);
-        std::vector<size_t>  pi(N);
-        std::vector<rvec3_t> n(N);
-        for (size_t i=0;i<N;i++)
-        {
-            const rvec3_t t=W*f[i]+op.tau;
-            double best=1e300; size_t jb=N;
-            for (size_t j=0;j<N;j++)
-            {
-                if (sites[j].Z!=sites[i].Z) continue;
-                const rvec3_t d=t-f[j];
-                const double dist=norm(Ap*(d-RoundVec(d)));
-                if (dist<best) {best=dist; jb=j;}
-            }
-            // The detection matched every site within tolLength (on A); A' differs from A by at most about that again.
-            if (jb==N || best>4.0*tolLength)
-                throw std::logic_error("SnapToSpaceGroup: a detected op maps an atom to no atom within the tolerance (nearest "
-                                       +std::to_string(best)+" bohr): the detection and the snap disagree");
-            pi[i]=jb;
-            n[i]=RoundVec(t-f[jb]);
-        }
         // Eliminate τ: (W f_i - f_π(i) - n_i) - (W f_0 - f_π(0) - n_0) = 0, times A' to Cartesian (C = A'WA'⁻¹ acts on r = A'f).
-        const M3 C=Ap*W*ApInv;
+        const M3& C=atoms.Rotations()[k];
         for (size_t i=1;i<N;i++)
         {
             ConstraintBlock b;
-            b.atom[0]=i;     b.K[0]=C;
-            b.atom[1]=pi[i]; b.K[1]=I3*(-1.0);
-            b.atom[2]=0;     b.K[2]=C*(-1.0);
-            b.atom[3]=pi[0]; b.K[3]=I3;
-            b.rhs=Ap*(n[i]-n[0]);
+            b.atom[0]=i;                  b.K[0]=C;
+            b.atom[1]=atoms.ImageOf(k,i); b.K[1]=I3*(-1.0);
+            b.atom[2]=0;                  b.K[2]=C*(-1.0);
+            b.atom[3]=atoms.ImageOf(k,0); b.K[3]=I3;
+            b.rhs=Ap*(shift(k,i)-shift(k,0));
             blocks.push_back(b);
         }
     }

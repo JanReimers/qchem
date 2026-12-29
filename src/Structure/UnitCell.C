@@ -10,6 +10,7 @@ import qchem.StateSink;                   // Save
 import qchem.Matrix3D;
 import qchem.Symmetry.Group;              // GroupPtr (MakeSymmetry)
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup (DetectSpaceGroup)
+import qchem.Symmetry.StructureSymmetry;       // StructureSymmetryPtr (DetectSymmetry)
 
 namespace qchem {
 
@@ -131,6 +132,10 @@ public:
     //! is a group (see \c MakeSymmetry).  The closure's angle tolerance is derived from the length: \a tolLength over the longest edge
     //! (an angular error δ moves a point a cell edge away by that edge times δ).  Spin is ignored: the SPATIAL group.
     Symmetry::Lattice_3D::SpaceGroup DetectSpaceGroup(double tolLength) const;
+    //! \brief How the group \a ops moves this cell's atoms (\c Symmetry::StructureSymmetry::Detect), or why it is no symmetry of the cell.
+    //!
+    //! The operations are fractional; every atom must land within \a tolLength bohr of one of its kind.  The atoms are numbered as \c Sites() has them.
+    Symmetry::StructureSymmetry::Detected DetectSymmetry(const std::vector<Symmetry::SymOp>& ops, double tolLength) const;
 
     //! \brief Add an atom of nuclear charge \a Z at FRACTIONAL cell coordinates \a f (\f$r=Af\f$).
     //! Convenience over Insert(Site{Z, ToCartesian(f)}) so a crystal basis can be specified in

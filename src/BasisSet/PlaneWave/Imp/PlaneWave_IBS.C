@@ -11,7 +11,7 @@ import qchem.Constants;   // Fourπ, π
 import qchem.BasisSet.PlaneWave.PlaneWaveFit_IBS;   // the auxiliary density-fit basis CreateCDFitBasisSet builds
 import qchem.Symmetry.Factory;   // BlochFactory (the convenience ctor builds the Bloch irrep)
 import qchem.Symmetry.Lattice_3D.BlochQN;   // Symmetry::Lattice_3D::Getk (prys k out of the abstract Bloch irrep)
-import qchem.Symmetry.Lattice_3D.SpaceGroup;   // ImageOfGIndex (the one plane-wave transform rule, MakeMonomial)
+import qchem.Symmetry.StarGroup;               // ImageOfGIndex (the one plane-wave transform rule, MakeMonomial)
 import qchem.Structure;          // Atom (itsZ, itsR) + atom iteration for MakeNuclear
 import qchem.SpecialFunctions;   // LegendreP (the (2l+1)P_l angular factor)
 import qchem.BasisSet.PlaneWave.Internal.KPlusG;     // KPlusG (Cartesian k+G, |k+G|, cos gamma)
@@ -34,13 +34,13 @@ PlaneWave_IBS::Monomial PlaneWave_IBS::MakeMonomial(const Symmetry::SymOp& g) co
     const std::vector<ivec3_t>& G=Gs();
     std::map<std::tuple<int,int,int>,size_t> index;
     for (size_t i=0;i<G.size();i++) index[{G[i].x,G[i].y,G[i].z}]=i;
-    // THE one plane-wave rule (Symmetry::Lattice_3D::ImageOfGIndex, shared with the ρ̃ star-average): wave j goes to W^T G_j
+    // THE one plane-wave rule (Symmetry::ImageOfGIndex, shared with the ρ̃ star-average): wave j goes to W^T G_j
     // with e^{+2πi G_j·τ}.  The operator rep reads the same pairing as a GATHER -- column i takes wave perm[i]=j, where
     // G_i = W^T G_j (i.e. G_j = W^{-T} G_i) -- with the conjugate phase.
     Monomial rep{std::vector<size_t>(G.size()), cvec_t(G.size())};
     for (size_t j=0;j<G.size();j++)
     {
-        const Symmetry::Lattice_3D::GIndexImage img=Symmetry::Lattice_3D::ImageOfGIndex(g, G[j]);
+        const Symmetry::GIndexImage img=Symmetry::ImageOfGIndex(g, G[j]);
         if (img.offLattice>=1e-8) throw std::logic_error("PlaneWave_IBS::MakeMonomial: W is not a lattice operation");
         auto it=index.find({img.m.x,img.m.y,img.m.z});
         if (it==index.end()) throw std::logic_error("PlaneWave_IBS::MakeMonomial: the op maps a plane wave out of the cutoff ball -- it is not a symmetry of the lattice");

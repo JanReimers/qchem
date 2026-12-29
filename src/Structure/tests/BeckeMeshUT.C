@@ -69,7 +69,7 @@ std::vector<SL::SymOp> Ops(const UnitCell& cell)
 {
     Lattice_3D lat(cell, ivec3_t(1,1,1));
     std::vector<SL::SymOp> ops;
-    for (const auto& op : lat.GetSpaceGroup().DirectOps()) ops.push_back({op.W, op.tau});
+    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
     return ops;
 }
 

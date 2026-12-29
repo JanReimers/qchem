@@ -108,7 +108,7 @@ static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
                        "shell's axis: the Si atom-in-box triplet converged in 23 iterations) and/or starting moments (\"spins\"), and leave occupations unstated");
     if (!o.subgroup)
     {
-        if (s.imposed) policy::Report("ImposedGroup", "impose the detected space group (its "+std::to_string(lat.GetSpaceGroup().DirectOps().size())+" ops)",
+        if (s.imposed) policy::Report("ImposedGroup", "impose the detected space group (its "+std::to_string(lat.GetSpaceGroup().Order())+" ops)",
                                       policy::Verdict::Choose, "imposeSymmetry: the whole group the cell's geometry has (a stated subgroup would keep fewer)");
         return;
     }
@@ -148,7 +148,7 @@ static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
         policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+"'s axes", "its z and x are not perpendicular -- To fix this, please "
                        "state perpendicular axes (z the principal axis, x the secondary one)");
     const SM::CharacterTable t=SM::AbelianCharacterTable(o.subgroup->group);
-    const std::string cellGroup="the cell's space group ("+std::to_string(lat.GetSpaceGroup().DirectOps().size())+" ops)";
+    const std::string cellGroup="the cell's space group ("+std::to_string(lat.GetSpaceGroup().Order())+" ops)";
     const Matrix3D<double> A=lat.GetUnitCell().GetCellMatrix(), Ai=Invert(A);
     std::vector<Matrix3D<double>> W;
     for (const auto& op : SM::AbelianOpsInFrame(t, z, x)) W.push_back(Ai*op.W*A);   // fractional: W_f = A^-1 R A
@@ -1585,30 +1585,22 @@ std::shared_ptr<const BasisSet::Real_BS> GaussianBasisRecipe::Make(const Structu
     return b;
 }
 
-std::vector<Symmetry::SymOp> SolidSetup::KeptOps(const Lattice_3D& at) const
+Symmetry::StructureSymmetryPtr SolidSetup::KeptSymmetry(const Lattice_3D& at) const
 {
-    if (!imposed) return {Symmetry::SymOp{Matrix3D<double>(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}};
-    return DetectedOps(at);
+    if (!imposed) return at.SymmetryUnder({Symmetry::SymOp{Matrix3D<double>(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}});
+    return DetectedSymmetry(at);
 }
 
-std::vector<Symmetry::SymOp> SolidSetup::DetectedOps(const Lattice_3D& at) const
+Symmetry::StructureSymmetryPtr SolidSetup::DetectedSymmetry(const Lattice_3D& at) const
 {
-    std::vector<Symmetry::SymOp> ops;
-    if (!spins.empty()) ops=at.ShubnikovOps(spins);
-    else for (const auto& op : at.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
+    std::vector<Symmetry::SymOp> ops=spins.empty() ? at.GetSpaceGroup().Ops() : at.ShubnikovOps(spins);
     if (!subgroupW.empty())   // a STATED subgroup: the detected ops it lists (its spin-preserving ones), as every imposition keeps
         std::erase_if(ops, [&](const Symmetry::SymOp& op)
         {
             if (op.sigma!=Symmetry::SpinAction::None) return true;
-            for (const auto& W : subgroupW)
-            {
-                bool same=true;
-                for (int i=0;i<3 && same;i++) for (int j=0;j<3;j++) if (std::fabs(W(i,j)-op.W(i,j))>1e-6) { same=false; break; }
-                if (same) return false;
-            }
-            return true;
+            return std::ranges::none_of(subgroupW, [&](const auto& W){ return Symmetry::SameLinearPart(W, op.W, 1e-6); });
         });
-    return ops;
+    return at.SymmetryUnder(ops);
 }
 
 //! The recipe with its trim cleared: the basis every what-if question starts from.

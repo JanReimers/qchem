@@ -17,7 +17,7 @@ struct CoupledBowl : public virtual Optimize::Cost
         return Outcome<Optimize::CostValue, Optimize::CostFailure>::Ok({0.5*blazem::dot(q, g), g});
     }
 };
-Optimize::GradientStepValue Within(std::size_t steps) {return {1e-7, 1e-7, 1e-4, 1e-12, steps};}
+auto Within(std::size_t steps) {return Optimize::Factory(Optimize::StoppingThresholds{.maxGradient=1e-7, .rmsGradient=1e-7, .maxStep=1e-4, .valueChange=1e-12, .maxIterations=steps});}
 
 int main()
 {
@@ -25,7 +25,7 @@ int main()
 
     CoupledBowl first;
     const auto tired = Optimize::Factory(Optimize::Algorithm::BFGS_RFO);
-    const auto stopped = Optimize::Minimize(first, *tired, Within(5), start);
+    const auto stopped = Optimize::Minimize(first, *tired, *Within(5), start);
     if (stopped || stopped.Error().why!=Optimize::Failure::Why::MaxSteps) return 1;
 
     CoupledBowl second, third;
@@ -34,8 +34,8 @@ int main()
     auto*       to   = dynamic_cast<Optimize::CurvatureCarrier*>(informed.get());
     if (!from || !to) return 1;
     to->Seed(from->Carried());                                      // the second derivatives so far, and the trust radius
-    const auto resumed = Optimize::Minimize(second, *informed, Within(100), stopped.Error().q);
-    const auto afresh  = Optimize::Minimize(third, *ignorant, Within(100), stopped.Error().q);
+    const auto resumed = Optimize::Minimize(second, *informed, *Within(100), stopped.Error().q);
+    const auto afresh  = Optimize::Minimize(third, *ignorant, *Within(100), stopped.Error().q);
     if (!resumed || !afresh || !to->Seeded()) return 1;
 
     std::println("{} more evaluations with what the first run had learned, {} without", second.evaluations, third.evaluations);

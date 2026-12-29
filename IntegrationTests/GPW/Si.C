@@ -932,8 +932,8 @@ TEST(GPW_Si, k222_CP2K)
 // Fd-3m: NON-symmorphic (the two sublattices are related by a glide, τ=(¼,¼,¼)≠0).  The k-FOLD reaches the full
 // Oh (3 irreducible k-points, same as FCC Al on this lattice): the τ=0 Td subgroup + time reversal (k→−k) already
 // supplies the inversion Td lacks.  The DENSITY star-average now carries the glide τ: the G-space Hartree via the
-// e^{+2πi(Um)·τ} phase (SymmetrizeGMap over SpaceGroup::ReciprocalOps) and the real-space XC raster via the exact
-// FFT fractional shift ρ(W·x+τ) (SymmetrizeRaster over SpaceGroup::DirectOps).  So the IBZ-reduced total now
+// e^{+2πi(Um)·τ} phase (SymmetrizeGMap over SpaceGroup::Ops) and the real-space XC raster via the exact
+// FFT fractional shift ρ(W·x+τ) (SymmetrizeRaster over SpaceGroup::Ops).  So the IBZ-reduced total now
 // reproduces the full-mesh Γ-centred 2×2×2 exactly (was −8.259, ~0.48 Ha off, under the old τ=0 W-only guard).
 TEST(GPW_Si, k222_Imp_CP2K)
 {
@@ -2079,7 +2079,7 @@ void WithSi(double a0, bool stated, const char* label,
     const auto setup=SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(3,3,3)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
     auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, CarryRule::AO, /*relaxCell*/true);
     const PESGeometry ref=run.surface->Reference();
-    const CellWyckoffMap map(ref, setup->lattice.GetSpaceGroup(), ElasticModel{}, 1e-4*a0);
+    const CellWyckoffMap map(ref, setup->DetectedSymmetry(setup->lattice));
     ASSERT_EQ(map.Dimension(), 1u) << "diamond's one free coordinate is the cubic constant";
     body(*run.surface, map);
 }

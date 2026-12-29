@@ -300,16 +300,13 @@ void CholeskySolve(std::vector<double> A, std::vector<double>& B, size_t n, size
 }
 } //anonymous namespace
 
-SiteMultipoles::ChannelAction SiteMultipoles::MakeChannelAction(const std::vector<Matrix3D<double>>& W,
-                                                                const std::vector<std::vector<size_t>>& image) const
+SiteMultipoles::ChannelAction SiteMultipoles::MakeChannelAction(const Symmetry::SymmetryRelatedAtoms& atoms) const
 {
-    if (W.size()!=image.size() || W.empty())
-        throw std::invalid_argument("SiteMultipoles::MakeChannelAction: one site permutation per op, and at least one op");
-    for (const auto& perm : image)
-    {
-        if (perm.size()!=NumSites()) throw std::invalid_argument("SiteMultipoles::MakeChannelAction: a site permutation of the wrong length");
-        for (size_t b : perm) if (b>=NumSites()) throw std::invalid_argument("SiteMultipoles::MakeChannelAction: a site index out of range");
-    }
+    if (atoms.NumAtoms()!=NumSites())
+        throw std::invalid_argument("SiteMultipoles::MakeChannelAction: "+std::to_string(atoms.NumAtoms())+" atoms for "+std::to_string(NumSites())+" sites");
+    const std::vector<Matrix3D<double>>& W=atoms.Rotations();
+    std::vector<std::vector<size_t>> image(W.size(), std::vector<size_t>(NumSites()));
+    for (size_t k=0; k<W.size(); k++) for (size_t a=0; a<NumSites(); a++) image[k][a]=atoms.ImageOf(k,a);
     // Generic directions (a Fibonacci sphere), NOT the angular rule's: a low-degree rule is too small, and its own symmetry makes the high-l
     // harmonics linearly dependent on it (H₂O at the test rung: a singular normal matrix).  2(lMax+1)^2 of them over-determine every block.
     const size_t nD=2*itsNLM;
@@ -321,7 +318,7 @@ SiteMultipoles::ChannelAction SiteMultipoles::MakeChannelAction(const std::vecto
         dirs[d]=rvec3_t(rho*std::cos(phi),rho*std::sin(phi),z);
         Ylm(dirs[d],&yU[d*itsNLM]);
     }
-    ChannelAction act{image,std::vector<std::vector<std::vector<double>>>(W.size(),std::vector<std::vector<double>>(itsLMax+1))};
+    ChannelAction act{std::move(image),std::vector<std::vector<std::vector<double>>>(W.size(),std::vector<std::vector<double>>(itsLMax+1))};
     for (size_t k=0; k<W.size(); k++)
     {
         for (size_t d=0; d<nD; d++) Ylm(W[k]*dirs[d],&yW[d*itsNLM]);

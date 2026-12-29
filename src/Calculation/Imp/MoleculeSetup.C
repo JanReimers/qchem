@@ -23,6 +23,7 @@ import qchem.Reporting;            // report::json: the candidates' detail
 import qchem.Structure.MeshFactory;   // StructureMeshMaker<S>: each geometry point's mesh maker, typed where S is known (V-MESH-FACTORY)
 import qchem.Symmetry.Molecule.PointGroup;     // DetectPointGroup: the point group the mesh's policy names (policy MeshSymmetry)
 import qchem.StatedOccupationPolicy;   // policy StatedOccupations: a stated per-irrep fill
+import qchem.Symmetry.Molecule.SymmetryAxes;   // how far the atoms are from that group
 import qchem.Symmetry.Molecule.AbelianGroup;   // BuildAbelianGroup: its D2h-type subgroup, the ops the mesh is made invariant under
 
 namespace qchem
@@ -411,10 +412,11 @@ std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(cons
             "answer then depends on how the deck orients the molecule, at the mesh's orientation error.  To fix this, please state angRot 0");
         return none;
     }
-    // The geometry must carry H to the mesh's precision, not just to the detection tolerance (measured after the maker's polish).
+    // The geometry must carry H to the mesh's precision, not just to the detection tolerance (measured on axes taken from the atoms, as the maker does).
     std::vector<Symmetry::SymOp> ops;
     for (const auto& op : H.ops) ops.push_back({op.W, rvec3_t(0,0,0)});
-    const double d=PointGroupGeometryError(point, ops);
+    const auto   axes=SM::SymmetryAxes::Detect(pts, ops);
+    const double d=axes ? axes->LargestMiss() : std::numeric_limits<double>::infinity();
     if (d>kMeshGeometryTol)
     {
         std::ostringstream o; o << std::scientific << std::setprecision(1) << d;

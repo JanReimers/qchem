@@ -1712,5 +1712,8 @@ namespace qchem::Symmetry {
         rvec3_t tau;
         SpinAction sigma = SpinAction::None;
     };
+    SymOp Compose(const SymOp& a, const SymOp& b);
+    bool SameLinearPart(const Matrix3D<double>& a, const Matrix3D<double>& b, double tol);
+    bool SameModLattice(const SymOp& a, const SymOp& b, double tolW, double tolTau);
 }
 

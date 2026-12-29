@@ -120,7 +120,7 @@ struct OptimizerOptions
     //! Gaussian's 4.5e-4 / 3.0e-4 / 1.8e-3), and the energy change eps.  The energy noise is eps too: the run's grids are sized per point
     //! from eps, so two nearby points' energies agree to about eps and no better.  The stepper keeps its defaults.
     static OptimizerOptions FromEps(double eps, const ForceThresholdCalibration& cal={});
-    Optimize::GradientStepValue Rule() const;
+    std::unique_ptr<Optimize::StoppingRule> Rule() const;   //!< the stopping rule these thresholds make
 };
 
 //! The \c Algorithm::Auto policy's switch: BFGS-RFO diagonalises the dense n x n step-space projector every step (O(n³): 1e9 flops at

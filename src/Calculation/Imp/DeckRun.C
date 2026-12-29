@@ -3,6 +3,7 @@
 module qchem.Deck;
 import qchem.Deck.Internal;   // the deck's shared implementation (D-DECK-SRP); its Imp units only
 import std.compat;
+import qchem.Symmetry.StructureSymmetry;   // the group a relaxation or a gradient keeps
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Gaussian.Point.BasisFiles;   // BasisFileOfName / BasisFileChecksum: a basis is named by its file stem
@@ -470,21 +471,19 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
             PESGeometry ref;
             ref.cell=S->lattice.GetUnitCell().GetCellMatrix();
             S->structure->ForEachSite([&](int Z, const rvec3_t& r, bool){ ref.R.push_back(r); ref.Z.push_back(Z); });
-            const std::vector<Symmetry::SymOp> ops=S->DetectedOps(S->lattice);
-            double aMax=0.0;   // the map's symmetry check at the detection tolerance, in bohr (as MakeSolidGeometryRun)
-            for (size_t j=0;j<3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(0,j)*(*ref.cell)(0,j)+(*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)));
+            const Symmetry::StructureSymmetryPtr symmetry=S->DetectedSymmetry(S->lattice);
             const std::vector<rvec3_t>& F=*G.point.forces;
             rvec_t g; std::vector<rvec3_t> Fsym; std::optional<rmat3_t> sigSym; size_t nInt=0, nCell=0, held=0;
             if (a.cell)
             {
-                const CellWyckoffMap m(ref, ops, ElasticModel{}, 1e-4*aMax);
+                const CellWyckoffMap m(ref, symmetry);
                 g=m.Project(m.Start(), m.Gradient(m.Start(), G.point));
                 Fsym=m.Internal().SymmetricPart(F); sigSym=m.SymmetricStressPart(*G.point.stress);
                 nInt=m.InternalDimension(); nCell=m.CellDimension(); held=m.HeldModes();
             }
             else
             {
-                const WyckoffMap m(ref, ops, 1e-4*aMax);
+                const WyckoffMap m(ref, symmetry);
                 g=m.Project(m.Start(), m.Gradient(m.Start(), G.point));
                 Fsym=m.SymmetricPart(F); nInt=m.Dimension(); held=m.HeldModes();
             }
@@ -506,13 +505,13 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
                 rj["stress"]=sj; rj["stress_GPa"]=sg; rj["pressure_GPa"]=-(s(0,0)+s(1,1)+s(2,2))/3.0*toGPa;
             }
             std::vector<double> gv; for (size_t i=0;i<g.size();++i) gv.push_back(g[i]);
-            rj["map"]={{"groupOrder",ops.size()},{"wyckoffParameters",nInt},{"strains",nCell},{"heldModes",held},
+            rj["map"]={{"groupOrder",symmetry->NumOps()},{"wyckoffParameters",nInt},{"strains",nCell},{"heldModes",held},
                        {"units","bohr (q), Ha/bohr (g); q = the free Wyckoff parameters then the free strains (CellWyckoffMap)"}};
             rj["g"]=gv; rj["maxAbsG"]=maxG;
             rj["offGroup"]={{"maxForce",offF},{"maxStress",a.cell ? json(offS) : json(nullptr)}};
             std::ostringstream os;
             os<<std::setprecision(12)<<"E "<<G.point.energy<<" Ha; max|g| "<<std::scientific<<std::setprecision(3)<<maxG<<" Ha/bohr over "
-              <<nInt<<" Wyckoff + "<<nCell<<" strain coordinate(s) of a "<<ops.size()<<"-op group; off-group |F| "<<offF;
+              <<nInt<<" Wyckoff + "<<nCell<<" strain coordinate(s) of a "<<symmetry->NumOps()<<"-op group; off-group |F| "<<offF;
             if (a.cell) os<<", |sigma| "<<offS<<" Ha/bohr^3; P "<<std::fixed<<std::setprecision(4)<<rj["pressure_GPa"].get<double>()<<" GPa";
             pr.summary=os.str(); pr.ok=true;
             qchem::report::Console()<<"[gradient] "<<pr.summary<<std::endl;

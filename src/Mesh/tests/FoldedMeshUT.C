@@ -13,6 +13,7 @@
 #include <vector>
 
 import qchem.Mesh.Folded;
+import qchem.Symmetry.StructureSymmetry;
 import qchem.Mesh.Builder;
 import qchem.Types;
 
@@ -159,7 +160,7 @@ TEST(FoldedMesh, GreySemanticsAverageEachChannelAndSoEraseAStaggeredMoment)
     for (size_t i=0;i<4;i++) EXPECT_NEAR(m[i], 0.0, 1e-15);
 }
 
-// The per-orbit view: one point per orbit at the orbit's summed weight, CopyOut back, and a site action that must be a permutation.
+// The per-orbit view: one point per orbit at the orbit's summed weight, CopyOut back, and the atoms of the site blocks.
 TEST(FoldedMesh, TheRepresentativeMeshCarriesTheOrbitWeights)
 {
     qcMesh::MeshBuilder b;
@@ -176,22 +177,25 @@ TEST(FoldedMesh, TheRepresentativeMeshCarriesTheOrbitWeights)
     const rvec_t want{10.0, 10.0, 20.0, 20.0, 30.0, 30.0};
     for (size_t i=0;i<6;i++) EXPECT_EQ(full[i], want[i]);
     EXPECT_THROW(fm.CopyOut(rvec_t{1.0, 2.0}), std::invalid_argument);
-    EXPECT_FALSE(fm.HasSiteAction());
+    EXPECT_FALSE(fm.RelatedAtoms());
     rvec3vec_t g(1, rvec3_t(0,0,0));
     EXPECT_THROW(fm.SymmetrizeSiteVectors(g), std::logic_error);
     EXPECT_THROW(FoldedMesh().MakeRepresentativeMesh(), std::logic_error) << "a free run has no orbits to represent";
 }
 
-TEST(FoldedMesh, ASiteActionMustPermuteTheSiteBlocks)
+TEST(FoldedMesh, TheRelatedAtomsAreTheSiteBlocks)
 {
     auto mesh=std::make_shared<const qcMesh::Mesh>(rvec3vec_t{rvec3_t(1,0,0), rvec3_t(-1,0,0)}, rvec_t{1.0,1.0}, std::vector<size_t>{0,1});
     SL::Fold f;
     f.owner={0,0}; f.repRaw={0}; f.starSize={2}; f.members={{{0,0},{1,1}}};
-    f.stab={{0}};   // only the identity fixes the rep: a site action supplies rotations, so the fold carries its stabilisers
+    f.stab={{0}};   // only the identity fixes the rep: the atoms supply rotations, so the fold carries its stabilisers
     const Matrix3D<double> I(1,0,0, 0,1,0, 0,0,1), Mx(-1,0,0, 0,1,0, 0,0,1);
-    EXPECT_THROW(FoldedMesh(mesh, f, FoldedMesh::SiteAction{{I, Mx}, {{0,1},{1,1}}}), std::runtime_error) << "not a permutation";
-    EXPECT_THROW(FoldedMesh(mesh, f, FoldedMesh::SiteAction{{I}, {{0,1},{1,0}}}), std::runtime_error) << "one rotation per image";
-    const FoldedMesh fm(mesh, f, FoldedMesh::SiteAction{{I, Mx}, {{0,1},{1,0}}});
+    const std::vector<Symmetry::SymOp> ops{{I, rvec3_t(0,0,0)}, {Mx, rvec3_t(0,0,0)}};
+    auto atoms=[&](std::vector<int> Z, std::vector<rvec3_t> r) {return Symmetry::StructureSymmetry::Detect(Z, r, ops, 1e-6).TakeValue();};
+    EXPECT_THROW(FoldedMesh(mesh, f, atoms({1}, {rvec3_t(0,0,0)})), std::runtime_error) << "one atom, two site blocks";
+    EXPECT_THROW(FoldedMesh(nullptr, f, atoms({1}, {rvec3_t(0,0,0)})), std::runtime_error) << "atoms without a mesh";
+    EXPECT_THROW(FoldedMesh(mesh, f, std::shared_ptr<const Symmetry::SymmetryRelatedAtoms>()), std::invalid_argument) << "no atoms";
+    const FoldedMesh fm(mesh, f, atoms({1,1}, {rvec3_t(1,0,0), rvec3_t(-1,0,0)}));
     rvec3vec_t g{rvec3_t(0.5,0.2,0), rvec3_t(-0.5,0.2,0)};   // covariant under the x mirror: fixed
     fm.SymmetrizeSiteVectors(g);
     EXPECT_NEAR(g[0].x, 0.5, 1e-15); EXPECT_NEAR(g[1].x, -0.5, 1e-15); EXPECT_NEAR(g[0].y, 0.2, 1e-15);

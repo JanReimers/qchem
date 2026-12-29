@@ -274,12 +274,11 @@ private:
 
 std::unique_ptr<CoulombOperator> RadialPoissonCoulomb::MakeOnRepresentatives(const FoldedMesh& folded) const
 {
-    if (!folded.HasFold() || !folded.HasSiteAction()) return nullptr;
+    if (!folded.HasFold() || !folded.RelatedAtoms()) return nullptr;
     if (folded.size()!=itsSites->NumPoints())
         throw std::logic_error("qcMesh::RadialPoissonCoulomb::MakeOnRepresentatives: the folded mesh has "+std::to_string(folded.size())
                                +" points, this operator's sites "+std::to_string(itsSites->NumPoints()));
-    const FoldedMesh::SiteAction& sa=folded.GetSiteAction();
-    return std::make_unique<RadialPoissonOnRepresentatives>(itsSites,folded.RepresentativeIndices(),itsSites->MakeChannelAction(sa.W,sa.image));
+    return std::make_unique<RadialPoissonOnRepresentatives>(itsSites,folded.RepresentativeIndices(),itsSites->MakeChannelAction(*folded.RelatedAtoms()));
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------

@@ -7,6 +7,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    M_SphericalRep.C
    M_CharacterTable.C
    M_SALC.C
+   OperationOnFunctionsUT.C   # a representation matrix against the functions it moves, of a molecule and of a crystal
    L_SpaceGroup.C
    L_Fold.C
    L_BandPathHPKOT.C    # the HPKOT band path on known cells: Si cF2 = the fcc preset, rutile tP1 and hcp hP2 in permuted cells, a triclinic aP (2026-12-11)
@@ -14,6 +15,10 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    IsotypicDecompositionUT.C   # a rep's irreps, projectors, branching, labelling (V1.40, moved from UTHamiltonian ManifoldSymmetry.*)
    RepresentationUT.C   # Representation<T> + the spin-pair projector on hand-built reps (V-BS-SYMMETRY S3)
    FaceMissingQN.C      # R4 gate: a QN accessor asked of another family's label is a FaceMissing naming it (lane G 2026-12-12)
+   StructureSymmetryUT.C      # one object behind two faces: found groups pass whole, and what is no group is refused
+   SymmetryRelatedAtomsUT.C   # each atom's image, orbits, site rotations, averages, and the refusals
+   SymmetricMovesUT.C   # the displacements and strains that keep the symmetry, against the group averages
+   SymmetryAxesUT.C     # a molecule's perpendicular axes, sharpened on the atoms, and the refusals
    StarTableUT.C        # the cached star table against the per-op averages it replaces (lane B star-table landing)
    LabelsUT.C           # the angular and spin display labels, moved from qcCommon's qchem.Strings (qcCommon review 2026-12-22)
    BlockedMatrixUT.C    # tBlockedMatrix / BlockedMatrix: blocks by irrep, ReadOnly shares, whole-run sums (V-BLOCKED-MATRIX step A)

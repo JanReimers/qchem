@@ -1,11 +1,14 @@
-//! \file
+// File: Symmetry/Molecule/LMultipletRep.C
+
+//! \brief qchem.Symmetry.Molecule.LMultipletRep: how the functions of one \f$l\f$ on one atom mix under a rotation.
 //! \ingroup qcSymmetry
-//! \brief Abstract per-LMultiplet operation representation -- the angular capability an \c AoLMultiplet needs, as an
-//! abstraction (Dependency Inversion): "given an orthogonal operation \f$R\f$, hand me the
-//! \f$n_c\times n_c\f$ rep matrix on my components."  Concrete implementations know whether the components
-//! are Cartesian monomials (\c CartesianLMultipletRep) or real solid harmonics (\c SphericalLMultipletRep); the
-//! whole-basis rep-builder (\c BuildOperationRep) depends only on THIS interface, so it neither branches on
-//! angular kind nor imports the concretes.
+//!
+//! The face of one set of functions, for code that need not know whether they are \f$x^ay^bz^c\f$ (\ref SymmetryCartesianRep_usage "CartesianLMultipletRep") or real
+//! spherical harmonics (\ref SymmetrySphericalRep_usage "SphericalLMultipletRep").
+//!
+//! \anchor SymmetryLMultipletRep_usage
+//! \par Usage
+//! \include Symmetry/examples/LMultipletRep.C
 export module qchem.Symmetry.Molecule.LMultipletRep;
 import std.compat;
 export import qchem.Types;       // rmat_t, rmat3_t (the fixed 3x3 operation matrix)
@@ -14,26 +17,19 @@ import qchem.Math.SolidHarmonics;       // Math::Monomial (the Monomials() soft 
 export namespace qchem::Symmetry::Molecule
 {
 
-//! \brief One LMultiplet's operation rep.  \c Rep(R) is the \f$n_c\times n_c\f$ matrix \f$D(b,a)\f$ with
-//! \f$\phi_a(R^{-1}r)=\sum_b D(b,a)\,\phi_b(r)\f$ on the LMultiplet's components (in the LMultiplet's own order).
-//! \f$R\mapsto D(R)\f$ is a faithful representation: \f$D(R_1)D(R_2)=D(R_1R_2)\f$.  Unnormalized -- the
-//! whole-basis builder applies the per-component normalization separately.
+//! \brief The functions of one \f$l\f$ on one atom, seen by a rotation.
 class LMultipletRep
 {
 public:
     virtual ~LMultipletRep() {}
     virtual size_t nComponents() const = 0;
+    //! \brief The matrix \f$D\f$ with \f$\phi_a(R^{-1}r)=\sum_b D(b,a)\,\phi_b(r)\f$; \f$D(R_1)D(R_2)=D(R_1R_2)\f$.
+    //!
+    //! For the functions without their norms: \c BuildOperationRep adds those.
     virtual rmat_t Rep(const rmat3_t& R) const = 0;
-    //! \brief The LMultiplet's angular momentum \f$l\f$ -- the DEGREE of its components.  Both concretes know it
-    //! (a Cartesian LMultiplet from its monomials, a spherical one from its harmonics' expansions); a consumer
-    //! selecting a Hubbard MANIFOLD by (site, \f$l\f$) needs it said, not inferred from a component count
-    //! (which would read a Cartesian d LMultiplet, 6 components, as something it is not).  (+U, 2026-09-19.)
+    //! \brief \f$l\f$, the degree of the functions.  Ask, do not count: six functions may be \f$x^ay^bz^c\f$ with \f$l=2\f$.
     virtual int    L() const = 0;
-    //! \brief The component list AS Cartesian monomials, for LMultiplets whose components ARE Cartesian
-    //! monomials (\c CartesianLMultipletRep answers; any other kind answers empty = "not my language").
-    //! A SOFT capability for consumers needing the Cartesian composition -- the spherical lattice
-    //! view's \f$C_l\f$ builder (doc/SphericalLatticePlan.md I1) -- without a concrete-class cast;
-    //! \c BuildOperationRep itself never calls it, so the rep abstraction stays angular-agnostic.
+    //! \brief The exponents \f$(a,b,c)\f$ when the functions are \f$x^ay^bz^c\f$, in their order; empty for any other kind.
     virtual std::vector<Math::Monomial> Monomials() const {return {};}
 };
 

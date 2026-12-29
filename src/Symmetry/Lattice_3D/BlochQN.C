@@ -1,7 +1,14 @@
 // File: Symmetry/Lattice_3D/BlochQN.C  A Quantum Number translational symmetry, i.e. a wave vector.
-//! \file Symmetry/Lattice_3D/BlochQN.C
-//! \brief A Quantum Number translational symmetry, i.e.
+
+//! \brief qchem.Symmetry.Lattice_3D.BlochQN: the symmetry label of a crystal's block: a k point of a mesh.
 //! \ingroup qcSymmetry
+//!
+//! The label holds whole numbers, the mesh and the position on it, so questions about it have exact answers: whether the orbitals can be real, and whether
+//! two k points differ by a given \f$q\f$.  A \c MeshShift is such a \f$q\f$: a step from one point of the mesh to another.
+//!
+//! \anchor SymmetryBlochQN_usage
+//! \par Usage
+//! \include Symmetry/examples/BlochQN.C
 export module qchem.Symmetry.Lattice_3D.BlochQN;
 import std.compat;
 export import qchem.Types;
@@ -17,28 +24,19 @@ namespace qchem::Symmetry::Lattice_3D {
 
 export class BlochQN;
 
-//! \brief A wave-vector SHIFT q ON A k-MESH'S OWN GRID: an integer number of grid steps \f$\Delta ik\f$ on a
-//! mesh of \f$N\f$ divisions, \f$q=\Delta ik/N\f$ (fractional reciprocal coordinates).
-//! (doc/LinearResponsePlan.md §3 row S1, stage R0.)
+//! \brief A wave vector \f$q\f$ that leads from one point of a k mesh to another.
 //!
-//! ★ WHY IT IS A TYPE AND NOT A \c rvec3_t.  A linear response couples block k to block k+q, and the k+q
-//! block must EXIST -- which it does exactly when q is a difference of mesh points.  A float q can be off the
-//! mesh; this type cannot, because only a mesh point (\c BlochQN::CommensurateShifts) can construct one.  An
-//! off-mesh q is therefore UNREPRESENTABLE rather than checked (build failure over runtime failure, user
-//! 2026-08).  For every MeshShift, k+q IS a mesh point, shifted Monkhorst-Pack meshes included, because q is
-//! a difference of two of them.
-//! \note In our Bloch gauge (phase \f$e^{i\mathbf k\cdot\mathbf R_n}\f$ over integer lattice offsets,
-//! GPW_Evaluator / LatticeSum1E) \f$\phi_{k+G}\equiv\phi_k\f$, so "k+q modulo a reciprocal lattice vector"
-//! is a pure index map with no G-phase to carry -- unlike QE's \f$e^{i(\mathbf k+\mathbf G)\cdot\mathbf r}\f$
-//! basis, which needs its \c ikqs table.
+//! A response at \f$q\f$ couples the block at \f$k\f$ to the one at \f$k+q\f$, which exists only when \f$q\f$ is a difference of two mesh points.  Only
+//! \c BlochQN::CommensurateShifts makes a \c MeshShift, so one that does not fit the mesh cannot exist.
+//! \note Our Bloch functions are the same at \f$k\f$ and \f$k+G\f$, so \f$k+q\f$ may leave the first cell without a phase.
 export class MeshShift : public virtual qchem::Symmetry::SelectionRule, public virtual qchem::Symmetry::WaveVectorShift
 {
 public:
-    //! The lattice selection rule: \a bra is \f$k+q\f$ for \a ket (both Bloch points of THIS mesh).
+    //! Is \a bra the point \f$k+q\f$ for \a ket?
     virtual bool Couples(const qchem::Symmetry::Symmetry& bra, const qchem::Symmetry::Symmetry& ket) const override;
-    ivec3_t Grid () const {return N;}    //!< the k-mesh divisions this shift lives on
-    ivec3_t Steps() const {return d;}    //!< \f$\Delta ik\f$, reduced into [0, N)
-    virtual rvec3_t q() const override;  //!< \f$\Delta ik/N\f$, fractional reciprocal coordinates, in [0, 1)
+    ivec3_t Grid () const {return N;}    //!< the divisions of the mesh
+    ivec3_t Steps() const {return d;}    //!< the steps along each axis, in [0, N)
+    virtual rvec3_t q() const override;  //!< steps / N, in fractional reciprocal coordinates
     bool    IsZero() const {return d.x==0 && d.y==0 && d.z==0;}
 private:
     friend class BlochQN;
@@ -47,49 +45,32 @@ private:
 };
 export std::ostream& operator<<(std::ostream&, const MeshShift&);
 
+//! \brief The k point \f$(i+s)/N\f$ of a mesh with \f$N\f$ divisions and shift \f$s\f$.
 export class BlochQN : public virtual qchem::Symmetry::Symmetry
 {
 public:
-    //! \a _N = BZ-grid divisions, \a _ik = integer grid index (0..N, used for the sequence index / identity),
-    //! \a _shift = the fractional Monkhorst-Pack offset in grid steps so \f$k=(ik+shift)/N\f$: \a shift=0 is the
-    //! Γ-centred grid; \a shift=½ is the classic MP offset (\f$k=\pm¼\f$ for \f$N=2\f$, i.e. CP2K's default).
-    //! \a _weight = the block's BZ integration weight \f$w_k\f$ (the k-mesh layer's currency: \f$1/N\f$ on an
-    //! unfolded mesh, star/\f$N\f$ for an IBZ wedge representative; \f$\sum_\mathrm{blocks} w_k=1\f$).
-    //! INTERNALLY the ATOM NLMANIFOLD CONVENTION applies (user design, 2026-08-04): the star multiplicity
-    //! \f$w_k N_\mathrm{mesh}\f$ (asserted integer) is carried as the block's spatial DEGENERACY -- one stored
-    //! representative stands for its whole k-star, exactly like an atom's NLManifold stores one radial with
-    //! degeneracy \f$2l+1\f$ -- and \c GetWeight returns the UNIFORM per-point \f$1/N_\mathrm{mesh}\f$.  The
-    //! physical invariant \f$w_k\times\f$(per-block quantity) is unchanged: occupations/densities/entropy pick
-    //! up the star through the degeneracy-driven fill (\c Crystal_EC::GetN scales with it), the weight drops to
-    //! \f$1/N\f$, and an unfolded mesh (star = 1) is bit-identical to the old convention.
+    //! \a _N: the divisions of the mesh.  \a _ik: the point's whole-number position.  \a _shift: the shift in steps of the mesh, 0 for a mesh through \f$\Gamma\f$ and 1/2
+    //! for the usual Monkhorst-Pack one.  \a _weight: the point's share of the full mesh, \f$1/N\f$ for a point alone and more for one that stands for its star.
+    //!
+    //! The size of the star, \f$wN\f$, becomes the label's degeneracy, and \c GetWeight is always \f$1/N\f$.  An atom's level does the same: one radial function stands for
+    //! \f$2l+1\f$ orbitals.
     BlochQN(ivec3_t _N, ivec3_t _ik, double _weight=1.0, rvec3_t _shift={0,0,0});
     virtual size_t SequenceIndex() const override;
-    virtual IndexSpaceKey Space() const override;     //!< the mesh N and its shift: \c Family::Bloch
-    //! Spatial degeneracy = the k-star multiplicity of this block (1 on an unfolded mesh; the star size on
-    //! an IBZ wedge).  Spin rides on top via \c Irrep, so a wedge band level holds \f$2\cdot\f$star electrons.
+    virtual IndexSpaceKey Space() const override;     //!< the mesh and its shift
+    //! The size of the star the point stands for; 1 on a full mesh.
     virtual size_t GetDegeneracy() const override {return star;}
     virtual size_t GetPrincipleOffset() const override  {return 1;}
     virtual double GetWeight() const override; // the UNIFORM per-point sampling weight 1/N_mesh (star lives in GetDegeneracy)
-    //! A k-STAR of band levels is one symmetry-degenerate multiplet of the crystal group -- let the
-    //! EnergyLevels reporting layer merge equal-eigenvalue levels across k-blocks (Symmetry doc).
+    //! The points of a star have the same bands, so equal levels at two k points are one level.
     virtual bool   MergeAcrossIrreps() const override {return true;}
-    //! \brief TRIM test: real iff \f$2k\equiv 0\pmod{\mathrm{recip.\ lattice}}\f$, i.e.
-    //! \f$N_i\,|\,2(ik_i+\mathrm{shift}_i)\f$ per component -- EXACT integer arithmetic on the ctor's
-    //! integer grid data, no float-k tolerance (doc/RealComplexPlan.md Step 1; the phases themselves are
-    //! exactly \f$\pm1\f$ there by Step 0).  \f$\Gamma\f$ and zone-boundary half-integer k answer yes; a
-    //! shifted (MP \f$\mathrm{shift}=\tfrac12\f$, even N) mesh point does not.
+    //! \brief Is \f$2k\f$ a reciprocal-lattice vector?  Decided in whole numbers, so exactly.  \f$\Gamma\f$ and the points half-way to a neighbour say yes.
     virtual bool   IsReal() const override {return isReal;}
     virtual std::string GetLabel() const override;   //!< k in fractional reciprocal coordinates, "(0.5,0,0)"
 
     rvec3_t   Getk() const {return k;}
-    //! \brief The q-mesh of \a Nq divisions ON THIS k-mesh: every \f$q=iq/N_q\f$, as MeshShifts.  Its
-    //! \f$\prod N_q\f$ points are the supercell images a monochromatic response sums over.
-    //! FAILS (a value, not a throw -- the caller chose the q-mesh and can choose another) unless \f$N_q\f$
-    //! divides \f$N\f$ per axis: that is the commensurability every DFPT code requires (QE's hp.x: "limited to
-    //! q point grids that are commensurate with the k point grid").
+    //! \brief The points \f$q\f$ of a mesh with \a Nq divisions.  Fails, with the reason, unless \a Nq divides this point's mesh along each axis.
     Outcome<std::vector<MeshShift>,std::string> CommensurateShifts(ivec3_t Nq) const;
-    //! Is THIS point \f$k+q\f$ for \a k (same mesh, same Monkhorst-Pack shift), modulo a reciprocal lattice
-    //! vector?  Exact integer arithmetic; a \a q or \a k from a different mesh answers false.
+    //! Is this point \f$k+q\f$, up to a reciprocal-lattice vector?  False when \a k or \a q belongs to another mesh.
     bool IsShiftOf(const BlochQN& k, const MeshShift& q) const;
 
 private:
@@ -101,15 +82,12 @@ private:
     bool    isReal; //TRIM fact N_i | 2(ik_i+shift_i), computed EXACTLY in the ctor (see IsReal).
 };
 
-//! \brief Pry the Bloch wave vector \f$k\f$ (fractional) out of an abstract symmetry handle.
-//! Throws qchem::FaceMissing (naming the label found) if the symmetry is not a BlochQN.  Mirrors Symmetry::Atom::Getl / Getκ:
-//! an IBS constructor is handed an abstract \c sym_t and uses this helper to extract the one
-//! piece of concrete information it needs (here, the crystal momentum).
+//! \brief The wave vector of a label, in fractional reciprocal coordinates.  Throws \c qchem::FaceMissing, with the label's name, when it has none.
 export rvec3_t Getk(const sym_t&);
 export rvec3_t Getk(const qchem::Symmetry::Symmetry&);
-//! Pry the same way (FaceMissing on a non-Bloch handle): is \a kq the point \f$k+q\f$ for \a k?
+//! Is \a kq the point \f$k+q\f$ for \a k?  Throws as \c Getk does.
 export bool IsShiftOf(const qchem::Symmetry::Symmetry& kq, const qchem::Symmetry::Symmetry& k, const MeshShift& q);
-//! The q-mesh of \a Nq divisions on \a anyK's k-mesh (see \c BlochQN::CommensurateShifts).
+//! \c BlochQN::CommensurateShifts for a label of any type.  Throws as \c Getk does.
 export Outcome<std::vector<MeshShift>,std::string> CommensurateShifts(const qchem::Symmetry::Symmetry& anyK, ivec3_t Nq);
 } // namespace qchem::Symmetry::Lattice_3D
 

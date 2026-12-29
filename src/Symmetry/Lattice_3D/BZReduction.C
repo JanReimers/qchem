@@ -1,7 +1,4 @@
 // File: Symmetry/Lattice_3D/BZReduction.C  Irreducible-BZ reduction of a Monkhorst-Pack mesh.
-//! \file Symmetry/Lattice_3D/BZReduction.C
-//! \brief Irreducible-BZ reduction of a Monkhorst-Pack mesh.
-//! \ingroup qcSymmetry
 //
 // Tier A of the space-group plan (doc/OldPlans/SpaceGroupPlan.md): fold a uniform Monkhorst-Pack
 // k-mesh under the crystal point group (+ time reversal) into its irreducible wedge, with
@@ -10,6 +7,16 @@
 //
 // Takes the reciprocal-space integer ops directly (from SpaceGroup::ReciprocalPointOps) so
 // this stays free of qcStructure -- the KMesh <-> IBZ adapter lives in the caller.
+
+//! \brief qchem.Symmetry.Lattice_3D.BZReduction: the k points of a regular mesh that a crystal needs, with their weights.
+//! \ingroup qcSymmetry
+//!
+//! An energy band has one value on every k point of a star, so one point per star is enough, with the size of the star as its weight.  The sum over the mesh does
+//! not change.
+//!
+//! \anchor SymmetryBZReduction_usage
+//! \par Usage
+//! \include Symmetry/examples/BZReduction.C
 export module qchem.Symmetry.Lattice_3D.BZReduction;
 import std.compat;
 export import qchem.Types;       // ivec3_t, rvec3_t

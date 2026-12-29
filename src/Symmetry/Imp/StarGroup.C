@@ -3,7 +3,6 @@ module qchem.Symmetry.StarGroup;
 import std.compat;
 import qchem.Constants;   // π
 import qchem.Symmetry.Lattice_3D.Fold;         // FoldGVectors (the general fold), IsClosedGroup
-import qchem.Symmetry.Lattice_3D.SpaceGroup;   // ImageOfGIndex: the one plane-wave rule (m -> W^T m, e^{+2πi m·τ})
 import qchem.Vector3D;    // KeyString (KeyFragment: exact, never a printed double)
 import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 
@@ -33,6 +32,15 @@ long long PackG(const ivec3_t& m)
 }
 }
 
+GIndexImage ImageOfGIndex(const SymOp& g, const ivec3_t& m)
+{
+    const rvec3_t um=Transpose(g.W)*rvec3_t(double(m.x), double(m.y), double(m.z));
+    const ivec3_t mi((int)std::lround(um.x), (int)std::lround(um.y), (int)std::lround(um.z));
+    const double off=std::fabs(um.x-mi.x)+std::fabs(um.y-mi.y)+std::fabs(um.z-mi.z);
+    if (g.tau.x==0.0 && g.tau.y==0.0 && g.tau.z==0.0) return {mi, dcmplx(1.0, 0.0), off};   // no sincos: a symmorphic op is a permutation
+    return {mi, std::polar(1.0, 2.0*π*(m.x*g.tau.x + m.y*g.tau.y + m.z*g.tau.z)), off};
+}
+
 GIndexSpace::GIndexSpace(std::vector<ivec3_t> gs) : itsGs(std::move(gs))
 {
     itsKey.space="G";
@@ -51,7 +59,7 @@ bool GIndexSpace::Images(const SymOp& g, std::span<int> img, std::span<dcmplx> p
     }
     for (size_t i=0;i<itsGs.size();++i)
     {
-        const Lattice_3D::GIndexImage im=Lattice_3D::ImageOfGIndex(g, itsGs[i]);
+        const GIndexImage im=ImageOfGIndex(g, itsGs[i]);
         if (im.offLattice>1e-6) return false;   // not a G-index map (FoldGVectors' test): the per-op route decides
         const auto it=itsLookup->find(PackG(im.m));
         img[i]  =it==itsLookup->end() ? -1 : it->second;

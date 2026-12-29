@@ -271,6 +271,37 @@ TEST(BlockedMatrix, IrrepsOfTwoFamiliesOrMeshesAreTwoKeys)
     EXPECT_EQ(std::as_const(k)[k222](0,0), 1.0);
 }
 
+//! Two matrices whose blocks agree in index and size but belong to two index spaces are two shapes: no trace, no sum.
+TEST(BlockedMatrix, MatricesOfTwoIndexSpacesDoNotCombine)
+{
+    const Irrep l1(Spin::Up, Symmetry::YFactory(1)), unit(Spin::Up, std::make_shared<const UnitQN>());
+    ASSERT_EQ(l1.SequenceIndex(), unit.SequenceIndex());
+    tBlockedMatrix<double> a, b;
+    a[l1]=Block(3,1.0); b[unit]=Block(3,2.0);
+    EXPECT_FALSE(a.SameShape(b));
+    EXPECT_THROW(Tr(a,b), std::logic_error);
+    EXPECT_THROW(a+=b,    std::logic_error);
+    // The mixed trace counts the two blocks of one index as two.
+    tBlockedMatrix<double> d; d[l1]=Block(3,1.0); d[unit]=Block(3,2.0);
+    tBlockedMatrix<double,SpatialIrrep> s; s[SpatialIrrep(l1.sym)]=Block(3,1.0); s[SpatialIrrep(unit.sym)]=Block(3,2.0);
+    EXPECT_NEAR(Tr(d,s), DenseTr(Block(3,1.0),Block(3,1.0))+DenseTr(Block(3,2.0),Block(3,2.0)), 1e-9);
+    tBlockedMatrix<double> part; part[l1]=Block(3,1.0);
+    EXPECT_THROW(Tr(part,s), std::logic_error) << "a density that leaves out a block of the basis";
+}
+
+//! A NaN in either scalar's blocks is the largest element of the whole.
+TEST(BlockedMatrix, MaxAbsKeepsANaNOfEitherScalar)
+{
+    const double nan=std::numeric_limits<double>::quiet_NaN();
+    for (const bool complexBlock : {true, false})
+    {
+        BlockedMatrix m;
+        m.Of<double>()[s_up]=Block(2, complexBlock ? 1.0 : nan);
+        m.Of<dcmplx>()[p_up]=CBlock(2, complexBlock ? nan : 1.0);
+        EXPECT_TRUE(std::isnan(m.MaxAbs())) << (complexBlock ? "complex" : "real");
+    }
+}
+
 // TOOLCHAIN CANARY (user 2026-12-12: "Have lane B check enumerate under modules too.  We should start using these more as we add
 // code."): the C++23 standard views new code is to prefer -- zip, enumerate, keys/values -- compile and run under our libc++
 // `import std` module build.  A toolchain bump that breaks one goes red here, not in a library.

@@ -1,7 +1,14 @@
 // File: Irrep.C  Combine Symmetry with Spin.
-//! \file Symmetry/Irrep.C
-//! \brief Combine Symmetry with Spin.
+
+//! \brief qchem.Symmetry.Irrep: a symmetry label together with a spin, the key of a block of orbitals.
 //! \ingroup qcSymmetry
+//!
+//! Three levels, each with one more quantum number: the spatial label (\c sym_t), \c Irrep with the spin, and \c Orbital_QNs with the number of the level
+//! (\ref SymmetryOrbital_usage "qchem.Symmetry.Orbital").  \c SpatialIrrep is the key of a matrix that does not depend on spin.
+//!
+//! \anchor SymmetryIrrep_usage
+//! \par Usage
+//! \include Symmetry/examples/Irrep.C
 export module qchem.Symmetry.Irrep;
 import std.compat;
 export import qchem.Symmetry;
@@ -9,23 +16,18 @@ export import qchem.Symmetry.Spin;
 
 namespace qchem {
 
-//! \brief A spatial \c Symmetry plus a \c Spin -- the second level of the orbital-QN hierarchy
-//! (\c Symmetry ⊂ \c Irrep ⊂ \c Orbital_QNs, each adding one quantum number).  Value type: it holds the
-//! spin channel \a ms and a polymorphic spatial-symmetry handle \a sym.  Ordered by \c Compare (spatial index, spin, index
-//! space) so irreps sort/deduplicate; degeneracy folds the
-//! spatial degeneracy with the spin degeneracy.
+//! \brief A spatial label and a spin: the key of a block of orbitals.
 export struct Irrep
 {
     Irrep() : ms(Spin::None), sym(0) {};
     Irrep(Spin _ms,const sym_t& _sym);
     virtual ~Irrep();
 
-    virtual size_t  SequenceIndex() const;      //!< combined (spatial, spin) ordering key
+    virtual size_t  SequenceIndex() const;      //!< the label's number and the spin in one number; unique only within one index space
 
-    //! \brief THE KEY ORDER: spatial index, then spin, then the index space -- a strong lexicographic order (CleanCode
-    //! D-IRREP-INDEX-COLLIDE; user ruling 2026-12-16).  Two families' or two meshes' irreps never merge, however their indices
-    //! collide.  Within one space it is the old \c SequenceIndex order exactly; the space is compared LAST and lazily, so a map walk
-    //! pays for it only on a tie.  DO NOT move the space first: it cost 95 -> 331 ns per map find (\c Symmetry::Compare has the record).
+    //! \brief By the label's number, then by spin, then by index space.  A strong order: labels of two families or two k meshes are never equal.
+    // User ruling 2026-12-16 (D-IRREP-INDEX-COLLIDE).  The space comes LAST and is built only on a tie: first, it cost 95 -> 331 ns per map find (the
+    // record is at Symmetry::Compare).
     friend std::strong_ordering Compare(const Irrep& a, const Irrep& b)
     {
         if (const auto c=qchem::SequenceIndex(a.ms)<=>qchem::SequenceIndex(b.ms); a.sym==b.sym) return c;   // one object: spin decides
@@ -36,27 +38,19 @@ export struct Irrep
     friend bool operator<(const Irrep& a, const Irrep& b) {return Compare(a,b)<0;}
     virtual size_t GetDegeneracy() const;       //!< spatial degeneracy times the spin degeneracy
 
-    //! The one text form: the spatial label, plus the spin arrow when there is a spin -- never padded (lane G 2026-12-03: "No Symmetry "
-    //! reached basis.usage, now scf.basisUsage.usage, with its console blank).  What a reader joins on (scf.basisUsage.usage to basis.functions).
+    //! The label's text, followed by the arrow of the spin when there is one: "p↑", "A1".
+    // Never padded: a padded one reached the run report's basisUsage and broke a join (2026-12-03).
     virtual std::string Label() const;
 
     Spin  ms;                                   //!< spin channel (Up/Down/None)
     sym_t sym;                                  //!< spatial symmetry (polymorphic \c Symmetry handle)
-
-    static const size_t ms_max;                 //!< spin radix used to combine spin into \c SequenceIndex
 };
 
-//! \brief THE KEY OF A SPIN-FREE BLOCKED MATRIX: a basis block's SPATIAL symmetry alone (user ruling Q5, 2026-12-13, on lane B's
-//! BasisSet design note: "I agree with your recommendations for Q{4,5,6}").
+//! \brief A spatial label without a spin: the key of a matrix that is the same for both spins, such as the overlap.
 //!
-//! The overlap, kinetic and nuclear matrices do not depend on spin (the user, Q3: "the basis functions don't change with spin, so why
-//! Overlap() spin dependent?"), so they hold ONE block per spatial symmetry.  Keying them by \c Irrep(Spin::None, sym) would give them
-//! the same keys as an UNPOLARIZED density, and then nothing could tell "spin-free, meets every spin" from "unpolarized, meets only
-//! None".  As a key TYPE, spin-freeness is part of the matrix's type: \c tBlockedMatrix<T,SpatialIrrep> cannot be indexed by an
-//! \c Irrep at all, and the mixed \c Tr(D, S) is the one place a density block {ms, Γ} meets its spatial block Γ.  A per-block client
-//! indexes with its basis block's OWN symmetry (\c SpatialIrrep(ibs->GetSymt())), never by taking the spin off a density's irrep.
-//!
-//! Ordered by \c Symmetry::Compare (index, then index space: the symmetry, never the pointer: CLAUDE.md), as \c SymmetryOrder does for \c SymMap.
+//! It is a type of its own because a matrix without spin and the density of an unpolarized calculation are different things: the first meets a block of any spin, the
+//! second has the one channel \c Spin::None.  Take the label from the basis block, not by dropping the spin of an \c Irrep.
+// User ruling Q5, 2026-12-13; Q3: "the basis functions don't change with spin, so why Overlap() spin dependent?"
 export struct SpatialIrrep
 {
     explicit SpatialIrrep(sym_t s);

@@ -47,10 +47,10 @@ TEST(Imposition, AFreeRunImposesNothingAndKeepsTheDetectedMeshGroup)
     const Lattice_3D lat(SiDiamond(), ivec3_t(2,2,2));
     const ImpositionOptions o{.imposeSymmetry=false};
     const CrystalImposition imp=ResolveImposition(lat, o);
-    EXPECT_FALSE(imp.policy.Imposes());
+    EXPECT_FALSE(imp.Imposes());
     EXPECT_TRUE(imp.options==o);
     EXPECT_TRUE(imp.recipFold.empty() && !imp.densityGroup && imp.directDensity.empty() && imp.magneticDirect.empty());
-    const auto& direct=lat.GetSpaceGroup().DirectOps();
+    const auto& direct=lat.GetSpaceGroup().Ops();
     ASSERT_EQ(imp.meshInvariance.size(), direct.size());
     for (size_t i=0;i<direct.size();i++)
     {
@@ -70,7 +70,7 @@ TEST(Imposition, GreyImpositionIsTheDetectedGroupRestrictedToTheMesh)
         const Lattice_3D lat(SiDiamond(), ivec3_t(2,2,2));
         const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .kShift=shift});
         const SL::SpaceGroup& sg=lat.GetSpaceGroup();
-        EXPECT_TRUE(imp.policy.Imposes());
+        EXPECT_TRUE(imp.Imposes());
         EXPECT_TRUE(imp.magneticDirect.empty() && imp.meshInvariance.empty());
         const auto fold=sg.ReciprocalPointOps(true, true);
         ASSERT_EQ(imp.recipFold.size(), fold.size());
@@ -84,7 +84,7 @@ TEST(Imposition, GreyImpositionIsTheDetectedGroupRestrictedToTheMesh)
         }
         // The density faces: exactly the detected ops that map the mesh onto itself, in detection order; the density GROUP holds the same set.
         size_t kept=0;
-        for (const auto& op : sg.DirectOps())
+        for (const auto& op : sg.Ops())
         {
             if (!SL::MapsMeshOntoItself(Transpose(op.W), lat.GetLimits(), shift)) continue;
             ASSERT_LT(kept, imp.directDensity.size());
@@ -94,7 +94,7 @@ TEST(Imposition, GreyImpositionIsTheDetectedGroupRestrictedToTheMesh)
         EXPECT_EQ(imp.directDensity.size(), kept);
         ASSERT_TRUE(imp.densityGroup) << "the density is averaged under the group";
         EXPECT_EQ(imp.densityGroup->size(), kept);
-        if (shift==rvec3_t(0,0,0)) EXPECT_EQ(kept, sg.DirectOps().size()) << "a Γ-centred mesh respects the whole group";
+        if (shift==rvec3_t(0,0,0)) EXPECT_EQ(kept, sg.Ops().size()) << "a Γ-centred mesh respects the whole group";
     }
 }
 
@@ -123,6 +123,28 @@ TEST(Imposition, TheFoldIsTheSymmorphicGroupAboutABondCentredOrigin)
         for (size_t i=0;i<imp.foldDirect.size();i++)
             for (size_t j=i+1;j<imp.foldDirect.size();j++) EXPECT_FALSE(Same(imp.foldDirect[i], imp.foldDirect[j])) << "no duplicate fold op";
     }
+}
+
+//! A STATED SUBGROUP ON A SUPERCELL.  The subgroup lists linear parts W, and a cell holding two primitive cells carries each W with two
+//! translations: both belong to the imposed group, so {E, inversion} is four operations there and two on the primitive cell.  A listed W the
+//! cell does not have is refused.
+TEST(Imposition, AStatedSubgroupKeepsEveryTranslationOfItsOperations)
+{
+    const Matrix3D<double> E(1,0,0, 0,1,0, 0,0,1);
+    const std::vector<Matrix3D<double>> Ci={E, -1.0*E};
+    for (const int n : {1, 2})
+    {
+        const Lattice_3D lat(Supercell(SiDiamond(), ivec3_t(1,1,n)), ivec3_t(1,1,1));
+        ASSERT_EQ(WhyNotSubgroupOf(lat, Ci, {}), "");
+        const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .subgroupW=Ci, .subgroupName="Ci"});
+        EXPECT_EQ(imp.directDensity.size(), size_t(2*n)) << "a cell of " << n << " primitive cells";
+        for (const auto& op : imp.directDensity) EXPECT_TRUE(Same(op.W, Ci[0]) || Same(op.W, Ci[1]));
+    }
+    // Four-fold about z is no operation of the cell stretched along one fcc vector.
+    const Lattice_3D lat(Supercell(SiDiamond(), ivec3_t(1,1,2)), ivec3_t(1,1,1));
+    const std::vector<Matrix3D<double>> notHere={E, Matrix3D<double>(0,1,0, 1,0,0, 1,0,1)};
+    EXPECT_NE(WhyNotSubgroupOf(lat, notHere, {}), "");
+    EXPECT_THROW(ResolveImposition(lat, {.imposeSymmetry=true, .subgroupW=notHere, .subgroupName="X"}), std::invalid_argument);
 }
 
 //! Magnetic imposition: the Shubnikov group of the decoration, closed; the density faces are its σ=None subgroup (a sublattice
@@ -167,7 +189,7 @@ TEST(Imposition, AStaggeringImposesTheShubnikovGroupAndItsSigmaNoneDensity)
 
     const CrystalImposition grey=ResolveImposition(lat, {.imposeSymmetry=true, .siteSpins={0,0,0,0}});
     EXPECT_TRUE(grey.magneticDirect.empty());
-    EXPECT_EQ(grey.directDensity.size(), lat.GetSpaceGroup().DirectOps().size()) << "no staggering: the grey group";
+    EXPECT_EQ(grey.directDensity.size(), lat.GetSpaceGroup().Ops().size()) << "no staggering: the grey group";
 }
 
 //! THE INTERSECTION RULE ON THE MAGNETIC BRANCH (R1.0r, user ruling 2026-10-29): the imposed Shubnikov group is intersected with the

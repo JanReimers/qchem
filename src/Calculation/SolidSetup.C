@@ -29,6 +29,7 @@ export import qchem.SetupDecisions;           // AcceleratorOptions (the acceler
 export import qchem.SCFRecipe;                // SCFRecipe (the stage's material regime, beside its accelerator)
 export import qchem.SetupRefusal;             // SetupRefusal + Outcome: the Admit door's failure half
 export import qchem.Setup;                    // Setup: what every run setup holds (V-FACADE-PARITY P1)
+import qchem.Symmetry.StructureSymmetry;      // StructureSymmetryPtr (KeptSymmetry, DetectedSymmetry)
 export import qchem.Symmetry.Spin;            // SpinGroup -- the imposed spin subgroup, a RunOptions field (R6)
 export import qchem.AuditFootprint;           // AuditFootprintCalibration (the audit RSS policy's expert knob)
 export import qchem.Pseudopotential.Set;      // PseudopotentialSet -- the setup's resolved choice
@@ -241,7 +242,7 @@ struct SolidSetup : Setup
     bool xcMeshBuilt = true;
     std::vector<int> decoration;   //!< \c spins, or all zeros: the per-site spins the run was built with (the +U site groups read it)
     //! A STATED SUBGROUP the run imposes (policy ImposedGroup; user ruling 2026-12-17): its ops' linear parts W (fractional) and its name.
-    //! Empty = the whole detected group (when \c imposed).  Every imposition and \c KeptOps keep only the detected ops with these W.
+    //! Empty = the whole detected group (when \c imposed).  Every imposition and \c KeptSymmetry keep only the detected ops with these W.
     std::vector<Matrix3D<double>> subgroupW;
     std::string                   subgroupName;
     //! \brief THE GROUP A GEOMETRY STEP MUST KEEP, read at \a at: the space group detected there (\c GetSpaceGroup's \f$\{W|\tau\}\f$, or
@@ -249,11 +250,11 @@ struct SolidSetup : Setup
     //! clients, so they cannot drift: \c SolidSession::ConvergeAt refuses a geometry that keeps fewer ops than the reference, and
     //! \c MakeSolidGeometryRun builds the coordinate map that keeps exactly these.  It is the DETECTED group, not the k-mesh intersection
     //! the density is star-averaged under: the positions keep the whole group, which is what the session checks.
-    std::vector<Symmetry::SymOp> KeptOps(const Lattice_3D& at) const;
+    Symmetry::StructureSymmetryPtr KeptSymmetry(const Lattice_3D& at) const;
     //! \brief THE GROUP DETECTED at \a at, imposed or not: the space group's \f$\{W|\tau\}\f$, or the Shubnikov group under \c spins.
-    //! \c KeptOps is this on an imposed setup and P1 on a free one; the deck's \c gradient action projects on it whatever the
+    //! \c KeptSymmetry is this on an imposed setup and P1 on a free one; the deck's \c gradient action projects on it whatever the
     //! imposition (a free run at a symmetric geometry keeps the group up to its own noise, reported as the off-group residual).
-    std::vector<Symmetry::SymOp> DetectedOps(const Lattice_3D& at) const;
+    Symmetry::StructureSymmetryPtr DetectedSymmetry(const Lattice_3D& at) const;
     //! \brief THE CONTRACTION WHAT-IF of this setup's basis (the user 2026-11-11, the GUI's conditioning table): its recipe with the trim
     //! CLEARED, built at the reference geometry and analysed on the full k-mesh (\c ContractionConditioning).  THROWS for a plane-wave setup
     //! (no Contractions) and for one built from a pre-built basis (no recipe to clear the trim of).

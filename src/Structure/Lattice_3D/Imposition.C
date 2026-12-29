@@ -12,7 +12,7 @@
 export module qchem.Lattice_3D.Imposition;
 import std.compat;
 export import qchem.Lattice_3D;
-export import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SymmetryPolicy, ReciprocalOp, DirectOp, SymOp
+export import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SymOp, AtomSite
 export import qchem.Symmetry.Imposition;              // SymmetryImposition: the face its consumers ask (S3)
 export import qchem.Mesh.Maker;                       // qcMesh::SymmetrySource: the face a mesh maker asks for the ops
 import qchem.Types;
@@ -65,13 +65,14 @@ public:
     const std::vector<Symmetry::SymOp>&               SpinPairOps   () const override {return spinPairOps;}
     std::shared_ptr<const Symmetry::StarGroup> DensityGroup() const override {return densityGroup;}
 
+    bool Imposes() const {return options.imposeSymmetry;}   //!< does the run impose its group (the caller's assertion)?
+
     ImpositionOptions                                    options;        //!< what this was resolved from (a consumer handed both checks they agree)
-    Symmetry::Lattice_3D::SymmetryPolicy                 policy;         //!< the ONE run-level imposition decision (§3)
     std::vector<Matrix3D<double>>                        recipFold;      //!< linear reciprocal ops (+TR) for the k-fold ({} unless imposed)
     std::vector<Matrix3D<double>>                        foldDirect;     //!< the SAME fold's direct linear parts W (τ=0, no TR): what a k-summed
                                                                          //!< quantity outside the density (the +U n) is completed over ({} unless imposed)
     std::shared_ptr<const Symmetry::StarGroup>           densityGroup;   //!< the density's star-average group (null = {E}: not imposed)
-    std::vector<Symmetry::Lattice_3D::DirectOp>          directDensity;  //!< the same {W|τ} as a list, for the stream fold only ({} unless imposed)
+    std::vector<Symmetry::SymOp>                         directDensity;  //!< the same {W|τ} as a list, for the stream fold only ({} unless imposed)
     std::vector<Symmetry::Lattice_3D::SymOp>             magneticDirect; //!< the Shubnikov group of a magnetic imposition ({} = grey or free)
     std::vector<Symmetry::Lattice_3D::SymOp>             meshInvariance; //!< free run: the XC mesh's invariance group ({} when imposing)
     std::vector<Symmetry::SymOp>                         spinPairOps;    //!< magneticDirect on a single unshifted Γ block, else {}

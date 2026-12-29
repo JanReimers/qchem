@@ -48,7 +48,7 @@ import qchem.Symmetry.Factory;               // BlochFactory (arbitrary-shift k 
 import qchem.BasisSet.DeltaFit_IBS;          // DeltaFit_IBS (the delta representation's OverlapDiagonal gate)
 import qchem.Fitting.FitOperations;          // OrthogonalFit -- the projection/metric invariant this gate pins
 import qchem.Mesh.Quadrature;                // qcMesh::Mesh (the delta basis's quadrature)
-import qchem.Symmetry.Lattice_3D.SpaceGroup;     // SpaceGroup::Detect + DirectOp (the T3 stream-fold unit gates)
+import qchem.Symmetry.Lattice_3D.SpaceGroup;     // SpaceGroup::Detect
 import qchem.BasisSet.GMap;            // PairProjection<dcmplx> / ΔG_Map (the collocation tensor + rho-tilde)
 import qchem.Blaze;                             // hmat_t element access / rows()
 import qchem.Vector3D;                          // rvec3_t arithmetic (r + R0)
@@ -600,7 +600,7 @@ TEST(GPW, AnalyticIntegrateBackAdjoint)
 namespace
 {
 //! \a kFrac: the Bloch momentum (fractional).  At Γ the fold runs under the FULL group; at k != Γ under
-//! the LITTLE GROUP of k (SpaceGroup::LittleGroupDirectOps -- the T3.4 op-action-on-k bookkeeping), the
+//! the LITTLE GROUP of k (SpaceGroup::LittleGroup -- the T3.4 op-action-on-k bookkeeping), the
 //! frozen D is the COMPLEX Bloch overlap S^k (it satisfies the little-group constraint D_{i'j'} = ζ D_ij
 //! analytically), and the phases e^{2πik·n} are exact for half-integer k.  \a expectedOps==0 skips the
 //! exact order check (assert >= 4 instead -- a trivial little group would test nothing).
@@ -613,7 +613,7 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     const auto* lat=dynamic_cast<const BasisSet::Gaussian::Periodic_Gaussian_IBS*>(OrbitalBlock<Real_OIBS>(*mol));
     ASSERT_TRUE(lat) << "orbital block must realise Periodic_Gaussian_IBS";
     const SL::SpaceGroup sg=SL::SpaceGroup::Detect(cell.GetCellMatrix(), sites);
-    const std::vector<SL::DirectOp> dops = kZero ? sg.DirectOps() : sg.LittleGroupDirectOps(kFrac);
+    const std::vector<SL::SymOp> dops = kZero ? sg.Ops() : sg.LittleGroup(kFrac);
     if (expectedOps) { ASSERT_EQ(dops.size(), expectedOps) << tag << ": unexpected (little-)group order"; }
     else             { ASSERT_GE(dops.size(), 4u)          << tag << ": little group too small to test"; }
 
@@ -622,7 +622,7 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     ASSERT_TRUE(N.y==n && N.z==n);
     auto at=[n](long x,long y,long z)->size_t
         { auto m=[n](long i){return size_t(((i%n)+n)%n);}; return (m(x)*n+m(y))*n+m(z); };
-    auto voxImage=[&](const SL::DirectOp& op, long x,long y,long z, long t[3])->size_t
+    auto voxImage=[&](const SL::SymOp& op, long x,long y,long z, long t[3])->size_t
     {
         const auto& W=op.W;
         return at(std::lround(W(0,0))*x+std::lround(W(0,1))*y+std::lround(W(0,2))*z+t[0],
@@ -677,6 +677,9 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     const auto fold=lat->MakeStreamFold(dops, cell, kFrac);   // a pure build: the basis is not armed (V-SYMOPS-ON-BASIS)
     const size_t used=fold ? fold->Order() : 0;
     EXPECT_EQ(used, dops.size()) << tag << ": every (little-group) cubic op must enter the fold";
+    auto withFlips=dops;                                      // an operation that exchanges the spins relates two densities: it folds nothing here
+    for (auto op : dops) {op.sigma=qchem::Symmetry::SpinAction::Flip; withFlips.push_back(op);}
+    EXPECT_EQ(lat->MakeStreamFold(withFlips, cell, kFrac)->Order(), used) << tag;
     // V-SYMOPS-ON-BASIS: building the fold is PURE -- a free collocation of the same basis after it is the one before it, bit for bit
     // (the fold used to be state armed onto the shared basis, read implicitly by every later collocation).
     EXPECT_EQ(lat->CollocateDensity(D, ph, cell, {N}, {ecut}, TheScreener())[0], rhoFull) << tag << ": the fold build changed the basis";
@@ -814,7 +817,7 @@ TEST(GPW, StreamFoldReducedMatchesFull_DimerInBox)
 }
 
 // k != Γ gate (T3.4): the SAME diamond cell at half-integer k -- the fold runs under the LITTLE GROUP of k
-// (SpaceGroup::LittleGroupDirectOps), the frozen D is the COMPLEX Bloch overlap S^k, and the h image fill
+// (SpaceGroup::LittleGroup), the frozen D is the COMPLEX Bloch overlap S^k, and the h image fill
 // carries the zeta = sigma e^{2πik·(L_j-L_i)} edge phases.  Half-integer k keeps every phase exactly ±1,
 // so the gate stays in the reordering tier; expectedOps==0 (assert >= 4) because the little-group order is
 // what the detector finds, printed on the [stream fold] line.
@@ -1712,14 +1715,14 @@ TEST(GPW, ANonGaussianShortFieldIsIntegratedToEpsAndReportsItsRaster)
 // ============================ Shubnikov S2: the G-space channel-pair star-average ============================
 // doc/SymmetryUpgradePlan.md §7 step 7 S2.  The pair diagonalizes the spin action: the total is EVEN under
 // Flip, the magnetization m-tilde is ODD (character chi = -1 on sigma=Flip ops).  Fixture: the MnO AFM-II
-// rhombohedral cell's Shubnikov group (S1), reciprocal ops via ReciprocalOf; fields = analytic structure
+// rhombohedral cell's Shubnikov group (S1); fields = analytic structure
 // factors of point moments on the two Mn sublattices (f1 = 0, f2 = (1/2,1/2,1/2)), for which
 // m-tilde(m) = mu [1 - (-1)^(h+k+l)] and rho-tilde(m) = a + b(-1)^(h+k+l) exactly.
 namespace
 {
 using SL_SymOp = qchem::Symmetry::Lattice_3D::SymOp;
 
-std::vector<SL_SymOp> MnOShubnikovReciprocal()
+std::vector<SL_SymOp> MnOShubnikovOps()
 {
     using namespace qchem::Symmetry::Lattice_3D;
     const double a=8.40;
@@ -1728,10 +1731,7 @@ std::vector<SL_SymOp> MnOShubnikovReciprocal()
                                   {25, rvec3_t(0.5 ,0.5 ,0.5 ), -1},
                                   { 8, rvec3_t(0.25,0.25,0.25),  0},
                                   { 8, rvec3_t(0.75,0.75,0.75),  0} };
-    auto M = SpaceGroup::Detect(A, afm).ShubnikovOps(afm);
-    std::vector<SL_SymOp> rops;
-    for (const auto& op : M) rops.push_back(ReciprocalOf(op));
-    return rops;
+    return SpaceGroup::Detect(A, afm).ShubnikovOps(afm);
 }
 
 // Structure factor of point amplitudes (aUp at f1, bUp at f2) over the G-index ball |m_i|<=1.
@@ -1756,7 +1756,7 @@ double MapDiff(const ΔG_Map& a, const ΔG_Map& b)
 
 TEST(GPW, ShubnikovGMapOddFixesStaggeredMagnetizationAndGreyKillsIt)
 {
-    auto rops = MnOShubnikovReciprocal();
+    auto rops = MnOShubnikovOps();
     ASSERT_EQ(rops.size(), 24u);
 
     // m-tilde of the exact staggered pair: +mu at f1, -mu at f2.
@@ -1789,7 +1789,7 @@ TEST(GPW, ShubnikovGMapOddFixesStaggeredMagnetizationAndGreyKillsIt)
 
 TEST(GPW, MagneticSymmetryDefectsSeparateMirrorKeepersFromBreakers)
 {
-    auto rops = MnOShubnikovReciprocal();
+    auto rops = MnOShubnikovOps();
 
     // The EXACT magnetic pair: rho_up = a at f1 + b at f2, rho_dn = the swap (b at f1 + a at f2).
     ΔG_Map up = PointPairMap(1.0, 0.3), dn = PointPairMap(0.3, 1.0);
@@ -3130,8 +3130,7 @@ void OrbitalImageGate(const UnitCell& cell, const std::vector<SL3::AtomSite>& si
                       const ivec3_t& N, const ivec3_t& kIndex, size_t expectedOps, const char* tag)
 {
     const SL3::SpaceGroup sg=SL3::SpaceGroup::Detect(cell.GetCellMatrix(), sites);
-    std::vector<SymOp> ops;
-    for (const auto& d : sg.DirectOps()) ops.push_back(SymOp{d.W, d.tau});
+    const std::vector<SymOp>& ops=sg.Ops();
     ASSERT_EQ(ops.size(), expectedOps) << tag;
 
     std::map<std::array<int,3>, std::unique_ptr<GPW_IBS>> blocks;    // one block per mesh index, built on demand
@@ -3267,9 +3266,8 @@ TEST(GPW, OrbitalImage_SiDiamond_PPMatricesCarryOver)
         const mat_t<dcmplx> K(bk.MakeProjectorMatrix(&cell, gth.nonlocal));
         const mat_t<dcmplx> L(bk.MakeSpeciesFieldMatrix(&cell, gth.local, qchem::BasisSet::FieldRange::Short, nullptr));
         double dK=0, dL=0;
-        for (const auto& d : sg.DirectOps())
+        for (const SymOp& g : sg.Ops())
         {
-            const SymOp g{d.W, d.tau};
             GPW_IBS& bp=block(SL3::ImageOfK(g, k));
             const mat_t<dcmplx> M=bk.OrbitalImage(g);
             const mat_t<dcmplx> Kp(bp.MakeProjectorMatrix(&cell, gth.nonlocal));

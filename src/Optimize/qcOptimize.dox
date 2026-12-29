@@ -11,8 +11,9 @@ The library keeps three things apart, so that each can be changed without the ot
 \ref OptimizeMinimize_usage "qchem.Optimize.Minimize" runs one with the others.
 
 \ref OptimizeFactory_usage "qchem.Optimize.Factory" makes the algorithms.  There are two, one for few parameters and costly evaluations, such as the positions of atoms, and one for many
-parameters; \ref OptimizeStepperOptions_usage "qchem.Optimize.StepperOptions" is what a client may tell them.  Their classes are internal: a client holds a \c Stepper.  Both limit their
-steps by a \ref OptimizeTrustRegion_rules "trust radius" and share all but their model of the cost.
+parameters; \ref OptimizeStepperOptions_usage "qchem.Optimize.StepperOptions" is what a client may tell them.  Both limit their steps by a \ref OptimizeTrustRegion_rules "trust radius" and
+share all but their model of the cost.  The factory also makes the \ref OptimizeGradientStepValue "usual stopping rule" from its thresholds.  All these classes are internal: a client holds a
+\c Stepper and a \c StoppingRule.
 
 Nothing here knows any chemistry.  The geometry optimizer (`qchem.GeometryOptimizer`) is the client at present: its cost is the energy of a molecule or a crystal as a function of the
 coordinates its symmetry leaves free.  The self-consistent calculation and the response equations have solvers of their own.
@@ -24,10 +25,9 @@ Click a module for its page.  A solid arrow is an import in the module's interfa
 What the library links: its directory graph (the directory page), and the library graph on \ref libraries.
 
 \section qcOptimize_main_sequence How stable, and how abstract
-\image html qcOptimize_main_sequence.svg "Each module's abstractness against its instability"
-The two measures are Robert Martin's; the page of \ref qcCommon "qcCommon" explains them.  The faces lie along the top edge and the working classes along the
-bottom; `StoppingRule` lies between, because its module also holds the usual rule.  A client sees the faces, the options and the factory; the working classes are internal.  The two algorithms lie on the line, at the lower right end, because only the
-factory names them.  `TrustStepperImp`, at the upper right, is no face for clients but what the two algorithms have in common; it is abstract because each of them supplies its own model.
+\image html qcOptimize_main_sequence.svg "Each class's abstractness against its instability"
+The two measures are explained on the page of \ref qcCommon "qcCommon".  The interfaces lie at the upper left; the two algorithms and the usual stopping rule at the lower right, where only
+the factory names them.  `TrustStepperImp`, between them, is what the algorithms have in common.  One class lies far from the line: `TrustRegion`, a helper that depends on nothing and has one user.
 
 \dir src/Optimize
 \brief qcOptimize: minimizers (library page: \ref qcOptimize "qcOptimize").

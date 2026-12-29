@@ -27,8 +27,8 @@ Click a module for its page.  There are no arrows: no module here imports anothe
 What the library links: its directory graph (the directory page), and the library graph on \ref libraries.
 
 \section qcAutoDiff_main_sequence How stable, and how abstract
-\image html qcAutoDiff_main_sequence.svg "Each module's abstractness against its instability"
-The two measures are Robert Martin's; the page of \ref qcCommon "qcCommon" explains them.  There is nothing abstract here: a small value class and some templates.  That suits
+\image html qcAutoDiff_main_sequence.svg "Each class's abstractness against its instability"
+The two measures are explained on the page of \ref qcCommon "qcCommon".  There is nothing abstract here: a small value class and some templates.  That suits
 a library this low, as long as it seldom changes, because a change to `qchem.AutoDiff` or `qchem.AutoDiff.Jet` recompiles about 500 files.
 
 \dir src/AutoDiff

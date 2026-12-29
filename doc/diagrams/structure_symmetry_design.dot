@@ -1,0 +1,13 @@
+digraph G { rankdir=LR; bgcolor="white"; nodesep=0.22; ranksep=0.75; fontname="Helvetica";
+ node [shape=box, style="rounded,filled", fillcolor="#f4f4f4", color="#777777", fontname="Helvetica", fontsize=11]; edge [color="#555555", fontname="Helvetica", fontsize=10];
+ subgraph cluster_m { label="who chooses the group (once per geometry)"; color="#bbbbbb"; fontsize=11;
+   det [label="Lattice_3D\nfinds a crystal's group"]; mol [label="MoleculeSetup\nfinds a molecule's group"]; imp [label="CrystalImposition\npicks the subgroups"]; }
+ ss [label="StructureSymmetry\nthe group with its atoms\n(the operations: only in Imp/)", fillcolor="#dbe9f8", color="#2a6bb0", penwidth=1.6];
+ subgraph cluster_f { label="what a client holds"; color="#bbbbbb"; fontsize=11;
+   ra [label="SymmetryRelatedAtoms\nwhich atom goes where", fillcolor="#e4f2e1", color="#3c8a3c"];
+   mv [label="SymmetricMoves\nwhich moves keep the symmetry", fillcolor="#e4f2e1", color="#3c8a3c"];
+   sg [label="StarGroup\naverages a density", fillcolor="#e4f2e1", color="#3c8a3c"];
+   pt [label="a face for points\n(cases 9 and 10, not designed)", style="rounded,dashed", color="#999999"]; }
+ c1 [label="+U, q points, fit samplers,\nthe folded mesh"]; c2 [label="relaxation maps"]; c3 [label="density, mixers, ladder"]; c4 [label="mesh factory"];
+ det->ss; mol->ss; det->imp; imp->ss [label="subgroups"]; ss->ra [label="is a"]; ss->mv [label="is a"]; ss->sg [label="makes"]; ss->pt [style=dashed];
+ ra->c1; mv->c2; sg->c3; pt->c4 [style=dashed]; }

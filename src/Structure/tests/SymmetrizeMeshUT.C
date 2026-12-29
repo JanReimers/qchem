@@ -453,7 +453,7 @@ TEST(SiteAdaptedBeckeMesh, LiCoO2AtTheGGADegreeBuildsInSeconds)
     cell.AddAtom(8,  {0.7604,0.7604,0.7604});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
     std::vector<SL::SymOp> ops;
-    for (const auto& op : lat.GetSpaceGroup().DirectOps()) ops.push_back({op.W, op.tau});
+    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
     ASSERT_EQ(ops.size(), 12u) << "R-3m";
     const BuildClock timer;
     const Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 53), ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);
@@ -475,7 +475,7 @@ TEST(SiteAdaptedBeckeMesh, ALatticeExactOnlyToItsStatedDigitsFailsFastAndSaysWhy
     cell.AddAtom(27, {0.5,0.5,0.5}); cell.AddAtom(3, {0.0,0.0,0.0}); cell.AddAtom(8, {0.2396,0.2396,0.2396}); cell.AddAtom(8, {0.7604,0.7604,0.7604});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
     std::vector<SL::SymOp> ops;
-    for (const auto& op : lat.GetSpaceGroup().DirectOps()) ops.push_back({op.W, op.tau});
+    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
     ASSERT_EQ(ops.size(), 12u) << "detected R-3m at the detector's tolerance";
     const BuildClock timer;
     std::string msg;
@@ -660,7 +660,7 @@ TEST(SupercellSymmetry, DetectedOpSetIsAGroupOnNonPrimitiveCellsToo)
 
         auto wrap=[](double x){double r=x-floor(x); return r<1.0?r:0.0;};
         auto near0=[](double v){return fabs(v)<1e-6 || fabs(v-1.0)<1e-6;};
-        auto same=[&](const SL::SpaceGroupOp& a, const SL::SpaceGroupOp& b)
+        auto same=[&](const SL::SymOp& a, const SL::SymOp& b)
         {
             for (int r=0;r<3;r++) for (int c=0;c<3;c++) if (fabs(a.W(r,c)-b.W(r,c))>1e-6) return false;
             return near0(wrap(a.tau.x-b.tau.x)) && near0(wrap(a.tau.y-b.tau.y)) && near0(wrap(a.tau.z-b.tau.z));
@@ -669,7 +669,7 @@ TEST(SupercellSymmetry, DetectedOpSetIsAGroupOnNonPrimitiveCellsToo)
         for (const auto& p1 : sg.Ops())
         for (const auto& p2 : sg.Ops())
         {
-            SL::SpaceGroupOp prod; prod.W=p1.W*p2.W;
+            SL::SymOp prod; prod.W=p1.W*p2.W;
             const rvec3_t t=p1.W*p2.tau;
             prod.tau=rvec3_t(wrap(t.x+p1.tau.x), wrap(t.y+p1.tau.y), wrap(t.z+p1.tau.z));
             bool found=false;
@@ -757,7 +757,7 @@ TEST(InvariantAngularMesh, SupercellBeckeGridIsThePrimitiveGridReplicated)
         Lattice_3D lat(cell, ivec3_t(1,1,1));
         const SL::SpaceGroup& sg = lat.GetSpaceGroup();
         std::vector<SL::SymOp> ops;
-        for (const auto& op : sg.DirectOps()) ops.push_back({op.W, op.tau});
+        for (const auto& op : sg.Ops()) ops.push_back({op.W, op.tau});
         return std::make_pair(MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11), ops, qcMesh::MeshInvariance::ImposedSymmetry), ops.size());
     };
 

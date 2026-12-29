@@ -86,7 +86,7 @@ void WithRutile(double a0, double c0, double u0, const char* label,
     auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, CarryRule::AO, /*relaxCell*/true);
     // The free session's own map keeps only the identity; hold rutile's group instead (the detection tolerance, as the factory states it).
     const PESGeometry ref=run.surface->Reference();
-    const CellWyckoffMap map(ref, setup->lattice.GetSpaceGroup(), ElasticModel{}, 1e-4*(*ref.cell)(0,0));
+    const CellWyckoffMap map(ref, setup->DetectedSymmetry(setup->lattice));
     ASSERT_EQ(map.Dimension(), 3u) << "rutile's free coordinates are a, c and u";
     body(*run.surface, map);
 }

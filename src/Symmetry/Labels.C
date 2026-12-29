@@ -1,10 +1,13 @@
-//! \file Symmetry/Labels.C
+// File: Symmetry/Labels.C
+
+//! \brief qchem.Symmetry.Labels: quantum numbers as text: \f$l\f$ as a letter, \f$j\f$ as a fraction, an occupation as a superscript.
 //! \ingroup qcSymmetry
-//! \brief The display labels of the angular quantum numbers: l as a spectroscopic letter, j as a half-integer, an occupation count as
-//! a superscript.  CHECKED: a value outside what the label can spell throws, where the raw arrays these replace read past their end.
 //!
-//! Moved from qcCommon's qchem.Strings, beside the quantum numbers they label (user ruling 2026-12-22, "yes move them to qcSymmetry").
-//! The spin arrow is \c SpinLabel, beside \c Spin itself (qchem.Symmetry.Spin).
+//! A value that the text cannot spell throws.  The arrow of a spin is \c SpinLabel, beside \c Spin itself (\ref SymmetrySpin_usage "qchem.Symmetry.Spin").
+//!
+//! \anchor SymmetryLabels_usage
+//! \par Usage
+//! \include Symmetry/examples/Labels.C
 export module qchem.Symmetry.Labels;
 import std.compat;
 

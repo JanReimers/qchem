@@ -1,7 +1,4 @@
 // File: Symmetry/Lattice_3D/Fold.C  Shared orbit-fold primitive for symmetry reductions.
-//! \file Symmetry/Lattice_3D/Fold.C
-//! \brief Shared orbit-fold primitive for symmetry reductions.
-//! \ingroup qcSymmetry
 //
 // doc/SymmetryUpgradePlan.md §2: ONE fold algorithm serves every reduction surface --
 // {k} (BZReduction is re-expressed on FoldGrid), {G} sums (T1), the {r}/Becke quadrature
@@ -16,7 +13,16 @@
 //  - No weights and no phases: quadrature weights stay real and stay with the client's
 //    container; phases are EDGE data recovered from (member, opIndex).
 module;
-#include <cassert>   // the SymmetrizeValuesSigned edge-op guard
+//! \brief qchem.Symmetry.Lattice_3D.Fold: sorts a set of points into stars, the points that a group takes into each other.
+//! \ingroup qcSymmetry
+//!
+//! A \c Fold names one point per star, the others in it, and an operation that leads to each.  It holds no weights and no phases, so it serves k points, points in
+//! space and integration meshes alike.  \c FoldPoints takes points in space, \c FoldPointsPeriodic points in a cell that repeats, \c FoldGrid a regular mesh of
+//! k points.  \c SymmetrizeValues replaces values on the points by their mean over each star.
+//!
+//! \anchor SymmetryFold_usage
+//! \par Usage
+//! \include Symmetry/examples/Fold.C
 export module qchem.Symmetry.Lattice_3D.Fold;
 import std.compat;
 export import qchem.Types;       // ivec3_t, rvec3_t
@@ -34,47 +40,33 @@ export namespace qchem::Symmetry::Lattice_3D
 using qchem::Symmetry::SpinAction;
 using qchem::Symmetry::SymOp;
 
-//! \brief The product of a fold: a partition of the raw point set into symmetry orbits,
-//! pure combinatorics -- no typed container, no weights, no phases.  "Raw index" is the
-//! caller's index into the point set it folded (for \c FoldGrid: the KMesh linear order,
-//! ix outer / iz inner).
+//! \brief A set of points sorted into stars.  A point is known by its number in the caller's list.
+//!
+//! Stars are numbered from 0, and each is represented by its first point.
 struct Fold
 {
-    std::vector<int> owner;      //!< Raw index \f$\to\f$ representative slot.
-    std::vector<int> repRaw;     //!< Rep slot \f$\to\f$ raw index of the representative (lowest raw index of its star).
-    std::vector<int> starSize;   //!< Rep slot \f$\to\f$ orbit multiplicity \f$n_\mathrm{star}\f$.
-    //! Rep slot \f$\to\f$ [(member raw index, op index)]: WHICH op maps rep \f$\to\f$ member --
-    //! the hook for the glide phase (G) or monomial sign (streams).  Every orbit member appears
-    //! exactly once (the rep included, via its identity/stabilizer op).  An op index of -1 means
-    //! no single supplied op realizes the edge (possible only when the op set is not closed under
-    //! composition, e.g. a hand-made subset); phase consumers must treat -1 as an error.
+    std::vector<int> owner;      //!< For each point, its star.
+    std::vector<int> repRaw;     //!< For each star, its first point.
+    std::vector<int> starSize;   //!< For each star, how many points it has.
+    //! \brief For each star, every point in it (the first included), each with the number of an operation that leads there from the first.
+    //!
+    //! The phase of a glide plane, or the sign of a flip, follows from the operation.  A -1 means that no single operation of the list leads there: that happens
+    //! only when the list is not a group.
     std::vector<std::vector<std::pair<int,int>>> members;
-    //! Rep slot \f$\to\f$ the STABILISER of the representative: every op index that maps it onto itself.  A scalar star average
-    //! needs no stabiliser (every copy of a member in \f$\sum_g\f$ carries the same value), but a VECTOR field does: the copies
-    //! \f$g_m h\f$, \f$h\in H\f$, carry different rotations, so the exact projector at the representative is
-    //! \f$P_H=\tfrac1{|H|}\sum_{h\in H}\chi_h W_h^\top\f$ (the GGA \f$\nabla\rho\f$ fold, lane S 2026-12-02,
-    //! \c qcMesh::FoldedMesh::SymmetrizeGradSpin).  Filled by every fold built from a point action; EMPTY on a hand-made \c Fold,
-    //! and a consumer that needs it checks.
+    //! \brief For each star, the operations that leave its first point in place.
+    //!
+    //! The mean of a VECTOR over a star needs them: they turn the vector while the point stays.  Empty in a \c Fold that was filled by hand.
     std::vector<std::vector<int>> stab;
 
-    size_t Reps() const {return repRaw.size();}   //!< Number of orbits (stars).
+    size_t Reps() const {return repRaw.size();}   //!< The number of stars.
 };
 
-//! \brief The point of a set NEAREST a query within an absolute Euclidean tolerance: the matcher of \c FoldPoints and of the molecular mesh's
-//! invariance checks (lane H 2026-11-25).
+//! \brief Finds the point of a set nearest to a given one, within a distance.
 //!
-//! A SPARSE 3-D BUCKET GRID with edge \f$2\,tol\f$, so the 3x3x3 neighbourhood of the query's bucket holds every candidate, and at most one
-//! bucket exists per point.  It replaces a sorted-by-x window search, which scans every point inside the slab \f$|x-x_q|\le tol\f$: an
-//! invariant molecular mesh puts whole planes of points at one x (a mirror plane, an atom on an axis), so each query scanned thousands.
-//! MEASURED: SF₆ D2h, 0.73M points x 8 ops, 25 s per fold and as much again in the mesh's own invariance check, paid on every mesh-pilot
-//! round (14 folds, 354 s of a 20-minute run) -- the periodic \c FoldPointsPeriodic's index had the same defect fixed on 2026-09-06.
-//! Ties (coincident points: a radial rule's repeated r = 0 node) keep the lowest index.
-//!
-//! FLAT storage (lane S 2026-12-10): the buckets are runs of one sorted array (points copied in bucket order, so a scan reads contiguous
-//! memory) and an open-addressing slot table finds a bucket in one probe, usually.  It was an \c unordered_map of a \c std::vector per
-//! bucket: a node and a heap block per point on a mesh (each point its own bucket at a 1e-8 bohr tolerance), so a query was two cache
-//! misses deep.  MEASURED on \c M_DFT.TeF6_PP_Spherical_Converges_Long (serial): 8.6 % of the run's samples were this index under the
-//! molecular mesh's image check (5 builds, 241k points x 8 ops).
+//! Of several points at one place, the first is found.
+// HOW: a sparse grid of buckets with edge 2 tol, so the 27 buckets about a query hold every candidate; the points are stored bucket by bucket, and an
+// open-addressing table finds a bucket.  It replaced a search in a list sorted by x (2026-11-25): a symmetric mesh puts whole planes of points at one x, and
+// SF6 (0.73M points, 8 operations) took 25 s per fold.  The flat storage replaced an unordered_map of vectors (2026-12-10): 8.6% of a TeF6 run was this search.
 class PointIndex
 {
 public:
@@ -98,73 +90,44 @@ private:
     size_t               itsMask=0;   //!< itsSlots.size() - 1 (a power of two)
 };
 
-//! \brief Fold arbitrary points under \f$r \to W r + \tau\f$, matching images against the
-//! point list within Euclidean tolerance \a tol (the {r}/Becke path).  An op whose image is
-//! not in the set is skipped for that point -- folding is merely reduced, never wrong.  No
-//! periodic wrap is applied: a torus-periodic point set takes \c FoldPointsPeriodic.
+//! \brief Sorts points in space into stars; two points within \a tol are the same.
+//!
+//! An image that is no point of the set is ignored: the stars are then smaller, never wrong.  Throws when the stars overlap, which happens when an operation is given
+//! without its inverse.  For a cell that repeats use \c FoldPointsPeriodic.
 Fold FoldPoints(const std::vector<rvec3_t>& pts,
                 const std::vector<SymOp>& ops, double tol);
 
-//! \brief The fold of \a n points under \a nops ops whose images are ALREADY KNOWN: \a image[o*n + i] is the index of op o's image of
-//! point i, or -1 (skipped, as \c FoldPoints skips an unmatched image).  The same partition, reps and edge ops \c FoldPoints builds from
-//! the same images.  For a caller that has searched the images anyway: a molecule's invariant mesh is VERIFIED image by image as it is
-//! built (\c MakeMesh(Molecule, ops)), and folding from that table spares the fold a second search of every point under every op -- on
-//! SF₆'s pilot-raised meshes (1.0M points x 8 ops) the fold was 29% of building the mesh, paid on every candidate mesh the pilot climbs.
-//! THROWS when the table is not n x nops or an entry is out of range.
+//! \brief \c FoldPoints for a caller that already knows where each operation takes each point.
+//!
+//! \a image[o*n+i] is the number of the point where operation \a o takes point \a i, or -1.  Throws when the table has another size or a number out of range.
+// The molecular mesh checks every image while it is built; a second search was 29% of building it for SF6 (1.0M points, 8 operations).
 Fold FoldByImages(const std::vector<int>& image, size_t n, size_t nops);
 
-//! \brief Is \a ops CLOSED under composition -- i.e. actually a GROUP?
+//! \brief Is every product of two operations in the list, up to a lattice vector: is it a group?
 //!
-//! ★ WHY THIS EXISTS (2026-09-07, doc/SymmetryUpgradePlan.md "SUPERCELLS").  Every star-average in the
-//! tree assumes its op set is a group, because that is what makes the average a PROJECTOR
-//! (\f$P^2=P\f$).  Nothing checked it, and a set that is not closed corrupts a density silently.
-//! MEASURED: `SpaceGroup::Detect` on a Si 2x2x2 SUPERCELL returns 48 ops of which **864 of the 2304
-//! products fall outside the set** -- because Detect assumes a primitive cell (one \f$\tau\f$ coset per
-//! \f$W\f$) and on an 8-fold non-primitive cell \f$\tau\f$ is only defined modulo the internal
-//! translations, so arbitrary per-\f$W\f$ representatives do not compose.  The run diverged from its
-//! first Fock and three SCF explanations were tested before anyone suspected the group.
-//!
-//! ⚠ **CLOSURE, NOT COMPLETENESS, IS THE INVARIANT.**  A proper SUBGROUP is perfectly legal here -- the
-//! imposed path deliberately hands the legacy faces only the \f$\sigma=\f$None subgroup, and a partial
-//! projector merely folds less.  What is never legal is a set that is not a group at all.
-//!
-//! Composition is \f$\{W_1|\tau_1\}\{W_2|\tau_2\}=\{W_1W_2\,|\,W_1\tau_2+\tau_1\}\f$ with
-//! \f$\tau\f$ compared modulo 1, and the Shubnikov \f$\sigma\f$ multiplying as \f$\pm1\f$
-//! (Flip\f$\circ\f$Flip = None) -- a magnetic set must close in \f$\sigma\f$ too.
-//! \note \f$O(|G|^3)\f$ naive, on groups of tens of ops, ONCE per run: microseconds.  Cheap enough that
-//! there is no argument for not doing it.
+//! Only the mean over a group gives a symmetric field.  A smaller group is as good as a larger one.  The cost grows as the cube of the number of operations.
 bool IsClosedGroup(const std::vector<SymOp>& ops, double tol=1e-6);
+// WHY IT EXISTS (2026-09-07): a Si 2x2x2 supercell whose detection kept one translation per linear part gave 48 ops with 864 of the
+// 2304 products outside the set, and the run diverged from its first Fock.  Detect keeps every translation now.
 
-//! \brief Throw unless \a ops is closed (see \c IsClosedGroup); \a who names the imposition site.
-//!
-//! THROWS rather than asserts, and deliberately: every production run is Release, where \c assert is
-//! compiled out -- so an assert would have caught exactly none of the runs this defect actually spoiled.
-//! Same reasoning as \c RequireSiteBlocks in UnitCell.C: a silently wrong answer is worse than a stopped
-//! run.  A broken group is a broken INVARIANT no caller can act on, so it throws rather than returning an
-//! Outcome (CLAUDE.md).
+//! \brief Throws unless \c IsClosedGroup.  \a who names the caller in the message.
 void RequireClosedGroup(const std::vector<SymOp>& ops, const char* who, double tol=1e-6);
+// A throw, not an assert: production runs are Release, where an assert is compiled out.
 
-//! \brief The TORUS variant of \c FoldPoints for cell-periodic point sets (the periodic Becke
-//! mesh, T2): points are FRACTIONAL coordinates, images \f$W f + \tau\f$ are matched modulo the
-//! lattice (each component reduced into \f$[0,1)\f$, distance = the torus metric).  Input points
-//! need not be pre-wrapped.
+//! \brief \c FoldPoints for a cell that repeats: points and operations are fractional, and points that differ by whole numbers are the same.
 Fold FoldPointsPeriodic(const std::vector<rvec3_t>& pts,
                         const std::vector<SymOp>& ops, double tol);
 
-//! \brief The INVARIANCE checker (§6 T2 precondition): per op, how many points' images
-//! \f$W f + \tau\f$ (torus metric) fail to land back on the point set.  All zeros == the set is
-//! invariant under every op -- the precondition for pointwise star-averaging (\c SymmetrizeValues
-//! as a projector) and for weight folding to hit full multiplicity.
+//! \brief For each operation, how many points it takes to a place where the set has none.  All zero: the set has the full symmetry.
+//!
+//! That is what a mean over the stars needs (\c SymmetrizeValues).
 std::vector<int> CountUnmappedPeriodic(const std::vector<rvec3_t>& pts,
                                        const std::vector<SymOp>& ops, double tol);
 
-//! \brief Pointwise STAR-AVERAGE of per-point values over a fold's orbits: replace every
-//! member's value by its orbit mean -- the real-space {r} sibling of the G-space density
-//! star-average.  This equals the exact group projector \f$(Pf)(r)=\tfrac1{|G|}\sum_g f(g\,r)\f$
-//! ONLY when \a ops form a full group AND the point set is invariant under it (then each
-//! point's image multiset covers its orbit uniformly, \f$|G|/|\mathrm{star}|\f$ copies each);
-//! on a partial op set it is merely a smoothing, so consumers must fold under a genuine
-//! (sub)group -- the §3 policy's job.
+//! \brief Replaces each value by the mean over its star.
+//!
+//! This is the mean over the group, \f$(Pf)(r)=\tfrac1{|G|}\sum_g f(gr)\f$, when the operations are a group and the set of points has its symmetry
+//! (\c IsClosedGroup, \c CountUnmappedPeriodic).  Otherwise it is only a smoothing.
 template <class V> inline void SymmetrizeValues(const Fold& f, V& vals)
 {
     for (size_t r = 0; r < f.Reps(); ++r)
@@ -176,28 +139,18 @@ template <class V> inline void SymmetrizeValues(const Fold& f, V& vals)
     }
 }
 
-//! \brief The SIGNED star-average for a field of ODD spin parity under a MAGNETIC (Shubnikov)
-//! group -- S2 of doc/SymmetryUpgradePlan.md §7 step 7.  The channel pair diagonalizes the spin
-//! action: the total \f$\rho_\uparrow+\rho_\downarrow\f$ is EVEN under \c Flip (take the plain
-//! \c SymmetrizeValues over the same fold), while the magnetization \f$m=\rho_\uparrow-
-//! \rho_\downarrow\f$ picks up the character \f$\chi(g)=-1\f$ on \f$\sigma=\f$\c Flip ops:
-//! \f$(Pm)(r)=\tfrac1{|M|}\sum_g \chi_g\,m(g\,r)\f$.  \a sigmas is the per-op spin action,
-//! PARALLEL to the op list the fold was built under (the edge opIndex indexes it); rep value
-//! \f$s=\tfrac1n\sum \chi\,v\f$, member scatter \f$v=\chi\,s\f$ (\f$\chi=\pm1\f$ is its own
-//! inverse).
+//! \brief The mean over each star of a field that changes sign under an operation with \c SpinAction::Flip, such as the magnetization.
 //!
-//! PRECONDITIONS (beyond the plain version's full-group + invariant-set): a point whose
-//! STABILIZER contains a \c Flip op carries \f$m\equiv0\f$ exactly (the projector annihilates the
-//! odd field there), and the single-edge orbit mean CANNOT see that -- callers must zero \a vals
-//! at the points \c FlipFixedPointsPeriodic flags BEFORE trusting this as the projector.  (MnO
-//! AFM-II: the O sites are fixed by the Mn-sublattice-swapping inversion, and m(O)=0 is exactly
-//! the physics.)  An edge with no mapping op (-1) cannot carry a character and asserts.
+//! \a sigmas is what each operation of the fold does to the spin, in their order.  The total density does not change sign: use \c SymmetrizeValues for it.
+//!
+//! A flip that leaves a point in place makes the field zero there, and the fold does not show it: set the points found by \c FlipFixedPointsPeriodic to zero
+//! first.  (In antiferromagnetic MnO these are the oxygen atoms.)
 template <class V> inline void SymmetrizeValuesSigned(const Fold& f,
                                                       const std::vector<SpinAction>& sigmas, V& vals)
 {
     auto chi=[&](int o)->double
     {
-        assert(o>=0 && "SymmetrizeValuesSigned: an edge with no mapping op cannot carry a character");
+        if (o<0) throw std::logic_error("SymmetrizeValuesSigned: a point its star reaches by no single operation has no sign: the operations are not a group");
         return sigmas[size_t(o)]==SpinAction::Flip ? -1.0 : 1.0;
     };
     for (size_t r = 0; r < f.Reps(); ++r)
@@ -209,33 +162,20 @@ template <class V> inline void SymmetrizeValuesSigned(const Fold& f,
     }
 }
 
-//! \brief The ODD-field fixed-point AUDIT for \c SymmetrizeValuesSigned: flag every point some
-//! \f$\sigma=\f$\c Flip op maps onto ITSELF (torus metric).  The exact projector annihilates an
-//! odd field at such points, so the caller zeroes them; geometry-fixed, so run it once per mesh.
+//! \brief Marks the points that some operation with \c SpinAction::Flip leaves in place: the magnetization is zero there.
 std::vector<char> FlipFixedPointsPeriodic(const std::vector<rvec3_t>& pts,
                                           const std::vector<SymOp>& ops, double tol);
 
-//! \brief Fold the periodic grid \f$\{(i+\mathrm{shift})/N\}\f$ under the reciprocal ops --
-//! the EXACT integer path for {k} and {G} grids (raw index = KMesh linear order).  \a tau is NOT
-//! applied to the points (on the reciprocal side it is phase-only, recovered from the edge op).
+//! \brief Sorts the k points \f$(i+s)/N\f$ of a regular mesh into stars, in whole numbers and so exactly.  \a ops act on k: \f$W\f$ is the matrix \f$U\f$ that multiplies \f$k\f$.
 //!
-//! ⚠ **THE ACTION ON THE INDEX LATTICE IS \f$M=DUD^{-1}\f$, NOT \f$U\f$** (\f$D=\mathrm{diag}(N)\f$),
-//! because a grid point is \f$k=(i+s)/N\f$ COMPONENTWISE: \f$i' = M(i+s)-s \pmod N\f$ with
-//! \f$M_{ab}=N_a U_{ab}/N_b\f$.  On an isotropic mesh \f$M=U\f$ and the two coincide.
-//!
-//! An op is USED only when it is a symmetry of this mesh -- \f$M\f$ integral (then automatically
-//! unimodular, so the action is a PERMUTATION of the grid) and \f$(M-I)s\f$ integral (the shifted
-//! mesh is invariant).  Ops failing either test are skipped WHOLESALE, so the fold is under the
-//! mesh-symmetry SUBGROUP: reduced, never wrong.  ⛔ Applying \f$U\f$ and relying on the mod-\f$N\f$
-//! wrap to land somewhere -- what this used to do -- is NOT a bijection on an anisotropic mesh, and
-//! the resulting overlapping orbits put 12 electrons in an 8-electron Si cell (KP-0, 2026-09-09).
+//! Point \f$(x,y,z)\f$ has the number \f$(xN_y+y)N_z+z\f$.  An operation that does not map the mesh onto itself (\c MapsMeshOntoItself) is not used.
+// THE ACTION ON THE INDEX is M = D U D^-1 with D = diag(N), not U: i' = M(i+s)-s mod N.  They agree only when the three divisions are equal.  An
+// operation counts when M and (M-1)s are whole numbers.  Applying U and trusting the wrap is not one-to-one on an uneven mesh: it put 12 electrons in an
+// 8-electron silicon cell (2026-09-09).
 Fold FoldGrid  (const ivec3_t& N, const rvec3_t& shift,
                 const std::vector<SymOp>& ops);
 
-//! \brief Is \a U (a reciprocal-frame op, the same matrix \c FoldGrid takes) a symmetry of THIS (N,shift)
-//! mesh?  The predicate \c FoldGrid uses to skip ops; exported so the density star-average can impose
-//! only the mesh-symmetry SUBGROUP too -- averaging rho over ops the k-sum does not respect samples a
-//! different, larger k-set than the one whose bands are summed.
+//! \brief Does \a U, acting on k, map the mesh onto itself?  The density must be averaged over these operations only, the ones the sum over k respects.
 bool MapsMeshOntoItself(const Matrix3D<double>& U, const ivec3_t& N, const rvec3_t& shift);
 
 //! \brief Fold an explicit G-index list under \f$m \to W m\f$ (exact integer arithmetic;

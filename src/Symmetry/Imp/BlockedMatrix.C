@@ -1,6 +1,7 @@
 // File: Imp/BlockedMatrix.C  BlockedMatrixOf<K>: the whole-run questions that span both scalars' maps; the mixed Tr(D, S).
 module qchem.Symmetry.BlockedMatrix;
 import std.compat;
+import qchem.NanMax;
 
 namespace qchem
 {
@@ -36,7 +37,7 @@ template <class K> double BlockedMatrixOf<K>::SquaredNorm  () const
 template <class K> double BlockedMatrixOf<K>::FrobeniusNorm() const {return std::sqrt(SquaredNorm());}
 template <class K> double BlockedMatrixOf<K>::MaxAbs       () const
 {
-    return std::max(tBlockedMatrix<double,K>::MaxAbs(), tBlockedMatrix<dcmplx,K>::MaxAbs());
+    return NanMax(tBlockedMatrix<double,K>::MaxAbs(), tBlockedMatrix<dcmplx,K>::MaxAbs());
 }
 
 template class BlockedMatrixOf<Irrep>;
@@ -46,7 +47,7 @@ template class BlockedMatrixOf<SpatialIrrep>;
 // matrix.  Both blocks are Hermitian, so Tr(AB) = Σ_rc A_rc B_cr, real.  Every block of s must be met (d covers the basis).
 template <class T> double Tr(const tBlockedMatrix<T,Irrep>& d, const tBlockedMatrix<T,SpatialIrrep>& s)
 {
-    std::set<size_t> met;   // the spatial blocks of s some block of d met (by SequenceIndex: the symmetry, never a pointer)
+    std::set<SpatialIrrep> met;   // the spatial blocks of s some block of d met
     double t=0.0;
     for (const auto& [irr, x] : d)
     {
@@ -59,7 +60,7 @@ template <class T> double Tr(const tBlockedMatrix<T,Irrep>& d, const tBlockedMat
             throw std::logic_error("Tr(D,S): the block "+irr.Label()+" is "+std::to_string(A.rows())+" wide, its spin-free block "
                                    +std::to_string(B.rows()));
         for (size_t r=0;r<A.rows();r++) for (size_t c=0;c<A.columns();c++) t+=std::real(A(r,c)*B(c,r));
-        met.insert(g.SequenceIndex());
+        met.insert(g);
     }
     if (met.size()!=s.size())
         throw std::logic_error("Tr(D,S): "+std::to_string(s.size()-met.size())+" spin-free block(s) are met by no block of D "

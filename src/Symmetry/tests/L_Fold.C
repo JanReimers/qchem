@@ -1,5 +1,7 @@
 // File: Symmetry/tests/L_Fold.C  Shared orbit-fold primitive (doc/SymmetryUpgradePlan.md §7 step 2).
 #include <gtest/gtest.h>
+#include <limits>
+#include <stdexcept>
 #include <vector>
 import qchem.Symmetry.Lattice_3D.Fold;
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
@@ -57,6 +59,22 @@ static bool GridImage(const Matrix3D<double>& U, const ivec3_t& i,
     return true;
 }
 
+//! The k-star of an MP grid: its reciprocal point ops with time reversal.
+static Fold KStars(const SpaceGroup& sg, const ivec3_t& N, const rvec3_t& shift)
+{
+    std::vector<SymOp> ops;
+    for (const auto& U : sg.ReciprocalPointOps(true)) ops.push_back({U, rvec3_t(0,0,0)});
+    return FoldGrid(N, shift, ops);
+}
+
+//! The G-stars of a list: op i takes G-index m to W_i^T m.
+static Fold GStars(const SpaceGroup& sg, const std::vector<ivec3_t>& gs)
+{
+    std::vector<SymOp> ops;
+    for (const auto& op : sg.Ops()) ops.push_back({Transpose(op.W), op.tau});
+    return FoldGVectors(gs, ops);
+}
+
 //! The partition invariants every fold must satisfy.
 static void CheckPartition(const Fold& f, size_t n)
 {
@@ -85,7 +103,7 @@ TEST(Fold, KMeshFoldBitIdenticalToReduceToIBZ)
     const rvec3_t s(0,0,0);
 
     IBZMesh ibz = ReduceToIBZ(N, s, sg.ReciprocalPointOps());
-    Fold    f   = sg.FoldKMesh(N, s);
+    Fold    f   = KStars(sg, N, s);
     CheckPartition(f, ibz.FullSize());
 
     ASSERT_EQ(f.Reps(), ibz.points.size());
@@ -139,7 +157,7 @@ TEST(Fold, AnisotropicKMeshStarsStillPartition)
     for (const ivec3_t N : {ivec3_t(2,1,1), ivec3_t(1,2,1), ivec3_t(1,1,2),
                             ivec3_t(2,2,1), ivec3_t(4,2,1), ivec3_t(3,2,1)})
     {
-        Fold f = sg.FoldKMesh(N, s);
+        Fold f = KStars(sg, N, s);
         SCOPED_TRACE(testing::Message() << "N=" << N.x << "x" << N.y << "x" << N.z);
         CheckPartition(f, size_t(N.x)*N.y*N.z);          // stars PARTITION -- Sum starSize == Ntot
         ReduceToIBZ(N, s, sg.ReciprocalPointOps());      // and the weight-sum invariant holds (it throws)
@@ -171,7 +189,7 @@ TEST(Fold, ShiftedKMeshStarsStillPartition)
     {
         SCOPED_TRACE(testing::Message() << "N=" << N.x << "x" << N.y << "x" << N.z
                                         << " shift=" << s.x << "," << s.y << "," << s.z);
-        CheckPartition(sg.FoldKMesh(N, s), size_t(N.x)*N.y*N.z);
+        CheckPartition(KStars(sg, N, s), size_t(N.x)*N.y*N.z);
         ReduceToIBZ(N, s, sg.ReciprocalPointOps());
     }
 }
@@ -191,7 +209,7 @@ TEST(Fold, GBallFoldsToStarsAndSumsExactly)
     for (int z = -2; z <= 2; ++z)
         if (x*x + y*y + z*z <= 4) ball.push_back(ivec3_t(x,y,z));
 
-    Fold f = sg.FoldGVectors(ball);
+    Fold f = GStars(sg, ball);
     CheckPartition(f, ball.size());
 
     // O_h orbits of the ball: (000), (100)x6, (110)x12, (111)x8, (200)x6 -> 5 stars.
@@ -211,11 +229,10 @@ TEST(Fold, GBallFoldsToStarsAndSumsExactly)
     for (size_t r = 0; r < f.Reps(); ++r)
     {
         const ivec3_t& rep = ball[f.repRaw[r]];
-        auto rops = sg.ReciprocalOps();
         for (auto [mi, o] : f.members[r])
         {
             ASSERT_GE(o, 0);
-            rvec3_t im = rops[o].U * rvec3_t(rep.x, rep.y, rep.z);
+            rvec3_t im = Transpose(sg.Ops()[o].W) * rvec3_t(rep.x, rep.y, rep.z);
             EXPECT_EQ(lround(im.x), ball[mi].x);
             EXPECT_EQ(lround(im.y), ball[mi].y);
             EXPECT_EQ(lround(im.z), ball[mi].z);
@@ -250,10 +267,18 @@ TEST(Fold, DiamondBasisSitesFoldToOneOrbit)
     // {-I|(1/4,1/4,1/4)}): the atom-permutation reality of plan §2b item 4.
     SpaceGroup sg = DiamondSi();
     std::vector<rvec3_t> sites = {rvec3_t(0,0,0), rvec3_t(0.25,0.25,0.25)};
-    Fold f = sg.FoldPoints(sites);
+    Fold f = FoldPoints(sites, sg.Ops(), 1e-6);
     CheckPartition(f, sites.size());
     ASSERT_EQ(f.Reps(), 1u);
     EXPECT_EQ(f.starSize[0], 2);
+}
+
+//! The operations that keep a star's first point, and the points of the star, share the group between them.
+TEST(Fold, ThePointsOfAStarTimesTheOperationsThatKeepOneAreTheGroup)
+{
+    const Fold f=KStars(DiamondSi(), ivec3_t(4,4,4), rvec3_t(0,0,0));
+    ASSERT_EQ(f.stab.size(), f.Reps());
+    for (size_t r=0;r<f.Reps();++r) EXPECT_EQ(f.stab[r].size()*size_t(f.starSize[r]), 48u) << "star " << r;
 }
 
 TEST(Fold, IdentityOnlyGivesSingletonStars)
@@ -310,6 +335,14 @@ TEST(Fold, PointIndexFindsTheNearestPointWithinTol)
 // THE FOLD FROM A KNOWN IMAGE TABLE (lane H 2026-11-25): a molecule's invariant mesh folds from the images its own invariance check
 // searched.  It must be FoldPoints' partition exactly -- owners, reps, star sizes and the edge op onto every member -- on a D2h-invariant
 // cloud with full orbits, points on the mirror planes and axes (short orbits), and the centre.
+//! The nearest point can lie in the next bucket while another within the tolerance lies in the query's own (buckets are 2 tol wide, from 0).
+TEST(Fold, PointIndexLooksPastItsOwnBucket)
+{
+    const std::vector<rvec3_t> pts={{0.11,0.05,0.05}, {0.21,0.05,0.05}};
+    EXPECT_EQ(PointIndex(pts, 0.1).Find(rvec3_t(0.19,0.05,0.05)), 1);
+    EXPECT_EQ(PointIndex(pts, 0.1).Find(rvec3_t(0.12,0.05,0.05)), 0);
+}
+
 TEST(Fold, FoldByImagesIsFoldPointsOnTheSameImages)
 {
     using namespace qchem::Symmetry::Lattice_3D;
@@ -344,4 +377,55 @@ TEST(Fold, FoldByImagesIsFoldPointsOnTheSameImages)
     EXPECT_THROW(FoldByImages(images, pts.size(), ops.size()+1), std::invalid_argument) << "a table of the wrong shape";
     std::vector<int> bad=images; bad[3]=int(pts.size());
     EXPECT_THROW(FoldByImages(bad, pts.size(), ops.size()), std::invalid_argument) << "an image index out of range";
+}
+
+//! An op whose inverse is missing maps point 1 onto point 0 but not back: the orbits {0} and {1,0} overlap, and star sizes would count
+//! point 0 twice.
+TEST(Fold, OrbitsThatOverlapAreRefused)
+{
+    EXPECT_THROW(FoldByImages({-1, 0}, 2, 1), std::invalid_argument);
+    EXPECT_EQ(FoldByImages({-1, 0, 1, -1}, 2, 2).Reps(), 1u);   // with the inverse: one orbit
+}
+
+//! A point that its star reaches by a product of operations only has no sign of its own.
+TEST(Fold, ASignedMeanNeedsAnOperationForEveryPoint)
+{
+    const Fold f=FoldByImages({1, 0, 2,  0, 2, 1}, 3, 2);   // the swaps (01) and (12): 0 reaches 2 only through 1
+    ASSERT_EQ(f.Reps(), 1u);
+    using qchem::Symmetry::SpinAction;
+    std::vector<double> v={1.0, 2.0, 6.0};
+    EXPECT_THROW(SymmetrizeValuesSigned(f, {SpinAction::Flip, SpinAction::Flip}, v), std::logic_error);
+    SymmetrizeValues(f, v);                                    // the unsigned mean needs none
+    for (double x : v) EXPECT_DOUBLE_EQ(x, 3.0);
+}
+
+TEST(SymOp, AnOperationWithANaNIsNotTheSameAsAnything)
+{
+    const double nan=std::numeric_limits<double>::quiet_NaN();
+    const SymOp E{Matrix3D<double>(), rvec3_t(0,0,0)};
+    SymOp badW=E, badTau=E;
+    badW.W(1,2)=nan;
+    badTau.tau.y=nan;
+    for (const SymOp& bad : {badW, badTau})
+    {
+        EXPECT_FALSE(SameModLattice(bad, E, 1e-6, 1e-6));
+        EXPECT_FALSE(IsClosedGroup({bad}));
+    }
+    EXPECT_FALSE(qchem::Symmetry::SameLinearPart(badW.W, E.W, 1.0));
+}
+
+TEST(SymOp, TheProductActsRightFactorFirstAndCarriesTheSpin)
+{
+    using qchem::Symmetry::SpinAction;
+    const SymOp C4z{Matrix3D<double>(0,-1,0, 1,0,0, 0,0,1), rvec3_t(0,0,0.25), SpinAction::Flip};
+    const SymOp tx {Matrix3D<double>(), rvec3_t(0.5,0,0), SpinAction::None};
+    const rvec3_t f(0.1,0.2,0.3);
+    const SymOp p=Compose(C4z, tx);
+    const rvec3_t direct=C4z.W*(tx.W*f+tx.tau)+C4z.tau, got=p.W*f+p.tau;
+    EXPECT_NEAR(got.x, direct.x, 1e-15); EXPECT_NEAR(got.y, direct.y, 1e-15); EXPECT_NEAR(got.z, direct.z, 1e-15);
+    EXPECT_EQ(p.sigma, SpinAction::Flip);
+    EXPECT_EQ(Compose(C4z, C4z).sigma, SpinAction::None);
+    EXPECT_FALSE(SameModLattice(Compose(tx, C4z), p, 1e-9, 1e-9));                                             // the order matters
+    EXPECT_TRUE (SameModLattice(p, {p.W, p.tau+rvec3_t(1,-2,3), p.sigma}, 1e-9, 1e-9));                        // modulo the lattice
+    EXPECT_FALSE(SameModLattice(p, {p.W, p.tau, SpinAction::None}, 1e-9, 1e-9));                               // the spin action counts
 }

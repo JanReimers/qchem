@@ -1068,8 +1068,8 @@ public:
 
 //! \brief A SOLID GEOMETRY RUN: the surface a geometry driver samples and the coordinate map it steps through, built from ONE group.
 //! The two must agree on that group (a map that keeps fewer ops than the session imposes would hand it an off-group R, which THROWS),
-//! so neither is built alone for a geometry run: this factory reads the group once, \c SolidSetup::KeptOps at the reference, and gives
-//! the map exactly those ops (CLAUDE.md: factories concentrate the concrete associations).  An IMPOSED setup gets the level-1
+//! so neither is built alone for a geometry run: this factory reads the group once, \c SolidSetup::KeptSymmetry at the reference, and gives
+//! the map exactly that (CLAUDE.md: factories concentrate the concrete associations).  An IMPOSED setup gets the level-1
 //! \c WyckoffMap over its detected (or Shubnikov) group: q = the free Wyckoff parameters, the cell fixed.  A FREE setup gets the
 //! same map over P1: q = all 3N Cartesian coordinates, the three rigid translations held.
 struct SolidGeometryRun

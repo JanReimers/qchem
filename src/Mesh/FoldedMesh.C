@@ -24,6 +24,7 @@
 export module qchem.Mesh.Folded;
 import std.compat;
 export import qchem.Mesh;                       // qcMesh::Mesh
+export import qchem.Symmetry.SymmetryRelatedAtoms;   // the atoms the site blocks belong to, under the fold's ops
 export import qchem.Symmetry.Lattice_3D.Fold;   // Fold + SymmetrizeValues / SymmetrizeValuesSigned
 
 export namespace qchem::qcMesh
@@ -57,17 +58,10 @@ public:
                std::vector<SpinAction> sigmas={}, std::vector<char> flipFixed={},
                std::vector<Matrix3D<double>> rotations={});
 
-    //! \brief How each op of the fold's group acts on the mesh's SITE BLOCKS: \c image[k][A] is the site op \c k carries site \c A onto,
-    //! and \c W[k] its Cartesian rotation.  Plain indices, so qcMesh stays geometry-free: the BUILDER that knows which atom a site block
-    //! is supplies it (the molecular \c MakeFoldedMesh).  What a per-orbit consumer's GEOMETRY GRADIENT needs (\c SymmetrizeSiteVectors).
-    struct SiteAction
-    {
-        std::vector<Matrix3D<double>>    W;       //!< one per op
-        std::vector<std::vector<size_t>> image;   //!< one site permutation per op, \c NSites() long
-    };
-    //! The checked constructor WITH the site action: every image must be a permutation of the mesh's \c NSites() site blocks, one per W.
-    //! Its \c W are also the ops' rotations, so such a fold can average vectors (\c SymmetrizeGradSpin).
-    FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, SiteAction sites);
+    //! \brief The checked constructor WITH THE ATOMS the mesh's site blocks belong to, one block per atom in the same order, under the ops
+    //! the fold was built from.  A per-orbit consumer's GEOMETRY GRADIENT needs them (\c SymmetrizeSiteVectors).  Their rotations are also
+    //! the ops' rotations, so such a fold can average vectors (\c SymmetrizeGradSpin).
+    FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms);
 
     //! The mesh.  Null on a default-constructed (free-run) bundle -- ask before dereferencing.
     const std::shared_ptr<const Mesh>& GetMesh() const [[clang::lifetimebound]] {return itsMesh;}
@@ -150,7 +144,7 @@ public:
     //! The full-mesh index of each representative, in \c MakeRepresentativeMesh order.
     const std::vector<size_t>& RepresentativeIndices() const [[clang::lifetimebound]] {return itsRepIndex;}
     //! \brief The REPRESENTATIVES AS A QUADRATURE: \c MakeRepresentativeMesh with no fold (nothing is left to star-average), holding
-    //! THIS folded mesh as its \c Parent -- what a geometry derivative on it needs (the full mesh's weight response, the site action).
+    //! THIS folded mesh as its \c Parent -- what a geometry derivative on it needs (the full mesh's weight response, the related atoms).
     FoldedMesh MakeRepresentatives() const;
     //! Is this the representatives of a folded mesh (\c MakeRepresentatives)?
     bool IsRepresentatives() const {return bool(itsParent);}
@@ -162,15 +156,13 @@ public:
     rvec_t ScatterToRepresentatives(const rvec_t& repValues) const;
     //!@}
 
-    //! Is a \c SiteAction present?
-    bool HasSiteAction() const {return !itsSites.image.empty();}
-    //! The site action itself, for a consumer that carries more than 3-vectors (the radial channels' real-harmonic blocks, \c SiteMultipoles::MakeChannelAction).
-    const SiteAction& GetSiteAction() const [[clang::lifetimebound]] {return itsSites;}
+    //! \brief The atoms of the site blocks under the fold's ops, or null when the builder supplied none.
+    const Symmetry::SymmetryRelatedAtoms* RelatedAtoms() const [[clang::lifetimebound]] {return itsAtoms.get();}
     //! \brief The GROUP AVERAGE of one 3-vector per site: \f$g_A\leftarrow\tfrac1{|H|}\sum_k W_k^\top g_{\sigma_k(A)}\f$ -- the totally
     //! symmetric projection \f$P\f$, under which the gradient of an invariant energy at a symmetric geometry is fixed.  It is also how a
     //! per-orbit consumer gets that gradient: a member's contribution is the representative's carried by the edge op,
     //! \f$\sum_{g\in o}c(r_g)=\tfrac{|o|}{|H|}\sum_k T_k\,c(r_o)\f$, so \f$g=P\,\tilde g\f$ with \f$\tilde g=\sum_o|o|\,c(r_o)\f$ -- the
-    //! representatives' contributions taken at the orbit weight \f$W_o\f$.  THROWS when no \c SiteAction was supplied, or on a size mismatch.
+    //! representatives' contributions taken at the orbit weight \f$W_o\f$.  THROWS without \c RelatedAtoms(), or on a size mismatch.
     void SymmetrizeSiteVectors(rvec3vec_t& g) const;
     //! \brief The same for a 3x3 tensor (the virial): \f$V\leftarrow\tfrac1{|H|}\sum_k W_k V W_k^\top\f$.  A member's contribution is the
     //! representative's rotated, \f$t(Rr)=W\,t(r)\,W^\top\f$, so the full sum is this projection of \f$\sum_o|o|\,t(r_o)\f$.
@@ -185,7 +177,7 @@ private:
     //! themselves, where \f$m\f$ must vanish exactly).  Both empty = grey/free semantics.
     std::vector<SpinAction>     itsSigmas;
     std::vector<char>           itsFlipFixed;
-    SiteAction                  itsSites;      //!< {} = none supplied
+    std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> itsAtoms;   //!< null = none supplied
     //! The vector star average's data (empty = a scalar-only fold): the Cartesian op rotations, parallel to the op list, and per orbit
     //! the stabiliser projectors \f$P_H\f$ (even) and \f$P_H^\chi\f$ (odd; magnetic folds only).  Geometry-fixed, built once.
     std::vector<Matrix3D<double>> itsRotations;

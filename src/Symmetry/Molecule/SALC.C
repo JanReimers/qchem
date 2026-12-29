@@ -1,16 +1,17 @@
-//! \file
+// File: Symmetry/Molecule/SALC.C
+
+//! \brief qchem.Symmetry.Molecule.SALC: combines atomic functions so that each belongs to one irrep (symmetry-adapted linear combinations).
 //! \ingroup qcSymmetry
-//! \brief Symmetry-adapted linear combinations (the transform \f$O\f$).
 //!
-//! For each irrep \f$\Gamma\f$ of the abelian group, the projection operator
+//! For each irrep \f$\Gamma\f$ of a group with \f$h\f$ operations,
 //! \f[ P^\Gamma = \frac{1}{h}\sum_g \chi^\Gamma(g)\,M(g) \f]
-//! (\f$M(g)\f$ = the AO operation rep from \c BuildOperationRep) projects the AO space onto the
-//! \f$\Gamma\f$-subspace.  An orthonormal basis of \f$\operatorname{col}(P^\Gamma)\f$ gives that irrep's
-//! SALC columns; concatenating the blocks over all irreps yields the full transform \f$O\f$
-//! (\f$n_{AO}\times n_{AO}\f$), block-structured by irrep.  \f$O\f$ block-diagonalizes every
-//! symmetry-commuting matrix (\f$S,T,V,\f$ Fock) into per-irrep blocks; within-block Löwdin
-//! orthonormalization stays downstream (LASolver), exactly as for atoms.  Each column carries its
-//! Mulliken irrep label, which decorates the orbital eigenvalue / occupation tables.
+//! keeps the part of a function that belongs to \f$\Gamma\f$; \f$M(g)\f$ comes from \ref SymmetryOperationRep_usage "BuildOperationRep".  An orthonormal basis of what each
+//! \f$P^\Gamma\f$ keeps gives the columns of a square matrix \f$O\f$, irrep by irrep.  \f$O^{\mathsf T}AO\f$ then falls into one block per irrep, for every matrix \f$A\f$ with the
+//! molecule's symmetry.
+//!
+//! \anchor SymmetrySALC_usage
+//! \par Usage
+//! \include Symmetry/examples/SALC.C
 export module qchem.Symmetry.Molecule.SALC;
 import std.compat;
 export import qchem.Symmetry.Molecule.AbelianGroup;   // AbelianGroup (SymOp, CharacterTable)
@@ -20,14 +21,13 @@ import qchem.Symmetry.SymOp;                          // SALCs::ops (the group a
 export namespace qchem::Symmetry::Molecule
 {
 
-//! The SALC transform and its irrep bookkeeping.
+//! The matrix \f$O\f$, and which of its columns belong to which irrep.
 struct SALCs
 {
     rmat_t                   O;          //!< \f$n_{AO}\times n_{AO}\f$; columns = SALCs grouped by irrep
     std::vector<std::string> irrep;      //!< Mulliken irrep label of each column (size \f$n_{AO}\f$)
     std::vector<size_t>      blockStart; //!< first column of each irrep block (size \f$n_{irreps}+1\f$)
-    //! The group the SALCs are adapted under, as Cartesian \f$\{R|o-Ro\}\f$ ops about the build origin: the STABILISER of
-    //! every SALC block (V-BS-SYMMETRY S3 -- a 1-D irrep block's bilinear images are identities under exactly these).
+    //! The group's operations about the origin \f$o\f$ of the build, as \f$\{R|o-Ro\}\f$ in Cartesian axes.  A block's matrices do not change under them.
     std::vector<::qchem::Symmetry::SymOp> ops;
     std::string              group;      //!< the abelian group's Schoenflies symbol (\c CharacterTable::symbol): the irreps' index space
 };

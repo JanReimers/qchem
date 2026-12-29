@@ -5,6 +5,8 @@ import std.compat;
 namespace qchem::Symmetry::Molecule
 {
 
+bool IsAbelianGroupName(std::string_view group) {return std::ranges::contains(AbelianGroupSymbols, group);}
+
 CharacterTable AbelianCharacterTable(const std::string& s)
 {
     // Standard Mulliken labels and +/-1 characters.  Column order matches opTags.
@@ -59,7 +61,7 @@ CharacterTable AbelianCharacterTable(const std::string& s)
                  {1,-1, 1,-1,-1, 1,-1, 1},   // B2u
                  {1,-1,-1, 1,-1, 1, 1,-1}}}; // B3u
 
-    return {"C1", {"E"}, {"A"}, {{1}}};   // fallback: trivial group
+    throw std::invalid_argument("AbelianCharacterTable: '"+s+"' is not an abelian point group (C1 Cs Ci C2 C2v C2h D2 D2h)");
 }
 
 } //namespace

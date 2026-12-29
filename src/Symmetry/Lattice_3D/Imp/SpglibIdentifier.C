@@ -41,7 +41,7 @@ public:
         CrystalIdentity id;
         for (int k=0;k<d->n_operations;k++)
         {
-            SpaceGroupOp op;
+            SymOp op;
             for (int i=0;i<3;i++) for (int j=0;j<3;j++) op.W(i,j)=d->rotations[k][i][j];
             auto wrap=[](double t){ t-=std::floor(t); return t>=1.0-1e-12 ? 0.0 : t; };
             op.tau=rvec3_t(wrap(d->translations[k][0]), wrap(d->translations[k][1]), wrap(d->translations[k][2]));
@@ -49,14 +49,10 @@ public:
         }
         StandardSetting s;
         s.number=d->spacegroup_number;
-        s.hallNumber=d->hall_number;
         s.international=d->international_symbol;
-        s.hall=d->hall_symbol;
         s.centring=spg_get_spacegroup_type(d->hall_number).international_short[0];
         s.transformation=FromArray(d->transformation_matrix);
-        s.originShift=rvec3_t(d->origin_shift[0], d->origin_shift[1], d->origin_shift[2]);
         s.conventional=FromArray(d->std_lattice);
-        for (int i=0;i<d->n_atoms;i++) s.wyckoff.push_back(std::string(1, char('a'+d->wyckoffs[i])));
         id.standard=std::move(s);
         return O::Ok(std::move(id));
     }

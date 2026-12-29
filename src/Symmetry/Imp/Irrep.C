@@ -1,32 +1,19 @@
 // File: Irrep.C  Combine Symmetry with Spin.
-module;
-#include <cassert>
 module qchem.Symmetry.Irrep;
 import std.compat;
 
 namespace qchem {
 
-const size_t Irrep::ms_max=3; //three states Up/Down and None.
+constexpr size_t kSpinStates=3;   // up, down and none: the radix that puts the spin into SequenceIndex
 
-Irrep::Irrep(Spin _ms,const sym_t& _sym) 
+Irrep::Irrep(Spin _ms,const sym_t& _sym)
     : ms(_ms)
-    , sym(_sym) 
+    , sym(_sym)
 {
-    assert(sym);
+    if (!sym) throw std::logic_error("Irrep: a null spatial symmetry");
 }
-
-
-
-Irrep::~Irrep()
-{
-   
-}
-size_t Irrep::SequenceIndex() const
-{
-    assert(qchem::SequenceIndex(ms)<ms_max);
-    size_t is=sym->SequenceIndex();
-    return is*ms_max+qchem::SequenceIndex(ms);
-}
+Irrep::~Irrep() {}
+size_t Irrep::SequenceIndex() const {return sym->SequenceIndex()*kSpinStates+qchem::SequenceIndex(ms);}
 size_t Irrep::GetDegeneracy() const
 {
     return sym->GetDegeneracy()*qchem::GetDegeneracy(ms);

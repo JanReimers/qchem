@@ -99,7 +99,7 @@ public:
     //! \copydoc CoulombOperator::MakeOnRepresentatives
     //! The same \f$\bar K\f$ with no full-mesh vector (lane H 2026-11-25): the moments of the invariant charge, and the transposed synthesis,
     //! are the representatives' sums group-averaged (\c SiteMultipoles::ChannelAction), and the synthesis and the transposed moments are
-    //! read at the representatives only.  Null when \a folded has no fold or no site action.
+    //! read at the representatives only.  Null when \a folded has no fold or no related atoms.
     std::unique_ptr<CoulombOperator> MakeOnRepresentatives(const FoldedMesh& folded) const override;
 private:
     std::shared_ptr<const qcMesh::SiteMultipoles> itsSites;

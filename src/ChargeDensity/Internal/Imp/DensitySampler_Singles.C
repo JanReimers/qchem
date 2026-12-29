@@ -550,7 +550,7 @@ template <class T> std::string tSinglesDensitySampler<T>::MeshDerivativeGap() co
     if (const qcMesh::FoldedMesh* P=itsQuad.Parent())
     {
         const qcMesh::Mesh& pm=*P->GetMesh();
-        if (!P->HasSiteAction()) return "the folded XC mesh's builder supplied no site action (which atom each op carries onto which)";
+        if (!P->RelatedAtoms()) return "the folded XC mesh's builder supplied no related atoms (which atom each op carries onto which)";
         if (pm.OwnerOffsets().size()!=pm.size() || pm.NSites()==0) return "the folded XC mesh records no point owners (not an atom-centred build)";
         if (!pm.WeightResponse()) return "the folded XC mesh's builder installed no weight response";
         if (m->NSites()!=pm.NSites()) return "the representatives' site blocks are not the folded mesh's";

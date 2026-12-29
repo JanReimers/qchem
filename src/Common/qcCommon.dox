@@ -21,28 +21,37 @@ need no iterator and no cache.  An object that a cache is keyed by holds an `Ins
 What the library links: its directory graph (the directory page), and the library graph on \ref libraries.
 
 \section qcCommon_main_sequence How stable, and how abstract
-\image html qcCommon_main_sequence.svg "Each module's abstractness against its instability"
-The two measures are Robert Martin's.  The instability is \f$I=C_e/(C_a+C_e)\f$, where \f$C_a\f$ modules depend on this one and it depends on \f$C_e\f$,
-by importing it or by naming a class that another import hands on;
-the abstractness \f$A\f$ is the share of its classes that are abstract.  Only the running code is counted: tests, samples and the implementations of the factories (modules named
-`....Factory`) are left out, since naming concrete classes is a factory's work.  A design in balance lies on the dashed line \f$A+I=1\f$.  The modules
-of qcCommon sit in the corner \f$A\approx 0,\ I\approx 0\f$ instead: concrete, and used by nearly every library.  That is what a utility library is, and
-the price is that a change to one of these interfaces recompiles a large part of the project.
+\image html qcCommon_main_sequence.svg "Each class's abstractness against its instability"
+The two measures are Robert Martin's, who defined them for a package of classes; here each class has its own dot.
+
+- The instability is \f$I=C_e/(C_a+C_e)\f$, where \f$C_a\f$ classes use this one and it uses \f$C_e\f$.  The free functions of a module count together as one user.
+- The abstractness \f$A\f$ is the share of a class's virtual functions, the inherited ones included, that it leaves open.  An interface has \f$A=1\f$, a finished class \f$A=0\f$,
+  and a common base that does a part of the work lies between.
+
+A design in balance lies on the dashed line \f$A+I=1\f$: interfaces that others depend on at the upper left, finished classes that depend on interfaces at the lower right.
+
+Not everything counts.  A dependency on a class with behaviour of its own does, whether or not it has virtual functions.  A dependency on a value struct does not, nor one on the
+vocabulary: numbers, matrices, containers, reports.  Tests, samples and the implementations of the factories (modules named `....Factory`) are left out, since naming concrete classes
+is a factory's work.
+
+The classes of qcCommon sit in the corner \f$A=0,\ I\approx 0\f$: concrete, and used from everywhere.  That is what a utility library is, and the price is that a change to one of
+these interfaces recompiles a large part of the project.
 
 \subsection qcCommon_reading_the_chart When to act on it
 The distance from the line, \f$D=\lvert A+I-1\rvert\f$, says where to look, not what to change.  Four questions decide:
 
-1. **How many modules are counted?**  With \f$C_a+C_e\f$ below five to ten the position is mostly chance: one importer more or less moves the point by a tenth.  A module with one class has
-   \f$A=0\f$ or \f$A=1\f$, so it can reach the line only at the ends.
-2. **Which corner is near?**  At the bottom left are concrete modules that many use.  They hurt only if they also change often; `qchem.Types` belongs there.  At the top right are abstract
-   modules that few use.  An interface with one client and two implementations is sound; one without a client, or with a single implementation, may not be needed.
+1. **How many classes are counted?**  With \f$C_a+C_e\f$ below five to ten the position is mostly chance: one user more or less moves the dot by a tenth or more.  The brackets behind each name
+   give the two counts.
+2. **Which corner is near?**  At the bottom left are concrete classes that others use.  A small helper that depends on nothing always has \f$D=1\f$, even with a single user; it matters
+   only with many users, and if it changes often.  At the top right are interfaces that few use.  An interface with one client and two implementations is sound; one without a client, or
+   with a single implementation, may not be needed.
 3. **What does a change cost?**  The files that a change to the interface recompiles (`scripts/import-blast` counts them), times how often the module changes.  This is the best single reason to
    act.
-4. **Do clients name what they need not know?**  A concrete class that only its factory names lies on the line, at the lower right end, by the way of counting.  That shows it is well hidden, not
-   that it is well made.  If it leaves that place, somebody else has begun to name it.  A client that copies a class's options one by one asks for a factory too; that only the code shows.
+4. **Do clients name what they need not know?**  For a concrete class \f$D=C_a/(C_a+C_e)\f$: each new user takes it further from the line.  A class that only its factory names lies on the line.
+   That shows it is well hidden, not that it is well made.  A client that copies a class's options one by one asks for a factory too; that only the code shows.
 
-So a large \f$D\f$ is a reason to act when many modules import this one, when it changes often, or when its clients know too much.  With small counts, or in a module that hardly ever changes, it
-can be left alone.  The numbers in these rules are this project's judgement, not Martin's.
+So a large \f$D\f$ is a reason to act when many classes use this one, when it changes often, or when its clients know too much.  With small counts, or in a class that hardly ever changes, it
+can be left alone.  The numbers in these rules, and the list of what is vocabulary, are this project's judgement, not Martin's.  `scripts/class-chart` holds the list and draws the chart.
 
 \dir src/Common
 \brief qcCommon: the run report, timing, threads and small shared utilities (library page: \ref qcCommon "qcCommon").

@@ -74,7 +74,7 @@ void EnergyLevels::merge(const EnergyLevels& els, double tol)
         for (auto i=il; i!=iu; ++i)
         {
             const Irrep i_qns(i->second.qns);
-            const bool symmatch  = (i_qns.SequenceIndex() == el_qns.SequenceIndex());
+            const bool symmatch  = Compare(i_qns, el_qns)==0;
             const bool starmatch = el_qns.sym->MergeAcrossIrreps() && i_qns.sym->MergeAcrossIrreps()
                                 && i->second.qns.ms == el.second.qns.ms;
             if (symmatch || starmatch) { host=i; break; }

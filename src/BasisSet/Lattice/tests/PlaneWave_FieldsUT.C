@@ -271,7 +271,7 @@ TEST(PlaneWaveFields, TheRasterAndGMapImagesOfAnOpAgree)
     }
     const rvec_t raster=rt.RhoOnGrid(rho);
     std::vector<qchem::Symmetry::Lattice_3D::AtomSite> basis={{14, rvec3_t(0,0,0)}};
-    const auto cubic=qchem::Symmetry::Lattice_3D::SpaceGroup::Detect(Matrix3D<double>(), basis).DirectOps();
+    const auto cubic=qchem::Symmetry::Lattice_3D::SpaceGroup::Detect(Matrix3D<double>(), basis).Ops();
     ASSERT_EQ(cubic.size(), 48u);
     double worst=0.0, scale=0.0;
     for (const auto& [m,v] : rho) scale=qchem::NanMax(scale, std::abs(v));

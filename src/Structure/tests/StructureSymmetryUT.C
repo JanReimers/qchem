@@ -43,7 +43,7 @@ TEST(StructureSymmetry, DiamondIssuesItsSpaceGroup)
     EXPECT_FALSE(G->Contains(Generator::FullRotations(rvec3_t(0,0,0))));
 
     std::vector<Symmetry::Lattice_3D::AtomSite> sites{{14,{0,0,0}}, {14,{0.25,0.25,0.25}}};
-    const auto detected=Symmetry::CrystalGroup(Symmetry::Lattice_3D::SpaceGroup::Detect(si.GetCellMatrix(), sites, tol.length), tol);
+    const auto detected=Symmetry::CrystalGroup(Symmetry::Lattice_3D::SpaceGroup::Detect(si.GetCellMatrix(), sites, tol.length).Ops(), si.GetCellMatrix(), tol);
     EXPECT_TRUE(G->Contains(*detected) && detected->Contains(*G)) << "the cell's group IS its detected space group (a primitive cell)";
 }
 

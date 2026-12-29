@@ -1,7 +1,4 @@
 // File: Symmetry/Lattice_3D/CrystalIdentifier.C  THE FACE that identifies and standardizes a crystal (lane G 2026-12-11; the shape the user
-//! \file Symmetry/Lattice_3D/CrystalIdentifier.C
-//! \brief THE FACE that identifies and standardizes a crystal (lane G 2026-12-11; the shape the user approved: "Make a common abs.
-//! \ingroup qcSymmetry
 // approved: "Make a common abs. interface so that 99% of our code has no idea whether it is using spglib or our own SG code (sort of like
 // the MnD vs libCint Gaussian integral engines) ... Like libCint we don't [want] any low level C structs, void* and malloc/free stuff
 // leaking into our main code.").
@@ -11,72 +8,74 @@
 // standard setting by name until it can name the group (a Hall-symbol table) and reduce a lattice (Krivy-Gruber).  Their OVERLAP, the
 // operations, is the test that compares them through this face on every material, as an integral engine is compared with libcint.  A
 // client (the HPKOT band path, a policy that compares the two) sees only this face and our own value types.
+
+//! \brief qchem.Symmetry.Lattice_3D.CrystalIdentifier: the face of a program that finds a crystal's operations and names its space group.
+//! \ingroup qcSymmetry
+//!
+//! There are two: the library spglib, and our own \ref SymmetrySpaceGroup_usage "SpaceGroup", which finds the operations but cannot name the group.  Each says
+//! which it is, and gives its answer in the same types.
+//!
+//! \anchor SymmetryCrystalIdentifier_usage
+//! \par Usage
+//! \include Symmetry/examples/CrystalIdentifier.C
 export module qchem.Symmetry.Lattice_3D.CrystalIdentifier;
 import std.compat;
 export import qchem.Types;                           // rvec3_t
 export import qchem.Matrix3D;                        // the cells
 export import qchem.Outcome;                         // a refusal with its reason
-export import qchem.Symmetry.Lattice_3D.SpaceGroup;  // AtomSite, SpaceGroupOp
+export import qchem.Symmetry.Lattice_3D.SpaceGroup;  // AtomSite, SymOp
 
 export namespace qchem::Symmetry::Lattice_3D
 {
 
-//! The crystal's STANDARD SETTING (International Tables): what a literature table (HPKOT, Setyawan-Curtarolo) is keyed on.
+//! The cell and axes that the International Tables use for the crystal, which published tables refer to.
 struct StandardSetting
 {
-    int                      number = 0;       //!< International number, 1..230
-    int                      hallNumber = 0;   //!< 1..530
-    std::string              international;    //!< short Hermann-Mauguin, "Fd-3m"
-    std::string              hall;             //!< Hall symbol, "-F 4vw 2vw 3"
-    char                     centring = 'P';   //!< of the standard setting: P A C I F R
-    //! P with (a_s b_s c_s) = (a b c) P^{-1} (spglib's statement): P maps the input cell's fractional coordinates to the standard cell's.
+    int                      number = 0;       //!< the space group's number, 1 to 230
+    std::string              international;    //!< its symbol, "Fd-3m"
+    char                     centring = 'P';   //!< one of P A C I F R
+    //! \f$P\f$ with \f$(a_s\,b_s\,c_s)=(a\,b\,c)P^{-1}\f$: it takes fractional coordinates in the given cell to those in the standard one.
     Matrix3D<double>         transformation;
-    rvec3_t                  originShift{0,0,0};
-    Matrix3D<double>         conventional;     //!< the standard conventional cell (COLUMNS, bohr), idealized, in its own Cartesian frame
-    std::vector<std::string> wyckoff;          //!< one letter per input atom
+    Matrix3D<double>         conventional;     //!< the standard cell, made exactly symmetric, in its own axes; columns, bohr
 };
 
-//! What an identifier found, in our own value types.  The OPERATIONS always (the overlap every implementation gives); the standard
-//! setting when the implementation can name the group.  INVARIANT: \c whyNoStandard is filled EXACTLY when \c standard is empty, so a
-//! client reads why a table cannot be keyed (\c RequireStandard throws on a mismatch, a broken invariant no caller can act on).
+//! \brief What was found.  The operations are always there; the standard cell only when the program can name the group.
 struct CrystalIdentity
 {
-    std::vector<SpaceGroupOp>      operations;      //!< {W|tau} in the INPUT cell's fractional basis
+    std::vector<SymOp>             operations;      //!< in fractional coordinates of the given cell
     std::optional<StandardSetting> standard;
-    std::string                    whyNoStandard;
-    //! The standard setting, or nullptr with \a why set to \c whyNoStandard: THROWS on a broken invariant (both or neither filled).
+    std::string                    whyNoStandard;   //!< filled exactly when \c standard is empty
+    //! The standard cell, or null with the reason in \a why.  Throws when neither is there, or both.
     const StandardSetting* RequireStandard(std::string& why) const;
 };
 
-//! Why an identification failed at the tolerance.
+//! Why nothing was found.
 struct IdentifyRefusal
 {
     enum class Why { NoSymmetryFound, NotALattice, NotImplemented };
     Why         why = Why::NoSymmetryFound;
-    std::string details;   //!< one sentence, with "-- To fix this, please ..." where the caller can act
+    std::string details;   //!< one sentence, with what to do about it where something can be done
 };
 
-//! THE FACE: identify and standardize a crystal.  Abstract, no data; the concrete identifier is chosen by a factory (concrete ctor,
-//! factory burden) and handed the run's own symmetry tolerance.
+//! \brief A program that finds a crystal's operations.
 class CrystalIdentifier
 {
 public:
     virtual ~CrystalIdentifier() = default;
-    virtual std::string Name() const = 0;   //!< "spglib 2.8.0", "qchem SpaceGroup::DetectWithin"
-    //! \a cell: COLUMNS a_i, bohr; \a atoms: species and fractional positions (spin ignored: the grey crystal); \a tolerance: bohr.
+    virtual std::string Name() const = 0;   //!< the program's name and version, for reports
+    //! The columns of \a cell are the lattice vectors in bohr.  The moments of the atoms are ignored.  \a tolerance: how far an atom may miss its image, in bohr.
     virtual Outcome<CrystalIdentity, IdentifyRefusal> Identify(const Matrix3D<double>& cell, const std::vector<AtomSite>& atoms,
                                                                double tolerance) const = 0;
-    //! The Niggli-reduced basis of the lattice \a lattice (COLUMNS): standardizing a TRICLINIC cell (HPKOT reduces its reciprocal cell).
+    //! The shortest and most nearly perpendicular vectors of a lattice (the Niggli cell), as columns.  A cell without any symmetry needs them.
     virtual Outcome<Matrix3D<double>, IdentifyRefusal> NiggliReduce(const Matrix3D<double>& lattice, double tolerance) const = 0;
 };
 
-//! spglib's identifier (the adapter: Imp/SpglibIdentifier.C, the only file that includes spglib.h).
+//! The library spglib.
 std::unique_ptr<CrystalIdentifier> MakeSpglibIdentifier();
-//! Ours: SpaceGroup::DetectWithin's operations; no standard setting ("no Hall-symbol table yet"); NiggliReduce refused (no Krivy-Gruber yet).
+//! \c SpaceGroup::DetectWithin.  It gives no standard cell, and refuses \c NiggliReduce.
 std::unique_ptr<CrystalIdentifier> MakeOwnIdentifier();
 
-//! Do two identities hold the SAME operation set (W exactly, tau modulo the lattice within \a tolerance in fractional units)?  The
-//! overlap test, for the gate that compares the implementations and the policy that refuses a disagreement.
+//! \brief Do two answers hold the same operations?  \a tolerance is for the translations, in fractional units.
 bool SameOperations(const CrystalIdentity& a, const CrystalIdentity& b, double tolerance);
 
 } // namespace qchem::Symmetry::Lattice_3D

@@ -2,6 +2,9 @@
 
 #include "gtest/gtest.h"
 #include <set>
+#include <map>
+#include <vector>
+#include <string>
 #include <iostream>
 import qchem.Symmetry.Orbital; 
 import qchem.Symmetry.Factory;
@@ -28,7 +31,8 @@ public:
 
     sym_t Y(int l) const {return YFactory(l);}
     sym_t Y(int l, const ivec_t& mls) const {return YFactory(l,mls);}
-    sym_t Ω(int   κ,rvec_t mjs={}) const {return ΩFactory(κ,mjs);}
+    sym_t Ω(int   κ) const {return ΩFactory(κ);}
+    sym_t Ω(int   κ,const rvec_t& mjs) const {return ΩFactory(κ,mjs);}
 
     static Spin makespin(int ms)
     {
@@ -193,11 +197,10 @@ TEST_F(SymQNTests, Orbital_QNs_set)
     {
         Spin s1=makespin(ms1);
         auto yl1=Y(l1);
-        qns.insert(Orbital_QNs(n1,s1,yl1));
-        // delete yl1;
+        EXPECT_TRUE(qns.insert(Orbital_QNs(n1,s1,yl1)).second) << "a new level is a new key";
     }
-    for (auto qn:qns) cout << qn.Label() << " ";
-    cout << endl;
+    // Sorted by block, then n: each block's levels are consecutive and ascending.
+    for (const auto& [a,b] : std::views::adjacent<2>(qns)) EXPECT_TRUE(static_cast<const Irrep&>(a)<static_cast<const Irrep&>(b) || b.n==a.n+1) << a.Label() << " " << b.Label();
 }
 
 
@@ -365,6 +368,25 @@ TEST_F(SymQNTests, OrbitalQNsOrderIsBlockThenNWithNoBoundOnN)
     EXPECT_TRUE (Orbital_QNs(5000, a)<Orbital_QNs(1, b));
 }
 
+//! How many orbitals of one spin state share a level, and how many electrons it takes.
+TEST(SymmetryLabels, EachFamilysDegeneracy)
+{
+    EXPECT_EQ(YFactory(2)->GetDegeneracy(), 5u);
+    EXPECT_EQ(YFactory(2,ivec_t{-1,1})->GetDegeneracy(), 2u);
+    EXPECT_EQ(ΩFactory(-1)->GetDegeneracy(), 1u) << "s1/2: 2j+1 = 2 states, one for each of the two spin states a level is counted with";
+    EXPECT_EQ(ΩFactory( 2)->GetDegeneracy(), 2u) << "d3/2";
+    EXPECT_EQ(ΩFactory(-3)->GetDegeneracy(), 3u) << "d5/2";
+    EXPECT_EQ(Irrep(Spin::None, YFactory(1)).GetDegeneracy(), 6u);
+    EXPECT_EQ(Irrep(Spin::Up,   YFactory(1)).GetDegeneracy(), 3u);
+}
+
+TEST(IrrepKey, ANullSymmetryIsRefused)
+{
+    EXPECT_THROW(Irrep(Spin(Spin::Up), sym_t()), std::logic_error);
+    EXPECT_THROW(SpatialIrrep{sym_t()}, std::logic_error);
+    EXPECT_THROW(Orbital_QNs(1, Spin(Spin::Up), sym_t()), std::logic_error);
+}
+
 // THE IRREP KEY (CleanCode D-IRREP-INDEX-COLLIDE, user ruling 2026-12-16: "Yes.  A lot rests on those keys."): (index space, index, spin)
 // under a defaulted <=>.  Equal indices from two families, two point groups, two meshes or two shifts are two keys; equal irreps are
 // one key; within one space the order is the old SequenceIndex order; an unkeyable shift throws at construction, naming the value.
@@ -438,4 +460,66 @@ TEST(SymmetryLabels, AnIrrepAddsItsArrowOnlyWhenItHasASpin)
     EXPECT_EQ(Orbital_QNs(2,Spin::None,YFactory(1)).Label(), "2p") << "no trailing blank";
     const Orbital_QNs q(3,Spin::Down,YFactory(2));
     EXPECT_EQ(static_cast<const Irrep&>(q).Label(), "3d↓") << "an orbital's label keeps its n through an Irrep reference";
+}
+
+//! A subset of an atom's m values has ONE key: over every l up to 4 and every kappa up to 5 in size, and every non-empty subset, no two indices agree,
+//! nor does one agree with a whole manifold's.
+TEST(SphericalKeys, EverySubsetOfEveryManifoldHasItsOwnIndex)
+{
+    auto distinct=[](const std::vector<sym_t>& all)
+    {
+        std::map<size_t,std::string> seen;
+        for (const sym_t& s : all)
+        {
+            const auto [at,isNew]=seen.emplace(s->SequenceIndex(), s->GetLabel());
+            EXPECT_TRUE(isNew) << at->second << " and " << s->GetLabel() << " share the index " << at->first;
+        }
+    };
+    std::vector<sym_t> y, w;
+    for (int l=0;l<=4;l++)
+    {
+        y.push_back(YFactory(l));
+        for (int set=1;set<(1<<(2*l+1));set++)
+        {
+            std::vector<int> m; for (int i=0;i<2*l+1;i++) if (set>>i&1) m.push_back(i-l);
+            y.push_back(YFactory(l, ivec_t(m.size(), m.data())));
+        }
+    }
+    for (int κ=-5;κ<=5;κ++)
+    {
+        if (κ==0) continue;
+        w.push_back(ΩFactory(κ));
+        const double j=Atom::SphericalSpinor::j(κ);
+        const int    g=int(2*j+1);
+        for (int set=1;set<(1<<g);set++)
+        {
+            std::vector<double> m; for (int i=0;i<g;i++) if (set>>i&1) m.push_back(i-j);
+            w.push_back(ΩFactory(κ, rvec_t(m.size(), m.data())));
+        }
+    }
+    distinct(y); distinct(w);
+    EXPECT_LT(YFactory(2,ivec_t{2})->SequenceIndex(), YFactory(2,ivec_t{-2,-1})->SequenceIndex()) << "a smaller subset comes first, whichever its members";
+    // The order the members are listed in is no part of the key.
+    EXPECT_EQ(YFactory(2,ivec_t{1,-2})->SequenceIndex(), YFactory(2,ivec_t{-2,1})->SequenceIndex());
+}
+
+TEST(SphericalKeys, AnEmptySubsetIsRefused)
+{
+    EXPECT_THROW(YFactory(1, ivec_t{}), std::invalid_argument);
+    EXPECT_THROW(ΩFactory(-2, rvec_t{}), std::invalid_argument);
+}
+
+//! Two k meshes' levels (here one mesh and its shifted copy) at one grid index and one n are two keys, and so are two groups' irreps: in the level order, in the selection rule.
+TEST(IrrepKey, TheIndexSpaceSeparatesLevelsAndSelectionToo)
+{
+    using Lattice_3D::BlochQN;
+    const sym_t a=std::make_shared<const BlochQN>(ivec3_t(2,2,2),ivec3_t(1,0,0),1.0), b=std::make_shared<const BlochQN>(ivec3_t(2,2,2),ivec3_t(1,0,0),1.0,rvec3_t(0.5,0.5,0.5));
+    const sym_t c2v=std::make_shared<const Molecule::Irrep>("B1",1,"C2v"), c2h=std::make_shared<const Molecule::Irrep>("Bg",1,"C2h");
+    for (const auto& [x,y] : {std::pair(a,b), std::pair(c2v,c2h)})
+    {
+        ASSERT_EQ(x->SequenceIndex(), y->SequenceIndex());
+        EXPECT_EQ((std::set<Orbital_QNs>{{1,Spin::Up,x}, {1,Spin::Up,y}}.size()), 2u);
+        EXPECT_FALSE(Invariant().Couples(*x,*y));
+        EXPECT_TRUE (Invariant().Couples(*x,*x));
+    }
 }

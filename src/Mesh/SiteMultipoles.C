@@ -16,6 +16,7 @@
 export module qchem.Mesh.SiteMultipoles;
 import std.compat;
 export import qchem.Mesh;   // Mesh, RadialMesh, AngularMesh: the built meshes the transforms read
+import qchem.Symmetry.SymmetryRelatedAtoms;   // MakeChannelAction: the sites under a group
 import qchem.Types;
 
 export namespace qchem::qcMesh
@@ -125,11 +126,11 @@ public:
         std::vector<std::vector<size_t>>              image;   //!< per op, a site permutation
         std::vector<std::vector<std::vector<double>>> D;       //!< per op and l, \f$D^l\f$ as a (2l+1)^2 row-major block
     };
-    //! \brief The action of the ops \a W (Cartesian rotations) with their site permutations \a image (a \c FoldedMesh::SiteAction).
+    //! \brief How the group that relates \a atoms, one per site here in the same order, acts on the channels.
     //! \f$D^l\f$ is a least-squares fit of \f$Y_l(W\hat u)=D^lY_l(\hat u)\f$ over \f$2(l_{max}+1)^2\f$ generic directions (a Fibonacci
     //! sphere; the angular rule's own are too few at a low degree, and too symmetric).  THROWS when the fit's residual is not roundoff:
-    //! then \a W is not a rotation.
-    ChannelAction MakeChannelAction(const std::vector<Matrix3D<double>>& W, const std::vector<std::vector<size_t>>& image) const;
+    //! then an op's \f$W\f$ is not a rotation.
+    ChannelAction MakeChannelAction(const Symmetry::SymmetryRelatedAtoms& atoms) const;
     //! \brief The group average \f$G_A\leftarrow\tfrac1{|H|}\sum_kD(W_k)^TG_{\sigma_k(A)}\f$, the totally symmetric projection of the channels.
     void SymmetrizeChannels(channels_t& G, const ChannelAction& action) const;
 

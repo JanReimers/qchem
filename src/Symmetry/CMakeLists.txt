@@ -2,12 +2,14 @@ add_library(qcSymmetry)
 target_sources(qcSymmetry PRIVATE
     # --- root: shared sym_t spine ---
     Imp/Symmetry.C
+    Imp/SymOp.C
     Imp/Irrep.C
     Imp/Labels.C          # the angular labels (l letter, j, superscripts), moved from qcCommon's qchem.Strings
     Imp/BlockedMatrix.C   # BlockedMatrix's both-scalar questions (V-BLOCKED-MATRIX step A)
     Imp/Orbital_QNs.C
     Imp/Factory.C
     Imp/Unit.C
+    Imp/StructureSymmetry.C      # a structure's group with its atoms: the images, the averages, the moves that keep the symmetry
     Imp/StarGroup.C    # the G-space requests (CountGStars, EvaluateOnGStars)
     Imp/IsotypicDecomposition.C   # irreps by clustering, isotypic projectors, branching (V1.40, from Hubbard's ManifoldSymmetry)
     Imp/Group.C        # the Group face: realizations, factories, the intersection table (Group-face step 1)
@@ -22,6 +24,7 @@ target_sources(qcSymmetry PRIVATE
     Molecule/Imp/OperationRep.C
     Molecule/Imp/CharacterTable.C
     Molecule/Imp/AbelianGroup.C
+    Molecule/Imp/SymmetryAxes.C
     Molecule/Imp/SALC.C
     # --- Lattice_3D/ ---
     Lattice_3D/Imp/BlochQN.C
@@ -41,6 +44,9 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Representation.C   # Representation<T>: Image / AdjointImage, Identity / Dense / Monomial (V-BS-SYMMETRY S3)
     IsotypicDecomposition.C   # a rep's irreps, projectors and branching against a parent group (V1.40)
     Group.C            # the Group face + Generator record (Group-face note, step 1)
+    SymmetryRelatedAtoms.C   # the face: which atom each operation takes each atom to (SymmetryClientsPlan cases 1, 2)
+    SymmetricMoves.C         # the face: the displacements and strains that keep the symmetry (SymmetryClientsPlan case 3)
+    StructureSymmetry.C      # a structure's group with its atoms: both faces, and its makers
     StarGroup.C        # StarGroup + StarField: the density star-average (V-SYM-SEQUESTER-OPS, first piece)
     Imposition.C       # SymmetryImposition + ProjectSpinPair (V-BS-SYMMETRY S3)
     Symmetry.C
@@ -62,6 +68,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Molecule/OperationRep.C
     Molecule/CharacterTable.C
     Molecule/AbelianGroup.C
+    Molecule/SymmetryAxes.C
     Molecule/SALC.C
     # --- Lattice_3D/ ---
     Lattice_3D/BlochQN.C
@@ -82,3 +89,4 @@ target_link_libraries(qcSymmetry PUBLIC qcMath qcCommon)
 set_property(TARGET qcSymmetry PROPERTY CXX_STANDARD 23)
 
 add_subdirectory(tests)
+add_subdirectory(examples)

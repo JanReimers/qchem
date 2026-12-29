@@ -12,51 +12,51 @@
 #include <cmath>     // std::lround, std::acos
 #include <complex>   // std::polar
 
-import qchem.BasisSet.GMap;              // ΔG_Map, SymmetrizeGMap, ReciprocalOp
-import qchem.Symmetry.Lattice_3D.SpaceGroup;      // SpaceGroup::Detect / ReciprocalOps (the crystal ops)
+import qchem.BasisSet.GMap;              // ΔG_Map, SymmetrizeGMap
+import qchem.Symmetry.Lattice_3D.SpaceGroup;      // SpaceGroup::Detect (the crystal ops)
 import qchem.Types;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using qchem::Symmetry::Lattice_3D::SpaceGroup;
 using qchem::Symmetry::Lattice_3D::AtomSite;
-using qchem::Symmetry::Lattice_3D::ReciprocalOp;
+using qchem::Symmetry::SymOp;
 
 static const double PI = std::acos(-1.0);
 
-// The reciprocal {U|τ} ops of a simple-cubic monatomic crystal (O_h, 48 ops; τ=0 -- symmorphic).
-static std::vector<ReciprocalOp> CubicOps()
+// The {W|τ} ops of a simple-cubic monatomic crystal (O_h, 48 ops; τ=0 -- symmorphic).
+static std::vector<SymOp> CubicOps()
 {
     std::vector<AtomSite> basis = {{14, rvec3_t(0,0,0)}};
     SpaceGroup sg = SpaceGroup::Detect(Matrix3D<double>(), basis);   // identity cell = simple cubic a=1
-    return sg.ReciprocalOps();
+    return sg.Ops();
 }
 
-// The reciprocal ops of a PRIMITIVE FCC monatomic crystal -- the actual case the GPW metal tests use.  The
+// The ops of a PRIMITIVE FCC monatomic crystal -- the actual case the GPW metal tests use.  The
 // primitive reciprocal lattice is BCC (non-orthogonal), so these ops are integer matrices that are NOT signed
 // axis permutations; the G-index symmetrization must still permute integer G-indices exactly.
-static std::vector<ReciprocalOp> FCCPrimitiveOps()
+static std::vector<SymOp> FCCPrimitiveOps()
 {
     Matrix3D<double> A(0.0,0.5,0.5, 0.5,0.0,0.5, 0.5,0.5,0.0);   // ½a(0,1,1),(1,0,1),(1,1,0), a=1
     std::vector<AtomSite> basis = {{13, rvec3_t(0,0,0)}};
-    return SpaceGroup::Detect(A, basis).ReciprocalOps();
+    return SpaceGroup::Detect(A, basis).Ops();
 }
 
-// The reciprocal {U|τ} ops of DIAMOND (Fd-3m, NON-symmorphic): FCC lattice + 2-atom basis at (0,0,0),(¼,¼,¼).
-static std::vector<ReciprocalOp> DiamondOps()
+// The {W|τ} ops of DIAMOND (Fd-3m, NON-symmorphic): FCC lattice + 2-atom basis at (0,0,0),(¼,¼,¼).
+static std::vector<SymOp> DiamondOps()
 {
     Matrix3D<double> A(0.0,0.5,0.5, 0.5,0.0,0.5, 0.5,0.5,0.0);
     std::vector<AtomSite> basis = {{14, rvec3_t(0,0,0)}, {14, rvec3_t(0.25,0.25,0.25)}};
-    return SpaceGroup::Detect(A, basis).ReciprocalOps();
+    return SpaceGroup::Detect(A, basis).Ops();
 }
 
 // Apply the scatter matrix U (=Wᵀ) of every op to G0, collect the DISTINCT integer images (its star).
-static std::vector<ivec3_t> StarOf(const ivec3_t& G0, const std::vector<ReciprocalOp>& ops)
+static std::vector<ivec3_t> StarOf(const ivec3_t& G0, const std::vector<SymOp>& ops)
 {
     std::vector<ivec3_t> star;
     for (const auto& op : ops)
     {
-        rvec3_t u = op.U * rvec3_t(double(G0.x),double(G0.y),double(G0.z));
+        rvec3_t u = Transpose(op.W) * rvec3_t(double(G0.x),double(G0.y),double(G0.z));
         ivec3_t m((int)std::lround(u.x),(int)std::lround(u.y),(int)std::lround(u.z));
         bool seen=false; for (auto& s:star) if (s.x==m.x&&s.y==m.y&&s.z==m.z) {seen=true;break;}
         if (!seen) star.push_back(m);
@@ -65,14 +65,14 @@ static std::vector<ivec3_t> StarOf(const ivec3_t& G0, const std::vector<Reciproc
 }
 
 // The closure of a seed set under the scatter matrices (a G-set closed under the ops -- exact for a projector).
-static std::vector<ivec3_t> Orbit(const std::vector<ivec3_t>& seeds, const std::vector<ReciprocalOp>& ops)
+static std::vector<ivec3_t> Orbit(const std::vector<ivec3_t>& seeds, const std::vector<SymOp>& ops)
 {
     std::vector<ivec3_t> orb = seeds;
     auto has=[&](const ivec3_t& m){ for (auto& s:orb) if (s.x==m.x&&s.y==m.y&&s.z==m.z) return true; return false; };
     for (size_t q=0; q<orb.size(); ++q)
         for (const auto& op : ops)
         {
-            rvec3_t u = op.U * rvec3_t(double(orb[q].x),double(orb[q].y),double(orb[q].z));
+            rvec3_t u = Transpose(op.W) * rvec3_t(double(orb[q].x),double(orb[q].y),double(orb[q].z));
             ivec3_t m((int)std::lround(u.x),(int)std::lround(u.y),(int)std::lround(u.z));
             if (!has(m)) orb.push_back(m);
         }
@@ -214,7 +214,7 @@ TEST(EvaluateSymmetricGMap, ReducedEqualsFullAtRepCallCount)
     EXPECT_EQ(size_t(repCalls), nReps) << "nReps reports how many times the field ran";
     {   // the group's other G-space request agrees: the star count of the same set (the grids report's column)
         std::vector<Symmetry::SymOp> direct;
-        for (const auto& op : ops) direct.push_back({Transpose(op.U), op.tau});
+        for (const auto& op : ops) direct.push_back({op.W, op.tau});
         const Symmetry::StarGroup group(std::move(direct));
         EXPECT_EQ(group.CountGStars(S), nReps);
         EXPECT_EQ(Symmetry::StarGroup().CountGStars(S), S.size()) << "the trivial group: every G its own star";
@@ -277,7 +277,7 @@ TEST(SymmetryDefects, BrokenDensityFiresAndProjectorBlindsIt)
 TEST(SymmetrizeGMap, NonSymmorphicWithoutPhaseCorruptsStructureFactor)
 {
     auto ops = DiamondOps();
-    std::vector<ReciprocalOp> wOnly; for (auto op : ops) { op.tau = rvec3_t(0,0,0); wOnly.push_back(op); }
+    std::vector<SymOp> wOnly; for (auto op : ops) { op.tau = rvec3_t(0,0,0); wOnly.push_back(op); }
 
     const rvec3_t tau0(0.25,0.25,0.25);
     auto sf=[&](const ivec3_t& m){ double p=-2.0*PI*(m.x*tau0.x+m.y*tau0.y+m.z*tau0.z); return 1.0+std::polar(1.0,p); };

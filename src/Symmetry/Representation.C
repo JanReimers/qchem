@@ -1,9 +1,4 @@
 // File: Symmetry/Representation.C  The matrix representation of a symmetry operation on a set of functions, and the two
-//! \file Symmetry/Representation.C
-//! \brief The matrix representation of a symmetry operation on a set of functions, and the two similarity transforms it induces
-//! (V-BS-SYMMETRY S3, user ruling 2026-11-03: "group-theory similarity transforms belong in qcSymmetry; the IBS only does them because it
-//! holds M").
-//! \ingroup qcSymmetry
 // similarity transforms it induces (V-BS-SYMMETRY S3, user ruling 2026-11-03: "group-theory similarity transforms belong in
 // qcSymmetry; the IBS only does them because it holds M").
 //
@@ -24,6 +19,24 @@
 //    block (D^l acts on the implicit m partners, 1 on the stored radial functions), or any set asked only about E.
 // Every realization REFUSES an op outside the stabiliser it was built for (a throw: a broken invariant no caller can act on).
 // The spin action σ of a Shubnikov op is ignored here -- it acts on the spin channel, which the caller chooses.
+
+//! \brief qchem.Symmetry.Representation: what a symmetry operation does to matrices over a set of functions.
+//! \ingroup qcSymmetry
+//!
+//! An operation \f$g\f$ mixes the functions of a set: \f$\phi_J(g^{-1}r)=\sum_I M_{IJ}\,\phi_I(r)\f$.  Two kinds of matrix then move in opposite ways:
+//! - matrix elements \f$O_{JK}=\langle\phi_J|\hat O|\phi_K\rangle\f$, such as a Fock matrix or the overlap: \c Image is \f$M^\dagger O M\f$;
+//! - coefficients \f$X\f$ of a density \f$\rho=\sum X_{IJ}\phi_I\phi_J^*\f$: \c AdjointImage is \f$M X M^\dagger\f$.
+//!
+//! So \f$\mathrm{Tr}(\mathrm{AdjointImage}(X)\,O)=\mathrm{Tr}(X\,\mathrm{Image}(O))\f$, and an energy does not change.  \f$M\f$ is unitary only for orthogonal functions; in general
+//! \f$M^\dagger SM=S\f$.
+//!
+//! Three classes store \f$M\f$ in the form that suits the functions: \c DenseRepresentation (Gaussians), \c MonomialRepresentation (plane waves, where each goes to one
+//! other) and \c IdentityRepresentation (a set that no operation changes).  Each throws for an operation that is not a symmetry of its set.  What the operation does
+//! to the spin is left to the caller.
+//!
+//! \anchor SymmetryRepresentation_usage
+//! \par Usage
+//! \include Symmetry/examples/Representation.C
 export module qchem.Symmetry.Representation;
 import std.compat;
 export import qchem.Symmetry.SymOp;
@@ -47,8 +60,7 @@ public:
     //! symmetrized here, so a caller that sums images (a group average) rounds once, at the end.
     virtual mat_t<T> AdjointImage(const SymOp& g, const hmat_t<T>& X) const=0;
     //! \a acc += AdjointImage(g,X), accumulated IN PLACE.  A group average sums |G| images; a realization that can add its
-    //! product straight into the sum rounds once per term instead of twice (and exactly as the per-op sums before S3 did --
-    //! a refactor moves no numbers).  Default: the image, then the add.
+    //! product straight into the sum rounds once per term instead of twice.  Default: the image, then the add.
     virtual void AddAdjointImage(const SymOp& g, const hmat_t<T>& X, mat_t<T>& acc) const {acc += AdjointImage(g,X);}
 };
 
@@ -134,10 +146,8 @@ protected:
     //! \f$M_g\f$ on this set's functions; THROWS if \a g does not map the set onto itself.
     virtual mat_t<T> MakeRepMatrix(const SymOp& g) const=0;
 private:
-    //! A REAL M IS APPLIED AS REAL (user ruling, 2026-11-03): an M whose every imaginary part is exactly 0.0 -- decided ONCE per op,
-    //! when it is cached -- is applied with real arithmetic: exact, cheaper, and bit-identical to the pre-S3 real×complex path (a
-    //! forced-complex Γ block applied its real LMultiplet rep as real).  A general numeric rule about M, not TRIM logic.  A complex M
-    //! is kept as is.
+    //! One operation's matrix.  A complex type whose imaginary parts are all exactly zero is stored and applied as real: the same result, cheaper.
+    // User ruling, 2026-11-03.  Decided once per operation, when it is stored: a general rule about M, not TRIM logic.
     struct Rep { bool isReal=false; rmat_t R; mat_t<T> M; };
     const Rep& GetRep(const SymOp& g) const
     {
