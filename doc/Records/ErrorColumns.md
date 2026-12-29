@@ -3,10 +3,19 @@
 RECORD (lane S, 2026-12-29). The OpenWork §3 row "Error/ε columns in the iteration log". User, 2026-12-29: *"I think while we are
 developing this epsilon program we should have as many samp/τ columns as we can think of. It gives us instant visibility."*
 
-A column prints an approximation's estimated energy error over the target ε × atoms (Ha), `!` above 1, `----` when no term made the
-estimate. It is a probe: it gates nothing and changes nothing in an SCF. On a row that shows the first-order energy E_T, the estimate is
-the input density's. On a geometry run, whose target is a matrix element, the columns still read the energy. The run report keeps the last values as `errorOverEps` (estimate, target, ratio); like
-`samp/τ`, the per-iteration values are cells of the `IterationRow` the observer and the GUI receive.
+Each is an approximation's estimated energy error over the target ε × atoms (Ha). It is a probe: it gates nothing and changes nothing in
+an SCF. On a row that shows the first-order energy E_T, the estimate is the input density's. On a geometry run, whose target is a matrix
+element, the estimates still read the energy.
+
+**Where they show** (user 2026-12-29, agreeing to a split of the console row, and asking that it go through the run report rather than
+around it):
+
+- the console row: one column, `err/ε`, the largest ratio and whose it is (`4.8e-01 J∫ρ`; `!` above 1; `----` when no term made an estimate);
+- the console once, when the SCF ends: `errorOverEps`, every estimate, its ratio and whether it is over;
+- the run report: the same block, and `errorOverEpsTrace`, one row per iteration with every ratio;
+- `rundeck`: that array in `<revision>.errors.txt` beside the record, one line per iteration as it is made, so `tail -f` follows it. The
+  file is a copy (`report::TableFile`, opened by `deck::Run`); a run with no such approximation leaves none;
+- the observer and the GUI: every ratio as a cell of the `IterationRow`, plus `err/ε`.
 
 ## 1. Columns
 
@@ -22,7 +31,7 @@ the input density's. On a geometry run, whose target is a matrix element, the co
 A plane-wave run has no `ball/ε`: its ball holds every orbital pair. An atom has no `lMax/ε`: its density is spherical. `J∫ρ/ε` cannot see
 a raster's alias past G = 0. The multipole fit's second leg cancels part of the l tail, so `lMax/ε` should read higher there; not measured.
 
-**Adding a column** (lane H's `fit/ε`): one `ErrorSource` enumerator (`src/Hamiltonian/Energy.C`), one title in `ErrorTitle`
+**Adding one** (lane H's `fit/ε`; it then shows in all five places): one `ErrorSource` enumerator (`src/Hamiltonian/Energy.C`), one title in `ErrorTitle`
 (`src/SCFIterator/Imp/SCFIterator.C`), the kind's `ErrorTrace` listing it, and `AddErrorEstimate(source, Ha)` where the term files its energy.
 
 ## 2. No cheap measure, and what covers it
