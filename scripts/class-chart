@@ -37,14 +37,14 @@ VOCABULARY = {
 root, build, arg, options = sys.argv[1], os.path.abspath(sys.argv[2]), sys.argv[3], sys.argv[4:]
 UNIT  = re.compile(r'^\s*(export\s+)?module\s+([\w.]+)\s*;', re.M)
 IMP   = re.compile(r'^\s*(export\s+)?import\s+([\w.]+)\s*;', re.M)
-CLASS = re.compile(r'(?<!enum )\b(class|struct)\s+([A-Za-z_]\w*)\s*(?:final\s*)?(:[^{;]*)?\{')
+CLASS = re.compile(r'(?<!enum )\b(class|struct)\s+([^\W\d]\w*)\s*(?:final\s*)?(:[^{;]*)?\{')
 ALIAS = re.compile(r'\busing\s+(\w+)\s*=\s*([^;]*);')
 TYPEDEF=re.compile(r'\btypedef\s+([^;]*?)\s*\b(\w+)\s*;')
 VIRT  = re.compile(r'\bvirtual\b[^;{}]*\)|\)[^();{}]*\b(?:override|final)\b')
-FUN   = re.compile(r'\b(~?[A-Za-z_]\w*)\s*\([^;{}]*\)[^;{}()]*[;{]')
+FUN   = re.compile(r'\b(~?[^\W\d]\w*)\s*\([^;{}]*\)[^;{}()]*[;{]')
 SPACE = re.compile(r'\bnamespace\s+([\w:]+)?\s*\{')
-MEMBER= re.compile(r'\b([A-Za-z_]\w*)(?:<[^<>;{}]*>)?::~?[A-Za-z_]\w*\s*\([^;{}]*\)[^;{}]*\{')
-WORD  = re.compile(r'\b[A-Za-z_]\w*\b')
+MEMBER= re.compile(r'\b([^\W\d]\w*)(?:<[^<>;{}]*>)?::~?[^\W\d]\w*\s*\([^;{}]*\)[^;{}]*\{')
+WORD  = re.compile(r'\b[^\W\d]\w*\b')
 
 def end_of(t, i):
     """the index after the brace that closes the one at i"""
