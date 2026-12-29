@@ -65,7 +65,7 @@ void Vee_FitDunlap::GetEnergy(EnergyBreakdown& te,const rDM_CD* cd) const
     te.AddDiagnostic("EeeFit",    eeeFit);
     te.AddDiagnostic("EeeFitFit", eeeFitFit);
     te.Add("Eee", 2*eeeFit - eeeFitFit, EnergyRole::Potential);
-    if (itsExactEnergy) te.AddDiagnostic("EeeFitError", *itsExactEnergy - (2*eeeFit - eeeFitFit));
+    if (itsExactEnergy) te.AddErrorEstimate(ErrorSource::CoulombFit, *itsExactEnergy - (2*eeeFit - eeeFitFit));
 }
 
 // THE RESPONSES (lane A 2026-12-19).  Dunlap: J_ab = Σ_f c_f (ab|f) with c the fixed-N Coulomb fit, affine in D, so δJ_ab = Σ_f δc_f (ab|f) with δc

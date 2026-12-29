@@ -1054,6 +1054,7 @@ std::vector<ErrorSource> CalculationImp::FiniteErrorSources(bool xcMesh, const H
     std::vector<ErrorSource> s;
     if (!xcMesh) return s;   // HF: no mesh, and its J is the four-centre one
     s.push_back(ErrorSource::XCMesh);
+    if (UsesCoulombFitBasis(c)) s.push_back(ErrorSource::CoulombFit);
     const bool jOnPoints = c.route!=HartreeRoute::Exact && !UsesCoulombFitBasis(c);
     if (jOnPoints) s.push_back(ErrorSource::HartreeMesh);
     if (jOnPoints && (c.solver==CoulombSolver::Auto || c.solver==CoulombSolver::RadialPoisson)) s.push_back(ErrorSource::HartreeLMax);

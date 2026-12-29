@@ -356,7 +356,7 @@ public:
     //! \a numElectrons is the FIXED N the fit is constrained to (user ruling 2026-11-08, via lane B: not the density's Tr(DS),
     //! which moves with the geometry at fixed D and would put a λ Tr(D ∂S/∂R) term into the force).
     //! \a exact: the probe that measures the fit (user 2026-12-29: an error/ε column for every approximation with a cheap measure).  With one, each
-    //! energy also states \c EeeFitError \f$=E_H-(2E_{fit}-E_{fitfit})\f$, the fit's whole energy error at that density (\c Fitting::ExactHartree);
+    //! energy also states \c ErrorSource::CoulombFit \f$=E_H-(2E_{fit}-E_{fitfit})\f$, the fit's whole energy error at that density;
     //! nothing reads it back.  Null: no measure (a radial atom's blocks cannot give one, and a test asks for none).
     Vee_FitDunlap(FitPtr fit, double numElectrons, std::unique_ptr<const Fitting::ExactHartree> exact=nullptr);
     ~Vee_FitDunlap();

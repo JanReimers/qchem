@@ -167,6 +167,8 @@ private:
 public:
     //! The pair products in Hermite Gaussians (\c HermiteDensity).
     virtual std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> MakeHartreeExpansion() const override;
+    //! \c HermiteDensity's tables stop at l = 4.
+    virtual bool CanExpandHartree() const override;
     //! \copydoc BasisSet::PointCoulomb::MakePointCoulomb -- the M&D kernel (\c NR_Evaluator::PointCoulombPass), point chunks on
     //! \c InnerThreads workers, bit-identical at any thread count (fixed chunks, the adjoint's chunk partials reduced in chunk order).
     virtual PairProjection<double> MakePointCoulomb(const rvec3vec_t& pts) const override;

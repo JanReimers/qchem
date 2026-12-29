@@ -9,7 +9,7 @@ module;
 
 module qchem.BasisSet.Gaussian.Point.PG_Spherical;
 import std.compat;
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.HermiteDensity;   // the exact Hartree energy of a D
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.HermiteDensity;   // the exact Hartree energy of a D
 
 namespace qchem::BasisSet::Gaussian::PG_Spherical
 {
@@ -36,6 +36,10 @@ rsmat_t MakeRepulsion2C(const Sph::NR_Evaluator* ab)
     return s;
 }
 
+bool Orbital_IBS::CanExpandHartree() const
+{
+    return std::ranges::all_of(itsLMultiplets, [&](const auto& m) {return m.cart.front().GetTotalL()<=Cart::HermiteDensity::MaxL;});
+}
 std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> Orbital_IBS::MakeHartreeExpansion() const
 {
     std::vector<Cart::HermiteDensity::Functions> f;

@@ -1,8 +1,8 @@
-// File: BasisSet/Gaussian/Evaluators/PG_Cart_MnD/HermiteDensity.C  A density in Hermite Gaussians, and its exact self-repulsion.
-//! \file BasisSet/Gaussian/Evaluators/PG_Cart_MnD/HermiteDensity.C
+// File: BasisSet/Gaussian/Evaluators/PG_Cart_MnD/Internal/HermiteDensity.C  A density in Hermite Gaussians, and its exact self-repulsion.
+//! \file BasisSet/Gaussian/Evaluators/PG_Cart_MnD/Internal/HermiteDensity.C
 //! \brief A density in Hermite Gaussians, and its exact self-repulsion.
 //! \ingroup qcGaussian_BS
-export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.HermiteDensity;
+export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.HermiteDensity;
 import std.compat;
 import qchem.BasisSet.HartreeExpansion;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
@@ -31,6 +31,8 @@ public:
         std::vector<Polarization> cart;
         std::vector<double>       S;
     };
+    //! The highest orbital l the fixed tables hold.  A block above it says so in \c CanExpandHartree; the constructor throws.
+    static constexpr int MaxL=4;
     explicit HermiteDensity(const std::vector<Functions>& basis);
 
     size_t     size() const override {return itsSize;}

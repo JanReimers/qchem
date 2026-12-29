@@ -1,7 +1,13 @@
 // File: Fitting/ExactHartree.C  The exact Hartree energy of a density matrix, beside a Coulomb fit's: the fit's own error.
-//! \file Fitting/ExactHartree.C
-//! \brief The exact Hartree energy of a density matrix, beside a Coulomb fit's: the fit's own error (lane H 2026-12-29; GeneratedFitBasis.md §6).
+//
+// Lane H 2026-12-29; doc/Records/GeneratedFitBasis.md §6.
+
+//! \brief qchem.Fitting.ExactHartree: the exact Hartree energy of a density matrix, which less a Coulomb fit's energy is the fit's own error.
 //! \ingroup qcFitting
+//!
+//! \anchor ExactHartree_usage
+//! \par Usage
+//! \include Fitting/examples/ExactHartree.C
 export module qchem.Fitting.ExactHartree;
 import std.compat;
 export import qchem.BasisSet.PairProjector;

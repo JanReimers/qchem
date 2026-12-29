@@ -80,6 +80,8 @@ public:
 
     //! The pair products in Hermite Gaussians (\c Cart::HermiteDensity), through the solid harmonics' monomials.
     virtual std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> MakeHartreeExpansion() const override;
+    //! \c HermiteDensity's tables stop at l = 4.
+    virtual bool CanExpandHartree() const override;
     //! This basis's AO LMultiplets in real-solid-harmonic form (delegates to ExtractAoLMultiplets on its own SphData).
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
 };

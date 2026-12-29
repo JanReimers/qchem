@@ -8,7 +8,7 @@ target_sources(qcGaussian_BS PRIVATE
     # PG_Cart_MnD Cartesian glue (Imp)
     Imp/ExponentSets.C                   # the ExponentSet partition (engine-free)
     PG_Cart_MnD/Imp/PGData.C
-    PG_Cart_MnD/Imp/HermiteDensity.C
+    PG_Cart_MnD/Internal/Imp/HermiteDensity.C
     PG_Cart_MnD/Imp/Polarization.C
     PG_Cart_MnD/Imp/GaussianRF.C
     PG_Cart_MnD/Imp/GaussianRF_AD.C      # GaussianRF::Gradient, Enzyme's (the plugin rides this file only)
@@ -34,7 +34,7 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
 
     # PG_Cart_MnD Cartesian glue (module interfaces)
     PG_Cart_MnD/PGData.C
-    PG_Cart_MnD/HermiteDensity.C       # a density in Hermite Gaussians: its exact Hartree energy (lane H 2026-12-29)
+    PG_Cart_MnD/Internal/HermiteDensity.C   # a density in Hermite Gaussians: its exact Hartree energy (lane H 2026-12-29)
     PG_Cart_MnD/Polarization.C
     PG_Cart_MnD/GaussianRF.C
     PG_Cart_MnD/Internal/Block.C

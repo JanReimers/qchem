@@ -68,6 +68,23 @@ template <class IBS> void AgainstFourCentreJ(const IBS& b)
 TEST(HartreeExpansion, CartesianIsTheFourCentreHartreeEnergy) {const auto w=Water(); AgainstFourCentreJ(*Dzvp<BasisSet::Gaussian::PG_Cart     ::Orbital_IBS>(w.get()));}
 TEST(HartreeExpansion, SphericalIsTheFourCentreHartreeEnergy) {const auto w=Water(); AgainstFourCentreJ(*Dzvp<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(w.get()));}
 
+// The tables stop at l = 4.  A block above that says so, so the probe is absent there instead of stopping a run that works without it.
+TEST(HartreeExpansion, ABlockAboveTheTablesSaysItCannot)
+{
+    const auto w=Water();
+    const rvec_t exponents(1,0.8);
+    auto check=[&]<class IBS>(size_t l, bool can)
+    {
+        const IBS b(std::make_shared<BasisSet::BasisCache>(), exponents, l, w.get());
+        EXPECT_EQ(b.CanExpandHartree(), can) << "l = " << l;
+        if (can) {EXPECT_GT(b.MakeHartreeExpansion()->size(), 0u);} else {EXPECT_THROW((void)b.MakeHartreeExpansion(), std::out_of_range);}
+    };
+    check.operator()<BasisSet::Gaussian::PG_Cart     ::Orbital_IBS>(4,true);
+    check.operator()<BasisSet::Gaussian::PG_Cart     ::Orbital_IBS>(5,false);
+    check.operator()<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(4,true);
+    check.operator()<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(5,false);
+}
+
 TEST(HartreeExpansion, SALCBlocksAddUpToTheRawDensity)
 {
     using SALCBlock=BasisSet::SymmetryAdapted_IBS;

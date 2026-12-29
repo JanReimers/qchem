@@ -1,8 +1,14 @@
 // File: BasisSet/HartreeExpansion.C  A block's density in functions whose exact Coulomb repulsion is cheap: the exact Hartree energy of a D.
-//! \file BasisSet/HartreeExpansion.C
-//! \brief A block's density in functions whose exact Coulomb repulsion is cheap: the exact Hartree energy of a D, with no fit and no four-centre
-//! integral (lane H 2026-12-29; doc/Records/GeneratedFitBasis.md §6).
+//
+// Lane H 2026-12-29; doc/Records/GeneratedFitBasis.md §6.
+
+//! \brief qchem.BasisSet.HartreeExpansion: a block's density in functions whose exact Coulomb repulsion is cheap, so the exact Hartree energy of a
+//! density matrix with no fit and no four-centre integral.
 //! \ingroup qcBasisSet
+//!
+//! \anchor HartreeExpansion_usage
+//! \par Usage
+//! \include BasisSet/examples/HartreeExpansion.C
 export module qchem.BasisSet.HartreeExpansion;
 import std.compat;
 import qchem.Types;

@@ -61,6 +61,9 @@ enum class ErrorSource
     //! The \f$\delta\f$ Hartree's cut in \f$l\f$: a calibrated share of what the last four \f$l\f$ made (\c
     //! qcMesh::CoulombOperator::PotentialAndLTail).  ERRS HIGH, by 4 in the median.
     HartreeLMax,
+    //! The Gaussian Coulomb fit: the exact Hartree energy at this D less the fitted one (\c Fitting::ExactHartree).  Not an estimate: the error itself,
+    //! never low by more than the 1e-7 Ha the exact energy may leave out.
+    CoulombFit,
 };
 
 //! \brief The CHARGE accounting of the same density -- the structure the user asked for

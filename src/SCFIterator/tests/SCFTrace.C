@@ -475,6 +475,15 @@ TEST(SCFTrace, TheErrorColumnsFlagACoarseMeshAndOnlyShowWhatTheRunApproximates)
     EXPECT_GT(ebFine  .ErrorEstimate(ErrorSource::HartreeLMax).value(), 0.0);
     EXPECT_NE(coarse.find('!'), std::string::npos) << "over the target is flagged";
 
+    // the Gaussian Coulomb fit's own error takes the place of the δ route's two; the A2 set's is far over ε, and shows it
+    RunOptions gaussian=dft(80,29,1e-5);
+    gaussian.coulomb={.route=Hamiltonian::HartreeRoute::Fit, .fit=Hamiltonian::CoulombFit::Auxiliary};
+    const auto [fitted,ebFitted]=run(gaussian);
+    EXPECT_NE(fitted.find("fit/ε"), std::string::npos);
+    EXPECT_EQ(fitted.find("J∫ρ/ε"), std::string::npos);
+    EXPECT_GT(ebFitted.ErrorEstimate(ErrorSource::CoulombFit).value(), target);
+    EXPECT_EQ(fine.find("fit/ε"), std::string::npos);
+
     EXPECT_EQ(run({.model=Model::HF}).first.find("/ε"), std::string::npos) << "HF: no mesh, no fit";
     EXPECT_EQ(run(dft(40,17,0.0)).first.find("/ε"), std::string::npos) << "no target, no ratio";
 }

@@ -16,7 +16,7 @@ import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: imag
 import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Parallel;        // InnerThreads (QCHEM_OPENMP_THREADS): the molecular point-set pullback is per-point-chunk parallel
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.HermiteDensity;   // the exact Hartree energy of a D
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.HermiteDensity;   // the exact Hartree energy of a D
 
 namespace qchem::BasisSet::Gaussian::PG_Cart
 {
@@ -821,6 +821,10 @@ Orbital_IBS::PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rv
     return R::Ok(std::move(out));
 }
 
+bool Orbital_IBS::CanExpandHartree() const
+{
+    return std::ranges::all_of(LMultiplets(), [&](const auto& m) {return pols[m.begin].GetTotalL()<=HermiteDensity::MaxL;});
+}
 std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> Orbital_IBS::MakeHartreeExpansion() const
 {
     std::vector<HermiteDensity::Functions> f;

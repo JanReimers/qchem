@@ -50,6 +50,7 @@ const char* ErrorTitle(ErrorSource s)
         case ErrorSource::HartreeMesh: return "J∫ρ/ε";
         case ErrorSource::DensityBall: return "ball/ε";
         case ErrorSource::HartreeLMax: return "lMax/ε";
+        case ErrorSource::CoulombFit:  return "fit/ε";
     }
     throw std::logic_error("SCF trace: an ErrorSource with no column title");
 }

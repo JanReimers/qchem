@@ -1,5 +1,5 @@
-// File: BasisSet/Gaussian/Evaluators/PG_Cart_MnD/Imp/HermiteDensity.C  A density in Hermite Gaussians, and its exact self-repulsion.
-module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.HermiteDensity;
+// File: BasisSet/Gaussian/Evaluators/PG_Cart_MnD/Internal/Imp/HermiteDensity.C  A density in Hermite Gaussians, and its exact self-repulsion.
+module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.HermiteDensity;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.Internal.Boys.AuxillaryFJ;
 import qchem.Blaze;
@@ -12,7 +12,7 @@ namespace
 {
 using Internal::Boys::AuxillaryFJ;
 
-constexpr int    LPairMax=8;                    //!< one distribution's highest degree: g x g (the Boys table serves 16 for the two together)
+constexpr int    LPairMax=2*HermiteDensity::MaxL;                  //!< one distribution's highest degree: g x g (the Boys table serves 16 for the two together)
 constexpr size_t NHermite(int L) {return size_t(L+1)*(L+2)*(L+3)/6;}
 
 //! The Hermite indices (t,u,v) by rising degree, so a degree-L set is a prefix of every larger one, and what the kernels read off them.

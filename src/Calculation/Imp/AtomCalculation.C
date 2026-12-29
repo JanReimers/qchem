@@ -175,6 +175,7 @@ qchem::SCFIterator::TraceColumns::ErrorColumns AtomCalculation::ErrorTrace() con
 {
     std::vector<ErrorSource> s=FiniteErrorSources(itsDFT && itsSizesAMesh, itsGrids.coulomb);
     std::erase(s, ErrorSource::HartreeLMax);   // an atom's density is spherical: no cut in l
+    std::erase(s, ErrorSource::CoulombFit);    // a radial block has no pair expansion, so its fit is not measured (Fitting::ExactHartree::CanMeasure)
     return {std::move(s), itsSetup->opts.accuracy.Target(ClientConsumes::Energy, 1)};
 }
 policy::OrthoFloorInputs AtomCalculation::FramesOrthoFloor() const {return {itsSetup->opts.orthoTol, itsSetup->opts.orthoGapRule};}
