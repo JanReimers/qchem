@@ -1,6 +1,6 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 4 are built, the others are open.  It retires to `doc/Records/` when the last case is settled.
+LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 4 are built, the others are open.  A design for cases 5 to 8 is drafted below and waits for a ruling.  It retires to `doc/Records/` when the last case is settled.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
 should ask: 1) What operations are you going to do with those SymOps? 2) Why not ask qcSymmetry to do those operations?  What we often find is that operations in question need the SymOps \*and\* some
@@ -73,7 +73,7 @@ moved atoms are from the symmetry.  It has no accessor for the operations it was
 - **Stricter in two places.**  The site-adapted angular sets used to skip an operation that does not fit an atom; now it is an error that names the operation, the atom and the distance.  `FoldQMesh`
   and the +U completion used to check only the atoms that carry a channel; now they check all.
 
-**On the chart** the new class is a dot at A = 0, I = 0, D = 1, with 11 users: it is concrete, and others use it.  There is only one way to do this search, so a face would have one realization.
+**On the chart** the new class is a dot at A = 0, I = 0, D = 1, with 11 users (13 now): it is concrete, and others use it.  There is only one way to do this search, so a face would have one realization.
 OPEN, the user is thinking about it (2026-12-29: "Yes I will have to ponder this.  As you said previously we don't want to do "ceremony" with no tangible benefit.  Often what happens is that as we
 continue refactoring the solution presents itself.").  Look again at cases 5 to 8: if one object becomes "the group" and answers these questions itself, most of the 11 users would hold that one.
 
@@ -110,21 +110,115 @@ exact as the coordinates; the operations rebuilt on them, about the centre of th
 - **Not done**: `BuildAbelianGroup` could sharpen its axes itself, and then the orbitals' symmetry would gain the same exactness.  The mesh would still ask for itself, because its atoms may have moved
   since the group was found.
 
-## One class behind several faces?  OPEN, the user's idea
+## One class behind several faces: DRAFT DESIGN, waiting for the user's ruling
 
 The user, 2026-12-29: *"I am wondering SymmetryRelatedAtoms and SymmetricMoves belong in different classes?"*, then: *"Perhaps what we want is one Internal Imp class that holds all the SymOps, that
-implements a number of faces: SymmetryRelatedAtoms and SymmetricMoves?"*
+implements a number of faces: SymmetryRelatedAtoms and SymmetricMoves?"*, and on the offer of a draft: *"Draft the design"*.  Nothing here is built.  The code below is a sketch and was not compiled.
 
-For it:
+### The object
 
-- The operations would stand in one place.  Today seven production functions call `SymmetryRelatedAtoms::Find` with a list that somebody handed them.
-- Each client would hold only the face it needs, and the faces would be abstract with the clients on them: off the painful corner of the chart, and for a reason.
-- `Average` and the moves are the same projector.  One class could hold it once.
+`StructureSymmetry`: a symmetry group together with the numbered atoms it moves.  The operations stand in its one implementation class, in `Imp/`, which no interface shows (as the realizations of `Group` do).
+It is made once per geometry, where the group is chosen, and handed on instead of a list.
 
-It pays only when the object is made ONCE, where the group is chosen, and handed on instead of the list.  If each client still made its own from a list, the faces would be the ceremony the user does not
-want.  So it goes with cases 5 to 8.  To settle there:
+![who makes it and who holds which face](diagrams/structure_symmetry_design.svg)
 
-1. **The atoms.**  A group alone cannot say which atom goes where; the object is a group WITH the atoms it acts on.  A relaxation step or a strained cell needs a new one.
-2. **More than one group in a run.**  A magnetic crystal has the operations that keep the spin, those that flip it too, and those of the mesh.  One class, several objects.
-3. **What exists.**  `Group` (is this operation in it?) and `StarGroup` (averages a density) hold their own lists.  Are they faces of the same class, or does it hand them out?  `CrystalImposition` is the
-   object that is made once today, with six lists as public members; it is the likely owner.
+```cpp
+//! Which atom does each operation take each atom to?
+class SymmetryRelatedAtoms            // today's class with its questions unchanged, turned into a face; LargestMiss moves to the other one
+{ virtual size_t ImageOf(size_t op, size_t atom) const=0;  ...  virtual void Average(rvec3vec_t& perAtom) const=0;  ... };
+
+//! Which moves of the atoms and the cell keep the symmetry?
+class SymmetricMoves
+{
+    virtual rmat_t               Displacements() const=0;                                    // today's two free functions
+    virtual std::vector<rmat3_t> Strains      () const=0;
+    virtual double               LargestMiss  (const std::vector<rvec3_t>& positions) const=0;
+};
+
+//! A structure's symmetry group: for the code that chooses the group.
+class StructureSymmetry : public virtual SymmetryRelatedAtoms, public virtual SymmetricMoves
+{
+    using Ptr=std::shared_ptr<const StructureSymmetry>;
+    using Found=Outcome<Ptr,std::string>;
+    static Found Find(A, species, fractional, ops, tol);                                     // as now; also checks once that ops is a group
+    static Found Find(species, positions, ops, tol);                                         // a molecule
+
+    virtual size_t Order() const=0;
+    virtual Ptr    SpinPreserving    () const=0;                                             // subgroups: each is a new object
+    virtual Ptr    WithoutTranslation() const=0;
+    virtual Ptr    Keeping(const KMesh& mesh) const=0;
+    virtual Found  Only(const std::vector<rmat3_t>& linearParts) const=0;                    // the stated subgroup
+    virtual Found  At(A, positions, tol) const=0;                                            // the same group and atoms at another geometry
+    virtual std::shared_ptr<const StarGroup> MakeStarGroup() const=0;
+};
+```
+
+A subgroup keeps some rows of the table of images, so it needs no new search, and a subgroup picked by one of these rules is closed when the whole group is.
+
+### Who holds what
+
+| client | holds | today |
+|---|---|---|
+| `WyckoffMap`, `CellWyckoffMap` | `SymmetricMoves` | takes a list, calls `Find`, checks closure |
+| +U k-sum completion, `FoldQMesh`, `FoldedMesh`, the fit samplers | `SymmetryRelatedAtoms` | the first two take a list and call `Find` |
+| `Lattice_3D`, `SnapToSpaceGroup`, `MoleculeSetup`, `CrystalImposition` | `StructureSymmetry`: they choose or change the group | lists |
+| density, mixers, raster ladder | `StarGroup`, as now | the same |
+
+No client needs both small faces: the relaxation maps ask only for moves (their count of related sets has only a test as a client), and all the others ask only where atoms go.  That answers the user's first
+question from the client's side: two faces, one class.
+
+### One client worked through: the relaxation
+
+```cpp
+// now, in MakeSolidGeometryRun
+const std::vector<Symmetry::SymOp> ops=setup->KeptOps(setup->lattice);
+run.map=std::make_unique<const WyckoffMap>(ref, ops, 1e-4*aMax);          // which converts the positions, checks closure and calls Find
+
+// then
+const auto kept=setup->KeptSymmetry(setup->lattice)->At(*ref.cell, fractional, 1e-4*aMax);    // checked: Ok, or the refusal with its reason
+run.map=std::make_unique<const WyckoffMap>(ref, kept.Value());            // takes a shared_ptr<const SymmetricMoves>
+
+WyckoffMap::WyckoffMap(const PESGeometry& ref, std::shared_ptr<const Symmetry::SymmetricMoves> moves)
+    : itsRef(ref), itsMoves(std::move(moves)), itsJ(itsMoves->Displacements()) { /* the start and the held origin, as now */ }
+```
+
+`WyckoffMap` loses its helper `RelatedAtoms`, the closure check and one constructor of two, and so does `CellWyckoffMap`.  Neither names an operation any more, nor imports `SpaceGroup` or `Fold`.
+
+### The three questions that were open
+
+1. **The atoms.**  The object knows which atom goes where, never where a mesh or a cell stands.  The ruling of 2026-11-22 stays: a symmetry source gives no geometry, the maker owns it (gate
+   `MeshFactory.AStrainedCellsMakerBuildsOverItsOwnCellUnderTheReferencesOps`).  A client with a geometry of its own calls `At` with it and gets the object for that geometry, or the reason why the group
+   does not fit.
+2. **Several groups in one run**: several objects, all made from the detected one.
+
+   ```
+   detected (magnetic when there are moments), cut to the stated subgroup    -> relaxation
+     |- Keeping(k mesh)                  = the imposed group                 -> mesh, spin pair
+     |    '- SpinPreserving              -> density (StarGroup)
+     '- SpinPreserving, WithoutTranslation                                   -> k fold, +U
+   ```
+   This is what `ResolveImposition` does today, with two of its rules kept as they are: the relaxation uses the group before the cut to the k mesh (on purpose, says `SolidSetup::KeptOps`), and so does
+   the fold of a crystal without moments, while that of a magnetic one comes after the cut.
+3. **`StarGroup` and `Group`** are not faces of it.  `StarGroup` never needs the atoms and keeps its tables; the object makes it.  `Group` answers another question, before the run: what a structure
+   allows, continuous rotations included.  `Structure::MakeSymmetry` returns it, and that is a tier-1 hub.  Neither changes.
+
+### What it costs, and the smaller choice
+
+- The two faces have one realization each.  They earn their place by what a client can see, not by a second implementation.  They also take `SymmetryRelatedAtoms` (13 users) off the painful corner; that
+  alone would not be a reason.
+- **The smaller choice**: leave the two modules as they are and only hand a `SymmetryRelatedAtoms` on instead of a list.  That gives most of the gain.  But the subgroups and `At` then join a class that 13
+  others use, though only the few that choose a group need them.  So the draft prefers the faces.
+- Not a gain in speed: the search is cheap.
+
+### Steps, each to be decided when it comes
+
+1. **The object, the two faces, `At`**: the relaxation maps, `SolidSetup::KeptOps` and `DetectedOps`, `FoldQMesh`, +U, `SiteRotations`, `SnapToSpaceGroup`, `SymmetryAxes`, and the two searches in
+   `MeshFactory`.  No number should move.  47 production files outside qcSymmetry name `SymOp` now; this step frees only a few of them.
+2. **The subgroups** (case 5, and most of 7): `CrystalImposition` holds objects and loses its public lists as their clients switch.  Until then it keeps the ones still read, and `StructureSymmetry` gets no
+   accessor for its operations.
+3. **The mesh** (cases 6, 8, 9, 10): `SymmetrySource` hands on the object, and a face for points is designed then.  Most of the lists on interfaces are here: `MeshFactory`, `MeshMaker`, `SymmetrizeMesh`.
+4. **The stream fold and the orbitals' images** (cases 12 and 14) stay apart: they call back into a basis.
+
+No step up to 3 is seen to need a change of a tier-1 hub.
+
+**To rule on**: the object with its two faces, or the smaller choice; and the name `StructureSymmetry`.
