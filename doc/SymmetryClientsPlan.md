@@ -1,6 +1,6 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 4 are built, the others are open.  A design for cases 5 to 8 is drafted below and waits for a ruling.  It retires to `doc/Records/` when the last case is settled.
+LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 4 are built, and so is step 1 of the design below (one object behind two faces).  The others are open.  It retires to `doc/Records/` when the last case is settled.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
 should ask: 1) What operations are you going to do with those SymOps? 2) Why not ask qcSymmetry to do those operations?  What we often find is that operations in question need the SymOps \*and\* some
@@ -85,6 +85,8 @@ uses.  Cases 5 to 8 need the answer.  Until then `Find` takes the list.
 
 ## Case 3, built: `SymmetricMoves`
 
+(As first built.  The two functions are now members of a face, see "One class behind several faces" below.)
+
 The user, 2026-12-29, asked which case comes next: *"You can choose."*
 
 `qchem.Symmetry.SymmetricMoves` has two functions.  `SymmetricDisplacements(atoms)` gives the independent displacements of the atoms that keep the symmetry, one orthonormal column each;
@@ -110,10 +112,23 @@ exact as the coordinates; the operations rebuilt on them, about the centre of th
 - **Not done**: `BuildAbelianGroup` could sharpen its axes itself, and then the orbitals' symmetry would gain the same exactness.  The mesh would still ask for itself, because its atoms may have moved
   since the group was found.
 
-## One class behind several faces: DRAFT DESIGN, waiting for the user's ruling
+## One class behind several faces: the design, step 1 built
 
 The user, 2026-12-29: *"I am wondering SymmetryRelatedAtoms and SymmetricMoves belong in different classes?"*, then: *"Perhaps what we want is one Internal Imp class that holds all the SymOps, that
-implements a number of faces: SymmetryRelatedAtoms and SymmetricMoves?"*, and on the offer of a draft: *"Draft the design"*.  Nothing here is built.  The code below is a sketch and was not compiled.
+implements a number of faces: SymmetryRelatedAtoms and SymmetricMoves?"*, and on the offer of a draft: *"Draft the design"*.  On the draft: *"Yes build step 1.  I am curios why the
+StructureSymmetry::Find functions are static."*  Step 1 is built.  What came out otherwise than drafted:
+
+- **`Detect`, not `Find`.**  The user, 2026-12-29: *"static Detected Detect(A, species, fractional, ops, tol);  is better naming for me.  Find suggests we searching a pre-existing list for something."*
+  It is static because nothing exists yet to call a member on, and a constructor will not do: it cannot answer with a reason, and the class it would make is hidden.
+- `SymmetryAxes::Find` of case 4 became `Detect` with it: *"These need to be consistent."*
+- **One step, not two.**  The user, 2026-12-29: *"I am wondering if the client code would be more readable if clients were forced to use the two step process 1) Create a (mamanged) StructureSymmetry\* from
+  a Factory function, and then 2) run the find step."*  Ruled after a comparison of the two: *"Keep one step"*.  Whoever holds the object knows that the search succeeded, and no question on a face has to
+  check it.
+- **No `At` and no `Order`.**  No client of step 1 needs them.  The relaxation maps check their geometry with `LargestMiss`, and `NumOps` is the order.
+- **The closure check** compares rotations and images of atoms, not translations, so it needs no tolerance on them.
+- `UnitCell::DetectSymmetry(ops, tol)` is new: it hands over the cell's own atoms, which five clients did by hand.  `Lattice_3D::SymmetryUnder(ops)` does so at the tolerance of its own detection.
+
+The code below is the draft's sketch; `src/Symmetry/StructureSymmetry.C` is what stands.
 
 ### The object
 
@@ -197,7 +212,7 @@ WyckoffMap::WyckoffMap(const PESGeometry& ref, std::shared_ptr<const Symmetry::S
      |    '- SpinPreserving              -> density (StarGroup)
      '- SpinPreserving, WithoutTranslation                                   -> k fold, +U
    ```
-   This is what `ResolveImposition` does today, with two of its rules kept as they are: the relaxation uses the group before the cut to the k mesh (on purpose, says `SolidSetup::KeptOps`), and so does
+   This is what `ResolveImposition` does today, with two of its rules kept as they are: the relaxation uses the group before the cut to the k mesh (on purpose, says `SolidSetup::KeptSymmetry`), and so does
    the fold of a crystal without moments, while that of a magnetic one comes after the cut.
 3. **`StarGroup` and `Group`** are not faces of it.  `StarGroup` never needs the atoms and keeps its tables; the object makes it.  `Group` answers another question, before the run: what a structure
    allows, continuous rotations included.  `Structure::MakeSymmetry` returns it, and that is a tier-1 hub.  Neither changes.
@@ -212,8 +227,9 @@ WyckoffMap::WyckoffMap(const PESGeometry& ref, std::shared_ptr<const Symmetry::S
 
 ### Steps, each to be decided when it comes
 
-1. **The object, the two faces, `At`**: the relaxation maps, `SolidSetup::KeptOps` and `DetectedOps`, `FoldQMesh`, +U, `SiteRotations`, `SnapToSpaceGroup`, `SymmetryAxes`, and the two searches in
-   `MeshFactory`.  No number should move.  47 production files outside qcSymmetry name `SymOp` now; this step frees only a few of them.
+1. **BUILT 2026-12-29.  The object and the two faces**: the relaxation maps, `SolidSetup::KeptSymmetry` and `DetectedSymmetry` (were `KeptOps` and `DetectedOps`), `FoldQMesh`, +U, `SiteRotations`,
+   `SnapToSpaceGroup`, `SymmetryAxes`, and the two searches in `MeshFactory`.  No number moved (518 tests compared).  42 production files outside qcSymmetry name `SymOp`, against 47 before.  The
+   relaxation maps have no tolerance of their own any more: the starting geometry may be off by the detection's 1e-4 of the longest lattice vector, as real runs already stated.
 2. **The subgroups** (case 5, and most of 7): `CrystalImposition` holds objects and loses its public lists as their clients switch.  Until then it keeps the ones still read, and `StructureSymmetry` gets no
    accessor for its operations.
 3. **The mesh** (cases 6, 8, 9, 10): `SymmetrySource` hands on the object, and a face for points is designed then.  Most of the lists on interfaces are here: `MeshFactory`, `MeshMaker`, `SymmetrizeMesh`.
@@ -221,4 +237,4 @@ WyckoffMap::WyckoffMap(const PESGeometry& ref, std::shared_ptr<const Symmetry::S
 
 No step up to 3 is seen to need a change of a tier-1 hub.
 
-**To rule on**: the object with its two faces, or the smaller choice; and the name `StructureSymmetry`.
+**To rule on**: whether to take step 2.
