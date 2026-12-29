@@ -55,6 +55,9 @@ TEST(SiteGroups, MnOAFM2_TheCellStabiliserIsD3dEitherWayAndTheEnvironmentIsOh)
     // The site group is a subgroup of the environment group (the slot table needs Tr(P_site P_grey) integral).
     for (const auto& R : site) EXPECT_TRUE(Contains(env, R));
     for (const auto& R : grey) EXPECT_TRUE(Contains(env, R));
+    // Between an up and a down Mn, half of the operations that keep the O in place exchange the two: with moments they need a spin flip.
+    EXPECT_EQ(lat.SiteRotations(2, {}).size(), 12u) << "D_3d";
+    EXPECT_EQ(lat.SiteRotations(2, afm).size(), 6u) << "C_3v";
     // The second Mn sees the same chemistry.
     EXPECT_EQ(lat.SiteEnvironmentRotations(1).size(), 48u);
     // O sits in an Mn6 octahedron: O_h as well.

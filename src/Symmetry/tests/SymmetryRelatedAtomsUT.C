@@ -167,11 +167,15 @@ TEST(SymmetryRelatedAtoms, ItSaysWhyTheOperationsDoNotFit)
     auto off=m.r; off[2].z+=1e-3;
     EXPECT_NE(why(m.Z, off, m.ops).find("bohr from the nearest atom"), std::string::npos) << why(m.Z, off, m.ops);
     EXPECT_EQ(why(m.Z, off, m.ops, 1.1e-3), "") << "the tolerance is a length in bohr";
+    EXPECT_NE(why(m.Z, off, m.ops, 0.9e-3), "");
+    const std::vector<SymOp> mirror{{rmat3_t(), rvec3_t(0,0,0)}, {rmat3_t(-1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}};
+    EXPECT_NE(why({1}, {rvec3_t(0.5,0,0)}, mirror).find("1 bohr from"), std::string::npos) << "a molecule does not repeat every bohr";
     EXPECT_NE(why({7,1,1,9}, m.r, m.ops).find("nearest atom of its species"), std::string::npos) << "a place taken by another species does not count";
     auto two=m.r; two[2]=two[1];
     EXPECT_NE(why(m.Z, two, {m.ops[0]}).find("both to atom"), std::string::npos) << why(m.Z, two, {m.ops[0]});
     EXPECT_NE(why(m.Z, m.r, {m.ops[0], m.ops[2]}).find("not a group"), std::string::npos) << "a turn without its square";
     EXPECT_NE(why(m.Z, m.r, {m.ops[2]}).find("not a group"), std::string::npos) << "no identity";
+    EXPECT_NE(why(m.Z, m.r, {m.ops[0], m.ops[1], m.ops[2], m.ops[4]}).find("not a group"), std::string::npos) << "the turns and one mirror: they reach one H atom twice";
     {
         const FPTrapSuspended nanIsTheSubject("a NaN position is this check's subject");
         auto nan=m.r; nan[1].x=std::numeric_limits<double>::quiet_NaN();

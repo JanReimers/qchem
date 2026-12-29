@@ -87,8 +87,7 @@ SymmetryRelatedAtoms::Found SymmetryRelatedAtoms::Search(SymmetryRelatedAtoms fo
             found.itsRepresentative      [b]=r;
             found.itsOpFromRepresentative[b]=k;
         }
-        isGroup = isGroup && reached[r]>0;
-        for (size_t n : reached) isGroup = isGroup && (n==0 || n==reached[r]);
+        for (size_t n : reached) isGroup = isGroup && (n==0 || n==reached[r]);   // without the identity, r itself may never be reached: 0 against the others' n
         if (!isGroup) return Found::Fail("the operations are not a group: they do not take "+atomName(r)+" and the atoms related to it into each other equally often");
     }
     return Found::Ok(std::move(found));
