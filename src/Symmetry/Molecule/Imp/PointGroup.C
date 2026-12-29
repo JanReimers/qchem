@@ -52,24 +52,27 @@ rvec3_t Centroid(const std::vector<SymPoint>& pts)
     return c/double(pts.size());
 }
 
+//! How far \a op, acting about \a origin, misses mapping the points onto themselves: the largest distance from an image to the nearest
+//! same-species point, or nothing when that exceeds \a tol.
+static std::optional<double> Miss(const SymOp& op, const std::vector<SymPoint>& pts, const rvec3_t& origin, double tol)
+{
+    double worst2=0;
+    for (const auto& p : pts)
+    {
+        const rvec3_t image = origin + op.W*(p.r - origin);
+        double nearest2=std::numeric_limits<double>::infinity();
+        for (const auto& q : pts) if (q.species==p.species) { const rvec3_t d=q.r-image; nearest2=std::min(nearest2, d*d); }
+        if (!(nearest2 <= Square(tol))) return std::nullopt;
+        worst2=std::max(worst2, nearest2);
+    }
+    return sqrt(worst2);
+}
+
 bool IsSymmetryOf(const SymOp& op, const std::vector<SymPoint>& pts,
                   const rvec3_t& origin, double tol)
 {
     if (op.tau*op.tau!=0.0) throw std::invalid_argument("IsSymmetryOf: a point operation about a held origin has tau = 0");
-    double tol2 = Square(tol);
-    for (const auto& p : pts)
-    {
-        rvec3_t image = origin + op.W*(p.r - origin);
-        bool found = false;
-        for (const auto& q : pts)
-        {
-            if (q.species != p.species) continue;
-            rvec3_t d = q.r - image;
-            if (d*d <= tol2) { found = true; break; }
-        }
-        if (!found) return false;
-    }
-    return true;
+    return Miss(op, pts, origin, tol).has_value();
 }
 
 //---------------------------------------------------------------------------------------
@@ -87,7 +90,7 @@ Matrix3D<double> InertiaTensor(const std::vector<SymPoint>& pts, const rvec3_t& 
     return Matrix3D<double>(Ixx,Ixy,Ixz, Ixy,Iyy,Iyz, Ixz,Iyz,Izz);
 }
 
-PrincipalAxes ClassifyTop(const std::vector<SymPoint>& pts, const rvec3_t& origin, double rtol)
+PrincipalAxes ClassifyTop(const std::vector<SymPoint>& pts, const rvec3_t& origin, double tol, double rtol)
 {
     Eigen3 e = SymEigen3(InertiaTensor(pts,origin));   // real symmetric 3x3, eigenvalues ascending (equal ones in a fixed order)
 
@@ -98,10 +101,12 @@ PrincipalAxes ClassifyTop(const std::vector<SymPoint>& pts, const rvec3_t& origi
     auto eq = [&](double x,double y){ return fabs(x-y) <= rtol*scale; };
     bool d01  = eq(pa.moment[0], pa.moment[1]);
     bool d12  = eq(pa.moment[1], pa.moment[2]);
-    bool zero0 = pa.moment[0] <= rtol*scale;
+    // On ONE LINE, atom by atom: a small moment does not say so (a long rod with a methyl group at its end has one, and a C3 axis only).
+    const bool onALine = std::ranges::all_of(pts, [&](const SymPoint& p)
+        { const rvec3_t off=Cross(p.r-origin, pa.axis[0]); return off*off <= tol*tol; });
 
     pa.uniqueAxis = -1;
-    if      (zero0 && d12) { pa.top=TopType::Linear;     pa.uniqueAxis=0; } // C_inf axis
+    if      (onALine)      { pa.top=TopType::Linear;     pa.uniqueAxis=0; } // C_inf axis
     else if (d01 && d12)     pa.top=TopType::Spherical;
     else if (d01)          { pa.top=TopType::Symmetric;  pa.uniqueAxis=2; } // oblate  m0=m1<m2
     else if (d12)          { pa.top=TopType::Symmetric;  pa.uniqueAxis=0; } // prolate m0<m1=m2
@@ -110,11 +115,12 @@ PrincipalAxes ClassifyTop(const std::vector<SymPoint>& pts, const rvec3_t& origi
 }
 
 //---------------------------------------------------------------------------------------
-// Two unit directions describe the same axis (line) when they are parallel or antiparallel.
+// Two unit CANDIDATE directions are one when they are parallel or antiparallel to roundoff.  Two estimates of one axis are both kept and
+// tested: on rounded coordinates one can fail where the other holds (water's principal axes, two of its moments being nearly equal).
 static bool SameAxis(const rvec3_t& a, const rvec3_t& b)
 {
     rvec3_t c = Cross(a,b);
-    return (c*c) < 1e-6;                         // |a x b|^2 = sin^2(angle), a,b unit
+    return (c*c) < 1e-14;                        // |a x b|^2 = sin^2(angle), a,b unit
 }
 // Append d (normalized) to v unless its line is already present.
 static void AddAxis(std::vector<rvec3_t>& v, const rvec3_t& d)
@@ -124,12 +130,40 @@ static void AddAxis(std::vector<rvec3_t>& v, const rvec3_t& d)
     for (const auto& e : v) if (SameAxis(u,e)) return;
     v.push_back(u);
 }
-// Candidate rotation/improper axis directions: principal axes, centroid->atom vectors,
-// same-species pair midpoints, and pair-plane normals.
-static std::vector<rvec3_t> CandidateAxes(const std::vector<SymPoint>& pts, const rvec3_t& origin)
+//! Two symmetry axes, or two plane normals, FOUND on the points are one when they lie within this angle's sine of each other, and
+//! perpendicular when they lie within it of a right angle.  Distinct elements of one point group with axes up to 12-fold are at least 15
+//! degrees apart, while two estimates of the same axis differ by the tolerance over the atoms' distance from it.
+constexpr double kSameElement=0.05;
+static bool SameElement  (const rvec3_t& a, const rvec3_t& b) {const rvec3_t c=Cross(a,b); return c*c < Square(kSameElement);}
+static bool Perpendicular(const rvec3_t& a, const rvec3_t& b) {return fabs(a*b) < kSameElement;}
+//! An axis or plane normal that passed its test, and by how much.
+struct Found { rvec3_t axis; int order; double miss; };
+//! One entry per element: the highest order found on it, and the estimate that misses least (by more than roundoff; else the first).
+static void AddFound(std::vector<Found>& found, const Found& a, double tol)
+{
+    for (auto& f : found)
+        if (SameElement(f.axis,a.axis))
+        {
+            if (a.order>f.order || (a.order==f.order && a.miss < f.miss-1e-6*tol)) f=a;
+            return;
+        }
+    found.push_back(a);
+}
+//! The axes, highest order first; equal orders keep the order they were found in (the frame is taken from the first).
+static std::vector<RotationAxis> ByOrder(std::vector<Found> found)
+{
+    std::ranges::stable_sort(found, std::ranges::greater{}, &Found::order);
+    std::vector<RotationAxis> axes;
+    for (const auto& f : found) axes.push_back({f.axis,f.order});
+    return axes;
+}
+
+// Candidate rotation/improper axis directions: principal axes, centroid->atom vectors, same-species pair midpoints, pair-plane normals,
+// and the normals of an atom's polygons.
+static std::vector<rvec3_t> CandidateAxes(const std::vector<SymPoint>& pts, const rvec3_t& origin, double tol)
 {
     std::vector<rvec3_t> cand;
-    PrincipalAxes pa = ClassifyTop(pts, origin);
+    PrincipalAxes pa = ClassifyTop(pts, origin, tol);
     for (int k=0;k<3;k++) AddAxis(cand, pa.axis[k]);
     size_t N = pts.size();
     for (size_t i=0;i<N;i++)
@@ -141,8 +175,25 @@ static std::vector<rvec3_t> CandidateAxes(const std::vector<SymPoint>& pts, cons
             if (pts[i].species != pts[j].species) continue;
             rvec3_t rj = pts[j].r - origin;
             AddAxis(cand, ri+rj);                // through a same-species pair midpoint (C2)
-            AddAxis(cand, Cross(ri,rj));         // normal to the pair's plane (face axes)
+            AddAxis(cand, Cross(ri,rj));         // normal to the pair's plane
         }
+    }
+    // An axis C_n with n >= 3 either passes through a given atom i (added above) or turns it into j and j into k, all three at one distance
+    // from the origin and |ij| = |jk|: the axis is that triangle's normal.  So ONE atom away from the origin finds every such axis, an
+    // axis with no atom on it included; the species with the fewest such atoms has the fewest triangles.
+    std::map<int,std::vector<rvec3_t>> bySpecies;
+    for (const auto& p : pts) if (const rvec3_t r=p.r-origin; r*r > Square(tol)) bySpecies[p.species].push_back(r);
+    if (bySpecies.empty()) return cand;
+    const std::vector<rvec3_t>& s=std::ranges::min_element(bySpecies, {}, [](const auto& kv){ return kv.second.size(); })->second;
+    auto length=[](const rvec3_t& a){ return sqrt(a*a); };
+    const rvec3_t& i=s.front();
+    const double   R=length(i), near=4*tol;      // a distance between two atoms, each off by up to tol, on both sides of the comparison
+    for (const rvec3_t& j : s)
+    {
+        const double ij=length(j-i);
+        if (ij<=near || fabs(length(j)-R)>near) continue;
+        for (const rvec3_t& k : s)
+            if (fabs(length(k)-R)<=near && length(k-i)>near && fabs(length(k-j)-ij)<=near) AddAxis(cand, Cross(j-i,k-j));
     }
     return cand;
 }
@@ -154,22 +205,15 @@ static int MaxOrbit(const std::vector<SymPoint>& pts)
     int n=2; for (const auto& kv : count) n = std::max(n, kv.second);
     return std::min(n,12);
 }
-static void SortByOrderDesc(std::vector<RotationAxis>& axes)
-{
-    std::sort(axes.begin(), axes.end(),
-              [](const RotationAxis& a, const RotationAxis& b){ return a.order>b.order; });
-}
-
 std::vector<RotationAxis> FindRotationAxes(const std::vector<SymPoint>& pts,
                                            const rvec3_t& origin, double tol)
 {
     int Nmax = MaxOrbit(pts);
-    std::vector<RotationAxis> axes;
-    for (const auto& d : CandidateAxes(pts,origin))           // highest C_n per candidate line
+    std::vector<Found> axes;
+    for (const auto& d : CandidateAxes(pts,origin,tol))           // highest C_n per candidate line
         for (int n=Nmax; n>=2; --n)
-            if (IsSymmetryOf(Op::Cn(d,n), pts, origin, tol)) { axes.push_back({d,n}); break; }
-    SortByOrderDesc(axes);
-    return axes;
+            if (const auto miss=Miss(Op::Cn(d,n), pts, origin, tol)) { AddFound(axes, {d,n,*miss}, tol); break; }
+    return ByOrder(std::move(axes));
 }
 
 std::vector<rvec3_t> FindMirrorPlanes(const std::vector<SymPoint>& pts,
@@ -178,15 +222,17 @@ std::vector<rvec3_t> FindMirrorPlanes(const std::vector<SymPoint>& pts,
     // Candidate plane normals: principal axes (for sigma_h) and same-species pair differences
     // (perpendicular-bisector planes that swap the pair, for sigma_v / sigma_d).
     std::vector<rvec3_t> cand;
-    PrincipalAxes pa = ClassifyTop(pts, origin);
+    PrincipalAxes pa = ClassifyTop(pts, origin, tol);
     for (int k=0;k<3;k++) AddAxis(cand, pa.axis[k]);
     size_t N = pts.size();
     for (size_t i=0;i<N;i++) for (size_t j=i+1;j<N;j++)
         if (pts[i].species == pts[j].species) AddAxis(cand, pts[i].r - pts[j].r);
 
-    std::vector<rvec3_t> planes;
+    std::vector<Found> found;
     for (const auto& nrm : cand)
-        if (IsSymmetryOf(Op::Sigma(nrm), pts, origin, tol)) planes.push_back(nrm);
+        if (const auto miss=Miss(Op::Sigma(nrm), pts, origin, tol)) AddFound(found, {nrm,1,*miss}, tol);
+    std::vector<rvec3_t> planes;
+    for (const auto& f : found) planes.push_back(f.axis);
     return planes;
 }
 
@@ -199,39 +245,121 @@ std::vector<RotationAxis> FindImproperAxes(const std::vector<SymPoint>& pts,
                                            const rvec3_t& origin, double tol)
 {
     int Smax = 2*MaxOrbit(pts);
-    std::vector<RotationAxis> axes;
-    for (const auto& d : CandidateAxes(pts,origin))           // highest S_n (n>=3) per line
+    std::vector<Found> axes;
+    for (const auto& d : CandidateAxes(pts,origin,tol))           // highest S_n (n>=3) per line
         for (int n=Smax; n>=3; --n)                           // S_1=sigma, S_2=i handled elsewhere
-            if (IsSymmetryOf(Op::Sn(d,n), pts, origin, tol)) { axes.push_back({d,n}); break; }
-    SortByOrderDesc(axes);
-    return axes;
+            if (const auto miss=Miss(Op::Sn(d,n), pts, origin, tol)) { AddFound(axes, {d,n,*miss}, tol); break; }
+    return ByOrder(std::move(axes));
 }
 
 //---------------------------------------------------------------------------------------
-// Largest D2h-family abelian subgroup of each Schoenflies group (the "computational"
-// subgroup used for real-arithmetic SCF blocking).  Anything not listed falls back to C1.
-static std::string AbelianSubgroup(const std::string& s)
+//  The abelian subgroup the SCF is blocked by, chosen from operations TESTED on the points -- never from the group's name, which a list
+//  can lack and a rounded geometry can make too large.
+//
+AxisFrame::AxisFrame(const rvec3_t& z, const rvec3_t& x)
+    : ez(Normalize(z))
 {
-    static const std::map<std::string,std::string> tab = {
-        {"C1","C1"},{"Cs","Cs"},{"Ci","Ci"},
-        {"C2","C2"},{"C3","C1"},{"C4","C2"},{"C5","C1"},{"C6","C2"},
-        {"C2v","C2v"},{"C3v","Cs"},{"C4v","C2v"},{"C5v","Cs"},{"C6v","C2v"},{"C∞v","C2v"},
-        {"C2h","C2h"},{"C3h","Cs"},{"C4h","C2h"},{"C6h","C2h"},
-        {"D2","D2"},{"D3","C2"},{"D4","D2"},{"D5","C2"},{"D6","D2"},
-        {"D2h","D2h"},{"D3h","C2v"},{"D4h","D2h"},{"D5h","C2v"},{"D6h","D2h"},{"D∞h","D2h"},
-        {"D2d","C2v"},{"D3d","C2h"},{"D4d","C2v"},{"D5d","C2h"},{"D6d","C2v"},
-        {"S4","C2"},{"S6","Ci"},{"S8","C2"},
-        {"T","D2"},{"Td","C2v"},{"Th","D2h"},{"O","D2"},{"Oh","D2h"},{"I","C2"},{"Ih","D2h"},
-    };
-    auto it = tab.find(s);
-    return (it!=tab.end()) ? it->second : "C1";
+    ex = x-(x*ez)*ez;
+    if (ex*ex <= 1e-12*(x*x)) ex = Cross(ez, fabs(ez.x) < 0.9 ? rvec3_t(1,0,0) : rvec3_t(0,1,0));
+    ex = Normalize(ex);
+    ex = Normalize(ex-(ex*ez)*ez);   // once more: the first pass leaves roundoff over |ex|
+    ey = Cross(ez,ex);
+}
+
+std::vector<SymOp> AbelianOpsInFrame(const CharacterTable& t, const rvec3_t& z, const rvec3_t& x)
+{
+    const AxisFrame f(z,x);
+    std::vector<SymOp> ops;
+    for (const std::string& tag : t.opTags)
+    {
+        if      (tag=="E")   ops.push_back(Op::E());
+        else if (tag=="i")   ops.push_back(Op::Inversion());
+        else if (tag=="C2z") ops.push_back(Op::Cn(f.ez,2));
+        else if (tag=="C2y") ops.push_back(Op::Cn(f.ey,2));
+        else if (tag=="C2x") ops.push_back(Op::Cn(f.ex,2));
+        else if (tag=="sxy") ops.push_back(Op::Sigma(f.ez));   // plane _|_ z
+        else if (tag=="sxz") ops.push_back(Op::Sigma(f.ey));   // plane _|_ y
+        else if (tag=="syz") ops.push_back(Op::Sigma(f.ex));   // plane _|_ x
+        else if (tag=="sh")  ops.push_back(Op::Sigma(f.ez));   // C2h / Cs principal plane
+        else throw std::logic_error("AbelianOpsInFrame: unknown op tag "+tag);
+    }
+    return ops;
+}
+
+namespace
+{
+//! The points' two-fold axes and mirror planes, each tested, and the line they lie on if they do.
+struct Elements
+{
+    std::vector<rvec3_t>   twofold, planes;
+    std::optional<rvec3_t> line;
+    Elements(const std::vector<SymPoint>& pts, const rvec3_t& o, double tol) : planes(FindMirrorPlanes(pts,o,tol))
+    {
+        for (const auto& a : FindRotationAxes(pts,o,tol)) if (IsSymmetryOf(Op::Cn(a.axis,2), pts, o, tol)) twofold.push_back(a.axis);
+        if (const PrincipalAxes pa=ClassifyTop(pts, o, tol); pa.top==TopType::Linear) line=pa.axis[0];
+    }
+};
+
+//! The frames in which \a group could hold, the preferred first.  \a z and \a x, where given, are kept.
+std::vector<AxisFrame> Frames(const std::string& group, const Elements& e, const std::optional<rvec3_t>& z, const std::optional<rvec3_t>& x)
+{
+    const rvec3_t any(0,0,0);                                    // AxisFrame picks a perpendicular
+    const bool    secondary = group=="C2v" || group=="D2" || group=="D2h", mirror = group=="Cs";
+    std::vector<rvec3_t> principal;
+    if (z) principal={*z};
+    else
+    {
+        if (e.line && !mirror) principal.push_back(*e.line);
+        if (e.line &&  mirror) principal.push_back(AxisFrame(*e.line,any).ex);   // a plane THROUGH the line
+        principal.append_range(mirror ? e.planes : e.twofold);
+    }
+    std::vector<AxisFrame> f;
+    for (const rvec3_t& p : principal)
+    {
+        if (!secondary || (e.line && !z && !x)) { f.push_back(AxisFrame(p, x.value_or(any))); continue; }
+        if (x) { if (Perpendicular(Normalize(p),Normalize(*x))) f.push_back(AxisFrame(p,*x)); continue; }
+        const AxisFrame along(p,any);
+        if (group=="C2v")
+            for (const auto& n : e.planes) { if (Perpendicular(n,along.ez)) f.push_back(AxisFrame(p,n)); }
+        else
+            for (const auto& a : e.twofold) if (Perpendicular(a,along.ez)) f.push_back(z ? AxisFrame(p,a) : AxisFrame(p,Cross(p,a)));
+    }
+    if (f.empty()) f.push_back(AxisFrame(z.value_or(rvec3_t(0,0,1)), x.value_or(z ? any : rvec3_t(1,0,0))));   // C1, Ci; or nothing fits
+    return f;
+}
+
+FramedGroup Place(const std::string& group, const Elements& e, const std::vector<SymPoint>& pts, const rvec3_t& o, double tol,
+                  const std::optional<rvec3_t>& z={}, const std::optional<rvec3_t>& x={})
+{
+    const CharacterTable t=AbelianCharacterTable(group);
+    const std::vector<AxisFrame> frames=Frames(group, e, z, x);
+    for (const AxisFrame& f : frames)
+        if (std::ranges::all_of(AbelianOpsInFrame(t, f.ez, f.ex), [&](const SymOp& op){ return IsSymmetryOf(op, pts, o, tol); })) return {group, f, true};
+    return {group, frames.front(), false};
+}
+} // namespace
+
+FramedGroup FrameSubgroup(const std::string& group, const std::vector<SymPoint>& pts, double tol, const std::optional<rvec3_t>& z, const std::optional<rvec3_t>& x)
+{
+    const rvec3_t o=Centroid(pts);
+    return Place(group, Elements(pts,o,tol), pts, o, tol, z, x);
+}
+
+FramedGroup LargestAbelianSubgroup(const std::vector<SymPoint>& pts, double tol)
+{
+    const rvec3_t  o=Centroid(pts);
+    const Elements e(pts,o,tol);
+    for (const char* group : {"D2h","C2v","D2","C2h","Cs","C2","Ci"})
+        if (FramedGroup g=Place(group, e, pts, o, tol); g.holds) return g;
+    return {"C1", AxisFrame(), true};
 }
 
 PointGroup DetectPointGroup(const std::vector<SymPoint>& pts, double tol)
 {
     PointGroup pg{};
     rvec3_t o = Centroid(pts);
-    PrincipalAxes pa = ClassifyTop(pts, o);
+    PrincipalAxes pa = ClassifyTop(pts, o, tol);
+    pg.abelian      = LargestAbelianSubgroup(pts, tol).group;
     pg.top          = pa.top;
     pg.hasInversion = HasInversion(pts, o, tol);
 
@@ -241,7 +369,7 @@ PointGroup DetectPointGroup(const std::vector<SymPoint>& pts, double tol)
         pg.symbol = pg.hasInversion ? "D∞h" : "C∞v";
         pg.principalAxis = pa.axis[pa.uniqueAxis];
         pg.principalOrder = 0; pg.order = 0; pg.nC2perp = -1; pg.nSigma = -1;
-        pg.abelian = AbelianSubgroup(pg.symbol);
+
         return pg;
     }
 
@@ -262,7 +390,7 @@ PointGroup DetectPointGroup(const std::vector<SymPoint>& pts, double tol)
         else if (mx==4) { if (pg.hasInversion){sym="Oh";h=48;} else {sym="O";h=24;} }
         else            { if (pg.hasInversion){sym="Ih";h=120;} else {sym="I";h=60;} }
         pg.symbol=sym; pg.order=h; pg.principalOrder=mx; pg.principalAxis=axes[0].axis;
-        pg.nC2perp=-1; pg.abelian=AbelianSubgroup(sym);
+        pg.nC2perp=-1;
         return pg;
     }
 
@@ -273,7 +401,7 @@ PointGroup DetectPointGroup(const std::vector<SymPoint>& pts, double tol)
         else if (pg.hasInversion)   { pg.symbol="Ci"; pg.order=2; }
         else                        { pg.symbol="C1"; pg.order=1; }
         pg.principalOrder=1; pg.principalAxis=rvec3_t(0,0,1); pg.nC2perp=0;
-        pg.abelian=AbelianSubgroup(pg.symbol);
+
         return pg;
     }
 
@@ -284,16 +412,16 @@ PointGroup DetectPointGroup(const std::vector<SymPoint>& pts, double tol)
 
     int nperp=0;
     for (size_t i=1;i<axes.size();++i)
-        if (axes[i].order==2 && fabs(axes[i].axis * ax) < 1e-3) ++nperp;
+        if (axes[i].order==2 && Perpendicular(axes[i].axis, ax)) ++nperp;
     pg.nC2perp = nperp;
 
     bool sigmaH=false; int nSigmaV=0;
     for (const auto& nrm : planes)
     {
-        if      (SameAxis(nrm, ax))      sigmaH=true;          // normal || principal -> sigma_h
-        else if (fabs(nrm * ax) < 1e-3)  ++nSigmaV;            // normal _|_ principal -> sigma_v/d
+        if      (SameElement(nrm, ax))   sigmaH=true;          // normal || principal -> sigma_h
+        else if (Perpendicular(nrm, ax)) ++nSigmaV;            // normal _|_ principal -> sigma_v/d
     }
-    bool hasS2n=false; for (const auto& s : improper) if (SameAxis(s.axis,ax) && s.order==2*n) hasS2n=true;
+    bool hasS2n=false; for (const auto& s : improper) if (SameElement(s.axis,ax) && s.order==2*n) hasS2n=true;
 
     std::string N = std::to_string(n), sym; int h;
     if (nperp == n)                                            // D family
@@ -309,7 +437,7 @@ PointGroup DetectPointGroup(const std::vector<SymPoint>& pts, double tol)
         else if (hasS2n)        { sym="S"+std::to_string(2*n); h=2*n; }
         else                    { sym="C"+N;     h=n; }
     }
-    pg.symbol=sym; pg.order=h; pg.abelian=AbelianSubgroup(sym);
+    pg.symbol=sym; pg.order=h;
     return pg;
 }
 

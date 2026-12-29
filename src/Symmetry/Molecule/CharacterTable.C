@@ -26,7 +26,14 @@ struct CharacterTable
     size_t nIrreps() const { return irreps.size(); }
 };
 
-// The character table of one of the 8 abelian point groups: C1, Ci, Cs, C2, C2h, C2v, D2, D2h.
+//! The abelian point groups whose irreps are all real and one-dimensional: \f$D_{2h}\f$ and its subgroups, in a fixed order (a group's
+//! position is its id, \c PointGroupId).
+constexpr std::array<std::string_view,8> AbelianGroupSymbols{"C1","Cs","Ci","C2","C2v","C2h","D2","D2h"};
+
+//! Is \a group one of \c AbelianGroupSymbols?
+bool IsAbelianGroupName(std::string_view group);
+
+//! The character table of the abelian point group \a symbol.  Throws \c std::invalid_argument for a name outside \c AbelianGroupSymbols.
 CharacterTable AbelianCharacterTable(const std::string& symbol);
 
 } //namespace

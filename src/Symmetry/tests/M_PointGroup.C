@@ -77,7 +77,7 @@ static double AxisAlongZ(const PrincipalAxes& pa)            // |unique axis . z
 TEST(PointGroup, Top_water_asymmetric)
 {
     auto w = Water();
-    PrincipalAxes pa = ClassifyTop(w, Centroid(w));
+    PrincipalAxes pa = ClassifyTop(w, Centroid(w), 1e-6);
     EXPECT_EQ(pa.top, TopType::Asymmetric);
 }
 
@@ -91,7 +91,7 @@ TEST(PointGroup, Top_ammonia_symmetric_axis_z)
         {1, rvec3_t(rho*c,      rho*s,      -0.30)},
         {1, rvec3_t(rho*c,     -rho*s,      -0.30)},
     };
-    PrincipalAxes pa = ClassifyTop(nh3, Centroid(nh3));
+    PrincipalAxes pa = ClassifyTop(nh3, Centroid(nh3), 1e-6);
     EXPECT_EQ(pa.top, TopType::Symmetric);
     EXPECT_NEAR(AxisAlongZ(pa), 1.0, 1e-3);   // unique (C3) axis lies along z
 }
@@ -106,7 +106,7 @@ TEST(PointGroup, Top_methane_spherical)
         {1, rvec3_t(-1, 1,-1)},
         {1, rvec3_t(-1,-1, 1)},
     };
-    PrincipalAxes pa = ClassifyTop(ch4, Centroid(ch4));
+    PrincipalAxes pa = ClassifyTop(ch4, Centroid(ch4), 1e-6);
     EXPECT_EQ(pa.top, TopType::Spherical);
 }
 
@@ -118,7 +118,7 @@ TEST(PointGroup, Top_co2_linear_axis_z)
         {8, rvec3_t(0,0, 1.16)},
         {8, rvec3_t(0,0,-1.16)},
     };
-    PrincipalAxes pa = ClassifyTop(co2, Centroid(co2));
+    PrincipalAxes pa = ClassifyTop(co2, Centroid(co2), 1e-6);
     EXPECT_EQ(pa.top, TopType::Linear);
     EXPECT_NEAR(AxisAlongZ(pa), 1.0, 1e-6);   // C_inf axis = z
 }
@@ -143,7 +143,7 @@ static std::vector<SymPoint> Benzene()  // D6h, ring in the xy-plane, C6 axis = 
 TEST(PointGroup, Top_benzene_oblate_axis_z)
 {
     auto b = Benzene();
-    PrincipalAxes pa = ClassifyTop(b, Centroid(b));
+    PrincipalAxes pa = ClassifyTop(b, Centroid(b), 1e-6);
     EXPECT_EQ(pa.top, TopType::Symmetric);
     EXPECT_EQ(pa.uniqueAxis, 2) << "oblate: m0 = m1 < m2";
     EXPECT_NEAR(AxisAlongZ(pa), 1.0, 1e-12);
@@ -406,4 +406,126 @@ TEST(PointGroup, ThePointOpFactoriesBuildTranslationFreeOpsAndRefuseATranslatedO
     EXPECT_TRUE(IsSymmetryOf(c2, pts, rvec3_t(0,0,0), 1e-9));
     SymOp shifted=c2; shifted.tau=rvec3_t(0.5,0,0);
     EXPECT_THROW(IsSymmetryOf(shifted, pts, rvec3_t(0,0,0), 1e-9), std::invalid_argument);
+}
+
+//---------------------------------------------------------------------------------------
+//  Shapes whose symmetry the coordinates do not show at once.
+//
+static std::vector<SymPoint> Ring(int species, int n, double r, double z, double phase=0.0)
+{
+    std::vector<SymPoint> p;
+    for (int k=0;k<n;k++) p.push_back({species, rvec3_t(r*cos(phase+2*π*k/n), r*sin(phase+2*π*k/n), z)});
+    return p;
+}
+static std::vector<SymPoint> operator+(std::vector<SymPoint> a, const std::vector<SymPoint>& b) {a.insert(a.end(), b.begin(), b.end()); return a;}
+
+//! Linear means every atom ON the axis.  A long chain with a methyl group at its end has one small moment of inertia and is not linear.
+TEST(PointGroup, ALongRodWithAMethylGroupIsNotLinear)
+{
+    std::vector<SymPoint> p={{53, rvec3_t(0,0,-2.1)}};
+    for (int k=0;k<9;k++) p.push_back({6, rvec3_t(0,0,1.3*k)});
+    p=p+Ring(1,3,1.03,1.3*8+0.36);
+    const PointGroup pg=DetectPointGroup(p, 1e-4);
+    EXPECT_EQ(pg.symbol, "C3v");
+    EXPECT_EQ(BuildAbelianGroup(p, 1e-4).table.symbol, "Cs");
+    // Off the axis by less than the tolerance is on it.
+    const std::vector<SymPoint> co={{6, rvec3_t(0,0,0)}, {8, rvec3_t(1e-5,0,1.13)}, {8, rvec3_t(0,-1e-5,-1.13)}};
+    EXPECT_EQ(DetectPointGroup(co, 1e-4).symbol, "D∞h");
+    // And one bent by more is bent, whatever its moments say.
+    const std::vector<SymPoint> bent={{6, rvec3_t(0,0,0)}, {8, rvec3_t(0.01,0,1.13)}, {8, rvec3_t(0.01,0,-1.13)}};
+    EXPECT_EQ(DetectPointGroup(bent, 1e-4).symbol, "C2v");
+    EXPECT_EQ(BuildAbelianGroup(bent, 1e-4).table.symbol, "C2v");
+}
+
+//! Coordinates written to few decimals, read at a tolerance to match: whatever is found, the group used for the blocks is one whose
+//! operations all hold, and a valid molecule is never refused.
+TEST(AbelianGroup, RoundedCoordinatesNeverRefuseAMolecule)
+{
+    const std::vector<SymPoint> sf6={{16,rvec3_t(0,0,0)}, {9,rvec3_t(1.561,0,0)}, {9,rvec3_t(-1.561,0,0)}, {9,rvec3_t(0,1.561,0)}, {9,rvec3_t(0,-1.561,0)},
+                                     {9,rvec3_t(0,0,1.561)}, {9,rvec3_t(0,0,-1.561)}};
+    const std::vector<SymPoint> nh3=std::vector<SymPoint>{{7,rvec3_t(0,0,0.1)}}+Ring(1,3,0.94,-0.27);
+    const std::vector<SymPoint> benzene=Ring(6,6,1.39,0)+Ring(1,6,2.48,0);
+    struct Case {const char* name; const std::vector<SymPoint>& pts; double decimals, tol;};
+    for (const Case& c : {Case{"SF6",sf6,4,1e-4}, Case{"NH3",nh3,3,1e-2}, Case{"NH3",nh3,4,1e-3}, Case{"benzene",benzene,2,1e-2}, Case{"benzene",benzene,4,1e-4}})
+        for (int turn=1;turn<=60;turn++)
+        {
+            const auto R=Op::Cn(rvec3_t(sin(1.0*turn),cos(2.7*turn),sin(5.1*turn)), 997, 16*turn).W;
+            const double d=std::pow(10.0,c.decimals);
+            std::vector<SymPoint> pts;
+            for (const SymPoint& p : c.pts) {const rvec3_t r=R*p.r; pts.push_back({p.species, rvec3_t(std::round(r.x*d)/d, std::round(r.y*d)/d, std::round(r.z*d)/d)});}
+            ASSERT_NO_THROW({
+                const AbelianGroup g=BuildAbelianGroup(pts, c.tol);
+                for (const auto& op : g.ops) EXPECT_TRUE(IsSymmetryOf(op, pts, Centroid(pts), c.tol));
+                EXPECT_EQ(DetectPointGroup(pts, c.tol).abelian, g.table.symbol) << "the name and the operations are one choice";
+            }) << c.name << " to " << c.decimals << " decimals at " << c.tol << ", turn " << turn;
+        }
+}
+
+//! A three-fold axis with no atom on it: the four of a hexa-aqua complex (Th) and the five-fold ones of a buckyball's icosahedron.
+TEST(PointGroup, HighOrderAxesWithNoAtomOnThem)
+{
+    std::vector<SymPoint> aqua={{12, rvec3_t(0,0,0)}};
+    for (int a=0;a<3;a++)
+        for (int s : {1,-1})
+        {
+            auto at=[&](double along, double side){ double v[3]={0,0,0}; v[a]=s*along; v[(a+1)%3]=side; return rvec3_t(v[0],v[1],v[2]); };
+            aqua.push_back({8, at(2.1,0)}); aqua.push_back({1, at(2.7,0.77)}); aqua.push_back({1, at(2.7,-0.77)});
+        }
+    const PointGroup th=DetectPointGroup(aqua, 1e-4);
+    EXPECT_EQ(th.symbol, "Th"); EXPECT_EQ(th.order, 24); EXPECT_EQ(th.abelian, "D2h");
+    // Truncated icosahedron: the even permutations of (0,±1,±3φ), (±1,±(2+φ),±2φ), (±φ,±2,±(2φ+1)).
+    const double f=(1+std::sqrt(5.0))/2;
+    std::vector<SymPoint> c60;
+    for (const rvec3_t v : {rvec3_t(0,1,3*f), rvec3_t(1,2+f,2*f), rvec3_t(f,2,2*f+1)})
+        for (int s=0;s<8;s++)
+        {
+            if (v.x==0.0 && (s&1)) continue;
+            const rvec3_t w((s&1)?-v.x:v.x, (s&2)?-v.y:v.y, (s&4)?-v.z:v.z);
+            c60.push_back({6, w}); c60.push_back({6, rvec3_t(w.y,w.z,w.x)}); c60.push_back({6, rvec3_t(w.z,w.x,w.y)});
+        }
+    ASSERT_EQ(c60.size(), 60u);
+    const PointGroup ih=DetectPointGroup(c60, 1e-4);
+    EXPECT_EQ(ih.symbol, "Ih"); EXPECT_EQ(ih.order, 120); EXPECT_EQ(ih.abelian, "D2h");
+}
+
+//! The blocks come from the operations found, so every group gets the largest of the eight that it holds -- the ones a list forgets too.
+TEST(AbelianGroup, EveryGroupGetsItsLargestAbelianSubgroup)
+{
+    // A pinwheel: n arms, each an atom and a second one turned off the arm's plane of symmetry.
+    auto pinwheel=[](int n, double z){ return Ring(6,n,2.0,z)+Ring(1,n,2.6,z,0.3); };
+    struct Case {const char* symbol; const char* abelian; std::vector<SymPoint> pts;};
+    const std::vector<Case> cases={
+        {"D7h",  "C2v", Ring(6,7,2.0,0)},
+        {"D8h",  "D2h", Ring(6,8,2.0,0)},
+        {"D10h", "D2h", Ring(6,10,2.0,0)},
+        {"C5h",  "Cs",  pinwheel(5,0)},
+        {"C4h",  "C2h", pinwheel(4,0)},
+        {"C3v",  "Cs",  Ring(6,3,2.0,0)+Ring(7,3,1.0,1.0)},
+        {"C3",   "C1",  pinwheel(3,0)+Ring(8,1,0,1.5)},
+        {"D3d",  "C2h", Ring(6,3,2.0,0.7)+Ring(6,3,2.0,-0.7,π)},
+        {"D4d",  "C2v", Ring(6,4,2.0,0.7)+Ring(6,4,2.0,-0.7,π/4)},
+        {"D3",   "C2",  Ring(6,3,2.0,0.7,0.2)+Ring(6,3,2.0,-0.7,-0.2)},
+        {"D4",   "D2",  Ring(6,4,2.0,0.7,0.2)+Ring(6,4,2.0,-0.7,-0.2)},
+        {"S4",   "C2",  Ring(6,2,2.0,0.7)+Ring(6,2,2.0,-0.7,π/2)+Ring(1,2,2.6,0.9,0.3)+Ring(1,2,2.6,-0.9,π/2+0.3)},
+        {"Oh",   "D2h", {{9,rvec3_t(1,0,0)},{9,rvec3_t(-1,0,0)},{9,rvec3_t(0,1,0)},{9,rvec3_t(0,-1,0)},{9,rvec3_t(0,0,1)},{9,rvec3_t(0,0,-1)}}},
+    };
+    for (const Case& c : cases)
+    {
+        const PointGroup pg=DetectPointGroup(c.pts, 1e-6);
+        EXPECT_EQ(pg.symbol, c.symbol);
+        EXPECT_EQ(pg.abelian, c.abelian) << c.symbol;
+        const AbelianGroup g=BuildAbelianGroup(c.pts, 1e-6);
+        EXPECT_EQ(g.table.symbol, c.abelian) << c.symbol;
+        EXPECT_TRUE(GroupIsClosed(g)) << c.symbol;
+    }
+    // Rings beyond the highest order looked for keep their blocks.
+    for (const int n : {13, 14, 16}) EXPECT_EQ(BuildAbelianGroup(Ring(6,n,3.0,0), 1e-6).table.symbol, n%2 ? "C2v" : "D2h") << n;
+}
+
+//! Carbon monoxide has a mirror plane through its axis, and a stated Cs without axes finds it.
+TEST(AbelianGroup, AStatedMirrorOfALinearMoleculeHoldsItsAxis)
+{
+    const std::vector<SymPoint> co={{6, rvec3_t(0,0,0)}, {8, rvec3_t(0,0,1.13)}};
+    EXPECT_EQ(WhyNotSubgroup(co, 1e-6, {"Cs"}), "");
+    EXPECT_EQ(BuildAbelianGroup(co, 1e-6, AbelianChoice{"Cs"}).table.symbol, "Cs");
 }

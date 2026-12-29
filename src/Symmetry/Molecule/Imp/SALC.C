@@ -1,6 +1,4 @@
 // File: Symmetry/Imp/SALC.C  Build the SALC transform O by irrep projection.
-module;
-#include <cassert>
 module qchem.Symmetry.Molecule.SALC;
 import std.compat;
 import qchem.Blaze;
@@ -45,6 +43,13 @@ SALCs BuildSALCs(const std::vector<AoLMultiplet>& lMultiplets, const AbelianGrou
             if (nv > 1e-9) { v /= nv; basis.push_back(v); }
         }
 
+        // The trace of a projector is its rank, and the traces add up to nAO: a different count means the operations are not a group, or do
+        // not permute the basis.  Checked before the columns are written, which would run past the end of O.
+        double rank=0; for (size_t i=0;i<nAO;i++) rank+=P(i,i);
+        if (double(basis.size())!=std::round(rank) || std::fabs(rank-std::round(rank))>1e-6 || col+basis.size()>nAO)
+            throw std::logic_error("BuildSALCs: irrep "+g.table.irreps[r]+" of "+g.table.symbol+" has "+std::to_string(basis.size())+" columns, its projector's trace is "
+                                   +std::to_string(rank)+": the operations are not a group on this basis");
+
         for (const auto& b : basis)
         {
             for (size_t i=0;i<nAO;i++) out.O(i,col) = b[i];
@@ -53,7 +58,7 @@ SALCs BuildSALCs(const std::vector<AoLMultiplet>& lMultiplets, const AbelianGrou
         }
         out.blockStart.push_back(col);
     }
-    assert(col==nAO && "BuildSALCs: SALC columns do not span the AO space");
+    if (col!=nAO) throw std::logic_error("BuildSALCs: "+std::to_string(col)+" columns for "+std::to_string(nAO)+" functions");
     return out;
 }
 

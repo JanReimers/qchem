@@ -10,12 +10,12 @@
 export module qchem.Symmetry.Molecule.Irrep;
 import std.compat;
 export import qchem.Symmetry;
+import qchem.Symmetry.Molecule.CharacterTable;   // AbelianGroupSymbols
 
 namespace qchem::Symmetry::Molecule {
 
-//! \brief The id of an ABELIAN point group (the groups SCF blocking uses): its position in this fixed table, so a molecular irrep's
+//! \brief The id of an ABELIAN point group (the groups SCF blocking uses): its position in \c AbelianGroupSymbols, so a molecular irrep's
 //! index space is an integer (\c IndexSpaceKey::group), the same in every run.  THROWS on a symbol outside the table, naming it.
-export constexpr std::array<std::string_view,8> AbelianGroupSymbols{"C1","Cs","Ci","C2","C2v","C2h","D2","D2h"};
 export int PointGroupId(std::string_view symbol);
 
 export class Irrep
