@@ -78,6 +78,9 @@ moved along.
 **What a run could have seen.**  F1: a solid stated in a sheared cell could not start, and a long supercell ran with too few operations, right but slower.  F5, F7 and F20: a molecule in an
 arbitrary orientation, or a roundoff off its axes, was refused, or its blocks leaked by about the tolerance.  F12: a phantom block in the report of a Dirac atom.  The others needed inputs no shipped deck has.
 
+**Missed by this review, found on 2026-12-29** after the user's question who handles operations outside the library: V-SYM-SEQUESTER-OPS (`OOD-SOLID-Cleanup.md`) was open and is not mentioned here; F16's
+"one type" leaves out a private `struct SymOp` in `CrystalFiles.C`; F15's comparison has exact twins over whole lists in `Hamiltonians.C` and `MeshFactory.C`.  All in `doc/SymmetryClientsPlan.md`.
+
 ### What stays, and why
 
 - **`Symmetry` (147 users), `Irrep` (90), `SpatialIrrep`, `SymOp`, `BlockedMatrix`**: values, the vocabulary every layer speaks.  They have no variants to hide, and their order and meaning have tests.
