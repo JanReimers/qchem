@@ -254,6 +254,7 @@ struct SolidSetup : Setup
     //! \brief THE GROUP DETECTED at \a at, imposed or not: the space group's \f$\{W|\tau\}\f$, or the Shubnikov group under \c spins.
     //! \c KeptSymmetry is this on an imposed setup and P1 on a free one; the deck's \c gradient action projects on it whatever the
     //! imposition (a free run at a symmetric geometry keeps the group up to its own noise, reported as the off-group residual).
+    //! With a stated subgroup, its operations alone; throws \c std::invalid_argument at a geometry that lacks one of them.
     Symmetry::StructureSymmetryPtr DetectedSymmetry(const Lattice_3D& at) const;
     //! \brief THE CONTRACTION WHAT-IF of this setup's basis (the user 2026-11-11, the GUI's conditioning table): its recipe with the trim
     //! CLEARED, built at the reference geometry and analysed on the full k-mesh (\c ContractionConditioning).  THROWS for a plane-wave setup

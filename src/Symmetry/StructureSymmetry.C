@@ -11,6 +11,9 @@ module;
 //! only the face it needs: \ref SymmetryRelatedAtoms_usage "SymmetryRelatedAtoms" for where the atoms go, \ref SymmetrySymmetricMoves_usage "SymmetricMoves" for the
 //! moves that keep the symmetry.
 //!
+//! A calculation seldom uses the whole group everywhere: a sum over k points allows only the operations that keep the mesh, and the density of one spin only those that keep the
+//! spin.  Each such subgroup is asked of the group and is again a \c StructureSymmetry.
+//!
 //! \anchor SymmetryStructureSymmetry_usage
 //! \par Usage
 //! \include Symmetry/examples/StructureSymmetry.C
@@ -19,6 +22,8 @@ import std.compat;
 export import qchem.Symmetry.SymOp;
 export import qchem.Symmetry.SymmetryRelatedAtoms;
 export import qchem.Symmetry.SymmetricMoves;
+export import qchem.Symmetry.StarGroup;                 // StarGroup (MakeStarGroup)
+export import qchem.Symmetry.Lattice_3D.BZReduction;    // IBZMesh (IrreducibleKPoints)
 export import qchem.Outcome;
 import qchem.Types;
 
@@ -30,7 +35,7 @@ using StructureSymmetryPtr=std::shared_ptr<const StructureSymmetry>;
 
 //! \brief A structure's symmetry group with the atoms it moves, for the code that chooses the group.
 //!
-//! It does not give its operations out.
+//! It does not give its operations out: it answers what they do.
 class StructureSymmetry : public virtual SymmetryRelatedAtoms, public virtual SymmetricMoves
 {
 public:
@@ -39,7 +44,7 @@ public:
     //! \brief Detects how the group \a ops moves the atoms of a crystal.
     //!
     //! The image of an atom is the nearest atom of its species, counting every lattice translation.  It fails, with the reason, when an atom lands farther than \a tol from
-    //! that atom, when two atoms land on one, or when \a ops is not a group.  The spin part of an operation is ignored.  Throws \c std::invalid_argument for an empty list,
+    //! that atom, when two atoms land on one, or when \a ops is not a group, its action on the spin included.  Throws \c std::invalid_argument for an empty list,
     //! for a tolerance that is not positive, and when \a species and \a fractional differ in length.
     //! \param A          The lattice vectors, in columns, in bohr.
     //! \param species    One number per atom.  Only equality counts.
@@ -49,6 +54,34 @@ public:
     static Detected Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional, const std::vector<SymOp>& ops, double tol);
     //! \brief The same for a molecule: the positions (in bohr) and the operations are Cartesian, and there are no lattice translations.
     static Detected Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, const std::vector<SymOp>& ops, double tol);
+
+    //! \name Subgroups
+    //! The operations keep their order.  Each subgroup is checked to be a group where it is made.
+    //!@{
+    //! \brief The operations that do not flip the spin.
+    virtual StructureSymmetryPtr SpinPreserving() const=0;
+    //! \brief The operations without a fractional translation, each rotation once.  A translation by a lattice vector counts as none.
+    virtual StructureSymmetryPtr WithoutTranslation() const=0;
+    //! \brief The operations that map the mesh of k points \f$(i+s)/N\f$ onto itself.  Throws \c std::logic_error for a molecule.
+    //!
+    //! A sum over the mesh has no more symmetry than this.
+    virtual StructureSymmetryPtr KeepingKMesh(const ivec3_t& N, const rvec3_t& shift) const=0;
+    //! \brief The operations that do not flip the spin and whose matrix is one of \a matrices, with every translation that they have.
+    //!
+    //! The matrices act on positions as \c Detect received them.  It fails, with the reason, when the group lacks one of them, and when they are not a group.
+    //! Throws \c std::invalid_argument for an empty list.
+    virtual Detected Only(const std::vector<rmat3_t>& matrices) const=0;
+    //!@}
+
+    //! \brief Is \a op one of the operations?  A lattice vector in the translation makes no difference; the action on the spin does.
+    virtual bool Contains(const SymOp& op) const=0;
+
+    //! \brief The group that averages a density over these operations.
+    virtual std::shared_ptr<const StarGroup> MakeStarGroup() const=0;
+    //! \brief The k points \f$(i+s)/N\f$ that these operations, those that flip the spin left out, and time reversal do not take into each other, with their weights.
+    //!
+    //! An operation that does not map the mesh onto itself is not used.  Throws \c std::logic_error for a molecule.
+    virtual Lattice_3D::IBZMesh IrreducibleKPoints(const ivec3_t& N, const rvec3_t& shift) const=0;
 };
 
 } //namespace

@@ -41,6 +41,7 @@ struct IBZMesh
     rvec3_t               shift;        //!< Fractional grid shift (units of one grid step).
     std::vector<IBZPoint> points;       //!< Irreducible representatives (lowest-index per star).
     std::vector<int>      ownerOfGrid;  //!< Per full-grid point: index into \c points (KMesh loop order).
+    size_t                numOps=0;     //!< How many operations on k it was reduced under.
 
     size_t FullSize()  const {return size_t(N.x) * N.y * N.z;}   //!< \f$N_x N_y N_z\f$.
     double WeightSum() const;                                    //!< \f$\sum_k w_k\f$ (should be 1).

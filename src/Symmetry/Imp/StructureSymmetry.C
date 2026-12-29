@@ -4,6 +4,7 @@ import std.compat;
 import qchem.Vector3D;   // norm
 import qchem.Blaze;      // eigen
 import qchem.NanMax;     // a NaN miss must not read as zero
+import qchem.Symmetry.Lattice_3D.Fold;   // MapsMeshOntoItself
 
 namespace qchem::Symmetry
 {
@@ -33,7 +34,21 @@ public:
     std::vector<rmat3_t> Strains() const override;
     double LargestMiss(const std::vector<rvec3_t>& positions) const override;
 
+    StructureSymmetryPtr SpinPreserving    () const override;
+    StructureSymmetryPtr WithoutTranslation() const override;
+    StructureSymmetryPtr KeepingKMesh      (const ivec3_t& N, const rvec3_t& shift) const override;
+    Detected             Only              (const std::vector<rmat3_t>& matrices) const override;
+    bool                 Contains          (const SymOp& op) const override;
+    std::shared_ptr<const StarGroup> MakeStarGroup() const override {return std::make_shared<const StarGroup>(itsOps);}
+    Lattice_3D::IBZMesh  IrreducibleKPoints(const ivec3_t& N, const rvec3_t& shift) const override;
+
 private:
+    //! The operations \a keep alone, by their numbers.  They need no new search: a subgroup moves the atoms as the group does.
+    Detected             Subgroup(const std::vector<size_t>& keep) const;
+    //! The operations that \a keeps accepts, by a rule that picks a subgroup of any group.  Throws when it does not.
+    StructureSymmetryPtr Subgroup(const char* which, const std::function<bool(const SymOp&)>& keeps) const;
+    void                 RequireCrystal(const char* who) const;
+    std::string FindRelatedAtoms();                       //!< from the images; empty, or the reason why the operations are not a group
     rvec3_t NearestTranslation(const rvec3_t& d) const;   //!< the lattice vector nearest to d, in whole numbers; zero in a molecule
     bool    IsClosed() const;                             //!< is the product of any two operations one of them?
 
@@ -99,7 +114,12 @@ std::string StructureSymmetryImp::Search(const std::vector<int>& species, const 
             itsShift[k][a]=ivec3_t(int(n.x), int(n.y), int(n.z));
         }
     }
+    return FindRelatedAtoms();
+}
 
+std::string StructureSymmetryImp::FindRelatedAtoms()
+{
+    const size_t nops=itsOps.size(), N=itsImage[0].size(), none=N;
     // THE ORBITS.  In a group, every operation takes the representative to an atom of its orbit, and each atom of the orbit is reached equally often.
     itsRepresentative      .assign(N, none);
     itsOpFromRepresentative.assign(N, 0);
@@ -117,7 +137,7 @@ std::string StructureSymmetryImp::Search(const std::vector<int>& species, const 
             itsOpFromRepresentative[b]=k;
         }
         for (size_t n : reached) isGroup = isGroup && (n==0 || n==reached[r]);   // without the identity, r itself may never be reached: 0 against the others' n
-        if (!isGroup) return "the operations are not a group: they do not take "+atomName(r)+" and the atoms related to it into each other equally often";
+        if (!isGroup) return "the operations are not a group: they do not take atom "+std::to_string(r)+" and the atoms related to it into each other equally often";
     }
     if (!IsClosed()) return "the operations are not a group: the product of two of them is missing";
     return {};
@@ -136,11 +156,109 @@ bool StructureSymmetryImp::IsClosed() const
         {
             const rmat3_t R=itsRotations[p]*itsRotations[q];
             const auto& candidates=takingAtom0To[noAtoms ? 0 : ImageOf(p, ImageOf(q, 0))];
-            if (std::ranges::none_of(candidates, [&](size_t k) {return same(R, itsRotations[k]);})) return false;
+            const SpinAction s= itsOps[p].sigma==itsOps[q].sigma ? SpinAction::None : SpinAction::Flip;
+            if (std::ranges::none_of(candidates, [&](size_t k) {return itsOps[k].sigma==s && same(R, itsRotations[k]);})) return false;
         }
     return true;
 }
 
+//------------------------------------------------------------------------------------------------------------------------------------
+// The subgroups.
+
+StructureSymmetry::Detected StructureSymmetryImp::Subgroup(const std::vector<size_t>& keep) const
+{
+    auto part=std::make_shared<StructureSymmetryImp>(*this);
+    auto rows=[&](auto& all) {std::remove_reference_t<decltype(all)> some; for (size_t k : keep) some.push_back(all[k]); all=std::move(some);};
+    rows(part->itsOps); rows(part->itsRotations); rows(part->itsImage); rows(part->itsShift);
+    std::string why=part->FindRelatedAtoms();
+    return why.empty() ? Detected::Ok(std::move(part)) : Detected::Fail(std::move(why));
+}
+
+StructureSymmetryPtr StructureSymmetryImp::Subgroup(const char* which, const std::function<bool(const SymOp&)>& keeps) const
+{
+    std::vector<size_t> keep;
+    for (size_t k=0; k<NumOps(); k++) if (keeps(itsOps[k])) keep.push_back(k);
+    auto part= keep.empty() ? Detected::Fail("there are none") : Subgroup(keep);
+    if (!part) throw std::logic_error(std::string("StructureSymmetry: the operations ")+which+" are no subgroup: "+part.Error());
+    return part.TakeValue();
+}
+
+void StructureSymmetryImp::RequireCrystal(const char* who) const
+{
+    if (!itsPeriodic) throw std::logic_error(std::string("StructureSymmetry::")+who+": a molecule has no k points");
+}
+
+StructureSymmetryPtr StructureSymmetryImp::SpinPreserving() const
+{
+    return Subgroup("that keep the spin", [](const SymOp& op) {return op.sigma==SpinAction::None;});
+}
+
+// A whole number and not literally zero: the translations of a magnetic group are not reduced.
+StructureSymmetryPtr StructureSymmetryImp::WithoutTranslation() const
+{
+    std::vector<const SymOp*> kept;
+    return Subgroup("without a translation", [&](const SymOp& op)
+    {
+        const rvec3_t d=op.tau-NearestTranslation(op.tau);
+        if (!(std::fabs(d.x)<1e-9 && std::fabs(d.y)<1e-9 && std::fabs(d.z)<1e-9)) return false;
+        for (const SymOp* k : kept) if (k->sigma==op.sigma && SameLinearPart(k->W, op.W, 1e-9)) return false;
+        kept.push_back(&op);
+        return true;
+    });
+}
+
+StructureSymmetryPtr StructureSymmetryImp::KeepingKMesh(const ivec3_t& N, const rvec3_t& shift) const
+{
+    RequireCrystal("KeepingKMesh");
+    return Subgroup("that keep the k mesh", [&](const SymOp& op) {return Lattice_3D::MapsMeshOntoItself(Transpose(op.W), N, shift);});
+}
+
+StructureSymmetry::Detected StructureSymmetryImp::Only(const std::vector<rmat3_t>& matrices) const
+{
+    if (matrices.empty()) throw std::invalid_argument("StructureSymmetry::Only: no operations are listed");
+    std::vector<size_t> keep;
+    std::vector<char> have(matrices.size(), false);
+    for (size_t k=0; k<NumOps(); k++)
+    {
+        if (itsOps[k].sigma!=SpinAction::None) continue;
+        bool listed=false;
+        for (size_t m=0; m<matrices.size(); m++) if (SameLinearPart(matrices[m], itsOps[k].W, 1e-6)) have[m]=listed=true;
+        if (listed) keep.push_back(k);
+    }
+    const bool magnetic=std::ranges::any_of(itsOps, [](const SymOp& op) {return op.sigma==SpinAction::Flip;});
+    for (size_t m=0; m<matrices.size(); m++)
+        if (!have[m])
+            return Detected::Fail("its operation #"+std::to_string(m+1)+" is not "+(magnetic ? "a spin-preserving operation of the structure's magnetic group"
+                                                                                             : "an operation of the structure's group")+" (with any translation)");
+    return Subgroup(keep);
+}
+
+bool StructureSymmetryImp::Contains(const SymOp& op) const
+{
+    return std::ranges::any_of(itsOps, [&](const SymOp& mine)
+    {
+        const rvec3_t d=op.tau-mine.tau;
+        return op.sigma==mine.sigma && SameLinearPart(op.W, mine.W, 1e-6) && norm(d-NearestTranslation(d))<1e-6;
+    });
+}
+
+// An operation W on the positions is U = W^-T on k.  Time reversal takes k to -k: for one spin of a collinear calculation the bands are the same there.
+Lattice_3D::IBZMesh StructureSymmetryImp::IrreducibleKPoints(const ivec3_t& N, const rvec3_t& shift) const
+{
+    RequireCrystal("IrreducibleKPoints");
+    std::vector<rmat3_t> onK;
+    auto add=[&](const rmat3_t& U) {if (std::ranges::none_of(onK, [&](const rmat3_t& have) {return SameLinearPart(have, U, 1e-9);})) onK.push_back(U);};
+    for (const SymOp& op : itsOps)
+    {
+        if (op.sigma!=SpinAction::None) continue;
+        const rmat3_t U=Transpose(Invert(op.W));
+        add(U);
+        add(-1.0*U);
+    }
+    return Lattice_3D::ReduceToIBZ(N, shift, onK);
+}
+
+//------------------------------------------------------------------------------------------------------------------------------------
 std::vector<rmat3_t> StructureSymmetryImp::RotationsAbout(size_t atom) const
 {
     std::vector<rmat3_t> R;
