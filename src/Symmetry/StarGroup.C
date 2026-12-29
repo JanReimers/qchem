@@ -1,7 +1,4 @@
 // File: Symmetry/StarGroup.C  The group a run star-averages its density under, and the face a field offers it.
-//! \file Symmetry/StarGroup.C
-//! \brief The group a run star-averages its density under, and the face a field offers it.
-//! \ingroup qcSymmetry
 //
 // ★ THE OPS STAY WITH THE GROUP (V-SYM-SEQUESTER-OPS, first piece; user 2026-11-08/09).  A k-composite density used to hold a
 // vector of reciprocal ops and hand it to whoever averaged (the projector for ρ̃, the fit basis -- which stored its OWN copy --
@@ -28,6 +25,18 @@
 // Not the tier-1 \c Representation<T> hub: that one acts on MATRICES (\f$M^\dagger OM\f$, \f$MXM^\dagger\f$); a star-average
 // acts on a one-index FIELD, which can reach outside any basis's function list (a ρ̃ map keyed by G, a raster), so it is a face
 // of its own (user ruling B, 2026-11-09).
+
+//! \brief qchem.Symmetry.StarGroup: averages a field over a group, and evaluates a symmetric one at few points.
+//! \ingroup qcSymmetry
+//!
+//! The points that the operations take into each other are a star.  A field with the group's symmetry has one value per star, up to a phase
+//! \f$e^{2\pi i\,m\cdot\tau}\f$ in reciprocal space, so it is enough to compute that one.  A field without the symmetry gets it by an average over the star.
+//!
+//! \c StarGroup holds the operations and keeps the stars it has found (\c StarTable).  \c StarField is what a field must be able to do to be averaged.
+//!
+//! \anchor SymmetryStarGroup_usage
+//! \par Usage
+//! \include Symmetry/examples/StarGroup.C
 export module qchem.Symmetry.StarGroup;
 import std.compat;
 export import qchem.Symmetry.SymOp;
@@ -63,9 +72,20 @@ public:
     virtual bool Images(const SymOp& g, std::span<int> img, std::span<dcmplx> phase) const=0;
 };
 
+//! \brief Where a plane wave goes under a direct op \f$g=\{W|\tau\}\f$: G-index \a m goes to \f$W^\top m\f$ with the phase
+//! \f$e^{+2\pi i\,m\cdot\tau}\f$.  This is the one plane-wave transform rule: the star-average of \f$\tilde\rho\f$ reads it as a
+//! scatter, \f$\tilde\rho_{sym}[W^\top m]\mathrel{+}=e^{+2\pi i m\cdot\tau}\tilde\rho(m)\f$, and a plane-wave basis's operator matrix as a
+//! gather with the conjugate phase.  At \f$\tau=0\f$ the phase is exactly 1.
+struct GIndexImage
+{
+    ivec3_t m;            //!< the image index \f$W^\top m\f$
+    dcmplx  phase;        //!< \f$e^{+2\pi i\,m\cdot\tau}\f$ on the INPUT index
+    double  offLattice;   //!< distance of \f$W^\top m\f$ from the integers it was rounded to: zero for an op of the lattice
+};
+GIndexImage ImageOfGIndex(const SymOp& g, const ivec3_t& m);
+
 //! \brief A list of Miller indices as a star index space, under the G-index action of a direct op \f$\{W|\tau\}\f$:
-//! \f$m\mapsto W^\top m\f$ with the input-index glide phase \f$e^{+2\pi i\,m\cdot\tau}\f$ (\c Lattice_3D::ImageOfGIndex, the one
-//! plane-wave rule).  Its key is the list itself, IN ORDER: a ρ̃ map gives its keys in the map's (sorted) order, a ladder level its own.
+//! \f$m\mapsto W^\top m\f$ with the input-index glide phase \f$e^{+2\pi i\,m\cdot\tau}\f$ (\c ImageOfGIndex).  Its key is the list itself, IN ORDER: a ρ̃ map gives its keys in the map's (sorted) order, a ladder level its own.
 class GIndexSpace : public StarIndexSpace
 {
 public:
@@ -149,7 +169,7 @@ public:
     bool   IsTrivial() const {return itsOps.empty();}
     size_t size     () const {return itsOps.size();}                  //!< |G| (0 for the trivial group, which stores no E)
     //! \brief My ops' CONTENT (each \f$W\f$, \f$\tau\f$ and spin action, in their order, exact to the last bit): a cache key that tells two
-    //! groups of equal order apart.  CLIENT: the GPW point's block key (\c GPW_PointBlocks, GridOwnershipDesign S4c step 4).  Empty for the
+    //! groups of equal order apart.  Empty for the
     //! trivial group.
     std::string KeyFragment() const;
 
@@ -182,7 +202,7 @@ private:
     static std::shared_ptr<const StarTable> BuildStarTable(const std::vector<SymOp>& ops, const StarIndexSpace& s);
     std::vector<SymOp>          itsOps;      //!< the group's ops, in the acting space's own basis (\c SymOp)
     //! \brief THE STAR TABLES BUILT SO FAR, keyed by space (shared by copies: they hold the same ops).  Mutable state behind a const
-    //! face, justified (CLAUDE.md statics/lazy rules): each table is a PURE function of (space, ops), fixed for this group's life, so
+    //! face, justified: each table is a PURE function of (space, ops), fixed for this group's life, so
     //! a hit can never be stale; per-group, not per-process, so runs and tests never share one; guarded by its own mutex, so threads
     //! may average concurrently.  Bounded (the oldest leaves first): a pilot that raises a raster N leaves its old table behind.
     std::shared_ptr<TableCache> itsTables;

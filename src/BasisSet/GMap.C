@@ -27,16 +27,15 @@ import std.compat;
 import qchem.Constants;   // π
 export import qchem.BasisSet.PairProjection;  // IVec3Less, ΔG_Map, PairProjection<T> + Contract/ContractAdjoint
 import qchem.Types;    // ivec3_t, dcmplx
-export import qchem.Symmetry.Lattice_3D.SpaceGroup;  // ReciprocalOp {U|tau} for the non-symmorphic glide phase
-export import qchem.Symmetry.StarGroup;   // StarField (GMapStarField realizes it), StarGroup
+export import qchem.Symmetry.StarGroup;   // StarField (GMapStarField realizes it), StarGroup, ImageOfGIndex
 
 export namespace qchem {
 
 //! Symmetrize a G-space field over the crystal point group (doc/GPWPlan1.md items 3 + 5, IBZ): replace
 //! \f$\tilde\rho(G)\f$ by the star average, in SCATTER form with the non-symmorphic glide phase on the INPUT index
 //! \f[ \tilde\rho_\mathrm{sym}[U m]\mathrel{+}=\tfrac1{|ops|}\,e^{+2\pi i\,m\cdot\tau_{op}}\,\tilde\rho(m), \f]
-//! where each \a op carries the INTEGER G-index scatter matrix \f$U=W^\top\f$ (permutes the G-indices exactly,
-//! \f$|Um|=|m|\f$, no cutoff leakage) and its fractional translation \f$\tau\f$ (from \c SpaceGroup::ReciprocalOps).
+//! where \f$U=W^\top\f$ of the direct op \f$\{W|\tau\}\f$ (\c SpaceGroup::Ops) permutes the G-indices exactly (\f$|Um|=|m|\f$, no
+//! cutoff leakage).
 //! This reproduces the exact projector \f$\tilde\rho_\mathrm{sym}(G)=\tfrac1{|ops|}\sum_{op}e^{+2\pi i(W^{-\top}G)\cdot\tau}\tilde\rho(W^{-\top}G)\f$
 //! (the FFT convention here is \f$\tilde\rho(G)=\tfrac1\Omega\int\rho\,e^{-iG\cdot r}\f$, matching the structure
 //! factor \f$\sum e^{-iG\cdot R}\f$).  For a SYMMORPHIC crystal every \f$\tau=0\f$ so the phase is 1 and this is
@@ -44,10 +43,10 @@ export namespace qchem {
 //! crystal the phase is what makes the glide-related star partners reconstruct correctly.  This is what makes an
 //! IBZ-reduced density exact: the star weights alone give the right band sum, but the Hartree/XC density needs
 //! this average.  The TRIVIAL group (empty \a ops = \f${E}\f$) is a no-op -- molecules / Γ / unreduced crystals.
-inline ΔG_Map SymmetrizeGMap(const ΔG_Map& rg, const std::vector<Symmetry::Lattice_3D::ReciprocalOp>& ops);
+inline ΔG_Map SymmetrizeGMap(const ΔG_Map& rg, const std::vector<Symmetry::SymOp>& ops);
 
 //! \brief A G-space field as a \c Symmetry::StarField: its image under a direct op \f$\{W|\tau\}\f$ scatters
-//! \f$\tilde\rho(m)\f$ onto \f$W^\top m\f$ with the input-index glide phase (\c Symmetry::Lattice_3D::ImageOfGIndex, the one
+//! \f$\tilde\rho(m)\f$ onto \f$W^\top m\f$ with the input-index glide phase (\c Symmetry::ImageOfGIndex, the one
 //! plane-wave rule).  What a k-composite's GROUP averages ρ̃ through (\c StarGroup::StarAverage): the group owns the ops, this
 //! field owns how a G-map transforms.  Wraps the map by reference; the map is replaced at \c FinishStar.
 //!
@@ -100,7 +99,7 @@ public:
             const dcmplx wv=w*val;                        // loop-invariant in op
             for (size_t o=0; o<itsOps.size(); ++o)
             {
-                const Symmetry::Lattice_3D::GIndexImage img=Symmetry::Lattice_3D::ImageOfGIndex(itsOps[o], m);
+                const Symmetry::GIndexImage img=Symmetry::ImageOfGIndex(itsOps[o], m);
                 if (symmorphic[o]) out[img.m] += wv;      // e^{i0}=1 EXACTLY -- not an approximation
                 else               out[img.m] += img.phase*wv;
             }
@@ -116,15 +115,12 @@ private:
 };
 
 //! The op-vector spelling of the same average (unit tests and oracles): the group of \a ops, averaged through \c GMapStarField.
-inline ΔG_Map SymmetrizeGMap(const ΔG_Map& rg, const std::vector<Symmetry::Lattice_3D::ReciprocalOp>& ops)
+inline ΔG_Map SymmetrizeGMap(const ΔG_Map& rg, const std::vector<Symmetry::SymOp>& ops)
 {
     if (ops.empty()) return rg;                       // {E}: exact no-op
-    std::vector<Symmetry::SymOp> direct;
-    direct.reserve(ops.size());
-    for (const auto& op : ops) direct.push_back({Transpose(op.U), op.tau});   // U = W^T  =>  W = U^T (exact transpose)
     ΔG_Map out=rg;
     GMapStarField f(out);
-    Symmetry::StarGroup(std::move(direct)).StarAverage(f);
+    Symmetry::StarGroup(ops).StarAverage(f);
     return out;
 }
 
@@ -149,14 +145,11 @@ inline ΔG_Map EvaluateSymmetricGMap(const std::vector<ivec3_t>& gs, const Symme
     for (size_t i=0;i<gs.size();i++) out[gs[i]]=v[i];
     return out;
 }
-//! The op-vector spelling of the same evaluation (unit tests and oracles): the group of \a ops (\f$\{U|\tau\}\f$, \f$W=U^\top\f$).
-inline ΔG_Map EvaluateSymmetricGMap(const std::vector<ivec3_t>& gs, const std::vector<Symmetry::Lattice_3D::ReciprocalOp>& ops,
+//! The op-vector spelling of the same evaluation (unit tests and oracles): the group of the direct \a ops.
+inline ΔG_Map EvaluateSymmetricGMap(const std::vector<ivec3_t>& gs, const std::vector<Symmetry::SymOp>& ops,
                                     const std::function<dcmplx(const ivec3_t&)>& field, size_t* nReps=nullptr)
 {
-    std::vector<Symmetry::SymOp> direct;
-    direct.reserve(ops.size());
-    for (const auto& op : ops) direct.push_back({Transpose(op.U), op.tau});   // U = W^T  =>  W = U^T (exact transpose)
-    return EvaluateSymmetricGMap(gs, Symmetry::StarGroup(std::move(direct)), field, nReps);
+    return EvaluateSymmetricGMap(gs, Symmetry::StarGroup(ops), field, nReps);
 }
 
 //! \brief The MAGNETIC (Shubnikov) star-average of a G-space field of DEFINITE spin parity -- S2 of
@@ -164,13 +157,12 @@ inline ΔG_Map EvaluateSymmetricGMap(const std::vector<ivec3_t>& gs, const std::
 //! the TOTAL \f$\tilde\rho_\uparrow+\tilde\rho_\downarrow\f$ is EVEN under \c Flip and averages with
 //! weight \f$+1\f$ under every op; the MAGNETIZATION \f$\tilde m=\tilde\rho_\uparrow-\tilde\rho_\downarrow\f$
 //! is ODD and picks up the character \f$\chi(op)=-1\f$ on \f$\sigma=\f$\c Flip ops.  Same scatter form
-//! and glide phase as \c SymmetrizeGMap; \a ops carry the G-index scatter matrix \f$U=W^\top\f$ in the
-//! \c W slot (from \c ReciprocalOf over a \c ShubnikovOps set), \f$\tau\f$, and \f$\sigma\f$.  Unlike
+//! and glide phase as \c SymmetrizeGMap; \a ops are direct, a \c SpaceGroup::ShubnikovOps set.  Unlike
 //! the single-edge raster orbit mean, this scatter accumulates ALL ops, so it IS the exact projector --
 //! components a \c Flip-stabilized index forbids average to zero by themselves, no separate audit.
 //! The recombination \f$\tilde\rho_\sigma=\tfrac12(\tilde\rho_{tot}\pm\tilde m)\f$ is the caller's
 //! two lines (the S3 wiring).
-inline ΔG_Map SymmetrizeGMap(const ΔG_Map& rg, const std::vector<Symmetry::Lattice_3D::SymOp>& ops,
+inline ΔG_Map SymmetrizeGMap(const ΔG_Map& rg, const std::vector<Symmetry::SymOp>& ops,
                              bool oddUnderFlip)
 {
     if (ops.empty()) return rg;                       // {E}: exact no-op
@@ -180,11 +172,9 @@ inline ΔG_Map SymmetrizeGMap(const ΔG_Map& rg, const std::vector<Symmetry::Lat
     {
         for (const auto& op : ops)
         {
-            rvec3_t um = op.W * rvec3_t(double(m.x), double(m.y), double(m.z));   // W slot = the scatter U
-            ivec3_t Um((int)std::lround(um.x), (int)std::lround(um.y), (int)std::lround(um.z));
-            const double phase = 2.0*π*(m.x*op.tau.x + m.y*op.tau.y + m.z*op.tau.z);
+            const Symmetry::GIndexImage img=Symmetry::ImageOfGIndex(op, m);
             const double chi   = (oddUnderFlip && op.sigma==Symmetry::SpinAction::Flip) ? -1.0 : 1.0;
-            out[Um] += (w*chi) * std::polar(1.0, phase) * val;
+            out[img.m] += (w*chi) * img.phase * val;
         }
     }
     return out;
@@ -203,7 +193,7 @@ inline ΔG_Map SymmetrizeGMap(const ΔG_Map& rg, const std::vector<Symmetry::Lat
 //! every iterate, so the defect vanishes by construction precisely where imposition might hide a broken
 //! ground state -- the §3 release-check is that audit.
 inline std::vector<double> SymmetryDefects(const ΔG_Map& rg,
-                                           const std::vector<Symmetry::Lattice_3D::ReciprocalOp>& ops)
+                                           const std::vector<Symmetry::SymOp>& ops)
 {
     double norm2 = 0.0;
     for (const auto& [m, val] : rg)
@@ -217,12 +207,10 @@ inline std::vector<double> SymmetryDefects(const ΔG_Map& rg,
         for (const auto& [m, val] : rg)
         {
             if (!(m.x || m.y || m.z)) continue;
-            rvec3_t um = op.U * rvec3_t(double(m.x), double(m.y), double(m.z));
-            ivec3_t Um((int)std::lround(um.x), (int)std::lround(um.y), (int)std::lround(um.z));
-            auto it = rg.find(Um);
+            const Symmetry::GIndexImage img=Symmetry::ImageOfGIndex(op, m);
+            auto it = rg.find(img.m);
             dcmplx rot = (it == rg.end()) ? dcmplx(0.0) : it->second;
-            const double phase = 2.0*π*(m.x*op.tau.x + m.y*op.tau.y + m.z*op.tau.z);
-            d2 += std::norm(rot - std::polar(1.0, phase)*val);
+            d2 += std::norm(rot - img.phase*val);
         }
         defects.push_back(norm2 > 0.0 ? sqrt(d2/norm2) : 0.0);
     }
@@ -238,7 +226,7 @@ inline std::vector<double> SymmetryDefects(const ΔG_Map& rg,
 //! pair's total \f$m\ne0\f$ weight; the GREY diagnostic (\c SymmetryDefects) remains the per-channel
 //! spatial instrument -- this one answers "did the MAGNETIC order survive", op by op.
 inline std::vector<double> MagneticSymmetryDefects(const ΔG_Map& up, const ΔG_Map& dn,
-                                                   const std::vector<Symmetry::Lattice_3D::SymOp>& ops)
+                                                   const std::vector<Symmetry::SymOp>& ops)
 {
     double norm2 = 0.0;
     for (const ΔG_Map* c : {&up, &dn})
@@ -258,12 +246,10 @@ inline std::vector<double> MagneticSymmetryDefects(const ΔG_Map& up, const ΔG_
             for (const auto& [m, val] : src)
             {
                 if (!(m.x || m.y || m.z)) continue;
-                rvec3_t um = op.W * rvec3_t(double(m.x), double(m.y), double(m.z));
-                ivec3_t Um((int)std::lround(um.x), (int)std::lround(um.y), (int)std::lround(um.z));
-                auto it = dst.find(Um);
+                const Symmetry::GIndexImage img=Symmetry::ImageOfGIndex(op, m);
+                auto it = dst.find(img.m);
                 dcmplx rot = (it == dst.end()) ? dcmplx(0.0) : it->second;
-                const double phase = 2.0*π*(m.x*op.tau.x + m.y*op.tau.y + m.z*op.tau.z);
-                d2 += std::norm(rot - std::polar(1.0, phase)*val);
+                d2 += std::norm(rot - img.phase*val);
             }
         }
         defects.push_back(norm2 > 0.0 ? sqrt(d2/norm2) : 0.0);

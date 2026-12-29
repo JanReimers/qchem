@@ -45,6 +45,8 @@ GroupPtr Meet(const GroupPtr& a, const GroupPtr& b)
 }
 //! Simple cubic, one atom at the origin: Pm-3m, order 48.
 Lattice_3D::SpaceGroup SimpleCubic(double a) {return Lattice_3D::SpaceGroup::Detect(Diag(a,a,a), {{1, rvec3_t(0,0,0)}});}
+//! The group of a detected space group.
+GroupPtr GroupOf(const Lattice_3D::SpaceGroup& sg) {return CrystalGroup(sg.Ops(), sg.CellMatrix(), tol);}
 } //anon
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -163,7 +165,7 @@ TEST(Group, ACrystalMeetsO3AtAPointInItsSiteStabiliser)
     const double a=2.0;
     const auto sg=SimpleCubic(a);
     ASSERT_EQ(sg.Order(), 48u);
-    const GroupPtr G=CrystalGroup(sg, tol);
+    const GroupPtr G=GroupOf(sg);
     for (const rvec3_t f:{rvec3_t(0,0,0), rvec3_t(0.5,0.5,0.5), rvec3_t(0.5,0,0), rvec3_t(0.1,0.2,0.3)})
     {
         const rvec3_t c=a*f;
@@ -184,7 +186,7 @@ TEST(Group, ACrystalMeetsO3AtAPointInItsSiteStabiliser)
 TEST(Group, ACrystalMeetsASupercellsTranslationsInThoseTranslations)
 {
     const double a=1.5;
-    const GroupPtr G=CrystalGroup(SimpleCubic(a), tol);
+    const GroupPtr G=GroupOf(SimpleCubic(a));
     ExpectEqual(Meet(G, TranslationGroup(Diag(2*a,2*a,2*a), tol)), TranslationGroup(Diag(2*a,2*a,2*a), tol));
     ExpectEqual(Meet(G, TranslationGroup(Diag(a/2,a/2,a/2), tol)), TranslationGroup(Diag(a,a,a), tol));
     EXPECT_TRUE (G->Contains(Generator::Translations(Diag(2*a,a,3*a))));
@@ -194,14 +196,14 @@ TEST(Group, ACrystalMeetsASupercellsTranslationsInThoseTranslations)
 TEST(Group, ACrystalMeetsItsSupercellsGroupInTheSupercellsGroup)
 {
     const double a=1.0;
-    const GroupPtr G=CrystalGroup(SimpleCubic(a), tol), G2=CrystalGroup(SimpleCubic(2*a), tol);
+    const GroupPtr G=GroupOf(SimpleCubic(a)), G2=GroupOf(SimpleCubic(2*a));
     ExpectEqual(Meet(G, G2), G2);
     EXPECT_TRUE (Has(G2, About(C4(rvec3_t(0,0,1)), rvec3_t(0,0,0))));
     EXPECT_FALSE(G2->Contains(Generator::Translations(Diag(a,a,a))));
     EXPECT_TRUE (G->Contains(*G2));
     EXPECT_FALSE(G2->Contains(*G));
     // shifted by half a cell: the supercell group about (a/2, 0, 0) keeps only the ops that fix the x = a/2 plane family
-    const GroupPtr shifted=CrystalGroup(Lattice_3D::SpaceGroup::Detect(Diag(2*a,2*a,2*a), {{1, rvec3_t(0.25,0,0)}}), tol);
+    const GroupPtr shifted=GroupOf(Lattice_3D::SpaceGroup::Detect(Diag(2*a,2*a,2*a), {{1, rvec3_t(0.25,0,0)}}));
     const GroupPtr m=Meet(G, shifted);
     ASSERT_TRUE(m);
     EXPECT_TRUE (m->Contains(Generator::Translations(Diag(2*a,2*a,2*a))));
@@ -221,6 +223,20 @@ TEST(Group, ACentringTranslationJoinsTheLattice)
     EXPECT_TRUE(Has(G, Translation(rvec3_t(0.5,0.5,0.5))));
     EXPECT_EQ(G->ActsOn(), Space::R);
     ExpectEqual(Meet(G, TranslationGroup(I3(), tol)), TranslationGroup(I3(), tol));
+}
+
+//! The tolerance decides which translations are the lattice's: half a cell and 3e-6 of one is no half, and a whole cell less 1e-9 is none at all.
+TEST(Group, ATranslationIsHeldToTheTolerance)
+{
+    auto detected=[](double t){ return DetectedCrystalGroup({Translation(rvec3_t(0,0,0)), Translation(rvec3_t(t,0,0))}, I3(), tol); };
+    EXPECT_TRUE(detected(0.5));
+    const auto r=detected(0.5+3e-6);
+    ASSERT_FALSE(r);
+    EXPECT_NE(r.Error().find("irrational"), std::string::npos) << r.Error();
+
+    const GroupPtr g=CrystalGroup({Translation(rvec3_t(0,0,0)), {Inversion(), rvec3_t(1-1e-9,0.5,0)}}, I3(), tol);
+    EXPECT_TRUE(Has(g, {Inversion(), rvec3_t(0,0.5,0)}));
+    ExpectEqual(g, CrystalGroup({Translation(rvec3_t(0,0,0)), {Inversion(), rvec3_t(0,0.5,1)}}, I3(), tol));
 }
 
 TEST(Group, AMagneticGroupPairsTheSublatticeTranslationWithAFlip)
@@ -272,7 +288,7 @@ TEST(Group, TheTrivialGroupIsTheIdentityAlone)
     EXPECT_FALSE(Has(e, About(Inversion(), c)));
     EXPECT_FALSE(e->Contains(Generator::Translations(I3())));
     EXPECT_FALSE(e->Contains(Generator::FullRotations(c)));
-    for (const GroupPtr& g : {PointRotationGroup(c, tol), TranslationGroup(Diag(3,4,5), tol), CrystalGroup(SimpleCubic(5.0), tol), e})
+    for (const GroupPtr& g : {PointRotationGroup(c, tol), TranslationGroup(Diag(3,4,5), tol), GroupOf(SimpleCubic(5.0)), e})
         EXPECT_TRUE(g->Contains(*e)) << g->Describe();
     EXPECT_FALSE(e->Contains(*PointRotationGroup(c, tol)));
     EXPECT_TRUE (e->Contains(*e));
@@ -283,7 +299,7 @@ TEST(Group, TheTrivialGroupIsTheIdentityAlone)
 TEST(Group, EachGroupOffersTheFrameARepresentationIsPinnedIn)
 {
     const rvec3_t c(0.2,0.1,-0.4);
-    const auto cubic=CrystalGroup(SimpleCubic(5.0), tol)->MakeFrame();
+    const auto cubic=GroupOf(SimpleCubic(5.0))->MakeFrame();
     ASSERT_TRUE (cubic.lattice.has_value());
     EXPECT_FALSE(cubic.centre.has_value());
     EXPECT_TRUE (TranslationGroup(*cubic.lattice, tol)->Contains(Generator::Translations(Diag(5,5,5))))  << "the offered lattice is the crystal's";
@@ -305,7 +321,7 @@ TEST(Group, OnlyAGroupWithTranslationsHasALattice)
 {
     const rvec3_t c(0.2,0.1,-0.4);
     EXPECT_TRUE (TranslationGroup(Diag(3,4,5), tol)->HasLattice());
-    EXPECT_TRUE (CrystalGroup(SimpleCubic(5.0), tol)->HasLattice());
+    EXPECT_TRUE (GroupOf(SimpleCubic(5.0))->HasLattice());
     EXPECT_FALSE(TrivialGroup()->HasLattice());
     EXPECT_FALSE(PointRotationGroup(c, tol)->HasLattice());
     EXPECT_FALSE(LineRotationGroup(c, rvec3_t(0,0,1), tol)->HasLattice());

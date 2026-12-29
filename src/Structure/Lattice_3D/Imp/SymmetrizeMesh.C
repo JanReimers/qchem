@@ -28,13 +28,6 @@ static std::vector<rvec3_t> Fractional(const qcMesh::Mesh& m, const Matrix3D<dou
     return f;
 }
 
-static std::vector<SL::SymOp> OpsOf(const SL::SpaceGroup& sg)
-{
-    std::vector<SL::SymOp> ops;
-    ops.reserve(sg.Ops().size());
-    for (const auto& op : sg.Ops()) ops.push_back({op.W, op.tau});
-    return ops;
-}
 
 SL::Fold FoldMesh(const qcMesh::Mesh& m, const Matrix3D<double>& A,
                          const std::vector<SL::SymOp>& ops, double tol)
@@ -136,13 +129,13 @@ qcMesh::Mesh MakeInvariant(const qcMesh::Mesh& m, const Matrix3D<double>& A,
 }
 
 SL::Fold FoldMesh(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol)
-    {return FoldMesh(m, sg.CellMatrix(), OpsOf(sg), tol);}
+    {return FoldMesh(m, sg.CellMatrix(), sg.Ops(), tol);}
 qcMesh::Mesh Symmetrize(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol)
-    {return Symmetrize(m, sg.CellMatrix(), OpsOf(sg), tol);}
+    {return Symmetrize(m, sg.CellMatrix(), sg.Ops(), tol);}
 std::vector<int> UnmatchedCounts(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol)
-    {return UnmatchedCounts(m, sg.CellMatrix(), OpsOf(sg), tol);}
+    {return UnmatchedCounts(m, sg.CellMatrix(), sg.Ops(), tol);}
 qcMesh::Mesh MakeInvariant(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol)
-    {return MakeInvariant(m, sg.CellMatrix(), OpsOf(sg), tol);}
+    {return MakeInvariant(m, sg.CellMatrix(), sg.Ops(), tol);}
 
 //-----------------------------------------------------------------------------------------------
 //  MakeInvariantAngularMesh (§6a W2): generic-orbit invariant angular quadrature.

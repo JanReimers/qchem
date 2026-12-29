@@ -124,7 +124,7 @@ struct GPWParams
                                                     //!< evaluate star representatives only (T1), and the Becke XC
                                                     //!< quadrature becomes the site-adapted op-INVARIANT mesh
                                                     //!< (~2x points, §6a W2).  DEFAULT off (full mesh, free run).
-                                                    //!< This IS the §3 SymmetryPolicy assert-switch
+                                                    //!< The switch that asserts the symmetry
                                                     //!< (doc/SymmetryUpgradePlan.md): true = the caller ASSERTS
                                                     //!< imposition of the full detected group (release-check audits
                                                     //!< SSB); false = a FREE run (nothing imposed; the detected group

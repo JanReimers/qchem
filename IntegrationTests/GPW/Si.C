@@ -932,8 +932,8 @@ TEST(GPW_Si, k222_CP2K)
 // Fd-3m: NON-symmorphic (the two sublattices are related by a glide, τ=(¼,¼,¼)≠0).  The k-FOLD reaches the full
 // Oh (3 irreducible k-points, same as FCC Al on this lattice): the τ=0 Td subgroup + time reversal (k→−k) already
 // supplies the inversion Td lacks.  The DENSITY star-average now carries the glide τ: the G-space Hartree via the
-// e^{+2πi(Um)·τ} phase (SymmetrizeGMap over SpaceGroup::ReciprocalOps) and the real-space XC raster via the exact
-// FFT fractional shift ρ(W·x+τ) (SymmetrizeRaster over SpaceGroup::DirectOps).  So the IBZ-reduced total now
+// e^{+2πi(Um)·τ} phase (SymmetrizeGMap over SpaceGroup::Ops) and the real-space XC raster via the exact
+// FFT fractional shift ρ(W·x+τ) (SymmetrizeRaster over SpaceGroup::Ops).  So the IBZ-reduced total now
 // reproduces the full-mesh Γ-centred 2×2×2 exactly (was −8.259, ~0.48 Ha off, under the old τ=0 W-only guard).
 TEST(GPW_Si, k222_Imp_CP2K)
 {

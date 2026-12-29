@@ -1,7 +1,4 @@
 // File: Symmetry/SelectionRule.C  Which symmetry block a perturbation couples to which
-//! \file Symmetry/SelectionRule.C
-//! \brief Which symmetry block a perturbation couples to which (doc/LinearResponsePlan.md §3 row S1, §3c).
-//! \ingroup qcSymmetry
 // (doc/LinearResponsePlan.md §3 row S1, §3c).
 //
 // A first-order perturbation of symmetry Γ_pert couples a ket block of symmetry Γ_ket only to the bra blocks
@@ -14,24 +11,30 @@
 //   * a spin flip is ΔM_s = ±1 (the SOC increment).
 // Spin is NOT decided here (yet): the response Reference pairs same-spin blocks.
 module;
+//! \brief qchem.Symmetry.SelectionRule: which blocks a perturbation couples.
+//! \ingroup qcSymmetry
+//!
+//! A perturbation of symmetry \f$\Gamma\f$ couples the block \f$\Gamma'\f$ only to the blocks in \f$\Gamma\otimes\Gamma'\f$.  A wave vector \f$q\f$ takes \f$k\f$ to \f$k+q\f$
+//! (\c Lattice_3D::MeshShift); a perturbation with the full symmetry couples each block to itself (\c Invariant).  Spin is not decided here.
+//!
+//! \anchor SymmetrySelectionRule_usage
+//! \par Usage
+//! \include Symmetry/examples/SelectionRule.C
 export module qchem.Symmetry.SelectionRule;
 export import qchem.Symmetry;
 
 export namespace qchem::Symmetry
 {
 
-//! \brief Does a perturbation couple the \a ket block to the \a bra block?  The perturbation's symmetry label,
-//! seen from the one question its clients ask of it.
+//! \brief A perturbation's symmetry, as the one question its users ask.
 class SelectionRule
 {
 public:
     virtual ~SelectionRule() = default;
-    virtual bool Couples(const Symmetry& bra, const Symmetry& ket) const = 0;
+    virtual bool Couples(const Symmetry& bra, const Symmetry& ket) const = 0;   //!< Does the perturbation lead from the block \a ket to the block \a bra?
 };
 
-//! \brief A perturbation that transforms as the totally symmetric irrep (or a q = 0 lattice perturbation):
-//! every block couples to itself and to nothing else.  "Same block" is \c Symmetry::Compare's equality: the index and
-//! the index space.
+//! \brief A perturbation with the full symmetry, or a uniform one in a crystal: each block couples to itself only.
 class Invariant : public virtual SelectionRule
 {
 public:
@@ -39,18 +42,14 @@ public:
     {return Compare(bra,ket)==0;}
 };
 
-//! \brief A selection rule that IS a lattice wave-vector shift \f$k\to k+q\f$ -- a cross-cast CAPABILITY on the
-//! rule (the RealBlock idiom), asked by the one client that needs the number: a periodic transition density,
-//! which Fourier-transforms at \f$G+q\f$ and collocates its periodic part \f$e^{-iq\cdot r}\delta\rho\f$
-//! (doc/LinearResponsePlan.md §3d B1/C1).  A rule WITHOUT it (\c Invariant, a point-group product) is a q = 0
-//! perturbation as far as a lattice is concerned.  Its own face so \c SelectionRule stays theory- and
-//! structure-neutral (a molecular rule has no wave vector).
+//! \brief The second face of a selection rule that has a wave vector: which one.
+//!
+//! A periodic density change needs the number, because its Fourier components sit at \f$G+q\f$.  A rule without this face acts at \f$q=0\f$.
 class WaveVectorShift
 {
 public:
     virtual ~WaveVectorShift() = default;
-    //! \f$q\f$ in FRACTIONAL reciprocal coordinates, reduced into [0, 1) per axis -- ONE representative for
-    //! every block pair the rule couples, so every pair's \f$\delta\rho(G+q)\f$ is keyed on the same G.
+    //! \f$q\f$ in fractional reciprocal coordinates, each in [0, 1): one value for every pair of blocks that the rule couples.
     virtual rvec3_t q() const = 0;
 };
 

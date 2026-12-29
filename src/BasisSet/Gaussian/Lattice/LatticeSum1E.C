@@ -78,7 +78,7 @@ export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;     // Tolerances()
 export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;   // LatticeScreener -- the collocation tolerance policy
                                                          // (re-exported: every caller of the two faces below
                                                          //  must be able to name a screener to pass in)
-export import qchem.Symmetry.Lattice_3D.SpaceGroup;   // DirectOp {W|τ} (the T3 stream-fold op currency)
+export import qchem.Symmetry.SymOp;   // the ops a stream fold is built from
 
 export namespace qchem::BasisSet::Gaussian
 {
@@ -112,7 +112,7 @@ struct StreamFold
     //! \a zeta is the edge factor \f$\zeta=\sigma\,e^{2\pi i\,k\cdot(L_j-L_i)}\f$ (§6b/T3.4): the imposed constraint reads
     //! \f$D^k_{i'j'}=\zeta D^k_{ij}\f$ and the image fill \f$h_{i'j'}=\zeta h_{ij}\f$.  At \f$\Gamma\f$ it is the real monomial sign \f$\sigma=\pm1\f$.
     struct PairEdge  { int rep=-1; dcmplx zeta=dcmplx(1.0); bool flip=false; bool dead=false; unsigned pairMult=1; };
-    std::vector<Symmetry::Lattice_3D::DirectOp> srcOps; //!< the op set it was built from
+    std::vector<Symmetry::SymOp> srcOps; //!< the op set it was built from
     rvec3_t                                   kF;       //!< the fractional k it was built for
     std::vector<OpMap>                        maps;     //!< accepted ops' basis actions (its ORDER: a cache-key input)
     std::vector<PairEdge>                     pairs;    //!< [i*n+j] (j>=i slots); rep==own slot marks a representative
@@ -608,7 +608,7 @@ public:
     //! call: that pairing is the exact derivative of \f$E[P\rho]\f$, the §6b adjoint).  IMPOSES §3: exact
     //! iff \f$D\f$ (and hence \f$V\f$) actually has the group -- policy-gated by the caller, never default.
     //! GENERAL k (T3.4): \a kFrac is the block's fractional crystal momentum; \a ops must be (a subset of)
-    //! the LITTLE GROUP of \a kFrac (\c SpaceGroup::LittleGroupDirectOps -- the star bookkeeping stays with
+    //! the LITTLE GROUP of \a kFrac (\c SpaceGroup::LittleGroup -- the star bookkeeping stays with
     //! the group), and the implementation drops any op that moves \f$k\f$.  For little-group ops the replay
     //! multiplicities stay plain integers; \f$k\f$ enters only the edge factors
     //! \f$\zeta=\sigma\,e^{2\pi ik\cdot(L_j-L_i)}\f$ (the dead-pair rule and the \f$h_{i'j'}=\zeta h_{ij}\f$
@@ -625,7 +625,7 @@ public:
     //! leaked into every other user (the A/B replay bug); (2) building it is the cost, collocating with it is the loop -- a per-call
     //! ask would rebuild it every SCF iteration or need a cache keyed on (ops, k), a hidden key; (3) the holder's identity carries it
     //! (\c IDFragment), so a folded and a free block of one basis can never share a cached closure.
-    virtual std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops, const UnitCell& A,
+    virtual std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::SymOp>& ops, const UnitCell& A,
                                                              const rvec3_t& kFrac=rvec3_t(0,0,0)) const = 0;
 };
 

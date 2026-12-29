@@ -51,6 +51,8 @@ TEST(SALC, water_spans_and_block_dims)
     for (const auto& lab : s.irrep) dim[lab]++;
     EXPECT_EQ(dim["A1"], 3);          // O s, O pz, (H1+H2)
     EXPECT_EQ(dim["A2"], 0);
+    ASSERT_EQ(s.blockStart.size(), g.table.nIrreps()+1) << "an irrep with no functions has a block too, of width 0";
+    for (size_t r=0;r<g.table.nIrreps();r++) EXPECT_EQ(s.blockStart[r+1]-s.blockStart[r], size_t(dim[g.table.irreps[r]]));
     EXPECT_EQ(dim["B1"] + dim["B2"], 3);   // O px, O py, (H1-H2) split across b1/b2
     EXPECT_EQ(dim["B1"] * dim["B2"], 2);   // {1,2} in some order (convention-dependent)
 }
@@ -161,6 +163,38 @@ TEST(SALC, AMoleculeInAnyOrientationHasBlocksThatSpanItsBasis)
             }
 }
 
+//! A molecule placed a roundoff away from its principal frame is the same molecule: the same group, and the same irrep on every column.
+TEST(SALC, ATurnOfARoundoffChangesNoBlock)
+{
+    const std::vector<std::string> irreps=BuildSALCs(WaterLMultiplets(), BuildAbelianGroup(WaterPts(), 1e-6), WaterOrigin(), 1e-6).irrep;
+    for (const rvec3_t& axis : {rvec3_t(1,0,0), rvec3_t(0,1,0), rvec3_t(0,0,1), rvec3_t(1,-2,3)})
+        for (const double angle : {1e-17, 1e-16, 1e-14, -1e-14, 1e-12, 1e-9, 1e-7, 1e-5})
+        {
+            const rvec3_t u=axis/std::sqrt(axis*axis);
+            auto turned=[&](const rvec3_t& r){ return r+angle*Cross(u,r); };   // to first order: the second is below roundoff
+            std::vector<SymPoint> pts=WaterPts();
+            for (auto& p : pts) p.r=turned(p.r);
+            std::vector<AoLMultiplet> basis=WaterLMultiplets();
+            for (auto& b : basis) b.center=turned(b.center);
+            const AbelianGroup g=BuildAbelianGroup(pts, 1e-6);
+            EXPECT_EQ(g.table.symbol, "C2v") << angle;
+            EXPECT_EQ(BuildSALCs(basis, g, Centroid(pts), 1e-6).irrep, irreps) << angle;
+        }
+}
+
+//! The operations handed on act on the atoms where they are, not about the origin of the coordinates.
+TEST(SALC, TheOperationsHandedOnMoveTheAtomsOntoEachOther)
+{
+    const rvec3_t away(3.0,-1.0,2.0);
+    std::vector<SymPoint> pts=WaterPts();
+    for (auto& p : pts) p.r+=away;
+    const SALCs s=BuildSALCs(SPBasis(pts), BuildAbelianGroup(pts, 1e-6), Centroid(pts), 1e-6);
+    ASSERT_EQ(s.ops.size(), 4u);
+    for (const auto& g : s.ops)
+        for (const auto& p : pts)
+            EXPECT_TRUE(std::ranges::any_of(pts, [&](const SymPoint& q){ const rvec3_t d=g.W*p.r+g.tau-q.r; return q.species==p.species && d*d<1e-20; }));
+}
+
 //! Stated axes are perpendicular only as far as they were typed.
 TEST(SALC, StatedAxesThatAreNearlyPerpendicularStillMakeAGroup)
 {
@@ -169,6 +203,8 @@ TEST(SALC, StatedAxesThatAreNearlyPerpendicularStillMakeAGroup)
     const AbelianGroup g=BuildAbelianGroup(WaterPts(), 1e-4, c);
     ASSERT_LT(NotAGroupBy(g.ops), 1e-12);
     EXPECT_NEAR(g.ex*g.ez, 0.0, 1e-15) << "the frame reported is the frame used";
+    const AxisFrame almostParallel(rvec3_t(0.3,0.4,0.9), rvec3_t(0.3+1e-5,0.4,0.9));
+    EXPECT_NEAR(almostParallel.ex*almostParallel.ez, 0.0, 4e-16) << "however little of x is left";
     EXPECT_EQ(BuildSALCs(WaterLMultiplets(), g, WaterOrigin(), 1e-4).irrep.size(), 6u);
 }
 
@@ -179,4 +215,10 @@ TEST(SALC, OperationsThatAreNotAGroupAreRefused)
     ASSERT_EQ(g.table.symbol, "C2v");
     for (size_t k=0;k<g.ops.size();k++) if (g.table.opTags[k]=="C2z") g.ops[k]=Op::Cn(g.ez+1e-5*g.ex, 2);
     EXPECT_THROW(BuildSALCs(WaterLMultiplets(), g, WaterOrigin(), 1e-4), std::logic_error);
+    // A quarter turn in the place of the half turn: every trace is a whole number, but (1+C4)/2 is no projector, and px and py give two columns for a trace of 1.
+    const std::vector<SymPoint> atom={{8, rvec3_t(0,0,0)}};
+    const rvec3_t x(1,0,0), y(0,1,0), z(0,0,1);
+    auto withTurn=[&](int n){ return AbelianGroup{AbelianCharacterTable("C2"), {Op::Cn(z,1), Op::Cn(z,n)}, z, x, y}; };
+    EXPECT_NO_THROW(BuildSALCs(SPBasis(atom), withTurn(2), rvec3_t(0,0,0), 1e-4));
+    EXPECT_THROW   (BuildSALCs(SPBasis(atom), withTurn(4), rvec3_t(0,0,0), 1e-4), std::logic_error);
 }

@@ -1,7 +1,13 @@
 // File:: Symmetry/Factory.C  Create instances for various symmetry classes.
-//! \file Symmetry/Factory.C
-//! \brief Symmetry/Factory.C Create instances for various symmetry classes.
+
+//! \brief qchem.Symmetry.Factory: makes the labels of atoms and crystals, and the label of no symmetry.
 //! \ingroup qcSymmetry
+//!
+//! The labels of a molecule are made from its character table: \ref SymmetryMoleculeIrrep_usage "qchem.Symmetry.Molecule.Irrep".
+//!
+//! \anchor SymmetryFactory_usage
+//! \par Usage
+//! \include Symmetry/examples/Factory.C
 export module qchem.Symmetry.Factory;
 import std.compat;
 export import qchem.Symmetry;

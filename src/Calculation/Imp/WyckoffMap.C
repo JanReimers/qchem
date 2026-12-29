@@ -3,6 +3,7 @@ module qchem.WyckoffMap;
 import std.compat;
 import qchem.GeometryOptimizer;                     // CoordinateMap, PESGeometry
 import qchem.Symmetry.Lattice_3D.SpaceGroup;        // SpaceGroup, SymOp (the imposed group's {W|τ})
+import qchem.Symmetry.Lattice_3D.Fold;              // RequireClosedGroup
 import qchem.Blaze;                                        // eigen, rmat_t
 
 namespace qchem
@@ -15,16 +16,10 @@ double  Comp(const rvec3_t& v, size_t k) {return k==0 ? v.x : k==1 ? v.y : v.z;}
 //! The minimum-image fractional difference (each component reduced to [-½, ½]).
 rvec3_t Wrap(rvec3_t d) {for (size_t k=0;k<3;++k) Comp(d,k)-=std::round(Comp(d,k)); return d;}
 
-std::vector<Symmetry::SymOp> OpsOf(const Symmetry::Lattice_3D::SpaceGroup& g)
-{
-    std::vector<Symmetry::SymOp> ops;
-    for (const auto& op : g.Ops()) ops.push_back({op.W, op.tau});
-    return ops;
-}
 }
 
 WyckoffMap::WyckoffMap(const PESGeometry& reference, const Symmetry::Lattice_3D::SpaceGroup& group, double symTol)
-    : WyckoffMap(reference, OpsOf(group), symTol) {}
+    : WyckoffMap(reference, group.Ops(), symTol) {}
 
 WyckoffMap::WyckoffMap(const PESGeometry& reference, const std::vector<Symmetry::SymOp>& ops, double symTol)
     : itsRef(reference), itsOps(ops)
@@ -192,7 +187,7 @@ double Trace(const rmat3_t& a) {return a(0,0)+a(1,1)+a(2,2);}
 }
 
 CellWyckoffMap::CellWyckoffMap(const PESGeometry& reference, const Symmetry::Lattice_3D::SpaceGroup& group, const ElasticModel& model, double symTol)
-    : CellWyckoffMap(reference, OpsOf(group), model, symTol) {}
+    : CellWyckoffMap(reference, group.Ops(), model, symTol) {}
 
 CellWyckoffMap::CellWyckoffMap(const PESGeometry& reference, const std::vector<Symmetry::SymOp>& ops, const ElasticModel& model, double symTol)
     : itsInternal(reference, ops, symTol)   // THROWS on every refusal the positions-only map makes (no cell among them)

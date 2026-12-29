@@ -11,14 +11,10 @@ namespace qchem
 {
 
 // The density's star-average group, from the closed {W|τ} set the gate just checked (null = trivial {E}).  It holds the DIRECT
-// ops; a G-space field derives its index map W^T itself (Symmetry::Lattice_3D::ImageOfGIndex), so no reciprocal copy travels.
-static std::shared_ptr<const Symmetry::StarGroup> DensityGroupOf(const std::vector<Symmetry::Lattice_3D::DirectOp>& direct)
+// ops; a G-space field derives its index map W^T itself (Symmetry::ImageOfGIndex), so no reciprocal copy travels.
+static std::shared_ptr<const Symmetry::StarGroup> DensityGroupOf(const std::vector<Symmetry::SymOp>& direct)
 {
-    if (direct.empty()) return nullptr;
-    std::vector<Symmetry::SymOp> ops;
-    ops.reserve(direct.size());
-    for (const auto& op : direct) ops.push_back({op.W, op.tau});
-    return std::make_shared<const Symmetry::StarGroup>(std::move(ops));
+    return direct.empty() ? nullptr : std::make_shared<const Symmetry::StarGroup>(direct);
 }
 
 // THE k FOLD AND ITS GROUP, from ONE list (lane H 2026-12-11): the τ=0 ops of the imposed, mesh-respecting group (W-only guard,
@@ -27,12 +23,7 @@ static std::shared_ptr<const Symmetry::StarGroup> DensityGroupOf(const std::vect
 // foldDirect, so the fold and its completion are one group by construction.
 static void SetFold(CrystalImposition& ops, const std::vector<Matrix3D<double>>& W)
 {
-    auto same=[](const Matrix3D<double>& a, const Matrix3D<double>& b)
-    {
-        for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(a(i,j)-b(i,j))>1e-9) return false;
-        return true;
-    };
-    auto add=[&](std::vector<Matrix3D<double>>& v, const Matrix3D<double>& m){ for (const auto& e : v) if (same(e,m)) return; v.push_back(m); };
+    auto add=[&](std::vector<Matrix3D<double>>& v, const Matrix3D<double>& m){ for (const auto& e : v) if (Symmetry::SameLinearPart(e, m, 1e-9)) return; v.push_back(m); };
     for (const auto& w : W)
     {
         add(ops.foldDirect, w);
@@ -53,11 +44,7 @@ static bool Tau0(const rvec3_t& t)
     return lat(t.x) && lat(t.y) && lat(t.z);
 }
 
-static bool SameW(const Matrix3D<double>& a, const Matrix3D<double>& b)
-{
-    for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(a(i,j)-b(i,j))>1e-6) return false;   // W is integer
-    return true;
-}
+static bool SameW(const Matrix3D<double>& a, const Matrix3D<double>& b) {return Symmetry::SameLinearPart(a, b, 1e-6);}   // W is integer
 static bool InSubgroup(const std::vector<Matrix3D<double>>& sub, const Matrix3D<double>& W)
 {
     if (sub.empty()) return true;   // no stated subgroup: every detected op
@@ -71,7 +58,7 @@ std::string WhyNotSubgroupOf(const Lattice_3D& lat, const std::vector<Matrix3D<d
     const bool magnetic=std::any_of(siteSpins.begin(), siteSpins.end(), [](int s){return s!=0;});
     std::vector<Matrix3D<double>> have;
     if (magnetic) { for (const auto& op : lat.ShubnikovOps(siteSpins)) if (op.sigma==SL::SpinAction::None) have.push_back(op.W); }
-    else for (const auto& op : lat.GetSpaceGroup().DirectOps()) have.push_back(op.W);
+    else for (const auto& op : lat.GetSpaceGroup().Ops()) have.push_back(op.W);
     for (size_t i=0;i<W.size();i++)
     {
         bool found=false; for (const auto& h : have) if (SameW(h,W[i])) { found=true; break; }
@@ -90,13 +77,10 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
 
     CrystalImposition ops;
     ops.options = o;
-    ops.policy.impose = o.imposeSymmetry ? SL::SymmetryPolicy::Impose::FullGroup
-                                         : SL::SymmetryPolicy::Impose::None;
-    if (!ops.policy.Imposes())
+    if (!ops.Imposes())
     {
         // KAxisPlan ruling 1 (user, 2026-10-27): a free run gets symmetric NUMERICS, not a symmetric answer.
-        if (o.freeMeshInvariant)
-            for (const auto& op : sg.DirectOps()) ops.meshInvariance.push_back({op.W, op.tau});
+        if (o.freeMeshInvariant) ops.meshInvariance=sg.Ops();
         // The decision reports itself one level into the caller's `symmetry` scope (D-REPORT-TREE-REVIEW D2: a free run left it `{}`).
         report::Set("imposed", "none (a free run)");
         report::Set("meshInvariantOps", ops.meshInvariance.size());
@@ -150,7 +134,7 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
         // 864 of 2304 products outside it.  Closure, NOT completeness -- the σ=None subgroup below is a legal partial projector.
         SL::RequireClosedGroup(ops.magneticDirect, "crystal imposition (Shubnikov group)");
         for (const auto& op : ops.magneticDirect)
-            if (op.sigma==SL::SpinAction::None) ops.directDensity.push_back({op.W, op.tau});
+            if (op.sigma==SL::SpinAction::None) ops.directDensity.push_back(op);
         ops.densityGroup=DensityGroupOf(ops.directDensity);
         // The PAIR projection needs every op to map the one block onto itself with no Bloch phase: a single unshifted Γ block.
         // A multi-k magnetic run keeps the partial (σ=None) projection the density faces carry.
@@ -169,7 +153,7 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
         report::Set("densityOps", ops.directDensity.size());
         return ops;
     }
-    ops.directDensity = sg.DirectOps();                                        // density: {W|τ}
+    ops.directDensity = sg.Ops();                                              // density: {W|τ}
     // A STATED SUBGROUP (user ruling 2026-12-17): the detected ops whose W it lists, and no others -- the density, the fold and the mesh
     // all see the subgroup only, so levels the whole group would hold degenerate may split.
     if (!o.subgroupW.empty())
@@ -199,16 +183,11 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
     // A consumer that completes a k-sum over foldDirect checks the ops map the mesh onto itself (the +U factory refuses otherwise).
     {
         std::vector<Matrix3D<double>> W;
-        for (const auto& op : sg.DirectOps()) if (Tau0(op.tau) && InSubgroup(o.subgroupW, op.W)) W.push_back(op.W);
+        for (const auto& op : sg.Ops()) if (Tau0(op.tau) && InSubgroup(o.subgroupW, op.W)) W.push_back(op.W);
         SetFold(ops, W);
     }
-    // ★ THE IMPOSITION GATE -- see the magnetic branch.  DirectOp carries no σ (a spatial group), so it lifts to SymOp with σ=None.
-    {
-        std::vector<SL::SymOp> spatial;
-        spatial.reserve(ops.directDensity.size());
-        for (const auto& op : ops.directDensity) spatial.push_back({op.W, op.tau});
-        SL::RequireClosedGroup(spatial, "crystal imposition (spatial space group)");
-    }
+    // ★ THE IMPOSITION GATE -- see the magnetic branch.
+    SL::RequireClosedGroup(ops.directDensity, "crystal imposition (spatial space group)");
     ops.densityGroup=DensityGroupOf(ops.directDensity);
     report::Set("imposed", "spatial");
     report::Set("ops", ops.directDensity.size());
@@ -222,11 +201,7 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
 std::vector<Symmetry::SymOp> CrystalImposition::MeshOps() const
 {
     if (directDensity.empty()) return meshInvariance;
-    if (!magneticDirect.empty()) return magneticDirect;
-    std::vector<Symmetry::SymOp> ops;
-    ops.reserve(directDensity.size());
-    for (const auto& op : directDensity) ops.push_back({op.W, op.tau});
-    return ops;
+    return magneticDirect.empty() ? directDensity : magneticDirect;
 }
 bool CrystalImposition::AveragesDensityOverOrbits() const {return !directDensity.empty();}
 

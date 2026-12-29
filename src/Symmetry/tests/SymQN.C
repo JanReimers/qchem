@@ -368,6 +368,25 @@ TEST_F(SymQNTests, OrbitalQNsOrderIsBlockThenNWithNoBoundOnN)
     EXPECT_TRUE (Orbital_QNs(5000, a)<Orbital_QNs(1, b));
 }
 
+//! How many orbitals of one spin state share a level, and how many electrons it takes.
+TEST(SymmetryLabels, EachFamilysDegeneracy)
+{
+    EXPECT_EQ(YFactory(2)->GetDegeneracy(), 5u);
+    EXPECT_EQ(YFactory(2,ivec_t{-1,1})->GetDegeneracy(), 2u);
+    EXPECT_EQ(ΩFactory(-1)->GetDegeneracy(), 1u) << "s1/2: 2j+1 = 2 states, one for each of the two spin states a level is counted with";
+    EXPECT_EQ(ΩFactory( 2)->GetDegeneracy(), 2u) << "d3/2";
+    EXPECT_EQ(ΩFactory(-3)->GetDegeneracy(), 3u) << "d5/2";
+    EXPECT_EQ(Irrep(Spin::None, YFactory(1)).GetDegeneracy(), 6u);
+    EXPECT_EQ(Irrep(Spin::Up,   YFactory(1)).GetDegeneracy(), 3u);
+}
+
+TEST(IrrepKey, ANullSymmetryIsRefused)
+{
+    EXPECT_THROW(Irrep(Spin(Spin::Up), sym_t()), std::logic_error);
+    EXPECT_THROW(SpatialIrrep{sym_t()}, std::logic_error);
+    EXPECT_THROW(Orbital_QNs(1, Spin(Spin::Up), sym_t()), std::logic_error);
+}
+
 // THE IRREP KEY (CleanCode D-IRREP-INDEX-COLLIDE, user ruling 2026-12-16: "Yes.  A lot rests on those keys."): (index space, index, spin)
 // under a defaulted <=>.  Equal indices from two families, two point groups, two meshes or two shifts are two keys; equal irreps are
 // one key; within one space the order is the old SequenceIndex order; an unkeyable shift throws at construction, naming the value.
@@ -479,6 +498,7 @@ TEST(SphericalKeys, EverySubsetOfEveryManifoldHasItsOwnIndex)
         }
     }
     distinct(y); distinct(w);
+    EXPECT_LT(YFactory(2,ivec_t{2})->SequenceIndex(), YFactory(2,ivec_t{-2,-1})->SequenceIndex()) << "a smaller subset comes first, whichever its members";
     // The order the members are listed in is no part of the key.
     EXPECT_EQ(YFactory(2,ivec_t{1,-2})->SequenceIndex(), YFactory(2,ivec_t{-2,1})->SequenceIndex());
 }

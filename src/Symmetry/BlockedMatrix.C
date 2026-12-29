@@ -1,7 +1,4 @@
 // File: BlockedMatrix.C  A symmetry-blocked Hermitian matrix: one block per Irrep (spin included), each a ReadOnly share.
-//! \file Symmetry/BlockedMatrix.C
-//! \brief A symmetry-blocked Hermitian matrix: one block per Irrep (spin included), each a ReadOnly share.
-//! \ingroup qcSymmetry
 //
 // OOD-SOLID-Cleanup V-BLOCKED-MATRIX (user idea 2026-11-06; shape RULED 2026-12-12 on lane B's design note: "Approve the shape",
 // "Orthonormal frame").  Per-irrep matrices were a hand-rolled shape repeated across the tree -- std::map<Irrep,hmat_t<T>> in
@@ -22,6 +19,20 @@
 //   - Irrep-keyed maps that hold no matrix (occupations, counts, MOM scores) are out of scope: this class is a MATRIX.
 module;
 #include <cassert>
+//! \brief qchem.Symmetry.BlockedMatrix: a Hermitian matrix stored as one block per symmetry label.
+//! \ingroup qcSymmetry
+//!
+//! A block is found by its label, never by its position, so two blocks of one size cannot be exchanged by mistake.
+//! - \c BlockedMatrix has a block per \c Irrep, spin included: a density or a Fock matrix.
+//! - \c SpatialBlockedMatrix has a block per \c SpatialIrrep: a matrix that does not depend on spin, such as the overlap.
+//! - \c tBlockedMatrixBuilder holds blocks that are still being summed.
+//!
+//! Each of the first two holds real blocks and complex ones, and a label is in one of the two sets.  The blocks are read-only and shared: a copy costs no
+//! memory, and a write replaces the whole block.
+//!
+//! \anchor SymmetryBlockedMatrix_usage
+//! \par Usage
+//! \include Symmetry/examples/BlockedMatrix.C
 export module qchem.Symmetry.BlockedMatrix;
 import std.compat;
 export import qchem.Symmetry.Irrep;
@@ -30,22 +41,16 @@ export import qchem.Blaze;
 export namespace qchem
 {
 
-//! \brief One scalar's symmetry-blocked Hermitian matrix: each \c Irrep (spin included) holds one \c ReadOnly<hmat_t<T>> block.
+//! \brief The blocks of one number type, each found by its key.
 //!
-//! A block is found by its irrep, never by its position.  READING an irrep that is not held THROWS (no default insert), and every
-//! whole-run operation between two blocked matrices THROWS unless both hold the same irreps with the same block sizes.
+//! - Reading a key that is not held throws.
+//! - Assigning through \c operator[] adds a block, or replaces one of the same size; a block that is not square, or of another size, throws.
+//! - Whoever took a block before it was replaced keeps the old one.
+//! - An operation on two blocked matrices throws unless both hold the same keys with the same sizes.
 //!
-//! WRITING goes through the non-const \c operator[] (step B2, the user 2026-12-12: "replace Insert and Replace with
-//! ReadOnly<block_t>& operator[](const Irrep&)"): it answers a small \c BlockSlot proxy, never a raw reference, so the invariants
-//! stay in one place.  Assigning to the slot INSERTS when the irrep is absent (any size) and REBINDS when it is present (same size
-//! only: a block's size is its basis block's); a non-square block, a size change, or an irrep the other scalar's map of a
-//! \c BlockedMatrix holds THROWS.  A share taken before a rebind keeps the old block.
-//!
-//! It is a \c std::ranges::range of (Irrep, ReadOnly block) pairs, in \c Irrep order: <tt>for (const auto& [irr, b] : M)</tt>,
-//! \c std::views::keys(M), \c std::views::values(M).
-//!
-//! Keys of different symmetry families or k-meshes never merge: \c Irrep orders by (index space, index, spin) (CleanCode
-//! D-IRREP-INDEX-COLLIDE, user ruling 2026-12-16), so the step-B2 one-space guard has retired.
+//! A range-for gives (key, block) pairs in the order of the keys.
+// The slot returned by operator[] is a proxy, never a raw reference, so the invariants stay in one place (user 2026-12-12: "replace Insert and Replace with
+// ReadOnly<block_t>& operator[](const Irrep&)").
 template <class T, class K=Irrep> class tBlockedMatrix
 {
     using map_t = std::map<K, ReadOnly<hmat_t<T>>>;
@@ -205,10 +210,9 @@ private:
     map_t       itsBlocks;
 };
 
-//! \brief THE ASSEMBLY SIDE: mutable blocks keyed by irrep, written in place (a Fock sum, an HF scatter), then frozen into a
-//! \c tBlockedMatrix<T> whose blocks are \c ReadOnly (the \c VecBuilder pattern; the ruling's "assembled by a builder").
+//! \brief Blocks that are still being summed: they can be written in place.  \c Freeze moves them into a \c tBlockedMatrix.
 //!
-//! A missing irrep THROWS (no default insert), as does a repeated one: an accumulator writes only into blocks its owner created.
+//! A key must be added with \c Insert before it is used, and only once; anything else throws.
 template <class T, class K=Irrep> class tBlockedMatrixBuilder
 {
 public:
@@ -254,13 +258,10 @@ private:
     std::map<K, block_t> itsBlocks;
 };
 
-//! \brief Both scalars' blocks of one run: real (\c hmat_t<double>) and complex (\c hmat_t<dcmplx>), a key in EXACTLY ONE map
-//! (a solid's TRIM k blocks are real, its general k complex; a molecule's or an atom's are all real).
+//! \brief Real blocks and complex blocks of one matrix; a key is in exactly one of the two sets.
 //!
-//! A client takes the scalar's map it needs, \c Of<T>(), and reads or writes there (\c Of<double>()[irr]=block); a write refuses a
-//! key the other map holds.  Whole-run questions (\c Has, \c size, \c Tr, the norms) span both maps.  Keyed by \c Irrep (spin in the
-//! key: \c BlockedMatrix, a density or a Fock matrix) or by \c SpatialIrrep (spin-free: \c SpatialBlockedMatrix, the basis's S, T, V).
-//! The member bodies are in Imp/BlockedMatrix.C, instantiated for both keys.
+//! A crystal has real blocks at some k points and complex ones at the others; an atom or a molecule usually has only real ones.  \c Of<T>() gives the set of one number
+//! type, for reading and for writing.  \c Has, \c size, \c Tr and the norms cover both.
 template <class K> class BlockedMatrixOf
     : public tBlockedMatrix<double,K>
     , public tBlockedMatrix<dcmplx,K>
@@ -296,13 +297,12 @@ extern template class BlockedMatrixOf<SpatialIrrep>;
 
 //! A density- or Fock-shaped blocked matrix: spin in the key.
 using BlockedMatrix        = BlockedMatrixOf<Irrep>;
-//! A spin-free blocked matrix (the basis's overlap, kinetic, nuclear): one block per SPATIAL symmetry (user ruling Q5, 2026-12-13).
+//! A matrix that does not depend on spin (overlap, kinetic energy, nuclear attraction): one block per spatial label.
 using SpatialBlockedMatrix = BlockedMatrixOf<SpatialIrrep>;
 
-//! \name THE MIXED TRACE: where a spin-carrying matrix meets a spin-free one (user rulings Q3 and Q5, 2026-12-13)
-//! Σ over \a d's blocks {ms, Γ} of Tr(D_{ms,Γ} S_Γ): every spin channel of a spatial symmetry meets the SAME spin-free block, and this is
-//! the ONE place that matching happens (no client strips spin by hand).  THROWS when a block of \a d has no spatial block of \a s, or a
-//! different size, or when a block of \a s is met by no block of \a d (\a d does not cover the basis).  Bodies in Imp/BlockedMatrix.C.
+//! \name The trace of a matrix with spin and one without
+//! The sum of \f$\mathrm{Tr}(D_{s,\Gamma}S_\Gamma)\f$ over the blocks of \a d: both spins of a label meet the same block of \a s.  Throws when a block of either
+//! matrix has no partner in the other, or one of another size.
 //!@{
 template <class T> double Tr(const tBlockedMatrix<T,Irrep>& d, const tBlockedMatrix<T,SpatialIrrep>& s);
 double Tr(const BlockedMatrix& d, const SpatialBlockedMatrix& s);

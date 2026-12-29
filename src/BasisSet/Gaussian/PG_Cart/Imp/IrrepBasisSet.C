@@ -1027,7 +1027,7 @@ DroppedSeries Orbital_IBS::DroppedSeriesBound(SeriesKernel K, const UnitCell& A,
 {   return NR_Evaluator::DroppedSeriesBound(K,A,eps); }
 void Orbital_IBS::EmitLatticeSumReport(const UnitCell& A) const
 {   NR_Evaluator::EmitLatticeSumReport(A); }
-std::shared_ptr<const StreamFold> Orbital_IBS::MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops,
+std::shared_ptr<const StreamFold> Orbital_IBS::MakeStreamFold(const std::vector<Symmetry::SymOp>& ops,
                                                               const UnitCell& A, const rvec3_t& kFrac) const
 {   return NR_Evaluator::MakeStreamFold(ops,A,kFrac); }
 

@@ -39,7 +39,7 @@ import qchem.IntPow;                                             // uintpow (the
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;               // the pair-loop tolerances (D-ENV step 5)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;                       // GaussianFunction (the <chi_i|g> seam type)
 import qchem.BasisSet.PairWeights;   // the density's pair weights the derivative walks read (V-BLOCK-DENSITY-SEAL, user 2026-12-19)
-export import qchem.Symmetry.Lattice_3D.SpaceGroup;                // DirectOp {W|τ} (the T3 stream-fold ops)
+export import qchem.Symmetry.SymOp;                                // the ops a stream fold is built from
 import qchem.Structure;
 import qchem.UnitCell;                                             // UnitCell (ToCartesian/ToFractional: grid<->cell for collocation)
 import qchem.Types;
@@ -3152,7 +3152,7 @@ public:
     // adjoint of the reduced scatter (symmetrize V first; §6b item 5).  A pair fixed by an op with
     // sigma = -1 carries D_ij = 0 under the imposed group: DEAD (skipped; h = 0 is its projected value).
     // GENERAL k (T3.4): the fold takes the block's kFrac and folds under the LITTLE GROUP of k only
-    // (guarded here; SpaceGroup::LittleGroupDirectOps is the caller's source).  For little-group ops
+    // (guarded here; SpaceGroup::LittleGroup is the caller's source).  For little-group ops
     // e^{2πik·Wn} == e^{2πik·n} (mod 1), so the replay multiplicities stay plain integers; k enters only
     // the edge factor zeta = sigma e^{2πik·(L_j-L_i)} -- the dead rule (non-flip self-edge with zeta != 1)
     // and the h image fill h_{i'j'} = zeta h_ij.  Flip (Hermitian-twin) self-edges at k != Γ pin only the
@@ -3196,12 +3196,12 @@ public:
     //! Realises \c Gaussian::StreamFoldable::MakeStreamFold (forwarded by the host IBS): BUILD the stream fold for a block at fractional
     //! crystal momentum \a kFrac (default \f$\Gamma\f$) and return it; null when \a ops is empty or none survives.  A pure builder: the
     //! client holds the fold and passes it to every collocation call (V-SYMOPS-ON-BASIS).
-    //! T3.4: ops must lie in the LITTLE GROUP of \a kFrac (\c SpaceGroup::LittleGroupDirectOps); a
+    //! T3.4: ops must lie in the LITTLE GROUP of \a kFrac (\c SpaceGroup::LittleGroup); a
     //! non-little-group op is DROPPED here (belt + braces -- it relates different k-blocks, not terms
     //! within this one).  For little-group ops the replay weights keep their plain integer
     //! multiplicities (the \f$e^{2\pi ik\cdot Wn}\equiv e^{2\pi ik\cdot n}\f$ cancellation); \a kFrac
     //! enters only the edge factors \f$\zeta\f$ (dead rule + h image fill).
-    std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops, const UnitCell& A,
+    std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::SymOp>& ops, const UnitCell& A,
                                                      const rvec3_t& kFrac=rvec3_t(0,0,0)) const
     {
         // PURE (V-SYMOPS-ON-BASIS): the fold is built and RETURNED; nothing here changes.  The box task list is the eps-superset of every
@@ -3226,6 +3226,7 @@ public:
         };
         for (const auto& op : ops)
         {
+            if (op.sigma!=Symmetry::SpinAction::None) continue;              // it relates the two spins' streams, not the terms of one
             if (!kZero)                                                      // little-group guard (T3.4):
             {                                                                //   (W^{-1})^T k must == k (mod 1)
                 const rvec3_t uk=Transpose(Invert(op.W))*kFrac;

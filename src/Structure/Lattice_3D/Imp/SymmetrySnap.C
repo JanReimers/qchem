@@ -61,7 +61,7 @@ SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
 {
     const Structure& st=cell;
     const SL::SpaceGroup sg=cell.DetectSpaceGroup(tolLength);
-    const std::vector<SL::SpaceGroupOp>& ops=sg.Ops();
+    const std::vector<SL::SymOp>& ops=sg.Ops();
     const M3& A=cell.GetCellMatrix();
 
     std::vector<Site>    sites;
@@ -71,7 +71,7 @@ SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
 
     // THE METRIC: averaged over the DISTINCT linear parts (a coset's W repeats; the average over the point group is the projector).
     std::vector<M3> P;
-    for (const SL::SpaceGroupOp& op : ops)
+    for (const SL::SymOp& op : ops)
     {
         const M3 W=Rounded(op.W);
         if (std::none_of(P.begin(), P.end(), [&](const M3& Q){return MaxAbsDiff(Q, W)<0.5;})) P.push_back(W);
@@ -88,7 +88,7 @@ SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
     for (size_t i=0;i<N;i++) r[i]=Ap*f[i];
     std::vector<ConstraintBlock> blocks;
     const M3 I3;   // the identity
-    for (const SL::SpaceGroupOp& op : ops)
+    for (const SL::SymOp& op : ops)
     {
         const M3 W=Rounded(op.W);
         std::vector<size_t>  pi(N);

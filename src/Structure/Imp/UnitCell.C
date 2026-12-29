@@ -387,7 +387,7 @@ std::pair<Symmetry::Lattice_3D::SpaceGroup, Symmetry::GroupPtr> DetectClosed(con
     for (double t=tol.length; t>=0.5*Symmetry::kExactTolerance.length; t*=0.5)
     {
         SL::SpaceGroup sg=SL::SpaceGroup::DetectWithin(A, sites, t);
-        auto G=Symmetry::DetectedCrystalGroup(sg, tol);
+        auto G=Symmetry::DetectedCrystalGroup(sg.Ops(), A, tol);
         if (G) return {std::move(sg), G.TakeValue()};
         why=G.Error();
     }

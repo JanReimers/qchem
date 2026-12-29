@@ -1,13 +1,20 @@
 // File: Symmetry/AbelianGroup.C  The concrete abelian point group used for SCF blocking.
-//! \file Symmetry/Molecule/AbelianGroup.C
-//! \brief The concrete abelian point group used for SCF blocking.
-//! \ingroup qcSymmetry
 //
 // Stage 3a-ii: detect the full group, take its abelian-subgroup character table, and build a
 // concrete SymOp for each operation tag in the molecule's own axis frame (principal axis = z,
 // plus secondary C2 axes / mirror normals as x,y).  Every constructed operation is verified
 // against the geometry.  The result (character table + matching operations) is exactly what
 // the SALC projector consumes: chi(g) paired with the operation rep M(g).
+
+//! \brief qchem.Symmetry.Molecule.AbelianGroup: the group that sorts a molecule's orbitals, with its operations placed on the molecule.
+//! \ingroup qcSymmetry
+//!
+//! \c BuildAbelianGroup joins a character table to the operations of one molecule, column by column.  The caller may ask for a smaller group, or for given axes;
+//! \c WhyNotSubgroup says why a request cannot be met.
+//!
+//! \anchor SymmetryAbelianGroup_usage
+//! \par Usage
+//! \include Symmetry/examples/AbelianGroup.C
 export module qchem.Symmetry.Molecule.AbelianGroup;
 import std.compat;
 export import qchem.Symmetry.Molecule.PointGroup;       // SymPoint, SymOp, DetectPointGroup, finders
@@ -16,15 +23,17 @@ export import qchem.Symmetry.Molecule.CharacterTable;   // CharacterTable
 export namespace qchem::Symmetry::Molecule
 {
 
+//! A character table and, column by column, the operations of one molecule.
 struct AbelianGroup
 {
-    CharacterTable     table;   // symbol, opTags, irreps (Mulliken labels), characters
-    std::vector<SymOp> ops;     // concrete operations aligned to the molecule, one per opTag
+    CharacterTable     table;
+    std::vector<SymOp> ops;          //!< one per column of the table
     rvec3_t            ez, ex, ey;   //!< the orthonormal frame the ops were built in (z principal, x secondary)
 };
 
-//! A STATED abelian subgroup (user ruling 2026-12-17): its group name and, optionally, its frame -- \a z the principal axis, \a x the
-//! secondary one (Cartesian directions; need not be unit).  An unstated axis is taken from the points' own symmetry elements.
+//! \brief A group asked for by name, and optionally its axes: \a z the principal one, \a x the second.
+//!
+//! They are Cartesian directions of any length.  An axis that is not given is taken from the atoms.
 struct AbelianChoice
 {
     std::string            group;

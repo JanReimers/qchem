@@ -285,6 +285,8 @@ TEST(BlockedMatrix, MatricesOfTwoIndexSpacesDoNotCombine)
     tBlockedMatrix<double> d; d[l1]=Block(3,1.0); d[unit]=Block(3,2.0);
     tBlockedMatrix<double,SpatialIrrep> s; s[SpatialIrrep(l1.sym)]=Block(3,1.0); s[SpatialIrrep(unit.sym)]=Block(3,2.0);
     EXPECT_NEAR(Tr(d,s), DenseTr(Block(3,1.0),Block(3,1.0))+DenseTr(Block(3,2.0),Block(3,2.0)), 1e-9);
+    tBlockedMatrix<double> part; part[l1]=Block(3,1.0);
+    EXPECT_THROW(Tr(part,s), std::logic_error) << "a density that leaves out a block of the basis";
 }
 
 //! A NaN in either scalar's blocks is the largest element of the whole.

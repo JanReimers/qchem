@@ -82,7 +82,7 @@ TEST(TRIMRepresentation, ARealXBlockIsARepresentationAutomaticallyAndAgreesWithT
         chmat_t Dc(n); for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) Dc(i,j)=dcmplx(D(i,j),0.0);
         const chmat_t X=RandomHermitian(n,4), O=RandomHermitian(n,5);
 
-        for (const auto& op : lat.GetSpaceGroup().LittleGroupDirectOps(k))
+        for (const auto& op : lat.GetSpaceGroup().LittleGroup(k))
         {
             const Symmetry::SymOp g{op.W, op.tau};
             // The complex block: the trace pairing.

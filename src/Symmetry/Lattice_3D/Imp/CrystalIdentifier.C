@@ -17,23 +17,12 @@ const StandardSetting* CrystalIdentity::RequireStandard(std::string& why) const
 bool SameOperations(const CrystalIdentity& a, const CrystalIdentity& b, double tolerance)
 {
     if (a.operations.size()!=b.operations.size()) return false;
-    auto sameW=[](const Matrix3D<double>& x, const Matrix3D<double>& y)
-    {
-        for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::abs(x(i,j)-y(i,j))>1e-9) return false;
-        return true;
-    };
-    auto sameTau=[&](const rvec3_t& x, const rvec3_t& y)
-    {
-        const rvec3_t d=x-y;
-        for (double c : {d.x, d.y, d.z}) if (std::abs(c-std::round(c))>tolerance) return false;
-        return true;
-    };
     std::vector<bool> used(b.operations.size(), false);
-    for (const SpaceGroupOp& p : a.operations)
+    for (const SymOp& p : a.operations)
     {
         bool found=false;
         for (size_t j=0;j<b.operations.size() && !found;j++)
-            if (!used[j] && sameW(p.W, b.operations[j].W) && sameTau(p.tau, b.operations[j].tau)) {used[j]=true; found=true;}
+            if (!used[j] && SameModLattice(p, b.operations[j], 1e-9, tolerance)) {used[j]=true; found=true;}
         if (!found) return false;
     }
     return true;

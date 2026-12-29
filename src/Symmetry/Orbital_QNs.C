@@ -1,7 +1,11 @@
 // File: Orbital_QNs.C  Encapsulate and sort a group of QNs associated with Atom/Molecule/LAttice orbitals.
-//! \file Symmetry/Orbital_QNs.C
-//! \brief Encapsulate and sort a group of QNs associated with Atom/Molecule/LAttice orbitals.
+
+//! \brief qchem.Symmetry.Orbital: the name of one level: its block, its spin, and its number within the block.
 //! \ingroup qcSymmetry
+//!
+//! \anchor SymmetryOrbital_usage
+//! \par Usage
+//! \include Symmetry/examples/Orbital.C
 export module qchem.Symmetry.Orbital;
 import std.compat;
 export import qchem.Symmetry.Irrep;
@@ -9,17 +13,11 @@ export import qchem.Types;
 
 namespace qchem {
 
-//! \brief An \c Irrep plus a principal quantum number \a n -- the third and outermost level of the
-//! orbital-QN hierarchy (\c Symmetry ⊂ \c Irrep ⊂ \c Orbital_QNs).  Fully identifies one orbital block of an
-//! atom/molecule/lattice: (principal \a n, spin \a ms, spatial \a sym).  Orbitals sort LEXICOGRAPHICALLY, the
-//! \c Irrep key first and then \a n, so they sort in NLManifold order within a block; degeneracy is inherited from
-//! \c Irrep unchanged.
+//! \brief The name of one level: a block (\c Irrep, spin included) and the number \a n of the level in it.
 //!
-//! ⚠ \a n is UNBOUNDED (lane H, 2026-11-12).  The key used to be the radix pack Irrep*300+(n-1) behind an assert,
-//! so a plane-wave block with more than 300 bands (any PW run at a production cutoff) made level (irrep I, n 301)
-//! the SAME key as (irrep I+1, n 1): dead assert in Release, a silent collision in \c EnergyLevels' map, so the
-//! eigen-row table paired the wrong levels.  There is no radix any more, and \c SequenceIndex is \c Irrep's (the
-//! BLOCK key), which is what every caller comparing blocks wants.
+//! Levels sort by block, then by \a n, which has no upper limit.  The degeneracy is the block's.
+// WHY NOT ONE PACKED NUMBER: the key was Irrep*300+(n-1) until 2026-11-12, behind an assert.  A plane-wave block with more than 300 bands
+// then gave (block I, n 301) the key of (block I+1, n 1), and the level table paired the wrong levels in Release.
 export struct Orbital_QNs
     : public Irrep
 {
@@ -28,8 +26,7 @@ export struct Orbital_QNs
     Orbital_QNs(size_t n, const Irrep&);
     ~Orbital_QNs();
 
-    //! (block, n) order.  Preferred over \c Irrep's \c operator< for two \c Orbital_QNs (an exact match), so a
-    //! map or set keyed on \c Orbital_QNs sorts on both; through an \c Irrep reference it is the block order.
+    //! By block, then by \a n.  Seen as two \c Irrep, two levels compare by block alone.
     friend bool operator<(const Orbital_QNs& a, const Orbital_QNs& b)
     {
         const auto block=Compare(static_cast<const Irrep&>(a), static_cast<const Irrep&>(b));   // the index space too: two meshes' levels are two keys

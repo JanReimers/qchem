@@ -2,7 +2,9 @@
 #include <gtest/gtest.h>
 #include <vector>
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
+import qchem.Symmetry.Lattice_3D.Fold;
 import qchem.Symmetry.Lattice_3D.BZReduction;
+import qchem.Constants;   // π
 import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // spglib: the independent count of the operations
 using namespace qchem;
 using namespace qchem::Symmetry::Lattice_3D;
@@ -29,7 +31,6 @@ TEST(SpaceGroup, FCC_Si_diamond_is_Oh_nonsymmorphic)
 
     // Crystal point group m-3m = O_h has 48 operations.
     EXPECT_EQ(sg.Order(), 48u);
-    EXPECT_EQ(sg.PointGroupOps().size(), 48u);
 
     // Fd-3m is non-symmorphic: inversion etc. carry a (1/4,1/4,1/4) glide/screw translation.
     EXPECT_FALSE(sg.isSymmorphic());
@@ -38,14 +39,9 @@ TEST(SpaceGroup, FCC_Si_diamond_is_Oh_nonsymmorphic)
     EXPECT_EQ(sg.ReciprocalPointOps(false).size(), 48u);
     EXPECT_EQ(sg.ReciprocalPointOps(true ).size(), 48u);
 
-    // The full {U|τ} / {W|τ} density-symmetrization ops: all 48, with 24 glide ops carrying τ=(¼,¼,¼)
-    // (the non-symmorphic half) and 24 symmorphic ops with τ=0.  U is the G-index scatter matrix Wᵀ.
-    auto rops = sg.ReciprocalOps();
-    auto dops = sg.DirectOps();
-    ASSERT_EQ(rops.size(), 48u);
-    ASSERT_EQ(dops.size(), 48u);
+    // All 48 as {W|τ}: 24 glide ops carrying τ=(¼,¼,¼) (the non-symmorphic half) and 24 symmorphic ops with τ=0.
     int nGlide=0, nSymm=0;
-    for (const auto& op : dops)
+    for (const auto& op : sg.Ops())
     {
         bool glide = fabs(op.tau.x)>1e-9 || fabs(op.tau.y)>1e-9 || fabs(op.tau.z)>1e-9;
         if (glide) { ++nGlide;
@@ -54,10 +50,6 @@ TEST(SpaceGroup, FCC_Si_diamond_is_Oh_nonsymmorphic)
     }
     EXPECT_EQ(nGlide, 24);
     EXPECT_EQ(nSymm,  24);
-    // ReciprocalOp.U is the transpose of DirectOp.W (same op ordering), the exact G-index scatter map.
-    for (size_t i=0;i<rops.size();++i)
-        for (int a=0;a<3;++a) for (int b=0;b<3;++b)
-            EXPECT_NEAR(rops[i].U(a,b), dops[i].W(b,a), 1e-12);
 }
 
 TEST(SpaceGroup, SimpleCubic_monatomic_is_Oh_symmorphic)
@@ -108,9 +100,7 @@ void ExpectSpglibsGroup(const Crystal& c, const std::string& how)
     for (const SpaceGroup& g : {SpaceGroup::Detect(c.A, c.atoms, 1e-6), SpaceGroup::DetectWithin(c.A, c.atoms, 1e-5)})
     {
         EXPECT_EQ(g.Order(), spglib.Value().operations.size()) << c.name << ", " << how;
-        std::vector<SymOp> ops;
-        for (const auto& o : g.Ops()) ops.push_back({o.W, o.tau});
-        EXPECT_TRUE(IsClosedGroup(ops)) << c.name << ", " << how;
+        EXPECT_TRUE(IsClosedGroup(g.Ops())) << c.name << ", " << how;
     }
 }
 std::vector<Crystal> Crystals()
@@ -152,6 +142,47 @@ TEST(SpaceGroup, ATranslationWithinToleranceOfALatticeVectorIsZero)
 //---------------------------------------------------------------------------------------
 //  Site stabilizers (the T2 site-group <-> angular-grid connection, SymmetryUpgradePlan §6).
 //
+//! Zinc blende (two species, no inversion): T_d, half of diamond's operations.  Its k points have no inversion either, until time reversal gives one.
+TEST(SpaceGroup, TwoSpeciesAreToldApartAndTimeReversalAddsTheInversion)
+{
+    const SpaceGroup sg=SpaceGroup::Detect(FCC(10.0), {{31,rvec3_t(0,0,0)}, {33,rvec3_t(0.25,0.25,0.25)}});
+    EXPECT_EQ(sg.Order(), 24u);
+    EXPECT_EQ(SpaceGroup::Detect(FCC(10.0), {{33,rvec3_t(0,0,0)}, {33,rvec3_t(0.25,0.25,0.25)}}).Order(), 48u);
+    // Fluorite has the inversion, which exchanges its two F; half-Heusler puts two species there.
+    auto fluorite=[](int one, int other){ return SpaceGroup::Detect(FCC(10.0), {{20,rvec3_t(0,0,0)}, {one,rvec3_t(0.25,0.25,0.25)}, {other,rvec3_t(0.75,0.75,0.75)}}).Order(); };
+    EXPECT_EQ(fluorite(9,9), 48u);
+    EXPECT_EQ(fluorite(9,8), 24u);
+    EXPECT_EQ(sg.ReciprocalPointOps(false).size(), 24u);
+    EXPECT_EQ(sg.ReciprocalPointOps(true ).size(), 48u);
+    EXPECT_EQ(SpaceGroup::Detect(FCC(10.0), {{14,rvec3_t(0,0,0)}}).ReciprocalPointOps(true).size(), 48u) << "an inversion already there adds nothing";
+}
+
+//! The operations that keep a k point of zinc blende: the textbook's counts, and each operation checked in Cartesian coordinates.
+TEST(SpaceGroup, TheLittleGroupOfAKPointIsTheTextbooks)
+{
+    const auto A=FCC(10.0), At=Transpose(A), Bk=Invert(At);
+    const SpaceGroup sg=SpaceGroup::Detect(A, {{31,rvec3_t(0,0,0)}, {33,rvec3_t(0.25,0.25,0.25)}});
+    struct Case {const char* name; rvec3_t k; size_t order;};
+    for (const Case& c : {Case{"Gamma",{0,0,0},24}, Case{"X",{0.5,0.5,0},8}, Case{"L",{0.5,0.5,0.5},6}, Case{"W",{0.5,0.25,0.75},4}, Case{"general",{0.11,0.23,0.37},1}})
+    {
+        const auto lg=sg.LittleGroup(c.k, 1e-9);
+        EXPECT_EQ(lg.size(), c.order) << c.name;
+        for (const auto& g : lg)
+        {
+            const rvec3_t k=Bk*c.k, moved=At*(A*g.W*Invert(A)*k-k);   // in units of the reciprocal lattice vectors
+            for (double x : {moved.x, moved.y, moved.z}) EXPECT_NEAR(x, std::round(x), 1e-12) << c.name;
+        }
+    }
+}
+
+//! A tolerance in bohr is one: a cell 0.05 bohr from a cube is a cube at 0.06 and none at 0.01.
+TEST(SpaceGroup, DetectWithinReadsItsToleranceInBohr)
+{
+    const Matrix3D<double> A(10,0,0, 0,10,0, 0,0,10.05);
+    EXPECT_EQ(SpaceGroup::DetectWithin(A, {{1,rvec3_t(0,0,0)}}, 0.01).Order(), 16u);
+    EXPECT_EQ(SpaceGroup::DetectWithin(A, {{1,rvec3_t(0,0,0)}}, 0.06).Order(), 48u);
+}
+
 TEST(SpaceGroup, SiteStabilizersPartitionTheGroup)
 {
     // Diamond: both atom sites have the T_d site group (24 ops; orbit 2 = 48/24); a generic
@@ -221,6 +252,29 @@ TEST(BZReduction, FCC_4x4x4_gamma_partition_and_count)
 
     // FCC 4x4x4 Gamma-centred reduces to the textbook 8 irreducible k-points.
     EXPECT_EQ(ibz.points.size(), 8u);
+}
+
+//! What the irreducible points are for: the weighted mean of a function with the crystal's symmetry is its mean over the whole mesh, shifted or not, and with
+//! unequal divisions.
+TEST(BZReduction, TheWeightedMeanIsTheMeanOverTheWholeMesh)
+{
+    const SpaceGroup sg=SpaceGroup::Detect(Matrix3D<double>(5,0,0, 0,5,0, 0,0,5), {{1,rvec3_t(0,0,0)}});
+    auto f=[](const rvec3_t& k)
+    {
+        const double x=std::cos(2*π*k.x), y=std::cos(2*π*k.y), z=std::cos(2*π*k.z);
+        return std::exp(0.7*(x+y+z)+0.4*x*y*z);
+    };
+    struct Case {ivec3_t N; rvec3_t shift; size_t points;};
+    for (const Case& c : {Case{{4,4,4},{0,0,0},10}, Case{{4,4,4},{0.5,0.5,0.5},4}, Case{{4,4,4},{0,0.5,0},0}, Case{{2,3,2},{0,0.5,0.5},0}, Case{{3,3,2},{0,0,0.5},0}})
+    {
+        const IBZMesh m=ReduceToIBZ(c.N, c.shift, sg.ReciprocalPointOps(true));
+        if (c.points) EXPECT_EQ(m.points.size(), c.points);
+        double folded=0, whole=0;
+        for (const auto& p : m.points) folded+=p.weight*f(p.k);
+        for (int x=0;x<c.N.x;x++) for (int y=0;y<c.N.y;y++) for (int z=0;z<c.N.z;z++)
+            whole+=f(rvec3_t((x+c.shift.x)/c.N.x, (y+c.shift.y)/c.N.y, (z+c.shift.z)/c.N.z))/double(c.N.x*c.N.y*c.N.z);
+        EXPECT_NEAR(folded, whole, 1e-13) << c.N.x << c.N.y << c.N.z << " shift " << c.shift.x << " " << c.shift.y << " " << c.shift.z;
+    }
 }
 
 TEST(BZReduction, IdentityOps_do_not_fold)
@@ -433,16 +487,6 @@ TEST(Shubnikov, SignedFoldFixesTheStaggeredPatternAndGreyErasesIt)
 }
 
 //---------------------------------------------------------------------------------------
-//  V1.23 (ruled 2026-09-09): `DirectOf` STAYS, and this is what makes "unused" false.
-//
-//  The item asked whether to delete it (no production caller after the CreateXCQuadrature move) or keep
-//  it as the documented U=W^T convention carrier.  KEEP, for two reasons: it is the exact dual of
-//  `ReciprocalOf`, which IS used (the Shubnikov currency converter), and deleting one half of a
-//  convention pair leaves the surviving half asserting a relation nothing states.  What was actually
-//  wrong is that an uncalled inline documents a convention NOTHING CHECKS — so it can drift silently
-//  against the accessors it claims to mirror.  This gate is the check: the two group accessors must agree
-//  through it, on a NON-SYMMORPHIC group, where a dropped tau would show.
-//---------------------------------------------------------------------------------------
 //  NEAREST, NOT FIRST (2026-11-01): the match tolerance is absolute, and an atom-centred mesh's innermost RadialSphere
 //  holds DISTINCT points closer than it (O2 box: a mirror pair across y=z 7.5e-9 apart in fractional units, tol
 //  1e-8).  First-hit matching sent E of one point onto its twin -- 9-member orbits under 16 ops and a rep with
@@ -464,40 +508,5 @@ TEST(Fold, ANearTwinInsideTheToleranceIsNotMistakenForThePointItself)
             ASSERT_GE(o, 0) << "point " << m << ": every edge names its op";
             EXPECT_EQ(o, m) << "point 0 is reached by E (op 0), its twin by the mirror (op 1)";
         }
-    }
-}
-
-TEST(SpaceGroup, DirectOfIsTheInverseOfTheReciprocalConvention)
-{
-    std::vector<AtomSite> basis = {
-        {14, rvec3_t(0.0,  0.0,  0.0 )},
-        {14, rvec3_t(0.25, 0.25, 0.25)},
-    };
-    SpaceGroup sg = SpaceGroup::Detect(FCC(), basis);   // Fd-3m: 48 ops, non-symmorphic
-
-    const std::vector<ReciprocalOp> U = sg.ReciprocalOps();
-    const std::vector<DirectOp>     W = sg.DirectOps();
-    ASSERT_EQ(U.size(), W.size());
-    ASSERT_EQ(U.size(), 48u);
-
-    for (size_t i = 0; i < U.size(); ++i)
-    {
-        const DirectOp d = DirectOf(U[i]);              // U = W^T  =>  W = U^T, same tau
-        for (int r = 0; r < 3; ++r)
-        for (int c = 0; c < 3; ++c)
-            EXPECT_NEAR(d.W(r,c), W[i].W(r,c), 1e-12) << "op " << i << " element (" << r << "," << c << ")";
-        EXPECT_NEAR(d.tau.x, W[i].tau.x, 1e-12) << "op " << i;   // the glide must survive the conversion
-        EXPECT_NEAR(d.tau.y, W[i].tau.y, 1e-12) << "op " << i;
-        EXPECT_NEAR(d.tau.z, W[i].tau.z, 1e-12) << "op " << i;
-    }
-
-    // And the pair composes to the identity in both directions: ReciprocalOf carries a SymOp (it also
-    // carries sigma), so the round trip pins that the two spellings of "transpose, keep tau" agree.
-    for (const auto& w : W)
-    {
-        const SymOp    rec = ReciprocalOf(SymOp{w.W, w.tau});
-        const DirectOp back= DirectOf(ReciprocalOp{rec.W, rec.tau});
-        for (int r = 0; r < 3; ++r)
-        for (int c = 0; c < 3; ++c) EXPECT_NEAR(back.W(r,c), w.W(r,c), 1e-12);
     }
 }

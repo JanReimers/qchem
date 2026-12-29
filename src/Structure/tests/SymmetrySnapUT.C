@@ -98,7 +98,7 @@ TEST(SymmetrySnap, TheDecksEightDigitLiCoO2CellSnapsOntoR3mAndBuildsItsSiteAdapt
 
     Lattice_3D lat(s.cell, ivec3_t(1,1,1));
     std::vector<SL::SymOp> ops;
-    for (const auto& op : lat.GetSpaceGroup().DirectOps()) ops.push_back({op.W, op.tau});
+    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
     ASSERT_EQ(ops.size(), 12u);
     const qcMesh::Mesh m=MakeMesh(s.cell, qcMesh::BeckeXCParams(6, 2.0, 29), ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);
     EXPECT_EQ(m.NSites(), 4u);

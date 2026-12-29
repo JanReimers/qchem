@@ -7,6 +7,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    M_SphericalRep.C
    M_CharacterTable.C
    M_SALC.C
+   OperationOnFunctionsUT.C   # a representation matrix against the functions it moves, of a molecule and of a crystal
    L_SpaceGroup.C
    L_Fold.C
    L_BandPathHPKOT.C    # the HPKOT band path on known cells: Si cF2 = the fcc preset, rutile tP1 and hcp hP2 in permuted cells, a triclinic aP (2026-12-11)

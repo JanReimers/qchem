@@ -13,7 +13,7 @@
 #include <span>
 #include <vector>
 import qchem.Symmetry.StarGroup;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect, ImageOfGIndex
+import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect
 import qchem.Symmetry.Lattice_3D.Fold;         // FoldGVectors: the star count the table must agree with
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
@@ -25,24 +25,18 @@ namespace SL=qchem::Symmetry::Lattice_3D;
 
 namespace
 {
-std::vector<SymOp> AsSymOps(const std::vector<SL::DirectOp>& d)
-{
-    std::vector<SymOp> ops;
-    for (const auto& op : d) ops.push_back({op.W, op.tau});
-    return ops;
-}
 //! O_h on the simple-cubic cell (one atom at the origin): 48 ops, every τ = 0.
 std::vector<SymOp> CubicOh()
 {
     std::vector<SL::AtomSite> basis={{14, rvec3_t(0,0,0)}};
-    return AsSymOps(SL::SpaceGroup::Detect(Matrix3D<double>(), basis).DirectOps());
+    return SL::SpaceGroup::Detect(Matrix3D<double>(), basis).Ops();
 }
 //! Diamond Si in the FCC primitive cell: Fd-3m, 48 ops, 24 carrying τ = (1/4,1/4,1/4).
 std::vector<SymOp> DiamondFd3m()
 {
     const Matrix3D<double> fcc(0.0,0.5,0.5, 0.5,0.0,0.5, 0.5,0.5,0.0);
     std::vector<SL::AtomSite> basis={{14, rvec3_t(0,0,0)}, {14, rvec3_t(0.25,0.25,0.25)}};
-    return AsSymOps(SL::SpaceGroup::Detect(fcc, basis).DirectOps());
+    return SL::SpaceGroup::Detect(fcc, basis).Ops();
 }
 //! The G ball \f$m^\top K m\le Q\f$ for an INTEGER reciprocal metric K (so no boundary member loses its star partner to roundoff).
 std::vector<ivec3_t> Ball(const int K[3][3], int Q, int R)
@@ -73,7 +67,7 @@ std::vector<dcmplx> Scatter(const std::vector<ivec3_t>& gs, const std::vector<dc
     for (size_t i=0;i<gs.size();++i)
         for (const SymOp& g : ops)
         {
-            const SL::GIndexImage im=SL::ImageOfGIndex(g, gs[i]);
+            const Symmetry::GIndexImage im=Symmetry::ImageOfGIndex(g, gs[i]);
             out[at.at({im.m.x,im.m.y,im.m.z})]+=im.phase*(w*f[i]);
         }
     return out;
@@ -230,4 +224,13 @@ TEST(StarTable, EvaluateOnGStarsExpandsASymmetricFieldFromItsRepresentatives)
     double worst=0.0;
     for (size_t i=0;i<gs.size();++i) worst=qchem::NanMax(worst, std::abs(out[i]-sym[i]));
     EXPECT_LE(worst, Tol(ops.size(), scale)) << "the expansion reproduces a symmetric field from its representatives";
+    // A list that is not a union of whole stars has no table: the general fold must give the same field, its glide phases included.
+    std::vector<ivec3_t> cut;
+    for (size_t i=0;i<gs.size();++i) if (i%7!=3) cut.push_back(gs[i]);
+    ASSERT_FALSE(group.StarsOf(GIndexSpace(cut)));
+    const std::vector<dcmplx> part=group.EvaluateOnGStars(cut, [&](const ivec3_t& m){return at.at({m.x,m.y,m.z});}, &nReps);
+    EXPECT_LT(nReps, cut.size());
+    worst=0.0;
+    for (size_t i=0;i<cut.size();++i) worst=qchem::NanMax(worst, std::abs(part[i]-at.at({cut[i].x,cut[i].y,cut[i].z})));
+    EXPECT_LE(worst, Tol(ops.size(), scale));
 }

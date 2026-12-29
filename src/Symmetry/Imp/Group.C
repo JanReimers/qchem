@@ -50,24 +50,14 @@ Mat     FromColumns(const rvec3_t& a, const rvec3_t& b, const rvec3_t& c)
                a.z, b.z, c.z);
 }
 Mat Identity() {return Mat(1,0,0, 0,1,0, 0,0,1);}
-double MaxAbsDiff(const Mat& a, const Mat& b)
-{
-    double m=0.0;
-    for (size_t i=0;i<3;i++)
-        for (size_t j=0;j<3;j++) m=std::max(m, std::fabs(a(i,j)-b(i,j)));
-    return m;
-}
 double MaxAbs(const rvec3_t& v) {return std::max({std::fabs(v.x), std::fabs(v.y), std::fabs(v.z)});}
 
 GroupTolerance Looser(const GroupTolerance& a, const GroupTolerance& b) {return {std::max(a.length, b.length), std::max(a.angle, b.angle)};}
 
 SymOp E() {return {Identity(), rvec3_t(0,0,0), SpinAction::None};}
-SpinAction Times(SpinAction a, SpinAction b) {return a==b ? SpinAction::None : SpinAction::Flip;}
-//! (a∘b)(r) = R_a (R_b r + t_b) + t_a.
-SymOp Compose(const SymOp& a, const SymOp& b) {return {a.W*b.W, a.W*b.tau + a.tau, Times(a.sigma, b.sigma)};}
 bool  SameOp (const SymOp& a, const SymOp& b, const GroupTolerance& tol)
 {
-    return a.sigma==b.sigma && MaxAbsDiff(a.W, b.W)<=tol.angle && Norm(a.tau-b.tau)<=tol.length;
+    return a.sigma==b.sigma && SameLinearPart(a.W, b.W, tol.angle) && Norm(a.tau-b.tau)<=tol.length;
 }
 //! The mirror through the plane containing \a c with unit normal \a m.
 SymOp Mirror(const rvec3_t& c, const rvec3_t& m)
@@ -241,18 +231,13 @@ bool InLattice(const rvec3_t& v, const Mat& A, const Mat& Ainv, double tolLength
     const rvec3_t n(std::round(f.x), std::round(f.y), std::round(f.z));
     return Norm(A*(f-n))<=tolLength;
 }
-//! \a t reduced into A's unit cell [0,1)^3 (fractionally), a canonical coset representative.
-rvec3_t ReduceIntoCell(const rvec3_t& t, const Mat& A, const Mat& Ainv, double tolLength)
+//! \a t reduced into A's unit cell [0,1]^3 (fractionally): a short representative of its coset.  Not a unique one (0 and 1 are the same translation), so cosets are
+//! compared modulo the lattice.
+rvec3_t ReduceIntoCell(const rvec3_t& t, const Mat& A, const Mat& Ainv)
 {
     rvec3_t f=Ainv*t;
     f=rvec3_t(f.x-std::floor(f.x), f.y-std::floor(f.y), f.z-std::floor(f.z));
-    rvec3_t r=A*f;
-    // a coordinate within tolerance of 1 is the same coset as 0: snap it, so equal cosets get equal reps.
-    const rvec3_t a[3]={Column(A,0), Column(A,1), Column(A,2)};
-    const double fc[3]={f.x, f.y, f.z};
-    for (int i=0;i<3;i++)
-        if ((1.0-fc[i])*Norm(a[i])<=tolLength) r=r-a[i];
-    return r;
+    return A*f;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -317,7 +302,7 @@ public:
         itsCosets.push_back(E());
         for (const SymOp& g:ops)
         {
-            const SymOp r{g.W, ReduceIntoCell(g.tau, itsA, itsAinv, tol.length), g.sigma};
+            const SymOp r{g.W, ReduceIntoCell(g.tau, itsA, itsAinv), g.sigma};
             if (!ContainsOp(r)) itsCosets.push_back(r);
         }
     }
@@ -327,7 +312,7 @@ public:
         std::vector<rvec3_t> centring;
         const Mat Ai=Invert(A);
         for (const SymOp& g:ops)
-            if (g.sigma==SpinAction::None && MaxAbsDiff(g.W, Identity())<=tol.angle && !InLattice(g.tau, A, Ai, tol.length))
+            if (g.sigma==SpinAction::None && SameLinearPart(g.W, Identity(), tol.angle) && !InLattice(g.tau, A, Ai, tol.length))
                 centring.push_back(g.tau);
         return centring;
     }
@@ -373,7 +358,7 @@ private:
     bool ContainsOp(const SymOp& g) const
     {
         for (const SymOp& c:itsCosets)
-            if (c.sigma==g.sigma && MaxAbsDiff(c.W, g.W)<=itsTol.angle && InLattice(g.tau-c.tau, itsA, itsAinv, itsTol.length))
+            if (c.sigma==g.sigma && SameLinearPart(c.W, g.W, itsTol.angle) && InLattice(g.tau-c.tau, itsA, itsAinv, itsTol.length))
                 return true;
         return false;
     }
@@ -598,19 +583,10 @@ std::vector<SymOp> ToCartesian(const std::vector<SymOp>& fractional, const Mat& 
     return cart;
 }
 } //anon
-GroupPtr CrystalGroup(const Lattice_3D::SpaceGroup& sg, const GroupTolerance& tol)
-{
-    std::vector<SymOp> frac;
-    for (const Lattice_3D::SpaceGroupOp& op:sg.Ops()) frac.push_back({op.W, op.tau, SpinAction::None});
-    return std::make_shared<CrystalRealization>(sg.CellMatrix(), ToCartesian(frac, sg.CellMatrix()), tol);
-}
-Outcome<GroupPtr,std::string> DetectedCrystalGroup(const Lattice_3D::SpaceGroup& sg, const GroupTolerance& tol)
+Outcome<GroupPtr,std::string> DetectedCrystalGroup(const std::vector<SymOp>& fractionalOps, const Matrix3D<double>& A, const GroupTolerance& tol)
 {
     using R=Outcome<GroupPtr,std::string>;
-    std::vector<SymOp> frac;
-    for (const Lattice_3D::SpaceGroupOp& op:sg.Ops()) frac.push_back({op.W, op.tau, SpinAction::None});
-    const Mat& A=sg.CellMatrix();
-    const std::vector<SymOp> cart=ToCartesian(frac, A);
+    const std::vector<SymOp> cart=ToCartesian(fractionalOps, A);
     if (!TryLatticeSum(A, CrystalRealization::Centring(A, cart, tol), tol.length))
         return R::Fail("a detected pure translation is irrational in the cell's frame at length tolerance "+std::to_string(tol.length)
                        +" bohr (a near-symmetry, not a symmetry)");

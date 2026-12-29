@@ -437,6 +437,12 @@ TEST(PointGroup, ALongRodWithAMethylGroupIsNotLinear)
     EXPECT_EQ(BuildAbelianGroup(bent, 1e-4).table.symbol, "C2v");
 }
 
+TEST(AbelianGroup, AStatedAxisOfNoLengthIsRefusedByName)
+{
+    EXPECT_NE(WhyNotSubgroup(Water(), 1e-4, {"C2v", rvec3_t(0,0,0), {}}).find("axis z"), std::string::npos);
+    EXPECT_NE(WhyNotSubgroup(Water(), 1e-4, {"C2v", rvec3_t(0,0,1), rvec3_t(0,0,0)}).find("axis x"), std::string::npos);
+}
+
 //! Coordinates written to few decimals, read at a tolerance to match: whatever is found, the group used for the blocks is one whose
 //! operations all hold, and a valid molecule is never refused.
 TEST(AbelianGroup, RoundedCoordinatesNeverRefuseAMolecule)

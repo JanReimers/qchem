@@ -38,7 +38,6 @@ import qchem.BasisSet;                             // Real_BS (the molecular Gau
 import qchem.BasisSet.Orbital_1E_IBS;              // Real_OIBS (its orbital block: op()/Gradient/size)
 export import qchem.BasisSet.PointImages;      // PointImages: the k-independent images of my molecular block (shared Φ)
 export import qchem.BasisSet.PairProjection;   // PairProjection<dcmplx>, ΔG_Map
-export import qchem.Symmetry.Lattice_3D.SpaceGroup;   // DirectOp, ReciprocalOp
 export import qchem.Symmetry.StarGroup;   // StarGroup: the imposed group the T1 {G}-star fold asks (the ctor's group param)
 import qchem.UnitCell;                             // UnitCell (the direct lattice; ToCartesian)
 import qchem.Structure;                            // Structure (the nuclear-attraction centres)

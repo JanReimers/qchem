@@ -3,7 +3,6 @@ module;
 #include <cassert>
 module qchem.Symmetry.Lattice_3D.SpaceGroup;
 import std.compat;
-import qchem.Constants;   // π
 
 namespace qchem::Symmetry::Lattice_3D
 {
@@ -56,15 +55,6 @@ struct SiteMatch
     }
 };
 
-//! Are two matrices equal to within \a tol (entrywise)?
-static bool MatEqual(const Matrix3D<double>& a, const Matrix3D<double>& b, double tol)
-{
-    for (int i = 0; i < 3; ++i)
-        for (int j = 0; j < 3; ++j)
-            if (fabs(a(i,j) - b(i,j)) > tol) return false;
-    return true;
-}
-
 //---------------------------------------------------------------------------------------
 //  Holohedry: all integer ops W (lattice coordinates) with W^T M W = M, found by searching
 //  for images of the three lattice vectors that preserve every pairwise dot product.  The
@@ -105,7 +95,7 @@ static std::vector<Matrix3D<double>> Holohedry(const Matrix3D<double>& A, double
         {
             Matrix3D<double> W = FromColumns(n1, n2, n3);   // columns = integer images
             // Metric preservation  W^T M W == M  <=>  (A n_p).(A n_q) == M(p,q) for all p,q.
-            if (MatEqual(Transpose(W) * M * W, M, len2tol)) ops.push_back(W);
+            if (SameLinearPart(Transpose(W) * M * W, M, len2tol)) ops.push_back(W);
         }
     }
     return ops;
@@ -171,7 +161,7 @@ static void FindAllTau(const Matrix3D<double>& W, const std::vector<AtomSite>& b
 SpaceGroup SpaceGroup::Detect(const Matrix3D<double>& A,
                               const std::vector<AtomSite>& basis, double tol)
 {
-    std::vector<SpaceGroupOp> ops;
+    std::vector<SymOp> ops;
     std::vector<rvec3_t> taus;
     for (const Matrix3D<double>& W : Holohedry(A, tol))
     {
@@ -189,7 +179,7 @@ SpaceGroup SpaceGroup::DetectWithin(const Matrix3D<double>& A, const std::vector
     double longest=0.0;
     for (int j=0;j<3;j++) longest=std::max(longest, std::sqrt(A(0,j)*A(0,j)+A(1,j)*A(1,j)+A(2,j)*A(2,j)));
     const double fracTol=tolLength/longest;
-    std::vector<SpaceGroupOp> ops;
+    std::vector<SymOp> ops;
     std::vector<rvec3_t> taus;
     for (const Matrix3D<double>& W : Holohedry(A, fracTol))
     {
@@ -208,14 +198,6 @@ bool SpaceGroup::isSymmorphic() const
     return true;
 }
 
-std::vector<Matrix3D<double>> SpaceGroup::PointGroupOps() const
-{
-    std::vector<Matrix3D<double>> W;
-    W.reserve(itsOps.size());
-    for (const auto& op : itsOps) W.push_back(op.W);
-    return W;
-}
-
 std::vector<Matrix3D<double>> SpaceGroup::ReciprocalPointOps(bool includeTimeReversal,
                                                             bool symmorphicOnly) const
 {
@@ -223,7 +205,7 @@ std::vector<Matrix3D<double>> SpaceGroup::ReciprocalPointOps(bool includeTimeRev
     std::vector<Matrix3D<double>> U;
     auto add = [&](const Matrix3D<double>& u)
     {
-        for (const auto& e : U) if (MatEqual(e, u, 1e-9)) return;   // dedup
+        for (const auto& e : U) if (SameLinearPart(e, u, 1e-9)) return;   // dedup
         U.push_back(u);
     };
     for (const auto& op : itsOps)
@@ -239,61 +221,10 @@ std::vector<Matrix3D<double>> SpaceGroup::ReciprocalPointOps(bool includeTimeRev
     return U;
 }
 
-std::vector<Matrix3D<double>> SpaceGroup::DirectPointOps(bool includeTimeReversal,
-                                                        bool symmorphicOnly) const
-{
-    // The direct-space linear parts W straight from the {W|tau} ops -- NO invert/transpose (that is the
-    // reciprocal partner).  Time reversal is a RECIPROCAL concept and adds -W = a false real-space inversion,
-    // so it is OFF by default; a real-space raster star-average uses the crystal point group only.
-    std::vector<Matrix3D<double>> W;
-    auto add = [&](const Matrix3D<double>& w)
-    {
-        for (const auto& e : W) if (MatEqual(e, w, 1e-9)) return;   // dedup
-        W.push_back(w);
-    };
-    for (const auto& op : itsOps)
-    {
-        if (symmorphicOnly &&                                       // the same tau=0 W-only guard
-            (fabs(op.tau.x) > 1e-9 || fabs(op.tau.y) > 1e-9 || fabs(op.tau.z) > 1e-9)) continue;
-        add(op.W);
-        if (includeTimeReversal) add(-1.0 * op.W);                  // k->-k => -W in real space (false inversion)
-    }
-    return W;
-}
-
-std::vector<ReciprocalOp> SpaceGroup::ReciprocalOps() const
-{
-    // The FULL point group as {U|tau} for the G-space SCATTER star-average out[U.m] += e^{+2pi i m.tau} rho(m).
-    // U is the G-index scatter matrix W^T (NOT W^{-T}): the scatter, with the INPUT-index phase e^{+2pi i m.tau},
-    // reproduces the exact projector out(G) = (1/h) sum_op e^{+2pi i (U_op G).tau} rho(U_op G) with U_op=W^{-T}
-    // (a hand-check on the diamond inversion glide {W=-I|tau=(1/4,1/4,1/4)} leaves the structure factor invariant).
-    // NO symmorphic guard (the phase carries the non-symmorphic ops) and NO time reversal (the density has the
-    // crystal's own point symmetry, not an imposed inversion).  itsOps is the distinct one-coset-per-W set already.
-    std::vector<ReciprocalOp> ops;
-    ops.reserve(itsOps.size());
-    for (const auto& op : itsOps) ops.push_back({Transpose(op.W), op.tau});
-    return ops;
-}
-
-std::vector<DirectOp> SpaceGroup::DirectOps() const
-{
-    // The direct partner of ReciprocalOps: the same full {W|tau} set, linear part W kept directly (the
-    // real-space raster gathers from voxel W.g + N.tau).
-    std::vector<DirectOp> ops;
-    ops.reserve(itsOps.size());
-    for (const auto& op : itsOps) ops.push_back({op.W, op.tau});
-    return ops;
-}
-
-Matrix3D<double> SpaceGroup::ReciprocalMatrix() const
-{
-    return (2.0*π)*Transpose(itsAinv);   // B = 2π A^{-T}
-}
-
-std::vector<SpaceGroupOp> SpaceGroup::LittleGroup(const rvec3_t& kFrac, double tol) const
+std::vector<SymOp> SpaceGroup::LittleGroup(const rvec3_t& kFrac, double tol) const
 {
     // g fixes k iff (W^{-1})^T k = k + K for an integer K -- test each component against its nearest integer.
-    std::vector<SpaceGroupOp> lg;
+    std::vector<SymOp> lg;
     for (const auto& op : itsOps)
     {
         const rvec3_t uk = Transpose(Invert(op.W))*kFrac;
@@ -304,69 +235,29 @@ std::vector<SpaceGroupOp> SpaceGroup::LittleGroup(const rvec3_t& kFrac, double t
     return lg;
 }
 
-std::vector<DirectOp> SpaceGroup::LittleGroupDirectOps(const rvec3_t& kFrac, double tol) const
+std::vector<SymOp> SpaceGroup::SiteStabilizer(const rvec3_t& f, double tol) const
 {
-    std::vector<DirectOp> ops;
-    for (const auto& op : LittleGroup(kFrac,tol)) ops.push_back({op.W, op.tau});
-    return ops;
-}
-
-std::vector<SpaceGroupOp> SpaceGroup::SiteStabilizer(const rvec3_t& f, double tol) const
-{
-    std::vector<SpaceGroupOp> stab;
+    std::vector<SymOp> stab;
     for (const auto& op : itsOps)
         if (SameSiteModLattice(op.W*f + op.tau, f, tol)) stab.push_back(op);
     return stab;
 }
 
 //---------------------------------------------------------------------------------------
-//  Orbit-fold member wrappers: forward the group's own op set to the free Fold core
-//  (doc/SymmetryUpgradePlan.md §2a).  Explicit namespace qualification: the member names
-//  hide the free functions.
-//
-Fold SpaceGroup::FoldKMesh(const ivec3_t& N, const rvec3_t& shift) const
-{
-    std::vector<SymOp> ops;
-    for (const auto& U : ReciprocalPointOps(true)) ops.push_back({U, rvec3_t(0,0,0)});
-    return FoldGrid(N, shift, ops);
-}
-
-Fold SpaceGroup::FoldGVectors(const std::vector<ivec3_t>& m) const
-{
-    std::vector<SymOp> ops;
-    ops.reserve(itsOps.size());
-    for (const auto& op : ReciprocalOps()) ops.push_back({op.U, op.tau});
-    return Lattice_3D::FoldGVectors(m, ops);
-}
-
-Fold SpaceGroup::FoldPoints(const std::vector<rvec3_t>& pts, double tol) const
-{
-    std::vector<SymOp> ops;
-    ops.reserve(itsOps.size());
-    for (const auto& op : itsOps) ops.push_back({op.W, op.tau});
-    return Lattice_3D::FoldPoints(pts, ops, tol);
-}
-
-//---------------------------------------------------------------------------------------
 //  §7-step-7 S1: the collinear magnetic (Shubnikov) group of a spin-decorated basis.
 //
-//  For each detected W, EVERY valid tau coset is re-enumerated against the decorated basis
-//  (Detect's FindTau keeps only one -- see the interface doc: on a magnetically doubled cell the
-//  extra coset is the anti-translation, the op the imposition needs most).  W coverage needs no
-//  re-enumeration: a magnetic op's linear part must be a holohedry op admitting SOME tau on the
-//  species-only basis, and Detect kept exactly those.
+//  Every valid tau of each detected W is found again on the decorated basis, because the caller's positions and tolerance
+//  need not be the detection's.  W coverage needs no re-enumeration: a magnetic op's linear part must be a holohedry op
+//  admitting SOME tau on the species-only basis, and Detect kept exactly those.
 //
 std::vector<SymOp> SpaceGroup::ShubnikovOps(const std::vector<AtomSite>& basis, double tol) const
 {
     assert(!basis.empty());
     std::vector<SymOp> ops;
+    // Whatever its spin action: a {W|tau} is classified once.
     auto have=[&](const Matrix3D<double>& W, const rvec3_t& tau)
-    {
-        for (const auto& o : ops)
-            if (MatEqual(o.W, W, 1e-9) && SameSiteModLattice(o.tau, tau, tol)) return true;
-        return false;
-    };
-    for (const auto& g : itsOps)                       // one entry per distinct W
+        { return std::ranges::any_of(ops, [&](const SymOp& o){ return SameModLattice({o.W, o.tau}, {W, tau}, 1e-9, tol); }); };
+    for (const auto& g : itsOps)                       // a W with several cosets comes several times: `have` skips the repeats
     {
         const Matrix3D<double>& W = g.W;
         const rvec3_t Wf0 = W * basis.front().f;
@@ -408,8 +299,7 @@ std::vector<SymOp> CommonOps(const std::vector<std::vector<SymOp>>& groups, doub
         {
             bool found=false;
             for (const auto& o : groups[g])
-                if (o.sigma==op.sigma && MatEqual(o.W, op.W, 1e-9)
-                                      && SameSiteModLattice(o.tau, op.tau, tol)) { found=true; break; }
+                if (SameModLattice(o, op, 1e-9, tol)) { found=true; break; }
             all=found;
         }
         if (all) out.push_back(op);

@@ -1,45 +1,16 @@
 // File: Symmetry/Imp/OperationRep.C  Whole-basis operation rep: center permutation + per-LMultiplet angular rep.
-module;
-#include <cassert>
 module qchem.Symmetry.Molecule.OperationRep;
 import std.compat;
 
 namespace qchem::Symmetry::Molecule
 {
 
-rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const rmat3_t& R,
-                         const rvec3_t& origin, double tol)
+rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const rmat3_t& R, const rvec3_t& origin, double tol)
 {
-    size_t nAO = 0;
-    for (const auto& s : lMultiplets) nAO = std::max(nAO, s.offset + s.nComponents());
-    rmat_t M(nAO, nAO, 0.0);
-
-    double tol2 = tol*tol;
-    for (const auto& B : lMultiplets)
-    {
-        rvec3_t img = origin + R*(B.center - origin);     // where this LMultiplet's center maps to
-        const AoLMultiplet* Bp = nullptr;                      // the image LMultiplet (same type, at img)
-        for (const auto& C : lMultiplets)
-            if (C.lMultipletType==B.lMultipletType)
-            {
-                rvec3_t d = C.center - img;
-                if (d*d <= tol2) { Bp = &C; break; }
-            }
-        // A THROW, not an assert (dead in Release, where the null Bp below was dereferenced: lane S 2026-12-19, a basis that had lost one
-        // site's functions): a broken invariant no caller can act on, as in the SymOp overload below.
-        if (!Bp) throw std::logic_error("BuildOperationRep: an LMultiplet has no image under the op -- R is not a symmetry of this basis");
-
-        // The LMultiplet's own angular rep D(b,a) -- Cartesian or spherical, the builder does not distinguish.
-        rmat_t D = B.rep->Rep(R);
-        size_t nc = B.nComponents();
-        for (size_t a=0;a<nc;a++) for (size_t b=0;b<nc;b++)
-            // normalized rep: (N^B_a / N^B'_b) D(b,a), placed at (image row, source col)
-            M(Bp->offset+b, B.offset+a) = (B.norm[a]/Bp->norm[b]) * D(b,a);
-    }
-    return M;
+    return BuildOperationRep(lMultiplets, SymOp{R, origin-R*origin}, tol);   // the rotation about the origin given
 }
 
-rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const ::qchem::Symmetry::SymOp& g, double tol)
+rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const SymOp& g, double tol)
 {
     size_t nAO = 0;
     for (const auto& s : lMultiplets) nAO = std::max(nAO, s.offset + s.nComponents());
@@ -56,10 +27,13 @@ rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const ::q
                 rvec3_t d = C.center - img;
                 if (d*d <= tol2) { Bp = &C; break; }
             }
+        // A throw, not an assert: a basis that had lost one site's functions dereferenced the null below in Release.
         if (!Bp) throw std::logic_error("BuildOperationRep: an LMultiplet has no image under the op -- it is not a symmetry of this basis");
+        // The multiplet's own angular rep D(b,a), Cartesian or spherical: the builder does not distinguish.
         rmat_t D = B.rep->Rep(R);
         size_t nc = B.nComponents();
         for (size_t a=0;a<nc;a++) for (size_t b=0;b<nc;b++)
+            // normalized rep: (N^B_a / N^B'_b) D(b,a), placed at (image row, source col)
             M(Bp->offset+b, B.offset+a) = (B.norm[a]/Bp->norm[b]) * D(b,a);
     }
     return M;

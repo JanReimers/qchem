@@ -1,8 +1,14 @@
 // File: Symmetry/Atom/Spherical.C Common interface for various atomic (spherical) symmetries.
-//! \file Symmetry/Atom/Spherical.C
-//! \brief Common interface for various atomic (spherical) symmetries.
-//! \ingroup qcSymmetry
 module;
+//! \brief qchem.Symmetry.Atom.Spherical: the faces of an atom's labels, and the functions that read \f$l\f$, \f$m\f$, \f$\kappa\f$ and \f$m_j\f$ out of one.
+//! \ingroup qcSymmetry
+//!
+//! A label is usually held as a \c sym_t, which does not know \f$l\f$.  \c Getl and its siblings look; a label of another family throws \c qchem::FaceMissing with its
+//! name.  \c Spherical is the label of a non-relativistic atom, \c SphericalSpinor of a relativistic one, where \f$\kappa\f$ stands for both \f$l\f$ and \f$j\f$.
+//!
+//! \anchor SymmetrySpherical_usage
+//! \par Usage
+//! \include Symmetry/examples/Spherical.C
 export module qchem.Symmetry.Atom.Spherical;
 export import qchem.Symmetry;
 

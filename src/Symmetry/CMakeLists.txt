@@ -2,6 +2,7 @@ add_library(qcSymmetry)
 target_sources(qcSymmetry PRIVATE
     # --- root: shared sym_t spine ---
     Imp/Symmetry.C
+    Imp/SymOp.C
     Imp/Irrep.C
     Imp/Labels.C          # the angular labels (l letter, j, superscripts), moved from qcCommon's qchem.Strings
     Imp/BlockedMatrix.C   # BlockedMatrix's both-scalar questions (V-BLOCKED-MATRIX step A)
@@ -82,3 +83,4 @@ target_link_libraries(qcSymmetry PUBLIC qcMath qcCommon)
 set_property(TARGET qcSymmetry PROPERTY CXX_STANDARD 23)
 
 add_subdirectory(tests)
+add_subdirectory(examples)

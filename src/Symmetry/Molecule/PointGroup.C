@@ -1,7 +1,4 @@
 // File: Symmetry/PointGroup.C  Point-group symmetry operations + detection primitives.
-//! \file Symmetry/Molecule/PointGroup.C
-//! \brief Point-group symmetry operations + detection primitives.
-//! \ingroup qcSymmetry
 //
 // Stage 1 of the molecular-symmetry plan (doc/MolecularSymmetryPlan.md).  This is the
 // basis-agnostic group-theory foundation: a SymOp is one orthogonal operation about a
@@ -10,6 +7,19 @@
 // (enumerating the valid operations and naming the group) is built on these in a later
 // increment.  Deliberately decoupled from Structure: it operates on SymPoint, so a thin
 // Structure->SymPoint adapter can sit on top without qcSymmetry depending on qcStructure.
+
+//! \brief qchem.Symmetry.Molecule.PointGroup: finds the point group of a set of atoms.
+//! \ingroup qcSymmetry
+//!
+//! \c DetectPointGroup gives the group's name and the largest of the eight groups of \ref SymmetryCharacterTable_usage "qchem.Symmetry.Molecule.CharacterTable" inside
+//! it, which is the one that sorts the orbitals.  The parts it is made of can be used alone: the operations by name (\c Op), the test of one operation
+//! (\c IsSymmetryOf), and the searches for axes and mirror planes.
+//!
+//! An atom is a \c SymPoint: a number for its kind, and a position.  All operations act about the centre of the atoms (\c Centroid).
+//!
+//! \anchor SymmetryPointGroup_usage
+//! \par Usage
+//! \include Symmetry/examples/PointGroup.C
 export module qchem.Symmetry.Molecule.PointGroup;
 import std.compat;
 export import qchem.Types;       // rvec3_t
@@ -20,19 +30,16 @@ export import qchem.Symmetry.SymOp;   // Symmetry::SymOp {W|tau}: the ONE operat
 export namespace qchem::Symmetry::Molecule
 {
 
-// A point in space tagged with a species label (atomic number Z for nuclei).  Two points
-// are symmetry-interchangeable only if they share a species.
+//! An atom: its kind (the atomic number, say) and its position.  An operation may exchange atoms of one kind only.
 struct SymPoint
 {
     int     species;
     rvec3_t r;
 };
 
-//! \brief The named point-group operations, as FACTORIES of the one structure-neutral \c Symmetry::SymOp
-//! (OOD-SOLID-Cleanup V-SYM-ONE-SYMOP): a point group is the \f$\tau=0\f$, \f$A=1\f$ case \c SymOp.C documents.
-//! Each returns \f$\{W|0\}\f$ with \a W Cartesian, acting about a shared origin the caller holds (the centroid);
-//! \c IsSymmetryOf and \c FiniteGroup take that origin.  The axis / plane normal need not be unit length.
-//!   proper   (det +1):  E, C_n;   improper (det -1):  i, sigma, S_n
+//! \brief The usual operations by name, with \f$\tau=0\f$ and \f$W\f$ Cartesian.
+//!
+//! They act about an origin that the caller holds.  An axis or a normal need not be a unit vector.  E and \c Cn are rotations; \c Inversion, \c Sigma and \c Sn also reflect.
 namespace Op
 {
     SymOp E        ();
@@ -42,36 +49,33 @@ namespace Op
     SymOp Sn       (const rvec3_t& axis,   int n, int power=1); //!< improper rotation S_n^power = sigma_h o C_n^power
 }
 
-// Symmetry-invariant origin: the (unweighted) centroid of the points.  Every symmetry
-// operation of the set permutes the points, hence fixes their centroid.
+//! The mean position, each point counted once.  Every symmetry operation leaves it in place.
 rvec3_t Centroid(const std::vector<SymPoint>& pts);
 
-//! Does the point operation \f$\{W|0\}\f$, acting about \a origin, map every point onto a same-species point within \a tol?  THROWS (std::invalid_argument) on
-//! \f$\tau\neq0\f$: an op that carries its own translation is not a point operation about a held origin.
+//! Does \a op, acting about \a origin, take every point to one of the same species, within \a tol?  Throws for an operation with a translation.
 bool IsSymmetryOf(const SymOp& op, const std::vector<SymPoint>& pts,
                   const rvec3_t& origin, double tol);
 
 //---------------------------------------------------------------------------------------
-// Inertia tensor + molecular-top classification.  The principal axes are the first source
-// of candidate rotation axes for detection (stage 1b-2), and the degeneracy pattern of the
-// moments tells the detector which kind of group to look for.
-//
-//   Linear      every point on one line                      -> C_inf axis = axis[0]
-//   Spherical   all three equal                              (Td/Oh/Ih: axes from atoms)
-//   Symmetric   exactly two equal                            -> unique axis carries the top C_n
-//   Asymmetric  all three distinct                           (C_n axes lie along the 3 axes)
-//
-enum class TopType { Linear, Spherical, Symmetric, Asymmetric };
-
-struct PrincipalAxes
+//! The kinds of molecule, by its three moments of inertia.
+enum class TopType
 {
-    double  moment[3];   // principal moments of inertia, ascending
-    rvec3_t axis[3];     // corresponding unit principal axes (axis[k] <-> moment[k])
-    TopType top;
-    int     uniqueAxis;  // index of the unique-moment axis for Linear/Symmetric; else -1
+    Linear,       //!< every atom on one line, \c PrincipalAxes::axis[0]
+    Spherical,    //!< all three equal: Td, Oh, Ih
+    Symmetric,    //!< two equal: the third axis carries the rotations of highest order
+    Asymmetric    //!< all different: any rotation axis is one of the three
 };
 
-// Z-weighted inertia tensor of the points about `origin`.
+//! The moments of inertia and their axes.
+struct PrincipalAxes
+{
+    double  moment[3];   //!< ascending
+    rvec3_t axis[3];     //!< unit vectors, in the order of the moments
+    TopType top;
+    int     uniqueAxis;  //!< which axis is the one apart, for \c Linear and \c Symmetric; -1 otherwise
+};
+
+//! The inertia tensor about \a origin, each point weighted by its species number.
 Matrix3D<double> InertiaTensor(const std::vector<SymPoint>& pts, const rvec3_t& origin);
 
 //! Diagonalize the inertia tensor and classify the molecular top.  Linear means every point within \a tol of one line through \a origin;
@@ -79,32 +83,28 @@ Matrix3D<double> InertiaTensor(const std::vector<SymPoint>& pts, const rvec3_t& 
 PrincipalAxes ClassifyTop(const std::vector<SymPoint>& pts, const rvec3_t& origin, double tol, double rtol=1e-3);
 
 //---------------------------------------------------------------------------------------
-// A proper rotation axis and its highest order (>= 2).
+//! A rotation axis through the origin, a unit vector, and the largest \f$n\f$ for which a turn by \f$2\pi/n\f$ is a symmetry.
 struct RotationAxis
 {
-    rvec3_t axis;   // unit direction through the origin
-    int     order;  // highest n with C_n a symmetry
+    rvec3_t axis;
+    int     order;
 };
 
-// All proper rotation axes of the point set about `origin` (order >= 2), highest order
-// first.  Candidate directions come from the principal axes, the centroid->atom vectors, the
-// midpoints of same-species atom pairs, the normals to those pairs, and the normals of the regular
-// polygons an atom's images under an axis would make; each is tested with IsSymmetryOf for the
-// highest C_n (n <= 12) it supports.  (Linear molecules are handled
-// separately by the top-level detector: their C_inf axis is the unique principal axis.)
+//! \brief The rotation axes of a molecule that is not linear, highest order first, up to order 12.
+//!
+//! Every direction that can be an axis is tried: the principal axes, from the centre to an atom or to the middle of a pair, normal to a pair, and normal to the
+//! polygons that the images of an atom would make.
 std::vector<RotationAxis> FindRotationAxes(const std::vector<SymPoint>& pts,
                                            const rvec3_t& origin, double tol);
 
-// Mirror-plane normals (unit, deduplicated by plane) that are symmetries of the set.
+//! The unit normals of the mirror planes, one per plane.
 std::vector<rvec3_t> FindMirrorPlanes(const std::vector<SymPoint>& pts,
                                       const rvec3_t& origin, double tol);
 
-// Is inversion through the origin a symmetry?
+//! Is the inversion through \a origin a symmetry?
 bool HasInversion(const std::vector<SymPoint>& pts, const rvec3_t& origin, double tol);
 
-// Improper rotation axes S_n (n >= 3) and their highest order, highest first.  S_1 = sigma
-// and S_2 = inversion are reported by FindMirrorPlanes / HasInversion instead.  (Reuses
-// RotationAxis: .order is the n of S_n.)
+//! The axes of a rotation joined to a reflection (S_n with \f$n\ge3\f$), highest order first.  S_1 is a mirror plane, and S_2 the inversion.
 std::vector<RotationAxis> FindImproperAxes(const std::vector<SymPoint>& pts,
                                            const rvec3_t& origin, double tol);
 
@@ -139,24 +139,21 @@ FramedGroup FrameSubgroup(const std::string& group, const std::vector<SymPoint>&
 FramedGroup LargestAbelianSubgroup(const std::vector<SymPoint>& pts, double tol);
 
 //---------------------------------------------------------------------------------------
-// The detected point group: the full Schoenflies symbol for labelling, plus the abelian
-// subgroup actually used for SCF blocking (real 1-D irreps: one of C1/Ci/Cs/C2/C2h/C2v/
-// D2/D2h), plus the principal axis and a little inventory for callers/tests.
+//! A molecule's point group, and what was found on the way to it.
 struct PointGroup
 {
-    std::string symbol;        // full Schoenflies, e.g. "C2v", "D6h", "Td", "D∞h"
-    std::string abelian;       // LargestAbelianSubgroup: the subgroup for SCF blocking
-    int         order;         // h = number of operations (0 for the infinite linear groups)
+    std::string symbol;        //!< the Schoenflies symbol: "C2v", "D6h", "Td", "D∞h"
+    std::string abelian;       //!< \c LargestAbelianSubgroup: the group that sorts the orbitals
+    int         order;         //!< the number of operations; 0 for a linear molecule, which has infinitely many
     TopType     top;
-    rvec3_t     principalAxis; // highest-order (or C∞) axis
-    int         principalOrder;// n of the principal C_n (0 = infinite/linear, 1 = none)
+    rvec3_t     principalAxis; //!< the axis of highest order
+    int         principalOrder;//!< its order; 0 for a linear molecule, 1 when there is no axis
     bool        hasInversion;
-    int         nC2perp;       // C2 axes perpendicular to the principal axis (-1 if N/A)
-    int         nSigma;        // number of mirror planes (-1 if N/A)
+    int         nC2perp;       //!< two-fold axes perpendicular to the principal one; -1 when that has no meaning
+    int         nSigma;        //!< mirror planes; -1 when that has no meaning
 };
 
-// Detect the molecular point group of a set of labelled points (the full pipeline:
-// centroid -> top -> axes -> mirror/inversion/improper inventory -> classification).
+//! The point group of \a pts, with \a tol the distance by which an atom may miss its image.
 PointGroup DetectPointGroup(const std::vector<SymPoint>& pts, double tol);
 
 } //namespace

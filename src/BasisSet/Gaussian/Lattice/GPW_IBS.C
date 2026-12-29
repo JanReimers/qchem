@@ -21,7 +21,6 @@ export import qchem.BasisSet.FunctionLabels;   // AoLMultipletLabels (the usage 
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;  // GPW_Evaluator (base subobject) -- NOT re-exported (internal)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // StreamFold: the primary ctor's stream-fold param (V-SYMOPS-ON-BASIS)
 import qchem.BasisSet.Lattice_IBS;                // the G=T spec: isLattice_{1E,DFT}_Evaluator + Lattice::Orbital_{1E,DFT}_IBS<E,T> (mixins)
-import qchem.Symmetry.Lattice_3D.SpaceGroup;       // DirectOp {W|τ} -- the direct ops threaded to the Vxc fit basis
 export import qchem.Symmetry.StarGroup;            // StarGroup: the imposed density group (the primary ctor's group param)
 import qchem.BasisSet.Internal.IrrepBasisSetImp;  // IrrepBasisSetImp<T>: GetSymmetry/GetSymt/GetIrrep
 import qchem.BasisSet.Internal.CachedIntegrals;   // CachedFit3C: the DFT tier's 3-centre cache (D-BASISCACHE-FANIN)

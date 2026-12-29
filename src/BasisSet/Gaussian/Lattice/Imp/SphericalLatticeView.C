@@ -484,7 +484,7 @@ public:
         return {.element=col*col*b.element, .norm=col*row*b.norm};
     }
     virtual void EmitLatticeSumReport(const UnitCell& A) const override {itsLat->EmitLatticeSumReport(A);}
-    virtual std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops,
+    virtual std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::SymOp>& ops,
                                                              const UnitCell& A, const rvec3_t& kFrac=rvec3_t(0,0,0)) const override
     { return itsLat->MakeStreamFold(ops,A,kFrac); }   // the fold acts on the INNER Cartesian streams
     //! The transition pair through T: δD_cart = T δD T^T in, h_sph = T^T h_cart T out (T real, so the same
