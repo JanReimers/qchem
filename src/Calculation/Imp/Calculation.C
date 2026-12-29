@@ -17,6 +17,7 @@ import qchem.StateDensity;           // DensityOnBlocks, RestoredDensity: a D, o
 import qchem.StateSink.Memory;        // the run's geometry writes itself into RAM, for the fingerprint to file (RecordState)
 import qchem.SCFRecipe;             // SCFRecipe: a stage's recipe against the setup's (AdmitStageRecipe)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
+import qchem.Hamiltonian.Model;     // UsesCoulombFitBasis (FiniteErrorSources)
 import qchem.MinimumCheckPolicy;    // policy MinimumCheck: the base's "not checked" row (a kind with no check yet)
 import qchem.PartitionPolicy;       // policy::PartitionForcesRefusal: a kinked partition refuses forces and stress (MissingdE_dR)
 
@@ -1047,6 +1048,19 @@ const Blocked_LASolver& CalculationImp::Frames() const
     return *itsFrames;
 }
 
+std::vector<ErrorSource> CalculationImp::FiniteErrorSources(bool xcMesh, const Hamiltonian::CoulombRoute& c)
+{
+    using namespace Hamiltonian;
+    std::vector<ErrorSource> s;
+    if (UsesCoulombFitBasis(c)) s.push_back(ErrorSource::CoulombFit);   // RI-J HF's too
+    if (!xcMesh) return s;   // HF: no mesh, and its J is the four-centre one or that fit's
+    s.push_back(ErrorSource::XCMesh);
+    const bool jOnPoints = c.route!=HartreeRoute::Exact && !UsesCoulombFitBasis(c);
+    if (jOnPoints) s.push_back(ErrorSource::HartreeMesh);
+    if (jOnPoints && (c.solver==CoulombSolver::Auto || c.solver==CoulombSolver::RadialPoisson)) s.push_back(ErrorSource::HartreeLMax);
+    return s;
+}
+
 std::shared_ptr<const NearNullSubspace> CalculationImp::NearNullTrace() const
 {
     if (!itsNearNullTraceAsked)
@@ -1342,6 +1356,7 @@ void CalculationImp::AdoptIterator(std::unique_ptr<SCFAccelerators::SCFAccelerat
     auto prevScf  =std::move(itsScf);                       // alive until the hand-off has read it
     itsScf=make(Accelerator());
     if (itsScf) itsScf->SetNearNullTrace(NearNullTrace());   // the nnW column, every kind's (after the kind's own layout)
+    if (itsScf) itsScf->SetErrorTrace(ErrorTrace());         // the error/ε columns, likewise
     if (handOff) handOff();
     prevScf.reset();                                        // the previous iterator first,
     prevAccel.reset();                                      // then the accelerator it pointed at

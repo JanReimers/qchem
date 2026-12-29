@@ -21,6 +21,8 @@ import qchem.Hamiltonian;                           // tDynamic_HT
 import qchem.Hamiltonian.Types;
 import qchem.Energy;
 import qchem.Fitting.CoulombOperator;               // the density fitters
+import qchem.Fitting.ExactHartree;                  // the Gaussian fit's error probe
+import qchem.BasisSet.Orbital_HF_IBS;               // the four-centre J that judges it
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.DensitySampler;
 import qchem.ChargeDensity.Factory;                 // IrrepCD_Factory<double>
@@ -151,6 +153,39 @@ TEST(EnergyIsARead, Vee_FitDunlap)
     std::shared_ptr<const BasisSet::rFIT_CD_ABS> fit(rig.bs->CreateCDFitBasisSet(&rig.mol, {}));
     const Vee_FitDunlap term(Fitting::MakeDunlapDensityFitter(fit, Fitting::DensityFitConstraint::Charge), 10.0);
     ExpectTheEnergyIsARead<double>(term, *rig.Density(0.5), *rig.Density(1.9));
+}
+
+// THE FIT'S OWN ERROR (ErrorSource::CoulombFit, lane H 2026-12-29): the fitted energy plus it is the four-centre Hartree energy of the same D, by
+// another route than the probe's; it is never negative; it is a read like the energy; and a term with no probe states none.
+TEST(EnergyIsARead, Vee_FitDunlapStatesItsFitsWholeError)
+{
+    const MoleculeRig rig;
+    std::shared_ptr<const BasisSet::rFIT_CD_ABS> fit(rig.bs->CreateCDFitBasisSet(&rig.mol, {}));
+    ASSERT_TRUE(Fitting::ExactHartree::CanMeasure(*rig.bs));
+    const auto& J4=dynamic_cast<const BasisSet::Orbital_HF_IBS<double>&>(*rig.block);
+    for (auto con : {Fitting::DensityFitConstraint::Charge, Fitting::DensityFitConstraint::None})
+    {
+        const Vee_FitDunlap term (Fitting::MakeDunlapDensityFitter(fit, con), 10.0, std::make_unique<const Fitting::ExactHartree>(*rig.bs, 1e-10));
+        const Vee_FitDunlap plain(Fitting::MakeDunlapDensityFitter(fit, con), 10.0);
+        for (double phase : {0.5,1.9})
+        {
+            const auto cd=rig.Density(phase);
+            term.RefreshForDensity(cd.get()); plain.RefreshForDensity(cd.get());
+            EnergyBreakdown e, p;
+            term.GetEnergy(e, cd.get()); plain.GetEnergy(p, cd.get());
+            EXPECT_FALSE(p.ErrorEstimate(ErrorSource::CoulombFit));
+            EXPECT_EQ(e["Eee"], p["Eee"]) << "the probe entered the energy";
+            const rsmat_t D=SomeD<double>(rig.block->GetNumFunctions(), phase);
+            rsmat_t J(D.rows());
+            for (size_t i=0;i<D.rows();i++) for (size_t j=i;j<D.rows();j++) J(i,j)=0.0;
+            J4.AccumulateDirect(J, D, &J4);
+            double EH=0.0;
+            for (size_t i=0;i<D.rows();i++) for (size_t j=0;j<D.rows();j++) EH+=0.5*D(i,j)*J(i,j);
+            const double error=e.ErrorEstimate(ErrorSource::CoulombFit).value();
+            EXPECT_GT(error, 0.0);
+            EXPECT_NEAR(e["Eee"]+error, EH, 1e-9*std::fabs(EH)+2e-10);
+        }
+    }
 }
 
 TEST(EnergyIsARead, Vee_FitOnAMolecule)

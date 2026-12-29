@@ -219,6 +219,41 @@ void RenderConsole(const json& node, std::ostream& os, Detail d)
 
 std::string RenderJson(const json& node) { return node.dump(2); }
 
+namespace
+{
+//! \a cell right-justified under \a title.  12 columns hold any number at 6 significant figures.
+std::string TextCell(const std::string& title, const std::string& cell)
+{
+    auto columns=[](const std::string& s) {return (std::size_t)std::ranges::count_if(s, [](char c){return (static_cast<unsigned char>(c) & 0xC0)!=0x80;});};   // UTF-8 leading bytes
+    const std::size_t width=std::max<std::size_t>(12, columns(title)), have=columns(cell);
+    return std::string(width>have ? width-have : 0, ' ')+cell+"  ";
+}
+std::string TextLine(const json& row, const std::function<std::string(const std::string&, const json&, const Hints&)>& cell)
+{
+    Hints hints;
+    addHints(row, hints);
+    std::string line;
+    for (const auto& [key, value] : row.items())
+        if (key!=kUnitsKey && isScalar(value)) line+=cell(key, value, hints);
+    line.erase(line.find_last_not_of(' ')+1);
+    return line;
+}
+std::string TextTitle(const std::string& key, const Hints& hints)
+{
+    const FormatHint h=hintIn(hints, key);
+    return h.unit.empty() ? key : key+" ("+h.unit+")";
+}
+} // anonymous namespace
+
+std::string TextTitles(const json& row)
+{
+    return TextLine(row, [](const std::string& k, const json&, const Hints& h){const std::string t=TextTitle(k,h); return TextCell(t,t);});
+}
+std::string TextRow(const json& row)
+{
+    return TextLine(row, [](const std::string& k, const json& v, const Hints& h){return TextCell(TextTitle(k,h), fmtScalar(k,v,false,h));});
+}
+
 
 
 } // namespace qchem::report

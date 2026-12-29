@@ -7,6 +7,7 @@ import qchem.Hamiltonian.Internal.Mixed;            // the hybrid: 1*V_xc^DFT + 
 import qchem.Types;                               // rsmat_t / rmat_t (RequireInvariantPairProducts)
 import qchem.Symmetry.Unit;                       // UnitQN: the molecular fit lineage's trivial irrep
 import qchem.Hamiltonian.Types;
+import qchem.Fitting.ExactHartree;               // the Gaussian fit's own error, measured
 import qchem.Fitting.CoulombOperator;            // the δ-fit Hartree route: the fitter (the operators are qcMesh's, re-exported)
 import qchem.BasisSet.CoulombDeltaFit_IBS;       // a δ basis with its Coulomb integrals
 import qchem.Mesh.Radial;                         // MakeRadial: the radial rule the Poisson operator shares with the mesh
@@ -320,6 +321,10 @@ rgmesh_t MolecularGradientMesh(const st_t& st, MolecularTermContext& share, XCRo
 }
 
 
+//! Ha the fit-error probe may leave out of its exact Hartree energy (a counted Schwarz bound, so the measure is right to this): a hundredth of the
+//! target of one atom at ε 1e-5.
+constexpr double kExactHartreeTolerance=1e-7;
+
 //! THE MOLECULAR / ATOM HARTREE TERM.  This is where a δ-fit route's fit basis and operator are paired, so nothing below knows
 //! which it got.  An unresolved \c Auto is the Gaussian fit; the δ route is one stated choice away (\c CoulombFit::Delta).
 //! \a coulombFit: the run's Coulomb-fit slot (S2b): filled here on the first build, read on every later one.
@@ -348,7 +353,9 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
         // ever builds the Gaussian one.  Ruling (g)'s "refuse Dunlap on a δ basis" has no deck path to fire on today.
         // The constraint axis (V-FIT-AXES), resolved by the policy layer; an unresolved Auto (an atom, a test) is Dunlap's, constrained.
         const auto con=coulomb.constraint==ChargeConstraint::None ? Fitting::DensityFitConstraint::None : Fitting::DensityFitConstraint::Charge;
-        return rTerm::Of(new Vee_FitDunlap(Fitting::MakeDunlapDensityFitter(fb, con), st->GetNumElectrons()));
+        std::unique_ptr<const Fitting::ExactHartree> exact;
+        if (Fitting::ExactHartree::CanMeasure(*bs)) exact=std::make_unique<const Fitting::ExactHartree>(*bs, kExactHartreeTolerance);
+        return rTerm::Of(new Vee_FitDunlap(Fitting::MakeDunlapDensityFitter(fb, con), st->GetNumElectrons(), std::move(exact)));
     }
     const qcMesh::MeshParams& mp=share.Params();
     qcMesh::MeshParams hmp=mp;

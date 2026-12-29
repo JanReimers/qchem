@@ -19,6 +19,7 @@ import qchem.BasisSet.Gaussian.Point.IBS;                                      /
 import qchem.BasisSet.Internal.BasisSetImp;
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
 import qchem.BasisSet.Orbital_DFT_IBS;
+import qchem.BasisSet.HartreeExpansion;   // the exact Hartree energy of a D
 import qchem.BasisSet.Internal.Fit_IBS;   // the shared Gaussian-family implementation base we DERIVE
 import qchem.Structure;
 import qchem.Symmetry.Group;   // Symmetry::GroupPtr / TrivialGroup (Forces, Group face step 3)
@@ -68,6 +69,7 @@ class Orbital_IBS
     , public Gaussian::Orbital_DFT_IBS<Sph::NR_Evaluator>
     , public Gaussian::EOrbital_PP_IBS<Sph::NR_Evaluator>
     , public IrrepBasisSet
+    , public virtual ::qchem::BasisSet::HartreeExpansionSource<double>   // the exact Hartree energy of a D (a Coulomb fit's error; lane H 2026-12-29)
 {
 public:
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, Reader*, const Structure*);
@@ -76,6 +78,10 @@ public:
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const override;
     virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc& recipe) const override;
 
+    //! The pair products in Hermite Gaussians (\c Cart::HermiteDensity), through the solid harmonics' monomials.
+    virtual std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> MakeHartreeExpansion() const override;
+    //! \c HermiteDensity's tables stop at l = 4.
+    virtual bool CanExpandHartree() const override;
     //! This basis's AO LMultiplets in real-solid-harmonic form (delegates to ExtractAoLMultiplets on its own SphData).
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
 };

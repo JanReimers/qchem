@@ -8,6 +8,7 @@ import qchem.Hamiltonian.Internal.GeometryGradient;   // Ven's force face (Geome
 import qchem.Hamiltonian.Internal.ExFunctional;
 import qchem.Structure;
 import qchem.Fitting.FunctionFitter;          // Fitting::FunctionFitter (composed; clients never see the impl)
+import qchem.Fitting.ExactHartree;            // the exact Hartree energy: Vee_FitDunlap's fit-error probe
 import qchem.Fitting.CoulombOperator;         // Fitting::FirstOrderDensityFit (what Vee_Fit holds)
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.TransitionDensity;   // δD: the response face (LinearResponsePlan C1/H2)
@@ -354,7 +355,10 @@ public:
     //! The fitter is the factory's choice (\c Fitting::MakeDunlapDensityFitter); this term holds only its face (ruling (g)).
     //! \a numElectrons is the FIXED N the fit is constrained to (user ruling 2026-11-08, via lane B: not the density's Tr(DS),
     //! which moves with the geometry at fixed D and would put a λ Tr(D ∂S/∂R) term into the force).
-    Vee_FitDunlap(FitPtr fit, double numElectrons);
+    //! \a exact: the probe that measures the fit (user 2026-12-29: an error/ε column for every approximation with a cheap measure).  With one, each
+    //! energy also states \c ErrorSource::CoulombFit \f$=E_H-(2E_{fit}-E_{fitfit})\f$, the fit's whole energy error at that density;
+    //! nothing reads it back.  Null: no measure (a radial atom's blocks cannot give one, and a test asks for none).
+    Vee_FitDunlap(FitPtr fit, double numElectrons, std::unique_ptr<const Fitting::ExactHartree> exact=nullptr);
     ~Vee_FitDunlap();
     //! \copydoc tDynamic_HT::RefreshForDensity
     //! The fitted charge density: k-INDEPENDENT, fitted once per density.
@@ -376,6 +380,8 @@ private:
     void Fit(const ρ& cd) const {itsFit->DoFit(cd.Project(*itsFit), itsNumElectrons);}
     FitPtr itsFit;   //!< owned
     double itsNumElectrons;   //!< the fixed N of the charge constraint
+    std::unique_ptr<const Fitting::ExactHartree> itsExact;   //!< the fit-error probe, or null
+    mutable std::optional<double> itsExactEnergy;   //!< its answer for the density last refreshed for
 };
 
 //

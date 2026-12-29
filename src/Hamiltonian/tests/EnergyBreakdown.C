@@ -1,6 +1,7 @@
 // File: src/Hamiltonian/tests/EnergyBreakdown.C  The keyed, role-tagged energy breakdown (V1.12).
 #include <gtest/gtest.h>
 #include <stdexcept>
+#include <cmath>       // std::nan, std::isnan
 import qchem.Energy;
 
 using qchem::EnergyBreakdown;
@@ -118,4 +119,24 @@ TEST(EnergyBreakdown, TheZeroWidthEnergyIsTheFreeEnergyLessTheRulesShareOfMinusT
     EnergyBreakdown cold; cold.AddEntropy(-0.1, 0.0, "A");
     EXPECT_THROW(e+=cold, std::logic_error) << "two occupation rules in one run";
     EXPECT_THROW(e.AddEntropy(-0.1, 0.0, "A"), std::logic_error);
+}
+
+// An error estimate is a magnitude, keeps the WORST of two (their signs are unknown, so a sum would claim a cancellation), enters no energy,
+// is absent until a term makes it, and never loses a NaN.
+TEST(EnergyBreakdown, AnErrorEstimateKeepsTheWorstAndEntersNoEnergy)
+{
+    using qchem::ErrorSource;
+    EnergyBreakdown a, b;
+    a.Add("Een", -2.0, EnergyRole::Potential);
+    a.AddErrorEstimate(ErrorSource::XCMesh, -3e-5);
+    b.AddErrorEstimate(ErrorSource::XCMesh,  1e-5);
+    b.AddErrorEstimate(ErrorSource::DensityBall, 2e-6);
+    a+=b;
+    EXPECT_DOUBLE_EQ(a.ErrorEstimate(ErrorSource::XCMesh).value(),      3e-5);
+    EXPECT_DOUBLE_EQ(a.ErrorEstimate(ErrorSource::DensityBall).value(), 2e-6);
+    EXPECT_FALSE(a.ErrorEstimate(ErrorSource::HartreeLMax)) << "no term made it";
+    EXPECT_DOUBLE_EQ(a.GetTotalEnergy(), -2.0);
+    a.AddErrorEstimate(ErrorSource::XCMesh, std::nan(""));
+    a.AddErrorEstimate(ErrorSource::XCMesh, 1.0);
+    EXPECT_TRUE(std::isnan(a.ErrorEstimate(ErrorSource::XCMesh).value())) << "a broken estimate stays visible";
 }

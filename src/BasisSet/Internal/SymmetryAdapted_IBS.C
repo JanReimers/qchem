@@ -28,6 +28,7 @@ export import qchem.BasisSet.Orbital_HF_IBS;         // HF 2-electron CONTRACTIO
 export import qchem.BasisSet.Orbital_PP_IBS;         // species fields, forwarded to the raw basis
 export import qchem.BasisSet.Orbital_DFT_IBS;        // DFT 3-centre mixin (fitted Coulomb / Vxc)
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
+export import qchem.BasisSet.HartreeExpansion;   // the exact Hartree energy of a D, the raw basis's
 export import qchem.BasisSet.PointCoulomb;       // (ij|δ_g), the δ-projection Hartree's face the decorator forwards
 export import qchem.BasisSet.FunctionLabels;     // FunctionLabels_IBS: a SALC's label, from the AOs its column touches
 export import qchem.BasisSet.IrrepFold;          // IrrepFoldAdjoint<double>: the irrep blocks of one raw basis fold into one raw pass (D-IRREPFOLD-SALC)
@@ -55,6 +56,7 @@ class SymmetryAdapted_IBS
     , public IrrepBasisSetImp<double>        // provides GetSymmetry / GetSymt / GetIrrep
     , public Symmetry::IdentityRepresentation<double>   // a 1-D irrep block: M_g = χ(g)·1, |χ|² = 1, so its bilinear images are
                                                          // identities -- for the ops of the group it was adapted under (S3)
+    , public virtual HartreeExpansionSource<double>   // the raw basis's, on the AO-folded D: the irreps of one density then add
     , public virtual PointCoulomb<double>       // (ij|δ_g): the raw basis's, forward on the AO-folded D, adjoint transformed (lane S 2026-11-25)
     , public virtual FunctionLabels_IBS         // names its SALCs from the raw block's labels (D-USAGE-LABELS, option A)
     , public virtual IrrepFoldAdjoint<double>   // the blocks of one raw basis fold: Σ_Γ O_Γ D_Γ O_Γᵀ, ONE raw pass (D-IRREPFOLD-SALC, lane B 2026-12-05)
@@ -127,6 +129,9 @@ public:
     //! forward is the raw forward on the folded-up D (Σ_ij D_ij (Oᵀ A O)_ij = Tr(O D Oᵀ A)) and the adjoint the raw adjoint transformed.  The
     //! raw pass runs per block, so k irreps pay k raw passes (a whole-system pass, built once and sliced, is the later lever).
     virtual bool CanPointCoulomb() const override;
+    //! The raw basis's expansion (\c HartreeExpansion), \c Expand on O D Oᵀ.
+    virtual bool CanExpandHartree() const override;
+    virtual std::shared_ptr<const HartreeExpansion<double>> MakeHartreeExpansion() const override;
     virtual PairProjection<double> MakePointCoulomb(const rvec3vec_t& pts) const override;
     // Species fields (O^T M_raw O), when the raw basis can assemble them.
     virtual bool    CanAssembleField     (const SpeciesRadialField&)  const override;

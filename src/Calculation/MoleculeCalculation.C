@@ -309,6 +309,7 @@ private:
     //! The frames' hook (\c CalculationImp): this kind's ortho choice (the spectrum is the run's basis's own).
     OrthoChoice                           FramesOrtho()      const override;
     policy::OrthoFloorInputs              FramesOrthoFloor() const override;
+    qchem::SCFIterator::TraceColumns::ErrorColumns ErrorTrace() const override;   //!< the error/ε columns (CalculationImp::ErrorTrace)
     //!@}
     typedef std::pair<double, const df_t*> occ_t;   //!< (eigen-energy, orbital) for HOMO/Orbital(i)
     void RebuildSampling();   //!< after a Converge: own a fresh density + sort the occupied MOs

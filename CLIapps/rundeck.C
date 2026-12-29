@@ -6,6 +6,8 @@
 // The deck names a structure (a key of materials.json) and states the run; `--set` is the only ad-hoc override (applied before the deck
 // is resolved, so it lands in the record).  The run writes `<DIR>/<structure>.rNNN.json` BEFORE it starts: the resolved deck + header +
 // provenance, the complete record.  `rundeck <structure>.r003.json` reproduces that run; add a `--set` for the one intentional change.
+// The iteration log shows the largest estimated error over its target (err/ε); every one, each iteration, goes to
+// `<DIR>/<structure>.rNNN.errors.txt` as the run goes (`tail -f` it), and into the record.
 // DIR defaults to the current directory; use  --out $(scripts/rundir qchem6 <Material>)  to put it where D-RUNDATA keeps runs.
 //
 // RUN CONTROL (OpenWork "Run control", user 2026-11-25): a running deck takes commands at each SCF iteration's end --

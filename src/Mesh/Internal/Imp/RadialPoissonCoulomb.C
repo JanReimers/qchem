@@ -194,16 +194,40 @@ void RadialPoissonSolver::SolveAdjoint(const std::vector<double>& W, int l, std:
 //
 //  RadialPoissonCoulomb
 //
-rvec_t RadialPoissonCoulomb::Potential(const rvec_t& q) const
+namespace
+{
+//! \brief CALIBRATION, the share of the last four \f$l\f$'s energies that the rest of the series comes to.  MEASURED 2026-12-29 (lane S; table in
+//! doc/Records/ErrorColumns.md): the \f$\delta\f$ Hartree of H2O, N2, CH4, LiF and NaF (LDA, dzvp, mesh 80 / 47) at lMax 8 to 20 against lMax 23,
+//! both through the exact J.  In the 22 cases whose rest is above the reference's own 3e-6 Ha it is 0.09 of them in the median, at most 0.5
+//! in 20, and 1.0 at worst (H2O, lMax 14): so the estimate ERRS HIGH, by 4 in the median, and is low by 3 at worst.  The pairs alternate in sign,
+//! and no ratio of two predicts the rest (a geometric continuation was 27 times low on H2O at lMax 12, 4000 times high on N2 at lMax 8).
+constexpr double kLTailShare=1.0/3.0;
+
+//! \brief \a V synthesized at the points \a idx, whose charges are \a q, with the energy (Ha) of the \f$l\f$ past the cut ESTIMATED:
+//! \c kLTailShare of what the last four \f$l\f$ made, \f$|e_{L-3}+e_{L-2}|+|e_{L-1}+e_L|\f$ with \f$e_l=\tfrac12\sum_gq_gv^{(l)}_g\f$ (exact for this
+//! charge).  No estimate below lMax 3 (an atom's l = 0 has no tail).
+PotentialLTail SynthesizeWithLTail(const SiteMultipoles& sites, const SiteMultipoles::channels_t& V, const std::vector<size_t>& idx, const rvec_t& q)
+{
+    if (sites.LMax()<3) return {sites.SynthesizeAt(V,idx), std::nullopt};
+    SiteMultipoles::TopLs top;
+    rvec_t v=sites.SynthesizeAt(V,idx,top);
+    double before=0.0, last=0.0;
+    for (size_t k=0; k<idx.size(); k++) {before+=0.5*q[k]*top.before[k]; last+=0.5*q[k]*top.last[k];}
+    return {std::move(v), kLTailShare*(std::fabs(before)+std::fabs(last))};
+}
+} //anonymous namespace
+
+PotentialLTail RadialPoissonCoulomb::PotentialAndLTail(const rvec_t& q) const
 {
     // The molecular cost census (2026-12-05): over half of an H2O LDA Delta run, and no bucket named it.
     qchem::report::Timed timed("scf: Delta Hartree radial Poisson (v at the mesh points, K and K^T)");
-    const rvec_t Kq =itsSites->Synthesize(itsSolver.Solve(itsSites->Moments(q)));
+    const SiteMultipoles::channels_t Q=itsSites->Moments(q), V=itsSolver.Solve(Q);
+    const auto [Kq,lTail]=SynthesizeWithLTail(*itsSites,V,itsSites->All(),q);
     const rvec_t KTq=itsSites->MomentsAdjoint(itsSolver.SolveAdjoint(itsSites->SynthesizeAdjoint(q)));
     rvec_t v(Kq.size());
     // A point on no RadialSphere (the rule's zero-weight node at a nucleus) carries no charge, so K has no column for it: its potential is Kq.
     for (size_t g=0; g<v.size(); g++) v[g]=itsSites->OnRadialSphere(g) ? 0.5*(Kq[g]+KTq[g]) : Kq[g];
-    return v;
+    return {std::move(v), lTail};
 }
 
 rvec3vec_t RadialPoissonCoulomb::MakeSelfRepulsionPullback(const rvec_t& q) const
@@ -221,7 +245,8 @@ public:
     RadialPoissonOnRepresentatives(std::shared_ptr<const qcMesh::SiteMultipoles> sites, std::vector<size_t> reps,
                                    qcMesh::SiteMultipoles::ChannelAction action)
         : itsSites(sites), itsSolver(sites), itsReps(std::move(reps)), itsAction(std::move(action)) {}
-    rvec_t Potential(const rvec_t& Q) const override
+    rvec_t Potential(const rvec_t& Q) const override {return PotentialAndLTail(Q).v;}
+    PotentialLTail PotentialAndLTail(const rvec_t& Q) const override
     {
         qchem::report::Timed timed("scf: Delta Hartree radial Poisson (v at the mesh points, K and K^T)");   // as the full mesh's (the census)
         if (Q.size()!=itsReps.size())
@@ -230,13 +255,14 @@ public:
         typedef qcMesh::SiteMultipoles::channels_t channels_t;
         channels_t M=itsSites->MomentsAt(itsReps,Q);             // the representatives' moments at the orbit totals...
         itsSites->SymmetrizeChannels(M,itsAction);               // ...group-averaged: the full mesh's moments, exactly
-        const rvec_t Kq=itsSites->SynthesizeAt(itsSolver.Solve(M),itsReps);
+        const channels_t V=itsSolver.Solve(M);
+        const auto [Kq,lTail]=SynthesizeWithLTail(*itsSites,V,itsReps,Q);
         channels_t S=itsSites->SynthesizeAdjointAt(itsReps,Q);   // the same for the transposed synthesis
         itsSites->SymmetrizeChannels(S,itsAction);
         const rvec_t KTq=itsSites->MomentsAdjointAt(itsSolver.SolveAdjoint(S),itsReps);
         rvec_t v(Kq.size());
         for (size_t o=0; o<v.size(); o++) v[o]=itsSites->OnRadialSphere(itsReps[o]) ? 0.5*(Kq[o]+KTq[o]) : Kq[o];
-        return v;
+        return {std::move(v), lTail};
     }
 private:
     std::shared_ptr<const qcMesh::SiteMultipoles> itsSites;
@@ -260,13 +286,13 @@ std::unique_ptr<CoulombOperator> RadialPoissonCoulomb::MakeOnRepresentatives(con
 //
 //  MultipoleCoulomb
 //
-rvec_t MultipoleCoulomb::Potential(const rvec_t& q) const
+PotentialLTail MultipoleCoulomb::PotentialAndLTail(const rvec_t& q) const
 {
     qchem::report::Timed timed("scf: multipole Hartree radial Poisson (dE/dq at the mesh points)");
     typedef qcMesh::SiteMultipoles::channels_t channels_t;
     const channels_t Q=itsSites->Moments(q);
     const channels_t V=itsSolver.Solve(Q);
-    const rvec_t Kq =itsSites->Synthesize(V);
+    const auto [Kq,lTail]=SynthesizeWithLTail(*itsSites,V,itsSites->All(),q);
     const rvec_t KTq=itsSites->MomentsAdjoint(itsSolver.SolveAdjoint(itsSites->SynthesizeAdjoint(q)));
     // The second leg S(C, V), C = Q/W: dS/dQ = (dS/dC)/W + Solve^T dS/dV.
     const auto& W=itsSites->RadialSphereWeights();
@@ -280,7 +306,7 @@ rvec_t MultipoleCoulomb::Potential(const rvec_t& q) const
     const rvec_t dSdq=itsSites->MomentsAdjoint(dSdQ);
     rvec_t v(Kq.size());
     for (size_t g=0; g<v.size(); g++) v[g]=Kq[g]+KTq[g]-0.5*dSdq[g];   // a point on no RadialSphere: Kq (its K^T q and dS/dq are zero)
-    return v;
+    return {std::move(v), lTail};
 }
 
 double MultipoleCoulomb::SelfRepulsion(const rvec_t& q, const rvec_t& /*v*/) const

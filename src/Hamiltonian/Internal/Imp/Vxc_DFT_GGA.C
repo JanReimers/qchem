@@ -254,6 +254,7 @@ template <class T> void tVxc_DFT_GGA<T>::GetEnergy(EnergyBreakdown& te, const tD
     rvec_t rho(in.size());
     for (size_t g=0; g<rho.size(); g++) rho[g]=in.up[g]+in.dn[g];
     te.charge.lost=itsSampler->Integrate(rho)-cd->GetTotalCharge();   // the mesh-charge leak, as the LDA term reports it
+    if (const double N=cd->GetTotalCharge(); N>0.0) te.AddErrorEstimate(ErrorSource::XCMesh, 4.0/3.0*te["Exc"]*te.charge.lost/N);
     te.charge.xcGroupResidual=itsSampler->GroupResidual();             // R2.1: rho vs the imposed group, before the projector
     te.charge.xcAdjointResidual=itsRefreshed.adjointResidual;         // and the GGA adjoint w vs its vector star average (health)
 }

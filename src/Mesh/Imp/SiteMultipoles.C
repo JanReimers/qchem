@@ -180,7 +180,17 @@ SiteMultipoles::channels_t SiteMultipoles::MomentsAt(const std::vector<size_t>& 
     return Q;
 }
 
-rvec_t SiteMultipoles::SynthesizeAt(const channels_t& V, const std::vector<size_t>& idx) const
+rvec_t SiteMultipoles::SynthesizeAt(const channels_t& V, const std::vector<size_t>& idx) const {return Synthesize(V,idx,nullptr);}
+
+rvec_t SiteMultipoles::SynthesizeAt(const channels_t& V, const std::vector<size_t>& idx, TopLs& top) const
+{
+    if (itsLMax<3) throw std::logic_error("SiteMultipoles::SynthesizeAt: the last four l of an lMax "+std::to_string(itsLMax)+" synthesis");
+    top.before=rvec_t(idx.size(),0.0);
+    top.last  =rvec_t(idx.size(),0.0);
+    return Synthesize(V,idx,&top);
+}
+
+rvec_t SiteMultipoles::Synthesize(const channels_t& V, const std::vector<size_t>& idx, TopLs* top) const
 {
     const size_t nA=NumSites();
     const ColumnSplines logR(itsLogR);
@@ -193,9 +203,10 @@ rvec_t SiteMultipoles::SynthesizeAt(const channels_t& V, const std::vector<size_
         std::vector<double> y(itsNLM);
         for (size_t k=b*theBlock; k<std::min(n,(b+1)*theBlock); k++)
         {
-            double s=0.0;
-            for (size_t a=0; a<nA; a++) s+=AtPoint(logR,V[a],M[a],itsPoints[idx[k]]-itsCentres[a],y.data());
+            double s=0.0, pair[2]={0.0,0.0};
+            for (size_t a=0; a<nA; a++) s+=AtPoint(logR,V[a],M[a],itsPoints[idx[k]]-itsCentres[a],y.data(),top ? pair : nullptr);
             v[k]=s;
+            if (top) {top->before[k]=pair[0]; top->last[k]=pair[1];}
         }
     });
     return v;
@@ -544,29 +555,41 @@ std::vector<double> SiteMultipoles::MakeLog(const std::vector<double>& r)
     return s;
 }
 
-double SiteMultipoles::AtPoint(const ColumnSplines& logR, const std::vector<double>& V, const std::vector<double>& M, const rvec3_t& d, double* y) const
+double SiteMultipoles::AtPoint(const ColumnSplines& logR, const std::vector<double>& V, const std::vector<double>& M, const rvec3_t& d, double* y, double* top) const
 {
     const double r=norm(d);
     if (r==0.0) return V[0]*itsPmm[0];   // only l = 0 survives at the centre
     Ylm(d/r,y);
     const size_t nR=itsR.size();
     double s=0.0;
+    const int L=itsLMax;
     if (r<=itsR[0] || r>=itsR[nR-1])
     {
         const bool inner=r<=itsR[0];
         const double* v=&V[(inner ? 0 : nR-1)*itsNLM];
-        for (int l=0; l<=itsLMax; l++)
+        double at=0.0;   // the running sum where the current pair of l began
+        for (int l=0; l<=L; l++)
         {
+            if (top && l==L-3) at=s;
+            if (top && l==L-1) {top[0]+=s-at; at=s;}
             const double scale=inner ? std::pow(r/itsR[0],l) : std::pow(itsR[nR-1]/r,l+1);
             for (int c=l*l; c<(l+1)*(l+1); c++) s+=scale*v[c]*y[c];
         }
+        if (top) top[1]+=s-at;
         return s;
     }
     const double t=std::log(r);
     const size_t i=logR.Interval(t);
     double A,B,C,D; logR.Weights(i,t,A,B,C,D);
     const double *v0=&V[i*itsNLM], *v1=&V[(i+1)*itsNLM], *m0=&M[i*itsNLM], *m1=&M[(i+1)*itsNLM];
-    for (size_t c=0; c<itsNLM; c++) s+=(A*v0[c]+B*v1[c]+C*m0[c]+D*m1[c])*y[c];
+    auto add=[&](size_t from, size_t to) {for (size_t c=from; c<to; c++) s+=(A*v0[c]+B*v1[c]+C*m0[c]+D*m1[c])*y[c];};
+    if (!top) {add(0,itsNLM); return s;}
+    const size_t before=size_t(L-3)*(L-3), last=size_t(L-1)*(L-1);   // where l = L-3 and l = L-1 begin
+    add(0,before);      const double s0=s;
+    add(before,last);   const double s1=s;
+    add(last,itsNLM);
+    top[0]+=s1-s0;
+    top[1]+=s-s1;
     return s;
 }
 

@@ -189,6 +189,7 @@ template <class T> void tVxc_DFT<T>::GetEnergy(EnergyBreakdown& te, const tDM_CD
     // CP2K's grid-charge-lost readout) is the quadrature integral of rho vs the analytic Tr(DS).  The integrated site moments are the
     // Hamiltonian's, on the same mesh (V-NONLINEAR-MESH): it writes them beside this energy.
     te.charge.lost        = itsSampler->Integrate(rho) - cd->GetTotalCharge();
+    if (const double N=cd->GetTotalCharge(); N>0.0) te.AddErrorEstimate(ErrorSource::XCMesh, 4.0/3.0*te["Exc"]*te.charge.lost/N);
     te.charge.xcGroupResidual = itsFockGroupResidual;
     ReportFourierSampling();
     // THE samp/τ COLUMN: the worst audited delivered/tau of the sized samplings since the last energy that saw new ones (one iteration's:

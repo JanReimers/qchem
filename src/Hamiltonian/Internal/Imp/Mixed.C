@@ -81,6 +81,7 @@ void AddScaled(EnergyBreakdown& e, const EnergyBreakdown& c, double w)
         else          e.Add  (n, w*t.E, t.role, trDV);
     }
     for (const auto& [n,d] : c.Diagnostics()) e.AddDiagnostic(n, w*d);
+    for (const auto& [s,Ha] : c.ErrorEstimates()) e.AddErrorEstimate(s, w*Ha);
     e.charge.lost+=c.charge.lost;
     if (e.charge.siteMoments.size()==0) e.charge.siteMoments=c.charge.siteMoments;
     if (!e.charge.xcGroupResidual) e.charge.xcGroupResidual=c.charge.xcGroupResidual;

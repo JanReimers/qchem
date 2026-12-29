@@ -305,6 +305,38 @@ TEST(SiteMultipoles, EachStageOfTheAdjointIsTheTransposeOfItsForwardStage)
     EXPECT_NEAR(sq, so, 1e-12*std::fabs(so)) << "OwnRadialSphereProjectionAdjoint is d/dG of OwnRadialSphereOverlap (the RadialSphere grid's synthesis, transposed)";
 }
 
+// The l tail's input: SynthesizeAt with its TopLs gives the SAME BITS as without, and each pair is the synthesis of those channels alone.
+TEST(SiteMultipoles, TheTopPairsOfLAreTheSynthesisOfThoseChannelsAlone)
+{
+    const std::vector<std::pair<int,rvec3_t>> atoms={{8,rvec3_t(0,0,0)},{1,rvec3_t(0.3,1.431,1.107)}};
+    qcMesh::MeshParams mp=theMesh; mp.nRadial=30; mp.angularDegree=17;
+    const auto c=ChargesOn(atoms,mp);
+    const int L=8;
+    const auto sites=Sites(c.mesh,mp,L,c.centres);
+    const size_t nLM=sites->NumLM(), nCh=sites->Radii().size()*nLM;
+    qcMesh::SiteMultipoles::channels_t V(sites->NumSites(),std::vector<double>(nCh)), before=V, last=V;
+    for (size_t a=0; a<V.size(); a++)
+        for (size_t k=0; k<nCh; k++)
+        {
+            const int l=int(std::sqrt(double(k%nLM)));
+            V[a][k]=Hash(a*nCh+k);
+            if (l>=L-3 && l<=L-2) before[a][k]=V[a][k];
+            if (l>=L-1)           last  [a][k]=V[a][k];
+        }
+    const std::vector<size_t> all=sites->All();
+    qcMesh::SiteMultipoles::TopLs top;
+    const rvec_t plain=sites->SynthesizeAt(V,all), v=sites->SynthesizeAt(V,all,top), vb=sites->SynthesizeAt(before,all), vl=sites->SynthesizeAt(last,all);
+    double worst=0.0;
+    for (size_t g=0; g<all.size(); g++)
+    {
+        ASSERT_EQ(v[g],plain[g]) << "point " << g;
+        worst=qchem::NanMax(worst,std::fabs(top.before[g]-vb[g]));
+        worst=qchem::NanMax(worst,std::fabs(top.last  [g]-vl[g]));
+    }
+    EXPECT_LT(worst,1e-12);   // differences of a running sum of O(1) channels: roundoff of ~80 terms
+    EXPECT_THROW((void)Sites(c.mesh,mp,2,c.centres)->SynthesizeAt(V,all,top), std::logic_error) << "below lMax 3 there are no four l";
+}
+
 // A multipole fit is the one combination refused on a periodic structure: a correctness limit, stated as one.  The direct sum runs
 // over points, so it has no meaning for channels on any structure, and past 2 l = degree the channels are not orthonormal.
 TEST(CoulombRouteAdmission, MultipoleIsRefusedOnAPeriodicStructureOnTheDirectSumAndPastItsBound)
