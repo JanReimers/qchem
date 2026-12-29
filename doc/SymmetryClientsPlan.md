@@ -1,6 +1,6 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 and 2 are built, the others are open.  It retires to `doc/Records/` when the last case is settled.
+LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1, 2 and 3 are built, the others are open.  It retires to `doc/Records/` when the last case is settled.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
 should ask: 1) What operations are you going to do with those SymOps? 2) Why not ask qcSymmetry to do those operations?  What we often find is that operations in question need the SymOps \*and\* some
@@ -40,7 +40,7 @@ The dependency stays qcMesh, qcStructure, qcBasisSet -> qcSymmetry, never back.
 |---|---|---|---|---|
 | 1 ✅ | finds the atom each operation sends each atom to | `WyckoffMap`, `SymmetrySnap`, `MeshFactory` (three times), `SolidCalculation` (+U), `QStars` | positions and species | ASK |
 | 2 ✅ | finds the operations that keep an atom in place, as Cartesian rotations | `Lattice_3D::SiteRotations`, `MeshFactory` (twice), `WyckoffMap` | the same | ASK, same object as 1 |
-| 3 | finds the displacements of the atoms, and the strains of the cell, that keep the symmetry | `WyckoffMap`, `CellWyckoffMap` constructors | the same, and the cell | ASK; the optimizer's part stays |
+| 3 ✅ | finds the displacements of the atoms, and the strains of the cell, that keep the symmetry | `WyckoffMap`, `CellWyckoffMap` constructors | the same, and the cell | ASK; the optimizer's part stays |
 | 4 | rebuilds a molecule's symmetry axes from its operations, sharpens them on the atoms, moves them to the centre | `MeshFactory`, about 250 lines | positions and species | MOVE: `AbelianGroup` had the axes, the list of operations lost them |
 | 5 | picks a subgroup: spin-preserving, without translation, the stated one, those that keep the k mesh | `Imposition.C`, `SolidSetup` (the stated one again), `Lattice/BasisSet` | the k mesh's size and shift | MOVE |
 | 6 | asks whether two groups are the same, or makes a key of one | `Hamiltonians.C`, `MeshFactory`, `Lattice/BasisSet` | nothing | MOVE |
@@ -73,11 +73,26 @@ moved atoms are from the symmetry.  It has no accessor for the operations it was
 - **Stricter in two places.**  The site-adapted angular sets used to skip an operation that does not fit an atom; now it is an error that names the operation, the atom and the distance.  `FoldQMesh`
   and the +U completion used to check only the atoms that carry a channel; now they check all.
 
-**On the chart** the new class is a dot at A = 0, I = 0, D = 1, with 11 users: it is concrete, and others use it.  That is the price of asking for an answer in plain values.  It does no harm while the
-class does not change, and there is only one way to do this work, so a face would have one realization.
+**On the chart** the new class is a dot at A = 0, I = 0, D = 1, with 11 users: it is concrete, and others use it.  There is only one way to do this search, so a face would have one realization.
+OPEN, the user is thinking about it (2026-12-29: "Yes I will have to ponder this.  As you said previously we don't want to do "ceremony" with no tangible benefit.  Often what happens is that as we
+continue refactoring the solution presents itself.").  Look again at cases 5 to 8: if one object becomes "the group" and answers these questions itself, most of the 11 users would hold that one.
 
 **Left of these two cases**: `CartesianMap` (`GeometryOptimizer.C`) takes a list of its own record (a rotation and a permutation, `SymmetryOperation`); only a test fills it, so it changes when the
 molecule's relaxation imposes a group.  `SpaceGroup::SiteStabilizer` answers the same question for a point where no atom need be; only tests and the sample call it.
 
 **Open**: which object is "the group" that is asked?  `StarGroup` hides its operations but knows only stars; `SpaceGroup` and `AbelianGroup` hand theirs out; `Group` is the Cartesian face that admission
 uses.  Cases 5 to 8 need the answer.  Until then `Find` takes the list.
+
+## Case 3, built: `SymmetricMoves`
+
+The user, 2026-12-29, asked which case comes next: *"You can choose."*
+
+`qchem.Symmetry.SymmetricMoves` has two functions.  `SymmetricDisplacements(atoms)` gives the independent displacements of the atoms that keep the symmetry, one orthonormal column each;
+`SymmetricStrains(rotations)` gives the strains of the cell that keep it.  Two functions, and not two more members of `SymmetryRelatedAtoms`: they need only what that class already answers, so it stays as
+it is.
+
+- **Left in the relaxation maps**: the optimizer's part, that is the start, the origin held along a polar axis, the elastic model and the gradients.  `CellWyckoffMap` does not look inside an operation any
+  more; the lists come in through the constructors and go to `Find` and to the check that they are a group (case 7).
+- **For molecules too**: the displacements need no cell.  Nothing uses that yet: a molecule still relaxes in all its Cartesian coordinates (`CartesianMap`).
+- **New refusal**: the average over a group keeps a direction whole or removes it.  An average that does neither says that the operations are no group of rotations, and it is an error now; the old code took
+  whatever was above one half.
