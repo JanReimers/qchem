@@ -110,8 +110,7 @@ Matrix3D<double> Sharpened(const Matrix3D<double>& F, const std::vector<Matrix3D
     const double zero=1e-6*std::max(scale, 1.0);   // "vanishes": far below any bond, far above roundoff
     for (int j=0; j<3; j++)
     {
-        const rvec3_t approx(F(0,j), F(1,j), F(2,j));
-        axis[j]=approx;
+        axis[j]=rvec3_t(F(0,j), F(1,j), F(2,j));
         for (size_t k=0; k<D.size() && !fixed[j]; k++)
         {
             const double s=D[k](j,j);
@@ -129,7 +128,7 @@ Matrix3D<double> Sharpened(const Matrix3D<double>& F, const std::vector<Matrix3D
                         const rvec3_t v=Cross(fromCentre[a], fromCentre[b]);
                         if (norm(v)>norm(best)) best=v;
                     }
-            if (norm(best)>zero*zero) { axis[j]=(best*approx<0.0 ? -1.0 : 1.0)*best/norm(best); fixed[j]=true; }
+            if (norm(best)>zero*zero) { axis[j]=best/norm(best); fixed[j]=true; }   // either sign: the axes are pointed afterwards
         }
     }
     // Gram-Schmidt, the axes that the atoms fix first (they are orthogonal to roundoff already; this only removes the roundoff).

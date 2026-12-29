@@ -90,6 +90,33 @@ TEST(SymmetryAxes, AFreeAxisIsTakenFromXYZ)
     EXPECT_LT(line.LargestMiss(), 1e-14);
 }
 
+//! However the molecule is turned, each axis points along its own of x, y, z rather than against it; at 45 degrees that is a close call.
+TEST(SymmetryAxes, AnyOrientationGivesTheSameAxesPointedAlongXYZ)
+{
+    const double pi=std::acos(-1.0);
+    for (const Mat& Q : {Turn(rvec3_t(0,0,1),pi/4), Turn(rvec3_t(0,0,1),-pi/4), Turn(rvec3_t(1,1,0),pi/4), Turn(rvec3_t(1,1,1),1.0), Turn(rvec3_t(0.3,-0.7,0.5),2.2), Turn(rvec3_t(-1,2,0.4),3.0)})
+        for (const auto& [own, W] : {std::pair(kWater,kC2v), std::pair(kEthylene,D2h()), std::pair(kSF6,D2h())})
+        {
+            const SymmetryAxes axes=Axes(Placed(own, Q, kShift), Turned(W, Q));
+            EXPECT_LT(axes.LargestMiss(), 1e-14);
+            for (int k=0;k<3;k++)
+            {
+                EXPECT_GE(axes.Axes()(k,k), 0.0);
+                double along=0; for (int j=0;j<3;j++) along=std::max(along, std::abs(Column(axes.Axes(),k)*Column(Q,j)));
+                EXPECT_NEAR(along, 1.0, 1e-14) << "one of the molecule's own axes";
+            }
+        }
+}
+
+//! A flat molecule whose one operation is the mirror of its own plane: only the plane's normal can sharpen that.
+TEST(SymmetryAxes, TheNormalOfAFlatMolecule)
+{
+    const std::vector<SymPoint> hof{{8,{0,0,0}}, {1,{0,1.8,0.2}}, {9,{0,-0.4,2.7}}};
+    const SymmetryAxes axes=Axes(Placed(hof, kQ, kShift), Turned(kCs, Turn(rvec3_t(1,2,-1), 1e-5)*kQ));
+    EXPECT_LT(norm(Column(axes.Axes(),0)-Column(kQ,0)), 1e-14);
+    EXPECT_LT(axes.LargestMiss(), 1e-14);
+}
+
 //! A distorted molecule still gets axes; how far it is off is reported and not judged.
 TEST(SymmetryAxes, LargestMissOfADistortedMolecule)
 {
