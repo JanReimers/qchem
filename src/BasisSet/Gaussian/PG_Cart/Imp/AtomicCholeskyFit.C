@@ -69,6 +69,24 @@ struct Candidate
     size_t                    first;    //!< its first component's row in the Cholesky
 };
 
+//! The factor k with b = k a when the two products are ONE function up to scale, else nothing.  With an LMultiplet copied to several l this
+//! happens: on single primitives s*d and p*p are both r^2 e^{-(a+b)r^2}.  Two copies kept would make the fit's metric exactly singular.
+std::optional<double> ScaleBetween(const ElementLMultiplet& a, const ElementLMultiplet& b)
+{
+    if (a.l!=b.l || a.exponents.size()!=b.exponents.size()) return std::nullopt;
+    size_t top=0;
+    for (size_t i=0;i<a.exponents.size();i++)
+    {
+        if (std::fabs(a.exponents[i]-b.exponents[i])>1e-12*a.exponents[i]) return std::nullopt;
+        if (std::fabs(a.coefficients[i])>std::fabs(a.coefficients[top])) top=i;
+    }
+    if (a.coefficients[top]==0.0) return std::nullopt;
+    const double k=b.coefficients[top]/a.coefficients[top];
+    for (size_t i=0;i<a.exponents.size();i++)
+        if (std::fabs(b.coefficients[i]-k*a.coefficients[i])>1e-12*std::fabs(b.coefficients[top])) return std::nullopt;
+    return std::fabs(k);
+}
+
 std::string Name(const ElementLMultiplet& s)
 {
     std::ostringstream os;
@@ -83,6 +101,7 @@ std::string Malformed(const std::vector<ElementLMultiplet>& orbital, const Atomi
 {
     if (orbital.empty()) return "the element has no orbital LMultiplets";
     if (r.lMax<0) return "the highest fit l is "+std::to_string(r.lMax);
+    if (r.addedL<0) return "the parent cannot add "+std::to_string(r.addedL)+" l";
     if (!(r.tau>0.0) || !std::isfinite(r.tau)) return "the threshold tau must be positive";
     for (const ElementLMultiplet& s : orbital)
     {
@@ -92,6 +111,10 @@ std::string Malformed(const std::vector<ElementLMultiplet>& orbital, const Atomi
         for (double a : s.exponents) if (!(a>0.0) || !std::isfinite(a)) return "the orbital LMultiplet "+Name(s)+" has an exponent that is not positive";
         for (double c : s.coefficients) if (!std::isfinite(c)) return "the orbital LMultiplet "+Name(s)+" has a coefficient that is not finite";
     }
+    const ElementLMultiplet& top=*std::ranges::max_element(orbital, {}, &ElementLMultiplet::l);
+    if (r.addedL>theIntegralLMax-top.l)   // no fit function could use the copy
+        return "addedL="+std::to_string(r.addedL)+" copies the orbital LMultiplet "+Name(top)+" beyond l="+std::to_string(theIntegralLMax)
+               +", where the Coulomb integrals stop; the most it can add is "+std::to_string(std::max(0,theIntegralLMax-top.l));
     return {};
 }
 
@@ -113,13 +136,13 @@ rmat_t CoulombOf(const std::vector<Candidate>& cs, size_t n)
 }
 } //anonymous namespace
 
-std::vector<ElementLMultiplet> PolarizedParent(const std::vector<ElementLMultiplet>& orbital)
+std::vector<ElementLMultiplet> PolarizedParent(const std::vector<ElementLMultiplet>& orbital, int addedL)
 {
     std::vector<ElementLMultiplet> parent=orbital;
     int top=0;
     for (const ElementLMultiplet& s : orbital) top=std::max(top,s.l);
-    for (const ElementLMultiplet& s : orbital)
-        if (s.l==top) parent.push_back({top+1, s.exponents, s.coefficients});
+    for (int k=1;k<=addedL;k++) for (const ElementLMultiplet& s : orbital)
+        if (s.l==top) parent.push_back({top+k, s.exponents, s.coefficients});
     return parent;
 }
 
@@ -129,7 +152,7 @@ Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const 
     const std::string who=theName;
     if (const std::string why=Malformed(orbital,recipe); !why.empty()) return R::Fail(who+why);
 
-    const std::vector<ElementLMultiplet> parent=PolarizedParent(orbital);
+    const std::vector<ElementLMultiplet> parent=PolarizedParent(orbital,recipe.addedL);
     std::vector<rvec_t> raw;
     for (const ElementLMultiplet& s : parent) raw.push_back(RawCoefficients(s));
 
@@ -158,6 +181,14 @@ Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const 
             const auto at=std::find(c.components.begin(), c.components.end(), pas[a]+pbs[b]);
             double& s=c.scale[size_t(at-c.components.begin())];
             s=std::max(s,na[a]*nb[b]);
+        }
+        // The same function from another pair is one candidate, at the larger scale.
+        std::optional<double> k;
+        const auto twin=std::ranges::find_if(cs, [&](const Candidate& o){k=ScaleBetween(o.product,c.product); return k.has_value();});
+        if (twin!=cs.end())
+        {
+            for (size_t a=0;a<c.scale.size();a++) twin->scale[a]=std::max(twin->scale[a], *k*c.scale[a]);
+            continue;
         }
         n+=c.components.size();
         cs.push_back(std::move(c));
@@ -202,7 +233,7 @@ Outcome<AtomicCholeskyFits::Set,std::string> AtomicCholeskyFits::Get(const std::
     using R=Outcome<Set,std::string>;
     // BEFORE the lookup: a NaN compares equivalent to anything in the map's order, so an unchecked key could find another recipe's set.
     if (const std::string why=Malformed(orbital,recipe); !why.empty()) return R::Fail(theName+why);
-    Key key{recipe.tau, double(recipe.lMax)};
+    Key key{recipe.tau, double(recipe.lMax), double(recipe.addedL)};
     for (const ElementLMultiplet& s : orbital)
     {
         key.push_back(double(s.l));
