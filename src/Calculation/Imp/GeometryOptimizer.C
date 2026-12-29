@@ -128,9 +128,9 @@ OptimizerOptions OptimizerOptions::FromEps(double eps, const ForceThresholdCalib
     return o;
 }
 
-Optimize::GradientStepValue OptimizerOptions::Rule() const
+std::unique_ptr<Optimize::StoppingRule> OptimizerOptions::Rule() const
 {
-    return Optimize::GradientStepValue(maxGradient, rmsGradient, maxStep, energyChange, maxSteps);
+    return Optimize::Factory(Optimize::StoppingThresholds{.maxGradient=maxGradient, .rmsGradient=rmsGradient, .maxStep=maxStep, .valueChange=energyChange, .maxIterations=maxSteps});
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------
@@ -202,7 +202,7 @@ Outcome<OptimizedGeometry, OptimizeFailure> GeometryOptimizer::Run()
     // THE RUN'S TOTAL beside each point's own breakdown (user 2026-11-22): every evaluation's point reports itself into its row; this is
     // the sum over them and the optimizer's own work, written at the run's level and printed, however the run ends.
     struct RunTiming { report::TimingWindow w{"geometry run total", /*driver*/true, policy::RunTimingGroups()}; ~RunTiming() { w.Report(); } } timing;
-    auto r=Optimize::Minimize(itsCost, *itsStepper, itsOpts.Rule(), start);
+    auto r=Optimize::Minimize(itsCost, *itsStepper, *itsOpts.Rule(), start);
     if (!r) return O::Fail(r.Error());
     OptimizedGeometry g;
     static_cast<Optimize::Minimum&>(g)=r.TakeValue();

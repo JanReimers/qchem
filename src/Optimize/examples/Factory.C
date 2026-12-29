@@ -23,8 +23,9 @@ int main()
     for (std::size_t n : {3, 5000})
     {
         const auto algorithm = Optimize::Factory(n<=1000 ? Optimize::Algorithm::BFGS_RFO : Optimize::Algorithm::L_BFGS);
+        const auto rule = Optimize::Factory(Optimize::StoppingThresholds{.maxGradient=1e-7, .rmsGradient=1e-7, .maxStep=1e-4, .valueChange=1e-12});
         Bowl bowl(n);
-        const auto found = Optimize::Minimize(bowl, *algorithm, Optimize::GradientStepValue(1e-7, 1e-7, 1e-4, 1e-12, 200), rvec_t(n, 0.1));
+        const auto found = Optimize::Minimize(bowl, *algorithm, *rule, rvec_t(n, 0.1));
         if (!found) return 1;
         std::println("{} parameters: {}, {} evaluations", n, algorithm->Name(), found->history.size());
         if (blazem::norm(found->q)>1e-4) return 1;

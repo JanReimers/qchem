@@ -7,7 +7,8 @@
 //! \ingroup qcOptimize
 //!
 //! The rule belongs to the client, not to the algorithm: it says how good an answer is needed and how many steps it may cost.  Two algorithms under one rule therefore give answers
-//! of the same quality.  \c GradientStepValue is the usual rule; a client with other wishes writes its own.
+//! of the same quality.  The \ref OptimizeFactory_usage "factory" makes the usual rule from
+//! its thresholds (\ref OptimizeGradientStepValue "what it tests"); a client with other wishes writes its own.
 //!
 //! \anchor OptimizeStoppingRule_usage
 //! \par Usage
@@ -44,23 +45,6 @@ public:
     };
     virtual ~StoppingRule() = default;
     virtual Decision Judge(const IterationState&) const = 0;
-};
-
-//! \brief The four usual tests, and a limit on the steps.
-//!
-//! Converged when the gradient is small, by its largest component and by its root mean square, and the run has settled: the largest component of the last step or the last
-//! change of the value is small.  At the start the gradient alone decides.  A gradient test is only as good as the curvature: an error of \f$g/\kappa\f$ remains along a direction
-//! of curvature \f$\kappa\f$.
-struct GradientStepValue : public virtual StoppingRule
-{
-    //! Throws unless the first three are positive and \a valueChange is not negative.
-    GradientStepValue(double maxGradient, double rmsGradient, double maxStep, double valueChange, size_t maxIterations);
-    Decision Judge(const IterationState&) const override;
-    double maxGradient;     //!< for the gradient's largest component
-    double rmsGradient;     //!< for its root mean square
-    double maxStep;         //!< for the step's largest component
-    double valueChange;
-    size_t maxIterations;   //!< steps tried, accepted or not
 };
 
 } // namespace qchem::Optimize

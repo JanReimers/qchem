@@ -16,12 +16,12 @@ struct Rosenbrock : public virtual Optimize::Cost
 
 int main()
 {
-    const Optimize::GradientStepValue rule(1e-6, 1e-6, 1e-4, 1e-10, 200);   // gradient, its mean, step, change of the value; at most 200 steps
+    const auto rule = Optimize::Factory(Optimize::StoppingThresholds{.maxGradient=1e-6, .rmsGradient=1e-6, .maxStep=1e-4, .valueChange=1e-10, .maxIterations=200});
     for (auto which : {Optimize::Algorithm::BFGS_RFO, Optimize::Algorithm::L_BFGS})
     {
         const auto algorithm = Optimize::Factory(which);
         Rosenbrock valley;
-        const auto found = Optimize::Minimize(valley, *algorithm, rule, rvec_t{-1.2, 1.0});
+        const auto found = Optimize::Minimize(valley, *algorithm, *rule, rvec_t{-1.2, 1.0});
         if (!found)
         {
             std::println("{}: {}", algorithm->Name(), found.Error().details);

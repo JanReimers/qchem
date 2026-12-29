@@ -32,7 +32,8 @@ int main()
 
     const Optimize::StepperOptions options{.trust={.initial=10.0, .max=1000.0, .min=1e-6}, .initialCurvature=1.0, .memory=10};   // so many parameters make a long step
     const auto algorithm = Optimize::Factory(Optimize::Algorithm::L_BFGS, options);
-    const auto smooth = Optimize::Minimize(curve, *algorithm, Optimize::GradientStepValue(1e-6, 1e-6, 1e-4, 1e-9, 500), curve.data);
+    const auto rule = Optimize::Factory(Optimize::StoppingThresholds{.maxGradient=1e-6, .rmsGradient=1e-6, .maxStep=1e-4, .valueChange=1e-9, .maxIterations=500});
+    const auto smooth = Optimize::Minimize(curve, *algorithm, *rule, curve.data);
     if (!smooth) return 1;
 
     double sumData = 0.0, sumCurve = 0.0, error = 0.0;

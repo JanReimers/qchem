@@ -18,6 +18,7 @@ import qchem.Optimize.Minimize;
 import qchem.Optimize.Factory;
 import qchem.Optimize.Internal.BFGS_RFO;
 import qchem.Optimize.Internal.L_BFGS;
+import qchem.Optimize.Internal.GradientStepValue;
 import qchem.Blaze;
 import qchem.Reporting;
 
@@ -139,7 +140,7 @@ TEST_P(BothSteppers, AVerySoftModeIsReachedAndTheGradientTestIsHonest)
     const GradientStepValue rule=Tight(200, 1e-8);
     auto R=Minimize(S, *stepper, rule, Vec({1,1,1}));
     ASSERT_TRUE(bool(R)) << R.Error().details;
-    EXPECT_LE(std::fabs(R->q[2]), rule.maxGradient/1e-4*(1+1e-9)) << "the soft coordinate within the gradient test's own bound";
+    EXPECT_LE(std::fabs(R->q[2]), 1e-8/1e-4*(1+1e-9)) << "the soft coordinate within the gradient test's own bound";
     EXPECT_NEAR(R->q[0], 0.0, 1e-8);
     EXPECT_LE(R->Steps(), Bound(30, 30)) << "2026-11-09: BFGS-RFO 23, L-BFGS 19; measured " << R->Steps();
 }
@@ -530,6 +531,28 @@ TEST(Minimize, EachGradientThresholdOfTheRuleIsHeldByItself)
     EXPECT_EQ(rule.Judge({1, 1.0, -spike, &step, 0.0}), D::Continue) << "nor when that component points the other way";
     EXPECT_EQ(rule.Judge({1, 1.0, small, &step, 0.0}), D::Converged) << "both pass";
     EXPECT_EQ(rule.Judge({0, 1.0, even,  nullptr, 0.0}), D::Continue) << "the start is held to both as well";
+}
+
+// Each threshold decides one point alone, so two of them swapped, or one dropped, on the way through the factory shows.
+TEST(Minimize, TheFactoryHandsOverEveryThreshold)
+{
+    const StoppingThresholds t{.maxGradient=1e-2, .rmsGradient=1e-3, .maxStep=1e-4, .valueChange=1e-5, .maxIterations=7};
+    const std::unique_ptr<StoppingRule> rule=Factory(t);
+    using D=StoppingRule::Decision;
+    const rvec_t zero(400, 0.0), longStep(400, 1.0);
+    auto spike=[](double x){rvec_t v(400, 0.0); v[0]=x; return v;};    // its rms is x/20
+    const rvec_t even(400, 0.9e-3), over(400, 1.1e-3), step(400, 0.9e-4), stepOver(400, 1.1e-4);
+    EXPECT_EQ(rule->Judge({1, 1.0, spike(0.9e-2), &zero, 0.0}),   D::Converged);
+    EXPECT_EQ(rule->Judge({1, 1.0, spike(1.1e-2), &zero, 0.0}),   D::Continue) << "maxGradient; the rms is 5.5e-4";
+    EXPECT_EQ(rule->Judge({1, 1.0, even, &zero, 0.0}),            D::Converged);
+    EXPECT_EQ(rule->Judge({1, 1.0, over, &zero, 0.0}),            D::Continue) << "rmsGradient";
+    EXPECT_EQ(rule->Judge({1, 1.0, zero, &step, 1.0}),            D::Converged);
+    EXPECT_EQ(rule->Judge({1, 1.0, zero, &stepOver, 1.0}),        D::Continue) << "maxStep";
+    EXPECT_EQ(rule->Judge({1, 1.0, zero, &longStep, 0.9e-5}),     D::Converged);
+    EXPECT_EQ(rule->Judge({1, 1.0, zero, &longStep, 1.1e-5}),     D::Continue) << "valueChange";
+    EXPECT_EQ(rule->Judge({6, 1.0, over, &zero, 0.0}),            D::Continue);
+    EXPECT_EQ(rule->Judge({7, 1.0, over, &zero, 0.0}),            D::Budget)   << "maxIterations";
+    EXPECT_THROW((void)Factory(StoppingThresholds{}), std::invalid_argument) << "the thresholds have no defaults that would do";
 }
 
 // The radius schedule, one trial at a time.  Every prediction here is far above the noise.

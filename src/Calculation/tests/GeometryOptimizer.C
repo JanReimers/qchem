@@ -236,6 +236,25 @@ TEST(GeometryOptimizer, TheForceThresholdIsDerivedFromEpsThroughANamedCalibratio
     EXPECT_THROW(OptimizerOptions::FromEps(0.0), std::invalid_argument);
 }
 
+// Each threshold decides one point alone, so two of them swapped on the way to the rule show.
+TEST(GeometryOptimizer, TheRuleHasTheOptionsThresholds)
+{
+    OptimizerOptions o; o.maxGradient=1e-2; o.rmsGradient=1e-3; o.maxStep=1e-4; o.energyChange=1e-5; o.maxSteps=7;
+    const auto rule=o.Rule();
+    using D=Optimize::StoppingRule::Decision;
+    const rvec_t zero(400, 0.0), longStep(400, 1.0), over(400, 1.1e-3), step(400, 0.9e-4), stepOver(400, 1.1e-4);
+    rvec_t spike(400, 0.0), spikeOver(400, 0.0); spike[0]=0.9e-2; spikeOver[0]=1.1e-2;      // rms 4.5e-4, 5.5e-4
+    EXPECT_EQ(rule->Judge({1, 1.0, spike,     &zero, 0.0}),        D::Converged);
+    EXPECT_EQ(rule->Judge({1, 1.0, spikeOver, &zero, 0.0}),        D::Continue) << "maxGradient";
+    EXPECT_EQ(rule->Judge({1, 1.0, over,      &zero, 0.0}),        D::Continue) << "rmsGradient";
+    EXPECT_EQ(rule->Judge({1, 1.0, zero,      &step, 1.0}),        D::Converged);
+    EXPECT_EQ(rule->Judge({1, 1.0, zero,      &stepOver, 1.0}),    D::Continue) << "maxStep";
+    EXPECT_EQ(rule->Judge({1, 1.0, zero,      &longStep, 0.9e-5}), D::Converged);
+    EXPECT_EQ(rule->Judge({1, 1.0, zero,      &longStep, 1.1e-5}), D::Continue) << "energyChange";
+    EXPECT_EQ(rule->Judge({6, 1.0, over,      &zero, 0.0}),        D::Continue);
+    EXPECT_EQ(rule->Judge({7, 1.0, over,      &zero, 0.0}),        D::Budget)   << "maxSteps";
+}
+
 // The option bounds the difference of TWO evaluations; the cost's face bounds ONE, and the minimizer adds two of them.  The sum is the option.
 TEST(GeometryOptimizer, TheEnergyNoiseBoundsTheDifferenceOfTwoPoints)
 {
