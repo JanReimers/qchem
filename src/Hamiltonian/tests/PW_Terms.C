@@ -320,6 +320,37 @@ TEST(PW_Terms, DynamicTermCacheFreshAcrossDensity)
 // (PlaneWave_IBS::MakeFourierDensity -> Repulsion(ΔG_Map)) must equal the real-space route
 // (sample rho(r) on the grid -> ForwardDFT -> V_H).  This is the O(n^2) G-space replacement for the
 // O(Npts*n^2) pointwise sampling -- the foundation of the FFT speed-up.  Fast: no SCF, one block.
+// The ball tail: a Gaussian density on a small ball, its estimate against the energy a larger ball adds (the same rho~ on both).
+TEST(PW_Terms, TheBallTailEstimatesWhatALargerBallAdds)
+{
+    FCCUnitCell cell(10.26);
+    Lattice_3D  lat(cell, ivec3_t(1,1,1));
+    struct Fitted {double E, tail;};
+    auto fitted=[&](double ecut, double p)
+    {
+        PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), ecut);
+        qcMesh::RasterGridRegistry ownGrids;
+        std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr, {.raster={.grids=&ownGrids}}));
+        const auto* pk=dynamic_cast<const qchem::BasisSet::G_PoissonKernel*>(fb.get());
+        if (!pk) throw std::logic_error("the plane-wave fit basis has no Poisson kernel");
+        hmat_t<dcmplx> D(pw.GetNumFunctions(), 1.0);   // every pair, so every G of the ball
+        qchem::ΔG_Map rho=RhoTilde(pw, D);
+        for (auto& [dm,r] : rho) {const double k=pk->CoulombKernel(dm); r = k>0.0 ? std::exp(-std::numbers::pi/(k*p)) : 0.0;}   // e^{-G^2/4p}
+        const auto fit=qchem::Fitting::MakeGSpaceDensityFitter(fb);
+        fit->DoFit(qchem::Projections(rho));
+        return Fitted{fit->HartreeEnergy(), fit->BallTail().value()};
+    };
+    for (double p : {1.5, 3.0})
+    {
+        const Fitted small=fitted(4.0,p), large=fitted(12.0,p);
+        const double truth=large.E-small.E;
+        ASSERT_GT(truth, 0.0);
+        EXPECT_GT(small.tail, truth/4.0) << "p " << p;
+        EXPECT_LT(small.tail, truth*4.0) << "p " << p;
+        EXPECT_LT(large.tail, small.tail) << "p " << p;
+    }
+}
+
 TEST(PW_Terms, HartreeFromFourierMatchesPointwise)
 {
     const double a=10.26;

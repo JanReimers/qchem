@@ -1487,6 +1487,15 @@ SolidCalculation::~SolidCalculation()
 //! The frames' hook (\c CalculationImp): the deck's ortho with the SCF's partial eigensolve (the spectrum is the run's basis's own).
 OrthoChoice SolidCalculation::FramesOrtho() const {return RunOrtho(itsImp->setup->opts, itsImp->setup->opts.solid.numBands);}
 policy::OrthoFloorInputs SolidCalculation::FramesOrthoFloor() const {return {itsImp->setup->opts.orthoTol, itsImp->setup->opts.orthoGapRule};}
+// The XC quadrature's and the Hartree raster's electron counts, and the density ball's cut on a GPW run.  A plane-wave orbital basis's ball
+// holds every orbital pair (4 x Ecut), so nothing lies past it and an extrapolated tail would be invented.
+SCFIterator::TraceColumns::ErrorColumns SolidCalculation::ErrorTrace() const
+{
+    std::vector<ErrorSource> s{ErrorSource::XCMesh, ErrorSource::HartreeMesh};
+    if (!itsImp->setup->planeWave) s.push_back(ErrorSource::DensityBall);
+    return {std::move(s), itsImp->setup->opts.accuracy.Target(ClientConsumes::Energy, itsImp->st->GetNumAtoms())};
+}
+
 std::optional<std::string> SolidCalculation::NoNearNullTraceBecause() const
 {
     if (itsImp->setup->planeWave) return "a plane-wave basis is orthonormal (S = 1 has no near-null direction, and is never diagonalised)";

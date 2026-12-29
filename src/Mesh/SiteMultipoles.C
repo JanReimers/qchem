@@ -83,6 +83,7 @@ public:
 
     //! \f$f(r_g)=\sum_{A,lm}V^A_{lm}(|r_g-R_A|)Y_{lm}\f$: the channels of every site at every mesh point.
     rvec_t Synthesize(const channels_t& V) const;
+    std::vector<size_t> All() const;   //!< every point, in order: the full transforms' \a idx
 
     //! \brief THE TRANSPOSE of \c Moments: \f$w_g=\sum_{lm}G^A_{lm}(i)Y_{lm}(\Omega_g)\f$ for g on RadialSphere i of site A, zero at a point on no RadialSphere.
     //! With \c SynthesizeAdjoint and the radial solve's adjoint it builds \f$K^T\f$ (the δ Coulomb operator's symmetrization, user ruling
@@ -103,6 +104,11 @@ public:
     //!@{
     channels_t MomentsAt          (const std::vector<size_t>& idx, const rvec_t& q) const;
     rvec_t     SynthesizeAt       (const channels_t& V, const std::vector<size_t>& idx) const;
+    //! \c SynthesizeAt (the same bits), with the part of it the last four \f$l\f$ made, read off the running sum: \c before from lMax-3 and
+    //! lMax-2, \c last from lMax-1 and lMax, one entry per listed point.  In PAIRS because inversion empties every other \f$l\f$.  THROWS below
+    //! lMax 3.  CLIENT: the δ Hartree's l tail (\c RadialPoissonCoulomb::PotentialAndLTail).
+    struct TopLs { rvec_t before, last; };
+    rvec_t     SynthesizeAt       (const channels_t& V, const std::vector<size_t>& idx, TopLs& top) const;
     rvec_t     MomentsAdjointAt   (const channels_t& G, const std::vector<size_t>& idx) const;
     channels_t SynthesizeAdjointAt(const std::vector<size_t>& idx, const rvec_t& w) const;
     //!@}
@@ -165,12 +171,15 @@ public:
 private:
     static constexpr size_t theBlock=256;
     static constexpr size_t theChunks=16;   //!< \c SynthesizeAdjoint's (site x chunk) items, at least: fixed, so the sum order is too
+    rvec_t Synthesize(const channels_t& V, const std::vector<size_t>& idx, TopLs* top) const;   //!< both \c SynthesizeAt's body
+
     //! The entries of \a x at the nodes of \a r with r > 0.
     static std::vector<double> Positive(const rvec_t& r, const rvec_t& x);
     static std::vector<double> MakeLog(const std::vector<double>& r);
 
-    //! Every channel of one site at displacement \a d from it.  Past the table's ends the channel continues as its exact power.
-    double AtPoint(const ColumnSplines& logR, const std::vector<double>& V, const std::vector<double>& M, const rvec3_t& d, double* y) const;
+    //! Every channel of one site at displacement \a d from it.  Past the table's ends the channel continues as its exact power.  With a
+    //! \a top, the last two pairs of \f$l\f$'s shares of the answer are added to its two entries (\c TopLs).
+    double AtPoint(const ColumnSplines& logR, const std::vector<double>& V, const std::vector<double>& M, const rvec3_t& d, double* y, double* top=nullptr) const;
 
     //! \c AtPoint read backwards: \a w times each weight it gives a value (\a gv) or a second derivative (\a gm), at displacement \a d.
     void AtPointAdjoint(const ColumnSplines& logR, double w, const rvec3_t& d, double* y, double* gv, double* gm) const;
@@ -202,7 +211,6 @@ private:
     std::vector<size_t> itsOwner;                //!< each point's site block (\c NumSites() for none)
     static constexpr size_t theNoRadialSphere=size_t(-1);
     std::vector<size_t> itsItem;                 //!< each point's (site, RadialSphere) item \f$a\,n_R+i\f$, \c theNoRadialSphere for none (\c OnRadialSphere)
-    std::vector<size_t> All() const;             //!< every point, in order: the full transforms' \a idx
     std::vector<double> itsPmm, itsA, itsB;      //!< the \f$Y_{lm}\f$ recursion's constants
 };
 

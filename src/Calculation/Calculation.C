@@ -410,6 +410,12 @@ protected:
     std::shared_ptr<const NearNullSubspace> NearNullTrace() const;
     //! Why this kind's basis has no near-null directions to watch, or nothing (the default: it is read).  The solid: a plane-wave basis.
     virtual std::optional<std::string> NoNearNullTraceBecause() const {return std::nullopt;}
+    //! \brief THE ERROR/ε COLUMNS (user 2026-12-29): which numerical approximations this kind's run makes, of those the energy pass can estimate
+    //! (\c ErrorSource), and the target they are read against, ε × atoms.  \c AdoptIterator hands it to every iterator, as the nnW column's
+    //! subspace.  Display only.
+    virtual SCFIterator::TraceColumns::ErrorColumns ErrorTrace() const=0;
+    //! A finite structure's: the XC mesh (\a xcMesh), and a point-set Hartree fit's own count and cut in l.
+    static std::vector<ErrorSource> FiniteErrorSources(bool xcMesh, const Hamiltonian::CoulombRoute& c);
     //! \name WHAT EACH KIND ANSWERS for its frames (the spectrum is the run's basis's own, \c BasisSet::GetOverlapSpectrum)
     //!@{
     //! The kind's ortho choice: the atom Cholesky for Dirac, else its stated ortho; the molecule Auto; the solid its deck's ortho with

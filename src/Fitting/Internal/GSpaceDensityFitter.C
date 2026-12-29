@@ -93,11 +93,27 @@ public:
         // \f$v(\mathbf r)=\sum_{\mathbf G\ne0}k(\mathbf G)\tilde\rho(\mathbf G)e^{i\mathbf G\cdot\mathbf r}\f$ (\f$\rho=\sum\tilde\rho e^{iG\cdot r}\f$, the
         // normalization HartreeEnergy uses), so \f$|v|\le\sum_{\mathbf G\ne0}k(\mathbf G)|\tilde\rho(\mathbf G)|\f$: a FINITE sum over the fit's own {G},
         // exact for the fitted field (the fit has no other G: no cut, pin 1).  k = 4 pi / G^2, the basis's Poisson kernel; k(0) = 0.
+        // The outer layers' Hartree energy rides the same pass (BallTail): k = 4 pi/G^2, so a layer in G^2 is one in 1/k.
+        double kmin=0.0;   // at the ball's last G, of THIS density: a seed's ball can be smaller than the run's
+        for (const auto& [dm,r] : itsRho) if (const double k=itsPK->CoulombKernel(dm); k>0.0 && (kmin==0.0 || k<kmin)) kmin=k;
         double B=0.0;
-        for (const auto& [dm,r] : itsRho) if (const double k=itsPK->CoulombKernel(dm); k>0.0) B+=k*std::abs(r);
+        std::array<double,2> layer{0.0,0.0};
+        for (const auto& [dm,r] : itsRho)
+            if (const double k=itsPK->CoulombKernel(dm); k>0.0)
+            {
+                B+=k*std::abs(r);
+                const double x=kmin/k;   // G^2 over the ball's own
+                if (x>1.0-2.0*kTailLayer) layer[x>1.0-kTailLayer ? 1 : 0]+=k*std::norm(r);
+            }
         itsRepulsionBound=B;
+        itsBallTail=GeometricTail(0.5*itsVolume*layer[0], 0.5*itsVolume*layer[1]);
     }
     std::optional<double> RepulsionBound() const override {RequireFit("a field bound"); return itsRepulsionBound;}
+    //! \copydoc FirstOrderDensityFit<dcmplx>::BallTail
+    //! The two outermost layers of \f$G^2\f$, each \c kTailLayer of the ball: a pair of exponent p decays as \f$e^{-G^2/2p}\f$ in the energy, so equal
+    //! steps in \f$G^2\f$ fall by one ratio and the rest is the geometric series (\c GeometricTail).  MEASURED 2026-12-29 (lane S,
+    //! doc/Records/ErrorColumns.md) against the ball doubled at fixed D: within 3.5 either way on Si (4 balls) and 1.6 on NaF (3 balls).
+    std::optional<double> BallTail() const override {RequireFit("a ball tail"); return itsBallTail;}
     hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& orb) const override {return RepulsionT<double>(orb);}
     hmat_t<dcmplx> Repulsion(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override {return RepulsionT<dcmplx>(orb);}
     //! \f$E_H=\tfrac12\Omega\sum_G k(G)|\tilde\rho(G)|^2\f$: first order is exact on an orthonormal basis.
@@ -278,6 +294,17 @@ private:
     ΔG_Map itsRho;                                  //!< the fit = ρ̃(G), private
     bool   itsFitted=false;
     double itsRepulsionBound=0.0;   //!< sum_{G!=0} k(G)|rho~(G)| of the last fit (DoFit)
+    //! \brief The rest of a series whose last two layers hold \a a then \a b, continued geometrically: \f$b\,r/(1-r)\f$, \f$r=b/a\f$.  \f$r\f$ is held at
+    //! \c kMaxTailRatio: a series that has not begun to fall is not converged, and the answer says so by being large (9 b).
+    static constexpr double kMaxTailRatio=0.9;
+    static double GeometricTail(double a, double b)
+    {
+        if (b==0.0) return 0.0;
+        const double r = b<kMaxTailRatio*a ? b/a : kMaxTailRatio;
+        return b*r/(1.0-r);
+    }
+    static constexpr double kTailLayer=1.0/6.0;   //!< a tail layer's share of the ball's G^2: wide enough to hold many G, narrow enough to be the tail
+    std::optional<double> itsBallTail;   //!< of the last fit (\c BallTail)
     projector_t itsProjector;                       //!< the projection half (ρ̃ on the same basis's overlap face)
 };
 

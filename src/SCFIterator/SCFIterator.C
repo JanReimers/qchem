@@ -324,6 +324,15 @@ struct TraceColumns
         bool   converged=false;                                  //!< its residual met the probe's tolerance
     };
     std::function<LambdaMinCell()> lambdaMin;
+    //! \brief THE ERROR/EPSILON COLUMNS (user 2026-12-29: "as many samp/τ columns as we can think of.  It gives us instant visibility"): one per
+    //! approximation in \c sources, its estimated energy error (\c EnergyBreakdown::ErrorEstimate) over \c target.  Probes: '!' above 1, "----"
+    //! when no term made the estimate, and nothing in the SCF reads them.  Every kind's, handed as the nnW column is (\c SetErrorTrace).
+    struct ErrorColumns
+    {
+        std::vector<ErrorSource> sources;     //!< the approximations this run makes, in display order (the facade knows them)
+        double                   target=0.0;  //!< Ha: eps x atoms; 0 = the run states no accuracy, and no column shows
+    };
+    ErrorColumns errors;
 };
 
 //! \brief THE ITERATOR'S SCALAR-FREE FACE (V-CALC-IMP, lane B 2026-12-15; the user's N ruling 2026-12-15, the iterator half: "(i) the
@@ -359,6 +368,7 @@ public:
     virtual void SetNearNullTrace(std::shared_ptr<const NearNullSubspace> nn) = 0;
     //! The λmin column's probe (\c TraceColumns::lambdaMin), handed by a facade whose deck stated the column, after \c SetTraceColumns.
     //! Empty: no column.
+    virtual void SetErrorTrace(TraceColumns::ErrorColumns e) = 0;   //!< the error/epsilon columns, handed beside \c SetNearNullTrace
     virtual void SetLambdaMinTrace(std::function<TraceColumns::LambdaMinCell()> probe) = 0;
     //! Whether the last Iterate was ended by its boundary hook (a run-control stop), not by convergence or the cap.
     virtual bool StoppedByControl() const = 0;
@@ -479,6 +489,7 @@ public:
     void SetBoundaryHook(BoundaryHook hook) override {itsBoundaryHook=std::move(hook);}
     void SetTraceColumns(const TraceColumns& c) override {itsTraceColumns=c;}
     void SetNearNullTrace(std::shared_ptr<const NearNullSubspace> nn) override {itsTraceColumns.nearNull=std::move(nn);}
+    void SetErrorTrace(TraceColumns::ErrorColumns e) override {itsTraceColumns.errors=std::move(e);}
     void SetLambdaMinTrace(std::function<TraceColumns::LambdaMinCell()> probe) override {itsTraceColumns.lambdaMin=std::move(probe);}
     bool StoppedByControl() const override {return itsStoppedByControl;}
 

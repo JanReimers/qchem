@@ -28,7 +28,8 @@ double DeltaDensityFitter::HartreeEnergy() const
 void DeltaDensityFitter::DoFit(const Projections& rho)
 {
     itsC=rho.Vector();
-    itsV=itsCoulomb->Potential(Projection());
+    qcMesh::PotentialLTail p=itsCoulomb->PotentialAndLTail(Projection());
+    itsV=std::move(p.v); itsLTail=p.lTail;
 }
 
 hmat_t<double> DeltaDensityFitter::Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const

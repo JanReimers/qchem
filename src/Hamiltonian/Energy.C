@@ -43,6 +43,26 @@ struct EnergyTerm
     EnergyRole            role = EnergyRole::Potential;
 };
 
+//! \brief A NUMERICAL APPROXIMATION whose delivered error the energy pass can ESTIMATE from what it already holds: the key of
+//! \c EnergyBreakdown::AddErrorEstimate, and of the SCF trace's error/epsilon columns (OpenWork "Error/ε columns in the iteration log",
+//! user 2026-12-29).  Each is an ESTIMATE in Ha, never a bound; a probe, so nothing in an SCF reads it.  How each measured against the truth:
+//! doc/Records/ErrorColumns.md.
+enum class ErrorSource
+{
+    //! The XC quadrature, by its electron count: \f$\tfrac43|E_{xc}|\,|\int\rho-N|/N\f$, the first-order XC energy of a density scaled by the
+    //! count's error (\f$E_x\propto\lambda^{4/3}\f$).  ERRS EITHER WAY (the count can cancel between regions).  Covered by the mesh pilot, the audits.
+    XCMesh,
+    //! The Hartree density's own points (a raster, a \f$\delta\f$ fit's mesh), by their electron count: \f$2E_H|\int\tilde\rho-N|/N\f$, the
+    //! \c HartreeChargeEnergy diagnostic.  ERRS EITHER WAY, as \c XCMesh; it cannot see a raster's alias past G = 0.
+    HartreeMesh,
+    //! The density ball's cut: the Hartree energy beyond the last \f$G\f$, extrapolated from the outermost layers' decay (\c
+    //! Fitting::FirstOrderDensityFit::BallTail).  ERRS EITHER WAY, by a few.
+    DensityBall,
+    //! The \f$\delta\f$ Hartree's cut in \f$l\f$: a calibrated share of what the last four \f$l\f$ made (\c
+    //! qcMesh::CoulombOperator::PotentialAndLTail).  ERRS HIGH, by 4 in the median.
+    HartreeLMax,
+};
+
 //! \brief The CHARGE accounting of the same density -- the structure the user asked for
 //! (\f$\{N,\rho_\uparrow,\rho_\downarrow,\text{lost},\text{atoms}\{\rho_{i\uparrow},\rho_{i\downarrow},m_i\}\}\f$), grown as far
 //! as the terms can fill it.  \c lost is the signed charge the collocation grid could not represent,
@@ -117,6 +137,13 @@ public:
     //! The formula the weight came with ("(E+A)/2 ..."), for the report beside the number; empty when \c GetSigmaToZeroEnergy is nullopt.
     const std::string& SigmaToZeroFormula() const [[clang::lifetimebound]] { return itsSigmaToZeroFormula; }
 
+    //! \brief The estimated error (Ha) approximation \a s puts into the energy at this density; two terms' estimates of one source keep the
+    //! WORST (never their sum: the signs are unknown).  Reported, never summed into an energy.
+    void AddErrorEstimate(ErrorSource s, double Ha);
+    //! ... and its value; nullopt when no term of this run makes that approximation.
+    std::optional<double> ErrorEstimate(ErrorSource s) const;
+    const std::map<ErrorSource,double>& ErrorEstimates() const [[clang::lifetimebound]] {return itsErrorEstimates;}
+
     double operator[](std::string_view name) const;   //!< a contribution's E; 0 if absent
     double Diagnostic(std::string_view name) const;   //!< a diagnostic;       0 if absent
     bool   Has(std::string_view name) const;
@@ -160,6 +187,7 @@ private:
     double RoleSum(EnergyRole a, EnergyRole b) const;
     std::vector<std::pair<std::string,EnergyTerm>> itsTerms;         //!< insertion-ordered; names unique
     std::vector<std::pair<std::string,double>>     itsDiagnostics;   //!< insertion-ordered; names unique
+    std::map<ErrorSource,double> itsErrorEstimates;   //!< Ha, >= 0 (\c AddErrorEstimate)
     std::optional<double> itsSigmaToZeroWeight;    //!< the occupation rule's w (\c AddEntropy); nullopt = no smeared fill stamped one
     std::string           itsSigmaToZeroFormula;   //!< ...and the formula it came with
 };
