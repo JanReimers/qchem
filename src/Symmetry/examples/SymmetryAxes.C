@@ -12,7 +12,7 @@ int main()
     const std::vector<SymPoint> water{{8, place(0,0.12)}, {1, place(1.43,-0.98)}, {1, place(-1.43,-0.98)}};    // bohr
 
     const AbelianGroup group = BuildAbelianGroup(water, 1e-4);
-    const auto found = SymmetryAxes::Find(water, group.ops);
+    const auto found = SymmetryAxes::Detect(water, group.ops);
     if (!found) {std::println("{}", found.Error()); return 1;}
     const SymmetryAxes& axes = *found;
     for (int j=0; j<3; j++) std::println("axis {}: ({:.3f} {:.3f} {:.3f})", j, axes.Axes()(0,j), axes.Axes()(1,j), axes.Axes()(2,j));

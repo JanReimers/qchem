@@ -1585,13 +1585,13 @@ std::shared_ptr<const BasisSet::Real_BS> GaussianBasisRecipe::Make(const Structu
     return b;
 }
 
-std::vector<Symmetry::SymOp> SolidSetup::KeptOps(const Lattice_3D& at) const
+Symmetry::StructureSymmetryPtr SolidSetup::KeptSymmetry(const Lattice_3D& at) const
 {
-    if (!imposed) return {Symmetry::SymOp{Matrix3D<double>(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}};
-    return DetectedOps(at);
+    if (!imposed) return at.SymmetryUnder({Symmetry::SymOp{Matrix3D<double>(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}});
+    return DetectedSymmetry(at);
 }
 
-std::vector<Symmetry::SymOp> SolidSetup::DetectedOps(const Lattice_3D& at) const
+Symmetry::StructureSymmetryPtr SolidSetup::DetectedSymmetry(const Lattice_3D& at) const
 {
     std::vector<Symmetry::SymOp> ops=spins.empty() ? at.GetSpaceGroup().Ops() : at.ShubnikovOps(spins);
     if (!subgroupW.empty())   // a STATED subgroup: the detected ops it lists (its spin-preserving ones), as every imposition keeps
@@ -1600,7 +1600,7 @@ std::vector<Symmetry::SymOp> SolidSetup::DetectedOps(const Lattice_3D& at) const
             if (op.sigma!=Symmetry::SpinAction::None) return true;
             return std::ranges::none_of(subgroupW, [&](const auto& W){ return Symmetry::SameLinearPart(W, op.W, 1e-6); });
         });
-    return ops;
+    return at.SymmetryUnder(ops);
 }
 
 //! The recipe with its trim cleared: the basis every what-if question starts from.

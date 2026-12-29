@@ -6,7 +6,7 @@ import qchem.Structure;
 import qchem.BasisSet;
 import qchem.BasisSet.Lattice.BasisSet;   // VetStageTrim / VetTrimResult (the re-vet at R), LMultipletTrim
 import qchem.Structure.MeshFactory;       // MakeMeshMaker (the re-vet's mesh maker at the point's cell)
-import qchem.Symmetry.SymOp;              // SymOp: KeptOps' answer (the imposed group's check)
+import qchem.Symmetry.StructureSymmetry;  // KeptSymmetry's answer (the imposed group's check)
 import qchem.Reporting;                   // report::Scope (the re-vet files its verdict one level in)
 import qchem.Blaze;                       // blazem::eigen (the largest principal stretch)
 
@@ -136,7 +136,7 @@ Outcome<SolidGeometryPoint, PESFailure> SolidGeometryModel::At(const std::option
     // THROW, not an Outcome: every driver that moves atoms off the group runs a lower-group setup, so this is a wiring defect.
     if (S.imposed && (moved>0.0 || cellMoved))
     {
-        if (const size_t now=S.KeptOps(latR).size(), was=S.KeptOps(S.lattice).size(); now<was)
+        if (const size_t now=S.KeptSymmetry(latR)->NumOps(), was=S.KeptSymmetry(S.lattice)->NumOps(); now<was)
             throw std::invalid_argument("SolidSession::ConvergeAt: these positions keep "+std::to_string(now)+" of the imposed group's "+std::to_string(was)
                                         +" operations -- step through a map that keeps the group (WyckoffMap, CellWyckoffMap), or resolve a new setup with the lower group");
     }

@@ -9,7 +9,7 @@ module;
 //! The groups that sort a molecule's orbitals (\ref SymmetryCharacterTable_usage "qchem.Symmetry.Molecule.CharacterTable") have three perpendicular axes such that every operation
 //! keeps or reverses each of the coordinates along them.  A set of points that has the symmetry of a cube, turned into these axes, therefore has the molecule's symmetry too.
 //!
-//! \c SymmetryAxes::Find gets the operations as a search for the group found them, exact only to that search's tolerance.  It takes the axes from the atoms again, so the axes
+//! \c SymmetryAxes::Detect gets the operations as a search for the group found them, exact only to that search's tolerance.  It takes the axes from the atoms again, so the axes
 //! and the operations it gives back are as exact as the coordinates.
 //!
 //! \anchor SymmetryAxes_usage
@@ -18,7 +18,7 @@ module;
 export module qchem.Symmetry.Molecule.SymmetryAxes;
 import std.compat;
 export import qchem.Symmetry.Molecule.PointGroup;      // SymPoint, SymOp, Matrix3D
-export import qchem.Symmetry.SymmetryRelatedAtoms;
+export import qchem.Symmetry.StructureSymmetry;
 export import qchem.Outcome;
 
 export namespace qchem::Symmetry::Molecule
@@ -26,11 +26,11 @@ export namespace qchem::Symmetry::Molecule
 
 //! \brief The axes of one molecule's group, and the group's operations as exact as the atoms give them.
 //!
-//! Operations are numbered in the order in which \c Find received them.
+//! Operations are numbered in the order in which \c Detect received them.
 class SymmetryAxes
 {
 public:
-    using Found=Outcome<SymmetryAxes,std::string>;
+    using Detected=Outcome<SymmetryAxes,std::string>;
     //! \brief The axes of the group \a ops of the atoms \a pts.
     //!
     //! The operations are Cartesian, have no translation, and act about the centre of the atoms.  Fails, and says why, when some operation does more than change signs on
@@ -40,7 +40,7 @@ public:
     //!
     //! An axis that no operation fixes is taken from x, y, z.  The axes are numbered and pointed so that each lies close to x, y, z: a molecule that is lined up with those
     //! gets exactly them.
-    static Found Find(const std::vector<SymPoint>& pts, const std::vector<SymOp>& ops);
+    static Detected Detect(const std::vector<SymPoint>& pts, const std::vector<SymOp>& ops);
 
     //! The axes, as the columns of an orthogonal matrix.  They may be left-handed.
     const Matrix3D<double>& Axes() const [[clang::lifetimebound]] {return itsAxes;}
@@ -48,18 +48,18 @@ public:
     const Matrix3D<double>& Signs(size_t op) const [[clang::lifetimebound]] {return itsSigns.at(op);}
     //! The operations on Cartesian points: each has the translation that keeps the centre of the atoms in place.
     const std::vector<SymOp>& Ops() const [[clang::lifetimebound]] {return itsOps;}
-    //! The atoms as these operations move them.
-    const SymmetryRelatedAtoms& Atoms() const [[clang::lifetimebound]] {return itsAtoms;}
+    //! The group of these operations, with the atoms.
+    const StructureSymmetryPtr& Symmetry() const [[clang::lifetimebound]] {return itsSymmetry;}
     //! The largest distance, in bohr, between the image of an atom and the atom it should land on.
     double LargestMiss() const {return itsMiss;}
 
 private:
-    SymmetryAxes(const Matrix3D<double>& axes, std::vector<Matrix3D<double>> signs, std::vector<SymOp> ops, SymmetryRelatedAtoms atoms, double miss);
+    SymmetryAxes(const Matrix3D<double>& axes, std::vector<Matrix3D<double>> signs, std::vector<SymOp> ops, StructureSymmetryPtr symmetry, double miss);
 
     Matrix3D<double>              itsAxes;
     std::vector<Matrix3D<double>> itsSigns;
     std::vector<SymOp>            itsOps;
-    SymmetryRelatedAtoms          itsAtoms;
+    StructureSymmetryPtr          itsSymmetry;
     double                        itsMiss;
 };
 

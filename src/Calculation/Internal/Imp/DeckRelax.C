@@ -2,6 +2,7 @@
 // Part of qchem.Deck.Internal (D-DECK-SRP, lane A 2026-12-17): the deck's shared implementation, imported by qchem.Deck's Imp units only.
 module qchem.Deck.Internal;
 import std.compat;
+import qchem.Symmetry.StructureSymmetry;   // the group a relaxation or a gradient keeps
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.Reporting;
@@ -148,24 +149,22 @@ RelaxResult RunRelax(const RunSpec& spec, const RunSpec::PostAction& a, std::uni
     // THE SESSION: the converged run is its first point (no second SCF); every later point carries D and samples on its rasters.
     SolidSession session(std::move(calc), stages);
     const PESGeometry ref=session.Reference();
-    // THE MAP: the group the geometry keeps (DetectedOps on a free run, the setup's kept ops on an imposed one; P1 for group none).
-    const std::vector<Symmetry::SymOp> ops= a.group==PA::RelaxGroup::None ? S->KeptOps(S->lattice)
-                                          : S->imposed ? S->KeptOps(S->lattice) : S->DetectedOps(S->lattice);
-    double aMax=0.0;   // the map's symmetry check at the detection tolerance, in bohr (as MakeSolidGeometryRun)
-    for (size_t j=0;j<3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(0,j)*(*ref.cell)(0,j)+(*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)));
+    // THE MAP: the group the geometry keeps (the detected one on a free run, the setup's kept one on an imposed run; P1 for group none).
+    const bool keepsDetectedGroup = a.group!=PA::RelaxGroup::None && !S->imposed;
+    const Symmetry::StructureSymmetryPtr symmetry= keepsDetectedGroup ? S->DetectedSymmetry(S->lattice) : S->KeptSymmetry(S->lattice);
     std::unique_ptr<const CoordinateMap> map;
     size_t nInt=0, nCell=0;
     if (a.cell)
     {
         if (!(S->opts.solid.cellStrainAllowance>0.0))
             throw std::logic_error("relax: a cell relax on a setup with no strain allowance (ApplyRelaxPolicies sets one)");
-        auto m=std::make_unique<const CellWyckoffMap>(ref, ops, ElasticModel{}, 1e-4*aMax);
+        auto m=std::make_unique<const CellWyckoffMap>(ref, symmetry);
         nInt=m->InternalDimension(); nCell=m->CellDimension(); map=std::move(m);
     }
-    else { auto m=std::make_unique<const WyckoffMap>(ref, ops, 1e-4*aMax); nInt=m->Dimension(); map=std::move(m); }
-    out.record["map"]={{"groupOrder",ops.size()},{"wyckoffParameters",nInt},{"strains",nCell},
+    else { auto m=std::make_unique<const WyckoffMap>(ref, symmetry); nInt=m->Dimension(); map=std::move(m); }
+    out.record["map"]={{"groupOrder",symmetry->NumOps()},{"wyckoffParameters",nInt},{"strains",nCell},
                        {"group",NameOf(a.group,kRelaxGroup)},{"strainAllowance",S->opts.solid.cellStrainAllowance}};
-    std::cout<<"[relax] "<<nInt<<" Wyckoff parameter(s) + "<<nCell<<" strain(s) of a "<<ops.size()<<"-op group; the converged run is point 0"<<std::endl;
+    std::cout<<"[relax] "<<nInt<<" Wyckoff parameter(s) + "<<nCell<<" strain(s) of a "<<symmetry->NumOps()<<"-op group; the converged run is point 0"<<std::endl;
 
     // THE WRITE-BACK: after every point, the lowest-energy one so far as a deck that resumes the relax (and starts the next run from it).
     const std::string base=spec.StructureName();

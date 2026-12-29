@@ -31,7 +31,7 @@ import qchem.Symmetry.Lattice_3D.BlochQN;       // Getk: a band block's crystal 
 import qchem.Symmetry.Lattice_3D.BandPathHPKOT; // MakeHPKOTPath: the standard band path (HPKOT), keyed on a CrystalIdentity
 import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // the identify-and-standardize face: spglib's and ours
 import qchem.Symmetry.Group;                   // TranslationGroup: what the periodic A1 set forces (Group face step 3a)
-import qchem.Symmetry.SymmetryRelatedAtoms;    // where the fold takes each +U site
+import qchem.Symmetry.StructureSymmetry;       // where the fold takes each +U site; the group a relaxation keeps
 import qchem.Symmetry.Lattice_3D.Fold;         // MapsMeshOntoItself: a +U k-sum completion needs a fold that respects the mesh
 import qchem.ChargeDensity.DensitySampler;     // LatticeSummedSet: the periodic A1 set + its translations
 import qchem.Blaze;                            // blazem::conj (the u_bands weights)
@@ -1116,13 +1116,12 @@ static void FillHubbardKSumImages(std::vector<qchem::Hamiltonian::HubbardManifol
     for (const auto& M : hubbard)
         if (!M.kSumImages.empty()) return;                                                            // a caller who filled them keeps them
     const auto& st=lat.GetUnitCell();
-    std::vector<rvec3_t> frac; std::vector<int> Z;
-    for (const Site& a : st.Sites()) { frac.push_back(st.ToFractional(a.R)); Z.push_back(a.Z); }
     std::vector<qchem::Symmetry::SymOp> fold;
     for (const Matrix3D<double>& W : imposition->foldDirect) fold.push_back({W, rvec3_t(0,0,0)});
     const double tol=1e-6*st.GetMaximumCellEdge();   // the imposition snapped the cell onto its group (machine-exact positions)
-    const auto atoms=qchem::Symmetry::SymmetryRelatedAtoms::Find(st.GetCellMatrix(), Z, frac, fold, tol);
-    if (!atoms) throw std::logic_error("HubbardKSumCompletion: the imposed fold group does not fit the cell's atoms: "+atoms.Error());
+    const auto found=st.DetectSymmetry(fold, tol);
+    if (!found) throw std::logic_error("HubbardKSumCompletion: the imposed fold group does not fit the cell's atoms: "+found.Error());
+    const qchem::Symmetry::SymmetryRelatedAtoms& atoms=**found;
     for (const Matrix3D<double>& W : imposition->foldDirect)
         if (!SL::MapsMeshOntoItself(Transpose(W), N, kShift))
             policy::Refuse("HubbardKSumCompletion", "+U on this folded k mesh refused",
@@ -1130,19 +1129,19 @@ static void FillHubbardKSumImages(std::vector<qchem::Hamiltonian::HubbardManifol
                            "irreducible blocks' stars are not orbits of the fold group and the +U occupations cannot be completed exactly -- "
                            "To fix this, please state a Gamma-centred mesh (no kShift), or run free (imposeSymmetry false)");
     std::vector<std::vector<qchem::Hamiltonian::HubbardKSumImage>> images(hubbard.size());
-    for (size_t g=0;g<atoms->NumOps();g++)
+    for (size_t g=0;g<atoms.NumOps();g++)
     {
         for (size_t src=0;src<hubbard.size();src++)
         {
             size_t target=hubbard.size();
             for (size_t t=0;t<hubbard.size();t++)
-                if (hubbard[t].l==hubbard[src].l && hubbard[t].site==atoms->ImageOf(g, hubbard[src].site)) { target=t; break; }
+                if (hubbard[t].l==hubbard[src].l && hubbard[t].site==atoms.ImageOf(g, hubbard[src].site)) { target=t; break; }
             if (target==hubbard.size())
                 policy::Refuse("HubbardKSumCompletion", "+U on this imposed, folded run refused",
                                "the imposed group carries manifold (site "+std::to_string(hubbard[src].site)+", l="+std::to_string(hubbard[src].l)
                                +") onto a site that carries no such manifold: the +U list breaks the symmetry the run imposes -- To fix this, "
                                "please give every symmetry-equivalent site the same manifold, or run free (imposeSymmetry false)");
-            images[target].push_back({src, atoms->Rotations()[g]});
+            images[target].push_back({src, atoms.Rotations()[g]});
         }
     }
     for (size_t t=0;t<hubbard.size();t++)
@@ -4898,10 +4897,9 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
         // The ground state's group: the Shubnikov ops of the decoration the run was BUILT with (all-zero = the space group),
         // and the atoms -- both asked of the held lattice.
         const UnitCell& cell=itsImp->lat->GetUnitCell();
-        std::vector<int> Z; std::vector<rvec3_t> frac;
-        for (const Site& a : cell.Sites()) { Z.push_back(a.Z); frac.push_back(cell.ToFractional(a.R)); }
-        const auto qmesh=ref.QMesh(Nq);
-        if (qmesh) stars=qchem::Response::FoldQMesh(*qmesh, itsImp->lat->ShubnikovOps(itsImp->setup->decoration), cell.GetCellMatrix(), Z, frac, cs, perturbed);
+        const auto symmetry=cell.DetectSymmetry(itsImp->lat->ShubnikovOps(itsImp->setup->decoration), 1e-6*cell.GetMaximumCellEdge());
+        if (!symmetry) throw std::invalid_argument("the q stars: the ground state's group is not the structure's: "+symmetry.Error());
+        if (const auto qmesh=ref.QMesh(Nq)) stars=qchem::Response::FoldQMesh(*qmesh, **symmetry, cell.GetCellMatrix(), cs, perturbed);
     }
     // THE LITTLE GROUP of each (q, J) (KAxisPlan P5): the ground state's group MEASURED on the orbitals (ruling 1), offered the
     // Shubnikov ops of the decoration the run was built with.  ⚠ COLLINEAR: a σ op relabels the up/down blocks (MakeOrbitalImages).
@@ -5322,16 +5320,12 @@ SolidGeometryRun MakeSolidGeometryRun(std::shared_ptr<const SolidSetup> setup, s
     if (relaxCell && !(setup->opts.solid.cellStrainAllowance>0.0))
         throw std::invalid_argument("MakeSolidGeometryRun: a cell relaxation needs RunOptions::cellStrainAllowance > 0 -- every size is "
                                     "frozen on the reference cell grown by it, so the session can follow the cell (CellHalf_Design §3)");
-    const std::vector<Symmetry::SymOp> ops=setup->KeptOps(setup->lattice);
+    const Symmetry::StructureSymmetryPtr symmetry=setup->KeptSymmetry(setup->lattice);
     SolidGeometryRun run;
     run.surface=std::make_unique<SolidSession>(setup, std::move(schedule), std::move(onIteration), carry);
-    // The map's symmetry check at the DETECTION tolerance (GetSpaceGroup's 1e-4, fractional), in bohr along the longest lattice vector:
-    // a reference the session accepts as having these ops must not be refused by the map that keeps them.
     const PESGeometry ref=run.surface->Reference();
-    double aMax=0.0;
-    for (size_t j=0;j<3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(0,j)*(*ref.cell)(0,j)+(*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)));
-    if (relaxCell) run.map=std::make_unique<const CellWyckoffMap>(ref, ops, ElasticModel{}, 1e-4*aMax);
-    else           run.map=std::make_unique<const WyckoffMap>(ref, ops, 1e-4*aMax);
+    if (relaxCell) run.map=std::make_unique<const CellWyckoffMap>(ref, symmetry);
+    else           run.map=std::make_unique<const WyckoffMap>(ref, symmetry);
     return run;
 }
 

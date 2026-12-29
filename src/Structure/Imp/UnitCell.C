@@ -406,6 +406,13 @@ Symmetry::Lattice_3D::SpaceGroup UnitCell::DetectSpaceGroup(double tolLength) co
     const double angle=tolLength/std::max(1.0, GetMaximumCellEdge());
     return DetectClosed(*this, Symmetry::GroupTolerance{.length=tolLength, .angle=angle}).first;
 }
+Symmetry::StructureSymmetry::Detected UnitCell::DetectSymmetry(const std::vector<Symmetry::SymOp>& ops, double tolLength) const
+{
+    std::vector<int>     Z;
+    std::vector<rvec3_t> f;
+    for (const Site& a : static_cast<const Structure&>(*this).Sites()) {Z.push_back(a.Z); f.push_back(ToFractional(a.R));}
+    return Symmetry::StructureSymmetry::Detect(GetCellMatrix(), Z, f, ops, tolLength);
+}
 
 void UnitCell::Save(StateSink& s) const
 {

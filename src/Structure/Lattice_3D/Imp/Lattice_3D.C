@@ -7,7 +7,7 @@ import std.compat;
 
 import qchem.Blaze; //for op!= on blaze iterators (range-for over rvec3vec_t)
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
-import qchem.Symmetry.SymmetryRelatedAtoms;   // SiteRotations: which operations leave an atom in place
+import qchem.Symmetry.StructureSymmetry;   // SiteRotations, SymmetryUnder
 
 namespace qchem {
 
@@ -76,14 +76,17 @@ std::vector<rmat3_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<in
     const Structure& st = itsUnitCell;
     assert(atom<st.GetNumAtoms() && "SiteRotations: atom index outside the cell");
     std::vector<int> sp = spins.empty() ? std::vector<int>(st.GetNumAtoms(),0) : spins;
-    std::vector<int> Z; std::vector<rvec3_t> f;
-    for (const Site& a : st.Sites()) { Z.push_back(a.Z); f.push_back(itsUnitCell.ToFractional(a.R)); }
     std::vector<SL::SymOp> keepSpin;
     for (const SL::SymOp& op : ShubnikovOps(sp, tol)) if (op.sigma==Symmetry::SpinAction::None) keepSpin.push_back(op);
+    return SymmetryUnder(keepSpin, tol)->RotationsAbout(atom);
+}
+
+Symmetry::StructureSymmetryPtr Lattice_3D::SymmetryUnder(const std::vector<Symmetry::SymOp>& ops, std::optional<double> tolLength) const
+{
     // ShubnikovOps placed every atom within tol of an atom of its species along each lattice vector: at most 3 tol in bohr.
-    const auto atoms=Symmetry::SymmetryRelatedAtoms::Find(itsUnitCell.GetCellMatrix(), Z, f, keepSpin, 4.0*tol);
-    if (!atoms) throw std::logic_error("Lattice_3D::SiteRotations: the detected operations do not fit the atoms: "+atoms.Error());
-    return atoms->RotationsAbout(atom);
+    auto found=itsUnitCell.DetectSymmetry(ops, 4.0*tolLength.value_or(itsSymmetryTol));
+    if (!found) throw std::logic_error("Lattice_3D::SymmetryUnder: the operations are not this lattice's: "+found.Error());
+    return found.TakeValue();
 }
 
 std::vector<rmat3_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres, double tol) const

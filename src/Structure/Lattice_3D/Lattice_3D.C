@@ -9,6 +9,7 @@ export import qchem.UnitCell;
 import qchem.StateSink;   // Save
 export import qchem.ReciprocalLattice;
 export import qchem.KMesh;
+import qchem.Symmetry.StructureSymmetry;              // StructureSymmetryPtr (SymmetryUnder)
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;   // the crystal OWNS its space group (2026-08-01, plan §6a)
 
 namespace qchem {
@@ -101,6 +102,11 @@ public:
     //! \a tolLength: bohr, the lattice's own when unstated.
     std::vector<Symmetry::Lattice_3D::SymOp> ShubnikovOps(const std::vector<int>& spins,
                                                           std::optional<double> tolLength={}) const;
+
+    //! \brief How \a ops, a group that this lattice's detection found (or a subgroup of one), moves the cell's atoms.
+    //!
+    //! \a tolLength is the detection's, the lattice's own when unstated.  Throws \c std::logic_error for operations that are not this lattice's.
+    Symmetry::StructureSymmetryPtr SymmetryUnder(const std::vector<Symmetry::SymOp>& ops, std::optional<double> tolLength={}) const;
 
     //! \brief THE SITE ROTATIONS of atom \a atom (cell atom order): the CARTESIAN rotation parts
     //! \f$R=AWA^{-1}\f$ of the ops of the decoration's Shubnikov group that fix the atom

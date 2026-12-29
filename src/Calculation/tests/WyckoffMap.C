@@ -18,6 +18,8 @@
 #include <stdexcept>
 #include <vector>
 import qchem.WyckoffMap;
+import qchem.Symmetry.StructureSymmetry;
+import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.Types;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
@@ -139,6 +141,17 @@ SpaceGroup Detect(const rmat3_t& A, const std::vector<rvec3_t>& R, const std::ve
     for (size_t a=0;a<R.size();++a) basis.push_back({Z[a], Ainv*R[a]});
     return SpaceGroup::Detect(A, basis);
 }
+//! How \a ops moves the atoms of \a g.  THROWS when it is not their group to 1e-6 bohr.
+Symmetry::StructureSymmetryPtr Under(const PESGeometry& g, const std::vector<Symmetry::SymOp>& ops)
+{
+    const rmat3_t Ainv=Invert(*g.cell);
+    std::vector<rvec3_t> f;
+    for (const rvec3_t& r : g.R) f.push_back(Ainv*r);
+    auto found=Symmetry::StructureSymmetry::Detect(*g.cell, g.Z, f, ops, 1e-6);
+    if (!found) throw std::invalid_argument(found.Error());
+    return found.TakeValue();
+}
+Symmetry::StructureSymmetryPtr Under(const PESGeometry& g, const SpaceGroup& G) {return Under(g, G.Ops());}
 
 //! Golden-section minimum of a 1-d function on [lo, hi] (the independent route: it never touches the map).
 double GoldenMin(const std::function<double(double)>& E, double lo, double hi, double tol=1e-10)
@@ -192,9 +205,8 @@ TEST_P(WyckoffMapBoth, RutileHasOneFreeParameterAndTheOptimizerFindsItsMinimum)
     const SpaceGroup G=Detect(RutileA, R0, RutileZ);
     ASSERT_EQ(G.Order(), 16u) << "P4₂/mnm";
     ASSERT_FALSE(G.isSymmorphic());
-    const WyckoffMap map(S.Reference(), G);
+    const WyckoffMap map(S.Reference(), Under(S.Reference(), G));
     EXPECT_EQ(map.Dimension(), 1u) << "Ti 2a has no free parameter, O 4f has u";
-    EXPECT_EQ(map.Orbits(), 2u);
     EXPECT_EQ(map.HeldModes(), 0u) << "P4₂/mnm is not polar";
     EXPECT_LT(map.Asymmetry(map.Start()), 1e-12);
 
@@ -221,7 +233,7 @@ TEST_P(WyckoffMapBoth, AsymmetricForceNoiseNeverLeavesTheGroup)
 {
     const auto R0=Cartesian(RutileA, RutileFrac(0.28));
     PeriodicPairSurface S(RutileA, R0, RutileZ, IonPair, ivec3_t(4,4,6), /*noise*/1e-3);
-    const WyckoffMap map(S.Reference(), Detect(RutileA, R0, RutileZ));
+    const WyckoffMap map(S.Reference(), Under(S.Reference(), Detect(RutileA, R0, RutileZ)));
     // The noise carries a symmetric part, which moves the minimum: the claim here is the GROUP, not the optimum.
     OptimizerOptions o=Tight(); o.maxGradient=1e-6; o.rmsGradient=1e-6; o.maxStep=1e-5;
     auto out=GeometryOptimizer(S, map, With(o)).Run();
@@ -229,7 +241,7 @@ TEST_P(WyckoffMapBoth, AsymmetricForceNoiseNeverLeavesTheGroup)
     for (const auto& R : S.visited)
     {
         PESGeometry g{RutileA, R, RutileZ};
-        const WyckoffMap at(g, Detect(RutileA, R0, RutileZ));   // THROWS if R is off the group by more than 1e-6 bohr
+        const WyckoffMap at(g, Under(g, Detect(RutileA, R0, RutileZ)));   // Under THROWS if R is off the group by more than 1e-6 bohr
         EXPECT_LT(at.Asymmetry(at.Start()), 1e-12);
         EXPECT_EQ(Detect(RutileA, R, RutileZ).Order(), 16u);
     }
@@ -247,7 +259,7 @@ TEST_P(WyckoffMapBoth, WurtziteIsPolarAndItsFloatingOriginIsHeld)
     PeriodicPairSurface S(A, R0, Z, IonPair, ivec3_t(6,6,4));
     const SpaceGroup G=Detect(A, R0, Z);
     ASSERT_EQ(G.Order(), 12u) << "P6₃mc";
-    const WyckoffMap map(S.Reference(), G);
+    const WyckoffMap map(S.Reference(), Under(S.Reference(), G));
     EXPECT_EQ(map.Dimension(), 2u) << "Zn 2b z and O 2b z";
     EXPECT_EQ(map.HeldModes(), 1u) << "the c axis is polar: the common z shift is a zero mode";
 
@@ -270,7 +282,8 @@ TEST(WyckoffMap, P1HasThreeNParametersAndHoldsTheTranslations)
     const rmat3_t A=Columns(rvec3_t(7.0,0.3,0.1), rvec3_t(0.4,6.5,-0.2), rvec3_t(0.2,0.5,8.1));
     const std::vector<rvec3_t> R={A*rvec3_t(0.1,0.2,0.3), A*rvec3_t(0.55,0.6,0.71)};
     Symmetry::SymOp E{rmat3_t(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)};
-    const WyckoffMap map(PESGeometry{A, R, {11,9}}, std::vector<Symmetry::SymOp>{E});
+    const PESGeometry ref{A, R, {11,9}};
+    const WyckoffMap map(ref, Under(ref, std::vector<Symmetry::SymOp>{E}));
     EXPECT_EQ(map.Dimension(), 6u);
     EXPECT_EQ(map.HeldModes(), 3u);
     const rvec_t q=map.Start();
@@ -281,16 +294,17 @@ TEST(WyckoffMap, Refusals)
 {
     const auto R0=Cartesian(RutileA, RutileFrac(0.3));
     const SpaceGroup G=Detect(RutileA, R0, RutileZ);
-    EXPECT_THROW(WyckoffMap(PESGeometry{std::nullopt, R0, RutileZ}, G), std::invalid_argument) << "no cell: a molecule maps Cartesian";
+    const auto moves=Under(PESGeometry{RutileA, R0, RutileZ}, G);
+    EXPECT_THROW(WyckoffMap(PESGeometry{std::nullopt, R0, RutileZ}, moves), std::invalid_argument) << "no cell: a molecule maps Cartesian";
+    EXPECT_THROW(WyckoffMap(PESGeometry{RutileA, R0, RutileZ}, nullptr), std::invalid_argument);
+    EXPECT_THROW(CellWyckoffMap(PESGeometry{RutileA, R0, RutileZ}, nullptr), std::invalid_argument);
+    EXPECT_THROW(WyckoffMap(PESGeometry{RutileA, {}, {}}, moves), std::invalid_argument);
+    EXPECT_THROW(WyckoffMap(PESGeometry{RutileA, {R0[0], R0[1]}, {22,22}}, moves), std::invalid_argument) << "another number of atoms";
     auto broken=R0; broken[2].x+=0.01;
-    EXPECT_THROW(WyckoffMap(PESGeometry{RutileA, broken, RutileZ}, G), std::invalid_argument) << "the reference is off the group";
-    auto swapped=RutileZ; swapped[0]=8; swapped[2]=22;
-    EXPECT_THROW(WyckoffMap(PESGeometry{RutileA, R0, swapped}, G), std::invalid_argument) << "an op maps an atom onto another species";
-    // Not a group: the 4₂ screw alone, without its powers.
-    std::vector<Symmetry::SymOp> open;
-    for (const auto& op : G.Ops()) if (op.tau.z>0.25) {open.push_back({op.W, op.tau}); break;}
-    EXPECT_THROW(WyckoffMap(PESGeometry{RutileA, R0, RutileZ}, open), std::exception);
-    const WyckoffMap map(PESGeometry{RutileA, R0, RutileZ}, G);
+    EXPECT_THROW(WyckoffMap(PESGeometry{RutileA, broken, RutileZ}, moves), std::invalid_argument) << "the reference is off the group";
+    auto near=R0; near[2].x+=1e-5;
+    EXPECT_NO_THROW(WyckoffMap(PESGeometry{RutileA, near, RutileZ}, moves)) << "off by less than the detection allows";
+    const WyckoffMap map(PESGeometry{RutileA, R0, RutileZ}, moves);
     EXPECT_THROW((void)map.At(rvec_t(2, 0.0)), std::invalid_argument);
     EXPECT_THROW((void)map.Gradient(map.Start(), PESPoint{.energy=0.0, .forces=std::vector<rvec3_t>{rvec3_t(0,0,0)}}), std::invalid_argument);
     EXPECT_THROW((void)map.Gradient(map.Start(), PESPoint{}), std::invalid_argument) << "no forces";
@@ -417,7 +431,7 @@ TEST(CellWyckoffMap, TheFreeStrainsAreTheGroups)
     for (const auto& c : cases)
     {
         const SpaceGroup G=Detect(c.A, c.R, c.Z);
-        const CellWyckoffMap map(PESGeometry{c.A, c.R, c.Z}, G);
+        const CellWyckoffMap map(PESGeometry{c.A, c.R, c.Z}, Under(PESGeometry{c.A, c.R, c.Z}, G));
         EXPECT_EQ(map.CellDimension(), c.cellDim) << c.name;
         EXPECT_EQ(map.InternalDimension(), c.intDim) << c.name;
         const rmat3_t Ainv=Invert(c.A);
@@ -441,7 +455,8 @@ TEST(CellWyckoffMap, TheFreeStrainsAreTheGroups)
         const PESGeometry g=map.At(q);
         EXPECT_EQ(Detect(*g.cell, g.R, g.Z).Order(), G.Order()) << c.name;
     }
-    const CellWyckoffMap p1(PESGeometry{RutileA, Cartesian(RutileA, RutileFrac(0.3)), RutileZ}, P1());
+    const PESGeometry rutile{RutileA, Cartesian(RutileA, RutileFrac(0.3)), RutileZ};
+    const CellWyckoffMap p1(rutile, Under(rutile, P1()));
     EXPECT_EQ(p1.CellDimension(), 6u) << "triclinic: all six strains";
     EXPECT_EQ(p1.InternalDimension(), 18u);
     EXPECT_EQ(p1.HeldModes(), 3u);
@@ -455,7 +470,7 @@ TEST(CellWyckoffMap, TheGradientIsTheFiniteDifferenceOfTheEnergyThroughTheMap)
     PeriodicPairSurface S(RutileA, R0, RutileZ, IonPair, kCutoff);
     for (const bool triclinic : {true, false})
     {
-        const CellWyckoffMap map=triclinic ? CellWyckoffMap(S.Reference(), P1()) : CellWyckoffMap(S.Reference(), Detect(RutileA, R0, RutileZ));
+        const CellWyckoffMap map=triclinic ? CellWyckoffMap(S.Reference(), Under(S.Reference(), P1())) : CellWyckoffMap(S.Reference(), Under(S.Reference(), Detect(RutileA, R0, RutileZ)));
         // Away from the reference in every coordinate: under a general (triclinic) strain F and σ do not commute.
         rvec_t q=map.Start();
         for (size_t i=0;i<q.size();++i) q[i]+=(i<map.InternalDimension() ? 0.05 : 0.25)*std::sin(1.0+2.0*i);
@@ -479,7 +494,7 @@ TEST(CellWyckoffMap, TheGradientIsTheFiniteDifferenceOfTheEnergyThroughTheMap)
         for (size_t i=0;i<n;++i) for (size_t j=0;j<n;++j) EXPECT_NEAR(H(i,j), H(j,i), 1e-15);
         for (size_t k=map.InternalDimension();k<n;++k) EXPECT_GT(H(k,k), 0.0);
     }
-    EXPECT_THROW((void)CellWyckoffMap(S.Reference(), P1()).Gradient(rvec_t(24, 0.0), PESPoint{.energy=0.0, .forces=std::vector<rvec3_t>(6, rvec3_t(0,0,0))}),
+    EXPECT_THROW((void)CellWyckoffMap(S.Reference(), Under(S.Reference(), P1())).Gradient(rvec_t(24, 0.0), PESPoint{.energy=0.0, .forces=std::vector<rvec3_t>(6, rvec3_t(0,0,0))}),
                  std::invalid_argument) << "a cell map needs the stress";
 }
 
@@ -499,7 +514,7 @@ TEST_P(CellWyckoffMapBoth, RutileRelaxesACAndUToTheDirectMinimum)
     const auto R0=Cartesian(CellRutileA, RutileFrac(0.28));
     PeriodicPairSurface S(CellRutileA, R0, RutileZ, CellIonPair, kCutoff);
     const SpaceGroup G=Detect(CellRutileA, R0, RutileZ);
-    const CellWyckoffMap map(S.Reference(), G);
+    const CellWyckoffMap map(S.Reference(), Under(S.Reference(), G));
     ASSERT_EQ(map.Dimension(), 3u) << "u, and the strains a and c";
 
     const auto& x=RutileDirectMinimum();
@@ -529,7 +544,7 @@ TEST_P(CellWyckoffMapBoth, WurtziteRelaxesACAndUWithItsOriginHeld)
     const rmat3_t A0=WurtziteCell(6.14, 9.83);
     const auto R0=Cartesian(A0, WurtziteFrac(0.0, 0.36));
     PeriodicPairSurface S(A0, R0, WurtziteZ, CellIonPair, kCutoff);
-    const CellWyckoffMap map(S.Reference(), Detect(A0, R0, WurtziteZ));
+    const CellWyckoffMap map(S.Reference(), Under(S.Reference(), Detect(A0, R0, WurtziteZ)));
     ASSERT_EQ(map.Dimension(), 4u);
     ASSERT_EQ(map.HeldModes(), 1u);
     auto E=[&](const std::vector<double>& p){const rmat3_t A=WurtziteCell(p[0], p[1]); return S.Energy(A, Cartesian(A, WurtziteFrac(0.0, p[2])));};
@@ -562,7 +577,7 @@ TEST_P(CellWyckoffMapBoth, ATriclinicStartFindsTheRutileMinimumThroughAllSixStra
     std::vector<rvec3_t> R;
     for (size_t a=0;a<Rstar.size();++a) R.push_back(F*Rstar[a]+0.05*rvec3_t(std::sin(1.0+a), std::cos(2.0+a), std::sin(3.0+2*a)));
     PeriodicPairSurface S(F*Astar, R, RutileZ, CellIonPair, kCutoff);
-    const CellWyckoffMap map(S.Reference(), P1());
+    const CellWyckoffMap map(S.Reference(), Under(S.Reference(), P1()));
     ASSERT_EQ(map.Dimension(), 24u);
 
     OptimizerOptions o=CellTight(); o.maxSteps=300;

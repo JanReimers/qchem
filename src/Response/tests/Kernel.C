@@ -42,6 +42,7 @@ import qchem.Reporting;                               // report::Run: the respon
 import qchem.SolidCalculation;                        // the converged GPW solid the periodic gates run on (R2)
 import qchem.Lattice_3D;
 import qchem.BasisSet.Lattice.BasisSet;                             // the converged H2O the FD-driven polarisability runs on
+import qchem.Symmetry.StructureSymmetry;
 import qchem.Response;                                // Reference / frame / probe / LinearResponse
 import qchem.Orbitals;                                // the ground-state density blocks the FD kernel displaces
 import qchem.SCFParams;
@@ -2106,12 +2107,11 @@ TEST(ResponseQStars, SiQ222FoldsIntoThreeStars)
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});
     Lattice_3D lat(cell, ivec3_t(2,2,2));
-    const auto ops=lat.ShubnikovOps({0,0});
-    const std::vector<rvec3_t> frac{{0,0,0}, {0.25,0.25,0.25}};
+    const auto symmetry=lat.SymmetryUnder(lat.ShubnikovOps({0,0}));
     auto qs=Symmetry::Lattice_3D::CommensurateShifts(*Symmetry::BlochFactory(ivec3_t(2,2,2), ivec3_t(0,0,0)), ivec3_t(2,2,2));
     ASSERT_TRUE(qs.IsOk());
     const std::vector<Symmetry::Lattice_3D::MeshShift>& q=qs.Value();
-    const Response::QStars st=Response::FoldQMesh(q, ops, cell.GetCellMatrix(), {14,14}, frac, {{0,1},{1,1}}, {0,1});
+    const Response::QStars st=Response::FoldQMesh(q, *symmetry, cell.GetCellMatrix(), {{0,1},{1,1}}, {0,1});
     EXPECT_EQ(st.NumReps(), 3u);
     EXPECT_TRUE(st.IsRep(0)) << "Γ is its own star";
     for (size_t i=0;i<q.size();i++)                       // every member: a PERMUTATION of the channels, from a solved rep

@@ -17,8 +17,7 @@
 export module qchem.Response.QStars;
 import std.compat;
 export import qchem.Symmetry.Lattice_3D.BlochQN;   // MeshShift
-export import qchem.Symmetry.SymOp;               // SymOp {W, tau, sigma}
-import qchem.Symmetry.SymmetryRelatedAtoms;   // which site each op takes each channel to
+export import qchem.Symmetry.SymmetryRelatedAtoms;   // which site each op takes each channel to
 import qchem.Matrix3D;
 import qchem.Vector3D;   // norm
 import qchem.Types;
@@ -48,17 +47,12 @@ struct QStars
     size_t NumReps()         const {size_t n=0; for (size_t i=0;i<member.size();i++) n+=IsRep(i); return n;}
 };
 
-//! \brief Fold the q-mesh \a q under \a ops (the GROUND STATE's group, fractional direct frame) of the crystal with cell matrix \a A
-//! (columns, bohr) and atoms \a species at \a siteFrac; \a channels: every response channel's (site, l); \a perturbed: the perturbed
+//! \brief Fold the q-mesh \a q under the GROUND STATE's group, as it moves the \a atoms of the crystal with cell matrix \a A (columns, bohr); \a channels: every response channel's (site, l); \a perturbed: the perturbed
 //! channels, which an op must map onto themselves to be used.  An op that sends a channel to a (site, l) with no channel is skipped, as is
-//! one that does not map the mesh onto itself.  THROWS when \a ops is not the group of these atoms.
-QStars FoldQMesh(const std::vector<MeshShift>& q, const std::vector<Symmetry::SymOp>& ops,
-                 const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& siteFrac,
+//! one that does not map the mesh onto itself.
+QStars FoldQMesh(const std::vector<MeshShift>& q, const Symmetry::SymmetryRelatedAtoms& atoms, const rmat3_t& A,
                  const std::vector<ChannelSite>& channels, const std::vector<size_t>& perturbed, double tol=1e-6)
 {
-    const double edge=std::max({norm(A.GetCol(0)), norm(A.GetCol(1)), norm(A.GetCol(2))});
-    const auto atoms=Symmetry::SymmetryRelatedAtoms::Find(A, species, siteFrac, ops, tol*edge);
-    if (!atoms) throw std::invalid_argument("FoldQMesh: not the structure's group: "+atoms.Error());
     const size_t nq=q.size(), nc=channels.size();
     auto frac=[](double x){return x-std::floor(x+1e-9);};                       // into [0,1), robust at 1-eps
     auto apply=[](const Matrix3D<double>& M, const rvec3_t& v)                   // M v
@@ -72,15 +66,15 @@ QStars FoldQMesh(const std::vector<MeshShift>& q, const std::vector<Symmetry::Sy
         StarMember self; self.rep=i; self.perm.resize(nc); self.shift.assign(nc, ivec3_t(0,0,0));
         for (size_t c=0;c<nc;c++) self.perm[c]=c;
         out.member[i]=self; placed[i]=true;
-        for (size_t k=0;k<ops.size();k++)
+        for (size_t k=0;k<atoms.NumOps();k++)
         {
             // The channel action: site s -> s' with W x_s + tau = x_{s'} + t.
             std::vector<size_t> perm(nc); std::vector<ivec3_t> shift(nc);
             bool usable=true;
             for (size_t c=0;c<nc && usable;c++)
             {
-                const size_t img=atoms->ImageOf(k, channels[c].site);
-                shift[c]=atoms->LatticeShift(k, channels[c].site);
+                const size_t img=atoms.ImageOf(k, channels[c].site);
+                shift[c]=atoms.LatticeShift(k, channels[c].site);
                 size_t cImg=nc;
                 for (size_t d=0;d<nc;d++) if (channels[d].site==img && channels[d].l==channels[c].l) {cImg=d; break;}
                 if (cImg==nc) usable=false; else perm[c]=cImg;
@@ -91,8 +85,8 @@ QStars FoldQMesh(const std::vector<MeshShift>& q, const std::vector<Symmetry::Sy
                 usable = usable && in;
             }
             if (!usable) continue;
-            // q' = W^{-T} q, reduced onto the mesh.
-            const rvec3_t qp=apply(Transpose(Invert(ops[k].W)), q[i].q());
+            // q' = W^{-T} q, with W = A^{-1} R A, reduced onto the mesh.
+            const rvec3_t qp=apply(Transpose(Invert(Invert(A)*atoms.Rotations()[k]*A)), q[i].q());
             const rvec3_t r(frac(qp.x), frac(qp.y), frac(qp.z));
             for (size_t j=0;j<nq;j++)
             {

@@ -415,7 +415,7 @@ std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(cons
     // The geometry must carry H to the mesh's precision, not just to the detection tolerance (measured on axes taken from the atoms, as the maker does).
     std::vector<Symmetry::SymOp> ops;
     for (const auto& op : H.ops) ops.push_back({op.W, rvec3_t(0,0,0)});
-    const auto   axes=SM::SymmetryAxes::Find(pts, ops);
+    const auto   axes=SM::SymmetryAxes::Detect(pts, ops);
     const double d=axes ? axes->LargestMiss() : std::numeric_limits<double>::infinity();
     if (d>kMeshGeometryTol)
     {

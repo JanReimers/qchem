@@ -61,7 +61,7 @@ public:
     //! \brief The checked constructor WITH THE ATOMS the mesh's site blocks belong to, one block per atom in the same order, under the ops
     //! the fold was built from.  A per-orbit consumer's GEOMETRY GRADIENT needs them (\c SymmetrizeSiteVectors).  Their rotations are also
     //! the ops' rotations, so such a fold can average vectors (\c SymmetrizeGradSpin).
-    FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, Symmetry::SymmetryRelatedAtoms atoms);
+    FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms);
 
     //! The mesh.  Null on a default-constructed (free-run) bundle -- ask before dereferencing.
     const std::shared_ptr<const Mesh>& GetMesh() const [[clang::lifetimebound]] {return itsMesh;}
@@ -157,7 +157,7 @@ public:
     //!@}
 
     //! \brief The atoms of the site blocks under the fold's ops, or null when the builder supplied none.
-    const Symmetry::SymmetryRelatedAtoms* RelatedAtoms() const [[clang::lifetimebound]] {return itsAtoms ? &*itsAtoms : nullptr;}
+    const Symmetry::SymmetryRelatedAtoms* RelatedAtoms() const [[clang::lifetimebound]] {return itsAtoms.get();}
     //! \brief The GROUP AVERAGE of one 3-vector per site: \f$g_A\leftarrow\tfrac1{|H|}\sum_k W_k^\top g_{\sigma_k(A)}\f$ -- the totally
     //! symmetric projection \f$P\f$, under which the gradient of an invariant energy at a symmetric geometry is fixed.  It is also how a
     //! per-orbit consumer gets that gradient: a member's contribution is the representative's carried by the edge op,
@@ -177,7 +177,7 @@ private:
     //! themselves, where \f$m\f$ must vanish exactly).  Both empty = grey/free semantics.
     std::vector<SpinAction>     itsSigmas;
     std::vector<char>           itsFlipFixed;
-    std::optional<Symmetry::SymmetryRelatedAtoms> itsAtoms;   //!< {} = none supplied
+    std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> itsAtoms;   //!< null = none supplied
     //! The vector star average's data (empty = a scalar-only fold): the Cartesian op rotations, parallel to the op list, and per orbit
     //! the stabiliser projectors \f$P_H\f$ (even) and \f$P_H^\chi\f$ (odd; magnetic folds only).  Geometry-fixed, built once.
     std::vector<Matrix3D<double>> itsRotations;

@@ -15,6 +15,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    IsotypicDecompositionUT.C   # a rep's irreps, projectors, branching, labelling (V1.40, moved from UTHamiltonian ManifoldSymmetry.*)
    RepresentationUT.C   # Representation<T> + the spin-pair projector on hand-built reps (V-BS-SYMMETRY S3)
    FaceMissingQN.C      # R4 gate: a QN accessor asked of another family's label is a FaceMissing naming it (lane G 2026-12-12)
+   StructureSymmetryUT.C      # one object behind two faces: found groups pass whole, and what is no group is refused
    SymmetryRelatedAtomsUT.C   # each atom's image, orbits, site rotations, averages, and the refusals
    SymmetricMovesUT.C   # the displacements and strains that keep the symmetry, against the group averages
    SymmetryAxesUT.C     # a molecule's perpendicular axes, sharpened on the atoms, and the refusals

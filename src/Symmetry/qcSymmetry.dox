@@ -30,6 +30,7 @@ Each name leads to a page that says what the module is for and shows a small pro
 
 <b>Operations and groups</b>
 - \ref SymmetrySymOp_usage "qchem.Symmetry.SymOp": one operation
+- \ref SymmetryStructureSymmetry_usage "qchem.Symmetry.StructureSymmetry": a structure's symmetry group together with the atoms it moves
 - \ref SymmetryRelatedAtoms_usage "qchem.Symmetry.SymmetryRelatedAtoms": which atom each operation takes each atom to
 - \ref SymmetrySymmetricMoves_usage "qchem.Symmetry.SymmetricMoves": the moves of the atoms and the cell that keep the symmetry
 - \ref SymmetryGroup_usage "qchem.Symmetry.Group": any group, asked what it contains

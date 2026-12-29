@@ -2,10 +2,7 @@
 module qchem.WyckoffMap;
 import std.compat;
 import qchem.GeometryOptimizer;                     // CoordinateMap, PESGeometry
-import qchem.Symmetry.Lattice_3D.SpaceGroup;        // SpaceGroup, SymOp (the imposed group's {W|τ})
-import qchem.Symmetry.SymmetryRelatedAtoms;         // which atoms are related, and by which rotations
 import qchem.Symmetry.SymmetricMoves;               // the displacements and strains that keep the symmetry
-import qchem.Symmetry.Lattice_3D.Fold;              // RequireClosedGroup
 import qchem.Blaze;                                        // rmat_t
 
 namespace qchem
@@ -16,32 +13,33 @@ namespace
 double& Comp(rvec3_t& v, size_t k)       {return k==0 ? v.x : k==1 ? v.y : v.z;}
 double  Comp(const rvec3_t& v, size_t k) {return k==0 ? v.x : k==1 ? v.y : v.z;}
 
-//! The atoms \a ref related by \a ops.  THROWS, with the reason, when the map cannot be built from them.
-Symmetry::SymmetryRelatedAtoms RelatedAtoms(const PESGeometry& ref, const std::vector<Symmetry::SymOp>& ops, double symTol)
+//! The Cartesian positions \a R along the vectors of the cell \a A.
+std::vector<rvec3_t> Fractional(const rmat3_t& A, const std::vector<rvec3_t>& R)
 {
-    if (!ref.cell)     throw std::invalid_argument("WyckoffMap: the reference has no cell -- a molecule maps through CartesianMap");
-    if (ref.R.empty()) throw std::invalid_argument("WyckoffMap: the reference has no atoms");
-    if (ops.empty())   throw std::invalid_argument("WyckoffMap: no operations -- hand it the imposed group (the identity at least)");
-    Symmetry::Lattice_3D::RequireClosedGroup(ops, "WyckoffMap");
-    const rmat3_t Ainv=Invert(*ref.cell);
+    const rmat3_t Ainv=Invert(A);
     std::vector<rvec3_t> f;
-    for (const rvec3_t& r : ref.R) f.push_back(Ainv*r);
-    auto atoms=Symmetry::SymmetryRelatedAtoms::Find(*ref.cell, ref.Z, f, ops, symTol);
-    if (!atoms) throw std::invalid_argument("WyckoffMap: the reference is not symmetric under the group: "+atoms.Error());
-    return atoms.TakeValue();
+    for (const rvec3_t& r : R) f.push_back(Ainv*r);
+    return f;
+}
+//! \a reference, once it is one that \a moves can move.
+const PESGeometry& Checked(const PESGeometry& reference, const Symmetry::SymmetricMoves* moves)
+{
+    if (!moves)              throw std::invalid_argument("WyckoffMap: no symmetry was given (the identity alone is the group without symmetry)");
+    if (!reference.cell)     throw std::invalid_argument("WyckoffMap: the reference has no cell -- a molecule maps through CartesianMap");
+    if (reference.R.empty()) throw std::invalid_argument("WyckoffMap: the reference has no atoms");
+    const rmat3_t& A=*reference.cell;
+    const double tol=1e-4*std::max({norm(A.GetCol(0)), norm(A.GetCol(1)), norm(A.GetCol(2))});   // the detection's 1e-4, fractional, along the longest vector
+    if (const double miss=moves->LargestMiss(Fractional(A, reference.R)); !(miss<=tol))          // THROWS on another number of atoms
+        throw std::invalid_argument("WyckoffMap: the reference is not symmetric under the group: an atom lands "+std::to_string(miss)+" bohr from its image");
+    return reference;
 }
 
 }
 
-WyckoffMap::WyckoffMap(const PESGeometry& reference, const Symmetry::Lattice_3D::SpaceGroup& group, double symTol)
-    : WyckoffMap(reference, group.Ops(), symTol) {}
-
-WyckoffMap::WyckoffMap(const PESGeometry& reference, const std::vector<Symmetry::SymOp>& ops, double symTol)
-    : itsRef(reference), itsAtoms(RelatedAtoms(reference, ops, symTol)), itsJ(Symmetry::SymmetricDisplacements(itsAtoms))
+WyckoffMap::WyckoffMap(const PESGeometry& reference, std::shared_ptr<const Symmetry::SymmetricMoves> moves)
+    : itsRef(Checked(reference, moves.get())), itsMoves(std::move(moves)), itsJ(itsMoves->Displacements())
 {
     const size_t N=itsRef.R.size();
-
-    for (size_t a=0;a<N;++a) if (itsAtoms.RepresentativeOf(a)==a) ++itsOrbitCount;
     rvec_t R0(3*N);
     for (size_t a=0;a<N;++a) for (size_t k=0;k<3;++k) R0[3*a+k]=Comp(itsRef.R[a], k);
     itsQ0=blazem::trans(itsJ)*R0;
@@ -96,15 +94,9 @@ rvec_t WyckoffMap::Project(const rvec_t&, const rvec_t& v) const
     return out;
 }
 
-std::vector<rmat3_t> WyckoffMap::FreeStrains() const {return Symmetry::SymmetricStrains(itsAtoms.Rotations());}
-
 double WyckoffMap::Asymmetry(const rvec_t& q) const
 {
-    const PESGeometry g=At(q);
-    const rmat3_t Ainv=Invert(*itsRef.cell);
-    std::vector<rvec3_t> f;
-    for (const rvec3_t& r : g.R) f.push_back(Ainv*r);
-    return itsAtoms.LargestMiss(f);
+    return itsMoves->LargestMiss(Fractional(*itsRef.cell, At(q).R));
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------
@@ -117,12 +109,9 @@ rmat3_t One3()  {return rmat3_t(1,0,0, 0,1,0, 0,0,1);}
 double Trace(const rmat3_t& a) {return a(0,0)+a(1,1)+a(2,2);}
 }
 
-CellWyckoffMap::CellWyckoffMap(const PESGeometry& reference, const Symmetry::Lattice_3D::SpaceGroup& group, const ElasticModel& model, double symTol)
-    : CellWyckoffMap(reference, group.Ops(), model, symTol) {}
-
-CellWyckoffMap::CellWyckoffMap(const PESGeometry& reference, const std::vector<Symmetry::SymOp>& ops, const ElasticModel& model, double symTol)
-    : itsInternal(reference, ops, symTol)   // THROWS on every refusal the positions-only map makes (no cell among them)
-    , itsAref(*reference.cell), itsE(itsInternal.FreeStrains()), itsModel(model)
+CellWyckoffMap::CellWyckoffMap(const PESGeometry& reference, std::shared_ptr<const Symmetry::SymmetricMoves> moves, const ElasticModel& model)
+    : itsInternal(reference, moves)   // THROWS on every refusal the positions-only map makes (no cell among them)
+    , itsAref(*reference.cell), itsE(moves->Strains()), itsModel(model)
 {
     if (!(itsModel.bulkModulus>0.0) || !(itsModel.poisson>-1.0 && itsModel.poisson<0.5))
         throw std::invalid_argument("CellWyckoffMap: the elastic model needs B > 0 and −1 < ν < ½");

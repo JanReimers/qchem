@@ -39,7 +39,7 @@ const std::vector<SymPoint> kSF6{{16,{0,0,0}}, {9,{2.96,0,0}}, {9,{-2.96,0,0}}, 
 
 SymmetryAxes Axes(const std::vector<SymPoint>& pts, const std::vector<SymOp>& ops)
 {
-    auto found=SymmetryAxes::Find(pts, ops);
+    auto found=SymmetryAxes::Detect(pts, ops);
     if (!found) throw std::runtime_error(found.Error());
     return found.TakeValue();
 }
@@ -67,7 +67,7 @@ TEST(SymmetryAxes, TheAtomsMakeInexactOperationsExact)
             EXPECT_LT(norm(op.W*centre+op.tau-centre), 1e-14) << c.name << ": the centre stays in place";
         }
     }
-    EXPECT_EQ(Axes(Placed(kWater, kQ, kShift), Turned(kC2v, kQ)).Atoms().RepresentativeOf(2), 1u) << "the two H atoms";
+    EXPECT_EQ(Axes(Placed(kWater, kQ, kShift), Turned(kC2v, kQ)).Symmetry()->RepresentativeOf(2), 1u) << "the two H atoms";
 }
 
 //! Where nothing fixes an axis it stays near x, y, z, and a molecule lined up with them gets exactly them.
@@ -143,7 +143,7 @@ TEST(SymmetryAxes, LargestMissOfADistortedMolecule)
 
 TEST(SymmetryAxes, ItSaysWhyThereAreNoAxes)
 {
-    auto why=[](const std::vector<SymOp>& ops, const std::vector<SymPoint>& pts=kSF6) {const auto f=SymmetryAxes::Find(pts, ops); return f ? std::string() : f.Error();};
+    auto why=[](const std::vector<SymOp>& ops, const std::vector<SymPoint>& pts=kSF6) {const auto f=SymmetryAxes::Detect(pts, ops); return f ? std::string() : f.Error();};
     const double pi=std::acos(-1.0);
     const Mat C3=Turn(rvec3_t(0,0,1), 2*pi/3), C4=Turn(rvec3_t(0,0,1), pi/2), mirror=Diag(-1,1,1);
     EXPECT_NE(why(Turned({kE,C3,C3*C3}, kE)).find("more than change signs"), std::string::npos) << why(Turned({kE,C3,C3*C3}, kE));
@@ -158,5 +158,5 @@ TEST(SymmetryAxes, ItSaysWhyThereAreNoAxes)
     ops=Turned(kC2v, kE); ops[3].W(0,1)=1e-6;
     EXPECT_NE(why(ops).find("operation 3 is no rotation"), std::string::npos) << why(ops);
     EXPECT_NE(why(Turned({kE, Diag(-1,1,1)}, kE), {{1,{0,0,0}}, {1,{1,0,0}}, {1,{1.2,0,0}}}), "") << "two atoms land on one";
-    EXPECT_THROW((void)SymmetryAxes::Find(kWater, {}), std::invalid_argument);
+    EXPECT_THROW((void)SymmetryAxes::Detect(kWater, {}), std::invalid_argument);
 }

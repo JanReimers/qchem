@@ -13,6 +13,7 @@
 #include <vector>
 
 import qchem.Mesh.Folded;
+import qchem.Symmetry.StructureSymmetry;
 import qchem.Mesh.Builder;
 import qchem.Types;
 
@@ -190,9 +191,10 @@ TEST(FoldedMesh, TheRelatedAtomsAreTheSiteBlocks)
     f.stab={{0}};   // only the identity fixes the rep: the atoms supply rotations, so the fold carries its stabilisers
     const Matrix3D<double> I(1,0,0, 0,1,0, 0,0,1), Mx(-1,0,0, 0,1,0, 0,0,1);
     const std::vector<Symmetry::SymOp> ops{{I, rvec3_t(0,0,0)}, {Mx, rvec3_t(0,0,0)}};
-    auto atoms=[&](std::vector<int> Z, std::vector<rvec3_t> r) {return Symmetry::SymmetryRelatedAtoms::Find(Z, r, ops, 1e-6).TakeValue();};
+    auto atoms=[&](std::vector<int> Z, std::vector<rvec3_t> r) {return Symmetry::StructureSymmetry::Detect(Z, r, ops, 1e-6).TakeValue();};
     EXPECT_THROW(FoldedMesh(mesh, f, atoms({1}, {rvec3_t(0,0,0)})), std::runtime_error) << "one atom, two site blocks";
     EXPECT_THROW(FoldedMesh(nullptr, f, atoms({1}, {rvec3_t(0,0,0)})), std::runtime_error) << "atoms without a mesh";
+    EXPECT_THROW(FoldedMesh(mesh, f, std::shared_ptr<const Symmetry::SymmetryRelatedAtoms>()), std::invalid_argument) << "no atoms";
     const FoldedMesh fm(mesh, f, atoms({1,1}, {rvec3_t(1,0,0), rvec3_t(-1,0,0)}));
     rvec3vec_t g{rvec3_t(0.5,0.2,0), rvec3_t(-0.5,0.2,0)};   // covariant under the x mirror: fixed
     fm.SymmetrizeSiteVectors(g);

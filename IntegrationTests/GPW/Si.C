@@ -2079,7 +2079,7 @@ void WithSi(double a0, bool stated, const char* label,
     const auto setup=SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(3,3,3)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
     auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, CarryRule::AO, /*relaxCell*/true);
     const PESGeometry ref=run.surface->Reference();
-    const CellWyckoffMap map(ref, setup->lattice.GetSpaceGroup(), ElasticModel{}, 1e-4*a0);
+    const CellWyckoffMap map(ref, setup->DetectedSymmetry(setup->lattice));
     ASSERT_EQ(map.Dimension(), 1u) << "diamond's one free coordinate is the cubic constant";
     body(*run.surface, map);
 }

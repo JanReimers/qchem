@@ -6,9 +6,12 @@
 // O_h (48) -- the t2g/e_g parentage a d level is named by lives in the environment, not the cell
 // (measured 2026-09-21: the tree's "grey stabiliser = O_h" claim was false for the supercell).
 #include "gtest/gtest.h"
+#include <stdexcept>
+#include <string>
 #include <vector>
 #include <cmath>
 
+import qchem.Symmetry.StructureSymmetry;
 import qchem.Lattice_3D;    // Lattice_3D, UnitCell, FCCUnitCell, BravaisCell
 import qchem.Types;
 
@@ -107,4 +110,23 @@ TEST(SiteGroups, DiamondSi_TheEnvironmentIsTd_AndAgreesWithTheCellStabiliser)
     for (const auto& R : site) EXPECT_TRUE(Contains(env, R));
     // Exactly one CoordinationSphere (the 4 nearest neighbours alone) is a regular tetrahedron: still T_d, and no more.
     EXPECT_EQ(lat.SiteEnvironmentRotations(0, 1).size(), 24u);
+}
+
+//! The cell hands its own atoms to the search, in the order of Sites(); a group it does not have is an error with a reason, and for the lattice's own a broken invariant.
+TEST(SiteGroups, HowAGroupMovesTheCellsOwnAtoms)
+{
+    const Lattice_3D lat(MnO_AFM2(), ivec3_t(1,1,1));
+    const auto ops=lat.GetSpaceGroup().Ops();
+    const auto symmetry=lat.SymmetryUnder(ops);
+    EXPECT_EQ(symmetry->NumOps(), ops.size());
+    ASSERT_EQ(symmetry->NumAtoms(), 4u);
+    EXPECT_EQ(symmetry->RepresentativeOf(1), 0u) << "the two Mn";
+    EXPECT_EQ(symmetry->RepresentativeOf(3), 2u) << "the two O";
+    EXPECT_EQ(symmetry->RotationsAbout(0).size(), 12u);
+
+    const std::vector<Symmetry::SymOp> alongA{{rmat3_t(), rvec3_t(0,0,0)}, {rmat3_t(), rvec3_t(0.5,0,0)}};
+    const auto detected=lat.GetUnitCell().DetectSymmetry(alongA, 1e-6);
+    ASSERT_FALSE(detected);
+    EXPECT_NE(detected.Error().find("bohr from the nearest atom"), std::string::npos) << detected.Error();
+    EXPECT_THROW((void)lat.SymmetryUnder(alongA), std::logic_error);
 }

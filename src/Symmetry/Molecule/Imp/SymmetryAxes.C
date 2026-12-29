@@ -155,15 +155,15 @@ std::vector<SymOp> AboutCentre(const std::vector<SymOp>& ops, const rvec3_t& c)
 }
 }
 
-SymmetryAxes::SymmetryAxes(const Matrix3D<double>& axes, std::vector<Matrix3D<double>> signs, std::vector<SymOp> ops, SymmetryRelatedAtoms atoms, double miss)
-    : itsAxes(axes), itsSigns(std::move(signs)), itsOps(std::move(ops)), itsAtoms(std::move(atoms)), itsMiss(miss) {}
+SymmetryAxes::SymmetryAxes(const Matrix3D<double>& axes, std::vector<Matrix3D<double>> signs, std::vector<SymOp> ops, StructureSymmetryPtr symmetry, double miss)
+    : itsAxes(axes), itsSigns(std::move(signs)), itsOps(std::move(ops)), itsSymmetry(std::move(symmetry)), itsMiss(miss) {}
 
-SymmetryAxes::Found SymmetryAxes::Find(const std::vector<SymPoint>& pts, const std::vector<SymOp>& ops)
+SymmetryAxes::Detected SymmetryAxes::Detect(const std::vector<SymPoint>& pts, const std::vector<SymOp>& ops)
 {
     for (size_t k=0; k<ops.size(); k++)
-        if (const std::string why=WhyNotPointOperation(ops[k]); !why.empty()) return Found::Fail("operation "+std::to_string(k)+" "+why);
+        if (const std::string why=WhyNotPointOperation(ops[k]); !why.empty()) return Detected::Fail("operation "+std::to_string(k)+" "+why);
     const auto rough=AxesOf(ops);
-    if (!rough) return Found::Fail(rough.Error());
+    if (!rough) return Detected::Fail(rough.Error());
 
     const rvec3_t c=Centroid(pts);
     std::vector<int>     species;
@@ -171,12 +171,12 @@ SymmetryAxes::Found SymmetryAxes::Find(const std::vector<SymPoint>& pts, const s
     for (const SymPoint& p : pts) {species.push_back(p.species); places.push_back(p.r); fromCentre.push_back(p.r-c);}
     // The nearest atom at ANY distance: how far off is too far is the caller's to say.
     const double any=std::numeric_limits<double>::infinity();
-    const auto roughAtoms=SymmetryRelatedAtoms::Find(species, places, AboutCentre(ops, c), any);
-    if (!roughAtoms) return Found::Fail(roughAtoms.Error());
+    const auto roughSymmetry=StructureSymmetry::Detect(species, places, AboutCentre(ops, c), any);
+    if (!roughSymmetry) return Detected::Fail(roughSymmetry.Error());
 
     std::vector<Matrix3D<double>> signs;
     for (const SymOp& op : ops) signs.push_back(SignsOn(*rough, op.W));
-    const Matrix3D<double> P=Sharpened(*rough, signs, fromCentre, *roughAtoms);
+    const Matrix3D<double> P=Sharpened(*rough, signs, fromCentre, **roughSymmetry);
     std::vector<SymOp> sharp;
     for (size_t k=0; k<ops.size(); k++) sharp.push_back({P*signs[k]*Transpose(P), ops[k].tau, ops[k].sigma});
 
@@ -184,10 +184,10 @@ SymmetryAxes::Found SymmetryAxes::Find(const std::vector<SymPoint>& pts, const s
     if (!axes) throw std::logic_error("SymmetryAxes: the sharpened operations have no axes: "+axes.Error());
     for (size_t k=0; k<ops.size(); k++) signs[k]=SignsOn(*axes, sharp[k].W);
     sharp=AboutCentre(sharp, c);
-    auto atoms=SymmetryRelatedAtoms::Find(species, places, sharp, any);
-    if (!atoms) return Found::Fail(atoms.Error());
-    const double miss=atoms->LargestMiss(places);
-    return Found::Ok(SymmetryAxes(*axes, std::move(signs), std::move(sharp), atoms.TakeValue(), miss));
+    auto symmetry=StructureSymmetry::Detect(species, places, sharp, any);
+    if (!symmetry) return Detected::Fail(symmetry.Error());
+    const double miss=(*symmetry)->LargestMiss(places);
+    return Detected::Ok(SymmetryAxes(*axes, std::move(signs), std::move(sharp), symmetry.TakeValue(), miss));
 }
 
 } // namespace qchem::Symmetry::Molecule

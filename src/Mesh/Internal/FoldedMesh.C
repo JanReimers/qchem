@@ -84,12 +84,12 @@ FoldedMesh::FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold,
     }
 }
 
-FoldedMesh::FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, Symmetry::SymmetryRelatedAtoms atoms)
-    : FoldedMesh(std::move(mesh), std::move(fold), {}, {}, atoms.Rotations())
+FoldedMesh::FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms)
+    : FoldedMesh(std::move(mesh), std::move(fold), {}, {}, atoms ? atoms->Rotations() : throw std::invalid_argument("qcMesh::FoldedMesh: null atoms"))
 {
     if (!itsMesh) throw std::runtime_error("qcMesh::FoldedMesh: atoms were supplied without a mesh");
-    if (atoms.NumAtoms()!=itsMesh->NSites())
-        throw std::runtime_error("qcMesh::FoldedMesh: "+std::to_string(atoms.NumAtoms())+" atoms for a mesh of "+std::to_string(itsMesh->NSites())
+    if (atoms->NumAtoms()!=itsMesh->NSites())
+        throw std::runtime_error("qcMesh::FoldedMesh: "+std::to_string(atoms->NumAtoms())+" atoms for a mesh of "+std::to_string(itsMesh->NSites())
                                  +" site blocks -- both must come from the construction that built the mesh");
     itsAtoms=std::move(atoms);
 }

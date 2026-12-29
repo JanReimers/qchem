@@ -1,0 +1,301 @@
+// File: Symmetry/Imp/StructureSymmetry.C  The one class that holds a structure's operations: each atom's image, the averages over the group, and the moves that keep it.
+module qchem.Symmetry.StructureSymmetry;
+import std.compat;
+import qchem.Vector3D;   // norm
+import qchem.Blaze;      // eigen
+import qchem.NanMax;     // a NaN miss must not read as zero
+
+namespace qchem::Symmetry
+{
+
+namespace
+{
+
+class StructureSymmetryImp : public virtual StructureSymmetry
+{
+public:
+    StructureSymmetryImp(const rmat3_t& A, bool periodic, const std::vector<SymOp>& ops);
+    //! Finds the images.  Empty when the operations fit the atoms and are a group, else the reason why not.
+    std::string Search(const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol);
+
+    size_t  NumAtoms() const override {return itsRepresentative.size();}
+    size_t  NumOps  () const override {return itsOps.size();}
+    size_t  ImageOf(size_t op, size_t atom) const override {return itsImage[op][atom];}
+    ivec3_t LatticeShift(size_t op, size_t atom) const override {return itsShift[op][atom];}
+    const std::vector<rmat3_t>& Rotations() const override {return itsRotations;}
+    size_t         RepresentativeOf(size_t atom) const override {return itsRepresentative[atom];}
+    const rmat3_t& RotationFromRepresentative(size_t atom) const override {return itsRotations[itsOpFromRepresentative[atom]];}
+    std::vector<rmat3_t> RotationsAbout(size_t atom) const override;
+    void Average(rvec3vec_t& perAtom) const override;
+    void Average(rmat3_t& tensor) const override;
+
+    rmat_t               Displacements() const override;
+    std::vector<rmat3_t> Strains() const override;
+    double LargestMiss(const std::vector<rvec3_t>& positions) const override;
+
+private:
+    rvec3_t NearestTranslation(const rvec3_t& d) const;   //!< the lattice vector nearest to d, in whole numbers; zero in a molecule
+    bool    IsClosed() const;                             //!< is the product of any two operations one of them?
+
+    rmat3_t                           itsA;          //!< the axes the positions use, in columns, in bohr: the identity for a molecule
+    bool                              itsPeriodic;
+    std::vector<SymOp>                itsOps;
+    std::vector<rmat3_t>              itsRotations;
+    std::vector<std::vector<size_t>>  itsImage;      //!< [op][atom]
+    std::vector<std::vector<ivec3_t>> itsShift;      //!< [op][atom]
+    std::vector<size_t>               itsRepresentative;
+    std::vector<size_t>               itsOpFromRepresentative;
+};
+
+StructureSymmetryImp::StructureSymmetryImp(const rmat3_t& A, bool periodic, const std::vector<SymOp>& ops)
+    : itsA(A), itsPeriodic(periodic), itsOps(ops)
+{
+    if (ops.empty()) throw std::invalid_argument("StructureSymmetry::Detect: no operations (the identity alone is the group without symmetry)");
+    const rmat3_t Ainv=Invert(A);
+    for (const SymOp& op : ops) itsRotations.push_back(periodic ? A*op.W*Ainv : op.W);
+}
+
+rvec3_t StructureSymmetryImp::NearestTranslation(const rvec3_t& d) const
+{
+    return itsPeriodic ? rvec3_t(std::round(d.x), std::round(d.y), std::round(d.z)) : rvec3_t(0,0,0);
+}
+
+std::string StructureSymmetryImp::Search(const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol)
+{
+    const size_t N=positions.size(), nops=itsOps.size();
+    if (species.size()!=N)
+        throw std::invalid_argument("StructureSymmetry::Detect: "+std::to_string(species.size())+" species for "+std::to_string(N)+" atoms");
+    if (!(tol>0.0)) throw std::invalid_argument("StructureSymmetry::Detect: the tolerance must be positive");
+    const size_t none=N;
+    auto atomName=[&](size_t a) {return "atom "+std::to_string(a)+" (species "+std::to_string(species[a])+")";};
+
+    itsImage.assign(nops, std::vector<size_t>(N));
+    itsShift.assign(nops, std::vector<ivec3_t>(N));
+    for (size_t k=0; k<nops; k++)
+    {
+        std::vector<size_t> source(N, none);   // the atom that landed on each atom
+        for (size_t a=0; a<N; a++)
+        {
+            const rvec3_t image=itsOps[k].W*positions[a]+itsOps[k].tau;
+            double nearest=std::numeric_limits<double>::infinity();
+            size_t b=none;
+            for (size_t c=0; c<N; c++)
+            {
+                if (species[c]!=species[a]) continue;
+                const rvec3_t d=image-positions[c];
+                if (const double miss=norm(itsA*(d-NearestTranslation(d))); miss<nearest) {nearest=miss; b=c;}
+            }
+            if (b==none || nearest>tol)
+            {
+                std::ostringstream os;
+                os<<"operation "<<k<<" takes "<<atomName(a)<<" to a place "<<nearest<<" bohr from the nearest atom of its species (tolerance "<<tol<<" bohr)";
+                return os.str();
+            }
+            if (source[b]!=none)
+                return "operation "+std::to_string(k)+" takes "+atomName(source[b])+" and "+atomName(a)+" both to atom "+std::to_string(b);
+            source[b]=a;
+            const rvec3_t n=NearestTranslation(image-positions[b]);
+            itsImage[k][a]=b;
+            itsShift[k][a]=ivec3_t(int(n.x), int(n.y), int(n.z));
+        }
+    }
+
+    // THE ORBITS.  In a group, every operation takes the representative to an atom of its orbit, and each atom of the orbit is reached equally often.
+    itsRepresentative      .assign(N, none);
+    itsOpFromRepresentative.assign(N, 0);
+    for (size_t r=0; r<N; r++)
+    {
+        if (itsRepresentative[r]!=none) continue;
+        std::vector<size_t> reached(N, 0);
+        bool isGroup=true;
+        for (size_t k=0; k<nops; k++)
+        {
+            const size_t b=itsImage[k][r];
+            if (reached[b]++>0) continue;
+            isGroup = isGroup && itsRepresentative[b]==none;   // else b belongs to an orbit that does not reach back to r
+            itsRepresentative      [b]=r;
+            itsOpFromRepresentative[b]=k;
+        }
+        for (size_t n : reached) isGroup = isGroup && (n==0 || n==reached[r]);   // without the identity, r itself may never be reached: 0 against the others' n
+        if (!isGroup) return "the operations are not a group: they do not take "+atomName(r)+" and the atoms related to it into each other equally often";
+    }
+    if (!IsClosed()) return "the operations are not a group: the product of two of them is missing";
+    return {};
+}
+
+// Its rotation and the atom it takes atom 0 to fix an operation, up to a lattice vector, so no tolerance on the translations is needed.  The margin on the rotations is wide:
+// different ones that a crystal or a molecule has differ by far more, and found ones are a little off.
+bool StructureSymmetryImp::IsClosed() const
+{
+    auto same=[](const rmat3_t& a, const rmat3_t& b) {for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (!(std::fabs(a(i,j)-b(i,j))<1e-2)) return false; return true;};
+    const bool noAtoms=NumAtoms()==0;
+    std::vector<std::vector<size_t>> takingAtom0To(noAtoms ? 1 : NumAtoms());
+    for (size_t k=0; k<NumOps(); k++) takingAtom0To[noAtoms ? 0 : ImageOf(k, 0)].push_back(k);
+    for (size_t p=0; p<NumOps(); p++)
+        for (size_t q=0; q<NumOps(); q++)   // first q, then p
+        {
+            const rmat3_t R=itsRotations[p]*itsRotations[q];
+            const auto& candidates=takingAtom0To[noAtoms ? 0 : ImageOf(p, ImageOf(q, 0))];
+            if (std::ranges::none_of(candidates, [&](size_t k) {return same(R, itsRotations[k]);})) return false;
+        }
+    return true;
+}
+
+std::vector<rmat3_t> StructureSymmetryImp::RotationsAbout(size_t atom) const
+{
+    std::vector<rmat3_t> R;
+    for (size_t k=0; k<NumOps(); k++) if (ImageOf(k, atom)==atom) R.push_back(itsRotations[k]);
+    return R;
+}
+
+double StructureSymmetryImp::LargestMiss(const std::vector<rvec3_t>& positions) const
+{
+    if (positions.size()!=NumAtoms())
+        throw std::invalid_argument("SymmetricMoves::LargestMiss: "+std::to_string(positions.size())+" positions for "+std::to_string(NumAtoms())+" atoms");
+    double worst=0.0;
+    for (size_t k=0; k<NumOps(); k++)
+        for (size_t a=0; a<NumAtoms(); a++)
+        {
+            const rvec3_t d=itsOps[k].W*positions[a]+itsOps[k].tau-positions[ImageOf(k, a)];
+            worst=NanMax(worst, norm(itsA*(d-NearestTranslation(d))));
+        }
+    return worst;
+}
+
+void StructureSymmetryImp::Average(rvec3vec_t& perAtom) const
+{
+    if (perAtom.size()!=NumAtoms())
+        throw std::invalid_argument("SymmetryRelatedAtoms::Average: "+std::to_string(perAtom.size())+" vectors for "+std::to_string(NumAtoms())+" atoms");
+    rvec3vec_t sum(NumAtoms(), rvec3_t(0,0,0));
+    for (size_t k=0; k<NumOps(); k++)
+    {
+        const rmat3_t Wt=Transpose(itsRotations[k]);
+        for (size_t a=0; a<NumAtoms(); a++) sum[a]+=Wt*perAtom[ImageOf(k, a)];
+    }
+    const double inv=1.0/double(NumOps());
+    for (size_t a=0; a<NumAtoms(); a++) perAtom[a]=inv*sum[a];
+}
+
+void StructureSymmetryImp::Average(rmat3_t& tensor) const
+{
+    rmat3_t sum(0,0,0, 0,0,0, 0,0,0);
+    for (const rmat3_t& W : itsRotations) sum+=W*tensor*Transpose(W);
+    tensor=(1.0/double(NumOps()))*sum;
+}
+
+//------------------------------------------------------------------------------------------------------------------------------------
+// The moves: the average over a group is a projector, and what it keeps is what has the symmetry.
+
+rhmat_t Zero(size_t n) {rhmat_t P(n); for (size_t i=0;i<n;++i) for (size_t j=i;j<n;++j) P(i,j)=0.0; return P;}
+
+//! An orthonormal basis (columns) of what the average \a P over a group keeps.  The average of a group has the eigenvalues 0 and 1 alone; anything between says that the
+//! operations are no group.  The margin is wide on purpose: a cell found symmetric within a loose tolerance is a little off, a missing operation is far off.
+rmat_t Kept(const rhmat_t& P, const char* who)
+{
+    rvec_t w; rmat_t U;
+    blazem::eigen(P, w, U);
+    std::vector<size_t> ones;
+    for (size_t e=0;e<w.size();++e)
+    {
+        if (!(std::fabs(w[e])<0.01 || std::fabs(w[e]-1.0)<0.01))
+            throw std::logic_error(std::string(who)+": the operations are not a group of rotations and reflections (their average has the eigenvalue "+std::to_string(w[e])+")");
+        if (w[e]>0.5) ones.push_back(e);
+    }
+    rmat_t K(P.rows(), ones.size());
+    for (size_t c=0;c<ones.size();++c) for (size_t i=0;i<P.rows();++i) K(i,c)=U(i,ones[c]);
+    return K;
+}
+
+//! An orthonormal basis of the symmetric 3x3 matrices: e_i e_iᵀ, and (e_i e_jᵀ + e_j e_iᵀ)/√2.
+std::vector<rmat3_t> SymmetricBasis()
+{
+    const rmat3_t zero(0,0,0, 0,0,0, 0,0,0);
+    std::vector<rmat3_t> B;
+    for (int i=0;i<3;++i) { rmat3_t m=zero; m(i,i)=1.0; B.push_back(m); }
+    for (int i=0;i<3;++i) for (int j=i+1;j<3;++j) { rmat3_t m=zero; m(i,j)=m(j,i)=1.0/std::sqrt(2.0); B.push_back(m); }
+    return B;
+}
+double Dot(const rmat3_t& a, const rmat3_t& b) {double s=0; for (int i=0;i<3;++i) for (int j=0;j<3;++j) s+=a(i,j)*b(i,j); return s;}
+
+// An atom's own displacements u are those that the rotations which leave it in place keep; they are the free x, y, z of its Wyckoff position.  The related atoms follow:
+// atom b moves by R_b u, with R_b the rotation from the representative to b, and 1/√m makes the column's length 1 for m related
+rmat_t StructureSymmetryImp::Displacements() const
+{
+    const size_t N=NumAtoms();
+    std::vector<rvec_t> columns;
+    for (size_t a=0;a<N;++a)
+    {
+        if (RepresentativeOf(a)!=a) continue;
+        std::vector<size_t> related;
+        for (size_t b=a;b<N;++b) if (RepresentativeOf(b)==a) related.push_back(b);
+        const std::vector<rmat3_t> about=RotationsAbout(a);
+        rhmat_t P=Zero(3);
+        for (const rmat3_t& R : about) for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)+=0.5*(R(i,j)+R(j,i));
+        for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)/=double(about.size());
+        const rmat_t U=Kept(P, "SymmetricMoves::Displacements");
+        const double scale=1.0/std::sqrt(double(related.size()));
+        for (size_t e=0;e<U.columns();++e)
+        {
+            const rvec3_t u(U(0,e), U(1,e), U(2,e));
+            rvec_t col(3*N, 0.0);
+            for (const size_t b : related)
+            {
+                const rvec3_t d=RotationFromRepresentative(b)*u;
+                col[3*b]=scale*d.x; col[3*b+1]=scale*d.y; col[3*b+2]=scale*d.z;
+            }
+            columns.push_back(col);
+        }
+    }
+    rmat_t J(3*N, columns.size());
+    for (size_t c=0;c<columns.size();++c) for (size_t i=0;i<3*N;++i) J(i,c)=columns[c][i];
+    // Orthonormal by construction, unless a rotation is not orthogonal: a cell that the operations do not keep.
+    const rmat_t JtJ=blazem::trans(J)*J;
+    for (size_t i=0;i<JtJ.rows();++i) for (size_t j=0;j<JtJ.columns();++j)
+        if (!(std::fabs(JtJ(i,j)-(i==j ? 1.0 : 0.0))<=1e-8))
+            throw std::logic_error("SymmetricMoves::Displacements: the operations do not keep the shape of the cell (the displacements are not orthonormal, off by "
+                                   +std::to_string(JtJ(i,j)-(i==j))+")");
+    return J;
+}
+
+// The average of E -> R E Rᵀ over the group, as a 6x6 matrix on the symmetric matrices.
+std::vector<rmat3_t> StructureSymmetryImp::Strains() const
+{
+    const std::vector<rmat3_t> B=SymmetricBasis();
+    rhmat_t P=Zero(6);
+    for (const rmat3_t& R : itsRotations)
+        for (size_t n=0;n<6;++n)
+        {
+            const rmat3_t moved=R*B[n]*Transpose(R);
+            for (size_t m=0;m<=n;++m) P(m,n)+=Dot(B[m], moved)/double(NumOps());
+        }
+    const rmat_t U=Kept(P, "SymmetricMoves::Strains");
+    std::vector<rmat3_t> strains;
+    for (size_t e=0;e<U.columns();++e)
+    {
+        rmat3_t E(0,0,0, 0,0,0, 0,0,0);
+        for (size_t m=0;m<6;++m) E+=U(m,e)*B[m];
+        strains.push_back(E);
+    }
+    return strains;
+}
+
+StructureSymmetry::Detected Searched(std::shared_ptr<StructureSymmetryImp> symmetry, const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol)
+{
+    std::string why=symmetry->Search(species, positions, tol);
+    return why.empty() ? StructureSymmetry::Detected::Ok(std::move(symmetry)) : StructureSymmetry::Detected::Fail(std::move(why));
+}
+
+} //anon
+
+StructureSymmetry::Detected StructureSymmetry::Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional,
+                                                      const std::vector<SymOp>& ops, double tol)
+{
+    return Searched(std::make_shared<StructureSymmetryImp>(A, true, ops), species, fractional, tol);
+}
+
+StructureSymmetry::Detected StructureSymmetry::Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, const std::vector<SymOp>& ops, double tol)
+{
+    return Searched(std::make_shared<StructureSymmetryImp>(rmat3_t(), false, ops), species, positions, tol);
+}
+
+} //namespace

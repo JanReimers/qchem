@@ -33,6 +33,7 @@ digraph qcSymmetry {
   "qchem.Symmetry.SelectionRule" [URL="\ref SymmetrySelectionRule_usage", label="Symmetry.SelectionRule", tooltip="qchem.Symmetry.SelectionRule"];
   "qchem.Symmetry.Spin" [URL="\ref SymmetrySpin_usage", label="Symmetry.Spin", tooltip="qchem.Symmetry.Spin"];
   "qchem.Symmetry.StarGroup" [URL="\ref SymmetryStarGroup_usage", label="Symmetry.StarGroup", tooltip="qchem.Symmetry.StarGroup"];
+  "qchem.Symmetry.StructureSymmetry" [URL="\ref SymmetryStructureSymmetry_usage", label="Symmetry.StructureSymmetry", tooltip="qchem.Symmetry.StructureSymmetry"];
   "qchem.Symmetry.SymOp" [URL="\ref SymmetrySymOp_usage", label="Symmetry.SymOp", tooltip="qchem.Symmetry.SymOp"];
   "qchem.Symmetry.SymmetricMoves" [URL="\ref SymmetrySymmetricMoves_usage", label="Symmetry.SymmetricMoves", tooltip="qchem.Symmetry.SymmetricMoves"];
   "qchem.Symmetry.SymmetryRelatedAtoms" [URL="\ref SymmetryRelatedAtoms_usage", label="Symmetry.SymmetryRelatedAtoms", tooltip="qchem.Symmetry.SymmetryRelatedAtoms"];
@@ -73,13 +74,14 @@ digraph qcSymmetry {
   "qchem.Symmetry.Molecule.SALC" -> "qchem.Symmetry.SymOp";
   "qchem.Symmetry.Molecule.SphericalRep" -> "qchem.Symmetry.Molecule.CartesianRep";
   "qchem.Symmetry.Molecule.SymmetryAxes" -> "qchem.Symmetry.Molecule.PointGroup";
-  "qchem.Symmetry.Molecule.SymmetryAxes" -> "qchem.Symmetry.SymmetryRelatedAtoms";
+  "qchem.Symmetry.Molecule.SymmetryAxes" -> "qchem.Symmetry.StructureSymmetry";
   "qchem.Symmetry.Orbital" -> "qchem.Symmetry.Irrep";
   "qchem.Symmetry.Representation" -> "qchem.Symmetry.SymOp";
   "qchem.Symmetry.SelectionRule" -> "qchem.Symmetry";
   "qchem.Symmetry.StarGroup" -> "qchem.Symmetry.Lattice_3D.Fold" [style=dashed];
   "qchem.Symmetry.StarGroup" -> "qchem.Symmetry.SymOp";
-  "qchem.Symmetry.SymmetricMoves" -> "qchem.Symmetry.SymmetryRelatedAtoms";
-  "qchem.Symmetry.SymmetryRelatedAtoms" -> "qchem.Symmetry.SymOp";
+  "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.SymOp";
+  "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.SymmetricMoves";
+  "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.SymmetryRelatedAtoms";
   "qchem.Symmetry.Unit" -> "qchem.Symmetry";
 }

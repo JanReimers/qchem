@@ -6,7 +6,7 @@ import qchem.Structure;
 import qchem.Matrix3D;
 import qchem.Vector3D;
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
-import qchem.Symmetry.SymmetryRelatedAtoms;   // which atom each operation takes each atom to
+import qchem.Symmetry.StructureSymmetry;   // which atom each operation takes each atom to
 
 namespace qchem {
 namespace {
@@ -87,9 +87,9 @@ SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
     // The detection matched every site within tolLength (on A); A' differs from A by at most about that again.
     std::vector<rvec3_t> r(N);
     for (size_t i=0;i<N;i++) r[i]=Ap*f[i];
-    const auto found=Symmetry::SymmetryRelatedAtoms::Find(Ap, Z, f, ops, 4.0*tolLength);
+    const auto found=Symmetry::StructureSymmetry::Detect(Ap, Z, f, ops, 4.0*tolLength);
     if (!found) throw std::logic_error("SnapToSpaceGroup: the detection and the snap disagree: "+found.Error());
-    const Symmetry::SymmetryRelatedAtoms& atoms=*found;
+    const Symmetry::SymmetryRelatedAtoms& atoms=**found;
     auto shift=[&](size_t k, size_t i) {const ivec3_t n=atoms.LatticeShift(k,i); return rvec3_t(n.x, n.y, n.z);};
     std::vector<ConstraintBlock> blocks;
     const M3 I3;   // the identity

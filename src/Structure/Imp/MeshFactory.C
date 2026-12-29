@@ -18,7 +18,7 @@ import qchem.Reporting;      // the meshes' fields, one level into the caller's 
 import qchem.Timing;      // the timing ledger
 import qchem.FormatGuard;   // FormatGuard
 import qchem.Symmetry.Molecule.SymmetryAxes;  // a molecule's group on perpendicular axes, sharpened on its atoms
-import qchem.Symmetry.SymmetryRelatedAtoms;   // which atom each operation takes each atom to
+import qchem.Symmetry.StructureSymmetry;      // the group with the atoms: which atom each operation takes each atom to
 import qchem.Symmetry.Lattice_3D.Fold;   // FlipFixedPointsPeriodic (a Shubnikov fold's m = 0 points)
 import qchem.Matrix3D;                   // Invert (fractional mesh coordinates)
 
@@ -553,7 +553,7 @@ static qcMesh::MeshParams AsUniform(qcMesh::MeshParams mp) {mp.cellKind=qcMesh::
 struct SiteAngularSets
 {
     std::vector<qcMesh::AngularMesh> ang;
-    Symmetry::SymmetryRelatedAtoms   atoms;   // which atoms are equivalent, and the rotations between them
+    std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms;   // which atoms are equivalent, and the rotations between them
     std::vector<std::vector<Matrix3D<double>>> stab;   // per REPRESENTATIVE, its site group's Cartesian rotations (one partition per stabilizer orbit)
 };
 static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops,
@@ -563,11 +563,10 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
     // Every BUILD is charged here, the degree probe's and the mesh's alike (a memo hit charges nothing): the bucket counts what was built.
     qchem::report::Timed timed("setup: site-adapted angular sets (W2b)");
     std::vector<rvec3_t> F;                         // fractional atom sites
-    std::vector<int>     Z;
-    for (const Site& a : cell.Sites()) { F.push_back(cell.ToFractional(a.R)); Z.push_back(a.Z); }
-    auto found=Symmetry::SymmetryRelatedAtoms::Find(cell.GetCellMatrix(), Z, F, ops, 1e-6*cell.GetMaximumCellEdge());
+    for (const Site& a : cell.Sites()) F.push_back(cell.ToFractional(a.R));
+    const auto found=cell.DetectSymmetry(ops, 1e-6*cell.GetMaximumCellEdge());
     if (!found) throw std::logic_error("the site-adapted Becke mesh: the imposed group does not fit the cell's atoms: "+found.Error());
-    Symmetry::SymmetryRelatedAtoms atoms=found.TakeValue();
+    const Symmetry::SymmetryRelatedAtoms& atoms=**found;
 
     // The mixed rule's ATOM-SPECIFIC bad-direction list (§6a W2): the atom's actual bond directions
     // -- unit vectors to its nearest-neighbour images (first CoordinationSphere, 5% width; the +-1 cell range
@@ -633,7 +632,7 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
             ang[mi] = qcMesh::AngularMesh(std::move(d), std::move(w));
         }
     }
-    return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Ok({std::move(ang), std::move(atoms), std::move(stab)});
+    return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Ok({std::move(ang), *found, std::move(stab)});
 }
 
 //! The maker's memo of BUILT site angular sets (SiteAngularSetMemo's doc in the interface).  The key is (L, the ops' W and tau, exactly):
@@ -733,8 +732,8 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
     // V1.22: one partition per ATOM ORBIT, copied to its members point for point (see MakePeriodicBeckeMesh) -- the mesh is
     // orbit-consistent by construction.  This replaced the post-filter that dropped orbit-INCOMPLETE eps-borderline points
     // (the builder's per-point tail drops were bit-different across an orbit) with a SECOND full orbit fold over ~97k points.
-    std::vector<size_t> repOf(built.atoms.NumAtoms());
-    for (size_t a = 0; a < repOf.size(); ++a) repOf[a] = built.atoms.RepresentativeOf(a);
+    std::vector<size_t> repOf(built.atoms->NumAtoms());
+    for (size_t a = 0; a < repOf.size(); ++a) repOf[a] = built.atoms->RepresentativeOf(a);
     qcMesh::Mesh mb = MakePeriodicBeckeMesh(cell, mp, &ang, &repOf, &built.stab);
     RequireSiteBlocks(mb, "MakeMesh(UnitCell, imposed, Becke)");
     ReportMeshPlaneWaveOrtho(cell, mb);   // the BECKE arm: built for cusps, asked about plane waves
@@ -1102,7 +1101,7 @@ private:
 struct InvariantMolecularBuild
 {
     qcMesh::Mesh                   mesh;
-    Symmetry::SymmetryRelatedAtoms atoms;   //!< the atoms (one site block each) under the ops the mesh was built with
+    std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms;   //!< the atoms (one site block each) under the ops the mesh was built with
 };
 static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops,
                                                       std::vector<int>* images)
@@ -1116,15 +1115,14 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
     // THE GEOMETRY IS THE MAKER'S (V-MESH-FACTORY): the source's ops are exact only to its search, and are taken again from these atoms.
     std::vector<Symmetry::Molecule::SymPoint> pts;
     for (const Site& s : mol.Sites()) pts.push_back({s.Z, s.R});
-    const auto found=Symmetry::Molecule::SymmetryAxes::Find(pts, ops);
+    const auto found=Symmetry::Molecule::SymmetryAxes::Detect(pts, ops);
     if (!found)
         throw std::invalid_argument("MakeMesh(Molecule, "+std::to_string(ops.size())+" ops): a mesh invariant under this group is not built: "+found.Error()
                                     +".  The molecular mesh is built for groups of D2h type, the abelian subgroup the SALC blocking uses "
                                     "(OOD-SOLID V-FOLD-NEUTRAL; the full point group is its follow-up)");
-    Symmetry::Lattice_3D::RequireClosedGroup(ops, "MakeMesh(Molecule, ops)");   // after the search, which names a translation or a spin flip
     const Symmetry::Molecule::SymmetryAxes&      axes =*found;
     const std::vector<Symmetry::SymOp>&          opsC =axes.Ops();
-    const Symmetry::SymmetryRelatedAtoms&        atoms=axes.Atoms();
+    const Symmetry::SymmetryRelatedAtoms&        atoms=*axes.Symmetry();
     const rvec3_t                                centre=Symmetry::Molecule::Centroid(pts);
     MolecularOrbitBuild sym;
     sym.frame=axes.Axes();
@@ -1245,7 +1243,7 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
         qchem::report::Set("pointGroupOps", (long)ops.size());
         qchem::report::Set("frame", fs.str());   // rows of the matrix whose columns are the frame axes
     }
-    return {std::move(m), atoms};
+    return {std::move(m), axes.Symmetry()};
 }
 
 qcMesh::Mesh MakeMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance)   // replaces no recipe: the one Lebedev set is rotated into the frame
@@ -1479,19 +1477,17 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& c
     // under a glide that is not a whole number of voxels does not: diamond's 1/4 on an odd N).  The spin action of a Shubnikov op is
     // irrelevant: a share is geometry, not magnetisation.
     const Matrix3D<double> Ainv=Invert(cell.GetCellMatrix());
-    std::vector<rvec3_t> F;
-    for (const rvec3_t& r : R) F.push_back(Ainv*r);
-    const auto atoms=Symmetry::SymmetryRelatedAtoms::Find(cell.GetCellMatrix(), SiteNumbers(cell), F, ops, 1e-6*cell.GetMaximumCellEdge());
-    auto orbits=[ops,atoms,Ainv](const rvec3vec_t& pts) -> SiteOrbitRoute
+    auto orbits=[ops,found=cell.DetectSymmetry(ops, 1e-6*cell.GetMaximumCellEdge()),Ainv](const rvec3vec_t& pts) -> SiteOrbitRoute
     {
         const double tol=kMeshMatchTol;
         auto wrap=[](double x){double r=x-std::floor(x); return r<1.0 ? r : 0.0;};
         SiteOrbitPlan plan;
-        if (!atoms) return {std::nullopt, "the ops are not this structure's: "+atoms.Error()};
+        if (!found) return {std::nullopt, "the ops are not this structure's: "+found.Error()};
+        const Symmetry::SymmetryRelatedAtoms& atoms=**found;
         for (size_t k=0; k<ops.size(); k++)
         {
-            std::vector<uint32_t> sigma(atoms->NumAtoms());
-            for (size_t a=0; a<sigma.size(); a++) sigma[a]=uint32_t(atoms->ImageOf(k,a));
+            std::vector<uint32_t> sigma(atoms.NumAtoms());
+            for (size_t a=0; a<sigma.size(); a++) sigma[a]=uint32_t(atoms.ImageOf(k,a));
             plan.perm.push_back(std::move(sigma));
         }
         std::vector<rvec3_t> frac(pts.size());
