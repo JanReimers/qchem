@@ -1052,9 +1052,9 @@ std::vector<ErrorSource> CalculationImp::FiniteErrorSources(bool xcMesh, const H
 {
     using namespace Hamiltonian;
     std::vector<ErrorSource> s;
-    if (!xcMesh) return s;   // HF: no mesh, and its J is the four-centre one
+    if (UsesCoulombFitBasis(c)) s.push_back(ErrorSource::CoulombFit);   // RI-J HF's too
+    if (!xcMesh) return s;   // HF: no mesh, and its J is the four-centre one or that fit's
     s.push_back(ErrorSource::XCMesh);
-    if (UsesCoulombFitBasis(c)) s.push_back(ErrorSource::CoulombFit);
     const bool jOnPoints = c.route!=HartreeRoute::Exact && !UsesCoulombFitBasis(c);
     if (jOnPoints) s.push_back(ErrorSource::HartreeMesh);
     if (jOnPoints && (c.solver==CoulombSolver::Auto || c.solver==CoulombSolver::RadialPoisson)) s.push_back(ErrorSource::HartreeLMax);

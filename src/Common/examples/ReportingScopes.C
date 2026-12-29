@@ -34,6 +34,20 @@ int main()
         rpt::Set("functions", e.functions);
     }
     //! [row]
+    //! [tablefile]
+    const auto path = std::filesystem::temp_directory_path() / "qchem_ReportingScopes_errors.txt";
+    {
+        const rpt::TableFile file("errors", path);   // the driver: every row of "errors" goes to this file too, as it closes
+        for (int iteration : {1, 2})
+        {
+            const rpt::Row row("errors");            // the code that files the rows does not know
+            rpt::Set("iteration", iteration);
+            rpt::Set("error",     0.1/iteration);
+        }
+    }
+    //! [tablefile]
+    const bool wrote = std::filesystem::remove(path);
+
     //! [subrun]
     {
         // A helper calculation: what it reports goes into a run of its own, not into this run's sections.
@@ -44,5 +58,5 @@ int main()
 
     const rpt::json& mine = rpt::CurrentRunReport();
     return window.str().find("points") != std::string::npos && mine["nonlinearMesh"]["points"] == 1200
-        && mine["fitbasis"].size() == 2 && !mine.contains("points") && rpt::NestedRuns().size() == 1 ? 0 : 1;
+        && mine["fitbasis"].size() == 2 && wrote && mine["errors"].size() == 2 && !mine.contains("points") && rpt::NestedRuns().size() == 1 ? 0 : 1;
 }

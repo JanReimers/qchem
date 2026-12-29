@@ -411,6 +411,9 @@ to ten measures in the mesh pilot included:
 | C₅H₁₂ AE | 0.9 \| 0.4 | 0.55 \| 0.14 | 9.8 \| 2.5 | 103 \| 41 | 10 % \| 6 % |
 | C₁₀H₂₂ AE | 4.0 \| 1.6 | 3.0 \| 0.75 | 53 \| 13 | 473 \| 199 | 11 % \| 7 % |
 
+These are DIIS runs.  Under GDM the line search's trial densities are measured too, about one more per iteration (9 trials in 11 iterations on H₂O AE, 10 in 12 on CH₄,
+8 in 9 on SF₆), which makes it 3 %, 10 % and 55 % of those runs on 1 thread.  Nothing tells the term a trial from a row, and a signal through the Hamiltonian would be a hub change.
+
 So it is a few per cent with a pseudopotential, and costs up to about one more iteration per iteration all-electron; SF₆, whose iterations are unusually short, is the bad case
 (six iterations' worth each).  Not built: an incremental E_H from the change of D, which would shrink as the SCF converges.
 

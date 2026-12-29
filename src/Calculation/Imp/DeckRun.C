@@ -262,6 +262,8 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
 
     qchem::report::Begin(stem);
     const Close close;
+    // Every iteration's error/epsilon ratios, in a file beside the record: the console's rows show only the largest (user 2026-12-29).
+    const qchem::report::TableFile errorRows("errorOverEpsTrace", fs::path(out.revision).replace_extension(".errors.txt"));
     // A DRIVER timing window for the whole deck run: its calculations stay quiet (the deck emits ONE `timing` section at its end, below,
     // what scripts/bench greps); a displaced point or a geometry step still reports its own.
     qchem::report::TimingWindow deckTiming(stem, /*driver*/true, qchem::policy::RunTimingGroups());

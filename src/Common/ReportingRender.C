@@ -30,6 +30,11 @@ export namespace qchem::report {
 //! per-section renderers; renders ANY subtree (that is what makes Emit incremental).
 void RenderConsole(const json& node, std::ostream& os, Detail = Detail::Normal);
 
+//! \brief One row of a table written as it grows (\c TableFile): \a row's scalar members in fixed-width cells, and their titles likewise.
+//! The widths come from the titles alone, so every row with the same members lines up under the same titles.
+std::string TextTitles(const json& row);
+std::string TextRow(const json& row);
+
 //! The trivial renderer: the model, verbatim (for the GUI/HDF5).
 std::string RenderJson(const json& node);
 
