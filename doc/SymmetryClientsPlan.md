@@ -1,6 +1,6 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 4 are built, and so is step 1 of the design below (one object behind two faces).  The others are open.  It retires to `doc/Records/` when the last case is settled.
+LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 5 are built, and steps 1 and 2 of the design below (one object that holds the operations, and its subgroups).  The others are open.  It retires to `doc/Records/` when the last case is settled.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
 should ask: 1) What operations are you going to do with those SymOps? 2) Why not ask qcSymmetry to do those operations?  What we often find is that operations in question need the SymOps \*and\* some
@@ -42,9 +42,9 @@ The dependency stays qcMesh, qcStructure, qcBasisSet -> qcSymmetry, never back.
 | 2 ✅ | finds the operations that keep an atom in place, as Cartesian rotations | `Lattice_3D::SiteRotations`, `MeshFactory` (twice), `WyckoffMap` | the same | ASK, same object as 1 |
 | 3 ✅ | finds the displacements of the atoms, and the strains of the cell, that keep the symmetry | `WyckoffMap`, `CellWyckoffMap` constructors | the same, and the cell | ASK; the optimizer's part stays |
 | 4 ✅ | rebuilds a molecule's symmetry axes from its operations, sharpens them on the atoms, moves them to the centre | `MeshFactory`, about 250 lines | positions and species | MOVE: `AbelianGroup` had the axes, the list of operations lost them |
-| 5 | picks a subgroup: spin-preserving, without translation, the stated one, those that keep the k mesh | `Imposition.C`, `SolidSetup` (the stated one again), `Lattice/BasisSet` | the k mesh's size and shift | MOVE |
+| 5 ✅ | picks a subgroup: spin-preserving, without translation, the stated one, those that keep the k mesh | `Imposition.C`, `SolidSetup` (the stated one again), `Lattice/BasisSet` | the k mesh's size and shift | MOVE |
 | 6 | asks whether two groups are the same, or makes a key of one | `Hamiltonians.C`, `MeshFactory`, `Lattice/BasisSet` | nothing | MOVE |
-| 7 | checks that a list is a group | `Imposition.C`, `WyckoffMap`, `MeshFactory`, `Response/LittleGroup` | nothing | MOVE: a group object is checked once, when it is made |
+| 7 | checks that a list is a group | `Imposition.C`, `WyckoffMap`, `MeshFactory`, `Response/LittleGroup` | nothing | MOVE: a group object is checked once, when it is made.  Built but for the mesh factory and the little group |
 | 8 | holds a list only to hand it on, or to print its length | `SymmetrySource::MeshOps` and its 11 files, `XCQuadrature`, `DeckRun`, `DeckRelax` | nothing | hold the group instead |
 | 9 | folds mesh points; averages values, spin densities and gradients over the stars | `MeshFactory::FoldOrbits`, `FoldedMesh` | points, values | ASK for the fold; the averages follow it |
 | 10 | makes a mesh or a set of directions invariant | `SymmetrizeMesh.C` | points, weights | ASK for a point's images; the quadrature stays |
@@ -112,7 +112,35 @@ exact as the coordinates; the operations rebuilt on them, about the centre of th
 - **Not done**: `BuildAbelianGroup` could sharpen its axes itself, and then the orbitals' symmetry would gain the same exactness.  The mesh would still ask for itself, because its atoms may have moved
   since the group was found.
 
-## One class behind several faces: the design, step 1 built
+## Case 5, built: the subgroups of `StructureSymmetry`
+
+The user, 2026-12-29: *"Start step 2"*, and on every client's group being checked in one place: *"exactly we get more uniform control when we pull relevant operations inside qcSymmetry."*
+
+`SpinPreserving()`, `WithoutTranslation()`, `KeepingKMesh(N, shift)` and `Only(matrices)` each give a new `StructureSymmetry`, checked to be a group where it is made.  `MakeStarGroup()` gives the density its
+group, `IrreducibleKPoints(N, shift)` gives the basis its k points.  `CrystalImposition` is now this chain, for a crystal with moments and without:
+
+```cpp
+detected  = lat.SymmetryUnder(detectedOps);
+stated    = detected->Only(o.subgroupW);                      // when a subgroup is stated
+imposed   = stated->KeepingKMesh(N, o.kShift);
+perChannel= imposed->SpinPreserving();
+imp.densityGroup = perChannel->MakeStarGroup();
+imp.kFold        = (magnetic ? perChannel : stated)->WithoutTranslation();
+```
+
+- **One object for the k fold and for +U.**  `kFold` replaces `recipFold` and `foldDirect`, two lists of bare matrices.  The +U completion no longer builds operations from the matrices and searches the
+  atoms again; `SolidCalculation.C` does not look inside an operation there any more.
+- **Three lists are left of the six on `CrystalImposition`**, for the readers that still take one: `meshOps` (was three lists, one for each kind of run), `directDensity` for the stream fold, and
+  `spinPairOps`.  They leave with steps 3 and 4.
+- **`Contains(op)`**, not in the draft: those lists are the detected operations that the object has, so each rule is written once, inside qcSymmetry, and the object still gives no operations out.
+- **`KeepingKMesh`, not `Keeping`**: it takes the divisions and the shift, because the class `KMesh` is qcStructure's.
+- **The stated subgroup was picked in three places** (`ResolveImposition` twice, `SolidSetup`) by two rules: one of the three refused a listed operation that the crystal lacks, two dropped it in silence.
+  Now all refuse.
+- **The spin counts in the group check.**  `Detect` ignored it in step 1; the check of a magnetic group in `ResolveImposition` did not, and that one is gone.
+- **Checked by planted errors**: one error in how the parts are joined slipped through the old tests, spin flips in the group that completes the +U occupations; it has a test now.
+- **Left**: `SymOp` lists still come out of the detection (`SpaceGroup::Ops`, `Lattice_3D::ShubnikovOps`) and go into `SymmetryUnder`.
+
+## One class behind several faces: the design, steps 1 and 2 built
 
 The user, 2026-12-29: *"I am wondering SymmetryRelatedAtoms and SymmetricMoves belong in different classes?"*, then: *"Perhaps what we want is one Internal Imp class that holds all the SymOps, that
 implements a number of faces: SymmetryRelatedAtoms and SymmetricMoves?"*, and on the offer of a draft: *"Draft the design"*.  On the draft: *"Yes build step 1.  I am curios why the
@@ -230,11 +258,10 @@ WyckoffMap::WyckoffMap(const PESGeometry& ref, std::shared_ptr<const Symmetry::S
 1. **BUILT 2026-12-29.  The object and the two faces**: the relaxation maps, `SolidSetup::KeptSymmetry` and `DetectedSymmetry` (were `KeptOps` and `DetectedOps`), `FoldQMesh`, +U, `SiteRotations`,
    `SnapToSpaceGroup`, `SymmetryAxes`, and the two searches in `MeshFactory`.  No number moved (518 tests compared).  42 production files outside qcSymmetry name `SymOp`, against 47 before.  The
    relaxation maps have no tolerance of their own any more: the starting geometry may be off by the detection's 1e-4 of the longest lattice vector, as real runs already stated.
-2. **The subgroups** (case 5, and most of 7): `CrystalImposition` holds objects and loses its public lists as their clients switch.  Until then it keeps the ones still read, and `StructureSymmetry` gets no
-   accessor for its operations.
+2. **BUILT 2026-12-29.  The subgroups** (case 5, and most of 7): see case 5 above.
 3. **The mesh** (cases 6, 8, 9, 10): `SymmetrySource` hands on the object, and a face for points is designed then.  Most of the lists on interfaces are here: `MeshFactory`, `MeshMaker`, `SymmetrizeMesh`.
 4. **The stream fold and the orbitals' images** (cases 12 and 14) stay apart: they call back into a basis.
 
 No step up to 3 is seen to need a change of a tier-1 hub.
 
-**To rule on**: whether to take step 2.
+**To rule on**: whether to take step 3.
