@@ -367,7 +367,8 @@ Data and scripts: `~/Code/qchem6-runs/Q2/fitbasis/metric/` (`dump.py`, `judge.py
 
 ## 6. How to certify a rung
 
-**Recommendation (lane H 2026-12-29; not wired, no code in the library yet): compute E_H exactly, once, at the converged D, and subtract each rung's fitted energy.**
+**Recommendation (lane H 2026-12-29): compute E_H exactly, once, at the converged D, and subtract each rung's fitted energy.**  The exact E_H is in the library
+(`Fitting::ExactHartree`) and drives the iteration log's `fit/ε` column (below); certifying the rungs of a generated basis with it waits for that basis's wiring.
 
 - **One number serves the whole ladder.**  δE = E_H − E_RI at a fixed D, and E_H does not depend on the fit basis.  So one exact E_H per density certifies
   every rung tried at it.  It is one scalar: no J matrix.
@@ -386,6 +387,32 @@ Data and scripts: `~/Code/qchem6-runs/Q2/fitbasis/metric/` (`dump.py`, `judge.py
   For comparison, `coulombAudit` (our four-centre J) took 12.7 s on SF₆ and 85 to 88 s on TeF₆ in the Q2 logs.
 - **Its cost grows about as the square of the molecule** (C₅ 2.6 s, C₁₀ 12.4 s, C₂₀ 49 s).  Cutting at 1e-10 on 4 threads brings C₂₀ to 8 s, at an error of 1e-6.
   Where it is too slow, use the mesh on Δρ below.
+
+### In the library: the `fit/ε` column
+
+`Vee_FitDunlap` asks for E_H once per density it is refreshed for and files E_H less the fitted energy as `ErrorSource::CoulombFit`; the log prints it over
+ε × atoms (`ErrorColumns.md`).  It gates nothing.  The exact sum may leave out at most 1e-7 Ha (a counted bound).  The kernel takes 8 partners at a time, which with
+that tolerance made SF₆ 0.62 → 0.26 to 0.30 s.  Orbitals above l = 4 are not in its tables: such a run shows `----`.
+
+At the converged D it equals our four-centre J's error (`coulombAudit`) to every digit that prints: H₂O AE 9.485e-5, CH₄ 3.628e-4, SF₆ 1.925e-3, TeF₆ PP 1.215e-3 Ha.
+(The δE used elsewhere in this section are at PySCF's densities, 0.4 to 6 % lower.)
+
+Cost, seconds, tabulated A1/A2 fit, ε 1e-5, 1 thread | 4 threads.  "Iteration" is one SCF iteration without the measure; "run" is the whole run with it, its three
+to ten measures in the mesh pilot included:
+
+| | iteration | one measure | all measures | run | share of the run |
+|---|---|---|---|---|---|
+| H₂O AE | 0.038 \| 0.031 | 0.003 \| 0.001 | 0.04 \| 0.01 | 2.1 \| 1.3 | 2 % \| 1 % |
+| H₂O PP | 0.042 \| 0.034 | 0.007 \| 0.003 | 0.10 \| 0.04 | 3.3 \| 2.5 | 3 % \| 2 % |
+| CH₄ PP | 0.096 \| 0.063 | 0.035 \| 0.011 | 0.45 \| 0.14 | 9.1 \| 6.0 | 5 % \| 2 % |
+| SF₆ AE | 0.049 \| 0.039 | **0.30 \| 0.084** | 4.2 \| 1.2 | 10.4 \| 5.7 | **40 % \| 21 %** |
+| TeF₆ PP | 0.45 \| 0.18 | 0.076 \| 0.027 | 1.1 \| 0.40 | 45 \| 30 | 3 % \| 1 % |
+| TeF₆ AE | 0.63 \| 0.28 | 0.56 \| 0.14 | 13.4 \| 3.5 | 80 \| 31 | 17 % \| 11 % |
+| C₅H₁₂ AE | 0.9 \| 0.4 | 0.55 \| 0.14 | 9.8 \| 2.5 | 103 \| 41 | 10 % \| 6 % |
+| C₁₀H₂₂ AE | 4.0 \| 1.6 | 3.0 \| 0.75 | 53 \| 13 | 473 \| 199 | 11 % \| 7 % |
+
+So it is a few per cent with a pseudopotential, and costs up to about one more iteration per iteration all-electron; SF₆, whose iterations are unusually short, is the bad case
+(six iterations' worth each).  Not built: an incremental E_H from the change of D, which would shrink as the SCF converges.
 
 ### The candidates, against the exact δE
 

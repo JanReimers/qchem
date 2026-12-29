@@ -17,12 +17,13 @@ the input density's. On a geometry run, whose target is a matrix element, the co
 | `J∫ρ/ε` | a solid's raster; an atom's or molecule's δ or multipole fit | 2 E_H \|∫ρ̃ − N\| / N on the Hartree points | either way, within 2 in 7 of 9 cases, 8 high and 11 low at the ends | arithmetic on numbers in hand |
 | `ball/ε` | GPW solids | the Hartree energy past the last G, from the two outer layers of the G sum | either way, within 3.5 where the tail is above 1e-9 Ha | 0.08 ms for 1917 G (all three walks of the map, the old one included) |
 | `lMax/ε` | a molecule's δ or multipole fit with the radial Poisson solver | 1/3 of what the last four l gave ½ q·v | high, by 4 in the median, 3 low at worst | not resolved: 0.373 and 0.371 s/call with it, 0.401 and 0.366 without |
-| `fit/ε` | a Gaussian Coulomb fit | lane H's error measure | | not built here |
+| `fit/ε` | a molecule's Gaussian Coulomb fit | the exact Hartree energy less the fitted one, from Hermite Gaussians (lane H) | the error itself; low by at most 1e-7 Ha | 0.1 to 1 iteration, 6 on SF₆ AE: `GeneratedFitBasis.md` §6 |
 
+`fit/ε` shows `----` on orbitals above l = 4, and an atom's radial fit has no such column: neither can expand its density.
 A plane-wave run has no `ball/ε`: its ball holds every orbital pair. An atom has no `lMax/ε`: its density is spherical. `J∫ρ/ε` cannot see
 a raster's alias past G = 0. The multipole fit's second leg cancels part of the l tail, so `lMax/ε` should read higher there; not measured.
 
-**Adding a column** (lane H's `fit/ε`): one `ErrorSource` enumerator (`src/Hamiltonian/Energy.C`), one title in `ErrorTitle`
+**Adding a column**: one `ErrorSource` enumerator (`src/Hamiltonian/Energy.C`), one title in `ErrorTitle`
 (`src/SCFIterator/Imp/SCFIterator.C`), the kind's `ErrorTrace` listing it, and `AddErrorEstimate(source, Ha)` where the term files its energy.
 
 ## 2. No cheap measure, and what covers it
