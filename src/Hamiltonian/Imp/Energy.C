@@ -107,6 +107,19 @@ double EnergyBreakdown::GetBandEnergy(double sumFEps) const
     return sumFEps+corr;
 }
 
+void EnergyBreakdown::AddErrorEstimate(ErrorSource s, double Ha)
+{
+    const double e=std::fabs(Ha);
+    const auto [it,isNew]=itsErrorEstimates.try_emplace(s,e);
+    if (!isNew && !std::isnan(it->second) && !(e<=it->second)) it->second=e;   // the worst; a NaN is kept, never dropped (D-NAN-SWALLOW)
+}
+
+std::optional<double> EnergyBreakdown::ErrorEstimate(ErrorSource s) const
+{
+    const auto it=itsErrorEstimates.find(s);
+    return it==itsErrorEstimates.end() ? std::nullopt : std::optional<double>(it->second);
+}
+
 EnergyBreakdown& EnergyBreakdown::operator+=(const EnergyBreakdown& e1)
 {
     for (const auto& [n,t] : e1.itsTerms)       AddTerm(n, t.E, t.role, t.TrDV);   // e1's XC entry came through its AddXC
@@ -118,6 +131,7 @@ EnergyBreakdown& EnergyBreakdown::operator+=(const EnergyBreakdown& e1)
         itsSigmaToZeroWeight=e1.itsSigmaToZeroWeight;
         itsSigmaToZeroFormula=e1.itsSigmaToZeroFormula;
     }
+    for (const auto& [s,Ha] : e1.itsErrorEstimates) AddErrorEstimate(s, Ha);
     charge.lost+=e1.charge.lost;
     // The moments are ONE term's observable, not a sum: take them from whichever side has them (a run has
     // exactly one atom-partitioned XC term).

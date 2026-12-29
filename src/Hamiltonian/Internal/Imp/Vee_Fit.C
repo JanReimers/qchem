@@ -150,7 +150,10 @@ template <class T> void Vee_Fit<T>::GetEnergy(EnergyBreakdown& te,const tDM_CD<T
         const double dq=itsFit->Integral()-itsNumElectrons;
         te.AddDiagnostic("HartreeChargeError",  dq);
         te.AddDiagnostic("HartreeChargeEnergy", 2*e*dq/itsNumElectrons);
+        te.AddErrorEstimate(ErrorSource::HartreeMesh, 2*e*dq/itsNumElectrons);
     }
+    if constexpr (std::is_same_v<T,dcmplx>) {if (const auto t=itsFit->BallTail()) te.AddErrorEstimate(ErrorSource::DensityBall, *t);}
+    else                                    {if (const auto t=itsFit->LTail   ()) te.AddErrorEstimate(ErrorSource::HartreeLMax, *t);}
     if (qchem::Diagnostics::Enabled("eh_trace"))
     {
         const double eTrace=0.5*cd->DM_Contract(this,cd);

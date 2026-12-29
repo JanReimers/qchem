@@ -171,6 +171,12 @@ OrthoChoice AtomCalculation::FramesOrtho() const
 {
     return {.ortho=IsDirac(*itsSetup->opts.model) ? qchem::Cholesky : *itsSetup->opts.ortho, .tol=itsSetup->opts.SolverTruncation()};
 }
+qchem::SCFIterator::TraceColumns::ErrorColumns AtomCalculation::ErrorTrace() const
+{
+    std::vector<ErrorSource> s=FiniteErrorSources(itsDFT && itsSizesAMesh, itsGrids.coulomb);
+    std::erase(s, ErrorSource::HartreeLMax);   // an atom's density is spherical: no cut in l
+    return {std::move(s), itsSetup->opts.accuracy.Target(ClientConsumes::Energy, 1)};
+}
 policy::OrthoFloorInputs AtomCalculation::FramesOrthoFloor() const {return {itsSetup->opts.orthoTol, itsSetup->opts.orthoGapRule};}
 
 // The accelerator TYPE the setup resolved, as the scf header names it.

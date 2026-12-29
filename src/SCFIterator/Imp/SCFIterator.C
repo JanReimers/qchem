@@ -39,6 +39,22 @@ using std::ios;
 
 namespace qchem::SCFIterator
 {
+namespace
+{
+//! An error/epsilon column's title (\c TraceColumns::errors).
+const char* ErrorTitle(ErrorSource s)
+{
+    switch (s)
+    {
+        case ErrorSource::XCMesh:      return "XC∫ρ/ε";
+        case ErrorSource::HartreeMesh: return "J∫ρ/ε";
+        case ErrorSource::DensityBall: return "ball/ε";
+        case ErrorSource::HartreeLMax: return "lMax/ε";
+    }
+    throw std::logic_error("SCF trace: an ErrorSource with no column title");
+}
+} //anonymous namespace
+
 
 namespace
 {
@@ -1114,6 +1130,14 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     qchem::report::Set("fdMaxAtStop", fdMaxStop);
     qchem::report::Set("fdAtStopReadAt", itsReturnedFD ? "the returned state" : "the last row, before its step");
     if (itsReturnedFD && itsReturnedFD->rowFD) qchem::report::Set("fdLastRow", *itsReturnedFD->rowFD);
+    // The error/epsilon columns at the final energy, for a reader of the record (the rows themselves go to the observer).
+    if (const auto& e=itsTraceColumns.errors; e.target>0.0)
+    {
+        qchem::report::json shown=qchem::report::json::object();
+        for (ErrorSource s : e.sources)
+            if (const auto Ha=eb.ErrorEstimate(s)) shown[ErrorTitle(s)]={{"estimate",*Ha},{"target",e.target},{"ratio",*Ha/e.target}};
+        if (!shown.empty()) qchem::report::Set("errorOverEps", shown);
+    }
     {
         qchem::FormatGuard keep(cout);
         cout << "[F,D] at stop: " << std::scientific << std::setprecision(3) << fdStop << " per occupied orbital ";
@@ -1866,7 +1890,7 @@ template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(
 
 // --- Column-width constants: the header labels and the value rows share these, so they line up exactly
 //     regardless of the UTF-8 label glyphs (Δ, ρ, ε are multi-byte but one display column). --------------
-namespace { enum : int { W_ITER=3, W_E=20, W_FD=10, W_DELTA=10, W_RHO=9, W_VIR=10, W_LOST=10, W_MIX=13, W_ACC=7, W_SV=8, W_LS=6, W_CFG=3, W_GAP=9, W_ORD=12, W_XCR=7, W_SAMP=9, W_NNW=8, W_LMIN=10 }; }
+namespace { enum : int { W_ITER=3, W_E=20, W_FD=10, W_DELTA=10, W_RHO=9, W_VIR=10, W_LOST=10, W_MIX=13, W_ACC=7, W_SV=8, W_LS=6, W_CFG=3, W_GAP=9, W_ORD=12, W_XCR=7, W_SAMP=9, W_ERR=8, W_NNW=8, W_LMIN=10 }; }
 
 // Display width of a UTF-8 string (counts leading bytes only, so Δ/ρ/ε each count as one column).
 static size_t VisWidth(const std::string& s)
@@ -2156,6 +2180,25 @@ ColumnData SamplingCol()
             [](const IterationTrace& tr){return tr.eb.charge.samplingOverTau ? *tr.eb.charge.samplingOverTau : kNoValue;}, Scale::Log};
 }
 
+//! THE ERROR/EPSILON COLUMNS (user 2026-12-29), samp/τ's siblings: one approximation's estimated energy error over the run's target.
+ColumnData ErrorCol(ErrorSource s, double target)
+{
+    auto ratio=[s,target](const IterationTrace& tr)
+    {
+        const std::optional<double> e=tr.eb.ErrorEstimate(s);
+        return e ? std::optional<double>(*e/target) : std::nullopt;
+    };
+    return {ErrorTitle(s), W_ERR, std::nullopt,
+            [ratio](std::ostream& os, const IterationTrace& tr)
+            {
+                const auto r=ratio(tr);
+                if (!r) {os << PadR("----", W_ERR) << " "; return;}
+                std::ostringstream c; c << std::scientific << setprecision(1) << *r << (*r<=1.0 ? "" : "!");   // a NaN is over
+                os << PadR(c.str(), W_ERR) << " ";
+            },
+            [ratio](const IterationTrace& tr){return ratio(tr).value_or(kNoValue);}, Scale::Log};
+}
+
 } //anon namespace
 
 // --- Base: the MOLECULAR column list -----------------------------------------------------------------
@@ -2172,6 +2215,8 @@ void tSCFIterator<T>::AccumulateColumns(std::vector<ColumnData>& cols, const SCF
         cols.push_back(XCRhoCol());
         cols.push_back(SamplingCol());
     }
+    if (const auto& e=itsTraceColumns.errors; e.target>0.0)
+        for (ErrorSource s : e.sources) cols.push_back(ErrorCol(s, e.target));
     if (itsHamiltonian->IsVirialValid()) cols.push_back(VirialCol(ipar,idealVirial));
 }
 

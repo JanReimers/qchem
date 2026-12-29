@@ -9,6 +9,7 @@
 export module qchem.BasisSet.PointCoulombIntegrals;
 import std.compat;
 import qchem.Types;   // rvec_t, rvec3vec_t
+import qchem.Mesh.CoulombOperator;   // qcMesh::PotentialLTail
 
 export namespace qchem::BasisSet
 {
@@ -20,6 +21,8 @@ class PointCoulombIntegrals
 public:
     virtual ~PointCoulombIntegrals() = default;
     virtual rvec_t Potential    (const rvec_t& q) const=0;                               //!< the potential's coefficients
+    //! \copydoc qcMesh::CoulombOperator::PotentialAndLTail
+    virtual qcMesh::PotentialLTail PotentialAndLTail(const rvec_t& q) const=0;
     virtual double SelfRepulsion(const rvec_t& q, const rvec_t& v) const=0;              //!< \f$\langle\tilde\rho|\tilde\rho\rangle\f$
     virtual double HartreeEnergy(const rvec_t& q, const rvec_t& v) const=0;              //!< \f$E_H(q)\f$, whose gradient \c Potential is
     //! \copydoc qcMesh::CoulombOperator::MakeSelfRepulsionPullback

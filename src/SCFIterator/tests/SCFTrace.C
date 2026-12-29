@@ -371,13 +371,14 @@ Virial               V/K  :    -2.00407537645  Eee/Exc:      -6.150743646
 // spectral reach.  Pin 10, this Si Gamma's deck converged (densityEcut 20, SIPP_SR): pairRoutingEps 1e-12 reads -7.1150606837, the new
 // default -7.1150611215 (4.4e-7 below it), main's ~8.3e-7 below: the l > 0 seating moves the default UP toward the tight route, as here.
 // ~/Code/qchem6-runs/anchors/lane-h-lroute/Si.{def,stated,tight}.log.
-const char* const kSolidGolden = R"G(  #           E_T | E_KS      [F,D]   [F,D]max       ΔE/E        Δρ   ρ_lost/N    XC ρ    samp/τ  ρ_mix         accel   svMin    cfg       gap  
+// 2026-12-29 (lane S): the three error/ε columns join after samp/τ; every other character is the old trace's.
+const char* const kSolidGolden = R"G(  #           E_T | E_KS      [F,D]   [F,D]max       ΔE/E        Δρ   ρ_lost/N    XC ρ    samp/τ   XC∫ρ/ε    J∫ρ/ε   ball/ε  ρ_mix         accel   svMin    cfg       gap  
          T: E_T  K: E_KS                          (1e-06)   (1e-03)
 ----------------------------------------------------------------------------------------------------
-  1    -7.116172361876 T   4.77e-02   2.70e-01  -1.00e+00  5.12e-02   3.95e-10      DM      ----  PulD 0.45     ----    ----          6.69e-02  
-  2    -7.115342427219 T   2.17e-03   1.23e-02   1.17e-04  2.60e-02  -9.69e-11      DM      ----  PulD 0.45     ----    ----          6.83e-02  
-  3    -7.115133106376 T   1.14e-03   6.46e-03   2.94e-05  1.34e-02  -3.50e-10      DM      ----  PulD 0.45     ----    ----          6.90e-02  
-  4    -7.115080433178 T   7.01e-04   3.97e-03   7.40e-06  7.18e-03  -4.79e-10      DM      ----  PulD 0.45     ----    ----          6.93e-02  
+  1    -7.116172361876 T   4.77e-02   2.70e-01  -1.00e+00  5.12e-02   3.95e-10      DM      ----  6.8e-05  6.8e-05  4.7e-05  PulD 0.45     ----    ----          6.69e-02  
+  2    -7.115342427219 T   2.17e-03   1.23e-02   1.17e-04  2.60e-02  -9.69e-11      DM      ----  1.7e-05  9.1e-05  3.2e-05  PulD 0.45     ----    ----          6.83e-02  
+  3    -7.115133106376 T   1.14e-03   6.46e-03   2.94e-05  1.34e-02  -3.50e-10      DM      ----  6.0e-05  1.0e-04  2.6e-05  PulD 0.45     ----    ----          6.90e-02  
+  4    -7.115080433178 T   7.01e-04   3.97e-03   7.40e-06  7.18e-03  -4.79e-10      DM      ----  8.1e-05  1.1e-04  2.3e-05  PulD 0.45     ----    ----          6.93e-02  
 [energy] final E_KS[D_out] = -7.115046154833  (the trace's first-order E_T: |E_T - E_KS| = 3.43e-05 Ha, second order)
 [F,D] at stop: 7.015e-04 per occupied orbital on the last row, before its step, 3.968e-03 worst block
 ----------------------------------------------------------------------------------------------------------
@@ -413,7 +414,7 @@ TEST(SCFTrace, MolecularConsoleIsTheGoldenTrace)
     EXPECT_EQ(TraceDifferences(got, kMolecularGolden), "");
 }
 
-//! The solid layout (Si Γ, 4 bounded iterations: ΔE/E, ρ_lost/N, XC ρ, samp/τ ("----": D mixing samples no ρ̃), the permanent gap,
+//! The solid layout (Si Γ, 4 bounded iterations: ΔE/E, ρ_lost/N, XC ρ, samp/τ ("----": D mixing samples no ρ̃), the error/ε columns, the permanent gap,
 //! PulD mixing, the Null accelerator).
 TEST(SCFTrace, SolidConsoleIsTheGoldenTrace)
 {
@@ -434,6 +435,48 @@ TEST(SCFTrace, SolidConsoleIsTheGoldenTrace)
         (void)calc->Result();
     }));
     EXPECT_EQ(TraceDifferences(got, kSolidGolden), "");
+}
+
+//! THE ERROR/EPSILON COLUMNS (user 2026-12-29), a finite structure's: a delta-fit DFT run on a coarse mesh shows its three, the Hartree count
+//! over its target and flagged; the same run on a fine mesh is under it.  HF makes none of these approximations and shows none, and a run
+//! with no target (accuracy 0) has nothing to divide by.
+TEST(SCFTrace, TheErrorColumnsFlagACoarseMeshAndOnlyShowWhatTheRunApproximates)
+{
+    auto run=[](RunOptions o)
+    {
+        Molecule h2o;
+        h2o.Insert(Site{8, Vector3D<double>(0, 0, 0)});
+        h2o.Insert(Site{1, Vector3D<double>(0,  1.431, 1.107)});
+        h2o.Insert(Site{1, Vector3D<double>(0, -1.431, 1.107)});
+        o.molecule.basis="dzvp";
+        o.scf.Verbose=true;
+        std::optional<EnergyBreakdown> last;
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, o), [&last](const SCFIterator::IterationRow& r){last=r.eb;}).TakeValue();
+        const std::string trace=CapturedTrace([&]{(void)calc->Converge();});
+        return std::pair(trace,last.value());
+    };
+    auto dft=[](int nRadial, int degree, double eps)
+    {
+        RunOptions o{.model=Model::LDA};
+        o.coulomb={.route=Hamiltonian::HartreeRoute::Fit, .fit=Hamiltonian::CoulombFit::Delta, .lMax=8};   // a low cut keeps it cheap
+        o.quadratureMesh=qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=nRadial, .mhl_m=3, .mhl_alpha=2.0,
+                                            .angular=qcMesh::AngularKind::GaussLegendre, .angularDegree=degree, .beckeOrder=2};
+        o.accuracy.eps=eps;
+        return o;
+    };
+    const auto [coarse,ebCoarse]=run(dft(40,17,1e-5));
+    const auto [fine,  ebFine  ]=run(dft(80,29,1e-5));
+    for (const char* title : {"XC∫ρ/ε","J∫ρ/ε","lMax/ε"}) EXPECT_NE(coarse.find(title), std::string::npos) << title;
+    EXPECT_EQ(coarse.find("ball/ε"), std::string::npos) << "a molecule has no density ball";
+    const double target=3*1e-5;   // eps x atoms
+    EXPECT_GT(ebCoarse.ErrorEstimate(ErrorSource::HartreeMesh).value(), target);
+    EXPECT_LT(ebFine  .ErrorEstimate(ErrorSource::HartreeMesh).value(), target);
+    EXPECT_LT(ebFine  .ErrorEstimate(ErrorSource::XCMesh     ).value(), ebCoarse.ErrorEstimate(ErrorSource::XCMesh).value());
+    EXPECT_GT(ebFine  .ErrorEstimate(ErrorSource::HartreeLMax).value(), 0.0);
+    EXPECT_NE(coarse.find('!'), std::string::npos) << "over the target is flagged";
+
+    EXPECT_EQ(run({.model=Model::HF}).first.find("/ε"), std::string::npos) << "HF: no mesh, no fit";
+    EXPECT_EQ(run(dft(40,17,0.0)).first.find("/ε"), std::string::npos) << "no target, no ratio";
 }
 
 // THE COMPARATOR ITSELF: the cloud cpx62's O2 rows (roundoff in the last place, ΔE/E and svMin under the floor, a sign flip at 1e-16)

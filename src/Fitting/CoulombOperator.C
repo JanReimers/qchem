@@ -55,6 +55,9 @@ public:
     virtual hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0; //!< \f$\sum_f c_f\langle ab|1/r|f\rangle\f$
     virtual double HartreeEnergy() const=0;                                                //!< the first-order \f$E_H\f$ of the last fit
     virtual double Integral() const=0;                                                     //!< the fit's charge \f$\int\tilde\rho\f$
+    //! \brief The estimated energy (Ha) the operator's cut in \f$l\f$ leaves out of the last \c DoFit's \f$E_H\f$, built there; nullopt for a
+    //! fit with no such cut (a Gaussian fit).  CLIENT: Vee_Fit's energy, for the trace's error/epsilon column.
+    virtual std::optional<double> LTail() const {return std::nullopt;}
     //! \brief A BOUND ON THE COULOMB FIELD this fit represents, for the quotient range audit (v2 §3; the user's 2026-11-27 framing ruling:
     //! the bound belongs to the face whose operator it bounds, and \c Repulsion is Coulomb, so the kernel is this face's own):
     //! \f[ \sup_{\mathbf r}|v(\mathbf r)|,\qquad v(\mathbf r)=\int\frac{\rho_{\rm fit}(\mathbf r')}{|\mathbf r-\mathbf r'|}d\mathbf r', \f]
@@ -107,6 +110,10 @@ public:
     virtual hmat_t<dcmplx> Repulsion(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const=0;   //!< a Bloch block
     virtual double HartreeEnergy() const=0;
     virtual double Integral() const=0;
+    //! \brief The estimated Hartree energy (Ha) beyond the fit's last \f$G\f$ at the last \c DoFit, built there; nullopt when the fit cannot
+    //! say.  An extrapolation of the outer layers' decay, so it means nothing for a ball that holds every orbital pair (a plane-wave
+    //! orbital basis): the caller knows which it has.  CLIENT: Vee_Fit's energy, for the trace's error/epsilon column.
+    virtual std::optional<double> BallTail() const {return std::nullopt;}
     //! \brief A BOUND ON THE COULOMB FIELD this fit represents, for the quotient range audit (v2 §3; the user's 2026-11-27 framing ruling:
     //! the bound belongs to the face whose operator it bounds, and \c Repulsion is Coulomb, so the kernel is this face's own):
     //! \f[ \sup_{\mathbf r}|v(\mathbf r)|,\qquad v(\mathbf r)=\int\frac{\rho_{\rm fit}(\mathbf r')}{|\mathbf r-\mathbf r'|}d\mathbf r', \f]
