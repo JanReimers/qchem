@@ -17,6 +17,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    FaceMissingQN.C      # R4 gate: a QN accessor asked of another family's label is a FaceMissing naming it (lane G 2026-12-12)
    SymmetryRelatedAtomsUT.C   # each atom's image, orbits, site rotations, averages, and the refusals
    SymmetricMovesUT.C   # the displacements and strains that keep the symmetry, against the group averages
+   SymmetryAxesUT.C     # a molecule's perpendicular axes, sharpened on the atoms, and the refusals
    StarTableUT.C        # the cached star table against the per-op averages it replaces (lane B star-table landing)
    LabelsUT.C           # the angular and spin display labels, moved from qcCommon's qchem.Strings (qcCommon review 2026-12-22)
    BlockedMatrixUT.C    # tBlockedMatrix / BlockedMatrix: blocks by irrep, ReadOnly shares, whole-run sums (V-BLOCKED-MATRIX step A)

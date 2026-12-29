@@ -63,11 +63,6 @@ inline constexpr double kMeshGeometryTol = 1e-9;
 //! for an op outside D2h type (a C3), an angular rule the frame's reflections do not map onto itself, or a geometry that does not carry
 //! the ops to the mesh match tolerance.
 qcMesh::Mesh MakeMesh(const Molecule&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why);
-//! How far (bohr) a molecule's sites are from carrying its point-group \a ops (D2h type, {W | 0} about the centroid) once the maker has
-//! POLISHED them against the sites: the ops a detector hands over are exact only to its tolerance, and the maker re-derives the group's
-//! axes from the atoms.  The policy layer compares it with kMeshGeometryTol to decide whether the oriented mesh can be built;
-//! +infinity for ops outside D2h type.
-double PointGroupGeometryError(const Structure&, const std::vector<Symmetry::SymOp>& ops);
 
 //! \brief THE SITE PARTITION of a structure at \a mp's partition parameters (\c beckeOrder, \c beckeEps; \c qcMesh::MeshMaker::MakeSitePartition):
 //! the shares an atom-centred mesh at \a mp builds into its site blocks, at ANY point.  A cell: the periodic Becke partition summed over each

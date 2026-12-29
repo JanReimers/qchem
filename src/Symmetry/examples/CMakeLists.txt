@@ -2,5 +2,5 @@
 qchem_add_examples(qcSymmetry
     Symmetry Labels Spin Factory Unit Irrep Orbital Spherical SelectionRule BlockedMatrix
     SymOp SymmetryRelatedAtoms SymmetricMoves Group Representation StarGroup Imposition IsotypicDecomposition
-    PointGroup CharacterTable AbelianGroup MoleculeIrrep LMultipletRep CartesianRep SphericalRep OperationRep SALC
+    PointGroup CharacterTable AbelianGroup SymmetryAxes MoleculeIrrep LMultipletRep CartesianRep SphericalRep OperationRep SALC
     SpaceGroup Fold BZReduction BlochQN BlochOperationRep CrystalIdentifier BandPathHPKOT)

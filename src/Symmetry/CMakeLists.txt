@@ -25,6 +25,7 @@ target_sources(qcSymmetry PRIVATE
     Molecule/Imp/OperationRep.C
     Molecule/Imp/CharacterTable.C
     Molecule/Imp/AbelianGroup.C
+    Molecule/Imp/SymmetryAxes.C
     Molecule/Imp/SALC.C
     # --- Lattice_3D/ ---
     Lattice_3D/Imp/BlochQN.C
@@ -67,6 +68,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Molecule/OperationRep.C
     Molecule/CharacterTable.C
     Molecule/AbelianGroup.C
+    Molecule/SymmetryAxes.C
     Molecule/SALC.C
     # --- Lattice_3D/ ---
     Lattice_3D/BlochQN.C

@@ -35,6 +35,7 @@ Each name leads to a page that says what the module is for and shows a small pro
 - \ref SymmetryGroup_usage "qchem.Symmetry.Group": any group, asked what it contains
 - \ref SymmetryPointGroup_usage "qchem.Symmetry.Molecule.PointGroup": finds a molecule's group
 - \ref SymmetryCharacterTable_usage "qchem.Symmetry.Molecule.CharacterTable", \ref SymmetryAbelianGroup_usage "qchem.Symmetry.Molecule.AbelianGroup": the part of it that sorts the orbitals
+- \ref SymmetryAxes_usage "qchem.Symmetry.Molecule.SymmetryAxes": that part's three perpendicular axes, sharpened on the atoms
 - \ref SymmetrySpaceGroup_usage "qchem.Symmetry.Lattice_3D.SpaceGroup": finds a crystal's group
 - \ref SymmetryCrystalIdentifier_usage "qchem.Symmetry.Lattice_3D.CrystalIdentifier": the same through a face, with the group's name
 - \ref SymmetryBandPath_usage "qchem.Symmetry.Lattice_3D.BandPathHPKOT": the usual lines for a plot of the bands

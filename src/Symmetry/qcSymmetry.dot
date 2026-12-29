@@ -27,6 +27,7 @@ digraph qcSymmetry {
   "qchem.Symmetry.Molecule.PointGroup" [URL="\ref SymmetryPointGroup_usage", label="Symmetry.Molecule.PointGroup", tooltip="qchem.Symmetry.Molecule.PointGroup"];
   "qchem.Symmetry.Molecule.SALC" [URL="\ref SymmetrySALC_usage", label="Symmetry.Molecule.SALC", tooltip="qchem.Symmetry.Molecule.SALC"];
   "qchem.Symmetry.Molecule.SphericalRep" [URL="\ref SymmetrySphericalRep_usage", label="Symmetry.Molecule.SphericalRep", tooltip="qchem.Symmetry.Molecule.SphericalRep"];
+  "qchem.Symmetry.Molecule.SymmetryAxes" [URL="\ref SymmetryAxes_usage", label="Symmetry.Molecule.SymmetryAxes", tooltip="qchem.Symmetry.Molecule.SymmetryAxes"];
   "qchem.Symmetry.Orbital" [URL="\ref SymmetryOrbital_usage", label="Symmetry.Orbital", tooltip="qchem.Symmetry.Orbital"];
   "qchem.Symmetry.Representation" [URL="\ref SymmetryRepresentation_usage", label="Symmetry.Representation", tooltip="qchem.Symmetry.Representation"];
   "qchem.Symmetry.SelectionRule" [URL="\ref SymmetrySelectionRule_usage", label="Symmetry.SelectionRule", tooltip="qchem.Symmetry.SelectionRule"];
@@ -71,6 +72,8 @@ digraph qcSymmetry {
   "qchem.Symmetry.Molecule.SALC" -> "qchem.Symmetry.Molecule.OperationRep";
   "qchem.Symmetry.Molecule.SALC" -> "qchem.Symmetry.SymOp";
   "qchem.Symmetry.Molecule.SphericalRep" -> "qchem.Symmetry.Molecule.CartesianRep";
+  "qchem.Symmetry.Molecule.SymmetryAxes" -> "qchem.Symmetry.Molecule.PointGroup";
+  "qchem.Symmetry.Molecule.SymmetryAxes" -> "qchem.Symmetry.SymmetryRelatedAtoms";
   "qchem.Symmetry.Orbital" -> "qchem.Symmetry.Irrep";
   "qchem.Symmetry.Representation" -> "qchem.Symmetry.SymOp";
   "qchem.Symmetry.SelectionRule" -> "qchem.Symmetry";
