@@ -488,7 +488,7 @@ because S needs l > 4.
 2026-12-29.  **τ = ε/10 is NOT established.**  It holds at ε = 1e-5 with the ruled parent (+1, l ≤ 4): six of six.  At ε = 1e-6 it fails on H₂O AE and SF₆, and there τ is not what limits.
 The bound's own form is τ = 2ε / (η S₁²) (§4), which depends on the molecule through S₁, and it covers the one-centre part only.
 
-δE in Ha (functions, condition number); **bold** meets 1e-6.  Every point, with its predictors, is in `doc/Records/GeneratedFitBasis-points.csv` (108 rows).
+δE in Ha (functions, condition number); **bold** meets 1e-6.  Every point, with its predictors, is in `doc/Records/GeneratedFitBasis-points.csv` (these six molecules: 108 rows; §11 adds nine cases).
 
 | parent, l cap, τ | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
 |---|---|---|---|---|---|---|
@@ -571,14 +571,14 @@ Each line is the sum over the molecule's atoms.
 ## 10. Toward a regression ε → (τ, added l, l cap)
 
 User 2026-12-29: *"At some point we should build up a regression, as we have done for other empirical relations.  The idea is that user chooses epsilon and is then relieved making too many other decisions."*
-Not fitted yet: six molecules and two orbital bases do not support one.  It would choose the STARTING setting; §6's exact E_H still certifies the result.
+Not fitted yet (with §11 there are fifteen cases; ε now decides only τ and the l cap).  It would choose the STARTING setting; §6's exact E_H still certifies the result.
 
 - **The table**: `doc/Records/GeneratedFitBasis-points.csv`, rebuilt by `scripts/fit_error_measures.py --table`.  One row per (molecule, τ, added l, l cap): δE and its one- and two-centre parts, function count,
   condition number, smallest pivot, and the candidate predictors.
 - **Predictors to try**, all known before a fit is built except the last: S₁ (bounds the one-centre part, §4); all-electron or PP; whether some element has fewer l than the others (H with s only is what limits
   H₂O AE); the highest orbital l; the heaviest element; and the residual's share beyond the cap (§9), once a first fit exists.  The tail of ρ itself is in the table but did not predict here.
 - **Fit the one- and two-centre parts separately.**  τ drives the first; the added l and the l cap drive the second.  One formula for the sum would mix a bound with a calibration.
-- **Molecules to add**, each for a reason the six do not cover:
+- **Molecules to add**, each for a reason the six do not cover (§11 did TiCl₄, OH⁻, C₁₀H₂₂ and H₂O in cc-pVTZ):
   - open shells: O₂ (triplet), NO;
   - a 3d metal: TiCl₄ (closed shell), then an open-shell one such as FeCl₂ or MnO;
   - an anion with diffuse functions: OH⁻, F⁻;
@@ -606,3 +606,47 @@ enabled by this feature)."*  So ε decides τ and the l cap; the added l stays 1
 | C₅H₁₂, C₁₀H₂₂ | `dzvp`, all-electron | error per atom along a chain | the same per atom in both |
 
 The rule under test is §8's: τ 1e-6 with l ≤ 4 for ε = 1e-5, and with l ≤ 6 for ε = 1e-6.  The run's target is ε × atoms.
+
+### Results
+
+Each cell: δE (Ha), δE per atom, functions (Cartesian), meets ε × atoms.
+
+| molecule | atoms | orbital functions | ε = 1e-5: τ 1e-6, l ≤ 4 | ε = 1e-6: τ 1e-6, l ≤ 6 | ε = 1e-6, climbed: τ 1e-7, l ≤ 6 |
+|---|---|---|---|---|---|
+| OH⁻ | 2 | 34 | 1.1e-7, 5.4e-8, 346, yes | 8.9e-8, 4.4e-8, 418, yes | 2.3e-8, 1.1e-8, 460, yes |
+| H₂O cc-pVTZ | 3 | 65 | 2.2e-8, 7.5e-9, 468, yes | 8.9e-9, 3.0e-9, 664, yes | 3.5e-9, 1.2e-9, 692, yes |
+| P₄ | 4 | 76 | 2.0e-5, 5.1e-6, 672, yes | 7.0e-6, 1.8e-6, 860, **no** | 7.0e-6, 1.7e-6, 912, **no** |
+| TiCl₄ | 5 | 102 | 1.7e-6, 3.5e-7, 948, yes | 2.5e-7, 5.1e-8, 1286, yes | 1.4e-7, 2.8e-8, 1358, yes |
+| I₂ | 2 | 108 | 1.8e-5, 9.2e-6, 688, yes | 1.6e-5, 7.9e-6, 1032, **no** | 1.6e-5, 7.8e-6, 1080, **no** |
+| WF₆ PP | 7 | 115 | 2.1e-7, 3.1e-8, 984, yes | 3.7e-8, 5.3e-9, 1342, yes | 3.7e-8, 5.3e-9, 1366, yes |
+| UF₆ PP | 7 | 143 | 3.6e-5, 5.2e-6, 1057, yes | 3.2e-7, 4.6e-8, 1560, yes | 3.1e-7, 4.4e-8, 1624, yes |
+| C₅H₁₂ | 17 | 99 | 6.4e-6, 3.7e-7, 943, yes | 3.5e-6, 2.0e-7, 1188, yes | 1.7e-6, 9.8e-8, 1351, yes |
+| C₁₀H₂₂ | 32 | 194 | 1.2e-5, 3.7e-7, 1828, yes | 6.3e-6, 2.0e-7, 2318, yes | 3.0e-6, 9.5e-8, 2636, yes |
+
+- **ε = 1e-5: the starting table holds on all nine**, and so on all fifteen cases measured.  I₂ is the closest, at 0.92 of its target.  Four of the nine (P₄, I₂, UF₆, C₁₀H₂₂) are above 1e-5 as a total.
+- **ε = 1e-6: it holds on seven of nine.  P₄ and I₂ miss, and tightening τ to 1e-7 does not reach it.**  A run there would warn.
+- **UF₆ fits our limits.**  l ≤ 6 is needed for ε = 1e-6 (l ≤ 4 and 5 stop at 3.5e-5 or above, 2.9e-5 of it in the same-atom part) and is enough: 3.2e-7.  Leaving out the g·g products above l = 6 costs no more than that.
+  The metric solves: smallest pivot 3.6e-9 against a floor of 3.4e-13.  Our ⟨ab|k⟩ integrals equal libcint's for g × g × i (`coulomb_fit_integrals_match_through_l6`, extended), and our
+  generator gives the script's uranium set.  Not checked: a UF₆ SCF in our code, and gradients with g orbitals.
+- **The cost for uranium**: our generator takes 17 s for its set at l ≤ 6 (one thread; 3 s at l ≤ 4), once per element per run.  The fit has 1560 functions against 143 orbital ones.
+- **The error per atom does not grow along the chain**: C₅H₁₂ and C₁₀H₂₂ agree within 4 % at every setting.
+- The expectations above were wrong twice: P₄ and I₂ are limited neither by the l cap nor by τ.
+
+### What limits P₄ and I₂
+
+The charge missed is between atoms, and nearly all of it is p × p (P₄ 6.9e-6 of 7.0e-6, I₂ 1.4e-5 of 1.6e-5, at τ 1e-6, l ≤ 6).
+
+| change, at τ 1e-6 | P₄ | I₂ |
+|---|---|---|
+| ruled rule, l ≤ 6 | 7.0e-6 (860) | 1.6e-5 (1032) |
+| l cap 10 instead of 6 (libcint) | 7.0e-6 (860) | 1.5e-5 (1132) |
+| primitives instead of contractions | 5.3e-6 (1268) | 1.6e-5 (1766) |
+| added l = 2 | 2.0e-6 (1060) | 7.3e-6 (1130) |
+| **also copy the outermost p exponent to d** | **5.0e-7** (1028) | 6.2e-6 (1088) |
+| **... to d and f** | **1.3e-7** (1448) | **4.0e-7** (1234) |
+
+- **The highest-l function is not the diffuse one here.**  P's d has exponent 0.55 and its outermost p 0.083; I's f has 2.2 and its outermost p 0.083.  The rule copies the d or the f, so nothing diffuse gets a higher l.
+- **The added l helps P₄** (it then meets 1e-6) **but not I₂** (3.7e-6 per atom; with τ 1e-7 our solver would refuse the set).  So a warning that suggests the added l is not always right.
+- **Copying the outermost p exponent as well** is still "copy the exponents we know", with no table.  Tried on six (`scripts/fit_parent_probe.py`, l ≤ 6, to d): H₂O 7.3e-7 → 5.2e-7 (+40 % functions),
+  SF₆ 1.4e-7 → 4.7e-8 (+15 %), C₅H₁₂ 3.5e-6 → 9.9e-7 (+50 %), TeF₆ AE 1.1e-7 → 8.6e-8 (+11 %).  To d and f, TeF₆ AE gets worse (4.4e-7) and C₅H₁₂'s metric fails the Cholesky.
+  **Not adopted: it changes the ruled rule, so it is the user's call**, and it matters only at ε = 1e-6.
