@@ -211,8 +211,11 @@ shells, uncontracted.  **+n** = copied to l+1 ... l+n.
 - **These are fixed rules; no exponent is fitted, scaled or tuned** (user 2026-12-26, relayed by the controller: *"So far we have steered clear of
   optimizing exponents in the project! I think with good reason."*).  Between rules that meet ε the simpler one is taken, not the one with the smaller error.
 - **all** costs up to 4.5 times the functions (CH₄) for accuracy below any ε we ask.
-- **+2** pays off only for ε near 1e-6, and on H₂O AE its metric is numerically singular (7e18).  The errors stayed smooth there, but an
-  ordinary Cholesky solve could not be trusted with it.
+- **+2** pays off only for ε near 1e-6.
+- **The condition numbers of 5e18 and above on H₂O AE were a defect of the script, fixed 2026-12-29**: it kept one function twice.  When single primitives are copied to several l,
+  s·d and p·p are the same function (r² with the exponent a+b), and the selection by component could keep both.  With duplicates merged, "shells+2" on H₂O AE has condition 9e8 (τ 1e-6)
+  and the same error.  The H set of `dzvp` had one duplicate at +2; no set at +1 with l ≤ 4 has any, so the recommended sets and the tables' errors stand.  The "all" and
+  "last" rows above were not re-run; their large condition numbers have the same likely cause.
 - On SF₆ the three choices coincide, because the d shells of S and F are single primitives.
 
 ## 4. ε → τ: the bound, and separately the calibration
@@ -284,11 +287,18 @@ orbital LMultiplets, τ and the l cap.  Output: fit LMultiplets, in the conventi
   (μν|λσ) of one atom IS our two-centre fit metric over the candidate products.  No four-centre code is involved.
 - **The memory.**  Our element-wise (k|l) keeps every primitive pair in a store.  Products carry many primitives (up to 28 each in molopt), so the
   generator uses a new block of the same formula that keeps nothing, `GaussianRF::Repulsion2CBlock`.
+- **How many l the parent adds is a field of the recipe**, `AtomicCholeskyRecipe::addedL`, beside τ and the l cap (2026-12-29; user: *"I think this should be and advanced user knob, as
+  opposed to hard coded"*).  1 by default, today's rule; 0 fits the products of the deck's own functions only; 2 is §3b's "shells+2".
+  - It is to be an EXPERT deck key.  The key comes with the wiring; there is none yet.
+  - It works together with the l cap: a copy above the cap makes no product that is offered, so a larger value then changes nothing.
+  - A value that copies an LMultiplet beyond l = 6, where the integrals stop, is refused by name, with the most it can add.
+- **One function is one candidate**: products of two pairs that are the same function (§3b) are merged before the Cholesky, here and in the script.
 - **Nested rungs**: the set is returned in the order the Cholesky selects it, so a looser τ gives a prefix of a tighter one's.
 - **The cache** (`AtomicCholeskyFits`) is an object its owner will hold, keyed on the numbers: exponents, coefficients, τ, l cap.  No process-wide static.
 - **Refusals** (an `Outcome` with the reason): a product beyond l = 6 (naming the two LMultiplets), malformed input, and a τ below the Cholesky's own roundoff.
 - **Gates** (`M_AtomicCholeskyFit.C`, against `tools/oracle/generated_fitbasis.json`, written by `scripts/generated_fitbasis.py --gate`):
-  the sets of H, O, F, S, Te (all-electron) and H, C, O, F, Te (PP) at τ 1e-5 and 1e-6 are the script's, LMultiplet by LMultiplet; E_RI − E_H at the script's
+  the sets of H, O, F, S, Te (all-electron) and H, C, O, F, Te (PP) at τ 1e-5 and 1e-6 are the script's, LMultiplet by LMultiplet; so are those with
+  0 and 2 added l at τ 1e-6 (l ≤ 4 for all, l ≤ 6 for the light all-electron ones and PP hydrogen); E_RI − E_H at the script's
   densities agrees to 1e-9 Ha on H₂O AE (173 and 192 functions) and H₂O PP (224).
 - **Cost per element**, serial: under 0.1 s for the light all-electron ones, 0.2 to 1.4 s for the PP ones, 5.4 s for Te all-electron.
 
