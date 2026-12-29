@@ -9,7 +9,7 @@ GradientStepValue::GradientStepValue(double g, double rms, double s, double dv, 
     : itsMaxGradient(g), itsRmsGradient(rms), itsMaxStep(s), itsValueChange(dv), itsMaxIterations(n)
 {
     if (!(g>0.0 && rms>0.0 && s>0.0 && dv>=0.0))
-        throw std::invalid_argument("GradientStepValue: the gradient and step thresholds must be > 0 and the value change >= 0");
+        throw std::invalid_argument("The stopping rule: the thresholds of the gradient (largest and rms) and of the step must be > 0, and that of the value change >= 0");
 }
 
 StoppingRule::Decision GradientStepValue::Judge(const IterationState& s) const

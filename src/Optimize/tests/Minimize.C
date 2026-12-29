@@ -552,7 +552,12 @@ TEST(Minimize, TheFactoryHandsOverEveryThreshold)
     EXPECT_EQ(rule->Judge({1, 1.0, zero, &longStep, 1.1e-5}),     D::Continue) << "valueChange";
     EXPECT_EQ(rule->Judge({6, 1.0, over, &zero, 0.0}),            D::Continue);
     EXPECT_EQ(rule->Judge({7, 1.0, over, &zero, 0.0}),            D::Budget)   << "maxIterations";
-    EXPECT_THROW((void)Factory(StoppingThresholds{}), std::invalid_argument) << "the thresholds have no defaults that would do";
+    // A threshold left out is 0, and refused by itself.
+    auto refused=[](StoppingThresholds x){EXPECT_THROW((void)Factory(x), std::invalid_argument);};
+    refused({                    .rmsGradient=1e-3, .maxStep=1e-4, .valueChange=1e-5});
+    refused({.maxGradient=1e-2,                     .maxStep=1e-4, .valueChange=1e-5});
+    refused({.maxGradient=1e-2,  .rmsGradient=1e-3,                .valueChange=1e-5});
+    refused({.maxGradient=1e-2,  .rmsGradient=1e-3, .maxStep=1e-4, .valueChange=-1e-5});
 }
 
 // The radius schedule, one trial at a time.  Every prediction here is far above the noise.
