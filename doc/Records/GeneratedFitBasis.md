@@ -625,7 +625,7 @@ Each cell: δE (Ha), δE per atom, functions (Cartesian), meets ε × atoms.
 
 - **ε = 1e-5: the starting table holds on all nine**, and so on all fifteen cases measured.  I₂ is the closest, at 0.92 of its target.  Four of the nine (P₄, I₂, UF₆, C₁₀H₂₂) are above 1e-5 as a total.
 - **ε = 1e-6: it holds on seven of nine.  P₄ and I₂ miss, and tightening τ to 1e-7 does not reach it.**  A run there would warn.
-- **UF₆ fits our limits.**  l ≤ 6 is needed for ε = 1e-6 (l ≤ 4 and 5 stop at 3.5e-5 or above, 2.9e-5 of it in the same-atom part) and is enough: 3.2e-7.  Leaving out the g·g products above l = 6 costs no more than that.
+- **UF₆ fits our limits.**  l ≤ 6 is needed for ε = 1e-6 (l ≤ 4 and 5 stop at 3.5e-5 or above, 2.9e-5 of it in the same-atom part) and is enough: 3.2e-7.  With libcint's l ≤ 8 it falls to 1.0e-8 (1752 functions), so what our l = 6 leaves out matters only below ε = 1e-7.
   The metric solves: smallest pivot 3.6e-9 against a floor of 3.4e-13.  Our ⟨ab|k⟩ integrals equal libcint's for g × g × i (`coulomb_fit_integrals_match_through_l6`, extended), and our
   generator gives the script's uranium set.  Not checked: a UF₆ SCF in our code, and gradients with g orbitals.
 - **The cost for uranium**: our generator takes 17 s for its set at l ≤ 6 (one thread; 3 s at l ≤ 4), once per element per run.  The fit has 1560 functions against 143 orbital ones.
