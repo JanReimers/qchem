@@ -155,6 +155,7 @@ struct ReturnedFD
 //! so a column added to a layout appears in both with no second edit.  It retired \c SCFProgress, whose five numbers were
 //! a hand-picked subset (no Δ[F,D], ρ_lost/N, ρ_mix, accel, gap, ... and no titles or tolerances) with an ABSOLUTE |ΔE| that
 //! the solid console printed RELATIVE under the same name; the row is now exactly the console's (controller ruling).
+//! A few cells are the observer's only (\c ColumnData::onConsole: the error/epsilon ratios, of which the console shows the largest).
 //! Built every iteration of a run that prints a trace OR has an observer.
 struct IterationRow
 {
@@ -271,6 +272,7 @@ struct ColumnData
     std::function<double(const IterationTrace&)> number;
     IterationCell::Scale scale = IterationCell::Scale::Linear;   //!< Log for a convergence measure
     bool gate = false;   //!< a convergence gate's column, on or off (\c IterationCell::gate)
+    bool onConsole = true;   //!< false: too much for the console's row; the observer's row and the run report carry it (the error/epsilon columns)
 };
 
 // Templated on the matrix element type T (rX/cX); SCFIterator is the <double> alias (atoms/
@@ -326,7 +328,8 @@ struct TraceColumns
     std::function<LambdaMinCell()> lambdaMin;
     //! \brief THE ERROR/EPSILON COLUMNS (user 2026-12-29: "as many samp/τ columns as we can think of.  It gives us instant visibility"): one per
     //! approximation in \c sources, its estimated energy error (\c EnergyBreakdown::ErrorEstimate) over \c target.  Probes: '!' above 1, "----"
-    //! when no term made the estimate, and nothing in the SCF reads them.  Every kind's, handed as the nnW column is (\c SetErrorTrace).
+    //! when no term made the estimate, and nothing in the SCF reads them.  The console shows the largest, named (err/ε), and all of them once at
+    //! the end; every row's are in the observer's cells and in the run report's \c errorOverEpsTrace (user 2026-12-29).  Every kind's, handed as the nnW column is (\c SetErrorTrace).
     struct ErrorColumns
     {
         std::vector<ErrorSource> sources;     //!< the approximations this run makes, in display order (the facade knows them)
