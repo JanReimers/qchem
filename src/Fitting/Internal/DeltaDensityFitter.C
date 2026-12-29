@@ -88,6 +88,8 @@ public:
     bool CanPullbackHartree() const override {return ForceGap().empty();}
     Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeHartreePullback(const Structure* st) const override;
     double Integral() const override;
+    //! \copydoc FirstOrderDensityFit<double>::LTail
+    std::optional<double> LTail() const override {return itsLTail;}
     // PairProjector<double>
     const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override {return Integrator(orb);}
     size_t NumCoefficients() const override {return itsW->size();}
@@ -120,6 +122,7 @@ private:
     BasisSet::FoldPlan itsFoldPlan;   //!< which orbital blocks fold together (from the factory); empty = every block alone
     std::shared_ptr<const rvec_t> itsW;   //!< \f$\langle f_a|f_a\rangle\f$: the mesh weights on a \f$\delta\f$ basis (shared with the views)
     rvec_t itsC;   //!< the fit: on a \f$\delta\f$ basis, the density's values at the points
+    std::optional<double> itsLTail;   //!< the operator's, at the last DoFit
     rvec_t itsV;   //!< the potential's coefficients; empty until the first DoFit
 };
 

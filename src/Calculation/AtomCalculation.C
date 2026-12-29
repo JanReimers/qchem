@@ -202,6 +202,7 @@ private:
     //! The frames' hook (\c CalculationImp): this kind's ortho choice (the spectrum is the run's basis's own).
     OrthoChoice                           FramesOrtho()      const override;
     policy::OrthoFloorInputs              FramesOrthoFloor() const override;
+    qchem::SCFIterator::TraceColumns::ErrorColumns ErrorTrace() const override;   //!< the error/ε columns (CalculationImp::ErrorTrace)
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
     //!@{

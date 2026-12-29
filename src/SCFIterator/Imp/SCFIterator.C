@@ -39,6 +39,52 @@ using std::ios;
 
 namespace qchem::SCFIterator
 {
+namespace
+{
+//! An error/epsilon column's title (\c TraceColumns::errors).
+const char* ErrorTitle(ErrorSource s)
+{
+    switch (s)
+    {
+        case ErrorSource::XCMesh:      return "XC∫ρ/ε";
+        case ErrorSource::HartreeMesh: return "J∫ρ/ε";
+        case ErrorSource::DensityBall: return "ball/ε";
+        case ErrorSource::HartreeLMax: return "lMax/ε";
+        case ErrorSource::CoulombFit:  return "fit/ε";
+    }
+    throw std::logic_error("SCF trace: an ErrorSource with no column title");
+}
+//! The title without its "/ε": which approximation, in the console's one cell.
+std::string ErrorName(ErrorSource s)
+{
+    const std::string t=ErrorTitle(s);
+    return t.substr(0, t.find("/ε"));
+}
+//! The largest of a row's error/epsilon ratios and whose it is; nothing when no term made an estimate.
+std::optional<std::pair<ErrorSource,double>> WorstError(const TraceColumns::ErrorColumns& e, const EnergyBreakdown& eb)
+{
+    std::optional<std::pair<ErrorSource,double>> worst;
+    for (ErrorSource s : e.sources)
+        if (const auto Ha=eb.ErrorEstimate(s); Ha && (!worst || std::isnan(*Ha) || *Ha/e.target>worst->second)) worst.emplace(s, *Ha/e.target);
+    return worst;
+}
+//! The run report's array of every iteration's ratios (a deck run copies it to a file as it grows, report::TableFile).
+constexpr char kErrorRows[]="errorOverEpsTrace";
+void FileErrorRow(const TraceColumns::ErrorColumns& e, const EnergyBreakdown& eb, size_t iteration)
+{
+    if (e.target<=0.0 || e.sources.empty()) return;
+    const qchem::report::Row row(kErrorRows);
+    qchem::report::Set("iteration", iteration);
+    const auto w=WorstError(e, eb);
+    qchem::report::Set("worst", w ? qchem::report::json(ErrorName(w->first)) : qchem::report::json());
+    for (ErrorSource s : e.sources)
+    {
+        const auto Ha=eb.ErrorEstimate(s);
+        qchem::report::Set(ErrorTitle(s), Ha ? qchem::report::json(*Ha/e.target) : qchem::report::json());
+    }
+}
+} //anonymous namespace
+
 
 namespace
 {
@@ -909,6 +955,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                 const TraceColumns::LambdaMinCell c=itsTraceColumns.lambdaMin();
                 tr->lambdaMin=c.value; tr->lambdaMinLoose=!c.converged;
             }
+            FileErrorRow(itsTraceColumns.errors, tr->eb, tr->iteration);
             if (ipar.Verbose) DisplayColumns(cout, ipar, *tr);
             prevConfig=std::move(config);
         }
@@ -1122,6 +1169,15 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         cout << fdMaxStop << " worst block";
         if (itsReturnedFD && itsReturnedFD->rowFD) cout << "; the last row read " << *itsReturnedFD->rowFD << " before its step";
         cout << endl;
+    }
+    // The error/epsilon estimates at the final energy, all of them: one block on the console, and in the record.
+    if (const auto& e=itsTraceColumns.errors; e.target>0.0 && !e.sources.empty())
+    {
+        const qchem::report::Section final("errorOverEps");
+        qchem::report::Set("target", e.target, {.unit="Ha", .precision=3});
+        for (ErrorSource s : e.sources)
+            if (const auto Ha=eb.ErrorEstimate(s))
+                qchem::report::UpsertRow("final", "approximation", {{"approximation",ErrorName(s)},{"estimate (Ha)",*Ha},{"ratio",*Ha/e.target},{"over",!(*Ha<=e.target)}});
     }
     // AN SCF THAT ENDS AT ITS CAP IS REPORTED (qchem.SCFCap; user 2026-10-29: "All SCF tests should fail if they hit max
     // iterations") -- the test mains make it a failure of the running test; a production driver installs no hook.
@@ -1866,7 +1922,7 @@ template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(
 
 // --- Column-width constants: the header labels and the value rows share these, so they line up exactly
 //     regardless of the UTF-8 label glyphs (Δ, ρ, ε are multi-byte but one display column). --------------
-namespace { enum : int { W_ITER=3, W_E=20, W_FD=10, W_DELTA=10, W_RHO=9, W_VIR=10, W_LOST=10, W_MIX=13, W_ACC=7, W_SV=8, W_LS=6, W_CFG=3, W_GAP=9, W_ORD=12, W_XCR=7, W_SAMP=9, W_NNW=8, W_LMIN=10 }; }
+namespace { enum : int { W_ITER=3, W_E=20, W_FD=10, W_DELTA=10, W_RHO=9, W_VIR=10, W_LOST=10, W_MIX=13, W_ACC=7, W_SV=8, W_LS=6, W_CFG=3, W_GAP=9, W_ORD=12, W_XCR=7, W_SAMP=9, W_ERR=8, W_WORST=14, W_NNW=8, W_LMIN=10 }; }
 
 // Display width of a UTF-8 string (counts leading bytes only, so Δ/ρ/ε each count as one column).
 static size_t VisWidth(const std::string& s)
@@ -2156,6 +2212,39 @@ ColumnData SamplingCol()
             [](const IterationTrace& tr){return tr.eb.charge.samplingOverTau ? *tr.eb.charge.samplingOverTau : kNoValue;}, Scale::Log};
 }
 
+//! THE ERROR/EPSILON COLUMNS (user 2026-12-29), samp/τ's siblings: one approximation's estimated energy error over the run's target.
+ColumnData ErrorCol(ErrorSource s, double target)
+{
+    auto ratio=[s,target](const IterationTrace& tr)
+    {
+        const std::optional<double> e=tr.eb.ErrorEstimate(s);
+        return e ? std::optional<double>(*e/target) : std::nullopt;
+    };
+    return {ErrorTitle(s), W_ERR, std::nullopt,
+            [ratio](std::ostream& os, const IterationTrace& tr)
+            {
+                const auto r=ratio(tr);
+                if (!r) {os << PadR("----", W_ERR) << " "; return;}
+                std::ostringstream c; c << std::scientific << setprecision(1) << *r << (*r<=1.0 ? "" : "!");   // a NaN is over
+                os << PadR(c.str(), W_ERR) << " ";
+            },
+            [ratio](const IterationTrace& tr){return ratio(tr).value_or(kNoValue);}, Scale::Log, /*gate*/false, /*onConsole*/false};
+}
+
+//! err/ε: the console's one cell for all of them, "4.8e-01 J∫ρ" ('!' above 1).
+ColumnData WorstErrorCol(const TraceColumns::ErrorColumns& e)
+{
+    return {"err/ε", W_WORST, std::nullopt,
+            [e](std::ostream& os, const IterationTrace& tr)
+            {
+                const auto w=WorstError(e, tr.eb);
+                if (!w) {os << PadR("----", W_WORST) << " "; return;}
+                std::ostringstream c; c << std::scientific << setprecision(1) << w->second << (w->second<=1.0 ? "" : "!") << " " << ErrorName(w->first);
+                os << PadR(c.str(), W_WORST) << " ";
+            },
+            [e](const IterationTrace& tr){const auto w=WorstError(e, tr.eb); return w ? w->second : kNoValue;}, Scale::Log};
+}
+
 } //anon namespace
 
 // --- Base: the MOLECULAR column list -----------------------------------------------------------------
@@ -2172,6 +2261,11 @@ void tSCFIterator<T>::AccumulateColumns(std::vector<ColumnData>& cols, const SCF
         cols.push_back(XCRhoCol());
         cols.push_back(SamplingCol());
     }
+    if (const auto& e=itsTraceColumns.errors; e.target>0.0)
+    {
+        if (!e.sources.empty()) cols.push_back(WorstErrorCol(e));
+        for (ErrorSource s : e.sources) cols.push_back(ErrorCol(s, e.target));
+    }
     if (itsHamiltonian->IsVirialValid()) cols.push_back(VirialCol(ipar,idealVirial));
 }
 
@@ -2180,8 +2274,11 @@ template <class T>
 void tSCFIterator<T>::DisplayColumnHeaders(std::ostream& os, const SCFParams& ipar, size_t idealVirial) const
 {
     std::vector<ColumnData> cols; AccumulateColumns(cols,ipar,idealVirial);
+    if (const auto path=qchem::report::TableFilePath(kErrorRows); path && itsTraceColumns.errors.target>0.0 && !itsTraceColumns.errors.sources.empty())
+        os << endl << "err/ε is the largest estimated error over its target; every one, each iteration: " << path->string();
     os << endl << endl;
     WriteHeadPrefix(os);
+    std::erase_if(cols, [](const ColumnData& c){return !c.onConsole;});
     for (const auto& c:cols) os << PadR(c.title,c.width) << " ";
     WriteHeadMixAccelCfg(os, itsAccelerator->MayLineSearch());
     if (GapIsPermanent()) os << " " << PadR("gap",W_GAP) << "  ";  // 2 trailing: the row cell carries h/m
@@ -2299,7 +2396,7 @@ template <class T> void tSCFIterator<T>::DisplayColumns(std::ostream& os, const 
     qchem::FormatGuard keep(os);   // every cell sets its own format; the row leaves the stream as it found it
     os.setf(ios::fixed,ios::floatfield);
     os << setw(W_ITER) << tr.iteration << " ";            // "#" -- the row's key, not a cell
-    for (const auto& c : RowColumns(ipar, tr.idealVirial)) c.value(os,tr);   // the ONE list the observer's row is built from
+    for (const auto& c : RowColumns(ipar, tr.idealVirial)) if (c.onConsole) c.value(os,tr);   // the ONE list the observer's row is built from
     // The frontier block is an OPTIONAL diagnostic (QCHEM_DIAGNOSTICS=frontier) -- for SOLIDS TOO.  It used to be
     // molecular-only (the condition was !GapIsPermanent() && ReportBandGap()), which left a solid printing a
     // gap NUMBER with no way to see the levels behind it: when that number is wrong -- the k=1/4 defect,

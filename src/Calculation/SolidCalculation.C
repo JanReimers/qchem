@@ -928,6 +928,7 @@ private:
     //! The frames' hooks (\c CalculationImp): the current basis's overlap spectrum and the deck's ortho with \c numBands.
     OrthoChoice                           FramesOrtho()      const override;
     policy::OrthoFloorInputs              FramesOrthoFloor() const override;
+    qchem::SCFIterator::TraceColumns::ErrorColumns ErrorTrace() const override;   //!< the error/ε columns (CalculationImp::ErrorTrace)
     std::optional<std::string>            NoNearNullTraceBecause() const override;   //!< a plane-wave basis: orthonormal
     //! Replace the run's basis (null: drop it), forgetting the frames built on the old one: every basis reset goes through here.
     //!@}

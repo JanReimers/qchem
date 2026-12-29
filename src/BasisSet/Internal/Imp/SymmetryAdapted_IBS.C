@@ -253,6 +253,31 @@ SymmetryAdapted_IBS::AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rv
         return Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no GGA point-set pullback"});
     return itsRaw->AdjointGGA(pts, c, b, FoldUp(D), st);
 }
+bool SymmetryAdapted_IBS::CanExpandHartree() const
+{
+    const auto* f=dynamic_cast<const HartreeExpansionSource<double>*>(itsRaw);   // abstract -> abstract cross-cast
+    return f && f->CanExpandHartree();
+}
+std::shared_ptr<const HartreeExpansion<double>> SymmetryAdapted_IBS::MakeHartreeExpansion() const
+{
+    //! The raw basis's functions, reached from an irrep's D.
+    class Folded : public virtual HartreeExpansion<double>
+    {
+    public:
+        Folded(const SymmetryAdapted_IBS& b, std::shared_ptr<const HartreeExpansion<double>> raw) : itsBlock(b), itsRaw(std::move(raw)) {}
+        size_t     size() const override {return itsRaw->size();}
+        rvec_t     Expand(const hmat_t<double>& D) const override {return itsRaw->Expand(itsBlock.FoldUp(D));}
+        SelfEnergy SelfRepulsion(const rvec_t& h, double tolerance) const override {return itsRaw->SelfRepulsion(h,tolerance);}
+    private:
+        const SymmetryAdapted_IBS& itsBlock;   //!< as MakePointCoulomb's closures: the block outlives what it vends
+        std::shared_ptr<const HartreeExpansion<double>> itsRaw;
+    };
+    const auto* f=dynamic_cast<const HartreeExpansionSource<double>*>(itsRaw);
+    if (!f || !f->CanExpandHartree())
+        throw std::logic_error("SymmetryAdapted_IBS: the raw basis under the SALC block "+Name()+" gives no Hartree expansion (ask CanExpandHartree first)");
+    return std::make_shared<const Folded>(*this, f->MakeHartreeExpansion());
+}
+
 bool SymmetryAdapted_IBS::CanPointCoulomb() const
 {
     const auto* f=dynamic_cast<const PointCoulomb<double>*>(itsRaw);   // abstract -> abstract cross-cast

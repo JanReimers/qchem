@@ -26,6 +26,10 @@ export import qchem.Types;
 export namespace qchem::qcMesh
 {
 
+//! \c CoulombOperator::PotentialAndLTail's answer: the potential's coefficients, and the estimated energy (Ha) of the \f$l\f$ past the cut
+//! (nullopt: an operator with no cut in \f$l\f$, or one too low to extrapolate from).
+struct PotentialLTail { rvec_t v; std::optional<double> lTail; };
+
 //! \brief The Coulomb potential of a density on a fit basis.  Data-free.  \a q and the answer are both indexed like the fit basis's
 //! functions.  \a q is \f$\langle f_a|\rho\rangle\f$, so on a \f$\delta\f$ basis \f$q_g=w_g\rho(r_g)\f$, a CHARGE, and an operator
 //! never needs the density's own values.  The answer is the potential's coefficients on the same functions: its values at the points.
@@ -34,6 +38,8 @@ class CoulombOperator
 public:
     virtual ~CoulombOperator() = default;
     virtual rvec_t Potential(const rvec_t& q) const=0;   //!< the coefficients of \f$v\f$
+    //! \c Potential, and the \f$l\f$ tail its own channels tell for nothing (they are gone once it returns).  CLIENT: the δ density fitter's DoFit.
+    virtual PotentialLTail PotentialAndLTail(const rvec_t& q) const {return {Potential(q), std::nullopt};}
     //! \f$\langle\tilde\rho|\tilde\rho\rangle\f$ for \a q and its own \a v.  On points that is \f$\sum_gq_gv_g\f$; an operator whose
     //! functions overlap between sites owes its own answer.
     virtual double SelfRepulsion(const rvec_t& q, const rvec_t& v) const

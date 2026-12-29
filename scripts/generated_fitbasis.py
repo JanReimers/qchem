@@ -120,7 +120,12 @@ class AtomCD:
             self.piv.append((float(d[p]), tuple(sorted((int(ao2sh[il[0][p]]), int(ao2sh[il[1][p]]))))))
             v /= math.sqrt(d[p]); L.append(v); d -= v*v; d[p] = 0.0; d[high] = 0
         for t in want: self.res[t] = np.maximum(d, 0)
-    def pairs(self, tau): return sorted({p for d, p in self.piv if d > tau})
+        # Two pairs can give ONE function (s*d and p*p on single primitives): keep the first, or the metric is exactly singular
+        first = {}; self.rep = {}
+        for p in dict.fromkeys(p for _, p in self.piv):
+            n, e, raw = product_shell(self.shs[p[0]], self.shs[p[1]]); c = raw/gto.gto_norm(n, e); c = c/c[np.argmax(abs(c))]
+            self.rep[p] = first.setdefault((n, tuple(np.round(np.log(e), 10)), tuple(np.round(c, 10)+0.0)), p)
+    def pairs(self, tau): return sorted({self.rep[p] for d, p in self.piv if d > tau})
 
 def product_shell(A, B):
     """The Cartesian shell of degree l1+l2 that IS the product of two one-centre contracted shells: (degree, exponents, RAW coefficients)."""
@@ -221,6 +226,7 @@ def copied(basis, rule):
        exponents we know"; no table).  rule = "copy WHICH+n":
          last    the single most diffuse exponent, one primitive;  shells  every highest-l shell as it stands, its contraction included;
          all     every distinct exponent, uncontracted."""
+    if rule == 'copy none': return list(basis)
     which, n = rule.split()[1].split('+'); lm = max(b[0] for b in basis); top = [b for b in basis if b[0] == lm]; ex = sorted({p[0] for b in top for p in b[1:]})
     new = {'last': [[[ex[0], 1.0]]], 'shells': [[list(p) for p in b[1:]] for b in top], 'all': [[[x, 1.0]] for x in ex]}[which]
     return list(basis)+[[lm+k]+c for k in range(1, int(n)+1) for c in new]
@@ -330,16 +336,21 @@ def study(case, parents=False, copies=False):
 
 GATE_TAUS = (1e-5, 1e-6)
 def gate():
-    out = dict(generator='scripts/generated_fitbasis.py --gate: aCD of "copy shells+1", l <= 4', elements=[], molecules=[])
+    out = dict(generator='scripts/generated_fitbasis.py --gate: aCD of "copy shells+1", l <= 4', elements=[], elementsOtherL=[], molecules=[])
     sets = {}
     def fits(el, f):
         if (el, f) not in sets:
             cd = AtomCD(shells(copied(q2.g94(f, el), 'copy shells+1')), 5e-8, 4); sets[el, f] = {t: aCD(cd, t) for t in GATE_TAUS}
             for t in GATE_TAUS:
-                out['elements'].append(dict(Z=int(gto.charge(el)), basis=f, tau=t, shells=[dict(l=b[0], exponents=[x[0] for x in b[1:]]) for b in sets[el, f][t]]))
+                out['elements'].append(dict(Z=int(gto.charge(el)), basis=f, tau=t, lMax=4, addedL=1, shells=[dict(l=b[0], exponents=[x[0] for x in b[1:]]) for b in sets[el, f][t]]))
         return sets[el, f]
     for f, els in (('dzvp.bsd', 'H O F S Te'), *((q2.PPBASIS[e], e) for e in q2.PPBASIS)):
-        for el in els.split(): fits(el, f)
+        for el in els.split():
+            fits(el, f)
+            for n, lcap in ((0, 4), (2, 4), (2, 6)):      # the expert knob away from its default, at one tau: the sets are nested in tau
+                if lcap > 4 and (el == 'Te' or f != 'dzvp.bsd' and el != 'H'): continue      # cost of the test; the others carry l = 5, 6
+                s = aCD(AtomCD(shells(copied(q2.g94(f, el), f'copy shells+{n}' if n else 'copy none')), 1e-6, lcap), 1e-6)
+                out['elementsOtherL'].append(dict(Z=int(gto.charge(el)), basis=f, tau=1e-6, lMax=lcap, addedL=n, shells=[dict(l=b[0], exponents=[x[0] for x in b[1:]]) for b in s]))
     for case in ('H2O_AE', 'H2O_PP'):
         mol, bas, pp = build(case); D = density(case, mol); mol.direct_scf_tol = 1e-15
         n = np.sqrt(np.diag(mol.intor('int1e_ovlp'))); D = 0.5*(D+D.T); X = 0.5*np.vdot(scf.hf.get_jk(mol, D, with_k=False)[0], D)

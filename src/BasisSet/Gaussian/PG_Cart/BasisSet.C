@@ -21,6 +21,7 @@ import qchem.Symmetry.Group;   // Symmetry::GroupPtr / TrivialGroup (Forces, Gro
 import qchem.BasisSet.Fit_Types;   // BasisSet::Forces(VxcFit, Frame): the one source of what a fit family forces
 import qchem.Types;
 import qchem.BasisSet.Orbital_DFT_IBS;
+import qchem.BasisSet.HartreeExpansion;   // the exact Hartree energy of a D
 import qchem.BasisSet.PointCoulomb;       // (ij|δ_g): the δ-projection Hartree's Coulomb projection
 import qchem.BasisSet.Internal.Fit_IBS;   // the shared Gaussian-family implementation base we DERIVE
 
@@ -98,6 +99,7 @@ class Orbital_IBS
     , public virtual Gaussian::TransitionCollocation   // the (k+q, k) transition density + adjoint (LinearResponsePlan B1)
     , public virtual Gaussian::ToleranceBinding        // the builder binds the pair-loop tolerances (D-ENV-TOL option A)
     , public IrrepBasisSet
+    , public virtual ::qchem::BasisSet::HartreeExpansionSource<double>   // the exact Hartree energy of a D (a Coulomb fit's error; lane H 2026-12-29)
     , public virtual ::qchem::BasisSet::PointCoulomb<double>       // (ij|δ_g) at a point set (the δ-projection Hartree; lane S 2026-11-25)
 {
 public:
@@ -163,6 +165,10 @@ private:
     Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AutoDiff::NoGradient>
             PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t* b, const hmat_t<double>& D, const Structure* st) const;
 public:
+    //! The pair products in Hermite Gaussians (\c HermiteDensity).
+    virtual std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> MakeHartreeExpansion() const override;
+    //! \c HermiteDensity's tables stop at l = 4.
+    virtual bool CanExpandHartree() const override;
     //! \copydoc BasisSet::PointCoulomb::MakePointCoulomb -- the M&D kernel (\c NR_Evaluator::PointCoulombPass), point chunks on
     //! \c InnerThreads workers, bit-identical at any thread count (fixed chunks, the adjoint's chunk partials reduced in chunk order).
     virtual PairProjection<double> MakePointCoulomb(const rvec3vec_t& pts) const override;

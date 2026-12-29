@@ -31,8 +31,8 @@ dE in Ha (Cartesian function count), parent aCD at l ≤ 4:
   at 2.1e-6 and SF₆ at 3.4e-6.
 - **Against the def2-TZVPP parent** (the earlier recommendation, §3a): the same verdict at ε = 1e-5 with 0.7 to 1.01 times its functions.  At ε = 1e-6 def2
   is better on H₂O AE (9e-8); SF₆ misses with both.
-- **The upgrade path to ε = 1e-6** is not settled.  Copying two l higher brings H₂O AE to 1.3e-7 and leaves SF₆ at 1.3e-6; def2 with l ≤ 6 gets all six to
-  2.4e-7 or better (§3a).  The copied parent with l ≤ 6 was not measured.
+- **The upgrade path to ε = 1e-6** (measured 2026-12-29, §8): one more l is not needed, a higher l cap is.  The same parent with fit functions to l = 6 at τ 1e-6 brings
+  all six to 7.3e-7 or better, with 1.33 times the functions of l ≤ 4 (summed over the six).
 - **Nested in τ**, so the error falls monotonically, and the bound of §4 still holds: the parent contains every product
   of the deck's functions (at l ≤ 4: for decks with at most d functions).
 - **The cost of the choice**: at ε = 1e-5 the ladder of §1a needs fewer functions where it works (H₂O PP 151, CH₄ 224, TeF₆ PP 527).
@@ -46,7 +46,7 @@ dE in Ha (Cartesian function count), parent aCD at l ≤ 4:
 1. **Fit functions up to l = 4: DONE**, to l = 6 (§5).
 2. **A metric solve that tolerates condition numbers to about 1e13** (l ≤ 4; the largest is TeF₆ AE at τ 1e-7, 3e10 at τ 1e-6).  Nothing had to be
    dropped there, so an ordinary Cholesky solve may do; not tested in our code.
-3. **A sharper error measure for the pilot** (§6).
+3. **A sharper error measure for the pilot**: measured 2026-12-29, one exact E_H at the converged D (§6).
 
 **UF₆ is not covered yet.**  Uranium's 5f shell is occupied and f·f products reach degree 6, so l ≤ 4 cannot hold even its one-centre density.
 The integrals now reach l = 6, and the copying rule needs no U exponents beyond the deck's.  What is missing is an orbital basis for U, which we do not ship.
@@ -211,8 +211,11 @@ shells, uncontracted.  **+n** = copied to l+1 ... l+n.
 - **These are fixed rules; no exponent is fitted, scaled or tuned** (user 2026-12-26, relayed by the controller: *"So far we have steered clear of
   optimizing exponents in the project! I think with good reason."*).  Between rules that meet ε the simpler one is taken, not the one with the smaller error.
 - **all** costs up to 4.5 times the functions (CH₄) for accuracy below any ε we ask.
-- **+2** pays off only for ε near 1e-6, and on H₂O AE its metric is numerically singular (7e18).  The errors stayed smooth there, but an
-  ordinary Cholesky solve could not be trusted with it.
+- **+2** pays off only for ε near 1e-6.
+- **The condition numbers of 5e18 and above on H₂O AE were a defect of the script, fixed 2026-12-29**: it kept one function twice.  When single primitives are copied to several l,
+  s·d and p·p are the same function (r² with the exponent a+b), and the selection by component could keep both.  With duplicates merged, "shells+2" on H₂O AE has condition 9e8 (τ 1e-6)
+  and the same error.  The H set of `dzvp` had one duplicate at +2; no set at +1 with l ≤ 4 has any, so the recommended sets and the tables' errors stand.  The "all" and
+  "last" rows above were not re-run; their large condition numbers have the same likely cause.
 - On SF₆ the three choices coincide, because the d shells of S and F are single primitives.
 
 ## 4. ε → τ: the bound, and separately the calibration
@@ -284,11 +287,18 @@ orbital LMultiplets, τ and the l cap.  Output: fit LMultiplets, in the conventi
   (μν|λσ) of one atom IS our two-centre fit metric over the candidate products.  No four-centre code is involved.
 - **The memory.**  Our element-wise (k|l) keeps every primitive pair in a store.  Products carry many primitives (up to 28 each in molopt), so the
   generator uses a new block of the same formula that keeps nothing, `GaussianRF::Repulsion2CBlock`.
+- **How many l the parent adds is a field of the recipe**, `AtomicCholeskyRecipe::addedL`, beside τ and the l cap (2026-12-29; user: *"I think this should be and advanced user knob, as
+  opposed to hard coded"*).  1 by default, today's rule; 0 fits the products of the deck's own functions only; 2 is §3b's "shells+2".
+  - It is to be an EXPERT deck key.  The key comes with the wiring; there is none yet.
+  - It works together with the l cap: a copy above the cap makes no product that is offered, so a larger value then changes nothing.
+  - A value that copies an LMultiplet beyond l = 6, where the integrals stop, is refused by name, with the most it can add.
+- **One function is one candidate**: products of two pairs that are the same function (§3b) are merged before the Cholesky, here and in the script.
 - **Nested rungs**: the set is returned in the order the Cholesky selects it, so a looser τ gives a prefix of a tighter one's.
 - **The cache** (`AtomicCholeskyFits`) is an object its owner will hold, keyed on the numbers: exponents, coefficients, τ, l cap.  No process-wide static.
 - **Refusals** (an `Outcome` with the reason): a product beyond l = 6 (naming the two LMultiplets), malformed input, and a τ below the Cholesky's own roundoff.
 - **Gates** (`M_AtomicCholeskyFit.C`, against `tools/oracle/generated_fitbasis.json`, written by `scripts/generated_fitbasis.py --gate`):
-  the sets of H, O, F, S, Te (all-electron) and H, C, O, F, Te (PP) at τ 1e-5 and 1e-6 are the script's, LMultiplet by LMultiplet; E_RI − E_H at the script's
+  the sets of H, O, F, S, Te (all-electron) and H, C, O, F, Te (PP) at τ 1e-5 and 1e-6 are the script's, LMultiplet by LMultiplet; so are those with
+  0 and 2 added l at τ 1e-6 (l ≤ 4 for all, l ≤ 6 for the light all-electron ones and PP hydrogen); E_RI − E_H at the script's
   densities agrees to 1e-9 Ha on H₂O AE (173 and 192 functions) and H₂O PP (224).
 - **Cost per element**, serial: under 0.1 s for the light all-electron ones, 0.2 to 1.4 s for the PP ones, 5.4 s for Te all-electron.
 
@@ -355,7 +365,97 @@ Data and scripts: `~/Code/qchem6-runs/Q2/fitbasis/metric/` (`dump.py`, `judge.py
 - **Still on the store**: the overlap metric of the same block (`MakeOverlap2C`), which a Coulomb fit builds when a field is projected (`InvOverlap` in `ConstrainedFF::ProjectField`):
   0.44 GB and 22 s on this set.  The spherical fit block keeps no store but rebuilds its tables per element; not measured.
 
-## 6. The pilot cannot yet certify a rung
+## 6. How to certify a rung
+
+**Recommendation (lane H 2026-12-29): compute E_H exactly, once, at the converged D, and subtract each rung's fitted energy.**  The exact E_H is in the library
+(`Fitting::ExactHartree`) and drives the iteration log's `fit/ε` column (below); certifying the rungs of a generated basis with it waits for that basis's wiring.
+
+- **One number serves the whole ladder.**  δE = E_H − E_RI at a fixed D, and E_H does not depend on the fit basis.  So one exact E_H per density certifies
+  every rung tried at it.  It is one scalar: no J matrix.
+- **It bounds the run's total energy error, from above.**  With D′ the converged density of the run on the fit, and E_exact, E_RI the two total-energy functionals:
+  E_exact(min) ≤ E_exact(D′) = E_RI(min) + δE(D′), and E_RI ≤ E_exact at every D, so 0 ≤ E_exact(min) − E_RI(min) ≤ δE(D′).  This needs D′ converged, an unconstrained fit, and both runs in the same state.
+  Q2's pairs of runs agree, total-energy error against δE: H₂O AE 9.44e-5 / 9.48e-5, CH₄ 3.60e-4 / 3.63e-4, SF₆ 2.82e-3 / 2.92e-3, TeF₆ AE 9.94e-3 / 9.97e-3.
+- **It needs no four-index integrals.**  Write ρ in Hermite Gaussians on its primitive-pair centres, merge pairs with equal exponent and centre, and sum
+  ½ Σ_pq over those (McMurchie-Davidson; the "J engine"), screened by Schwarz, with the dropped bound added up and reported.  Prototype:
+  `~/Code/qchem6-runs/Q2/fitbasis/hermite/` (`j.cpp`, 1 thread, cut 1e-12, shared box):
+
+| | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE | C₂₀ alkane AE (384 AOs) |
+|---|---|---|---|---|---|---|---|
+| time, s | 0.02 | 0.04 | 0.15 | 1.3 | 0.33 | 2.2 | 49 |
+| off PySCF's E_H, Ha | ≤ 5e-10 | ≤ 5e-10 | ≤ 5e-10 | ≤ 5e-10 | ≤ 5e-10 | ≤ 5e-10 | 3e-9 |
+
+  For comparison, `coulombAudit` (our four-centre J) took 12.7 s on SF₆ and 85 to 88 s on TeF₆ in the Q2 logs.
+- **Its cost grows about as the square of the molecule** (C₅ 2.6 s, C₁₀ 12.4 s, C₂₀ 49 s).  Cutting at 1e-10 on 4 threads brings C₂₀ to 8 s, at an error of 1e-6.
+  Where it is too slow, use the mesh on Δρ below.
+
+### In the library: the `fit/ε` column
+
+`Vee_FitDunlap` asks for E_H once per density it is refreshed for and files E_H less the fitted energy as `ErrorSource::CoulombFit`; the log prints it over
+ε × atoms (`ErrorColumns.md`).  It gates nothing.  The exact sum may leave out at most 1e-7 Ha (a counted bound).  The kernel takes 8 partners at a time, which with
+that tolerance made SF₆ 0.62 → 0.26 to 0.30 s.  Orbitals above l = 4 are not in its tables: such a run shows `----`.
+
+At the converged D it equals our four-centre J's error (`coulombAudit`) to every digit that prints: H₂O AE 9.485e-5, CH₄ 3.628e-4, SF₆ 1.925e-3, TeF₆ PP 1.215e-3 Ha.
+(The δE used elsewhere in this section are at PySCF's densities, 0.4 to 6 % lower.)
+
+Cost, seconds, tabulated A1/A2 fit, ε 1e-5, 1 thread | 4 threads.  "Iteration" is one SCF iteration without the measure; "run" is the whole run with it, its three
+to ten measures in the mesh pilot included:
+
+| | iteration | one measure | all measures | run | share of the run |
+|---|---|---|---|---|---|
+| H₂O AE | 0.038 \| 0.031 | 0.003 \| 0.001 | 0.04 \| 0.01 | 2.1 \| 1.3 | 2 % \| 1 % |
+| H₂O PP | 0.042 \| 0.034 | 0.007 \| 0.003 | 0.10 \| 0.04 | 3.3 \| 2.5 | 3 % \| 2 % |
+| CH₄ PP | 0.096 \| 0.063 | 0.035 \| 0.011 | 0.45 \| 0.14 | 9.1 \| 6.0 | 5 % \| 2 % |
+| SF₆ AE | 0.049 \| 0.039 | **0.30 \| 0.084** | 4.2 \| 1.2 | 10.4 \| 5.7 | **40 % \| 21 %** |
+| TeF₆ PP | 0.45 \| 0.18 | 0.076 \| 0.027 | 1.1 \| 0.40 | 45 \| 30 | 3 % \| 1 % |
+| TeF₆ AE | 0.63 \| 0.28 | 0.56 \| 0.14 | 13.4 \| 3.5 | 80 \| 31 | 17 % \| 11 % |
+| C₅H₁₂ AE | 0.9 \| 0.4 | 0.55 \| 0.14 | 9.8 \| 2.5 | 103 \| 41 | 10 % \| 6 % |
+| C₁₀H₂₂ AE | 4.0 \| 1.6 | 3.0 \| 0.75 | 53 \| 13 | 473 \| 199 | 11 % \| 7 % |
+
+These are DIIS runs.  Under GDM the line search's trial densities are measured too, about one more per iteration (9 trials in 11 iterations on H₂O AE, 10 in 12 on CH₄,
+8 in 9 on SF₆), which makes it 3 %, 10 % and 55 % of those runs on 1 thread.  Nothing tells the term a trial from a row, and a signal through the Hamiltonian would be a hub change.
+
+So it is a few per cent with a pseudopotential, and costs up to about one more iteration per iteration all-electron; SF₆, whose iterations are unusually short, is the bad case
+(six iterations' worth each).  Not built: an incremental E_H from the change of D, which would shrink as the SCF converges.
+
+### The candidates, against the exact δE
+
+`scripts/fit_error_measures.py`; logs and JSON `~/Code/qchem6-runs/Q2/fitbasis/<case>.measures.*`.  Six molecules × (one tabulated set + 18 generated sets of §8) = 114 points, δE from 2.4e-9 to 9.8e-3 Ha.
+Candidate / exact; below 1 it reads LOW, the dangerous side:
+
+| candidate | what it is | min | median | max | reads low |
+|---|---|---|---|---|---|
+| exact E_H − E_RI | the recommendation | 1 | 1 | 1 | never |
+| mesh Poisson of **Δρ**, (80, 434) | ½∫Δρ V[Δρ] | 0.94 | 0.998 | 1.001 | 72 %, by 6 % at most |
+| the same, (50, 194) | | 0.67 | 0.97 | 1.12 | 92 %, by 12 % at most for δE > 1e-8 |
+| `pairs` | ½(Σ_AB ‖Δρ_AB‖)², atom pairs: an upper bound (triangle inequality) | 1.6 | 8.8 | 211 | never |
+| `diag` | ½Σ_AB ‖Δρ_AB‖², no cross terms: an estimate | 0.52 | 1.2 | 8.8 | 20 % |
+| `AO` | §4's eq. (3) over all orbital pairs: an upper bound | 5 | 157 | 1e4 | never |
+| the next rung's gain | E_RI(tighter τ) − E_RI: a lower bound | 0 | 0.19 | 1.0 | always |
+| the largest set's gain | E_RI(+2, l ≤ 6, τ 1e-7) − E_RI: a lower bound | 0 | 0.94 | 1.0 | always |
+
+- **Why `CoulombFitResidual` fails**: it solves the mesh Poisson for the WHOLE ρ and subtracts the fit, so it carries the mesh's error on the whole ρ.  On the generated sets that
+  error is all it shows: −1e-3 (H₂O AE) to −0.46 Ha (TeF₆ AE) on (50, 194), −1.8e-4 to −7.1e-2 on (80, 434), whatever the set, and mostly of the wrong sign.
+  These are this script's meshes; our own δ mesh does better (the Q2 table below) but fails the same way.
+- **The repair is to feed the same solver Δρ instead of ρ.**  Then the mesh error is a few per cent of δE, not a fixed amount of E_H.  It costs one more sampling of the fitted density.
+  It is slightly low, so it would need a stated margin; that is a calibration, and none is proposed here.
+- **`pairs` is rigorous but too loose** for the heavier molecules: 18 to 107 times high on SF₆, 23 to 211 on TeF₆ PP.  It would refuse sets that are fine.
+- **A step between rungs must not certify anything.**  It has read zero while the error was untouched (TeF₆ PP, τ 1e-6 → 1e-7, at the +2 parents).
+
+### The two-centre part
+
+It has no bound from the Cholesky (§4), and it is what limits a tight set.  At the ruled setting (+1, l ≤ 4), δE of the two-centre density alone against the one-centre part:
+
+| τ 1e-6 | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
+|---|---|---|---|---|---|---|
+| one-centre | 4.2e-8 | 4.2e-8 | 2.0e-14 | 2.0e-7 | 4.4e-8 | 1.0e-6 |
+| two-centre | 2.6e-6 | 6.6e-7 | 1.7e-7 | 3.7e-6 | 6.3e-7 | 5.6e-7 |
+| whole δE | 2.6e-6 | 6.4e-7 | 1.7e-7 | 3.6e-6 | 6.9e-7 | 1.5e-6 |
+
+- Tightening τ removes the one-centre part and hardly touches the other.  Only TeF₆ AE at τ 1e-6 is still limited by its one-centre part.
+- The `AO` bound is the only a-priori number for the two-centre part, and it is about 100 times too high.  So it can be measured, not predicted.
+- The two parts do not add up to δE, because they interact.
+
+### What was known before: the Q2 table (2026-12-26)
 
 Lane S's design has the pilot climb the ladder on the `CoulombFitResidual` measure (J on the δ mesh minus J of the fit).  Against the exact
 fixed-D error in the Q2 logs, that measure is off by more than the target:
@@ -368,7 +468,7 @@ fixed-D error in the Q2 logs, that measure is off by more than the target:
 
 It mostly over-reads (by 3e-6 to 1.3e-3), so the pilot would keep climbing past the target; on SF₆ at 1e-6 it reads slightly LOW.  It is fine for its present job, a warning
 about millihartree misses.  The step between two rungs is not a safe substitute: on SF₆ r3 → r4 moves 1.8e-6 while 1.2e-5 is still missing,
-because S needs l > 4.  One exact J at the converged D (`coulombAudit`) does settle it, at its cost.
+because S needs l > 4.
 
 ## 7. Limits of this record, and flags
 
@@ -382,3 +482,106 @@ because S needs l > 4.  One exact J at the converged D (`coulombAudit`) does set
 - **PySCF trap**: for a GTH channel with two or more projectors PySCF has no Cartesian integrals.  It only warns, and TeF₆ PP then converges
   5 Ha off.  The script runs such an SCF over spherical functions.  `scripts/q2_hartree_pyscf.py` also builds
   a Cartesian molecule, so its `TeF6 --pp` energies are suspect (not re-run; no record quotes one).
+
+## 8. ε → τ, the added l and the l cap: which one limits?
+
+2026-12-29.  **τ = ε/10 is NOT established.**  It holds at ε = 1e-5 with the ruled parent (+1, l ≤ 4): six of six.  At ε = 1e-6 it fails on H₂O AE and SF₆, and there τ is not what limits.
+The bound's own form is τ = 2ε / (η S₁²) (§4), which depends on the molecule through S₁, and it covers the one-centre part only.
+
+δE in Ha (functions, condition number); **bold** meets 1e-6.  Every point, with its predictors, is in `doc/Records/GeneratedFitBasis-points.csv` (108 rows).
+
+| parent, l cap, τ | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
+|---|---|---|---|---|---|---|
+| +1, l ≤ 4, τ 1e-5 | 2.7e-6 (173, 2e7) | **6.4e-7** (224, 5e8) | **1.8e-7** (329, 1e9) | 4.5e-6 (845, 6e9) | 1.1e-6 (841, 8e9) | 3.8e-4 (1017, 2e9) |
+| +1, l ≤ 4, τ 1e-6 | 2.6e-6 (192, 7e7) | **6.4e-7** (224, 5e8) | **1.7e-7** (335, 5e9) | 3.6e-6 (981, 1e10) | **6.9e-7** (895, 9e9) | 1.5e-6 (1177, 3e10) |
+| +1, l ≤ 4, τ 1e-7 | 2.1e-6 (202, 3e8) | **6.4e-7** (227, 9e8) | **1.7e-7** (338, 5e9) | 3.4e-6 (997, 1e10) | **6.3e-7** (904, 4e12) | **3.8e-7** (1259, 3e13) |
+| +1, l ≤ 5, τ 1e-5 | 1.5e-6 (194, 4e8) | **2.5e-7** (248, 1e9) | **1.7e-7** (350, 1e9) | 1.4e-6 (992, 6e9) | **6.9e-7** (988, 8e9) | 3.7e-4 (1218, 8e10) |
+| +1, l ≤ 5, τ 1e-6 | 1.4e-6 (213, 7e8) | **2.5e-7** (248, 1e9) | **1.6e-7** (356, 5e9) | **9.0e-7** (1125, 1e10) | **3.2e-7** (1024, 9e9) | 1.4e-6 (1419, 3e11) |
+| +1, l ≤ 5, τ 1e-7 | 1.2e-6 (223, 9e8) | **2.5e-7** (248, 1e9) | **1.6e-7** (359, 5e9) | **8.3e-7** (1154, 5e10) | **2.6e-7** (1051, 5e12) | **3.4e-7** (1509, 3e13) |
+| +1, l ≤ 6, τ 1e-5 | 1.1e-6 (222, 5e8) | **1.6e-7** (276, 1e9) | **1.0e-7** (384, 2e10) | 2.3e-6 (1168, 4e10) | **2.7e-8** (1178, 9e9) | 3.3e-6 (1523, 4e11) |
+| +1, l ≤ 6, τ 1e-6 | **7.3e-7** (236, 9e8) | **1.6e-7** (276, 1e9) | **1.0e-7** (384, 2e10) | **1.4e-7** (1286, 8e10) | **2.2e-8** (1190, 5e14) | **1.1e-7** (1673, 6e12) |
+| +1, l ≤ 6, τ 1e-7 | **6.3e-7** (251, 1e9) | **1.6e-7** (282, 3e9) | **1.0e-7** (387, 2e10) | **1.3e-7** (1351, 2e11) | **1.9e-8** (1211, 5e14) | **9.7e-8** (1783, 5e13) |
+| +2, l ≤ 4, τ 1e-5 | **5.2e-7** (330, 7e8) | **2.2e-7** (324, 3e9) | **3.0e-8** (478, 2e9) | 2.1e-6 (950, 2e11) | **5.8e-7** (961, 5e11) | 1.2e-5 (1152, 3e9) |
+| +2, l ≤ 4, τ 1e-6 | **3.8e-7** (361, 9e8) | **2.2e-7** (324, 3e9) | **2.7e-8** (505, 2e10) | 1.6e-6 (1065, 4e11) | **2.9e-7** (1105, 7e11) | **7.6e-7** (1311, 1e12) |
+| +2, l ≤ 4, τ 1e-7 | **1.3e-7** (418, 7e10) | **1.8e-7** (327, 4e9) | **2.7e-8** (508, 2e10) | 1.3e-6 (1202, 8e12) | **2.9e-7** (1114, 1e15) | **1.9e-7** (1521, 7e13) |
+| +2, l ≤ 5, τ 1e-5 | **3.4e-7** (383, 1e9) | **5.0e-8** (422, 5e9) | **2.6e-8** (615, 2e9) | **8.1e-7** (1342, 2e11) | **1.4e-7** (1389, 7e11) | 1.2e-5 (1586, 3e9) |
+| +2, l ≤ 5, τ 1e-6 | **3.1e-7** (401, 2e9) | **4.5e-8** (432, 1e11) | **1.9e-8** (642, 3e10) | **4.5e-7** (1363, 5e11) | **4.2e-8** (1518, 8e11) | **7.1e-7** (1712, 1e12) |
+| +2, l ≤ 5, τ 1e-7 | **7.3e-8** (471, 8e10) | **4.5e-8** (432, 1e11) | **1.8e-8** (652, 3e10) | **1.1e-7** (1654, 9e12) | **4.2e-8** (1534, 1e15) | **1.4e-7** (2089, 7e13) |
+| +2, l ≤ 6, τ 1e-5 | **4.7e-7** (396, 1e9) | **9.5e-8** (511, 3e10) | **4.9e-8** (770, 8e10) | 2.2e-6 (1428, 8e10) | **9.4e-9** (1739, 3e13) | 4.9e-6 (1834, 7e11) |
+| +2, l ≤ 6, τ 1e-6 | **2.0e-7** (415, 2e9) | **2.0e-8** (538, 4e11) | **8.6e-9** (810, 9e11) | **1.5e-7** (1440, 1e11) | **2.4e-9** (1880, 1e15) | **2.3e-7** (1958, 1e14) |
+| +2, l ≤ 6, τ 1e-7 | **6.9e-8** (484, 1e11) | **1.5e-8** (544, 6e11) | **8.1e-9** (820, 9e11) | **2.7e-8** (1856, 2e13) | **2.4e-9** (1890, 1e15) | **4.2e-8** (2444, 4e15) |
+
+**What limits at ε = 1e-6, starting from the ruled setting (+1, l ≤ 4, τ 1e-6)?**
+
+| molecule | δE there | tighter τ (1e-7) | l cap 5 | l cap 6 | one more added l | the limit |
+|---|---|---|---|---|---|---|
+| H₂O AE | 2.6e-6 | 2.1e-6 | 1.4e-6 | 7.3e-7 | 3.8e-7 | the l cap or the added l; not τ |
+| SF₆ AE | 3.6e-6 | 3.4e-6 | 9.0e-7 | 1.4e-7 | 1.6e-6 | the l cap |
+| TeF₆ AE | 1.5e-6 | 3.8e-7 | 1.4e-6 | 1.1e-7 | 7.6e-7 | τ (cheapest), or any but cap 5 |
+| H₂O PP, CH₄ PP, TeF₆ PP | ≤ 6.9e-7 | | | | | none, already met |
+
+- **One setting meets 1e-6 on all six with the fewest functions: +1, l ≤ 6, τ 1e-6** (worst 7.3e-7).  That is τ = ε, not ε/10.  +2, l ≤ 5, τ 1e-6 also does, with 20 % more functions.
+- **At ε = 1e-5** the fewest functions are +1, l ≤ 4, τ 1e-6, as ruled.  **At 1e-7** only the largest set measured does it on all six (+2, l ≤ 6, τ 1e-7), and our solver refuses it on TeF₆ AE (below).
+- **Raising the l cap can make a set worse at a loose τ**: SF₆ at +1, τ 1e-5 goes 1.4e-6 → 2.3e-6 from l ≤ 5 to l ≤ 6.  Rungs are nested in τ only, not in the l cap or the added l.
+
+**Does our factor solve cope?**  Yes, on 107 of the 108 sets.  Our solver takes a plain Cholesky factor and refuses a pivot not above n·ε_machine of its diagonal (`CoulombMetricSolver`); the script applies the same test.
+
+- The condition of 7e18 on H₂O AE at +2 was one function kept twice (§3b).  Merged, it is 9e8 at τ 1e-6 and 7e10 at 1e-7.
+- **The one refusal is TeF₆ AE, +2, l ≤ 6, τ 1e-7**: smallest pivot 4.2e-13 against a floor of 5.4e-13.  It would be refused by name, not answered wrongly.
+- Its neighbours have less room than the +1 sets: TeF₆ AE at +2, l ≤ 6, τ 1e-6 is a factor 11 above the floor; the +1 sets are 1000 or more above it.
+- The table's errors are for the Cholesky solve, which keeps every direction.  The script's own eigenvalue solve cuts at 1e-13 and reads up to 2.7e-8 higher on the TeF₆ AE sets.
+- This is the script's test on PySCF's metric, not a run of our code on these sets.
+
+## 9. How the angular modes of ρ fall off
+
+User 2026-12-29: *"is it possible to do some sort of multi-pole analysis on rho  (like they did for the cosmic background) showing how l modes drop off."*  `scripts/density_multipoles.py`, l to 40.
+
+![Multipole spectra](../diagrams/DensityMultipoles.svg)
+
+About each atom, ρ is split into its l parts.  Top row: the power P_l = Σ_m ∫|ρ_lm|² r² dr.  Bottom row: the Coulomb self-repulsion of the l part, which is what a Coulomb fit's error is measured in.
+Each line is the sum over the molecule's atoms.
+
+- **Raw ρ about an atom (left) hardly falls.**  The neighbours' cores are sharp lumps away from the centre and need every l: all-electron SF₆ and TeF₆ are nearly flat to l = 30.  PP cores are gone, so
+  H₂O PP and CH₄ PP fall by about 1e7 there.
+- **ρ cut into atomic cells (middle) falls steadily**, by a factor 2 to 3 for each l, and AE and PP are nearly the same beyond l = 1.  This is the piece an atom-centred grid integrates.
+
+| | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
+|---|---|---|---|---|---|---|
+| l beyond which the cell parts hold < 1e-5 Ha | 8 | 8 | 8 | 11 | 11 | 13 |
+| < 1e-6 Ha | 11 | 10 | 10 | 13 | 14 | 17 |
+| < 1e-7 Ha | 13 | 12 | 13 | 15 | 18 | 20 |
+
+- **So a big angular grid is expected.**  To integrate products of such parts exactly, a rule needs a degree of roughly twice those l, 20 to 35 at 1e-6.  That is an estimate from ρ alone; Vxc was not analysed.
+- **A fit does not need those l**, because its functions sit on every atom: the neighbours carry what one centre would need high l for.  The fit reaches 1e-6 with l ≤ 6.
+- **Does the spectrum predict the l cap of §8?**  Not from ρ, raw or cut: TeF₆ PP has one of the longest tails and is fine at l ≤ 4, H₂O AE has a short one and is not.
+  **The residual ρ − fit (right) ranks the six molecules in the right order**: the larger its share beyond l = 4, the more of the error the cap 4 → 6 removes.
+  The amount is not predicted: shares of 0.23 to 0.27 go with 0.72 to 0.93 removed.
+
+| at +1, l ≤ 4, τ 1e-6 | CH₄ PP | H₂O AE | H₂O PP | TeF₆ AE | SF₆ AE | TeF₆ PP |
+|---|---|---|---|---|---|---|
+| residual's share beyond l = 4 | 0.11 | 0.23 | 0.25 | 0.27 | 0.61 | 0.64 |
+| part of δE removed by l ≤ 6 | 0.41 | 0.72 | 0.75 | 0.93 | 0.96 | 0.97 |
+
+  It needs a fit first, so at best it says WHICH knob to turn next, not where to start.  Six points only, three of them nearly tied.
+- **Checks on the cut spectra** (middle and right), up to l = 20: 64 against 48 angular rings changes them by less than 3e-5, relative (four molecules), 200 against 120 radial points by less than 2e-3.
+  The exception is Te's all-electron residual, whose core needs the radial points: 8 %, and a coarser 80-point grid had its share beyond l = 4 wrong by a factor 4.
+- **The raw spectra (left) are less sure**, because a grid about one atom must resolve its neighbours' cores.  Their l parts must add up to E_H, and for the raw residual to δE.  They do for the three PP molecules
+  (E_H to 2e-4 relative, δE to 6 %) and H₂O AE (1e-3, 1 %); for SF₆ E_H is 2 to 5 % off, and for TeF₆ AE 16 % low about F, where the residual's sum is twice δE.  No conclusion here uses the raw residual.
+
+## 10. Toward a regression ε → (τ, added l, l cap)
+
+User 2026-12-29: *"At some point we should build up a regression, as we have done for other empirical relations.  The idea is that user chooses epsilon and is then relieved making too many other decisions."*
+Not fitted yet: six molecules and two orbital bases do not support one.  It would choose the STARTING setting; §6's exact E_H still certifies the result.
+
+- **The table**: `doc/Records/GeneratedFitBasis-points.csv`, rebuilt by `scripts/fit_error_measures.py --table`.  One row per (molecule, τ, added l, l cap): δE and its one- and two-centre parts, function count,
+  condition number, smallest pivot, and the candidate predictors.
+- **Predictors to try**, all known before a fit is built except the last: S₁ (bounds the one-centre part, §4); all-electron or PP; whether some element has fewer l than the others (H with s only is what limits
+  H₂O AE); the highest orbital l; the heaviest element; and the residual's share beyond the cap (§9), once a first fit exists.  The tail of ρ itself is in the table but did not predict here.
+- **Fit the one- and two-centre parts separately.**  τ drives the first; the added l and the l cap drive the second.  One formula for the sum would mix a bound with a calibration.
+- **Molecules to add**, each for a reason the six do not cover:
+  - open shells: O₂ (triplet), NO;
+  - a 3d metal: TiCl₄ (closed shell), then an open-shell one such as FeCl₂ or MnO;
+  - an anion with diffuse functions: OH⁻, F⁻;
+  - stretched or weak bonds: water dimer, N₂ at 1.5 times its bond length;
+  - a larger molecule, to see how the two-centre part grows with size: C₁₀H₂₂;
+  - a second orbital basis on H₂O and SF₆ (cc-pVTZ), so that the basis is not confounded with the molecule.

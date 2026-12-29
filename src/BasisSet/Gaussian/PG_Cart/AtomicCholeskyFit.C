@@ -2,11 +2,12 @@
 //
 // THE RULE (user 2026-12-26: "copy the highest l exponents we know"; measured on six molecules in doc/Records/GeneratedFitBasis.md):
 //   1. the PARENT is the element's orbital set plus a copy of each of its highest-l LMultiplets, exponents and contraction as they stand,
-//      one l higher.  No table, and no exponent fitted, scaled or tuned;
+//      one l higher.  No table, and no exponent fitted, scaled or tuned.  How many l are added is the recipe's addedL, an EXPERT knob
+//      (user 2026-12-29: "I think this should be and advanced user knob, as opposed to hard coded"), 1 by default;
 //   2. every product of two parent LMultiplets on one centre is itself a Cartesian LMultiplet (degree l1+l2, exponents a_i+b_j), so the
 //      candidates ARE fit LMultiplets.  Those of degree <= lMax are offered to a pivoted Cholesky of (mu nu|la si), the parent's functions
 //      normalized to unit self-overlap; a product is kept, whole, as soon as one of its components is a pivot with residual above tau.
-//      The l limit acts INSIDE the Cholesky: cutting the finished set instead loses what the cut products stood in for.
+//      Two pairs whose products are one function (s*d and p*p on single primitives) are one candidate.  The l limit acts INSIDE the Cholesky: cutting the finished set instead loses what the cut products stood in for.
 //   F. Aquilante, L. Gagliardi, T. B. Pedersen, R. Lindh, JCP 130, 154107 (2009), over the parent above.
 //
 // It knows nothing of a molecule, a density, an SCF or a deck.  scripts/generated_fitbasis.py (--copy, "shells+1") is the independent
@@ -21,8 +22,8 @@
 //! \include BasisSet/Gaussian/PG_Cart/examples/AtomicCholeskyFit.C
 //!
 //! \par How a set is made
-//! The orbital set gets a copy of each of its highest-l LMultiplets one l higher, exponents and contraction unchanged.  Every product of two of
-//! these LMultiplets, up to degree lMax, is offered to a pivoted Cholesky of the products' Coulomb integrals.  A product is kept, whole, as
+//! The orbital set gets a copy of each of its highest-l LMultiplets one l higher (addedL of them: at l+1 ... l+addedL), exponents and contraction
+//! unchanged.  Every product of two of these LMultiplets, up to degree lMax, is offered to a pivoted Cholesky of the products' Coulomb integrals.  A product is kept, whole, as
 //! soon as one of its components is a pivot whose residual is above tau.  No exponent is fitted, scaled or tuned.
 export module qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit;
 import std.compat;
@@ -46,17 +47,20 @@ struct AtomicCholeskyRecipe
 {
     double tau;      //!< the Cholesky threshold (Ha): products whose residual self-repulsion is above it are kept
     int    lMax=4;   //!< the highest fit l
+    //! EXPERT: how many l the parent adds above the element's highest.  0 fits the products of the orbital set alone.  A copy above lMax makes
+    //! no product that is kept, so there a larger addedL changes nothing.
+    int    addedL=1;
 };
 
-//! \a orbital plus a copy of each of its highest-l LMultiplets one l higher (the first step of "How a set is made").
-std::vector<ElementLMultiplet> PolarizedParent(const std::vector<ElementLMultiplet>& orbital);
+//! \a orbital plus copies of each of its highest-l LMultiplets at l+1 ... l+\a addedL (the first step of "How a set is made").
+std::vector<ElementLMultiplet> PolarizedParent(const std::vector<ElementLMultiplet>& orbital, int addedL);
 
 //! \brief The fit LMultiplets of one element, in the order the Cholesky selects them.
 //!
 //! A looser tau stops the same Cholesky earlier, so its set is a PREFIX of a tighter one's: the ladder in tau is nested, and the fitted
 //! Coulomb energy is monotone in it.  FAILS, saying why, on malformed input (no LMultiplets, l < 0, a coefficient count that is not the
 //! exponent count, a non-positive exponent), on a \a lMax that offers a product beyond the Coulomb integrals' l limit (the product is
-//! named), and on a tau that is not positive or lies below the Cholesky's own roundoff.  Uncached: see \c AtomicCholeskyFits.
+//! named), on an \a addedL that is negative or copies an LMultiplet beyond that limit (it is named), and on a tau that is not positive or lies below the Cholesky's own roundoff.  Uncached: see \c AtomicCholeskyFits.
 Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe&);
 
 //! \brief The generated sets already made, by VALUE: the key is the orbital LMultiplets' numbers and the recipe, so every atom of an element
@@ -71,7 +75,7 @@ public:
     //! The set of \a orbital under the recipe, made on first use.  A failure (\c MakeAtomicCholeskyFit's) is not kept.
     Outcome<Set,std::string> Get(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe&) const;
 private:
-    using Key=std::vector<double>;   //!< tau, lMax, then per LMultiplet: l, the primitive count, the exponents, the coefficients
+    using Key=std::vector<double>;   //!< tau, lMax, addedL, then per LMultiplet: l, the primitive count, the exponents, the coefficients
     mutable std::mutex        itsLock;
     mutable std::map<Key,Set> itsSets;
 };

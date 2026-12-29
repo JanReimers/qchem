@@ -88,7 +88,9 @@ public:
     explicit RadialPoissonCoulomb(std::shared_ptr<const qcMesh::SiteMultipoles> sites) : itsSites(sites), itsSolver(sites) {}
     //! \copydoc CoulombOperator::Potential
     //! \f$\bar Kq=\tfrac12(Kq+K^Tq)\f$, see the class.
-    rvec_t Potential(const rvec_t& q) const override;
+    rvec_t Potential(const rvec_t& q) const override {return PotentialAndLTail(q).v;}
+    //! \copydoc CoulombOperator::PotentialAndLTail
+    PotentialLTail PotentialAndLTail(const rvec_t& q) const override;
     //! \copydoc CoulombOperator::MakeSelfRepulsionPullback
     //! Each site's moments and radial solve are rigid with it, so only the synthesis's cross-site reads move (\c SiteMultipoles::CrossSitePullback).
     //! \f$q^TdKq=q^Td\bar Kq\f$, so the forward channels serve.
@@ -133,7 +135,10 @@ public:
     explicit MultipoleCoulomb(std::shared_ptr<const qcMesh::SiteMultipoles> sites) : itsSites(sites), itsSolver(sites) {}
     //! \copydoc CoulombOperator::Potential
     //! \f$\partial E/\partial q\f$, see the class.
-    rvec_t Potential(const rvec_t& q) const override;
+    rvec_t Potential(const rvec_t& q) const override {return PotentialAndLTail(q).v;}
+    //! \copydoc CoulombOperator::PotentialAndLTail
+    //! The first leg's tail: this energy's second leg cancels it to second order, so the estimate ERRS HIGH here.
+    PotentialLTail PotentialAndLTail(const rvec_t& q) const override;
     //! \f$\langle\tilde\rho|\tilde\rho\rangle=S(q)\f$ on each site's own RadialSpheres, from \a q's own channels (\a v is not read).
     double SelfRepulsion(const rvec_t& q, const rvec_t& v) const override;
     //! \copydoc CoulombOperator::HartreeEnergy

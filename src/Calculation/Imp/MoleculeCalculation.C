@@ -58,6 +58,8 @@ OrthoChoice MoleculeCalculation::FramesOrtho() const
 {
     return {.ortho=itsSetup->opts.ortho.value_or(kMoleculeDefaultOrtho), .tol=itsSetup->opts.SolverTruncation()};
 }
+qchem::SCFIterator::TraceColumns::ErrorColumns MoleculeCalculation::ErrorTrace() const
+{return {FiniteErrorSources(HasQuadratureMesh(), itsSetup->opts.coulomb), itsSetup->opts.accuracy.Target(ClientConsumes::Energy, itsStructure->GetNumAtoms())};}
 policy::OrthoFloorInputs MoleculeCalculation::FramesOrthoFloor() const {return {itsSetup->opts.orthoTol, itsSetup->opts.orthoGapRule};}
 
 //! THE SAD BOOTSTRAP'S SIBLING (\c SCFIterator::seed_sibling_t; lane G 2026-12-11): Dirac exchange (alpha 2/3) on the run's mesh, over the

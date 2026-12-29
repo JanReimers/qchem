@@ -49,6 +49,7 @@ public:
     std::string   BasisSetID     () const override {return itsDelta->BasisSetID();}
     // --- its Coulomb integrals
     rvec_t Potential    (const rvec_t& q) const override                               {return itsOp->Potential(q);}
+    qcMesh::PotentialLTail PotentialAndLTail(const rvec_t& q) const override           {return itsOp->PotentialAndLTail(q);}
     double SelfRepulsion(const rvec_t& q, const rvec_t& v) const override              {return itsOp->SelfRepulsion(q,v);}
     double HartreeEnergy(const rvec_t& q, const rvec_t& v) const override              {return itsOp->HartreeEnergy(q,v);}
     bool       CanPullbackSelfRepulsion() const override                 {return itsOp->CanPullbackSelfRepulsion();}

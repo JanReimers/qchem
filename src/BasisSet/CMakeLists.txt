@@ -44,6 +44,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     IrrepFoldRecord.C                     # the irrep fold RECORD (IrrepFold, IrrepFoldTransform): carried by a PairProjection (V-ONE-FOLD, lane B 2026-12-19)
     PairWeights.C                         # the density's bulk face to a pair walk + the sealed D lend (V-BLOCK-DENSITY-SEAL, user 2026-12-19)
     IrrepFold.C                           # irrep blocks of one parent folding into one real-space pass, + the FoldPlan (D-KFOLDABLE-CAST, lane B 2026-12-04)
+    HartreeExpansion.C                    # a block's density in functions with a cheap exact self-repulsion (lane H 2026-12-29)
     PointCoulomb.C                        # a block's point-charge Coulomb integrals (ij|δ_g) (the δ-projection Hartree; lane S 2026-11-25)
   BasisSet.C
   CoulombMetricSolver.C                 # the Coulomb fit's solve G c = p (Cholesky, or a truncated metric's kept modes), never an inverse

@@ -1156,3 +1156,57 @@ TEST(Reporting, EachRowsTallyPrintsOnceAtTheEndOfTheRun)
     EXPECT_EQ(count("second"), 1u) << out;
     ClearGlobal();
 }
+
+// A TableFile copies the rows of ONE array of the run it was opened in, as each closes: headed by their path, the titles repeated only when
+// the path or the columns change.  The json keeps every row, the console prints none, and a run that files no such row leaves no file.
+TEST(Reporting, ATableFileFollowsTheRowsOfOneArrayAsTheyClose)
+{
+    ClearGlobal();
+    const std::filesystem::path dir=std::filesystem::temp_directory_path()/("qchem_tablefile_"+NowIso());
+    std::filesystem::create_directories(dir);
+    auto read=[](const std::filesystem::path& p) {std::ifstream in(p); std::ostringstream s; s<<in.rdbuf(); return s.str();};
+    std::ostringstream console;
+    const ConsoleScope attached(console, Detail::Normal);
+    Begin("table", "t0");
+    {
+        const TableFile file("errors", dir/"errors.txt"), unused("nothing", dir/"unused.txt");
+        EXPECT_EQ(TableFilePath("errors"), dir/"errors.txt");
+        EXPECT_FALSE(TableFilePath("another"));
+        EXPECT_FALSE(std::filesystem::exists(dir/"errors.txt")) << "no row yet";
+        {const Row r("errors"); Set("iteration",1); Set("J∫ρ/ε",0.5); Set("inner",json{{"not","a column"}});}
+        EXPECT_NE(read(dir/"errors.txt").find("0.5"), std::string::npos) << "on disk as the row closes";
+        {const Row r("errors"); Set("iteration",2); Set("J∫ρ/ε",json());}
+        {const Row r("others"); Set("iteration",99);}
+        Begin("nested", "t0");
+        EXPECT_FALSE(TableFilePath("errors")) << "a nested run's rows are not this table's";
+        {const Row r("errors"); Set("iteration",77);}
+        End();
+        {const Row stage("stages"); const Row r("errors"); Set("iteration",1); Set("J∫ρ/ε",0.25);}
+    }
+    {const Row r("errors"); Set("iteration",3);}
+    EXPECT_EQ(CurrentRunReport()["errors"].size(), 3u);
+    End();
+    EXPECT_EQ(read(dir/"errors.txt"),
+              "# errors\n"
+              "   iteration         J∫ρ/ε\n"
+              "           1           0.5\n"
+              "           2             -\n"
+              "\n# stages ▸ 0 ▸ errors\n"
+              "   iteration         J∫ρ/ε\n"
+              "           1          0.25\n");
+    EXPECT_FALSE(std::filesystem::exists(dir/"unused.txt"));
+    EXPECT_EQ(console.str(), "") << "rows print nothing by themselves";
+
+    Begin("unwritable", "t0");
+    {
+        const TableFile file("errors", dir/"no such directory"/"errors.txt");
+        for (int i=0; i<2; i++) {const Row r("errors"); Set("iteration",i);}
+        EXPECT_FALSE(TableFilePath("errors"));
+    }
+    End();
+    const std::string said=console.str();
+    EXPECT_NE(said.find("cannot write"), std::string::npos);
+    EXPECT_EQ(said.find("cannot write"), said.rfind("cannot write")) << "said once";
+    std::filesystem::remove_all(dir);
+    ClearGlobal();
+}

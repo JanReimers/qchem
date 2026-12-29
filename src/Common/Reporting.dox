@@ -38,6 +38,9 @@ way out of the block, an early \c return or an exception included, so a level is
 One more object works the same way on the console instead of the hierarchy: \c ConsoleScope sends the text to another stream until its block
 ends, then puts the previous one back.
 
+A driver that wants a growing table in a file as well opens a \c TableFile for the array's name: each \c Row of it is copied to the file as it
+closes, and the code that files the rows does not know.  A deck run does this for the SCF's error estimates (\c errorOverEpsTrace).
+
 \section run_report_functions Global functions and the data behind them
 
 Apart from the scope objects above, everything a client calls is a FREE FUNCTION in the namespace \c qchem::report.  The data behind them

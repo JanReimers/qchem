@@ -12,8 +12,10 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <vector>
 
@@ -140,27 +142,33 @@ TEST(CoulombMetric, TheBlockBuildIsTheStoreRoute)
     for (size_t i=0;i<a.size();i++) for (size_t j=i;j<a.size();j++) ASSERT_EQ(G4(i,j), G(i,j)) << "4 workers, element "<<i<<","<<j;
 }
 
-TEST(AtomicCholeskyFit, TheParentCopiesEveryHighestLMultipletOneLHigher)
+TEST(AtomicCholeskyFit, TheParentCopiesEveryHighestLMultipletOncePerAddedL)
 {
-    const auto parent=PolarizedParent(theToy);
-    ASSERT_EQ(parent.size(), theToy.size()+2);
-    for (size_t k=0;k<2;k++)
+    for (int addedL : {0,1,2})
     {
-        const ElementLMultiplet &from=theToy[1+k], &copy=parent[theToy.size()+k];
-        EXPECT_EQ(copy.l, from.l+1);
-        EXPECT_TRUE(copy.exponents==from.exponents && copy.coefficients==from.coefficients);
+        const auto parent=PolarizedParent(theToy,addedL);
+        ASSERT_EQ(parent.size(), theToy.size()+2*size_t(addedL));
+        for (size_t k=0;k<2*size_t(addedL);k++)
+        {
+            const ElementLMultiplet &from=theToy[1+k%2], &copy=parent[theToy.size()+k];
+            EXPECT_EQ(copy.l, from.l+1+int(k/2));
+            EXPECT_TRUE(copy.exponents==from.exponents && copy.coefficients==from.coefficients);
+        }
     }
 }
 
 // Every Q2 element, all-electron and PP: the same LMultiplets as the reference, by l and exponents.
-TEST(AtomicCholeskyFit, EveryElementsSetIsTheReferences)
+static void CompareElementSets(const char* list)
 {
     const json ref=Reference();
-    for (const json& e : ref["elements"])
+    ASSERT_FALSE(ref.at(list).empty());
+    for (const json& e : ref[list])
     {
-        const std::string what=e["basis"].get<std::string>()+" Z="+std::to_string(e["Z"].get<int>())+" tau="+std::to_string(e["tau"].get<double>());
+        const AtomicCholeskyRecipe recipe{.tau=e["tau"], .lMax=e["lMax"], .addedL=e["addedL"]};
+        const std::string what=e["basis"].get<std::string>()+" Z="+std::to_string(e["Z"].get<int>())+" tau="+std::to_string(recipe.tau)
+                               +" lMax="+std::to_string(recipe.lMax)+" addedL="+std::to_string(recipe.addedL);
         const auto t0=std::chrono::steady_clock::now();
-        const auto ours=MustMake(OrbitalLMultiplets(e["basis"],e["Z"]), {.tau=e["tau"]});
+        const auto ours=MustMake(OrbitalLMultiplets(e["basis"],e["Z"]), recipe);
         std::printf("  [%s] %zu LMultiplets, %.2f s\n", what.c_str(), ours.size(), std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count());
         std::vector<json> theirs=e["shells"].get<std::vector<json>>();
         EXPECT_EQ(ours.size(), theirs.size()) << what;
@@ -172,6 +180,9 @@ TEST(AtomicCholeskyFit, EveryElementsSetIsTheReferences)
         }
     }
 }
+
+TEST(AtomicCholeskyFit, EveryElementsSetIsTheReferences)                {CompareElementSets("elements");}
+TEST(AtomicCholeskyFit, EveryElementsSetIsTheReferencesAtOtherAddedL)   {CompareElementSets("elementsOtherL");}
 
 // E_RI - E_H at a fixed density: the reference's function count and error, on water all-electron and with pseudopotentials.
 //! 1/2 p J^-1 p = 1/2 |L^-1 p|^2, J = L L^T.  Not blazem::inv(J): the explicit inverse is off by 1e-8 Ha already at these condition numbers
@@ -312,6 +323,41 @@ TEST(AtomicCholeskyFit, TheLCapHoldsAndAProductPastTheIntegralsIsRefusedByName)
         EXPECT_NE(refused.Error().find(says), std::string::npos) << says << " in: " << refused.Error();
 }
 
+// Single primitives copied to several l: s*d and p*p are one function, and keeping both would make the metric singular.
+TEST(AtomicCholeskyFit, NoFunctionIsKeptTwice)
+{
+    for (const auto& [orbital,what] : {std::pair{std::vector<ElementLMultiplet>{{0,{0.3},{1.0}}},"one s"}, std::pair{theToy,"the toy"}, std::pair{OrbitalLMultiplets("dzvp.bsd",1),"H"},
+                                        std::pair{OrbitalLMultiplets("dzvp.bsd",8),"O"}})
+    {
+        const auto set=MustMake(orbital,{.tau=1e-7,.lMax=6,.addedL=2});
+        std::map<std::pair<int,std::vector<double>>,std::vector<const ElementLMultiplet*>> same;   // by l and exponents to 1e-10
+        for (const ElementLMultiplet& s : set)
+        {
+            std::vector<double> e;
+            for (double a : s.exponents) e.push_back(std::round(std::log(a)*1e10));
+            same[{s.l,e}].push_back(&s);
+        }
+        for (const auto& group : std::views::values(same))
+            for (size_t i=0;i<group.size();i++) for (size_t j=0;j<i;j++)
+            {
+                const rvec_t &a=group[i]->coefficients, &b=group[j]->coefficients;
+                const double cos=blazem::dot(a,b)/(blazem::norm(a)*blazem::norm(b));
+                EXPECT_LT(std::fabs(cos), 1.0-1e-12) << what << ": two l=" << group[i]->l << " functions are one";
+            }
+    }
+}
+
+TEST(AtomicCholeskyFit, AnAddedLTheIntegralsCannotHoldIsRefusedByName)
+{
+    EXPECT_TRUE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.lMax=6,.addedL=5}).IsOk());   // p copied to i
+    const AtomicCholeskyFits fits;
+    for (const std::string& why : {MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.addedL=6}).Error(), fits.Get(theToy,{.tau=1e-5,.addedL=6}).Error()})
+        for (const char* says : {"addedL=6", "l=1 {0.7}", "beyond l=6", "the most it can add is 5"})
+            EXPECT_NE(why.find(says), std::string::npos) << says << " in: " << why;
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.addedL=std::numeric_limits<int>::max()}).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.addedL=-1}).IsOk());
+}
+
 TEST(AtomicCholeskyFit, WhatCannotBeGeneratedIsRefused)
 {
     EXPECT_FALSE(MakeAtomicCholeskyFit({},{.tau=1e-5}).IsOk());
@@ -331,6 +377,7 @@ TEST(AtomicCholeskyFit, TheSetsAreKeptByValue)
     EXPECT_EQ(fits.Get(copy,{.tau=1e-5}).TakeValue(), set);
     EXPECT_NE(fits.Get(theToy,{.tau=1e-6}).TakeValue(), set);
     EXPECT_NE(fits.Get(theToy,{.tau=1e-5,.lMax=3}).TakeValue(), set);
+    EXPECT_NE(fits.Get(theToy,{.tau=1e-5,.addedL=2}).TakeValue(), set);
     std::vector<ElementLMultiplet> other=theToy;
     other[0].coefficients[1]=std::nextafter(other[0].coefficients[1],1.0);
     EXPECT_NE(fits.Get(other,{.tau=1e-5}).TakeValue(), set) << "one ulp in one coefficient is another key";
