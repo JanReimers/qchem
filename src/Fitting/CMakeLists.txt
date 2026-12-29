@@ -1,11 +1,12 @@
 add_library(qcFitting) 
 target_sources(qcFitting PRIVATE
-    Imp/FunctionFitter.C  Imp/CoulombOperator.C
+    Imp/FunctionFitter.C  Imp/CoulombOperator.C  Imp/ExactHartree.C
     Internal/Imp/ConstrainedFF.C  Internal/Imp/FunctionFitterImp.C  Internal/Imp/IntegralConstrainedFF.C
     Internal/Imp/DeltaDensityFitter.C  Internal/Imp/DeltaProjectionDensityFitter.C)
 target_sources(qcFitting PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     FunctionFitter.C
     CoulombOperator.C
+    ExactHartree.C                        # the exact Hartree energy of a D, the measure of a Coulomb fit's error (lane H 2026-12-29)
     FitOperations.C
     Internal/FunctionFitterImp.C
     Internal/OrthoNormalFunctionFitter.C

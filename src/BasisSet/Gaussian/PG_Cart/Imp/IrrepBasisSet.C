@@ -16,6 +16,7 @@ import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: imag
 import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Parallel;        // InnerThreads (QCHEM_OPENMP_THREADS): the molecular point-set pullback is per-point-chunk parallel
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.HermiteDensity;   // the exact Hartree energy of a D
 
 namespace qchem::BasisSet::Gaussian::PG_Cart
 {
@@ -818,6 +819,19 @@ Orbital_IBS::PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rv
     }
     out.moment=rmat3_t(M[0][0],M[0][1],M[0][2], M[1][0],M[1][1],M[1][2], M[2][0],M[2][1],M[2][2]);
     return R::Ok(std::move(out));
+}
+
+std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> Orbital_IBS::MakeHartreeExpansion() const
+{
+    std::vector<HermiteDensity::Functions> f;
+    for (const auto& m : LMultiplets())   // a Cartesian component is its own monomial, times its norm
+    {
+        const size_t n=m.end-m.begin;
+        HermiteDensity::Functions x{m.begin, m.end, radials[m.begin], {pols.begin()+m.begin, pols.begin()+m.end}, std::vector<double>(n*n,0.0)};
+        for (size_t i=0;i<n;i++) x.S[i*n+i]=ns[m.begin+i];
+        f.push_back(std::move(x));
+    }
+    return std::make_shared<const HermiteDensity>(f);
 }
 
 // THE POINT-CHARGE COULOMB INTEGRALS (BasisSet::PointCoulomb, lane S 2026-11-25): (ij|δ_g) by the M&D kernel, matrix-free.  The Ω table is
