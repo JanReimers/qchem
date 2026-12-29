@@ -126,7 +126,7 @@ every comment answered.
 | qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcMath.md |
 | qcAutoDiff | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcAD.md |
 | qcOptimize | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcOptimize.md |
-| qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcSymmetry | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcSymmetry.md |
 | qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
