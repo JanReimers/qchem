@@ -30,13 +30,13 @@ public:
 };
 
 //! \brief A perturbation that transforms as the totally symmetric irrep (or a q = 0 lattice perturbation):
-//! every block couples to itself and to nothing else.  "Same block" is the same \c SequenceIndex, which is
-//! the block identity within one run's symmetry.
+//! every block couples to itself and to nothing else.  "Same block" is \c Symmetry::Compare's equality: the index and
+//! the index space.
 class Invariant : public virtual SelectionRule
 {
 public:
     virtual bool Couples(const Symmetry& bra, const Symmetry& ket) const override
-    {return bra.SequenceIndex()==ket.SequenceIndex();}
+    {return Compare(bra,ket)==0;}
 };
 
 //! \brief A selection rule that IS a lattice wave-vector shift \f$k\to k+q\f$ -- a cross-cast CAPABILITY on the

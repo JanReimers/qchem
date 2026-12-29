@@ -32,8 +32,8 @@ export struct Orbital_QNs
     //! map or set keyed on \c Orbital_QNs sorts on both; through an \c Irrep reference it is the block order.
     friend bool operator<(const Orbital_QNs& a, const Orbital_QNs& b)
     {
-        const size_t ia=a.Irrep::SequenceIndex(), ib=b.Irrep::SequenceIndex();
-        return ia!=ib ? ia<ib : a.n<b.n;
+        const auto block=Compare(static_cast<const Irrep&>(a), static_cast<const Irrep&>(b));   // the index space too: two meshes' levels are two keys
+        return block!=0 ? block<0 : a.n<b.n;
     }
     //size_t GetDegeneracy() const; //inherited from Irrep unchanged
 

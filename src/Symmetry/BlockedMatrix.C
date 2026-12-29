@@ -107,7 +107,7 @@ public:
         return size()==o.size() && std::ranges::all_of(std::views::zip(itsBlocks, o.itsBlocks), [](const auto& ab)
         {
             const auto& [a, b]=ab;
-            return a.first.SequenceIndex()==b.first.SequenceIndex() && a.second.rows()==b.second.rows();
+            return !(a.first<b.first) && !(b.first<a.first) && a.second.rows()==b.second.rows();   // the key's own order: index, spin AND index space
         });
     }
 

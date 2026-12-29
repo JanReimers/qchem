@@ -84,11 +84,14 @@ AtomDirac_EC::AtomDirac_EC(int Z) : Atom_EC(Z, NsOnly_t{})
                 double mj=-j;
                 for (int i=0;i<gp;i++) mj_p[i]=mj++;
                 for (int i=0;i<gu;i++) mj_u[i]=mj++;
-                sym_t sp=Symmetry::ΩFactory(κ,mj_p);
                 sym_t su=Symmetry::ΩFactory(κ,mj_u);
-                gp/=2;
-                itsOccupations[Irrep(Spin::Up  ,sp)]=NCoreLevels*gp + Npair*(1 + 2*NCoreLevels);
-                itsOccupations[Irrep(Spin::Down,sp)]=NCoreLevels*(gp+Nu) + Npair*(1 - NCoreLevels);
+                if (gp>0)   // no paired m_j without a core level or a pair
+                {
+                    sym_t sp=Symmetry::ΩFactory(κ,mj_p);
+                    gp/=2;
+                    itsOccupations[Irrep(Spin::Up  ,sp)]=NCoreLevels*gp + Npair*(1 + 2*NCoreLevels);
+                    itsOccupations[Irrep(Spin::Down,sp)]=NCoreLevels*(gp+Nu) + Npair*(1 - NCoreLevels);
+                }
                 itsOccupations[Irrep(Spin::Up  ,su)]=NCoreLevels*gu + Nu - 2*NCoreLevels*Npair;
                 itsOccupations[Irrep(Spin::Down,su)]=NCoreLevels*Npair;
                 itsNs.Nf[l]-=2*(NCoreLevels*g);
