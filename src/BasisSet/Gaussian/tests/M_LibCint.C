@@ -260,8 +260,8 @@ TEST(M_LibCint, coulomb_fit_geometry_gradients_match_finite_differences_of_the_M
 // THE COULOMB FIT'S INTEGRALS UP TO l = 6 (the user's ruling on the generated fit basis, 2026-12-26; doc/Records/GeneratedFitBasis.md §5: a
 // product of two d shells is a g function, of two f shells an i function).  <ab|k> by the group blocks the fit tensor is built from, and
 // (k|l), against libcint's int3c2e / int2c2e, each fit l judged against its own largest entry.  Until this day our side stopped at l = 3
-// (Hermite1's fixed table).  Two atoms off every axis, so no entry vanishes by symmetry; f orbitals, so the top corner is f x f x i
-// (R_NLM to order 12): the case the asserts-live (RelChecked) tier needs to exercise every table index of the path.
+// (Hermite1's fixed table).  Two atoms off every axis, so no entry vanishes by symmetry; orbitals to g (uranium's molopt set has one),
+// so the top corner is g x g x i (R_NLM to order 14): the case the asserts-live (RelChecked) tier needs to exercise every table index of the path.
 namespace
 {
 using MnDEval = BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator;
@@ -280,7 +280,7 @@ const rvec_t theOrbitalExponents{0.9}, theFitExponents{1.4};
 TEST(M_LibCint, coulomb_fit_integrals_match_through_l6)
 {
     const Molecule oh=OffAxisOH();
-    const Orbital_IBS orb(std::make_shared<::qchem::BasisSet::BasisCache>(), theOrbitalExponents, 3,        &oh);   // s..f
+    const Orbital_IBS orb(std::make_shared<::qchem::BasisSet::BasisCache>(), theOrbitalExponents, 4,        &oh);   // s..g
     const Orbital_IBS fit(std::make_shared<::qchem::BasisSet::BasisCache>(), theFitExponents,     kTopFitL, &oh);   // s..i
     const auto& e=dynamic_cast<const MnDEval&>(orb); const auto& f=dynamic_cast<const MnDEval&>(fit);   // a test may cheat
     const LibCintEval lc(dynamic_cast<const PGData&>(orb), &oh), lf(dynamic_cast<const PGData&>(fit), &oh);

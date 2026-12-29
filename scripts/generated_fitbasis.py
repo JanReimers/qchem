@@ -34,11 +34,19 @@ q2 = r1.q2
 OUT = os.path.expanduser('~/Code/qchem6-runs/Q2/fitbasis')
 
 # ---------------------------------------------------------------- molecules and densities
+# THE SURVEY'S CASES (record §11): structure, all-electron basis (a name PySCF ships, or a Gaussian94 file of ours), charge.  X_PP and X_AE need no entry.
+JORGE = os.path.expanduser('~/Code/qchem6-runs/TeF6/jorge-dzp.bsd')
+SURVEY = {'OH_AUG': ('OH', 'aug-cc-pvdz', -1), 'I2_JORGE': ('I2', JORGE, 0), 'H2O_TZ': ('H2O', 'cc-pvtz', 0)}
+def u_pade():
+    """PySCF ships no uranium potential: GTH-PADE-q14 from our own table"""
+    from pyscf.gto.basis import parse_cp2k_pp
+    t = open(os.path.join(HERE, '..', 'BasisSetData', 'GTH_POTENTIALS.txt')).read(); i = t.index('\nU GTH-PADE-q14 ')+1; return parse_cp2k_pp.parse(t[i:t.index('\n#', i)])
+
 def build(case):
-    name, kind = case.split('_'); at = q2.atoms(name); els = sorted({a[0] for a in at}); pp = kind == 'PP'
-    bas = {e: q2.g94(q2.PPBASIS[e] if pp else 'dzvp.bsd', e) for e in els}
-    mol = gto.M(atom=at, unit='Bohr', basis=bas, cart=True, verbose=0, max_memory=4000,
-                pseudo=({e: q2.PPNAME.get(e, 'gth-pade') for e in els} if pp else None))
+    name, table, charge = SURVEY.get(case, (case.split('_')[0], 'dzvp.bsd', 0)); at = q2.atoms(name); els = sorted({a[0] for a in at}); pp = case.endswith('_PP')
+    bas = {e: q2.g94(q2.PPBASIS[e] if pp else table, e) if pp or table.endswith('.bsd') else gto.basis.load(table, e) for e in els}
+    mol = gto.M(atom=at, unit='Bohr', basis=bas, cart=True, verbose=0, max_memory=4000, charge=charge,
+                pseudo=({e: u_pade() if e == 'U' else q2.PPNAME.get(e, 'gth-pade') for e in els} if pp else None))
     return mol, bas, pp
 
 def density(case, mol):
@@ -347,8 +355,9 @@ def gate():
     for f, els in (('dzvp.bsd', 'H O F S Te'), *((q2.PPBASIS[e], e) for e in q2.PPBASIS)):
         for el in els.split():
             fits(el, f)
-            for n, lcap in ((0, 4), (2, 4), (2, 6)):      # the expert knob away from its default, at one tau: the sets are nested in tau
-                if lcap > 4 and (el == 'Te' or f != 'dzvp.bsd' and el != 'H'): continue      # cost of the test; the others carry l = 5, 6
+            # U: orbitals to g and occupied f, so the set to l = 6 is the one that matters, at the ruled addedL 1
+            for n, lcap in ((1, 6),) if el == 'U' else ((0, 4), (2, 4), (2, 6)):      # the expert knob away from its default, at one tau: the sets are nested in tau
+                if el != 'U' and lcap > 4 and (el == 'Te' or f != 'dzvp.bsd' and el != 'H'): continue      # cost of the test; the others carry l = 5, 6
                 s = aCD(AtomCD(shells(copied(q2.g94(f, el), f'copy shells+{n}' if n else 'copy none')), 1e-6, lcap), 1e-6)
                 out['elementsOtherL'].append(dict(Z=int(gto.charge(el)), basis=f, tau=1e-6, lMax=lcap, addedL=n, shells=[dict(l=b[0], exponents=[x[0] for x in b[1:]]) for b in s]))
     for case in ('H2O_AE', 'H2O_PP'):

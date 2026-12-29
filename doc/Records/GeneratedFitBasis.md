@@ -585,3 +585,24 @@ Not fitted yet: six molecules and two orbital bases do not support one.  It woul
   - stretched or weak bonds: water dimer, N₂ at 1.5 times its bond length;
   - a larger molecule, to see how the two-centre part grows with size: C₁₀H₂₂;
   - a second orbital basis on H₂O and SF₆ (cc-pVTZ), so that the basis is not confounded with the molecule.
+
+## 11. A wider set of molecules, uranium included
+
+User 2026-12-29: *"OK.  We can added l as an advance user knob for now.  Let's see how we do with τ and maximum l for a variety of molecules (including UF6 which I think will become
+enabled by this feature)."*  So ε decides τ and the l cap; the added l stays 1.  Fixed density (PySCF, LDA), δE against the exact four-centre E_H:
+`scripts/fit_error_measures.py --survey`, logs `~/Code/qchem6-runs/Q2/fitbasis/survey.log`, every point in `GeneratedFitBasis-points.csv`.
+
+**What each one tests, written before the runs:**
+
+| molecule | basis | tests | expected |
+|---|---|---|---|
+| OH⁻ | aug-cc-pVDZ, all-electron | an anion, diffuse functions | near-dependent metric; H has a p here, so better than H₂O in `dzvp` |
+| H₂O | cc-pVTZ, all-electron | the basis, separated from the molecule: f on O, d on H | the l cap limits more (f·g products reach l = 7) |
+| P₄ | `dzvp`, all-electron | second-row covalent, strained, no H | like SF₆: the l cap limits |
+| TiCl₄ | `dzvp`, all-electron | a 3d metal, five heavy atoms' cores | τ matters more than in SF₆ (3d core, as TeF₆) |
+| I₂ | jorge-DZP, all-electron | heavy p element, f functions | the same-atom part leads, so τ limits |
+| WF₆ | molopt-SR, GTH q14 | a 5d metal with a pseudopotential, f functions | like TeF₆ PP |
+| UF₆ | molopt-SR, GTH q14 | occupied 5f and a g function on U | l ≤ 4 fails: f·f needs l = 6; g·g (l = 8) is past our integrals |
+| C₅H₁₂, C₁₀H₂₂ | `dzvp`, all-electron | error per atom along a chain | the same per atom in both |
+
+The rule under test is §8's: τ 1e-6 with l ≤ 4 for ε = 1e-5, and with l ≤ 6 for ε = 1e-6.  The run's target is ε × atoms.

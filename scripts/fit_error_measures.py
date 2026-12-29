@@ -10,6 +10,7 @@
 #   mesh(1)  estimate     E_H from the mesh Poisson of the WHOLE rho, minus E_RI: what CoulombFitResidual does today
 #   rung     lower bound  E_RI(a larger set) - E_RI: from the table, no extra column
 #
+#   --survey: the wider set of molecules (record §11), the exact error only.
 #     OMP_NUM_THREADS=4 ~/Code/pyscf-env/bin/python scripts/fit_error_measures.py H2O_AE [H2O_PP CH4_PP SF6_AE TeF6_PP TeF6_AE]
 import sys, os, json, math, time, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,6 +21,7 @@ from scipy.interpolate import CubicSpline
 OUT = os.path.expanduser('~/Code/qchem6-runs/Q2/fitbasis')
 MESHES = [(50, 194, 8), (80, 434, 14)]     # radial points, Lebedev points, the Poisson solve's l
 TAUS = (1e-5, 1e-6, 1e-7)
+SURVEY = ['OH_AUG', 'H2O_TZ', 'P4_AE', 'TiCl4_AE', 'I2_JORGE', 'WF6_PP', 'UF6_PP', 'C5H12_AE', 'C10H22_AE']      # record §11
 
 class Fit:
     """One fit set's metric, and the fitted quantities at the densities asked for."""
@@ -135,6 +137,29 @@ def study(case, mesh=True):
             cd = {e: g.AtomCD(g.shells(g.copied(bas[e], f'copy shells+{n}')), 5e-8, cap) for e in els}
             for tau in TAUS: go(f'+{n} l<={cap} {tau:.0e}', {e: g.aCD(cd[e], tau) for e in els}, tau=tau, addedL=n, lMax=cap)
 
+def survey(case):
+    """The ruled rule only (added l 1), l <= 4, 5, 6 and tau 1e-5 .. 1e-7, solved as our library solves: a Cholesky factor, refused when a pivot is not above
+    n eps G_kk.  No atom-pair densities and no mesh, so a long chain fits; the same rows, into the same <case>.measures.json"""
+    import scipy.linalg as sl
+    t0 = time.time(); mol, bas, pp = g.build(case); D = g.density(case, mol); D = 0.5*(D+D.T); els = sorted(bas); mol.direct_scf_tol = 1e-15; D1 = g.one_centre(mol, D); Ds = np.array([D1, D-D1])
+    X = 0.5*np.einsum('aij,bij->ab', Ds, scf.hf.get_jk(mol, Ds, hermi=1, with_k=False)[0]); EH = X.sum(); pk = np.array([pack(d) for d in Ds]); rows = []
+    ov = np.linalg.eigvalsh(mol.intor('int1e_ovlp')); ne = float(np.vdot(D, mol.intor('int1e_ovlp'))); assert abs(ne-mol.nelectron) < 1e-6
+    print(f'\n#### {case}: atoms {mol.natm}, electrons {mol.nelectron}, nao {mol.nao}, E_H {EH:.8f}, smallest overlap eigenvalue {ov[0]:.1e}  ({time.time()-t0:.0f} s)', flush=True)
+    for cap in (4, 5, 6):
+        t = time.time(); cd = {e: g.AtomCD(g.shells(g.copied(bas[e], 'copy shells+1')), 5e-8, cap) for e in els}; tg = time.time()-t
+        for tau in TAUS:
+            t = time.time(); fb = {e: g.aCD(cd[e], tau) for e in els}; aux = df.make_auxmol(mol, fb); aux.cart = True; aux.build(False, False); F = Fit.__new__(Fit); F.aux, F.mol = aux, mol
+            M = aux.intor('int2c2e'); d = 1/np.sqrt(np.diag(M)); M = M*d*d[:, None]; n = len(d); w = np.linalg.eigvalsh(M); cond = w[-1]/max(w[0], 1e-17); B = np.zeros((2, n))
+            for a, b, v in F.blocks(): B[:, a:b] = pk @ v
+            floor = n*2.2e-16
+            try: L = np.linalg.cholesky(M); piv = float((np.diag(L)**2).min()); y = sl.solve_triangular(L, (B*d).T, lower=True).T; R = X-0.5*y@y.T
+            except np.linalg.LinAlgError: piv = 0.0; R = np.full((2, 2), np.nan)
+            r = dict(case=case, set=f'+1 l<={cap} {tau:.0e}', n=n, cond=float(cond), drop=0, dE=float(R.sum()), dE1=float(R[0, 0]), dE2=float(R[1, 1]), EH=float(EH), nao=mol.nao, tau=tau, addedL=1, lMax=cap,
+                     pivot=piv, floor=floor, dEchol=float(R.sum()), perElement={e: sum((b[0]+1)*(b[0]+2)//2 for b in fb[e]) for e in els})
+            rows.append(r); json.dump(rows, open(f'{OUT}/{case}.measures.json', 'w'), indent=1)
+            print(f'{r["set"]:<16}{n:>5} {r["perElement"]}  cond {cond:.1e}  dE {r["dE"]:.2e} (1c {r["dE1"]:.1e}, 2c {r["dE2"]:.1e})  per atom {r["dE"]/mol.natm:.1e}{"  REFUSED" if piv <= floor else ""}  pivot {piv:.1e}'
+                  f'  {tg:.0f}+{time.time()-t:.0f} s', flush=True)
+
 def pivots(case):
     """our library's metric solve on every set: a plain Cholesky factor, refused when a pivot is not above n eps G_kk (CoulombMetricSolver).  dE there keeps the
     directions `Fit` cuts at 1e-13, so it is the smaller of the two"""
@@ -158,16 +183,17 @@ def table():
     f = os.path.join(g.HERE, '..', 'doc', 'Records', 'GeneratedFitBasis-points.csv')
     with open(f, 'w', newline='') as o:
         w = csv.writer(o, lineterminator='\n'); w.writerow(head)
-        for c in dm.CASES:
+        for c in list(dm.CASES)+[c for c in SURVEY if os.path.exists(f'{OUT}/{c}.measures.json')]:
             mol, bas, pp = g.build(c); D = g.density(c, mol); D1 = g.one_centre(mol, D); n = np.sqrt(np.diag(mol.intor('int1e_ovlp'))); S1 = float((abs(D1)*n*n[:, None]).sum())
-            v = dm.total(c, 'w rho', 'U')
+            v = dm.total(c, 'w rho', 'U') if c in dm.CASES else None      # the survey has no multipole spectra: those columns stay empty
             pre = [c, 'PP' if pp else 'AE', mol.natm, mol.nelectron, max(g.gto.charge(mol.atom_symbol(i)) for i in range(mol.natm)), mol.nao, max(b[0] for e in bas for b in bas[e]), f'{S1:.4g}',
-                   f'{v[5:].sum():.3e}', f'{v[7:].sum():.3e}', dm.below(v, 1e-6)]
+                   *((f'{v[5:].sum():.3e}', f'{v[7:].sum():.3e}', dm.below(v, 1e-6)) if v is not None else ('', '', ''))]
             for r in json.load(open(f'{OUT}/{c}.measures.json')):
                 if 'tau' in r: w.writerow(pre+[f'{r["tau"]:.0e}', r['addedL'], r['lMax'], f'{r["dE"]:.4e}', f'{r["dE1"]:.4e}', f'{r["dE2"]:.4e}', r['n'], f'{r["cond"]:.2e}', r['drop'], f'{r["dEchol"]:.4e}', f'{r["pivot"]:.1e}', 'refused' if r['pivot'] <= r['floor'] else 'ok'])
     print('wrote', os.path.normpath(f))
 
 if __name__ == '__main__':
     if '--table' in sys.argv: table(); sys.exit()
+    if '--survey' in sys.argv: [survey(c) for c in [a for a in sys.argv[1:] if a[0] != '-'] or SURVEY]; sys.exit()
     if '--pivots' in sys.argv: [pivots(c) for c in sys.argv[1:] if c[0] != '-']; sys.exit()
     for c in [a for a in sys.argv[1:] if a[0] != '-'] or ['H2O_AE']: study(c, '--nomesh' not in sys.argv)
