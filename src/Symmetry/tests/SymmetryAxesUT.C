@@ -108,6 +108,21 @@ TEST(SymmetryAxes, AnyOrientationGivesTheSameAxesPointedAlongXYZ)
         }
 }
 
+//! Along (1,-1,0) rounding decides which way an operation points its axis; two that disagree still name one axis.
+TEST(SymmetryAxes, OneAxisNamedInBothDirections)
+{
+    auto along=[](const rvec3_t& a, double s)   // s=1: the half turn about a; s=-1: the mirror across it
+    {
+        const rvec3_t n=a/norm(a); const double c[3]={n.x,n.y,n.z}; Mat W;
+        for (int i=0;i<3;i++) for (int j=0;j<3;j++) W(i,j)=s*(2*c[i]*c[j]-(i==j));
+        return W;
+    };
+    const double e=1e-12, r=1.04/std::sqrt(2.0);
+    const std::vector<SymPoint> n2{{7,{r,-r,0}}, {7,{-r,r,0}}};
+    const SymmetryAxes axes=Axes(n2, Turned({kE, along(rvec3_t(1+e,-1,0),1), along(rvec3_t(1,-1-e,0),-1), Diag(-1,-1,-1)}, kE));
+    EXPECT_LT(axes.LargestMiss(), 1e-14);
+}
+
 //! A flat molecule whose one operation is the mirror of its own plane: only the plane's normal can sharpen that.
 TEST(SymmetryAxes, TheNormalOfAFlatMolecule)
 {
