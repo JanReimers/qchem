@@ -16,6 +16,7 @@ import qchem.BasisSet.Radial.Evaluators;
 import qchem.Symmetry.Atom.Spherical;   // Symmetry::Atom::Getl (per-l exponent-list ctor)
 import qchem.BasisSet.Radial.IBS;
 import qchem.BasisSet.Internal.BasisSetImp;
+import qchem.BasisSet.Internal.BasisSet_DFTImp;   // the DFT face's common part (V-DFT-BASISSET)
 import qchem.BasisSet.Internal.Orbital_DHF_IBS;
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
 export import qchem.BasisSet.FunctionLabels;   // FunctionLabels_IBS: a radial block names its functions (the usage heat map's rows)
@@ -97,6 +98,7 @@ template <class B> std::vector<FunctionLabel> RadialFunctionLabels(const B& b, c
 template <is1E_DFT_HF_Evaluator Evaluator> class BasisSet_HF
     : public virtual Real_BS
     , public BasisSetImp<double>
+    , public BasisSet_DFTImp<double>   // serves density fits (its own rescaled exponents, or delta)
     , public CoulombFitLadder
 {
 public:
@@ -129,15 +131,12 @@ public:
         };
 
 
-        virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe_CD&) const override
+        //! The set's Coulomb fit, on its first (s) block: this block's exponents x 2 (no mesh).
+        rFIT_CD_ABS* MakeCoulombFit() const {return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator::Rescale(2.0, this->GetSymt()));}
+        //! The set's auxiliary Vxc fit, on its first (s) block: this block's exponents x 2/3, projecting on \a quad.
+        rFIT_SF_ABS* MakeVxcFit(const Structure& cl, const FitQuadrature& quad) const
         {
-            return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator::Rescale(2.0, this->GetSymt()));   // the Coulomb fit: no mesh
-        }
-        virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitRecipe_Vxc& recipe) const override
-        {
-            const FitQuadrature* quad=recipe.quad;
-            if (!quad) throw std::invalid_argument("Radial::CreateVxcFitBasisSet: an Auxiliary Vxc fit projects on the run's quadrature, and none was handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
-            return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator::Rescale(2.0/3.0, this->GetSymt()), *cl, quad->GetMesh());
+            return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator::Rescale(2.0/3.0, this->GetSymt()), cl, quad.GetMesh());
         }
         //! This block's Coulomb-fit exponents (its own x 2), for \c CoulombFitLadder's merged rungs.
         rvec_t CoulombFitExponents() const {return 2.0*this->es;}
@@ -188,7 +187,7 @@ public:
         if (rung<0 || rung>=kCoulombFitRungs)
             throw std::out_of_range("Radial::BasisSet_HF::MakeCoulombFitRung: rung "+std::to_string(rung)+" outside [0, "+std::to_string(kCoulombFitRungs)+")");
         if (itsBlocks.empty()) throw std::logic_error("Radial::BasisSet_HF::MakeCoulombFitRung: a basis with no blocks has no Coulomb fit");
-        if (rung==0) return itsBlocks.front()->CreateCDFitBasisSet(nullptr, {});   // the hub's own fit, verbatim
+        if (rung==0) return itsBlocks.front()->MakeCoulombFit();   // CreateCDFitBasisSet's own fit
         std::vector<rvec_t> perBlock;
         for (const auto* b : itsBlocks) perBlock.push_back(b->CoulombFitExponents());
         // A family whose fit functions carry their own radial power (Slater) fits each l LMultiplet with its own shape, r^{2l} e^{-2 zeta r};
@@ -203,15 +202,17 @@ public:
         else
             return itsBlocks.front()->MakeCoulombFitOver(MergedCoulombFitExponents(perBlock, rung));
     }
+    //! The Coulomb fit: rung 0 of the ladder, the first block's own.
+    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe_CD&) const override {return MakeCoulombFitRung(0);}
     //! \brief The δ fit over these blocks reads their RADIAL face (R1.0 step 2, user ruling 2026-11-14; V-XC-ONE-TERM step 5).
     //! An atom block stores the radial \f$\chi_i(r)\f$ of every m of its l, the m count living in the OCCUPATION, so the spherical
     //! density at a point is \f$\sum D_{ij}\chi_i(|r|)\chi_j(|r|)\f$ whatever the direction: \f$\Phi_{gi}=\chi_i(|r_g|)\f$.  The factory
     //! wires that evaluation in by name (these are its own concrete blocks), so the SCF never asks a block's 3-D face -- display work,
-    //! to become an honest \f$Y_{lm}\f$ per (i, m).  Every other representation is the hub's.  The same values as the 3-D face gives
+    //! to become an honest \f$Y_{lm}\f$ per (i, m).  Every other representation is the common part's.  The same values as the 3-D face gives
     //! today, which evaluates \f$\chi_i(|r|)\f$ too.
     virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const override
     {
-        if (fit!=VxcFit::Delta) return BasisSetImp<double>::CreateVxcFitBasisSet(cl, fit, recipe);
+        if (fit!=VxcFit::Delta) return BasisSet_DFTImp<double>::CreateVxcFitBasisSet(cl, fit, recipe);
         const FitQuadrature* quad=recipe.quad;
         if (!quad) throw std::invalid_argument("Radial::BasisSet_HF::CreateVxcFitBasisSet: VxcFit::Delta is built over a quadrature, and none "
                                                "was handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
@@ -233,6 +234,13 @@ public:
         return new DeltaFit_IBS<double>(std::make_shared<BasisCache>(), *quad, sym_t(new UnitQN), radial);   // its OWN cache (S3a)
     }
 private:
+    //! The auxiliary Vxc fit, the first block's; \a recipe.quad is REQUIRED.
+    virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override
+    {
+        if (!recipe.quad) throw std::invalid_argument("Radial::CreateVxcFitBasisSet: an Auxiliary Vxc fit projects on the run's quadrature, and none was handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
+        if (itsBlocks.empty()) throw std::logic_error("Radial::BasisSet_HF::CreateVxcFitBasisSet: a basis with no blocks has no Vxc fit");
+        return itsBlocks.front()->MakeVxcFit(*cl, *recipe.quad);
+    }
     std::vector<const EOrbital_HF_IBS*> itsBlocks;   //!< the blocks, as built (owned by BasisSetImp): the Coulomb-fit ladder reads their exponents
 };
 

@@ -222,7 +222,7 @@ std::optional<Symmetry::GroupPtr> BuiltFitForces(Kind k, const std::shared_ptr<c
             }
             Lattice_3D lat(*cell, ivec3_t(1,1,1));
             std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
-            std::unique_ptr<const BasisSet::cFIT_SF_ABS> fit(bs->CreateVxcFitBasisSet(st.get(), f, {}));
+            std::unique_ptr<const BasisSet::cFIT_SF_ABS> fit(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), f, {}));
             return fit->Forces();
         }
         std::shared_ptr<const BasisSet::Real_BS> bs(k==Kind::Atom
@@ -230,7 +230,7 @@ std::optional<Symmetry::GroupPtr> BuiltFitForces(Kind k, const std::shared_ptr<c
             : BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get(), BasisSet::Gaussian::Engine::MnD,
                                           BasisSet::Gaussian::Angular::Cartesian));
         const BasisSet::FitQuadrature q=MeshMakerFor(*st)->Make(becke, qcMesh::NoSymmetry());
-        std::unique_ptr<const BasisSet::rFIT_SF_ABS> fit(bs->CreateVxcFitBasisSet(st.get(), f, {.quad=&q}));
+        std::unique_ptr<const BasisSet::rFIT_SF_ABS> fit(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), f, {.quad=&q}));
         return fit->Forces();
     }
     catch (const std::logic_error&) {return std::nullopt;}   // "no realization on this lineage": the library cannot build it here
@@ -380,7 +380,7 @@ TEST(VxcProductSpace, EveryFitClassForcesTheGroupItImposesInItsOwnFrame)
         std::shared_ptr<const BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get(),
                                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
         const BasisSet::FitQuadrature q=MeshMakerFor(*st)->Make(becke, qcMesh::NoSymmetry());   // an A1 fit projects on the run's quadrature
-        std::unique_ptr<const BasisSet::rFIT_SF_ABS> a1(bs->CreateVxcFitBasisSet(st.get(), VxcFit::Auxiliary, {.quad=&q}));
+        std::unique_ptr<const BasisSet::rFIT_SF_ABS> a1(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), VxcFit::Auxiliary, {.quad=&q}));
         EXPECT_TRUE(trivial->Contains(*a1->Forces())) << a1->Forces()->Describe();
     }
     {
@@ -389,7 +389,7 @@ TEST(VxcProductSpace, EveryFitClassForcesTheGroupItImposesInItsOwnFrame)
         std::shared_ptr<const BasisSet::Real_BS> bs(BasisSet::Radial::Factory(BasisSet::Radial::BasisSetAccuracy::Low,
                                                                               BasisSet::Radial::Type::Gaussian, 7));
         const BasisSet::FitQuadrature q=MeshMakerFor(*st)->Make(becke, qcMesh::NoSymmetry());   // an A1 fit projects on the run's quadrature
-        std::unique_ptr<const BasisSet::rFIT_SF_ABS> a1(bs->CreateVxcFitBasisSet(st.get(), VxcFit::Auxiliary, {.quad=&q}));
+        std::unique_ptr<const BasisSet::rFIT_SF_ABS> a1(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), VxcFit::Auxiliary, {.quad=&q}));
         const auto H=a1->Forces();
         EXPECT_TRUE (H->Contains(Generator::FullRotations(R)))               << "O(3) about the atom's site";
         EXPECT_FALSE(H->Contains(Generator::FullRotations(rvec3_t(0,0,0)))) << "not about the origin: the set is pinned at the nucleus";
@@ -400,7 +400,7 @@ TEST(VxcProductSpace, EveryFitClassForcesTheGroupItImposesInItsOwnFrame)
         UnitCell cell(a); cell.AddAtom(14, {0.5,0.5,0.5});
         Lattice_3D lat(cell, ivec3_t(1,1,1));
         std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
-        std::unique_ptr<const BasisSet::cFIT_SF_ABS> pw(bs->CreateVxcFitBasisSet(&cell, VxcFit::PlaneWave, {}));
+        std::unique_ptr<const BasisSet::cFIT_SF_ABS> pw(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&cell, VxcFit::PlaneWave, {}));
         const auto H=pw->Forces();
         EXPECT_TRUE (H->Contains(Generator::Translations(cell.GetCellMatrix())));
         EXPECT_FALSE(H->Contains(Generator::Translations(0.5*cell.GetCellMatrix()))) << "half the cell is not my lattice";
@@ -587,8 +587,8 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
                                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
         const qcMesh::MeshParams mesh=PointsFor(Points::Becke);
         BasisSet::FitQuadrature quad=MeshMakerFor(*st)->Make(mesh, qcMesh::NoSymmetry());
-        std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(bs->CreateVxcFitBasisSet(st.get(), VxcFit::Delta, {.quad=&quad}));
-        std::shared_ptr<const BasisSet::rFIT_SF_ABS> a1(bs->CreateVxcFitBasisSet(st.get(), VxcFit::Auxiliary, {.quad=&quad}));
+        std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), VxcFit::Delta, {.quad=&quad}));
+        std::shared_ptr<const BasisSet::rFIT_SF_ABS> a1(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), VxcFit::Auxiliary, {.quad=&quad}));
         const BasisSet::Orbital_1E_IBS<double>* orb=nullptr;
         for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) {orb=ibs; break;}
         ASSERT_TRUE(orb);
@@ -801,7 +801,7 @@ TEST(VxcProductSpace, DeltaSinglesAreTheirEnergysDerivativeOnEveryGridKind)
                                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
         const qcMesh::MeshParams mesh=PointsFor(Points::Becke);
         BasisSet::FitQuadrature quad=MeshMakerFor(*st)->Make(mesh, qcMesh::NoSymmetry());
-        std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(bs->CreateVxcFitBasisSet(st.get(), VxcFit::Delta, {.quad=&quad}));
+        std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), VxcFit::Delta, {.quad=&quad}));
         const auto* orb=FirstBlock(*bs);
         ASSERT_TRUE(orb);
         const auto [D, Delta]=TestDAndDelta<double>(orb->GetNumFunctions(), 14.0);
@@ -827,7 +827,7 @@ TEST(VxcProductSpace, DeltaSinglesAreTheirEnergysDerivativeOnEveryGridKind)
         std::shared_ptr<const BasisSet::Real_BS> bs(BasisSet::Radial::Factory(BasisSet::Radial::BasisSetAccuracy::Low, BasisSet::Radial::Type::Gaussian, 7));
         const qcMesh::MeshParams mesh=PointsFor(Points::Radial);
         BasisSet::FitQuadrature quad=MeshMakerFor(*st)->Make(mesh, qcMesh::NoSymmetry());
-        std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(bs->CreateVxcFitBasisSet(st.get(), VxcFit::Delta, {.quad=&quad}));
+        std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), VxcFit::Delta, {.quad=&quad}));
         const auto* orb=FirstBlock(*bs);
         ASSERT_TRUE(orb);
         const auto [D, Delta]=TestDAndDelta<double>(orb->GetNumFunctions(), 4.0);

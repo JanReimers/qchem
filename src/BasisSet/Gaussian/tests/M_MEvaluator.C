@@ -14,6 +14,8 @@
 import qchem.StructureData;
 import qchem.BasisSet.Gaussian.Evaluators;                    // Evaluator + the is*_/isM_* concepts
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;        // NR_Evaluator (a scalar 1E+DFT+HF evaluator)
+import qchem.BasisSet.Gaussian.Point.Factory;   // the whole set a fit comes from
+import qchem.BasisSet;   // RequireDFT
 import qchem.BasisSet.Gaussian.PG_Cart;                       // Orbital_IBS
 import qchem.BasisSet.Gaussian.Point.IBS;                           // Orbital_{1E,DFT,HF}_IBS<E> mixins (dispatch)
 import qchem.BasisSet.Orbital_1E_IBS;                         // public Overlap()/Kinetic(), MakeNuclear()
@@ -115,6 +117,13 @@ template class BasisSet::Gaussian::Orbital_ERI4_IBS <Matrix_Adapter<NRE>>;
 // The shared water geometry (bohr) from the structure data -- D-STRUCTDATA; was a private Angstrom-valued copy.
 static Molecule* MakeWater() { return new Molecule(qchem::StructureData::GetMolecule("H2O")); }
 
+namespace
+{
+//! The whole DZVP set of \a st: the DFT face the A1 fits come from (they are atom-centred, no block's).
+std::unique_ptr<const BasisSet::Real_BS> FitSource(const Structure* st)
+{return std::unique_ptr<const BasisSet::Real_BS>(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st, BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));}
+}
+
 TEST(M_MEvaluator, matrix_1E_matches_scalar)
 {
     Molecule* h2o = MakeWater();
@@ -148,9 +157,9 @@ TEST(M_MEvaluator, matrix_3C_4C_match_scalar)
     EXPECT_LT(fnorm(mev.ExchangeMatrix(mev), hf.Exchange(ibs)), 1e-10);
 
     // 3-centre (DFT): a real Coulomb-fit basis from the orbital IBS; reference = public Overlap3C/Repulsion3C.
-    auto   cdfit = ibs.CreateCDFitBasisSet (h2o, {});
+    auto   cdfit = BasisSet::RequireDFT(&*FitSource(h2o), "test").CreateCDFitBasisSet(h2o, {});
     const BasisSet::FitQuadrature vxcq=MakeMeshMaker(*h2o)->Make(qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=30, .mhl_m=2, .mhl_alpha=2.0, .angular=qcMesh::AngularKind::Lebedev, .angularDegree=3, .beckeOrder=3}, qcMesh::NoSymmetry());
-    auto  vxcfit = ibs.CreateVxcFitBasisSet(h2o, {.quad=&vxcq});
+    auto  vxcfit = BasisSet::RequireDFT(&*FitSource(h2o), "test").CreateVxcFitBasisSet(h2o, BasisSet::VxcFit::Auxiliary, {.quad=&vxcq});
     Matrix_Adapter<NRE> mcdfit(dynamic_cast<const NRE&>(*cdfit));
     Matrix_Adapter<NRE> mvxcfit(dynamic_cast<const NRE&>(*vxcfit));
     const BasisSet::Orbital_DFT_IBS<double>& dft = ibs;

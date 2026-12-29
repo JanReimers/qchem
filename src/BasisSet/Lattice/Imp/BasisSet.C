@@ -4,6 +4,7 @@ module;
 module qchem.BasisSet.Lattice.BasisSet;
 import std.compat;
 import qchem.BasisSet.Internal.BasisSetImp;   // BasisSetImp<dcmplx> (the generic list-of-IBS container)
+import qchem.BasisSet.Internal.BasisSet_DFTImp; // the DFT face's common part (V-DFT-BASISSET)
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS; // PlaneWave::PlaneWave_IBS: PW_BasisSet's per-k block (an implementation detail, NOT re-exported: V-RUNOPTIONS-BLAST (b))
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;     // Gaussian::GPW_IBS (the periodic-Gaussian block GPW_BasisSet owns)
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;   // GPW_Evaluator::Core (the point's blocks' KB census, S4c step 4)
@@ -31,8 +32,8 @@ namespace qchem::BasisSet::Lattice
 // THE CONCRETE BASES (V-RUNOPTIONS-BLAST, lane A 2026-12-16): declared HERE, behind Factory / GPWFactory, not in the interface.  In the
 // interface they pulled qchem.BasisSet.Internal.BasisSetImp (and through it BasisCache) into every importer of the factory, so a
 // BasisCache extension rebuilt SolidSetup / SolidCalculation / Deck and their tests.  Every client already holds the abstract Complex_BS.
-//! A set of BLOCH blocks: each describes itself with its k as well (\c BasisSet::SaveBlock).
-class BlochBasisSet : public BasisSetImp<dcmplx>
+//! A set of BLOCH blocks: each describes itself with its k as well (\c BasisSet::SaveBlock).  Every one serves density fits.
+class BlochBasisSet : public BasisSetImp<dcmplx>, public BasisSet_DFTImp<dcmplx>
 {
 public:
     //! The base's description, and the dataset "k": the block's k, fractional (reciprocal-cell coordinates).
@@ -57,8 +58,9 @@ public:
                 const std::vector<int>& siteSpins={});
     //! The whole-set fit factories with the point's registry stated in the recipe (a recipe stating ANOTHER registry is refused).
     FIT_CD_ABS<dcmplx>* CreateCDFitBasisSet (const Structure* cl, const FitRecipe_CD& recipe) const override;
-    FIT_SF_ABS<dcmplx>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const override;
 private:
+    FIT_SF_ABS<dcmplx>* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
+    const PlaneWave::PlaneWave_IBS* itsFirstBlock=nullptr;   //!< makes the fits (a ball of its cutoff, whatever its k); owned by the base
     qcMesh::RasterRecipe WithRasterGrids(const qcMesh::RasterRecipe& raster) const;
     std::shared_ptr<qcMesh::RasterGridRegistry> itsRasterGrids;   //!< the point's (the facade's), shared with the run's other bases
     // The pair projection is \c Symmetry::ProjectSpinPair over the Γ block's \c MonomialRepresentation (V-BS-SYMMETRY S3); this set
@@ -73,12 +75,12 @@ public:
     GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                  std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const GPWParams& p);
     //! THE RUN'S GPW FITS (GridOwnershipDesign S4c step 1): made here over the point's ladder, carrying it (\c GpwRasterFit), so a block
-    //! reads its collocation recipe from the fit it is handed.  A Delta / Auxiliary Vxc fit is the base's representation choice, unchanged.
+    //! reads its collocation recipe from the fit it is handed.
     FIT_CD_ABS<dcmplx>* CreateCDFitBasisSet (const Structure* cl, const FitRecipe_CD& recipe) const override;
-    FIT_SF_ABS<dcmplx>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const override;
     //! The recipe's raw XC feed (its ladder's \c XCRungFeed, S4c step 4): the set's fact, since the blocks are shared by every recipe.
     bool XCReadsRawRaster() const override {return itsLadder->Inputs().tol.xcRungFeed!=Gaussian::XCRungFeed::None;}
 private:
+    FIT_SF_ABS<dcmplx>* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
     std::shared_ptr<const Gaussian::GpwRasterLadder> itsLadder;   //!< the point's raster ladder: every fit this set makes carries it
     // The density star ops and the Shubnikov pair group are the imposition's (\c GetImposition, V-BS-SYMMETRY S3); the pair
     // projection is \c Symmetry::ProjectSpinPair over each block's \c DenseRepresentation.
@@ -101,6 +103,7 @@ PW_BasisSet::PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, std::share
     {
         ivec3_t ik(std::lround(kp.k.x*N.x), std::lround(kp.k.y*N.y), std::lround(kp.k.z*N.z));
         auto* pw=new PlaneWave::PlaneWave_IBS(BlockCache(), recip, Symmetry::BlochFactory(N, ik, kp.weight), Ecut);
+        if (!itsFirstBlock) itsFirstBlock=pw;
         Insert(pw);                                 // BasisSetImp takes ownership (no PP: the Vpseudo
                                                     // Hamiltonian term owns the pseudopotential model)
     }
@@ -139,22 +142,21 @@ FIT_CD_ABS<dcmplx>* GPW_BasisSet::CreateCDFitBasisSet(const Structure*, const Fi
 {
     return Gaussian::MakeGpwDensityFit(itsLadder, recipe, "GPW_BasisSet::CreateCDFitBasisSet");
 }
-FIT_SF_ABS<dcmplx>* GPW_BasisSet::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const
+FIT_SF_ABS<dcmplx>* GPW_BasisSet::MakeLineageVxcFit(const Structure*, const FitRecipe_Vxc& recipe) const
 {
-    if (fit==VxcFit::Delta || fit==VxcFit::Auxiliary) return BasisSetImp<dcmplx>::CreateVxcFitBasisSet(cl, fit, recipe);   // the representation choice
-    return Gaussian::MakeGpwVxcFit(itsLadder, recipe, "GPW_BasisSet::CreateVxcFitBasisSet");   // PlaneWave, or an unresolved Auto (the lineage's own)
+    return Gaussian::MakeGpwVxcFit(itsLadder, recipe, "GPW_BasisSet::CreateVxcFitBasisSet");
 }
 FIT_CD_ABS<dcmplx>* PW_BasisSet::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const
 {
     FitRecipe_CD r=recipe;
     r.raster=WithRasterGrids(recipe.raster);
-    return BasisSetImp<dcmplx>::CreateCDFitBasisSet(cl, r);
+    return itsFirstBlock->CreateCDFitBasisSet(cl, r);
 }
-FIT_SF_ABS<dcmplx>* PW_BasisSet::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const
+FIT_SF_ABS<dcmplx>* PW_BasisSet::MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const
 {
     FitRecipe_Vxc r=recipe;
     r.raster=WithRasterGrids(recipe.raster);
-    return BasisSetImp<dcmplx>::CreateVxcFitBasisSet(cl, fit, r);
+    return itsFirstBlock->CreateVxcFitBasisSet(cl, r);
 }
 
 Complex_BS* Factory(Type type, const ::qchem::Lattice_3D& lat, double Ecut, std::shared_ptr<qcMesh::RasterGridRegistry> rasterGrids,

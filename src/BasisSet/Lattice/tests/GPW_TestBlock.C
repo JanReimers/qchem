@@ -84,10 +84,10 @@ public:
     chmat_t MakeLocalPP(const Structure* cl, const BasisSet::SpeciesRadialField& loc, BasisSet::FieldRange part=BasisSet::FieldRange::Full) const
     {return GPW_Evaluator::MakeLocalPP(cl, loc, itsLadder->Levels(), part);}
 
-    //! Fits over the ladder (the production block's factories throw: S4c step 3).
-    virtual BasisSet::cFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const BasisSet::FitRecipe_CD& recipe) const override
+    //! Fits over the ladder (a production block makes none: its whole set does, S4c step 3 and V-DFT-BASISSET).
+    BasisSet::cFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const BasisSet::FitRecipe_CD& recipe) const
     {return BasisSet::Gaussian::MakeGpwDensityFit(itsLadder, recipe, "tGpwTestBlock::CreateCDFitBasisSet");}
-    virtual BasisSet::cFIT_SF_ABS* CreateVxcFitBasisSet(const Structure*, const BasisSet::FitRecipe_Vxc& recipe) const override
+    BasisSet::cFIT_SF_ABS* CreateVxcFitBasisSet(const Structure*, const BasisSet::FitRecipe_Vxc& recipe) const
     {return BasisSet::Gaussian::MakeGpwVxcFit(itsLadder, recipe, "tGpwTestBlock::CreateVxcFitBasisSet");}
 
 private:

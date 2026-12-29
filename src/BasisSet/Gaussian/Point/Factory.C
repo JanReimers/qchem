@@ -74,6 +74,10 @@ export namespace qchem::BasisSet::Gaussian
 
     // Axis 2 -- the integral engine (orthogonal to the data set and the angular representation).
     enum class Engine { MnD, LibCint };
+    //! \brief Does a basis on \a engine provide the DFT integrals (\c BasisSet_DFT: a density fit and its three-centre integrals)?  libcint's is
+    //! Hartree-Fock only.  The policy layer asks before it builds (policy MoleculeBasisDFT), as \c Radial::ProvidesDFTIntegrals is asked for
+    //! an atom.  Answered from the class \c Factory builds.
+    bool ProvidesDFTIntegrals(Engine engine);
 
     // Axis 3 -- the angular representation of the in-code basis functions (orthogonal to the other two).
     enum class Angular { Cartesian, Spherical };

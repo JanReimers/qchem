@@ -42,7 +42,7 @@ private:
     std::shared_ptr<const GpwRasterLadder> itsLadder;
 };
 
-//! \brief THE GPW density fit over \a ladder (the whole set's \c CreateCDFitBasisSet, and the block's until S4c step 3).  Refuses a stated FFT
+//! \brief THE GPW density fit over \a ladder (the whole set's \c CreateCDFitBasisSet).  Refuses a stated FFT
 //! raster: a GPW fit's raster is its ladder's answer.  \a who names the asking factory in the refusal.
 GpwRasterFit* MakeGpwDensityFit(const std::shared_ptr<const GpwRasterLadder>& ladder, const FitRecipe_CD& recipe, const std::string& who);
 //! \brief THE GPW Vxc fit over \a ladder: the SAME ball as the density fit (it stores no crystal ops; the run's group star-averages the raster),

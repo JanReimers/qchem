@@ -69,6 +69,7 @@ TEST(RadialFactory, ProvidesDFTIntegralsAgreesWithTheBlocksTheFactoryBuilds)
     for (auto t : {Slater, Gaussian, BSpline6, BSpliner6, Slater_RKB, Gaussian_RKB})
     {
         std::unique_ptr<Real_BS> bs(Factory(Low, t, 10));
+        EXPECT_EQ(dynamic_cast<const BasisSet::BasisSet_DFT<double>*>(bs.get())!=nullptr, ProvidesDFTIntegrals(t)) << "the set's face, type " << int(t);
         size_t blocks=0;
         for (auto ibs : bs->Iterate<Real_OIBS>())
         {

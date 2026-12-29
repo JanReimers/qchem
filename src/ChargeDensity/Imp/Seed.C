@@ -11,7 +11,7 @@ import qchem.Blocked_CD;                    // tBlocked_CD<dcmplx> (the mixed Un
 import qchem.ChargeDensity.NumericCD;// NumericCD (the molecular SAD seed, double only)
 import qchem.ChargeDensity.SeedCD;    // SeedCD (the plane-wave SAD seed, dcmplx only)
 import qchem.ChargeDensity.AtomicDensity;    // GetAtomicDensity, RadialDensity, RecentredAtomicDensity
-import qchem.BasisSet.Orbital_DFT_IBS;           // Orbital_DFT_IBS<dcmplx> (the PW block: CreateCDFitBasisSet for the seed)
+import qchem.BasisSet.Orbital_DFT_IBS;           // Orbital_DFT_IBS<dcmplx> (the PW block)
 import qchem.Structure;                       // Structure, Atom (atom Z + positions)
 import qchem.Blaze;                           // hmat_t
 import qchem.Types;                           // dcmplx
@@ -104,7 +104,7 @@ static int PeriodicValence(int Z)
 static std::shared_ptr<const BasisSet::cFIT_CD_ABS> SeedFit(const BasisSet::tBasisSet<dcmplx>* bs, const Structure* st)
 {
     qchem::report::Scope here("seedDensity");
-    return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(bs->CreateCDFitBasisSet(st, {}));
+    return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(BasisSet::RequireDFT(bs, "SeedFit").CreateCDFitBasisSet(st, {}));
 }
 
 //! rho(r) = N/V on the first block: the seed both lineages share.

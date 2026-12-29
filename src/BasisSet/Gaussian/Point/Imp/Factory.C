@@ -11,6 +11,18 @@ import qchem.BasisSet.Gaussian.Point.PG_LibCint;
 
 namespace qchem::BasisSet::Gaussian
 {
+// The set classes FactoryFromFile below builds for each engine.
+template <class BS> constexpr bool kDFTFace=std::derived_from<BS, ::qchem::BasisSet::BasisSet_DFT<double>>;
+bool ProvidesDFTIntegrals(Engine engine)
+{
+    switch (engine)
+    {
+        case Engine::MnD:     return kDFTFace<PG_Cart::BasisSet> && kDFTFace<PG_Spherical::BasisSet>;
+        case Engine::LibCint: return kDFTFace<PG_LibCint::BasisSet>;
+    }
+    throw std::invalid_argument("BasisSet::Gaussian::ProvidesDFTIntegrals: an unknown Engine");
+}
+
     // The registries -- the single place each axis' names live.
     // THE ONE REGISTRATION of a C++ handle: enum -> file stem (the name everywhere else; the file is <stem>.bsd).
     static const std::map<BasisSetData, std::string> theStems =

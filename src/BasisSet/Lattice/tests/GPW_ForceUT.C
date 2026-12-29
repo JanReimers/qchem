@@ -355,7 +355,7 @@ TEST(GPW_Force, EveryBasisAtThePointIsAViewOverThePointsBlocks)
     const chmat_t Hown=ownPP.MakeProjectorMatrix(&cell, gth.nonlocal);
     const chmat_t Sown=ownEv.OverlapMatrix(), Vown=ownPP.MakeSpeciesFieldMatrix(&cell, gth.local, BasisSet::FieldRange::Short, nullptr);
     // V_long reads the raster of the fit each view hands in (S4c step 2): the run's and the reference's differ on one shared block.
-    const std::shared_ptr<const BasisSet::cFIT_CD_ABS> fitA(a->CreateCDFitBasisSet(&cell, {})), fitB(b->CreateCDFitBasisSet(&cell, {}));
+    const std::shared_ptr<const BasisSet::cFIT_CD_ABS> fitA(BasisSet::RequireDFT(&*a, "test").CreateCDFitBasisSet(&cell, {})), fitB(BasisSet::RequireDFT(&*b, "test").CreateCDFitBasisSet(&cell, {}));
     const chmat_t La=runPP.MakeSpeciesFieldMatrix(&cell, gth.local, BasisSet::FieldRange::Long, fitA.get());
     const chmat_t Lb=runPP.MakeSpeciesFieldMatrix(&cell, gth.local, BasisSet::FieldRange::Long, fitB.get());
     const size_t n=Hown.rows();

@@ -181,12 +181,6 @@ public:
             std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids,
             CellImages images = CellImages::Periodic, const GPWTolerances& tol = {});
 
-    //! \brief The DFT factory seam (Orbital_DFT_IBS<dcmplx>): THROWS.  A GPW fit is made over the point's ladder, which only the whole set
-    //! holds (\c GPW_BasisSet's overrides, \c MakeGpwDensityFit / \c MakeGpwVxcFit); the block holds no ladder (GridOwnershipDesign S4c
-    //! step 3, D1 ruled 2026-12-24: the sets keep forwarding, GPW_BasisSet overrides, the block's two factories throw).
-    virtual cFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const override;
-    virtual cFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
-
     //! \brief The species-field integral service (Orbital_PP_IBS<T>): assemble \f$\langle i|v|j\rangle\f$ for a
     //! species radial field and \f$\langle i|V_{NL}|j\rangle\f$ for a projector set in REAL SPACE (cross-cast the
     //! projector set to its \c _R face, delegate to the evaluator's mesh quadrature).  This is what lets the

@@ -856,7 +856,7 @@ private:
 //! \brief THE PERIODIC A1 GAUSSIAN SET as a fit space (V-XC-ONE-TERM step 6, lane S 2026-11-15).  The molecular A1 Vxc set (A1_exch) on the
 //! cell's sites, lattice-summed at Gamma, f_a(r) = sum_L g_a(r - R_a - L): REAL and cell-periodic, so one set serves every k (rho and v_xc
 //! are Gamma-periodic).  It is a REAL Gamma block (\a a1, a GPW block over the A1 set), held here and never passed through the fit-basis
-//! factory: the complex lineage's \c tBasisSet<dcmplx>::CreateVxcFitBasisSet returns a complex fit, and a real one there would change a
+//! factory: the complex lineage's \c BasisSet_DFT<dcmplx>::CreateVxcFitBasisSet returns a complex fit, and a real one there would change a
 //! tier-1 hub (controller 2026-11-15: real values, the factory builds it, the sampler holds it).  Its metric S = <f_a|f_b>_cell is the
 //! block's ANALYTIC lattice-summed overlap (controller ruling (3)); its values at the XC points come from the block's image-summed
 //! evaluation, streamed in point chunks.
