@@ -1,6 +1,6 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1, 2 and 3 are built, the others are open.  It retires to `doc/Records/` when the last case is settled.
+LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 4 are built, the others are open.  It retires to `doc/Records/` when the last case is settled.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
 should ask: 1) What operations are you going to do with those SymOps? 2) Why not ask qcSymmetry to do those operations?  What we often find is that operations in question need the SymOps \*and\* some
@@ -41,7 +41,7 @@ The dependency stays qcMesh, qcStructure, qcBasisSet -> qcSymmetry, never back.
 | 1 ✅ | finds the atom each operation sends each atom to | `WyckoffMap`, `SymmetrySnap`, `MeshFactory` (three times), `SolidCalculation` (+U), `QStars` | positions and species | ASK |
 | 2 ✅ | finds the operations that keep an atom in place, as Cartesian rotations | `Lattice_3D::SiteRotations`, `MeshFactory` (twice), `WyckoffMap` | the same | ASK, same object as 1 |
 | 3 ✅ | finds the displacements of the atoms, and the strains of the cell, that keep the symmetry | `WyckoffMap`, `CellWyckoffMap` constructors | the same, and the cell | ASK; the optimizer's part stays |
-| 4 | rebuilds a molecule's symmetry axes from its operations, sharpens them on the atoms, moves them to the centre | `MeshFactory`, about 250 lines | positions and species | MOVE: `AbelianGroup` had the axes, the list of operations lost them |
+| 4 ✅ | rebuilds a molecule's symmetry axes from its operations, sharpens them on the atoms, moves them to the centre | `MeshFactory`, about 250 lines | positions and species | MOVE: `AbelianGroup` had the axes, the list of operations lost them |
 | 5 | picks a subgroup: spin-preserving, without translation, the stated one, those that keep the k mesh | `Imposition.C`, `SolidSetup` (the stated one again), `Lattice/BasisSet` | the k mesh's size and shift | MOVE |
 | 6 | asks whether two groups are the same, or makes a key of one | `Hamiltonians.C`, `MeshFactory`, `Lattice/BasisSet` | nothing | MOVE |
 | 7 | checks that a list is a group | `Imposition.C`, `WyckoffMap`, `MeshFactory`, `Response/LittleGroup` | nothing | MOVE: a group object is checked once, when it is made |
@@ -96,3 +96,35 @@ it is.
 - **For molecules too**: the displacements need no cell.  Nothing uses that yet: a molecule still relaxes in all its Cartesian coordinates (`CartesianMap`).
 - **New refusal**: the average over a group keeps a direction whole or removes it.  An average that does neither says that the operations are no group of rotations, and it is an error now; the old code took
   whatever was above one half.
+
+## Case 4, built: `SymmetryAxes`
+
+The user, 2026-12-29: *"Yes, case 4"*.
+
+`qchem.Symmetry.Molecule.SymmetryAxes`.  `Find(atoms, ops)` gives the three perpendicular axes on which every operation of a molecule's group only changes signs, taken from the atoms, so they are as
+exact as the coordinates; the operations rebuilt on them, about the centre of the atoms; the `SymmetryRelatedAtoms` under those; and how far the atoms are from the symmetry.  About 230 lines left
+`MeshFactory`.  What stays there is the mesh's: the angular rule turned into the axes, and the check that the finished mesh has the symmetry.
+
+- **Gone**: `PointGroupGeometryError` from the mesh factory's interface.  `MoleculeSetup`, its one caller, asks `SymmetryAxes` for `LargestMiss()`.
+- **The atoms are found by `SymmetryRelatedAtoms`** instead of a nearest-atom search of its own.
+- **Not done**: `BuildAbelianGroup` could sharpen its axes itself, and then the orbitals' symmetry would gain the same exactness.  The mesh would still ask for itself, because its atoms may have moved
+  since the group was found.
+
+## One class behind several faces?  OPEN, the user's idea
+
+The user, 2026-12-29: *"I am wondering SymmetryRelatedAtoms and SymmetricMoves belong in different classes?"*, then: *"Perhaps what we want is one Internal Imp class that holds all the SymOps, that
+implements a number of faces: SymmetryRelatedAtoms and SymmetricMoves?"*
+
+For it:
+
+- The operations would stand in one place.  Today seven production functions call `SymmetryRelatedAtoms::Find` with a list that somebody handed them.
+- Each client would hold only the face it needs, and the faces would be abstract with the clients on them: off the painful corner of the chart, and for a reason.
+- `Average` and the moves are the same projector.  One class could hold it once.
+
+It pays only when the object is made ONCE, where the group is chosen, and handed on instead of the list.  If each client still made its own from a list, the faces would be the ceremony the user does not
+want.  So it goes with cases 5 to 8.  To settle there:
+
+1. **The atoms.**  A group alone cannot say which atom goes where; the object is a group WITH the atoms it acts on.  A relaxation step or a strained cell needs a new one.
+2. **More than one group in a run.**  A magnetic crystal has the operations that keep the spin, those that flip it too, and those of the mesh.  One class, several objects.
+3. **What exists.**  `Group` (is this operation in it?) and `StarGroup` (averages a density) hold their own lists.  Are they faces of the same class, or does it hand them out?  `CrystalImposition` is the
+   object that is made once today, with six lists as public members; it is the likely owner.
