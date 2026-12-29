@@ -18,7 +18,9 @@ export module qchem.Response.QStars;
 import std.compat;
 export import qchem.Symmetry.Lattice_3D.BlochQN;   // MeshShift
 export import qchem.Symmetry.SymOp;               // SymOp {W, tau, sigma}
+import qchem.Symmetry.SymmetryRelatedAtoms;   // which site each op takes each channel to
 import qchem.Matrix3D;
+import qchem.Vector3D;   // norm
 import qchem.Types;
 
 export namespace qchem::Response
@@ -46,14 +48,17 @@ struct QStars
     size_t NumReps()         const {size_t n=0; for (size_t i=0;i<member.size();i++) n+=IsRep(i); return n;}
 };
 
-//! \brief Fold the q-mesh \a q under \a ops (the GROUND STATE's group, fractional direct frame).  \a siteFrac: every site's
-//! fractional position; \a channels: every response channel's (site, l); \a perturbed: the perturbed channels, which an op
-//! must map onto themselves to be used.  An op that sends a channel to a (site, l) with no channel is skipped, as is one
-//! that does not map the mesh onto itself.  THROWS on a site an op cannot place (a group that is not the structure's).
+//! \brief Fold the q-mesh \a q under \a ops (the GROUND STATE's group, fractional direct frame) of the crystal with cell matrix \a A
+//! (columns, bohr) and atoms \a species at \a siteFrac; \a channels: every response channel's (site, l); \a perturbed: the perturbed
+//! channels, which an op must map onto themselves to be used.  An op that sends a channel to a (site, l) with no channel is skipped, as is
+//! one that does not map the mesh onto itself.  THROWS when \a ops is not the group of these atoms.
 QStars FoldQMesh(const std::vector<MeshShift>& q, const std::vector<Symmetry::SymOp>& ops,
-                 const std::vector<rvec3_t>& siteFrac, const std::vector<ChannelSite>& channels,
-                 const std::vector<size_t>& perturbed, double tol=1e-6)
+                 const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& siteFrac,
+                 const std::vector<ChannelSite>& channels, const std::vector<size_t>& perturbed, double tol=1e-6)
 {
+    const double edge=std::max({norm(A.GetCol(0)), norm(A.GetCol(1)), norm(A.GetCol(2))});
+    const auto atoms=Symmetry::SymmetryRelatedAtoms::Find(A, species, siteFrac, ops, tol*edge);
+    if (!atoms) throw std::invalid_argument("FoldQMesh: not the structure's group: "+atoms.Error());
     const size_t nq=q.size(), nc=channels.size();
     auto frac=[](double x){return x-std::floor(x+1e-9);};                       // into [0,1), robust at 1-eps
     auto apply=[](const Matrix3D<double>& M, const rvec3_t& v)                   // M v
@@ -67,25 +72,17 @@ QStars FoldQMesh(const std::vector<MeshShift>& q, const std::vector<Symmetry::Sy
         StarMember self; self.rep=i; self.perm.resize(nc); self.shift.assign(nc, ivec3_t(0,0,0));
         for (size_t c=0;c<nc;c++) self.perm[c]=c;
         out.member[i]=self; placed[i]=true;
-        for (const auto& g : ops)
+        for (size_t k=0;k<ops.size();k++)
         {
             // The channel action: site s -> s' with W x_s + tau = x_{s'} + t.
             std::vector<size_t> perm(nc); std::vector<ivec3_t> shift(nc);
             bool usable=true;
             for (size_t c=0;c<nc && usable;c++)
             {
-                const rvec3_t y=apply(g.W, siteFrac[channels[c].site])+g.tau;
-                size_t img=siteFrac.size();
-                for (size_t s=0;s<siteFrac.size();s++)
-                {
-                    const rvec3_t d=y-siteFrac[s];
-                    if (std::abs(d.x-std::round(d.x))<tol && std::abs(d.y-std::round(d.y))<tol && std::abs(d.z-std::round(d.z))<tol)
-                    { img=s; shift[c]=ivec3_t(int(std::round(d.x)),int(std::round(d.y)),int(std::round(d.z))); break; }
-                }
-                if (img==siteFrac.size())
-                    throw std::invalid_argument("FoldQMesh: an op does not map a site onto a site -- not the structure's group");
+                const size_t img=atoms->ImageOf(k, channels[c].site);
+                shift[c]=atoms->LatticeShift(k, channels[c].site);
                 size_t cImg=nc;
-                for (size_t k=0;k<nc;k++) if (channels[k].site==img && channels[k].l==channels[c].l) {cImg=k; break;}
+                for (size_t d=0;d<nc;d++) if (channels[d].site==img && channels[d].l==channels[c].l) {cImg=d; break;}
                 if (cImg==nc) usable=false; else perm[c]=cImg;
             }
             for (size_t J : perturbed)                                           // the perturbed set must map onto itself
@@ -95,7 +92,7 @@ QStars FoldQMesh(const std::vector<MeshShift>& q, const std::vector<Symmetry::Sy
             }
             if (!usable) continue;
             // q' = W^{-T} q, reduced onto the mesh.
-            const rvec3_t qp=apply(Transpose(Invert(g.W)), q[i].q());
+            const rvec3_t qp=apply(Transpose(Invert(ops[k].W)), q[i].q());
             const rvec3_t r(frac(qp.x), frac(qp.y), frac(qp.z));
             for (size_t j=0;j<nq;j++)
             {

@@ -287,7 +287,7 @@ TEST(SinglesGradientSampler, OnAFoldedMeshTheGatherIsTheEnergysDerivativeWithout
         qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=40, .mhl_m=3, .mhl_alpha=2.0,
                            .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2}, C2v());
     ASSERT_TRUE(quad.HasFold());
-    ASSERT_TRUE(quad.CanSymmetrizeVectors()) << "a molecular fold carries its ops' rotations (the site action's W)";
+    ASSERT_TRUE(quad.CanSymmetrizeVectors()) << "a molecular fold carries its ops' rotations (the related atoms')";
     std::shared_ptr<const BasisSet::rFIT_SF_ABS> fb(rig.bs->CreateVxcFitBasisSet(&rig.mol, BasisSet::VxcFit::Delta, {.quad=&quad}));
     const auto s=MakeDensityGradientSampler(fb, quad);
     const rvec_t w8=fb->Charge();

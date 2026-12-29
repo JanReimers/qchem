@@ -3,6 +3,7 @@ module qchem.WyckoffMap;
 import std.compat;
 import qchem.GeometryOptimizer;                     // CoordinateMap, PESGeometry
 import qchem.Symmetry.Lattice_3D.SpaceGroup;        // SpaceGroup, SymOp (the imposed group's {W|τ})
+import qchem.Symmetry.SymmetryRelatedAtoms;         // which atoms are related, and by which rotations
 import qchem.Symmetry.Lattice_3D.Fold;              // RequireClosedGroup
 import qchem.Blaze;                                        // eigen, rmat_t
 
@@ -13,8 +14,21 @@ namespace
 {
 double& Comp(rvec3_t& v, size_t k)       {return k==0 ? v.x : k==1 ? v.y : v.z;}
 double  Comp(const rvec3_t& v, size_t k) {return k==0 ? v.x : k==1 ? v.y : v.z;}
-//! The minimum-image fractional difference (each component reduced to [-½, ½]).
-rvec3_t Wrap(rvec3_t d) {for (size_t k=0;k<3;++k) Comp(d,k)-=std::round(Comp(d,k)); return d;}
+
+//! The atoms \a ref related by \a ops.  THROWS, with the reason, when the map cannot be built from them.
+Symmetry::SymmetryRelatedAtoms RelatedAtoms(const PESGeometry& ref, const std::vector<Symmetry::SymOp>& ops, double symTol)
+{
+    if (!ref.cell)     throw std::invalid_argument("WyckoffMap: the reference has no cell -- a molecule maps through CartesianMap");
+    if (ref.R.empty()) throw std::invalid_argument("WyckoffMap: the reference has no atoms");
+    if (ops.empty())   throw std::invalid_argument("WyckoffMap: no operations -- hand it the imposed group (the identity at least)");
+    Symmetry::Lattice_3D::RequireClosedGroup(ops, "WyckoffMap");
+    const rmat3_t Ainv=Invert(*ref.cell);
+    std::vector<rvec3_t> f;
+    for (const rvec3_t& r : ref.R) f.push_back(Ainv*r);
+    auto atoms=Symmetry::SymmetryRelatedAtoms::Find(*ref.cell, ref.Z, f, ops, symTol);
+    if (!atoms) throw std::invalid_argument("WyckoffMap: the reference is not symmetric under the group: "+atoms.Error());
+    return atoms.TakeValue();
+}
 
 }
 
@@ -22,64 +36,26 @@ WyckoffMap::WyckoffMap(const PESGeometry& reference, const Symmetry::Lattice_3D:
     : WyckoffMap(reference, group.Ops(), symTol) {}
 
 WyckoffMap::WyckoffMap(const PESGeometry& reference, const std::vector<Symmetry::SymOp>& ops, double symTol)
-    : itsRef(reference), itsOps(ops)
+    : itsRef(reference), itsAtoms(RelatedAtoms(reference, ops, symTol))
 {
-    if (!itsRef.cell)     throw std::invalid_argument("WyckoffMap: the reference has no cell -- a molecule maps through CartesianMap");
-    if (itsRef.R.empty()) throw std::invalid_argument("WyckoffMap: the reference has no atoms");
-    if (itsOps.empty())   throw std::invalid_argument("WyckoffMap: no operations -- hand it the imposed group (the identity at least)");
-    if (itsRef.Z.size()!=itsRef.R.size())
-        throw std::invalid_argument("WyckoffMap: "+std::to_string(itsRef.Z.size())+" species for "+std::to_string(itsRef.R.size())+" atoms");
-    Symmetry::Lattice_3D::RequireClosedGroup(itsOps, "WyckoffMap");
-    itsA=*itsRef.cell;
-    itsAinv=Invert(itsA);
     const size_t N=itsRef.R.size();
 
-    // THE PERMUTATION each op makes of the reference's atoms: the nearest atom of the same species to W f_a + τ (minimum image).
-    std::vector<rvec3_t> f(N);
-    for (size_t a=0;a<N;++a) f[a]=itsAinv*itsRef.R[a];
-    itsPerm.assign(itsOps.size(), std::vector<size_t>(N));
-    for (size_t g=0;g<itsOps.size();++g)
-        for (size_t a=0;a<N;++a)
-        {
-            const rvec3_t img=itsOps[g].W*f[a]+itsOps[g].tau;
-            double best=1e300; size_t at=N;
-            for (size_t b=0;b<N;++b)
-            {
-                if (itsRef.Z[b]!=itsRef.Z[a]) continue;
-                const double d=norm(itsA*Wrap(img-f[b]));
-                if (d<best) {best=d; at=b;}
-            }
-            if (at==N || best>symTol)
-                throw std::invalid_argument("WyckoffMap: the reference is not symmetric under operation "+std::to_string(g)+": atom "+std::to_string(a)
-                                            +" (Z="+std::to_string(itsRef.Z[a])+") lands "+(at==N ? std::string("on no atom of its species")
-                                            : std::to_string(best)+" bohr from the nearest one")+" (tolerance "+std::to_string(symTol)+" bohr)");
-            itsPerm[g][a]=at;
-        }
-
-    // THE ORBITS (Wyckoff sets) and, per member, an op that brings the representative there.
-    std::vector<rmat3_t> C(itsOps.size());
-    for (size_t g=0;g<itsOps.size();++g) C[g]=itsA*itsOps[g].W*itsAinv;   // Cartesian linear part: orthogonal for a symmetry of the cell
+    // THE ORBITS (Wyckoff sets), one per representative.
     std::vector<rvec_t> columns;
-    std::vector<bool> seen(N, false);
     for (size_t a=0;a<N;++a)
     {
-        if (seen[a]) continue;
+        if (itsAtoms.RepresentativeOf(a)!=a) continue;
         ++itsOrbitCount;
-        std::vector<std::pair<size_t,size_t>> members;   // (atom, op taking a to it)
-        for (size_t g=0;g<itsOps.size();++g)
-            if (const size_t b=itsPerm[g][a]; !seen[b]) {seen[b]=true; members.push_back({b, g});}
-        // THE SITE GROUP's fixed subspace: P = (1/|S|) Σ_{s∈S} C_s over the ops that fix a (W f + τ ≡ f mod the lattice; the same set
-        // as SpaceGroup::SiteStabilizer).  Symmetric for orthogonal C_s; its eigenvalue-1 eigenvectors are the free directions.
+        std::vector<size_t> members;
+        for (size_t b=a;b<N;++b) if (itsAtoms.RepresentativeOf(b)==a) members.push_back(b);
+        // THE SITE GROUP's fixed subspace: P = (1/|S|) Σ_{s∈S} C_s over the rotations that leave a in place.  Symmetric for orthogonal C_s;
+        // its eigenvalue-1 eigenvectors are the free directions.
         rhmat_t P(3);
         for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)=0.0;
-        size_t nS=0;
-        for (size_t g=0;g<itsOps.size();++g)
-            if (itsPerm[g][a]==a)
-            {
-                ++nS;
-                for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)+=0.5*(C[g](i,j)+C[g](j,i));
-            }
-        for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)/=double(nS);
+        const std::vector<rmat3_t> S=itsAtoms.RotationsAbout(a);
+        for (const rmat3_t& C : S)
+            for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)+=0.5*(C(i,j)+C(j,i));
+        for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) P(i,j)/=double(S.size());
         rvec_t w; rmat_t U;
         blazem::eigen(P, w, U);
         const double scale=1.0/std::sqrt(double(members.size()));
@@ -88,7 +64,7 @@ WyckoffMap::WyckoffMap(const PESGeometry& reference, const std::vector<Symmetry:
             if (w[e]<0.5) continue;
             const rvec3_t u(U(0,e), U(1,e), U(2,e));
             rvec_t col(3*N, 0.0);
-            for (const auto& [b, g] : members) { const rvec3_t d=C[g]*u; for (size_t k=0;k<3;++k) col[3*b+k]=scale*Comp(d,k); }
+            for (const size_t b : members) { const rvec3_t d=itsAtoms.RotationFromRepresentative(b)*u; for (size_t k=0;k<3;++k) col[3*b+k]=scale*Comp(d,k); }
             columns.push_back(col);
         }
     }
@@ -159,12 +135,10 @@ rvec_t WyckoffMap::Project(const rvec_t&, const rvec_t& v) const
 double WyckoffMap::Asymmetry(const rvec_t& q) const
 {
     const PESGeometry g=At(q);
-    std::vector<rvec3_t> f(g.R.size());
-    for (size_t a=0;a<f.size();++a) f[a]=itsAinv*g.R[a];
-    double worst=0.0;
-    for (size_t o=0;o<itsOps.size();++o)
-        for (size_t a=0;a<f.size();++a) worst=std::max(worst, norm(itsA*Wrap(itsOps[o].W*f[a]+itsOps[o].tau-f[itsPerm[o][a]])));
-    return worst;
+    const rmat3_t Ainv=Invert(*itsRef.cell);
+    std::vector<rvec3_t> f;
+    for (const rvec3_t& r : g.R) f.push_back(Ainv*r);
+    return itsAtoms.LargestMiss(f);
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------

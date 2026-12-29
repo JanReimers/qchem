@@ -61,7 +61,7 @@ public:
     //! \f$W_o=|o|w_o\f$, and its operator scatters over the orbits (\c qcMesh::MakeFoldedCoulomb), so the energy, the fit and the Fock are
     //! the full mesh's exactly and nothing here changes.  Only the force does: legs 1 and 2 are the representatives' contributions taken
     //! at \f$W_o\f$, \f$\tilde g=\sum_o|o|c(r_o)\f$, and the full mesh's gradient is their A1 projection \f$P\tilde g\f$ through the parent's
-    //! site action (as the XC route's, \c DensitySampler_Singles.C); leg 1 contracts the PARENT's weight response.
+    //! related atoms (as the XC route's, \c DensitySampler_Singles.C); leg 1 contracts the PARENT's weight response.
     //! \a folds: which orbital blocks fold together (the SALC blocks of one raw basis, D-IRREPFOLD-SALC), from the factory that knows them.
     DeltaDensityFitter(fbs_t fbs, const BasisSet::PointCoulombIntegrals& coulomb, const BasisSet::FitQuadrature& quad, BasisSet::FoldPlan folds={});
 

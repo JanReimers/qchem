@@ -213,7 +213,7 @@ std::unique_ptr<DunlapDensityFit<double>> MakeDunlapDensityFitter(std::shared_pt
 //! carries no Coulomb integrals.
 //! \a quad is the δ basis's own quadrature: the fixed-D force reads its points' owners and its weight response.  On the
 //! REPRESENTATIVES of a folded mesh (\c FitQuadrature::IsRepresentatives) the force reads the PARENT's: its weight response and its
-//! site action, which turns the representatives' contributions into the full mesh's gradient (the A1 projection).
+//! related atoms, which turn the representatives' contributions into the full mesh's gradient (the A1 projection).
 //! \a folds: which of the run's orbital blocks fold together (the SALC blocks of one raw basis, D-IRREPFOLD-SALC), from the term factory
 //! that knows its blocks: their force's orbital leg walks the raw basis once.  Empty = every block alone.
 std::unique_ptr<FirstOrderDensityFit<double>>

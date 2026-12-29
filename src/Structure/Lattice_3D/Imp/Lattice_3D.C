@@ -7,6 +7,7 @@ import std.compat;
 
 import qchem.Blaze; //for op!= on blaze iterators (range-for over rvec3vec_t)
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
+import qchem.Symmetry.SymmetryRelatedAtoms;   // SiteRotations: which operations leave an atom in place
 
 namespace qchem {
 
@@ -75,22 +76,14 @@ std::vector<rmat3_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<in
     const Structure& st = itsUnitCell;
     assert(atom<st.GetNumAtoms() && "SiteRotations: atom index outside the cell");
     std::vector<int> sp = spins.empty() ? std::vector<int>(st.GetNumAtoms(),0) : spins;
-    // The site's fractional position, in cell atom order.
-    rvec3_t f; { size_t i=0; for (const Site& a : st.Sites()) { if (i==atom) f=itsUnitCell.ToFractional(a.R); i++; } }
-    const Matrix3D<double>& A=itsUnitCell.GetCellMatrix();
-    const Matrix3D<double>  Ainv=Invert(A);
-    std::vector<rmat3_t> R;
-    for (const SL::SymOp& op : ShubnikovOps(sp, tol))
-    {
-        if (op.sigma!=Symmetry::SpinAction::None) continue;
-        // The op fixes the site when W f + τ - f is a lattice vector, to within tol bohr (Cartesian).
-        const rvec3_t d = op.W*f + op.tau - f;
-        const rvec3_t off = d - rvec3_t(std::round(d.x), std::round(d.y), std::round(d.z));
-        if (norm(A*off)>tol) continue;
-        R.push_back(A*op.W*Ainv);
-    }
-    assert(!R.empty() && "SiteRotations: the identity fixes every site");
-    return R;
+    std::vector<int> Z; std::vector<rvec3_t> f;
+    for (const Site& a : st.Sites()) { Z.push_back(a.Z); f.push_back(itsUnitCell.ToFractional(a.R)); }
+    std::vector<SL::SymOp> keepSpin;
+    for (const SL::SymOp& op : ShubnikovOps(sp, tol)) if (op.sigma==Symmetry::SpinAction::None) keepSpin.push_back(op);
+    // ShubnikovOps placed every atom within tol of an atom of its species along each lattice vector: at most 3 tol in bohr.
+    const auto atoms=Symmetry::SymmetryRelatedAtoms::Find(itsUnitCell.GetCellMatrix(), Z, f, keepSpin, 4.0*tol);
+    if (!atoms) throw std::logic_error("Lattice_3D::SiteRotations: the detected operations do not fit the atoms: "+atoms.Error());
+    return atoms->RotationsAbout(atom);
 }
 
 std::vector<rmat3_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres, double tol) const

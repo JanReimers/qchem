@@ -2107,15 +2107,11 @@ TEST(ResponseQStars, SiQ222FoldsIntoThreeStars)
     cell.AddAtom(14, {0.25,0.25,0.25});
     Lattice_3D lat(cell, ivec3_t(2,2,2));
     const auto ops=lat.ShubnikovOps({0,0});
-    const rmat3_t Ainv=Invert(cell.GetCellMatrix());
-    std::vector<rvec3_t> frac;
-    lat.GetStructure()->ForEachSite([&](int, const rvec3_t& r, bool)
-    { frac.push_back(rvec3_t(Ainv(0,0)*r.x+Ainv(0,1)*r.y+Ainv(0,2)*r.z, Ainv(1,0)*r.x+Ainv(1,1)*r.y+Ainv(1,2)*r.z,
-                             Ainv(2,0)*r.x+Ainv(2,1)*r.y+Ainv(2,2)*r.z)); });
+    const std::vector<rvec3_t> frac{{0,0,0}, {0.25,0.25,0.25}};
     auto qs=Symmetry::Lattice_3D::CommensurateShifts(*Symmetry::BlochFactory(ivec3_t(2,2,2), ivec3_t(0,0,0)), ivec3_t(2,2,2));
     ASSERT_TRUE(qs.IsOk());
     const std::vector<Symmetry::Lattice_3D::MeshShift>& q=qs.Value();
-    const Response::QStars st=Response::FoldQMesh(q, ops, frac, {{0,1},{1,1}}, {0,1});
+    const Response::QStars st=Response::FoldQMesh(q, ops, cell.GetCellMatrix(), {14,14}, frac, {{0,1},{1,1}}, {0,1});
     EXPECT_EQ(st.NumReps(), 3u);
     EXPECT_TRUE(st.IsRep(0)) << "Γ is its own star";
     for (size_t i=0;i<q.size();i++)                       // every member: a PERMUTATION of the channels, from a solved rep

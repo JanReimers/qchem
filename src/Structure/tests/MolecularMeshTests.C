@@ -817,7 +817,7 @@ void ExpectTheRepresentativesServeAnInvariantIntegrand(const qcMesh::FoldedMesh&
                                                        const rvec3_t& shift, const char* name)
 {
     ASSERT_TRUE(q.HasFold());
-    ASSERT_TRUE(q.HasSiteAction()) << "the molecular fold carries its site action";
+    ASSERT_TRUE(q.RelatedAtoms()) << "the molecular fold carries its atoms";
     const qcMesh::Mesh& full=*q.GetMesh();
     const qcMesh::Mesh  rep =q.MakeRepresentativeMesh();
     ASSERT_EQ(rep.size(), q.NumOrbits());
@@ -959,7 +959,7 @@ void ExpectTheFoldedPoissonIsTheFullOne(const qcMesh::FoldedMesh& q, const qcMes
 
     // Phase B: the radial Poisson's own route on the representatives builds no full-mesh vector, and is the one MakeFoldedCoulomb takes.
     const auto R=K->MakeOnRepresentatives(q);
-    ASSERT_TRUE(R) << "the molecular fold carries a site action, so the radial Poisson has its own route on the representatives";
+    ASSERT_TRUE(R) << "the molecular fold carries its atoms, so the radial Poisson has its own route on the representatives";
     const rvec_t vr=R->Potential(Qo);
     double dr=0.0;
     for (size_t o=0;o<rep.size();o++) dr=qchem::NanMax(dr, std::abs(vr[o]-vrep[o]));
@@ -967,7 +967,7 @@ void ExpectTheFoldedPoissonIsTheFullOne(const qcMesh::FoldedMesh& q, const qcMes
     EXPECT_LT(dr, 1e-12*vmax) << "the representatives' route answers the full operator's potential";
     // Its pieces: the representatives' moments, group-averaged, are the full mesh's (and so is the transposed synthesis).
     {
-        const qcMesh::SiteMultipoles::ChannelAction act=sites->MakeChannelAction(q.GetSiteAction().W, q.GetSiteAction().image);
+        const qcMesh::SiteMultipoles::ChannelAction act=sites->MakeChannelAction(*q.RelatedAtoms());
         auto Mo=sites->MomentsAt(rep,Qo);            sites->SymmetrizeChannels(Mo,act);
         auto So=sites->SynthesizeAdjointAt(rep,Qo);  sites->SymmetrizeChannels(So,act);
         const auto Mf=sites->Moments(qf), Sf=sites->SynthesizeAdjoint(qf);

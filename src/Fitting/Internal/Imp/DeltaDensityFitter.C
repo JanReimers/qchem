@@ -184,7 +184,7 @@ std::string DeltaDensityFitter::ForceGap() const
     if (const qcMesh::FoldedMesh* P=itsQuad.Parent())
     {
         const qcMesh::Mesh& pm=*P->GetMesh();
-        if (!P->HasSiteAction()) return "the folded δ fit mesh's builder supplied no site action (which atom each op carries onto which)";
+        if (!P->RelatedAtoms()) return "the folded δ fit mesh's builder supplied no related atoms (which atom each op carries onto which)";
         if (!pm.WeightResponse()) return "the folded δ fit mesh's builder installed no weight response";
         if (pm.NSites()!=m.NSites()) return "the representatives' site blocks are not the folded mesh's";
         return "";

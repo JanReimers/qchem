@@ -27,6 +27,7 @@ export module qchem.WyckoffMap;
 import std.compat;
 export import qchem.GeometryOptimizer;                     // CoordinateMap, PESGeometry
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;        // SpaceGroup, SymOp (the imposed group's {W|τ})
+import qchem.Symmetry.SymmetryRelatedAtoms;                // the reference's atoms under the group
 import qchem.Blaze;                                        // eigen, rmat_t
 
 export namespace qchem
@@ -68,9 +69,7 @@ public:
 
 private:
     PESGeometry                     itsRef;
-    rmat3_t                        itsA, itsAinv;
-    std::vector<Symmetry::SymOp>    itsOps;
-    std::vector<std::vector<size_t>> itsPerm;   //!< itsPerm[g][a] = the atom op g maps atom a onto (fixed at the reference)
+    Symmetry::SymmetryRelatedAtoms  itsAtoms;   //!< the reference's atoms under the group
     rmat_t                          itsJ;       //!< ∂R/∂q, 3N x D, orthonormal columns
     rvec_t                          itsQ0;
     std::vector<rvec_t>             itsHeld;    //!< orthonormal q-space floating-origin modes

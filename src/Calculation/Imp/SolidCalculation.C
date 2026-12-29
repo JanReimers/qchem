@@ -31,6 +31,7 @@ import qchem.Symmetry.Lattice_3D.BlochQN;       // Getk: a band block's crystal 
 import qchem.Symmetry.Lattice_3D.BandPathHPKOT; // MakeHPKOTPath: the standard band path (HPKOT), keyed on a CrystalIdentity
 import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // the identify-and-standardize face: spglib's and ours
 import qchem.Symmetry.Group;                   // TranslationGroup: what the periodic A1 set forces (Group face step 3a)
+import qchem.Symmetry.SymmetryRelatedAtoms;    // where the fold takes each +U site
 import qchem.Symmetry.Lattice_3D.Fold;         // MapsMeshOntoItself: a +U k-sum completion needs a fold that respects the mesh
 import qchem.ChargeDensity.DensitySampler;     // LatticeSummedSet: the periodic A1 set + its translations
 import qchem.Blaze;                            // blazem::conj (the u_bands weights)
@@ -1114,17 +1115,14 @@ static void FillHubbardKSumImages(std::vector<qchem::Hamiltonian::HubbardManifol
     if (hubbard.empty() || !imposition || imposition->foldDirect.empty() || N==ivec3_t(1,1,1)) return;   // nothing folded: n is the plain sum
     for (const auto& M : hubbard)
         if (!M.kSumImages.empty()) return;                                                            // a caller who filled them keeps them
-    const auto& st=lat.GetUnitCell();   // the UnitCell (cell matrix + fractional coordinates)
-    const Matrix3D<double> A=st.GetCellMatrix();
-    const Matrix3D<double>  Ainv=Invert(A);
+    const auto& st=lat.GetUnitCell();
     std::vector<rvec3_t> frac; std::vector<int> Z;
     for (const Site& a : st.Sites()) { frac.push_back(st.ToFractional(a.R)); Z.push_back(a.Z); }
-    const double tol=1e-6;   // fractional: the imposition snapped the cell onto its group (machine-exact positions)
-    auto sameSite=[&](const rvec3_t& f, size_t j)
-    {
-        const rvec3_t d=f-frac[j];
-        return std::fabs(d.x-std::round(d.x))<tol && std::fabs(d.y-std::round(d.y))<tol && std::fabs(d.z-std::round(d.z))<tol;
-    };
+    std::vector<qchem::Symmetry::SymOp> fold;
+    for (const Matrix3D<double>& W : imposition->foldDirect) fold.push_back({W, rvec3_t(0,0,0)});
+    const double tol=1e-6*st.GetMaximumCellEdge();   // the imposition snapped the cell onto its group (machine-exact positions)
+    const auto atoms=qchem::Symmetry::SymmetryRelatedAtoms::Find(st.GetCellMatrix(), Z, frac, fold, tol);
+    if (!atoms) throw std::logic_error("HubbardKSumCompletion: the imposed fold group does not fit the cell's atoms: "+atoms.Error());
     for (const Matrix3D<double>& W : imposition->foldDirect)
         if (!SL::MapsMeshOntoItself(Transpose(W), N, kShift))
             policy::Refuse("HubbardKSumCompletion", "+U on this folded k mesh refused",
@@ -1132,21 +1130,19 @@ static void FillHubbardKSumImages(std::vector<qchem::Hamiltonian::HubbardManifol
                            "irreducible blocks' stars are not orbits of the fold group and the +U occupations cannot be completed exactly -- "
                            "To fix this, please state a Gamma-centred mesh (no kShift), or run free (imposeSymmetry false)");
     std::vector<std::vector<qchem::Hamiltonian::HubbardKSumImage>> images(hubbard.size());
-    for (const Matrix3D<double>& W : imposition->foldDirect)
+    for (size_t g=0;g<atoms->NumOps();g++)
     {
-        const rmat3_t R=A*W*Ainv;
         for (size_t src=0;src<hubbard.size();src++)
         {
-            const rvec3_t f=W*frac[hubbard[src].site];
             size_t target=hubbard.size();
             for (size_t t=0;t<hubbard.size();t++)
-                if (hubbard[t].l==hubbard[src].l && Z[hubbard[t].site]==Z[hubbard[src].site] && sameSite(f, hubbard[t].site)) { target=t; break; }
+                if (hubbard[t].l==hubbard[src].l && hubbard[t].site==atoms->ImageOf(g, hubbard[src].site)) { target=t; break; }
             if (target==hubbard.size())
                 policy::Refuse("HubbardKSumCompletion", "+U on this imposed, folded run refused",
                                "the imposed group carries manifold (site "+std::to_string(hubbard[src].site)+", l="+std::to_string(hubbard[src].l)
                                +") onto a site that carries no such manifold: the +U list breaks the symmetry the run imposes -- To fix this, "
                                "please give every symmetry-equivalent site the same manifold, or run free (imposeSymmetry false)");
-            images[target].push_back({src, R});
+            images[target].push_back({src, atoms->Rotations()[g]});
         }
     }
     for (size_t t=0;t<hubbard.size();t++)
@@ -4900,14 +4896,12 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
         std::vector<qchem::Response::ChannelSite> cs;
         for (const auto& m : hub->Channels()) cs.push_back({m.site, m.l});
         // The ground state's group: the Shubnikov ops of the decoration the run was BUILT with (all-zero = the space group),
-        // and the sites' fractional positions -- both asked of the held lattice.
-        const rmat3_t Ainv=Invert(itsImp->lat->GetUnitCell().GetCellMatrix());
-        std::vector<rvec3_t> siteFrac;
-        itsImp->st->ForEachSite([&](int, const rvec3_t& r, bool)
-        { siteFrac.push_back(rvec3_t(Ainv(0,0)*r.x+Ainv(0,1)*r.y+Ainv(0,2)*r.z, Ainv(1,0)*r.x+Ainv(1,1)*r.y+Ainv(1,2)*r.z,
-                                     Ainv(2,0)*r.x+Ainv(2,1)*r.y+Ainv(2,2)*r.z)); });
+        // and the atoms -- both asked of the held lattice.
+        const UnitCell& cell=itsImp->lat->GetUnitCell();
+        std::vector<int> Z; std::vector<rvec3_t> frac;
+        for (const Site& a : cell.Sites()) { Z.push_back(a.Z); frac.push_back(cell.ToFractional(a.R)); }
         const auto qmesh=ref.QMesh(Nq);
-        if (qmesh) stars=qchem::Response::FoldQMesh(*qmesh, itsImp->lat->ShubnikovOps(itsImp->setup->decoration), siteFrac, cs, perturbed);
+        if (qmesh) stars=qchem::Response::FoldQMesh(*qmesh, itsImp->lat->ShubnikovOps(itsImp->setup->decoration), cell.GetCellMatrix(), Z, frac, cs, perturbed);
     }
     // THE LITTLE GROUP of each (q, J) (KAxisPlan P5): the ground state's group MEASURED on the orbitals (ruling 1), offered the
     // Shubnikov ops of the decoration the run was built with.  ⚠ COLLINEAR: a σ op relabels the up/down blocks (MakeOrbitalImages).

@@ -9,6 +9,7 @@ target_sources(qcSymmetry PRIVATE
     Imp/Orbital_QNs.C
     Imp/Factory.C
     Imp/Unit.C
+    Imp/SymmetryRelatedAtoms.C   # which atom each operation takes each atom to
     Imp/StarGroup.C    # the G-space requests (CountGStars, EvaluateOnGStars)
     Imp/IsotypicDecomposition.C   # irreps by clustering, isotypic projectors, branching (V1.40, from Hubbard's ManifoldSymmetry)
     Imp/Group.C        # the Group face: realizations, factories, the intersection table (Group-face step 1)
@@ -42,6 +43,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Representation.C   # Representation<T>: Image / AdjointImage, Identity / Dense / Monomial (V-BS-SYMMETRY S3)
     IsotypicDecomposition.C   # a rep's irreps, projectors and branching against a parent group (V1.40)
     Group.C            # the Group face + Generator record (Group-face note, step 1)
+    SymmetryRelatedAtoms.C   # which atom each operation takes each atom to (SymmetryClientsPlan cases 1, 2)
     StarGroup.C        # StarGroup + StarField: the density star-average (V-SYM-SEQUESTER-OPS, first piece)
     Imposition.C       # SymmetryImposition + ProjectSpinPair (V-BS-SYMMETRY S3)
     Symmetry.C
