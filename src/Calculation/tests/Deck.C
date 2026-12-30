@@ -2126,6 +2126,24 @@ TEST(Deck, AMoleculesCoulombBlockReadsAndRoundTrips)
     deck::RunSpec bad;
     EXPECT_THROW(deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"fit","Gaussian"}}}}, bad), std::runtime_error) << "an unknown route name";
     EXPECT_THROW(deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"auxbasis","A1_coul"}}}}, bad), std::runtime_error) << "typo guard";
+    // A generated fit set (lane H 2026-12-29): the block names it, each setting on its own, and only what was stated is written back
+    deck::RunSpec g; deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"generated",{{"lMax",5}}}}}}, g);
+    EXPECT_EQ(g.opts.coulomb.auxBasis, "generated");
+    EXPECT_EQ(g.opts.generatedFit, (GeneratedFitOptions{.lMax=5}));
+    const json jg=deck::ToJson(g);
+    EXPECT_EQ(jg.at("coulomb").at("generated"), (json{{"lMax",5}}));
+    deck::RunSpec gBack; deck::FromJson(jg, gBack); EXPECT_EQ(deck::ToJson(gBack), jg);
+    deck::RunSpec empty; deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"generated",json::object()}}}}, empty);
+    EXPECT_EQ(empty.opts.coulomb.auxBasis, "generated") << "an empty block still names the set";
+    EXPECT_FALSE(j.at("coulomb").contains("generated")) << "a run on a fit file does not mention it";
+    EXPECT_THROW(deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"auxBasis","A2_coul"},{"generated",json::object()}}}}, bad), std::runtime_error);
+    EXPECT_THROW(deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"generated",{{"lmax",5}}}}}}, bad), std::runtime_error) << "typo guard";
+    deck::RunSpec audit; deck::FromJson(json{{"structure","H2O"},{"postSCF",{{{"coulombAudit",{{"route","Fit"},{"fit","Auxiliary"},{"auxBasis","generated"},
+                                             {"generated",{{"tau",1e-6},{"lMax",4},{"addedL",1}}}}}}}}}, audit);
+    EXPECT_EQ(audit.postSCF[0].coulombReferenceFit, (GeneratedFitOptions{.tau=1e-6,.lMax=4,.addedL=1}));
+    deck::RunSpec auditBack; deck::FromJson(deck::ToJson(audit), auditBack); EXPECT_EQ(deck::ToJson(auditBack), deck::ToJson(audit));
+    EXPECT_THROW(deck::FromJson(json{{"structure","H2O"},{"postSCF",{{{"coulombAudit",{{"route","Fit"},{"fit","Auxiliary"},{"auxBasis","generated"},
+                                {"generated",{{"tau",1e-6}}}}}}}}}, bad), std::runtime_error) << "no policy chooses in an audit";
     // V-FIT-AXES: the fit's metric and charge constraint are deck keys too, and round-trip
     deck::RunSpec ax; deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"fit","Auxiliary"},{"metric","Coulomb"},{"constraint","None"}}}}, ax);
     EXPECT_EQ(ax.opts.coulomb.metric, Hamiltonian::CoulombMetric::Coulomb);

@@ -433,6 +433,51 @@ TEST(DZVP_H2O, DeltaFit_LDA_eqExactJAtFixedD)
     EXPECT_THROW(calc->CoulombAudit({.fit = Hamiltonian::CoulombFit::Auxiliary}), std::invalid_argument) << "a Gaussian-fit reference states its file";
 }
 
+// THE GENERATED COULOMB FIT (lane H 2026-12-29): made from the run's own orbital basis at the settings its accuracy picks.  At the exact-J run's D
+// its error is that of doc/Records/GeneratedFitBasis.md (the script's 2.6e-6 all-electron, 6.4e-7 with the pseudopotential, each at PySCF's own
+// density), one-signed, and far inside eps x N; a tighter tau can only lower it.  Its own SCF, on the same mesh, then lands at or below the
+// exact-J energy within the target, and reads that error itself (fit/eps).
+// The pseudopotential case is the fixed-D half alone (7-primitive contractions: 10 s a fit).
+static std::unique_ptr<MoleculeCalculation> GeneratedFitAtFixedD(RunOptions o, std::initializer_list<double> τs, double δEMax)
+{
+    const auto water=qchem::StructureData::GetMolecule("H2O");
+    o.coulomb.route=Hamiltonian::HartreeRoute::Exact;
+    auto exact=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, o)).TakeValue(); (void)exact->Converge();
+    if (!exact->Result()) {ADD_FAILURE() << "the exact-J run"; return exact;}
+    const Hamiltonian::CoulombRoute generated{.fit=Hamiltonian::CoulombFit::Auxiliary, .auxBasis=kGeneratedCoulombFit};
+    double before=1.0;
+    for (double τ : τs)
+    {
+        const auto a=exact->CoulombAudit(generated, {.tau=τ, .lMax=4, .addedL=1});
+        EXPECT_GE(a.ΔE_H, -1e-9) << "the fitted J is at or below the exact one at the same D";
+        EXPECT_LT(a.ΔE_H, before) << "a tighter tau only adds functions";
+        before=a.ΔE_H;
+    }
+    EXPECT_LT(before, δEMax);
+    return exact;
+}
+TEST(MOLOPT_H2O, GeneratedRIJ_LDA_eqExactJAtFixedD)
+{
+    (void)GeneratedFitAtFixedD({.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp_molopt_gth"}}, {1e-6}, 1e-6);
+}
+TEST(DZVP_H2O, GeneratedRIJ_LDA_eqExactJ)
+{
+    RunOptions o{.model=Model::LDA, .molecule={.basis="dzvp"}};
+    const auto exact=GeneratedFitAtFixedD(o, {1e-3,1e-6}, 4e-6);
+    ASSERT_TRUE(exact->Result());
+    const Hamiltonian::CoulombRoute generated{.fit=Hamiltonian::CoulombFit::Auxiliary, .auxBasis=kGeneratedCoulombFit};
+    EXPECT_THROW(exact->CoulombAudit(generated, {.tau=1e-6}), std::invalid_argument) << "no policy chooses in an audit";
+
+    const auto water=qchem::StructureData::GetMolecule("H2O");
+    const double target=o.accuracy.eps*water.GetNumAtoms();
+    o.coulomb=generated;
+    o.quadratureMesh=exact->SizedSetup()->quadratureMesh;   // the mesh the exact run ended on, so the two differ in the Hartree alone
+    auto fitted=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, o)).TakeValue(); (void)fitted->Converge();
+    ASSERT_TRUE(fitted->Result());
+    EXPECT_NEAR(fitted->Energy(), exact->Energy(), target);
+    EXPECT_LT(fitted->Energy(), exact->Energy()+1e-8) << "a fitted J lowers the energy";
+}
+
 // The multipole operator on the δ fit: δ x Poisson's unsymmetrized potential Kq (the δ route answers ½(K + Kᵀ)q since 2026-11-23, so the
 // two SCFs differ at 1e-6) and the energy's second leg.  Re-judged with the δ case above (2026-11-08): the pilot's (100, 29) moves it
 // -39.5 μHa, from +32 to -7.9 μHa off the oracle.  X-a (2026-12-06) moved it from a fit basis to an operator: the same numbers.

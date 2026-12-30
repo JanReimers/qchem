@@ -9,6 +9,8 @@ import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Gaussian.Point.Factory;             // BasisSet::Gaussian::Factory
 import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFileChecksum: a stated basis file's identity (report, fingerprint)
+import qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit;   // FitNotGenerated: why a set could not be made
+import qchem.GeneratedFitPolicy;      // GeneratedFitMemory: the fit's three-index RAM
 import qchem.BasisSet.CoulombMetricSolver;           // CoulombMetricNotPositive: a fit basis with no solvable metric
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // PG::SymmetryAdapt (the SALC builder)
@@ -255,12 +257,7 @@ void MoleculeCalculation::BuildHamiltonian()
     // run's slot is filled before the first Hamiltonian asks, so every Hamiltonian of this point reads the fit the policy named.  The
     // libcint engine has no DFT face (no fit pairs with it); its density-model run is refused where the Hamiltonian asks for one.
     if (qchem::Hamiltonian::UsesCoulombFitBasis(opts.coulomb) && !opts.coulomb.auxBasis.empty() && opts.molecule.engine==Engine::MnD)
-        (void)itsCoulombFit.GetOrFill([&]
-        {
-            namespace G=BasisSet::Gaussian;
-            return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(G::CoulombFitFromFile(opts.coulomb.auxBasis+".bsd", opts.coulomb.auxBasis,
-                itsStructure.get(), G::Engine::MnD, opts.molecule.angular==Angular::Spherical ? G::Angular::Spherical : G::Angular::Cartesian));
-        });
+        (void)itsCoulombFit.GetOrFill([&]{ return MakeCoulombFit(opts.coulomb, opts.generatedFit); });
     ham_t* ham=nullptr;   // adopted below (AdoptHamiltonian)
     {
         rpt::Scope hamiltonian("hamiltonian");
@@ -802,7 +799,39 @@ std::string RouteName(const qchem::Hamiltonian::CoulombRoute& c)
 }
 } //anon
 
-MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const qchem::Hamiltonian::CoulombRoute& stated) const
+std::shared_ptr<const BasisSet::rFIT_CD_ABS> MoleculeCalculation::MakeCoulombFit(const qchem::Hamiltonian::CoulombRoute& route,
+                                                                                 const GeneratedFitOptions& generated) const
+{
+    namespace G=BasisSet::Gaussian;
+    namespace rpt=qchem::report;
+    const auto& m=itsSetup->opts.molecule;
+    const G::Angular angular=m.angular==Angular::Spherical ? G::Angular::Spherical : G::Angular::Cartesian;
+    if (route.auxBasis!=kGeneratedCoulombFit)
+        return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(G::CoulombFitFromFile(route.auxBasis+".bsd", route.auxBasis, itsStructure.get(), G::Engine::MnD, angular));
+    rpt::Section made("generatedCoulombFit");
+    try
+    {
+        const auto t0=std::chrono::steady_clock::now();
+        std::shared_ptr<const BasisSet::rFIT_CD_ABS> fit(BasisSet::RequireDFT(BasisView(), "MoleculeCalculation::MakeCoulombFit")
+                                                             .CreateCDFitBasisSet(itsStructure.get(), {.generated=generated.Recipe()}));
+        const size_t nFit=fit->GetNumFunctions(), nOrbital=BasisView()->GetNumFunctions();
+        rpt::Set("tau", *generated.tau); rpt::Set("lMax", *generated.lMax); rpt::Set("addedL", *generated.addedL);
+        rpt::Set("nFunctions",  nFit);
+        rpt::Set("wallSeconds", std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count());
+        std::vector<size_t> blocks;
+        for (auto b : BasisView()->Iterate<BasisSet::Real_IBS>()) blocks.push_back(b->GetNumFunctions());
+        policy::GeneratedFitMemory(nFit, nOrbital, blocks, QueryResourceRoom());
+        return fit;
+    }
+    catch (const G::PG_Cart::FitNotGenerated& e)
+    {
+        policy::Refuse("GeneratedCoulombFit", "coulomb.auxBasis \"generated\"", std::string(e.what())+" -- To fix this, please change the named setting "
+                       "under coulomb.generated, or state a fit file");
+    }
+}
+
+MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const qchem::Hamiltonian::CoulombRoute& stated,
+                                                                          const GeneratedFitOptions& generated) const
 {
     namespace rpt=qchem::report;
     namespace H=qchem::Hamiltonian;
@@ -821,9 +850,13 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
         throw std::invalid_argument("qchem::MoleculeCalculation::CoulombAudit: the reference route is refused -- "+a.Error());
     if (H::UsesCoulombFitBasis(reference) && reference.auxBasis.empty())
         throw std::invalid_argument("qchem::MoleculeCalculation::CoulombAudit: a Gaussian-fit reference must state its auxBasis (no policy names it here)");
+    const bool referenceIsGenerated = H::UsesCoulombFitBasis(reference) && reference.auxBasis==kGeneratedCoulombFit;
+    if (referenceIsGenerated && !generated.AllStated())
+        throw std::invalid_argument("qchem::MoleculeCalculation::CoulombAudit: a generated reference states tau, lMax and addedL (no policy chooses them here)");
     const qchem::ChargeDensity::rDM_CD* d=StageDensity();
     CoulombAuditResult R;
     R.reference=RouteName(reference);
+    if (referenceIsGenerated) R.reference+=std::format(" (tau {:g}, lMax {}, addedL {})", *generated.tau, *generated.lMax, *generated.addedL);
     const auto t0=std::chrono::steady_clock::now();
     {
         // A REFERENCE RUN, as MeshAudit's: its mesh, fit and policy rows go to a nested run, under its own `hamiltonian` (B1).  RAII: an
@@ -832,13 +865,7 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
         rpt::Scope hamiltonian("hamiltonian");
         H::CoulombFitSlot<double> slot;   // the reference's own fit, if it has one; never the run's
         if (H::UsesCoulombFitBasis(reference))
-            (void)slot.GetOrFill([&]
-            {
-                namespace G=BasisSet::Gaussian;
-                const auto& m=itsSetup->opts.molecule;
-                return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(G::CoulombFitFromFile(reference.auxBasis+".bsd", reference.auxBasis, itsStructure.get(),
-                    G::Engine::MnD, m.angular==Angular::Spherical ? G::Angular::Spherical : G::Angular::Cartesian));
-            });
+            (void)slot.GetOrFill([&]{ return MakeCoulombFit(reference, generated); });
         const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, reference, slot, itsMeshSymmetry.get(), itsXCShare));
         Ham()->RefreshForDensity(BasisView(), d);
         ref->RefreshForDensity(BasisView(), d);
@@ -988,8 +1015,10 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
                    "the "+opts.coulomb.auxBasis+" Coulomb fit at the "+when+" density: J error "+std::to_string(residual)+" Ha"+(over ? ", over the target" : ""),
                    over ? policy::Verdict::Warn : policy::Verdict::Choose,
                    over ? "the fit's residual self-energy (J_delta - J_fit) exceeds the energy target "+std::to_string(target)+" Ha, so the energy "
-                          "is that far LOW whatever the mesh does; the run goes on -- state coulomb.fit Delta (rho on the XC mesh) or a larger "
-                          "coulomb.auxBasis for an answer within the target"
+                          "is that far LOW whatever the mesh does; the run goes on -- "
+                          +std::string(opts.coulomb.auxBasis==kGeneratedCoulombFit
+                              ? "state a larger coulomb.generated.lMax or a smaller coulomb.generated.tau (an addedL of 2 may help), or coulomb.fit Delta"
+                              : "state coulomb.fit Delta (rho on the XC mesh) or a larger coulomb.auxBasis for an answer within the target")
                         : "one delta-route J at the same density: the fit's residual self-energy is within the energy target",
                    policy::Cost{.wallSeconds=wall, .memoryBytes=bytes}, detail);
 }

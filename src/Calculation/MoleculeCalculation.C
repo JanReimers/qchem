@@ -174,7 +174,8 @@ public:
     //! four-centre J).  An \c Auxiliary reference must state its \c auxBasis (no policy runs here).  Writes its fields AT THE REPORT CURSOR
     //! (the caller opens the scope); the reference's own reports go to a nested run.  THROWS before a Converge, and (invalid_argument) on a
     //! route \c AdmitCoulomb refuses.
-    CoulombAuditResult CoulombAudit(const qchem::Hamiltonian::CoulombRoute& reference) const;
+    //! A reference on a generated fit set (\c auxBasis \c kGeneratedCoulombFit) states all of \a generated.
+    CoulombAuditResult CoulombAudit(const qchem::Hamiltonian::CoulombRoute& reference, const GeneratedFitOptions& generated={}) const;
     //! \brief WHAT THIS RUN'S CLIENT CONSUMES (pin 31; the solid's rule): a run built on its own answers an \c Energy, judged on |ΔE| against
     //! eps x N_atoms; a point a \c MoleculeSession builds (a surface, forces, an optimization) answers \c MatrixElements, max|ΔH_ij| against eps.
     ClientConsumes Consumes() const override;
@@ -249,6 +250,8 @@ private:
     //! SCF (\a when "seed"), the converged one after (\a when "converged").  WARNs over the accuracy target; skipped, saying so, when the
     //! δ reference would not fit in memory.
     void CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d, const std::string& when);
+    //! The Coulomb fit basis \a route names, on this point's structure and orbital basis: read from its file, or generated as \a generated states.
+    std::shared_ptr<const BasisSet::rFIT_CD_ABS> MakeCoulombFit(const qchem::Hamiltonian::CoulombRoute& route, const GeneratedFitOptions& generated) const;
     std::string FitCaveat(double target) const;   //!< the mesh pilot's "meets" line on a Gaussian-fit Hartree: the fit's error is not the mesh's
     //! Does this run integrate on a mesh at all (a DFT model or a pseudopotential)?  HF has none: nothing to audit or climb.
     bool HasQuadratureMesh() const;

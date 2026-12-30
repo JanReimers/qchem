@@ -16,6 +16,7 @@ import qchem.BasisCoverage;   // RequireBasisCovers, BasisCovers, ElementsOf: a 
 import qchem.PPBasisCorePolicy;   // ReportPPBasisCoreMismatch: a basis describing the core its PP removed (WARN)
 import qchem.KindDefaultsPolicy;    // ReportKindDefaults: each unstated option the molecule fills, named
 import qchem.BasisKindPolicy;     // JudgeBasisKind: the KIND the basis file states, judged against the run
+import qchem.GeneratedFitPolicy;   // policy GeneratedCoulombFit: a generated fit set's settings from the accuracy
 import qchem.CoulombRoutePolicy;   // policy CoulombRoute: the molecular Hartree route's cost heuristic and its calibration
 import qchem.ERI4MemoryPolicy;     // PredictERI4Bytes / CountERI4Bytes: the exact-J tensor's count
 import qchem.AuditFootprint;       // QueryMemoryBudget: the deterministic RAM the exact-J tensor is judged against
@@ -86,6 +87,15 @@ RunOptions MoleculeOptions(const RunOptions& asked)
     if (asked.charge!=0)    refuse("charge", "a molecule's charge is its structure's -- state it on the structure");
     // `spins` is accepted: it seeds an unpolarized state restored into a polarized run (policy SpinWiden); a run that widens nothing
     // refuses it there (Calculation::JudgeRestart) or at its cold door (MoleculeCalculation::Prepare).
+    if (asked.generatedFit.AnyStated())   // the block names its set: the one the run makes
+    {
+        const std::string& named=asked.coulomb.auxBasis;
+        if (!named.empty() && named!=kGeneratedCoulombFit)
+            policy::Refuse("GeneratedCoulombFit", "coulomb.generated beside coulomb.auxBasis \""+named+"\"",
+                           "the block sets how a fit set is made from the orbital basis, and that file is read as it is -- To fix this, please drop one of "
+                           "the two");
+        o.coulomb.auxBasis=kGeneratedCoulombFit;
+    }
     if (asked.snapToSymmetry!=def.snapToSymmetry)
         refuse("snapToSymmetry", "a molecule's geometry is used as stated; only a solid is snapped to its group so far");
     std::vector<policy::KindDefault> filled;
@@ -259,16 +269,17 @@ static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& poi
             c.auxBasis=kMolecularCoulombFitFallback;
         }
     }
+    const bool generated=c.auxBasis==kGeneratedCoulombFit;   // made from the orbital basis: no file to find or to cover the elements
     const std::string file=c.auxBasis+".bsd";
-    if (!std::filesystem::is_regular_file(BasisSet::Gaussian::BasisFile(file)))
+    if (!generated && !std::filesystem::is_regular_file(BasisSet::Gaussian::BasisFile(file)))
     {
         std::string fits;
         for (const std::string& n : BasisSet::Gaussian::BasisNames())
             if (n.size()>5 && n.substr(n.size()-5)=="_coul") fits+=(fits.empty() ? "" : ", ")+n;
         policy::Refuse("CoulombAuxBasisUnknown", "coulomb.auxBasis \""+c.auxBasis+"\": no "+file+" in the basis data directory",
-                       "state a Coulomb fit file by its stem: "+fits);
+                       "state a Coulomb fit file by its stem: "+fits+"; or \"generated\", made from the orbital basis");
     }
-    if (const std::string missing=uncovered(file); !missing.empty())
+    if (const std::string missing=generated ? std::string() : uncovered(file); !missing.empty())
         policy::Refuse("CoulombAuxBasisCoverage", "Coulomb fit basis "+c.auxBasis+" has no block for "+missing,
                        std::string(stated.empty() ? "neither A2 nor A1 (H-Te) covers this structure" : "the stated fit does not cover this structure")
                        +" -- state coulomb.fit Delta (rho on the XC mesh, every element), or a fit file that covers it");
@@ -280,7 +291,22 @@ static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& poi
                    route+(stated.empty()
                      ? "no fit file stated: the fastest-good fit, DGauss A2 (user ruling 2026-11-22)"
                        +(fallbackWhy.empty() ? std::string() : " -- "+fallbackWhy)+"; its residual is checked against eps (CoulombFitResidual)"
-                     : "the stated file "+c.auxBasis));
+                     : generated ? std::string("made from the orbital basis, as stated") : "the stated file "+c.auxBasis));
+}
+
+//! A GENERATED FIT SET's settings (policy GeneratedCoulombFit), once the route is known to use one: what cannot be made is refused here, before
+//! anything is built.
+static void ResolveGeneratedCoulombFit(RunOptions& o)
+{
+    if (!Hamiltonian::UsesCoulombFitBasis(o.coulomb) || o.coulomb.auxBasis!=kGeneratedCoulombFit) return;
+    if (o.molecule.engine==BasisSet::Gaussian::Engine::LibCint)
+        policy::Refuse("GeneratedCoulombFit", "a generated Coulomb fit set on the libcint engine",
+                       "that engine's orbital blocks have no Coulomb-fit integrals yet -- To fix this, please state basis.engine MnD");
+    if (o.molecule.angular==Angular::Spherical)
+        policy::Refuse("GeneratedCoulombFit", "a generated Coulomb fit set on spherical orbitals",
+                       "it is made of whole Cartesian products, and a spherical fit block would drop their lower-l parts -- To fix this, please state "
+                       "basis.angular Cartesian, or a fit file");
+    o.generatedFit=policy::ResolveGeneratedFit(o.generatedFit, o.accuracy.eps, BasisSet::Gaussian::CoulombIntegralLMax(o.molecule.engine));
 }
 
 // THE DOORS (as SolidSetup's): Admit for user input, Resolve its throwing twin for code that states its own options.
@@ -618,6 +644,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         sizes.nRadial=s->quadratureMesh.nRadial; sizes.angularDegree=s->quadratureMesh.angularDegree;
         sizes.allElectron=opts.pp->empty();
         ResolveCoulombFit(s->opts.coulomb, *point, dft, sizes);   // policies CoulombFit / CoulombRoute: named here, never in a library
+        ResolveGeneratedCoulombFit(s->opts);
     }
 
     // THE MESHES' SYMMETRY SOURCE (policy MeshSymmetry): decided per geometry point by MakePoint; the reference's files its row here, and

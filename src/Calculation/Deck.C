@@ -142,6 +142,7 @@ struct RunSpec
         //! at the converged D (\c MoleculeCalculation::CoulombAudit).  Default the four-centre J, the accuracy oracle; an Auxiliary reference
         //! states its \c auxBasis (no policy runs in an audit).
         Hamiltonian::CoulombRoute coulombReference{.route=Hamiltonian::HartreeRoute::Exact};
+        GeneratedFitOptions coulombReferenceFit;   //!< coulombAudit: a reference on a generated fit set (auxBasis "generated") states all three settings
         //! eggBox: the rigid translation (bohr) of every atom; the default is a GENERIC direction (no symmetry plane), 0.037 bohr -- the
         //! NaF F-site egg-box was measured at 0.03 (doc/GridEpsilonPlan.md §5 verdict 5)
         rvec3_t shift{0.03,0.02,0.01};

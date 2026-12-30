@@ -19,6 +19,7 @@ export import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSet::Gaussian::An
 export import qchem.RunPolicy;                  // RunPolicySpec
 export import qchem.AuditFootprint;             // AuditFootprintCalibration
 export import qchem.XCRungPolicy;               // policy::XCRungRoute (the uniform XC feed's view of the rung)
+export import qchem.GeneratedFitPolicy;         // GeneratedFitOptions (a generated Coulomb fit set's settings)
 export import qchem.PhiTablesPolicy;            // policy::XCOrbitalTables (the δ fit's orbital tables)
 export import qchem.ChargeDensity.Seed;         // SeedStrategy
 export import qchem.LASolver;                   // qchem::Ortho
@@ -192,6 +193,9 @@ struct RunOptions
     //! The Hartree route (2026-11-06): by default the Gaussian Coulomb fit; \c .fit=CoulombFit::Delta puts \f$\rho\f$ on a mesh, with a
     //! first-order energy and the mesh's charge error reported.  See \c Hamiltonian::CoulombRoute.
     Hamiltonian::CoulombRoute coulomb = {};
+    //! A MOLECULE's Coulomb fit set made from its own orbital basis (\c coulomb.auxBasis "generated"; stating any of these implies it): what is
+    //! left empty is chosen from the accuracy target (policy GeneratedCoulombFit).
+    GeneratedFitOptions generatedFit = {};
     //! \brief THE ONE accuracy target eps (doc/Pins.md pin 31; V-FACADE-ACCURACY): Ha per atom on an energy run, per matrix element on
     //! a geometry run.  A solid's grid calibrations ride \c solid.accuracyCalibration; its eps is THIS one.  Starts from the named
     //! default \c kDefaultAccuracyEps (qchem.Accuracy, with its justification).

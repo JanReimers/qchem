@@ -51,7 +51,7 @@ K      = ("k",        KMesh(),                                                  
 ENGINE = ("engine",   {"LibCint":"libcint integrals"},                                        "M&D")
 ANG    = ("angular",  {"Sph":"spherical"},                                                    "Cartesian")
 GRID   = ("grid",     {"Uni":"uniform", "Becke":"Becke"},                                     "Auto")
-FIT    = ("fit",      {"PWFit":"PW fit", "DeltaFit":"delta fit", "RIJ":"Gaussian Coulomb fit (RI-J)",
+FIT    = ("fit",      {"PWFit":"PW fit", "DeltaFit":"delta fit", "RIJ":"Gaussian Coulomb fit (RI-J)", "GeneratedRIJ":"Gaussian Coulomb fit made from the orbital basis",
                        "ExactJ":"exact four-centre J, stated", "MultipoleJ":"multipole Coulomb"}, "Auto")
 # THE MOLECULE'S OTHER FIT AXES (lane G 2026-12-15, with the M_* suites' entry): a molecule's `fit` is its HARTREE route (RIJ, the δ
 # Coulomb fit DeltaFit, ExactJ, MultipoleJ), so the δ route's SOLVER and the v_xc FIT are axes of their own after it.

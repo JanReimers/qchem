@@ -14,6 +14,7 @@ add_executable(UTCalculation ../../SCFIterator/tests/gtestmainSCF.C   # the SCF-
     StatedSymmetry.C    # a stated subgroup and per-irrep fill: every kind's refusals, the deck round trip (lane S 2026-12-17)
     ConditioningVerdict.C # the conditioning verdict on its measured readings: prediction, quiet cases, refusals (lane S 2026-12-17)
     MoleculeSetup.C     # the molecular run setup: spin promotion, valence count, refusals (step 7)
+    GeneratedFitPolicy.C # a generated Coulomb fit set's settings: the table, stated wins, refusals, RAM (lane H 2026-12-29)
     CoulombRoutePolicy.C # the molecular Coulomb-route heuristic's pick at its deciding corners (lane S 2026-11-27)
     AtomSetup.C         # the radial atom's run setup: the accelerator by name, the seed and its key (V-FACADE-PARITY P1)
     GGARoute.C          # GGA stage 1: the GGA models, their libxc ids, and every route's refusal until it samples the gradient (2026-11-20)
