@@ -270,7 +270,7 @@ For a symmetric F_raw one partner would do on the way down.  The mean over partn
 | | Landing | What it touches | What you can do after it | Proof |
 |---|---|---|---|---|
 | R1 | **The group itself**: every operation of any point group, from the axes and planes that `DetectPointGroup` finds; linear molecules with n from the basis | qcSymmetry | a `StructureSymmetry` of the whole group for any molecule | unit tests on all groups of D2 |
-| R2 | **The blocks**: columns per partner, copies × partners, the names of the irreps | qcSymmetry: a general builder beside `BuildSALCs`; `Molecule::Irrep` gets d and an id for any group | nothing yet for a run | unit tests: the blocks fill the basis; partners give equal matrices; the C₃h pair |
+| R2 | **The blocks**: columns per partner, copies × partners, the names of the irreps | qcSymmetry: a general builder in place of `BuildSALCs`, written so that a crystal can use it (C5); `Molecule::Irrep` gets d and an id for any group | nothing yet for a run | unit tests: the blocks fill the basis; partners give equal matrices; the C₃h pair |
 | R3 | **Hartree-Fock, closed shell**: the density up, the Fock matrix down, filling d levels at once, energies, labels, and the forces | `SymmetryAdapted_IBS` (`AddAODensity`, `AddSlice`, `Transform`), `IrrepFoldTransform::SALC` and `SALCPairWeights` (hub), the block's convergence measures.  The deck asks for it; the default stays | NH₃, CH₄, SF₆ in HF with true irreps, exact degeneracies, smaller matrices | imposed = free, energy and force; the force against the finite difference |
 | R4 | **Density functionals on the full mesh**: the orbital table gets d columns per point, no fold | `ParentRows` / `FromParent`, the δ fits | LDA, PBE and hybrids for any group, at today's mesh cost | the same, and H against dE/dD |
 | R5 | **The mesh with the whole symmetry, and its fold**: sites inside O_h first, then D₃h, C₅v and linear | 3b and 3c, `FoldedMesh` out, `MeshPerGroup` | the saving of section E; folded forces | folded = unfolded, energy, matrices, force |
@@ -340,7 +340,7 @@ No branch on the kind is left in the samplers.
 `SymmetryRelatedPoints` and `Representation` know no K at all.  Three places would have gone wrong later, and are written down here instead:
 - **Two counts, not one.**  "The number of partners" is two numbers: those the block has columns for (d), and those reached by an operation (the star).  An atom has only the first, a crystal today only the second, a crystal with K = G both.
   `GetDegeneracy()` is their product.  So the sorted blocks answer both, by different names; the sampler reads the first.
-- **R2's builder takes the matrices, not a group table.**  It may assume neither that they are real nor that M(g)M(h) = M(gh) without a phase.  R2 needs only the real case; the interface must not say more than that.
+- **R2's builder takes the matrices, not a group table.**  It may assume neither that they are real nor that M(g)M(h) = M(gh) without a phase (C5).
 - **H3 has real columns.**  Right for a molecule without a magnetic field, too narrow for a k block.  The record holds one of several realizations, so columns over Bloch functions can join it as a third one without a change to the others.
   But a name must not claim more than the molecule: see H3.
 
@@ -503,6 +503,65 @@ functions, which carry the phases themselves.  They will need a template on the 
 So the interface stays.  The tests of 3a will run C₃v, T_d and O_h and several of their subgroups on one set of points.  Two functions can be added later without changing it: the own group of a k-point or an irrep, as a new way to pick a
 subgroup, and the related points of a subgroup from those of G without a second search.
 
+### C5. Crystals: close the gap, or code around it?
+
+User, 2026-12-30: *"to keep K < G for solids for now, and to list what closing the gap would take" yes and if closing that gap is easier than coding around it ... by all means you are welcome to do so.*  Before that, on 2026-12-17: *"I think we don't
+want to implement solid SALC right now (unless you say it is easy)"* (OpenWork §2, "Solid symmetry-adapted blocks").
+
+**Both ways need the same things first**: the own group of each k, one mesh per own group (M4, H1, H2), the directions of 3c, and the star of k.  Both sample the same number of points.  A k point whose own group is the identity gains nothing on
+either way; on the cubic meshes counted here every k point has more than that.
+
+| | Code around it (K = translations, then average) | Close it (K = G) |
+|---|---|---|
+| **Exists** | the matrices of the operations at k, with their phases (`tGPW_IBS::MakeRepMatrix`), in both directions (`Image`, `AdjointImage`).  The average of D over the own group, spin flips included, but only at Γ of a magnetic run (`ProjectSpinPair`, about 20 lines).  The averages of forces, stress and multipoles | the same matrices.  Filling with any degeneracy.  The sums over the star |
+| **From R1 to R4** | nothing | R2: the columns.  R3: folding D up and cutting F out, for d partners.  R4: d columns per point in the samplers.  R1 does not matter: a crystal has its operations |
+| **Still to build** | D averaged at every k.  F averaged, in each route that samples.  k → −k with conjugated matrices (H4) | the columns for complex matrices, and the rule for k → −k.  A block class over a k block: `SymmetryAdapted_IBS` does this for a molecule in about 680 lines, and a GPW block answers more questions than a molecule's.  The label (k, irrep).  The code that expects ONE block per k: the response, +U, band plots, `SaveBlock` |
+| **Forces and stress** | the existing pullbacks take the averaged D: the matrices do not change along a move that keeps the symmetry.  Then the existing averages | the existing pullbacks take D folded up |
+| **Restarts** | nothing | the file keeps D of the whole k block, folded up as before.  Reading cuts it into irreps.  So the file does not change |
+| **Fill** | nothing | star × d.  Nothing new after R6 |
+| **Tests** | D and F averaged = not averaged on the full mesh; flips; −k; the derivative H = dE/dD.  They go when the averages go | the blocks fill the basis; imposed = free; restart; glides at the zone boundary |
+| **Hubs** | H4 | `SALCPairWeights` for complex columns; the composite basis set, which must fold the irreps of one k together before the raster code sees them |
+| **Size, my estimate** | a few hundred lines, one or two landings | three to five times that, several landings |
+| **When it pays** | as soon as M4 and 3c are in | also needs R2 to R4 |
+| **If it is forgotten somewhere** | F is wrong by up to 100 %, with no sign of it (A8) | a partner missing in the density shows in the count of electrons; one missing in F does not show either |
+| **What it gives besides** | nothing | fills stated per irrep on a cell (refused today), bands named by irrep, exact degeneracies, no mixing of irreps in the optimizer |
+
+What each k point then costs.  Counted for fcc and for diamond, 48 operations, −k not used, in units of today's work at one k point; the last column assumes a basis so large that every irrep occurs in proportion to its size:
+
+| k mesh | k points solved | points sampled, both ways | work for D and F with averages | the same with K = G |
+|---|---|---|---|---|
+| Γ | 1 | 0.021 | 0.021 | 0.0012 |
+| 2×2×2 | 3 | 0.17 | 0.17 | 0.019 to 0.021 |
+| 4×4×4 | 8 | 1.3 | 1.3 | 0.42 to 0.43 |
+| 6×6×6 | 16 | 4.5 | 4.5 | 1.8 to 1.9 |
+
+The averages themselves cost 2 |G_χ| n / (points sampled) times the sampling, if the matrices are used as dense ones.  For 48 operations and n = 30 that is 0.17 of the sampling on today's largest NaF mesh (16 772 points sampled) and as much as
+the sampling on a small one (2 326).  The matrices are mostly zeros, so this can be cut.  The diagonalisations play no part: below 0.6 s in the long solid tests, 4 s in one long cell relaxation.  And beside the first step down, from 1 to 0.02 at Γ, the second one is small for the whole run (E2).
+
+**What stays at K = G**: the star of k, solved once and summed over the related points; the own group of each k and its mesh; the averages of forces, stress, multipoles and gradients; the raster route, which folds D of the whole k block as it does now.
+Exchange over four functions does not get faster by itself either: its lever is integrals unique under the group, a separate matter.
+
+**So: is closing easier?**  No.  Coding around it is the smaller job, by a factor of three to five, because half of it exists.  Closing it is the cleaner job: nothing that must be remembered in every sampler, no H4, and three things users can see.
+Most of what makes it large (partners in the samplers, in the fold and in the fill) will exist for molecules by R4.
+
+**Recommendation: close it, and do not build the averages.  Decide for good after R2, before the crystals' own groups are coded.**  R2 will have shown on real cases whether the general builder is as simple as I think.  Then:
+1. Γ and the points with k = −k first.  There the blocks are real, so nothing new is asked of the scalar, and on 1×1×1 and 2×2×2 meshes those are all the points.
+2. The other k points after that, with complex columns.
+3. What needs one block per k (response, +U, band plots) gets the whole k block, folded up from the irreps, until its own turn comes.
+
+What would change my mind: if the time of large crystal runs is wanted before R4, the averages give it sooner; or if the block class over a k block cannot stay small.  In both cases the averages are the fallback, built in one place.
+
+**What this asks of R1 and R2 now.**  Yes, R2 should be written differently from a plain extension of `BuildSALCs`.  None of it costs the molecules anything:
+1. **It takes the matrices M(g), not a group.**  It averages a matrix over them, finds the irreps from the degenerate levels, compares them by their characters, and turns the copies until their matrices are equal.  No step multiplies two operations, so the phases of glides cancel by
+   themselves.  My check of A9 is written this way and treats Γ and the zone boundary alike.
+2. **Its scalar is a template parameter**, `double` and `dcmplx`, one body.  Structure and scalar are separate questions in this project.  The complex one is tested in qcSymmetry at once, on a k point of a crystal with glides.
+3. **It cannot be `IsotypicDecomposition` as it is.**  That one takes real matrices that form a group, and it finds irreps but not matching partners.  R2 should either grow it or share its clustering, not make a second one.
+4. **The answer holds no molecule's label.**  Columns by partner, d, the characters.  Who asks wraps it: a molecule's irrep, or (k, irrep).
+5. **M(g) need not be orthogonal.**  With Cartesian d functions it is not, for molecules and crystals alike.  So the average is taken in a metric that the operations keep.
+6. **R3's fold up and cut out** (D = Σ (1/d) Σ_m O_m D O_m⁺ and back) goes into a small class of its own with the same template parameter, which `SymmetryAdapted_IBS` uses.  A crystal can then use it without that class.
+
+R1 needs no change.  A crystal has its operations already; what it lacks is the own group of one k, as a new way to pick a subgroup, and that belongs to M4.
+
 ---
 
 ## D. The tests
@@ -617,4 +676,5 @@ Not checked: anything in our own C++ code; the three cases of k → −k in A9 (
 **Open, each when its step comes**
 1. When a molecule's G is not one of the eight: does "impose symmetry" mean the whole group from then on, or must the deck ask for it?  It matters only for open shells (A7).
 2. The four hub changes (C3).  H1 decides whether `FoldedMesh` can go.
-3. The order inside (g).  The crystals' own groups gain the most time and need M4 and 3c, but none of R1 to R8.
+3. Crystals: K = G, or averages over the own group?  Decided after R2 and before either is coded (C5).  I recommend K = G.
+4. The order inside (g).  The crystals' own groups gain the most time.  They need M4 and 3c, and with K = G also R3 and R4.
