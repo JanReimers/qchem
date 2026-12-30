@@ -1,6 +1,6 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 5 are built, and steps 1 and 2 of the design below (one object that holds the operations, and its subgroups).  The others are open.  It retires to `doc/Records/` when the last case is settled.
+LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 5 are built, and steps 1 and 2 of the design below (one object that holds the operations, and its subgroups).  Step 3, the mesh, is drafted at the end and waits for a ruling.  The others are open.  It retires to `doc/Records/` when the last case is settled.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
 should ask: 1) What operations are you going to do with those SymOps? 2) Why not ask qcSymmetry to do those operations?  What we often find is that operations in question need the SymOps \*and\* some
@@ -259,9 +259,159 @@ WyckoffMap::WyckoffMap(const PESGeometry& ref, std::shared_ptr<const Symmetry::S
    `SnapToSpaceGroup`, `SymmetryAxes`, and the two searches in `MeshFactory`.  No number moved (518 tests compared).  42 production files outside qcSymmetry name `SymOp`, against 47 before.  The
    relaxation maps have no tolerance of their own any more: the starting geometry may be off by the detection's 1e-4 of the longest lattice vector, as real runs already stated.
 2. **BUILT 2026-12-29.  The subgroups** (case 5, and most of 7): see case 5 above.
-3. **The mesh** (cases 6, 8, 9, 10): `SymmetrySource` hands on the object, and a face for points is designed then.  Most of the lists on interfaces are here: `MeshFactory`, `MeshMaker`, `SymmetrizeMesh`.
+3. **The mesh** (cases 6, 8, 9, 10): `SymmetrySource` hands on the object, and a class for points joins it.  Most of the lists on interfaces are here: `MeshFactory`,
+   `MeshMaker`, `SymmetrizeMesh`.  DRAFTED 2026-12-30: the last section.
 4. **The stream fold and the orbitals' images** (cases 12 and 14) stay apart: they call back into a basis.
 
 No step up to 3 is seen to need a change of a tier-1 hub.
 
-**To rule on**: whether to take step 3.
+**To rule on**: the four questions at the end of the last section.
+
+## Step 3, the mesh: the design (a draft, nothing is built)
+
+The user, 2026-12-30: *"Yes, tell lane B to start the mesh design."*  Written on 0fcb7a5e4.  It covers cases 6, 8, 9 and 10, and the part of case 7 that is the mesh factory's.
+
+### What the mesh asks of symmetry today
+
+A list of operations goes from setup through the Hamiltonian factories to the mesh factory.  It stands in 26 places on six interfaces (`MeshFactory` 11, `Maker` 7, `SymmetrizeMesh` 4, `Imposition` 2 of its 5,
+`XCQuadrature` 1, `TermFactories` 1).
+
+| what is done with the list | where | way |
+|---|---|---|
+| hold it, hand it on, count it | `SymmetrySource` and its five classes, `XCQuadrature`, `MoleculeCalculation::FoldAudit` | hand on the group |
+| is this the same group? | `QuadratureDifferences` (counts the spin), `SiteAngularSetMemo` (does not): two functions, both called `SameOps` | MOVE, one rule |
+| fit it to the atoms the mesh is built over | `BuildSiteAngularSets`, `MakeSitePartition`, `InvariantMolecularMesh` | asked already (steps 1 and 2), but from a list each time |
+| add the missing images to a raster | `MakeInvariant`, with a point search of its own | MOVE |
+| sort points into sets that go into each other | `FoldOrbits` (crystal), `MakeFoldedMesh` (molecule), `MakeSitePartition`: three ways in | ASK |
+| find the points that a spin flip leaves in place | `FoldOrbits`, a second pass over all points | with the sorting |
+| average a density, a spin density, gradients over those sets | `FoldedMesh`, which gets the sets, the spin actions, the flags, the rotations and the atoms as five separate arguments | MOVE |
+| the axes and mirrors of an atom's own group, the images of a direction | `TryInvariantAngularMesh`, `StabilizerOrbitReps`, from bare matrices | ASK |
+| does every operation leave the orbitals' products unchanged? | `RequireInvariantPairProducts` | MOVE: the group and `Representation` are both qcSymmetry's |
+
+`FoldedMesh`'s constructor spends about 60 lines checking that its five arguments fit each other.  They do when one object makes them.
+
+**Only tests call** `Symmetrize`, `UnmatchedCounts` and the four overloads that take a `SpaceGroup` in `SymmetrizeMesh`.
+
+### The classes
+
+The group theory under this step, and what it asks for after it, is in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (for review).  It keeps 3a as drafted here; 3b and 3c wait for the review, and 3b changes: `WhyChanged` goes and `MeshSymmetry` gets a second group.
+
+![from the choice of the group to the folded mesh](diagrams/mesh_symmetry_design.svg)
+
+**`SymmetryRelatedPoints`** (new, qcSymmetry): the partner of `SymmetryRelatedAtoms` for a set of points.  It says which points the group takes into each other, and it averages values over them.  A plain class, not
+a face: there is one way to do this, and `FoldedMesh` and the mesh factory are its only clients.
+
+```cpp
+class SymmetryRelatedPoints                 // made by StructureSymmetry::RelatedPoints only
+{
+public:
+    size_t NumPoints() const;
+    size_t NumSets  () const;                                       // how many sets of related points
+    const std::vector<size_t>& Representatives() const;             // one point of each set, ascending
+    size_t RepresentativeOf    (size_t point) const;
+    size_t OpFromRepresentative(size_t point) const;                // numbered as in SymmetryRelatedAtoms
+    bool   FlipsSpin           () const;                            // does any operation?
+    bool   IsFixedByAFlip      (size_t point) const;                // the spin density is zero there
+
+    void Average         (rvec_t& values) const;
+    void AverageSpin     (rvec_t& rho, rvec_t& m) const;            // m changes sign under a flip
+    void AverageGradients(rvec3vec_t& up, rvec3vec_t& down) const;
+};
+```
+
+**`StructureSymmetry`** gets six members:
+
+```cpp
+    //! The same group on these atoms: another geometry, or another cell with the same symmetry.  Fails when they do not have it.
+    virtual Detected At(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional, double tol) const=0;
+    //! The same operations, in the same order, the action on the spin included?
+    virtual bool SameOperations(const StructureSymmetry& other) const=0;
+    //! The points sorted into sets.  Fails when an operation takes a point to where there is none, and says which operation, its translation, and how many points.
+    virtual Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> RelatedPoints(const std::vector<rvec3_t>& points, double tol) const=0;
+    //! The points with every image that is missing, the weights shared out over the images.
+    virtual WeightedPoints WithAllImages(const std::vector<rvec3_t>& points, const rvec_t& weights, double tol) const=0;
+    //! The directions seen from an atom, under the operations that keep it in place.
+    virtual SiteDirections DirectionsAbout(size_t atom) const=0;
+    //! Empty when every operation leaves the matrix M over these functions unchanged; else the operation, and by how much.
+    virtual std::string WhyChanged(const Representation<double>& functions, const rsmat_t& M, double tol) const=0;
+```
+
+Points are given as `Detect` received the atoms: along the lattice vectors, or Cartesian for a molecule.  So the mesh code still turns its points into fractions with its own cell.
+
+**`SiteDirections`** (new, small): `Images(direction)`, `Axes()` (each with whether it is the normal of a mirror) and `Representatives(directions, tol)`.  The choice of the directions, the spherical harmonics
+and the solve for the weights stay where they are: that is quadrature.
+
+**`FoldedMesh`** (qcMesh) becomes a mesh and a `SymmetryRelatedPoints`, checked to have the same number of points, with the atoms where the mesh has a block for each.  Its public questions keep their names, so
+the samplers, the delta fits and the Coulomb code do not change.  `GetFold()` and `GetSpinOps()` go: only `IntegrationTests/GPW/MnO.C` reads them.  `CanSymmetrizeVectors()` then always answers yes; it goes in
+3b, with the one check in the gradient sampler that asks it.
+
+**`MeshSymmetry`** (qcMesh), a plain record in place of the face `SymmetrySource`:
+
+```cpp
+struct MeshSymmetry {Symmetry::StructureSymmetryPtr group;  bool averagesDensity=false;};     // no group: the plain mesh
+```
+
+Once the list is an object, every class behind that face holds one pointer and one bool: `NoSymmetry`, `InvariantOnly`, `FlippedFold`, `MolecularPointGroupSource`, and that part of `CrystalImposition`.  All five
+become one line each.
+
+### Who owns what
+
+- **The maker still owns the geometry** (ruling of 2026-11-22).  It gets the group as setup found it and asks for the same group on its own atoms with `At`, before anything else.  The test
+  `MeshFactory.AStrainedCellsMakerBuildsOverItsOwnCellUnderTheReferencesOps` stays.  `At` was in the first draft and had no client then; this is the client.
+- **A molecule** goes through `SymmetryAxes::Detect(atoms, group)`, which takes the object in place of the list.  Both are in qcSymmetry, so it reads the operations through a private door, one friend.
+- **The molecular mesh keeps its radial compression** and passes the compressed points.  Its check that the weights agree compares the points of each set, so the table of all images does not leave qcSymmetry.
+- **Rule for "the same place"**: the nearest point within the tolerance, as now.  The code moves, it is not rewritten.
+
+### Hub faces
+
+None changes, by the text in `scripts/hub-interfaces.snapshot`.  It names `FitQuadrature = qcMesh::FoldedMesh` twice, and that class keeps its name.  It names neither `MeshMaker`, `SymmetrySource` nor
+`CrystalImposition`.  The operations that still stand on hub faces (`SymmetryImposition::SpinPairOps`, `Representation::Image`) belong to step 4.  The Python binding names none of these classes.
+
+### What could move numbers
+
+None should move.  These are the places where one could, and what the draft does about it:
+
+1. **A point without an image.**  Today a crystal's fold skips it in silence.  With `RelatedPoints` it is an error.  No production mesh should have one, but that is not measured.  So the first act of
+   landing 3a is to count them over the short tests with the old code.
+2. **A raster under an imposed group** does not check the atoms today; an atom-centred mesh does, to 1e-6 of the longest edge.  At that tolerance a crystal which is symmetric only to the detection's 1e-4
+   would be refused on a raster, where it runs now.  So the raster uses the detection's tolerance.
+3. **The order of the operations** decides which one is written down for a point, and the order of sums.  The object keeps it.
+4. **The rotations** are formed as A W A^-1 on the maker's own cell, the same formula as now.
+5. **A molecule's operations** are handed on as the search found them, not as sharpened on the atoms.  Sharpening twice could move the last digit.
+6. **A free run on a crystal with a raster** passes the detected group through the check that it is a group.  Today only the atom-centred mesh does.
+7. **`WhyChanged` for a molecule** must hand the orbitals the operation without a translation, which is how their own list is written.  The object holds operations about the centre of the atoms.  Without this the
+   check would refuse every folded molecule away from the origin.
+8. **Time**: a memo of angular rules ignores the spin when it compares groups, and the one rule will count it.  Within one run the group is the same object, so no rule is built twice.  To be confirmed by the
+   count on LiCoO2, where one build took 31 s on one core.
+
+### The landings
+
+Each one stands alone, with its own check that nothing moved.
+
+| | what | files | tests that notice a planted error |
+|---|---|---|---|
+| **3a** | `SymmetryRelatedPoints`, `RelatedPoints`; `FoldedMesh` built from it; the three ways of sorting become one | qcSymmetry, qcMesh, qcStructure | an operation left out of the sorting; the nearest point replaced by the first; a flip not counted; a gradient turned the wrong way round; the sign of m lost; a missing image passed over |
+| **3b** | the group handed on: `MeshSymmetry`, `At`, `SameOperations`, `WhyChanged`; all 26 lists go | the same, Hamiltonian, Calculation, one line in `BasisSet/Lattice/Imp/BasisSet.C` | the maker uses the group on the reference cell; equality without the spin, or without the translation; `averagesDensity` turned round; the molecule's translation kept in `WhyChanged` |
+| **3c** | `WithAllImages`, `SiteDirections`; the functions that only tests call go | qcSymmetry, qcStructure | a weight not shared out; a mirror taken for an axis; an axis in one sense only |
+
+- **After step 3** the mesh code names no operation.  About 10 of the 41 files outside qcSymmetry that name `SymOp` leave the list.  Left are the stream fold, the orbital images, the CIF reader, the response
+  code and the detection.
+- **Tests that change**: `FoldedMeshUT` makes its folds by hand and will ask a group for them.  Three of its tests check that pieces which do not fit are refused; those that can no longer be written are
+  named in the landing's note.  `SymmetrizeMeshUT` uses `UnmatchedCounts` as its measure and will use `RelatedPoints`.
+- **Check of each landing**: the short tests against main at 1e-10, and `panel|periodic` for 3b, which touches Calculation.
+
+### Other lanes
+
+- **3a meets nobody.**  Neither lane S nor lane H changes a file in the three libraries.
+- **3b meets both.**  Lane S's stage B changes the factories of the fitters and samplers, which are called in `Hamiltonian/Internal/Imp/TermFactories.C`; lane H has changed `MoleculeCalculation.C` and the tests
+  of `MoleculeSetup`.  So 3b waits until both are on main.  Its one line in qcBasisSet clears the mesh's operations for a plane-wave basis.
+- `DeltaFit_IBS.C`, which lane S has open, reads `NumSpinOps()` for a report line.  That member stays.
+
+### Questions for the user
+
+1. **Averaging values over related mesh points: should that code move from `FoldedMesh` into qcSymmetry?**  Recommended: yes.  It needs the operations and plain numbers, nothing of the mesh.  The other choice
+   is that qcSymmetry only sorts the points, and must then give out the rotations and spin actions for the averaging.
+2. **Replace `SymmetrySource` and its five classes by a record with two members?**  Recommended: yes.  They would all hold the same two things, so the face hides nothing.
+3. **When an operation takes a mesh point to where there is no point, stop with an error?**  Recommended: yes, after counting that no test does it today.  The average over such a set is not a true
+   symmetry average.
+4. **Take the directions about an atom (landing 3c) in this step too?**  Recommended: yes, last.  It is the smallest gain, since only bare matrices travel there, but it lets the test-only functions go.

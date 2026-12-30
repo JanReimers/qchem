@@ -60,6 +60,10 @@ class RadialDensity
 public:
     RadialDensity(double rmin, double rmax, std::vector<double> rho);   //!< builds a Log RadialMesh internally
     double operator()(double r) const;   //!< interpolated rho(r)
+    //! \brief The electrostatic potential \f$V(r)=\int\rho(r')/|r-r'|\,d^3r'
+    //! =4\pi\left[\frac1r\int_0^r\rho\,s^2ds+\int_r^\infty\rho\,s\,ds\right]\f$ (Ha per unit charge, positive for a positive density): the exact
+    //! one of \c operator()'s own interpolated table, in closed form segment by segment.  Finite at r = 0.
+    double Potential(double r) const;
     double Charge() const {return itsCharge;}   //!< 4*pi*int r^2 rho dr (= Sum_i 4*pi*w_i rho_i; ~ Nelec)
     int    GetN() const {return (int)itsMesh.size();}
     //! The table's SUPPORT radius: rho(r)==0 exactly for r>=Rmax() (the clamp in operator()).  A periodic
@@ -74,6 +78,9 @@ private:
     qcMesh::RadialMesh  itsMesh;     //!< Log radial mesh: nodes R()[i] + r^2-folded weights W()[i]
     rvec_t              itsRho;      //!< rho at each mesh node
     double              itsCharge;   //!< cached 4*pi*int r^2 rho dr
+    rvec_t              itsInner, itsOuter; //!< at each node R: int_0^R rho s^2 ds and int_R^Rmax rho s ds of the interpolated table
+
+    size_t Segment(double r) const;   //!< the node below r, for R[0] < r < R[last]
 };
 
 //! Read element \a Z's radial density for \a functional from database \a dbfile (throws if absent).  The
@@ -109,13 +116,22 @@ bool          HasAtomicSpinPair(int Z, const std::string& functional="LDA",
 std::optional<double> GetAtomicEnergy(int Z, const std::string& functional="LDA",
                                       const std::string& dbfile="atomic_valence_densities.json", int Nval=-1, int q=-1);
 
+//! \brief A density that also knows the electrostatic potential it makes, \f$V(r)=\int\rho(r')/|r-r'|\,d^3r'\f$.  CLIENT: the SAD seed
+//! (\c NumericCD), whose Coulomb projections on a fit basis are \f$\int f_a V\f$.  Data-free.
+class DensityWithPotential : public virtual DifferentiableFunction<double>
+{
+public:
+    virtual double Potential(const rvec3_t&) const=0;
+};
+
 //! A RadialDensity recentred at a nucleus \a R: a 3-D ScalarFunction rho(|r-R|) for the function-fitter.
-class RecentredAtomicDensity : public virtual DifferentiableFunction<double>
+class RecentredAtomicDensity : public virtual DensityWithPotential
 {
 public:
     RecentredAtomicDensity(std::shared_ptr<const RadialDensity>, const rvec3_t& R);
-    virtual double  operator()(const rvec3_t&) const;
-    virtual rvec3_t Gradient  (const rvec3_t&) const;   //!< numerical (central difference)
+    virtual double  operator()(const rvec3_t&) const override;
+    virtual rvec3_t Gradient  (const rvec3_t&) const override;   //!< numerical (central difference)
+    virtual double  Potential (const rvec3_t&) const override;
     rvec3_t  Center() const {return itsR;}              //!< the nucleus this density is centred on
     double         Rmax  () const {return itsRadial->Rmax();} //!< support radius (see RadialDensity::Rmax)
 private:

@@ -373,8 +373,7 @@ TEST(SADSeed, AOneElectronDoubletSeedsAnEmptyMinorityChannel)
 
 // A COULOMB FIT HAS NO INTEGRATION GRID (user 2026-11-11, doc/Pins.md); THE SAD SEED BRINGS ITS OWN, AND IT IS GONE ONCE THE SEED HAS
 // PROJECTED ("we might need a grid just to get started from SAD ... But the grid should then disappear as soon as iterations start").
-// The seed integrates itself against the A1_coul functions on the quadrature it owns, the Dunlap fitter turns that into Coulomb
-// projections with the basis's exact S and G, and nothing the fitter or the fit basis holds keeps the grid: with the seed destroyed
+// The seed gives its Coulomb integrals with the A1_coul functions on the quadrature it owns, and nothing the fitter or the fit basis holds keeps the grid: with the seed destroyed
 // (SCFIterator::Initialize owns it for the first Fock only), the last reference is gone.  A field that cannot integrate itself is
 // refused, not sampled on borrowed points.
 TEST(SADSeed, ItsGridIsItsOwnAndGoneOnceItHasProjected)
@@ -418,4 +417,45 @@ TEST(SADSeed, ItsGridIsItsOwnAndGoneOnceItHasProjected)
         rvec3_t Gradient  (const rvec3_t&) const override {return rvec3_t(0,0,0);}   // the constant's own gradient
     } bare;
     EXPECT_THROW((void)dunlap->ProjectField(bare), std::logic_error) << "a Gaussian Coulomb fit has no grid to sample a field on";
+}
+
+// THE SEED IS FITTED IN THE COULOMB METRIC (lane H 2026-12-30): its projections are the integrals <f|1/r12|rho> themselves, so the fit's
+// energy E_H[fit] = 1/2 p G^-1 p is the seed's own E_H = 1/2 int rho V.  The band is the mesh's noise: from 80/29 to 200/59 both fit sets stay
+// within 0.6 mHa of 45 Ha, with no trend, so the mesh is too coarse to show which set is the better one.
+TEST(SADSeed, ItsCoulombFitHasItsOwnHartreeEnergy)
+{
+    Molecule h2o;
+    h2o.Insert(Site{8, rvec3_t(0,0,0)});
+    h2o.Insert(Site{1, rvec3_t(0, 1.43, 1.11)});
+    h2o.Insert(Site{1, rvec3_t(0,-1.43, 1.11)});
+    const std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, &h2o,
+                                                BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
+    const auto mesh=std::make_shared<const qcMesh::Mesh>(MakeMesh(h2o, kSeedMesh));
+    NumericCD seed(h2o.GetNumElectrons(), mesh);
+    std::vector<std::shared_ptr<const RecentredAtomicDensity>> atoms;
+    h2o.ForEachSite([&](int Z, const rvec3_t& R, bool)
+        {atoms.push_back(std::make_shared<const RecentredAtomicDensity>(std::make_shared<const RadialDensity>(GetAtomicDensity(Z)), R)); seed.Insert(atoms.back());});
+    // The seed's own E_H = 1/2 sum_AB int rho_A V_B: A = B on a fine radial grid (the tabulated core has a kink at every node, which the
+    // molecular mesh resolves only to a few mHa), A != B on the mesh.
+    double exact=0.0;
+    for (const auto& a : atoms)
+    {
+        const int n=200000; const double lo=1e-7, hi=a->Rmax(), h=std::log(hi/lo)/n;
+        for (int i=0; i<=n; i++)
+        {
+            const double x=lo*std::exp(i*h); const rvec3_t r=a->Center()+rvec3_t(0,0,x);
+            exact+=0.5*(i==0 || i==n ? 0.5 : 1.0)*h*4*M_PI*x*x*x*(*a)(r)*a->Potential(r);
+        }
+        for (const auto& b : atoms) if (b!=a)
+            for (size_t k=0; k<mesh->size(); k++) exact+=0.5*mesh->Weights()[k]*(*a)(mesh->Points()[k])*b->Potential(mesh->Points()[k]);
+    }
+    const auto miss=[&](const BasisSet::FitRecipe_CD& recipe)
+    {
+        const std::shared_ptr<const BasisSet::rFIT_CD_ABS> fb(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&h2o, recipe));
+        const rvec_t p=seed.Project(*Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*bs, "test"), fb)).Vector(), c=dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fb).SolveRepulsion(p);
+        double E=0.0; for (size_t a=0; a<p.size(); a++) E+=0.5*p[a]*c[a];
+        return exact-E;
+    };
+    EXPECT_NEAR(miss({}), 0.0, 1e-3) << "A1";
+    EXPECT_NEAR(miss({.generated=BasisSet::AtomicCholeskyRecipe{.tau=1e-6, .lMax=4, .addedL=1}}), 0.0, 1e-3) << "the generated set";
 }
