@@ -668,3 +668,72 @@ The charge missed is between atoms, and nearly all of it is p × p (P₄ 6.9e-6 
   delta-route J.  That check called this H₂O run 3.4e-5 Ha "over the target", its own mesh error; the exact one reads 2.6e-6, as `coulombAudit` against the four-centre J does.
   It costs 0.02 to 0.05 s there instead of 0.5 s, builds no reference Hamiltonian, and covers RI-J HF, which had no check.  Orbitals above l = 4 (no shipped basis has any) are reported as unmeasured.
 - **Known cost**: a geometry run makes the set again at every point, though it depends on the elements only.
+
+## 13. Whole SCF runs: generated against A2 and exact J
+
+Lane H 2026-12-29/30.  LDA, no imposed symmetry, 4 threads, one run at a time; binary fd816a28c.  Decks, logs, records and scripts: `~/Code/qchem6-runs/Q2/scfsurvey/` (`table.py` prints the numbers).
+E − E(exact) compares two converged SCF energies.  "Misses" is judged by the run's own fit error at its converged density.  The generated set is the one ε picks (section 8's two lines, added l = 1).
+
+### ε = 1e-5
+
+| molecule | orbital functions | fit functions, A2 / generated | target ε × atoms | E − E(exact), A2 | E − E(exact), generated | wall s, exact / A2 / generated | peak MB, exact / A2 / generated |
+|---|---|---|---|---|---|---|---|
+| H₂O AE | 19 | 70 / 192 | 3.0e-5 | −9.4e-5 | −2.6e-6 | 0.94 / 0.99 / 1.2 | 114 / 116 / 150 |
+| H₂O AE, cc-pVTZ | 65 | 70 / 468 | 3.0e-5 | −1.6e-4 | −2.2e-8 | 2.41 / 2.04 / 2.61 | 309 / 211 / 267 |
+| H₂O PP | 24 | 70 / 224 | 3.0e-5 | −1.2e-4 | −6.4e-7 | 2.72 / 1.74 / 10.1 | 130 / 129 / 468 |
+| CH₄ AE | 23 | 96 / 235 | 5.0e-5 | −3.0e-4 | −1.9e-6 | 1.6 / 1.65 / 2.09 | 177 / 177 / 241 |
+| CH₄ PP | 34 | 96 / 335 | 5.0e-5 | −3.6e-4 | −1.7e-7 | 7.46 / 3.7 / 21.8 | 224 / 221 / 1094 |
+| P₄ AE | 76 | 180 / 672 | 4.0e-5 | −8.0e-3 | −2.0e-5 | 15.2 / 13.4 / 17.9 | 906 / 753 / 1174 |
+| SF₆ AE | 109 | 309 / 981 | 7.0e-5 | −1.9e-3 | −3.6e-6 | 17.9 / 10.1 / 15.6 | 1753 / 1053 / 1770 |
+| TiCl₄ AE | 102 | 235 / 948 | 5.0e-5 | −3.9e-3 | −1.7e-6 | 31.4 / 17.6 / 30 | 1523 / 992 / 2196 |
+| TeF₆ AE | 129 | 259 / 1177 | 7.0e-5 | −9.8e-3 | −1.5e-6 | 51.7 / 24.8 / 41.9 | 2449 / 1085 / 2919 |
+| TeF₆ PP | 98 | 259 / 895 | 7.0e-5 | −1.2e-3 | −7.2e-7 | 75.4 / 17.4 / 61.1 | 1061 / 585 / 1161 |
+| C₅H₁₂ AE | 99 | 376 / 943 | 1.7e-4 | −3.6e-3 | −6.4e-6 | 37.3 / 31.1 / 38 | 2450 / 2001 / 2914 |
+| C₁₀H₂₂ AE | 194 | 726 / 1828 | 3.2e-4 | −8.0e-3 | −1.2e-5 | 315 / 187 / 256 | 9224 / 6541 / 9221 |
+| I₂ AE, jorge-DZP | 108 | – / 688 | 2.0e-5 | – | −8.4e-6 | – / – / 25.6 | – / – / 1938 |
+| WF₆ PP | 115 | – / 984 | 7.0e-5 | – | −1.5e-7 | – / – / 102 | – / – / 1343 |
+| UF₆ PP | 143 | – / 1057 | 7.0e-5 | – | −3.8e-5 | – / – / 217 | – / – / 2144 |
+
+### ε = 1e-6
+
+| molecule | orbital functions | fit functions, A2 / generated | target ε × atoms | E − E(exact), A2 | E − E(exact), generated | wall s, exact / A2 / generated | peak MB, exact / A2 / generated |
+|---|---|---|---|---|---|---|---|
+| H₂O AE | 19 | 70 / 236 | 3.0e-6 | −9.4e-5 | −7.3e-7 | 1.2 / 1.2 / 1.45 | 169 / 173 / 206 |
+| H₂O AE, cc-pVTZ | 65 | 70 / 664 | 3.0e-6 | −1.6e-4 | −8.9e-9 | 2.4 / 2.03 / 2.82 | 308 / 211 / 289 |
+| H₂O PP | 24 | 70 / 276 | 3.0e-6 | −1.2e-4 | −1.6e-7 | 2.54 / 1.61 / 12.9 | 131 / 130 / 714 |
+| CH₄ AE | 23 | 96 / 284 | 5.0e-6 | −3.0e-4 | −1.2e-6 | 1.57 / 1.6 / 2.13 | 177 / 179 / 238 |
+| CH₄ PP | 34 | 96 / 384 | 5.0e-6 | −3.6e-4 | −1.1e-7 | 8.49 / 4.72 / 28.6 | 357 / 352 / 1594 |
+| P₄ AE | 76 | 180 / 860 | 4.0e-6 | −8.0e-3 | −7.0e-6 **misses** | 30.4 / 28.8 / 36.4 | 1424 / 1265 / 1726 |
+| SF₆ AE | 109 | 309 / 1286 | 7.0e-6 | −1.9e-3 | −1.4e-7 | 29.2 / 20 / 27.1 | 2118 / 1426 / 2234 |
+| TiCl₄ AE | 102 | 235 / 1286 | 5.0e-6 | −3.9e-3 | −2.5e-7 | 60.3 / 42.9 / 55 | 2498 / 1959 / 3450 |
+| TeF₆ AE | 129 | 259 / 1673 | 7.0e-6 | −9.8e-3 | −1.1e-7 | 99.7 / 76.5 / 111 | 4548 / 3194 / 5870 |
+| TeF₆ PP | 98 | 259 / 1190 | 7.0e-6 | −1.2e-3 | −2.5e-8 | 106 / 48.6 / 130 | 1892 / 1432 / 3370 |
+| C₅H₁₂ AE | 99 | 376 / 1188 | 1.7e-5 | −3.6e-3 | −3.5e-6 | 161 / 158 / 197 | 5144 / 4799 / 5676 |
+| C₁₀H₂₂ AE | 194 | 726 / 2318 | 3.2e-5 | −8.0e-3 | −6.3e-6 | n/a / n/a / n/a | n/a / n/a / n/a |
+| I₂ AE, jorge-DZP | 108 | – / 1032 | 2.0e-6 | – | −1.6e-5 **misses** | – / – / 29.6 | – / – / 2370 |
+| WF₆ PP | 115 | – / 1342 | 7.0e-6 | – | −2.7e-8 | – / – / 250 | – / – / 4008 |
+| UF₆ PP | 143 | – / 1560 | 7.0e-6 | – | −3.4e-7 | – / – / 505 | – / – / 4103 |
+
+**Accuracy**
+- **The generated set meets the target in all 15 cases at ε = 1e-5, and in 13 of 15 at 1e-6.**  P₄ (7.0e-6 against 4e-6) and I₂ (1.6e-5 against 2e-6) miss, as section 11 predicted at fixed density.
+- **A2 misses in every one of the 24 runs it covers**: by 3 to 220 times at ε = 1e-5, and by the same energy at 1e-6.  It has no W, U or I.
+- The SCF energy difference is the fixed-density fit error, as it should be for a variational fit; the function counts are section 11's.  I₂ at 1e-5 differs by 8e-6 where its fit error is 1.8e-5: its two SCFs are only that close
+  on a total of −13818 Ha.
+
+**Cost at ε = 1e-5**
+- **All-electron: 1.2 to 1.7 times A2's wall time**, and between 0.8 and 1.3 times exact J's (faster on SF₆, TiCl₄, TeF₆ and C₁₀H₂₂; slower or equal on the others).
+- **Pseudopotential (MOLOPT): 3.5 to 6 times A2's.**  Slower than exact J on H₂O and CH₄ (10.1 against 2.7 s, 21.8 against 7.5 s); faster on TeF₆ (61 against 75 s).
+- An SCF iteration costs about the same as with A2.  Nearly all the extra time is setup: TeF₆ PP 47.8 s against 4.5 s.
+- **Where that setup goes, TeF₆ PP**: the three-index integrals, 19.8 s on 4 cores; and the first density refresh, 21.6 s on ONE core.
+- **Most of that refresh builds the fit's OVERLAP matrix, which only the seed uses.**  The SAD seed is a density on a grid, and `ConstrainedFF::ProjectField` turns it into Coulomb projections through an overlap fit, S⁻¹⟨f|ρ⟩.
+  In a CPU profile of CH₄ PP that matrix is 27 % of the run and the Coulomb metric 9 %.  It still uses the pair store that step (4b) removed from the metric.  A2 pays it too, on far fewer functions.
+- **Peak memory** is at most 1.4 times exact J's on the all-electron cases, and up to 4.9 times on the PP ones (CH₄ PP, 1.1 GB against 0.2).
+
+**What the timings do and do not show**
+- Other programs used under 0.7 cores, except beside H₂O AE exact and A2 at 1e-5 (0.9; those runs take 1 s).
+- C₁₀H₂₂ at 1e-5 ran with 9 GB, because exact J's integral table alone takes 5.3 GB; exact and generated reached that cap.  At 1e-6 all three were short of memory on this 14 GB box, so no times are given.
+- I₂, WF₆ and UF₆ have no exact-J time: exact J was started from the generated run's saved state, because the seed needs A1, which has none of these elements (OpenWork §3B).
+- **UF₆ does not converge on the default recipe** (100 iterations, energy swinging by hundreds of Ha).  With the density step held to 0.2 at first and at most 0.3 it converges in 15 iterations, and those are the runs shown.
+
+**Tests**: `GeneratedRIJ_LDA_eqExactJ` runs both routes to convergence and asks for agreement within ε × atoms: `DZVP_CH4` in the short tier (5 s), and `DZVP_SF6`, `DZVP_TeF6`, `MOLOPT_CH4`, `MOLOPT_TeF6` as `_Long`,
+so nightly (82, 229, 56 and 375 s on one thread).
