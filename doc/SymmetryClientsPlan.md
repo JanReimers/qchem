@@ -294,6 +294,8 @@ A list of operations goes from setup through the Hamiltonian factories to the me
 
 ### The classes
 
+The group theory under this step, and what it asks for after it, is in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (for review; it changes no interface below).
+
 ![from the choice of the group to the folded mesh](diagrams/mesh_symmetry_design.svg)
 
 **`SymmetryRelatedPoints`** (new, qcSymmetry): the partner of `SymmetryRelatedAtoms` for a set of points.  It says which points the group takes into each other, and it averages values over them.  A plain class, not

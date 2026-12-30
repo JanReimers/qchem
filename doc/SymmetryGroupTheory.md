@@ -1,0 +1,333 @@
+# The group theory behind the mesh, and the classes it gives
+
+Lane B, 2026-12-30, for the user's review.  Nothing here is built.  Step 3a of [SymmetryClientsPlan.md](SymmetryClientsPlan.md) goes on beside it, because its interface does not change (section C).
+
+User, 2026-12-30: *"I suspect if you can couch what you just wrote in the language of formal group theory [...] I suspect the correct design will then emerge."* and *"\"our molecules D2h type\" this sounds like
+a historical accident.  We need to handle any molecule, including \"C2v inside Td\"."*
+
+## In short
+
+1. **A run has two groups, and today a molecule uses one for both jobs.**  The IMPOSED group G is what the density must have.  The SORTING group K cuts the orbitals into blocks.  A crystal already has two:
+   G = the space group, K = the translations.  A molecule takes G = K = one of eight small groups, and that is the historical accident.
+2. **Every block has its own group**: the operations that take the block into itself.  The block is sampled at one point per set of points that ITS OWN group relates.  Two blocks share a mesh exactly when their
+   own groups are the same.
+3. **No new kind of mesh is needed for degenerate orbitals, and no template on the degeneracy.**  The number of partners is a run-time count, and it already exists: `GetDegeneracy()`.
+4. **Recommended for molecules: K = G, the whole point group**, as the atom does already with the whole sphere.  Then all blocks have the same own group, one mesh serves them all, and no question of normality
+   arises.  Crystals keep K = translations.  The sampler is the same code for both.
+5. **3a, 3b and 3c keep their interfaces.**
+
+The user's questions, answered:
+
+| Question | Answer |
+|---|---|
+| "does that mean the carrier space of the irrep is 1D?" | Yes.  Each function of such a block goes to a number times itself. |
+| "So we need a more sophisticated mesh type when the irrep carrier space >1D?" | No.  The mesh stays the same.  The product to integrate becomes a sum over the partners (A3). |
+| "SHould we use an integer template parameter to express carrier space D in code?" | No.  D is 1 to 5 for a molecule, 2l+1 for an atom, and known only at run time.  It is a longer loop, not another type. |
+| "k points are just irreps ... but they can grouped .. by symmetry?" | Yes.  They are the irreps of the translations.  The rotations carry one to another; such a set is a star. |
+| "Each irrep has its own folding?" | Yes, by its own group. |
+| "Sometime irreps can share a mesh because the folding lands in same place?" | Yes, exactly when their own groups are equal.  When one own group is part of another, the smaller mesh is part of the larger one. |
+
+![two groups, blocks, own groups, meshes](diagrams/symmetry_blocks.svg)
+
+---
+
+## A. The theory
+
+### A1. The words
+
+| Symbol | Meaning |
+|---|---|
+| G | the imposed group: the operations g that map the structure onto itself and that the density is made to have.  \|G\| is their number |
+| M(g) | what g does to the orbitals: a matrix over the basis functions.  `Representation::Image` applies it |
+| K | the sorting group, a subgroup of G |
+| irrep | an irreducible representation of a group: a kind of behaviour under the operations that cannot be split further.  Its functions come in sets of d partners that turn into each other |
+| d | the dimension of the irrep: the dimension of its carrier space, the number of partners.  "s" has 1, "p" has 3 |
+| χ | the label of a block: which irrep of K its functions belong to.  For d = 1 it is a number χ(k) of size 1 for each k in K |
+| gχ | the label that a block gets when g is applied to its functions |
+| star of χ | all the different labels gχ |
+| own group of χ, G_χ | the operations with gχ = χ.  The books say "little group" (crystals) or "inertia group" |
+| N | the number of points of the full mesh, which G maps onto itself |
+
+### A2. Which operations a block has
+
+K sorts the orbitals.  An operation g of G carries block χ to block gχ, with (gχ)(k) = χ(g⁻¹kg).  So the blocks fall into stars, and
+
+    (blocks in the star of χ) × |G_χ| = |G|.
+
+All blocks of one star hold the same information.  Solve one, and the operations give the others.  This is what a crystal does when it solves one k-point of each star; it is just as true for a molecule.
+
+**The rule for the mesh.**  The density of block χ, ρ_χ(r) = Σ_ij D_ij φ_i(r) φ_j(r)*, is to be averaged over G in the end.  Averaging first over the own group changes nothing, because the own group is part of G:
+
+    average_G of ρ_χ[D]  =  average_G of ρ_χ[D̄],     D̄ = the average of M(g) D M(g)⁺ over g in G_χ.
+
+ρ_χ[D̄] has the full symmetry of G_χ.  So it is enough to know it at one point of each set that G_χ relates.  In the other direction, the matrix of a symmetric potential v,
+
+    F_ij = Σ_points w v φ_i* φ_j  =  the same average over G_χ of the sum over one point per set, with the summed weights of the set.
+
+Both are exact for ANY D, symmetric or not.  Both averages use matrices that the block already has.
+
+**When the averages are free.**  An operation of K multiplies every function of a one-dimensional block by the same χ(k), and χ(k)χ(k)* = 1: it leaves every product alone.  So only the operations of G_χ that are
+not in K do any work.  Today's molecules have G = K, so there is nothing to average.  At Γ of a crystal every rotation works.
+
+### A3. More than one partner (d > 1)
+
+Let the block be sorted by an irrep with d partners: functions φ_im, with i the copy and m = 1..d the partner.  An operation mixes partners with a unitary d × d matrix and never touches i.  Two facts follow:
+
+- **The sum over partners is symmetric.**  Σ_m φ_im(r) φ_jm(r)* is unchanged by every operation, because the matrix is unitary.  So one point per set is again enough.
+- **All partners have the same matrix, and different irreps do not mix** (Schur's lemma).  So one n × n matrix is solved for all d partners, with n the number of copies:
+
+        F_ij = (1/d) Σ_m Σ_sets w v φ_im φ_jm*
+
+  Here is all that d changes in the code: the table of orbital values has d columns per point instead of one.  One partner alone is wrong.
+
+**The atom has done this all along.**  Its group is every rotation, K = G, d = 2l+1, and all directions are one set: one direction is left, the radial mesh.  The density in an l block is the sum over m.
+
+### A4. k and −k, and spin flips
+
+- **Time reversal.**  Without a magnetic field and without spin-orbit coupling the orbitals at −k are the complex conjugates of those at k, with the same density.  So an operation that takes k to −k also belongs to the
+  own group, with a complex conjugation in D̄ and F̄.  In a crystal with inversion that doubles the saving at every k that is not its own opposite.
+- **Spin flips.**  In an antiferromagnet some operations also exchange up and down.  A block then has the label (χ, spin).  Its own group holds the operations that keep both.  An operation with a flip carries
+  the up block to a down block: the down density need not be sampled at all, it is read off the up block at the related points.
+
+### A5. Two examples side by side
+
+They have the same shape: K has 8 elements in both, and G has 48.
+
+| | crystal: fcc, 2×2×2 k mesh | molecule: SF₆ |
+|---|---|---|
+| G | 48 rotations (O_h), with the translations | 48 operations (O_h) |
+| K | the 8 translations | the 8 operations of D₂h |
+| blocks | 8 k-points | 8 irreps |
+| stars and own groups | Γ: 1 block, 48<br>X: 3 blocks, 16<br>L: 4 blocks, 12 | A_g: 1 block, 48<br>A_u: 1 block, 48<br>B₁g, B₂g, B₃g: 3 blocks, 16<br>B₁u, B₂u, B₃u: 3 blocks, 16 |
+| solved today | 3 blocks, each on all N points | 8 blocks, each on N/8 points |
+| the theory asks for | 3 blocks, on N/48 + N/16 + N/12 = N/6 | 4 blocks, on N/48 + N/48 + N/16 + N/16 = N/6 |
+
+So today the crystal uses the stars and not the own groups, and the molecule uses neither.  The same class can serve both.
+
+### A6. When K is not normal: C₂v inside T_d
+
+gχ needs g⁻¹kg to lie in K again.  When that holds for every g in G, K is called normal in G.  The translations of a crystal always are.  C₂v in T_d is not: a three-fold turn moves its axis elsewhere.
+
+This does **not** make anything wrong.  Take only the operations that do map K onto itself (the normaliser of K) and proceed as before.  A2 holds, since those operations are still part of G.  One only saves less.
+For methane:
+
+| sorting group K | normal in T_d? | blocks, with the order of the own group | blocks to solve | samples, orbitals × points |
+|---|---|---|---|---|
+| C₂v (today's choice) | no, its normaliser is D₂d (8 operations) | A₁: 8, A₂: 8, B₁ and B₂ exchanged: 4 each | 3 | 4.3 N |
+| D₂ | yes | A: 24, B₁ B₂ B₃ exchanged: 8 each | 2 | 1.4 N |
+| T_d itself | yes | every block: 24 | 4 small ones | 1.4 N |
+
+### A7. Corrections to what was said before
+
+- "conjugating irreps of K needs K normal in G": needed for the whole star, not for a correct result (A6).
+- "partner-summed products are invariant, Schur": the invariance comes from the matrices being unitary.  Schur's lemma gives the other half: equal matrices for all partners.
+- "one-dimensional **real** irreps": complex ones do as well.
+- **New, and it matters: averaging over G asks more of the density than sorting by K does.**  With a closed shell the answer is the same.  With a partly filled degenerate level (CH₄⁺) G spreads the electrons evenly over the
+  partners, as our open-shell atoms do, while K may leave the hole in one of them: another state, with another energy.  So G is a choice of MODEL and must be stated and reported.  K is only a matter of speed.
+
+---
+
+## B. Any point group for molecules
+
+### B1. What stops us today
+
+| Where | The limit | A real limit? |
+|---|---|---|
+| `CharacterTable`, `AbelianGroup` | eight groups with characters +1 and −1 | convenience.  `IsotypicDecomposition` already finds the irreps and characters of any group from the matrices alone, without tables (made for +U) |
+| `DetectPointGroup` | returns the name and some counts, not the list of operations | convenience.  The axes and planes it finds generate the list |
+| `SALCs` | one column per function, no partners | convenience |
+| `Molecule::Irrep::GetDegeneracy()` | always 1 | convenience.  Filling, energies and gates already work with 2l+1 for atoms and the star for crystals |
+| integrals | none.  J, K and the one-electron matrices are made over the raw functions and then cut into blocks | no limit |
+| the mesh: `SymmetryAxes` | only operations that change signs along three axes; one Lebedev set in one orientation for all atoms | half.  See B3 |
+
+The reason written down at the time (`OldPlans/MolecularSymmetryPlan.md`, decision 2) was convenience: "no degenerate-irrep / partner-function bookkeeping".  It also asked for a design that lets the other groups in later.
+
+### B2. The two routes
+
+| | (i) K = G | (ii) K a small group, then average over the own group |
+|---|---|---|
+| blocks | one per irrep of G; partners never solved twice | one per star, larger |
+| meshes | one for all blocks | one per different own group |
+| averages of D and F | none | needed, with M(g) of each block |
+| normality | no question | decides how much is saved |
+| C₃, C₅, C₆ axes | included | K would need complex characters, so complex orbitals; or K stays small and the saving is lost (NH₃, BF₃, benzene gain nothing) |
+| levels | named by the true irrep, exactly degenerate | split into pieces that are equal only to roundoff |
+| new code | partner columns; naming of irreps; the fill of a degenerate level (exists for atoms) | averages and stars for molecules |
+| who does it today | the atom | the crystal (stars, not yet the own groups) |
+
+**Recommendation: (i) for molecules.**  (ii) stays the right one for crystals: the translations must sort, because the k mesh does.  A crystal could sort further by the irreps of its own groups.  With screw axes and glide planes
+those are of a harder kind ("projective").  That is a separate step and nothing here blocks it.
+
+What changes for a block in route (i) is small, because everything two-electron and one-electron goes over the raw functions:
+- the one-electron and Fock blocks, OᵀFO, need the columns O of ONE partner: as now;
+- the density handed up, O D Oᵀ, becomes a sum over the partners;
+- the table on the mesh gets d columns per point.
+
+One trap: groups with a turn and no mirror through it (C₃, C₃h, T, T_h) have pairs of irreps that are each other's complex conjugates.  With real functions such a pair looks like one irrep with d = 2, but its matrices may have an
+extra, antisymmetric part.  Treat the pair as one real block of size 2n, or as one complex block of size n.  It is the same thing as k and −k.  A check for it is in the test set.
+
+**Linear molecules** (C∞v, D∞h).  The group is infinite, but the functions stop at some l.  A C_nv or D_nh with n > 2·l_max then sorts exactly as the infinite group does, for the orbitals and for their products.  So: a finite group, with
+n chosen from the basis.  The names σ, π, δ come from the character.  On the mesh it is one or two values of the angle around the axis.
+
+**Icosahedral** (I_h): d goes up to 5, 120 operations.  Nothing special in the theory.  The mesh needs B3.
+
+### B3. The mesh for any group
+
+A mesh around the atoms has the symmetry of G when each atom's directions have the symmetry of the operations that fix THAT ATOM, and the atoms of one set carry turned copies of each other.  So only the site groups matter:
+
+| Site group | Directions | Examples |
+|---|---|---|
+| part of O_h, in any orientation (C₂v, C₃v, C₄v, D₃d, T_d, ...) | the Lebedev set, turned to fit the site | every atom of NH₃, CH₄, SF₆ and benzene; the F of BF₃ |
+| not part of O_h (D₃h, C₅v, C₆v, C∞v, ...) | a rule made for the group (`MakeInvariantAngularMesh`, which the crystals use), or a product rule around the axis | the B of BF₃; icosahedral clusters; every atom of a linear molecule |
+
+So benzene needs no new directions, although its own group D₆h is not part of O_h.  `MakeInvariantAngularMesh` takes any list of rotations; so far it has served the sites of crystals only.
+
+---
+
+## C. The classes
+
+| Class | Library | Its one job |
+|---|---|---|
+| `StructureSymmetry` (exists) | qcSymmetry | the group G with its atoms.  A block's own group is again one of these |
+| `SymmetryRelatedPoints` (3a) | qcSymmetry | which points a group relates; averages values over them |
+| `Mesh` (exists) | qcMesh | points and weights, nothing else.  The mesh of the representatives is a plain `Mesh` |
+| `MeshPerGroup` (new, replaces `FoldedMesh`) | qcMesh | owns the full mesh and one reduced mesh per different own group |
+| the sorted blocks (today `SALCs`) | qcSymmetry | K's work: the columns per block, the number of partners, the own group, one block per star |
+| `Representation` (exists; every orbital block is one) | qcSymmetry | what an operation does to the block's matrices: D̄ and F̄ |
+
+**The one question a block asks**: "which points do I need, with my own group?"
+
+```cpp
+class MeshPerGroup
+{
+public:
+    MeshPerGroup(std::shared_ptr<const Mesh> full, StructureSymmetryPtr imposed, const std::vector<StructureSymmetryPtr>& ownGroups);
+    const Mesh& MeshFor(const StructureSymmetry& own) const;     // equal own groups get the same object
+    ...                                                          // and the related points of G, for the final average
+};
+```
+
+All reduced meshes are made in the constructor, from the list of blocks.  Equal groups are found by comparing the operations (`SameOperations`, in the plan already), not by pointer.  Each set is represented by its lowest point number, which makes the meshes of
+nested groups nested.  Fields such as ρ and v then live on the representatives of G only: a block with a smaller own group adds the points of one G set together, weighted by the size of its own sets.
+
+How each kind fills it in:
+
+| | own groups | d | averages |
+|---|---|---|---|
+| free run | the identity | 1 | none; every point |
+| atom | all rotations | 2l+1 | none; one direction |
+| molecule, route (i) | G for every block | 1 to 5 | none |
+| crystal | that of k, and of k → −k | 1 | over the own group |
+
+No branch on the kind is left in the samplers.
+
+**Hub changes this needs, each for its own ruling, none in 3a**
+
+| Hub face | Change | When |
+|---|---|---|
+| `BasisSet.Fit_Types` | `FitQuadrature = qcMesh::FoldedMesh` goes; a fit basis gets a plain `Mesh` | when `FoldedMesh` goes, after 3b |
+| `IrrepBasisSet` | a block says its own group: `virtual StructureSymmetryPtr OwnGroup() const=0;` | with the first crystal that uses it |
+| `Symmetry.Representation` | an image with a complex conjugation, for k → −k | later, a factor up to 2 |
+| `BasisSet.IrrepFoldRecord` | `IrrepFoldTransform::SALC(O)` takes the columns of all partners | with route (i) |
+
+**Effect on step 3**
+
+- **3a: no change.**  An own group is a `StructureSymmetry`, and `RelatedPoints` is a question to that class.  So it works for an own group as it does for G.  It costs one more search of the points per different own group;
+  should that ever show, the points related by G can hand out those of a subgroup without a search, as an added function.
+- **3b: no change in the interface, one rule**: the group that setup hands to the mesh is G, the imposed one.  Today that is also K, so nothing moves.
+- **3c: no change**, but it becomes more useful: "directions about an atom" is exactly the site group of B3.  Its tests should include a D₃h and a C₅v site.
+
+---
+
+## D. The tests
+
+### D1. What we have
+
+| Molecule (group) | Tests | What they exercise |
+|---|---|---|
+| CH₄ (T_d), SF₆, TeF₆ (O_h) | 8 SCF tests in `IntegrationTests/M_DFT.C` | FREE runs: no blocks, no fold.  They test the Coulomb fit, the seed and the energy |
+| CH₄ (T_d → C₂v) | `FoldAudit...CH4_LDA` | the only imposed SCF I found on a molecule whose group is neither one of the eight nor linear: energy and matrices, folded against unfolded |
+| O₂, N₂ (D∞h → D₂h) | imposed O₂ and N₂ runs, two O₂ fold audits, the folded XC force | energies, a triplet, a force; always through D₂h |
+| NH₃ (C₃v → C_s), SF₆ (O_h → D₂h) | `MolecularPointGroupMesh` | the mesh alone.  The NH₃ test asserts that a three-fold axis is REFUSED: it turns round with this work |
+| CH₄, BF₃, allene, XeOF₄, SF₆, NH₃ | `M_SALC.C` | the blocks alone, for the small subgroup, in many orientations |
+| CH₄, NH₃, benzene, CO₂, C₆₀'s shape | `M_PointGroup.C` | naming the group and finding axes |
+
+So no test runs an SCF with a three-fold or higher axis imposed, none has a block with partners, and none has an imposed force on a molecule beyond the eight groups and the linear ones.
+
+### D2. Proposed molecules
+
+| Molecule | Group | Why this one |
+|---|---|---|
+| NH₃ | C₃v, 6 | the smallest with d = 2 |
+| BF₃ | D₃h, 12 | a site that no Lebedev set fits |
+| CH₄ | T_d, 24 | d = 3; C₂v inside T_d, the case that is not normal |
+| SF₆ | O_h, 48 | the largest saving of the common groups; the same shape as an fcc crystal |
+| C₆H₆ | D₆h, 24 | sites that fit although the group does not.  Long tier, or a fixed density |
+| C₂H₂ | D∞h | linear, with a π level; O₂ triplet beside it as the open shell |
+| He₁₂ on an icosahedron | I_h, 120 | cheap: no physics in it, only the group, d up to 5.  Fixed geometry, not a minimum |
+| CH₄⁺ | T_d | the partly filled degenerate level: imposed and free are different states, and the run says so |
+| B(OH)₃ | C₃h | the pair of complex irreps |
+
+### D3. What each test claims
+
+1. **Theory, in qcSymmetry's own unit tests**, for every group above, with s, p and d functions, no SCF: the blocks add up to the basis; density and matrix from the reduced mesh equal the full sums for a random D.
+2. **Mesh**: every operation maps it onto itself; the molecule in a random orientation gives the same integral.
+3. **SCF, closed shell**: imposed = free, within the run's ε; partners exactly degenerate; the same in a random orientation.
+4. **Force**: imposed = free at the same geometry, and equal to the finite difference of the energy.
+5. **Most of 3 and 4 on a saved density**, by the rule on fixed-D tests; one full SCF per claim that needs one.
+
+Planted errors that must turn a test red: one partner left out of the sum; G used for a block that only a part of G keeps; the average over the own group left out; the weights not summed over the set; the set's turned copy of
+the directions left unturned; a complex pair treated as an ordinary d = 2; a level with d partners filled as if d were 1.
+
+---
+
+## E. The saving
+
+### E1. Counted
+
+Model sets: s, p and d functions on the heavy atoms, s and p on hydrogen and helium.  "Work" is n² × points for the density and matrix on the mesh, in units of N.  The last columns are the sum of n³, for the diagonalisations.
+
+| Molecule | functions | work: free | today, small group | small group + own groups + stars | whole group (i) | n³ today | n³ (i) |
+|---|---|---|---|---|---|---|---|
+| NH₃ | 29 | 841 | 230 | 230 | 44 | 7859 | 1730 |
+| BF₃ | 56 | 3136 | 242 | 242 | 45 | 19136 | 3806 |
+| CH₄ | 34 | 1156 | 90 (C₂v) | 45 (C₂v), 12 (D₂) | 8.1 | 4426 | 568 |
+| SF₆ | 102 | 10404 | 212 | 35 | 17 | 33534 | 3459 |
+| C₆H₆ | 114 | 12996 | 254 | 254 | 48 | 41202 | 7996 |
+| CO₂ (as D₈h) | 42 | 1764 | 39 | 20 | 8.0 | 2844 | 1710 |
+| He₁₂ | 60 | 3600 | 63 | 21 | 1.5 | 4590 | 186 |
+
+The table of orbital values (memory) shrinks from N × n/|K| to N × n/|G|: a factor 3 for NH₃, BF₃ and benzene, 6 for CH₄ and SF₆.
+
+Crystals, from the own groups alone (samples today / samples needed; 48 rotations, k and −k counted): Γ 48, 2×2×2 18, 3×3×3 14, 4×4×4 11, 6×6×6 7.  For general points; real meshes at Γ reach NaF 44, Si 45, Li 34 (of 48), and MnO 23 of 24, MnO₂ 15.6 of 16.
+
+### E2. What a whole run gains: much less
+
+- **Crystals.**  The XC mesh takes 51 % of the wall time of a NaF Γ run, 33 % of MnO, 28 % of Li k666 and 24 % of MnO₂ + U (nightly log of 2026-12-30, read, not run by me).  So the whole run gains at most a factor 1.3 to 2.
+- **Molecules.**  For SF₆ with exact exchange, building the integrals takes 31 s and the whole SCF 2.5 s (`Records/MolecularSymmetryJK.md`): there the gain is nearly nothing, and integrals unique under the group would be the lever.  With a local functional
+  and the Coulomb field on the mesh the share is larger; I have not measured it.
+- So for molecules the reasons are mostly correctness and the interface: true irreps, exact degeneracies, any molecule.  For crystals it is time and memory.
+
+### E3. How to measure it
+
+The same deck three times: free, the small group, the whole group; serial, on a quiet box.  From the run's own report: points and sets per own group, the time of the orbital tables, of the density and matrix on the mesh, of the diagonalisations, of the whole run,
+and the peak memory.  First NH₃, CH₄ and SF₆ with LDA, then NaF Γ and Li k666.
+
+---
+
+## What was checked, and how
+
+Small Python models with the real group operations, a random mesh made complete under G, and a random density matrix without any symmetry:
+
+- the seven molecules of E1: density and matrix from the own groups equal the full sums to 1e-10 or better, for each block, normal K or not; for route (i) the matrix agrees to 3e-12 or better, and with one partner alone it is wrong by 40 to 120 %;
+- a two-dimensional crystal with 8 operations and 4 k-points: density to 3e-14, matrix to 1e-15;
+- a one-dimensional crystal with inversion: k and −k to 3e-15 (2.6 off without the average); the down density read off the up block to 4e-15.
+
+Not checked: anything in our own C++ code; projective irreps; the complex pair beyond seeing that it appears as d = 2.
+
+## Decisions, in this order
+
+1. **Two groups instead of one**, and for molecules K = G (route i)?
+2. When a molecule's G is not one of the eight: does "impose symmetry" mean the whole group from then on, or must the deck ask for it?  It matters only for open shells (A7).
+3. The four hub changes, each when its step comes.
+4. The order after step 3: `FoldedMesh` out, own groups for crystals, whole group for molecules.  The first gains no time, the second the most, the third any molecule.
