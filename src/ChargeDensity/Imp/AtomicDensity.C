@@ -35,13 +35,49 @@ static const nlohmann::json& database(const std::string& dbfile)
 
 //----------------------------------------------------------------------------------- RadialDensity
 
+//! One segment of the interpolated table, rho(s) = a + b s, and its two moments over [x,y] inside it.
+struct Line
+{
+    double a, b;
+    Line(double r0, double r1, double rho0, double rho1) : a(0), b((rho1-rho0)/(r1-r0)) {a=rho0-b*r0;}
+    double Moment1(double x, double y) const {return a*(y*y-x*x)/2.0         + b*(y*y*y-x*x*x)/3.0;}           // int rho s ds
+    double Moment2(double x, double y) const {return a*(y*y*y-x*x*x)/3.0     + b*(y*y*y*y-x*x*x*x)/4.0;}       // int rho s^2 ds
+};
+
 RadialDensity::RadialDensity(double rmin, double rmax, std::vector<double> rho)
     : itsMesh(qcMesh::MakeRadial({.radial=qcMesh::RadialKind::Log, .nRadial=(int)rho.size(),
                                   .logStart=rmin, .logStop=rmax}))
     , itsRho(rho.size(), rho.data())   // tabulated rho on the mesh nodes
     , itsCharge(4.0*π*qcMesh::Integrate(itsMesh, itsRho))   // 4*pi*int r^2 rho dr (weights fold r^2)
+    , itsInner(itsRho.size(), 0.0)
+    , itsOuter(itsRho.size(), 0.0)
 {
     assert(itsRho.size()==itsMesh.size());
+    const rvec_t& R=itsMesh.R();
+    const size_t  n=R.size();
+    if (n==0) return;
+    itsInner[0]=itsRho[0]*R[0]*R[0]*R[0]/3.0;   // the flat core
+    for (size_t i=1; i<n; i++) itsInner[i]=itsInner[i-1]+Line(R[i-1],R[i],itsRho[i-1],itsRho[i]).Moment2(R[i-1],R[i]);
+    for (size_t i=n-1; i-->0;) itsOuter[i]=itsOuter[i+1]+Line(R[i],R[i+1],itsRho[i],itsRho[i+1]).Moment1(R[i],R[i+1]);
+}
+
+size_t RadialDensity::Segment(double r) const
+{
+    const rvec_t& R=itsMesh.R();
+    size_t lo=0, hi=R.size()-1;
+    while (hi-lo>1) { size_t mid=(lo+hi)/2; if (R[mid]<=r) lo=mid; else hi=mid; }
+    return lo;
+}
+
+double RadialDensity::Potential(double r) const
+{
+    const rvec_t& R=itsMesh.R();
+    const size_t  last=R.size()-1;
+    if (r>=R[last]) return 4.0*π*itsInner[last]/r;
+    if (r<=R[0])    return 4.0*π*(itsRho[0]*(r*r/3.0 + 0.5*(R[0]*R[0]-r*r)) + itsOuter[0]);   // inside the flat core
+    const size_t lo=Segment(r);
+    const Line   seg(R[lo],R[lo+1],itsRho[lo],itsRho[lo+1]);
+    return 4.0*π*((itsInner[lo]+seg.Moment2(R[lo],r))/r + itsOuter[lo+1]+seg.Moment1(r,R[lo+1]));
 }
 
 double RadialDensity::operator()(double r) const
@@ -50,8 +86,7 @@ double RadialDensity::operator()(double r) const
     if (r<=R[0])            return itsRho[0];         // flat core clamp
     if (r>=R[R.size()-1])   return 0.0;              // stored tail is already ~0
     // bracket r between mesh nodes (monotonic) and linearly interpolate
-    size_t lo=0, hi=R.size()-1;
-    while (hi-lo>1) { size_t mid=(lo+hi)/2; if (R[mid]<=r) lo=mid; else hi=mid; }
+    const size_t lo=Segment(r), hi=lo+1;
     double f = (r-R[lo])/(R[hi]-R[lo]);
     return itsRho[lo]*(1.0-f) + itsRho[hi]*f;
 }
@@ -177,6 +212,11 @@ RecentredAtomicDensity::RecentredAtomicDensity(std::shared_ptr<const RadialDensi
 double RecentredAtomicDensity::operator()(const rvec3_t& r) const
 {
     return (*itsRadial)(norm(r-itsR));
+}
+
+double RecentredAtomicDensity::Potential(const rvec3_t& r) const
+{
+    return itsRadial->Potential(norm(r-itsR));
 }
 
 rvec3_t RecentredAtomicDensity::Gradient(const rvec3_t& r) const
