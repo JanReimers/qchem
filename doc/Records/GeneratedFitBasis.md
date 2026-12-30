@@ -281,7 +281,7 @@ Our own ladder cut to l ≤ 3 and l ≤ 4, at r5:
 ## 5a. The generator in the library
 
 `qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit` (`src/BasisSet/Gaussian/PG_Cart/AtomicCholeskyFit.C`), 2026-12-26.  Input: one element's
-orbital LMultiplets, τ and the l cap.  Output: fit LMultiplets, in the convention of a basis file.  It knows no molecule, density, SCF or deck, and nothing calls it yet.
+orbital LMultiplets, τ and the l cap.  Output: fit LMultiplets, in the convention of a basis file.  It knows no molecule, density, SCF or deck; a run reaches it through the fit factory (section 12).
 
 - **The integrals.**  The product of two contracted functions on one centre is itself a Cartesian contracted function, so the four-centre
   (μν|λσ) of one atom IS our two-centre fit metric over the candidate products.  No four-centre code is involved.
@@ -650,3 +650,17 @@ The charge missed is between atoms, and nearly all of it is p × p (P₄ 6.9e-6 
 - **Copying the outermost p exponent as well** is still "copy the exponents we know", with no table.  Tried on six (`scripts/fit_parent_probe.py`, l ≤ 6, to d): H₂O 7.3e-7 → 5.2e-7 (+40 % functions),
   SF₆ 1.4e-7 → 4.7e-8 (+15 %), C₅H₁₂ 3.5e-6 → 9.9e-7 (+50 %), TeF₆ AE 1.1e-7 → 8.6e-8 (+11 %).  To d and f, TeF₆ AE gets worse (4.4e-7) and C₅H₁₂'s metric fails the Cholesky.
   **Not adopted: it changes the ruled rule, so it is the user's call**, and it matters only at ε = 1e-6.
+
+## 12. In a run (step 4c, landing 1; lane H 2026-12-29)
+
+- **How to ask for it**: `coulomb.auxBasis "generated"`, or the block `coulomb.generated {tau, lMax, addedL}` (`doc/InputDeck.md`).  It is not the default of anything: an unnamed Auxiliary fit is
+  still the A2 file (a later question for the user).
+- **Who decides what**: the policy `GeneratedCoulombFit` (`src/Calculation/GeneratedFitPolicy.C`) turns the accuracy into τ and the l cap by section 8's two lines, and a stated value wins; the added l
+  is 1 unless stated.  The numbers reach the basis as `FitRecipe_CD::generated`, and the Cartesian Gaussian set makes the fit from its own functions, after any trim.  A second policy,
+  `GeneratedCoulombFitMemory`, compares the size of the three-index integrals with the machine's memory.
+- **Refused by name**: libcint, spherical orbitals (landing 3), atoms, solids.
+- **Checked** (H₂O, DZVP all-electron, LDA, ε 1e-5): at the exact-J run's own D the fit is below the exact E_H by under 4e-6 Ha (with GTH-MOLOPT 6.4e-7), and a tighter τ only lowers the error; its own SCF
+  agrees with the exact-J one within the 3e-5 target, for LDA and for HF.  The Hartree force at fixed D is the finite difference of the fitted energy at l ≤ 6.
+- **A known false alarm**: `CoulombFitResidual` compares with the delta-route J, whose own mesh error is larger than this fit's.  On that H₂O run it reports 3.4e-5 Ha and warns "over the target", where the
+  exact measure gives 2.6e-6.  Landing 2 replaces it by `ExactHartree`.
+- **Known cost**: a geometry run makes the set again at every point, though it depends on the elements only.
