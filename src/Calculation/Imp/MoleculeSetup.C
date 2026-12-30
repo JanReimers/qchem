@@ -149,7 +149,7 @@ static void ChooseCoulombRoute(Hamiltonian::CoulombRoute& c, const Structure& po
     point.ForEachSite([&](int Z, const auto&, bool){ N+=CountBasisFunctions(z.bsdFile, Z, z.spherical); Zmax=std::max(Zmax,Z); atoms++; });
     in.blockSizes={N};
     const double L=z.angularDegree;
-    in.meshPoints=double(atoms)*z.nRadial*(L+1.0)*(L+1.0)/3.0;   // the delta-J audit's predictor (MoleculeCalculation::CheckCoulombFit)
+    in.meshPoints=double(atoms)*z.nRadial*(L+1.0)*(L+1.0)/3.0;   // predicted: a Lebedev rule of degree L has about (L+1)^2/3 points
     in.allElectron=z.allElectron; in.Zmax=Zmax;
     in.exactBytes=policy::PredictERI4Bytes(in.blockSizes, policy::ERI4Tensors::DirectOnly).high;
     // The DETERMINISTIC budget (QueryMemoryBudget: the nearest cgroup limit, else MemTotal), never the live figure: this choice changes the

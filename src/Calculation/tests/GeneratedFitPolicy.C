@@ -1,6 +1,7 @@
 // File: Calculation/tests/GeneratedFitPolicy.C  Policy GeneratedCoulombFit: the starting table, a stated setting wins, the refusals, the RAM row;
 // and the molecule setup's door to it.
 #include "gtest/gtest.h"
+#include <cmath>
 #include <functional>
 #include <limits>
 #include <stdexcept>
@@ -9,6 +10,7 @@
 
 import qchem.GeneratedFitPolicy;
 import qchem.MoleculeSetup;
+import qchem.MoleculeCalculation;
 import qchem.AtomSetup;
 import qchem.AuditFootprint;
 import qchem.Policy;
@@ -148,4 +150,56 @@ TEST(GeneratedFitPolicy, TheSetupsRefuseWhatHasNoGeneratedFit)
     EXPECT_NE(refused(o),"") << "the delta route has no fit basis";
     o.coulomb.fit=Hamiltonian::CoulombFit::Auto; o.coulomb.route=Hamiltonian::HartreeRoute::Exact;
     EXPECT_NE(refused(o),"") << "nor has the exact J";
+}
+
+// THE COULOMB-FIT CHECK (policy CoulombFitResidual) is the fit's exact error: the number coulombAudit gets from the four-centre J at the same D.
+namespace
+{
+struct Checked { rpt::json seed, converged; double audited=0.0; bool nestedRun=false; };
+Checked CheckOf(const RunOptions& o)
+{
+    Checked r;
+    rpt::ClearGlobal();
+    rpt::Begin("CoulombFitCheck");
+    {
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), o)).TakeValue();
+        EXPECT_TRUE(calc->Converge());
+        for (const auto& row : policy::Rows(rpt::CurrentRunReport(), "CoulombFitResidual"))
+            (row.at("detail").at("when")=="seed" ? r.seed : r.converged)=row;
+        for (auto it=rpt::GlobalReport().begin(); it!=rpt::GlobalReport().end(); ++it) r.nestedRun = r.nestedRun || it.key().starts_with("coulomb fit check");
+        r.audited=calc->CoulombAudit({.route=Hamiltonian::HartreeRoute::Exact}).ΔE_H;
+    }
+    rpt::End();
+    return r;
+}
+} //namespace
+
+TEST(CoulombFitCheck, IsTheErrorAgainstTheFourCentreJ)
+{
+    const Hamiltonian::CoulombRoute a2{.fit=Hamiltonian::CoulombFit::Auxiliary}, generated{.auxBasis=kGeneratedCoulombFit};
+    const auto lda=[](const Hamiltonian::CoulombRoute& c){return RunOptions{.model=Hamiltonian::Model::LDA, .coulomb=c, .molecule={.basis="dzvp"}};};
+    RunOptions hf=lda(a2); hf.model=Hamiltonian::Model::HF;   // RI-J HF has no mesh, and the same check
+    struct Case { const char* name; RunOptions o; bool over; };
+    for (const Case& c : {Case{"LDA, A2 file",lda(a2),true}, Case{"LDA, generated",lda(generated),false}, Case{"HF, A2 file",hf,true}})
+    {
+        SCOPED_TRACE(c.name);
+        const Checked r=CheckOf(c.o);
+        ASSERT_FALSE(r.seed.is_null()); ASSERT_FALSE(r.converged.is_null());
+        EXPECT_FALSE(r.nestedRun) << "no reference Hamiltonian";
+        const double error=r.converged.at("detail").at("error").get<double>();
+        EXPECT_GT(error, 0.0);
+        EXPECT_NEAR(error, std::fabs(r.audited), 2e-7) << "the probe may leave out 1e-7";
+        for (const rpt::json* row : {&r.seed,&r.converged}) EXPECT_EQ(row->at("verdict"), c.over ? "warn" : "choose");
+        EXPECT_EQ(r.converged.at("reason").get<std::string>().find("\"generated\"")!=std::string::npos, c.over) << "a tabulated set over the target is pointed at the generated one";
+    }
+}
+
+TEST(CoulombFitCheck, AtAccuracyZeroItStatesTheErrorAndNoVerdict)
+{
+    RunOptions hf{.model=Hamiltonian::Model::HF, .coulomb={.fit=Hamiltonian::CoulombFit::Auxiliary}, .molecule={.basis="dzvp"}};
+    hf.accuracy.eps=0.0;
+    const Checked r=CheckOf(hf);
+    ASSERT_FALSE(r.converged.is_null());
+    EXPECT_EQ(r.converged.at("verdict"), "choose");
+    EXPECT_NE(r.converged.at("reason").get<std::string>().find("no target"), std::string::npos);
 }
