@@ -460,10 +460,22 @@ TEST(MOLOPT_H2O, GeneratedRIJ_LDA_eqExactJAtFixedD)
 {
     (void)GeneratedFitAtFixedD({.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp_molopt_gth"}}, {1e-6}, 1e-6);
 }
-// Spherical orbitals: the fit is still whole Cartesian products,, so the same bound holds.
+// Spherical orbitals: the fit is still whole Cartesian products, so the same bound holds.
 TEST(MOLOPT_H2O, Sph_GeneratedRIJ_LDA_eqExactJAtFixedD)
 {
     (void)GeneratedFitAtFixedD({.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp_molopt_gth", .angular=BasisSet::Gaussian::Angular::Spherical}}, {1e-6}, 1e-6);
+}
+// The generated fit's own SCF, on the mesh the exact-J run ended on, so the two differ in the Hartree alone.
+static void GeneratedFitSCFAgreesWithExactJ(const char* molecule, RunOptions o, const MoleculeCalculation& exact)
+{
+    const auto structure=qchem::StructureData::GetMolecule(molecule);
+    const double target=o.accuracy.eps*structure.GetNumAtoms();
+    o.coulomb={.fit=Hamiltonian::CoulombFit::Auxiliary, .auxBasis=kGeneratedCoulombFit};
+    o.quadratureMesh=exact.SizedSetup()->quadratureMesh;
+    auto fitted=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(structure, o)).TakeValue(); (void)fitted->Converge();
+    ASSERT_TRUE(fitted->Result());
+    EXPECT_NEAR(fitted->Energy(), exact.Energy(), target);
+    EXPECT_LT(fitted->Energy(), exact.Energy()+1e-8) << "a fitted J lowers the energy";
 }
 TEST(DZVP_H2O, GeneratedRIJ_LDA_eqExactJ)
 {
@@ -473,14 +485,23 @@ TEST(DZVP_H2O, GeneratedRIJ_LDA_eqExactJ)
     const Hamiltonian::CoulombRoute generated{.fit=Hamiltonian::CoulombFit::Auxiliary, .auxBasis=kGeneratedCoulombFit};
     EXPECT_THROW(exact->CoulombAudit(generated, {.tau=1e-6}), std::invalid_argument) << "no policy chooses in an audit";
 
-    const auto water=qchem::StructureData::GetMolecule("H2O");
-    const double target=o.accuracy.eps*water.GetNumAtoms();
-    o.coulomb=generated;
-    o.quadratureMesh=exact->SizedSetup()->quadratureMesh;   // the mesh the exact run ended on, so the two differ in the Hartree alone
-    auto fitted=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, o)).TakeValue(); (void)fitted->Converge();
-    ASSERT_TRUE(fitted->Result());
-    EXPECT_NEAR(fitted->Energy(), exact->Energy(), target);
-    EXPECT_LT(fitted->Energy(), exact->Energy()+1e-8) << "a fitted J lowers the energy";
+    GeneratedFitSCFAgreesWithExactJ("H2O", o, *exact);
+}
+// The other Q2 molecules, whole runs on both routes (the survey they come from: doc/Records/GeneratedFitBasis.md section 13).
+static void GeneratedFitAgainstExactJ(const char* molecule, RunOptions o)
+{
+    o.coulomb={.route=Hamiltonian::HartreeRoute::Exact};
+    auto exact=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule(molecule), o)).TakeValue(); (void)exact->Converge();
+    ASSERT_TRUE(exact->Result()) << "the exact-J run";
+    GeneratedFitSCFAgreesWithExactJ(molecule, o, *exact);
+}
+TEST(DZVP_CH4, GeneratedRIJ_LDA_eqExactJ)        {GeneratedFitAgainstExactJ("CH4",  {.model=Model::LDA, .molecule={.basis="dzvp"}});}
+TEST(DZVP_SF6, GeneratedRIJ_LDA_eqExactJ_Long)   {GeneratedFitAgainstExactJ("SF6",  {.model=Model::LDA, .molecule={.basis="dzvp"}});}
+TEST(DZVP_TeF6, GeneratedRIJ_LDA_eqExactJ_Long)  {GeneratedFitAgainstExactJ("TeF6", {.model=Model::LDA, .molecule={.basis="dzvp"}});}
+TEST(MOLOPT_CH4, GeneratedRIJ_LDA_eqExactJ_Long) {GeneratedFitAgainstExactJ("CH4",  {.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp_molopt_gth"}});}
+TEST(MOLOPT_TeF6, GeneratedRIJ_LDA_eqExactJ_Long)
+{
+    GeneratedFitAgainstExactJ("TeF6", {.model=Model::LDA, .pp="gth-lda-valence", .species={{"Te",6}}, .molecule={.basis="dzvp_molopt_sr_gth"}});
 }
 
 // The multipole operator on the δ fit: δ x Poisson's unsymmetrized potential Kq (the δ route answers ½(K + Kᵀ)q since 2026-11-23, so the
