@@ -22,6 +22,8 @@ Design diagrams (SVG) and measurement plots (PNG), one line each.  The records a
   (`Records/SCFStrategyPlan.md`).
 - `structure_symmetry_design.svg`: steps 1 and 2 of 4 built: who makes a structure's symmetry group and which face each client holds
   (`SymmetryClientsPlan.md`).  Redraw: `dot -Tsvg structure_symmetry_design.dot`.
+- `mesh_symmetry_design.svg`: step 3 as drafted, not built: from the choice of the group to the folded mesh (`SymmetryClientsPlan.md`).
+  Redraw: `dot -Tsvg mesh_symmetry_design.dot`.
 
 ## Measurement plots
 

@@ -1,0 +1,12 @@
+digraph G { rankdir=LR; bgcolor="white"; nodesep=0.25; ranksep=0.6; fontname="Helvetica";
+ node [shape=box, style="rounded,filled", fillcolor="#f4f4f4", color="#777777", fontname="Helvetica", fontsize=11]; edge [color="#555555", fontname="Helvetica", fontsize=10];
+ subgraph cluster_setup { label="setup (once per run)"; color="#bbbbbb"; fontsize=11;
+   setup [label="CrystalImposition, MoleculeSetup\nchoose the group"]; }
+ ms [label="MeshSymmetry\nthe group, and:\naverage the density?", fillcolor="#e4f2e1", color="#3c8a3c"];
+ subgraph cluster_maker { label="mesh maker (owns the atoms and the cell)"; color="#bbbbbb"; fontsize=11;
+   here [label="StructureSymmetry\nthe same group,\non the maker's own atoms", fillcolor="#dbe9f8", color="#2a6bb0", penwidth=1.6];
+   mesh [label="invariant mesh\npoints and weights"]; }
+ pts [label="SymmetryRelatedPoints\nwhich points go into each other;\naverages values over them", fillcolor="#dbe9f8", color="#2a6bb0", penwidth=1.6];
+ fm [label="FoldedMesh\nmesh + related points"];
+ use [label="XC sampler, delta fits,\nmolecular Coulomb"];
+ setup->ms; ms->here [label="At(own atoms)"]; here->mesh [label="sites, directions"]; here->pts [label="RelatedPoints(points)"]; mesh->pts; mesh->fm; pts->fm; fm->use; }
