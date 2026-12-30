@@ -17,12 +17,16 @@ namespace policy
 {
 namespace
 {
-// THE CALIBRATION, loosest target first.  Fixed-density errors against the exact four-centre E_H, per atom (GeneratedFitBasis.md §8, §11):
+// THE CALIBRATION, loosest target first.  Fixed-density errors against the exact four-centre E_H, per atom (GeneratedFitBasis.md §8, §11, §15):
+//   1e-3: met on all fifteen cases (I2 the closest, 5.2e-4 per atom);
+//   1e-4: met on fourteen (I2 the closest, 9.0e-5); UF6 misses by a tenth (1.1e-4), its f x f products need l = 4;
 //   1e-5: met on all fifteen cases (I2 the closest, 9.2e-6 per atom);
 //   1e-6: met on thirteen; P4 (1.8e-6) and I2 (7.9e-6) miss, and neither a smaller tau nor a higher l brings them there.
-constexpr std::array<GeneratedFitStart,2> kGeneratedFitStarts{{{{.tau=1e-6, .lMax=4, .addedL=1}, 1e-5},
+constexpr std::array<GeneratedFitStart,4> kGeneratedFitStarts{{{{.tau=1e-3, .lMax=3, .addedL=1}, 1e-3},
+                                                               {{.tau=1e-5, .lMax=3, .addedL=1}, 1e-4},
+                                                               {{.tau=1e-6, .lMax=4, .addedL=1}, 1e-5},
                                                                {{.tau=1e-6, .lMax=6, .addedL=1}, 1e-6}}};
-constexpr const char* kGeneratedFitRecord="doc/Records/GeneratedFitBasis.md, sections 8 and 11";
+constexpr const char* kGeneratedFitRecord="doc/Records/GeneratedFitBasis.md, sections 8, 11 and 15";
 } //anonymous namespace
 
 GeneratedFitStart StartGeneratedFit(double eps)

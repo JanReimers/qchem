@@ -5,7 +5,7 @@
 // receives finished numbers.  epsilon decides tau and the l cap; addedL is the expert's (user 2026-12-29: "We can added l as an advance user
 // knob for now"), 1 unless stated.
 //
-// A STARTING POINT, NOT A BOUND: the table is a measured calibration (doc/Records/GeneratedFitBasis.md §8 and §11), and the run's own measured
+// A STARTING POINT, NOT A BOUND: the table is a measured calibration (doc/Records/GeneratedFitBasis.md §8, §11 and §15), and the run's own measured
 // fit error (CoulombFitResidual, and the fit/ε column) is what decides.
 //! \brief qchem.GeneratedFitPolicy: which threshold, highest l and added l a generated Coulomb fit set starts from, given the run's accuracy target.
 //! \ingroup qchem
