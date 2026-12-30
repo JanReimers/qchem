@@ -302,10 +302,6 @@ static void ResolveGeneratedCoulombFit(RunOptions& o)
     if (o.molecule.engine==BasisSet::Gaussian::Engine::LibCint)
         policy::Refuse("GeneratedCoulombFit", "a generated Coulomb fit set on the libcint engine",
                        "that engine's orbital blocks have no Coulomb-fit integrals yet -- To fix this, please state basis.engine MnD");
-    if (o.molecule.angular==Angular::Spherical)
-        policy::Refuse("GeneratedCoulombFit", "a generated Coulomb fit set on spherical orbitals",
-                       "it is made of whole Cartesian products, and a spherical fit block would drop their lower-l parts -- To fix this, please state "
-                       "basis.angular Cartesian, or a fit file");
     o.generatedFit=policy::ResolveGeneratedFit(o.generatedFit, o.accuracy.eps, BasisSet::Gaussian::CoulombIntegralLMax(o.molecule.engine));
 }
 

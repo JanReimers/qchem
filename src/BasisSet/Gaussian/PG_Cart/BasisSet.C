@@ -300,6 +300,12 @@ public:
 private:
     std::string itsName;
 };
+//! One orbital LMultiplet as a fit generator reads it: its radial function (borrowed) and its l.
+struct OrbitalRadial { const GaussianRF* radial; int l; };
+//! \brief The Coulomb fit set generated from \a orbitals (\c AtomicCholeskyFits), element by element, on \a cl's sites: whole Cartesian LMultiplets,
+//! whatever the angular form of the orbitals.  Writes what it made (`elements` rows) at the report cursor.  THROWS \c FitNotGenerated with the reason.
+std::unique_ptr<EFit_IBS> MakeGeneratedCoulombFit(const Structure& cl, const std::vector<OrbitalRadial>& orbitals, const AtomicCholeskyRecipe& recipe);
+
 class BasisSet 
     : public virtual ::qchem::BasisSet::tBasisSet<double>
     , public ::qchem::BasisSet::BasisSetImp<double>
@@ -320,7 +326,6 @@ public:
     static int CoulombIntegralLMax();
 private:
     const Orbital_IBS* itsReadBlock=nullptr;   //!< the block the reader built: a generated fit is made from its functions; owned by the base
-    rFIT_CD_ABS* MakeGeneratedFit(const Structure& cl, const AtomicCholeskyRecipe& recipe) const;
     //! The A1 exchange set on \a cl's sites, projecting on \a recipe.quad (REQUIRED).
     virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
 };

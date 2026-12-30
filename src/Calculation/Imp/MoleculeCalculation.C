@@ -980,7 +980,7 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
     std::cout<<"  ("<<std::fixed<<std::setprecision(2)<<wall<<" s)"<<std::endl;
     const std::string remedy = opts.coulomb.auxBasis==kGeneratedCoulombFit
         ? "state a larger coulomb.generated.lMax or a smaller coulomb.generated.tau (an addedL of 2 may help), or coulomb.fit Delta"
-        : "state coulomb.auxBasis \"generated\" (a fit set made from the orbital basis; Cartesian orbitals), or coulomb.fit Delta (rho on the XC mesh)";
+        : "state coulomb.auxBasis \"generated\" (a fit set made from the orbital basis), or coulomb.fit Delta (rho on the XC mesh)";
     policy::Report("CoulombFitResidual", fit+" at the "+when+" density: error "+E.str()+(over ? ", over the target" : ""),
                    over ? policy::Verdict::Warn : policy::Verdict::Choose,
                    over ? "the exact Hartree energy less the fitted one exceeds the energy target "+T.str()+", so the energy is that far LOW whatever "

@@ -460,6 +460,11 @@ TEST(MOLOPT_H2O, GeneratedRIJ_LDA_eqExactJAtFixedD)
 {
     (void)GeneratedFitAtFixedD({.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp_molopt_gth"}}, {1e-6}, 1e-6);
 }
+// Spherical orbitals: the fit is still whole Cartesian products,, so the same bound holds.
+TEST(MOLOPT_H2O, Sph_GeneratedRIJ_LDA_eqExactJAtFixedD)
+{
+    (void)GeneratedFitAtFixedD({.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp_molopt_gth", .angular=BasisSet::Gaussian::Angular::Spherical}}, {1e-6}, 1e-6);
+}
 TEST(DZVP_H2O, GeneratedRIJ_LDA_eqExactJ)
 {
     RunOptions o{.model=Model::LDA, .molecule={.basis="dzvp"}};

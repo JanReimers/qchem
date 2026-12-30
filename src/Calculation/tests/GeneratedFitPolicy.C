@@ -140,10 +140,10 @@ TEST(GeneratedFitPolicy, TheSetupsRefuseWhatHasNoGeneratedFit)
     const Molecule h2o=StructureData::GetMolecule("H2O");
     const RunOptions named{.model=Hamiltonian::Model::LDA, .coulomb={.auxBasis=kGeneratedCoulombFit}, .molecule={.basis="dzvp"}};
     auto refused=[&](RunOptions o){ const auto r=MoleculeSetup::Admit(h2o,o); EXPECT_FALSE(r); return r ? std::string() : r.Error().policy+": "+r.Error().reason; };
+    RunOptions spherical=named; spherical.molecule.angular=BasisSet::Gaussian::Angular::Spherical;
+    EXPECT_TRUE(MoleculeSetup::Admit(h2o,spherical)) << "either angular form of the orbitals has one";
     RunOptions o=named; o.generatedFit.lMax=4; o.coulomb.auxBasis="A2_coul";
     EXPECT_NE(refused(o).find("GeneratedCoulombFit"),std::string::npos);
-    o=named; o.molecule.angular=BasisSet::Gaussian::Angular::Spherical;
-    EXPECT_NE(refused(o).find("Cartesian"),std::string::npos);
     o=named; o.model=Hamiltonian::Model::HF; o.seed=ChargeDensity::SeedStrategy::CoreGuess; o.molecule.engine=BasisSet::Gaussian::Engine::LibCint;
     EXPECT_NE(refused(o).find("MnD"),std::string::npos);
     o=named; o.coulomb.auxBasis.clear(); o.generatedFit.tau=1e-6; o.coulomb.fit=Hamiltonian::CoulombFit::Delta;
@@ -179,8 +179,9 @@ TEST(CoulombFitCheck, IsTheErrorAgainstTheFourCentreJ)
     const Hamiltonian::CoulombRoute a2{.fit=Hamiltonian::CoulombFit::Auxiliary}, generated{.auxBasis=kGeneratedCoulombFit};
     const auto lda=[](const Hamiltonian::CoulombRoute& c){return RunOptions{.model=Hamiltonian::Model::LDA, .coulomb=c, .molecule={.basis="dzvp"}};};
     RunOptions hf=lda(a2); hf.model=Hamiltonian::Model::HF;   // RI-J HF has no mesh, and the same check
+    RunOptions spherical=lda(generated); spherical.molecule.angular=BasisSet::Gaussian::Angular::Spherical;
     struct Case { const char* name; RunOptions o; bool over; };
-    for (const Case& c : {Case{"LDA, A2 file",lda(a2),true}, Case{"LDA, generated",lda(generated),false}, Case{"HF, A2 file",hf,true}})
+    for (const Case& c : {Case{"LDA, A2 file",lda(a2),true}, Case{"LDA, generated",lda(generated),false}, Case{"LDA, generated, spherical orbitals",spherical,false}, Case{"HF, A2 file",hf,true}})
     {
         SCOPED_TRACE(c.name);
         const Checked r=CheckOf(c.o);

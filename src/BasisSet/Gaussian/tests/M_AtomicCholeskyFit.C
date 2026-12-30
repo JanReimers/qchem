@@ -29,6 +29,7 @@ import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.BasisSet.Gaussian.Point.LMultipletTrim;
 import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;
+import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;   // the spherical fit's own evaluator (a test may cheat)
 import qchem.BasisSet;
 import qchem.BasisSet.Internal.PrimitiveStore;
 import qchem.Structure;
@@ -434,19 +435,58 @@ TEST(AtomicCholeskyFit, ATrimmedBasisMakesTheFitOfWhatIsLeft)
     std::vector<ContractedLMultiplet> placed;
     for (const Site& s : water.Sites()) PlaceAt(s.R, MustMake(s.Z==8 ? oxygen : OrbitalLMultiplets("dzvp.bsd",s.Z),recipe), placed);
     const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), placed, "by hand");
-    const std::unique_ptr<const qchem::BasisSet::Real_BS> bs(G::FactoryFromFile("dzvp.bsd",&water,G::Engine::MnD,G::Angular::Cartesian,trim));
-    ExpectSameMetric(MetricOf(*FactoryFit(*bs,water,recipe)), MetricOf(byHand));
+    for (auto angular : {G::Angular::Cartesian,G::Angular::Spherical})
+    {
+        const std::unique_ptr<const qchem::BasisSet::Real_BS> bs(G::FactoryFromFile("dzvp.bsd",&water,G::Engine::MnD,angular,trim));
+        const auto fit=FactoryFit(*bs,water,recipe);
+        ExpectSameMetric(dynamic_cast<const qchem::BasisSet::FIT_CD_NonOrtho&>(*fit).Repulsion().Ref(), MetricOf(byHand));
+    }
 }
 
 TEST(AtomicCholeskyFit, WhatCannotBeGeneratedIsRefusedWithTheReason)
 {
     namespace G=qchem::BasisSet::Gaussian;
     const Molecule water=Water();
+    for (auto angular : {G::Angular::Cartesian,G::Angular::Spherical})
+    {
+        const std::unique_ptr<const qchem::BasisSet::Real_BS> bs(G::FactoryFromFile("dzvp.bsd",&water,G::Engine::MnD,angular));
+        try { (void)FactoryFit(*bs,water,{.tau=1e-5,.addedL=9}); ADD_FAILURE() << "accepted"; }
+        catch (const FitNotGenerated& e) { EXPECT_NE(std::string(e.what()).find("generated for O"),std::string::npos) << e.what(); }
+    }
+}
+
+// Beside spherical orbitals the fit is the SAME Cartesian set: its charges and metric are the Cartesian basis's.  (The three-centre
+// integrals: CoulombFitCheck compares a spherical run's fitted energy with the four-centre one.)
+TEST(AtomicCholeskyFit, SphericalOrbitalsGetTheWholeCartesianProducts)
+{
+    namespace G=qchem::BasisSet::Gaussian;
+    using qchem::BasisSet::FIT_CD_NonOrtho;
+    const Molecule water=Water();
+    const AtomicCholeskyRecipe recipe{.tau=1e-5};
     const std::unique_ptr<const qchem::BasisSet::Real_BS> cartesian(G::FactoryFromFile("dzvp.bsd",&water)),
                                                           spherical(G::FactoryFromFile("dzvp.bsd",&water,G::Engine::MnD,G::Angular::Spherical));
-    try { (void)FactoryFit(*cartesian,water,{.tau=1e-5,.addedL=9}); ADD_FAILURE() << "accepted"; }
-    catch (const FitNotGenerated& e) { EXPECT_NE(std::string(e.what()).find("generated for O"),std::string::npos) << e.what(); }
-    EXPECT_THROW((void)FactoryFit(*spherical,water,{.tau=1e-5}), std::invalid_argument);
+    const auto fc=FactoryFit(*cartesian,water,recipe), fs=FactoryFit(*spherical,water,recipe);
+    const auto &C=dynamic_cast<const FIT_CD_NonOrtho&>(*fc), &S=dynamic_cast<const FIT_CD_NonOrtho&>(*fs);
+    EXPECT_EQ(fs->Name(), "generated");
+    ExpectSameMetric(S.Repulsion().Ref(), C.Repulsion().Ref());
+    const rvec_t qc=C.Charge(), qs=S.Charge();
+    ASSERT_EQ(qs.size(), qc.size());
+    const auto& functions=dynamic_cast<const MnDEval&>(*fc);   // a test may cheat
+    double worst=0.0, dCharge=0.0;
+    for (size_t k=0;k<qc.size();k++)
+    {
+        worst=qchem::NanMax(worst, std::fabs(qs[k]-qc[k]));
+        if (functions.pols[k].GetTotalL()==2) dCharge=std::max(dCharge, std::fabs(qs[k]));
+    }
+    EXPECT_LE(worst, 1e-12);
+    EXPECT_GT(dCharge, 0.1) << "a d product keeps its r^2 part, which a pure harmonic would drop";
+    // S's own element-by-element metric, through the spherical evaluator, is the table it hands out
+    const auto& eval=dynamic_cast<const G::Evaluators::PG_Spherical_MnD::NR_Evaluator&>(*fs);
+    const rsmat_t table=S.Repulsion().Ref();
+    double off=0.0;
+    for (size_t i=0;i<eval.size();i+=7) for (size_t j=i;j<eval.size();j+=5)
+        off=qchem::NanMax(off, std::fabs(eval.Repulsion2C(i,j)-table(i,j))/std::sqrt(table(i,i)*table(j,j)));
+    EXPECT_LE(off, 1e-12);
 }
 
 // The limit is the engine's that will USE the set: a lower one than the generator's own is honoured, and named.

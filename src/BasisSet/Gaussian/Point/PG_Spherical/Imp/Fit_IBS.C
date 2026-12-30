@@ -22,6 +22,7 @@ rvec_t EFit_IBS::MakeCharge() const
 // Cross fit-fit Coulomb repulsion (this fit x another fit), through the evaluator's cross Repulsion2C.
 rmat_t EFit_IBS::MakeRepulsion(const rFIT_CD_ABS& _b) const
 {
+    if (&_b==static_cast<const rFIT_CD_ABS*>(this)) return rmat_t(Repulsion().Ref());   // against itself: the metric, already cached
     // A cross fit-fit repulsion needs the partner's spherical evaluator: a fit of another family has none.
     const Sph::NR_Evaluator* b=&RequireFace<Sph::NR_Evaluator>(_b, "PG_Spherical EFit_IBS::MakeRepulsion", "the partner fit");
     size_t Na=size(),Nb=b->size();
