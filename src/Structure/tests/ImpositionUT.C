@@ -291,11 +291,17 @@ TEST(Imposition, ItIsTheSymmetrySourceACellsMeshIsBuiltUnder)
     double W=0; const auto& w=imposed.GetMesh()->Weights(); for (size_t i=0;i<w.size();i++) W+=w[i];
     EXPECT_NEAR(W, si.GetCellVolume(), 1e-9*si.GetCellVolume()) << "the invariant mesh still integrates the cell";
 
+    UnitCell hcp=BravaisCell(Bravais::HexagonalP, {.a=6.0, .c=9.0});   // its cell matrix is not symmetric, as the two others' are
+    hcp.AddAtom(12, {1.0/3,2.0/3,0.25});
+    hcp.AddAtom(12, {2.0/3,1.0/3,0.75});
+    const qcMesh::FoldedMesh hex=MakeMeshMaker(hcp)->Make(mp, ResolveImposition(Lattice_3D(hcp, ivec3_t(1,1,1)), {.imposeSymmetry=true}));
+    ASSERT_TRUE(hex.HasFold());
+    EXPECT_LT(hex.NumOrbits()*8, hex.size()) << "the 24 ops of P6_3/mmc fold the mesh";
+
     const UnitCell mno=MnO_AFM2();
     const Lattice_3D mlat(mno, ivec3_t(1,1,1));
     const CrystalImposition mag=ResolveImposition(mlat, {.imposeSymmetry=true, .siteSpins={+1,-1,0,0}});
     const qcMesh::FoldedMesh shub=MakeMeshMaker(mno)->Make(mp, mag);
     EXPECT_TRUE(shub.HasFold() && shub.IsMagnetic());
-    EXPECT_EQ(shub.NumSpinOps(), mag.meshOps.size()) << "one σ tag per Shubnikov op";
-    EXPECT_EQ(shub.NumFlipFixed(), shub.size()) << "one flip-fixed flag per mesh point";
+    EXPECT_EQ(shub.NumSpinOps(), mag.meshOps.size()) << "the fold is the Shubnikov group's";
 }

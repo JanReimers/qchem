@@ -22,7 +22,9 @@ export import qchem.BasisSet.G_FieldEvaluator;             // the grid-engine se
 export import qchem.BasisSet.GMap;                             // ΔG_Map (the G-space coefficient map)
 export import qchem.BasisSet.Orbital_DFT_IBS;                      // cFIT_CD_ABS (the ortho density-fit basis face)
 export import qchem.Symmetry.Irrep;                        // Irrep
+import qchem.BasisSet.Internal.ThreeCentreSource;       // the per-block makers OneBlockBS answers its 3-index integrals with
 export import qchem.LASolver;                              // complex Hermitian eigensolver
+export import qchem.BasisSet;                              // BasisSet_DFT (OneBlockBS)
 export import qchem.Structure;                             // Molecule, Atom (the Si diamond basis)
 export import qchem.Matrix3D;                              // Matrix3D<double> (the FCC cell matrix)
 
@@ -42,8 +44,10 @@ using Pseudopotential::GTH_PP;
 ΔG_Map RhoTilde(const PlaneWave_IBS& pw, const chmat_t& D)
 {
     qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
-    std::unique_ptr<const qchem::BasisSet::cFIT_SF_ABS> vxcfb(pw.CreateVxcFitBasisSet(nullptr, {.raster={.grids=&ownGrids}}));
-    return Contract(pw.Overlap3C(*vxcfb), D);
+    const std::shared_ptr<const qchem::BasisSet::cFIT_SF_ABS> vxcfb(pw.CreateVxcFitBasisSet(nullptr, {.raster={.grids=&ownGrids}}));
+    qchem::BasisSet::BlockedPairProjection<dcmplx> tables(vxcfb);
+    qchem::BasisSet::InsertOverlap3C(tables, *vxcfb, pw);
+    return Contract(tables.Table<dcmplx>(pw), D);
 }
 // Hartree matrix from a rho-tilde: <i|V_H|j> = 4pi/|G_i-G_j|^2 rho-tilde(G_i-G_j) (dm=0 dropped).  This is
 // the retired Repulsion(ΔG_Map) route, inlined as a test cross-check (production assembles the same matrix
@@ -301,14 +305,51 @@ int MaxGComponent(const PlaneWave_IBS& pw)
     return m;
 }
 
+//! \brief THE ORBITAL SET of a test that builds its blocks by hand: what a fitter, sampler or projector is constructed with (\c BasisSet_DFT, stage B
+//! 2026-12-30).  Non-owning; \a blocks are pointers to orbital blocks, no two of one spatial irrep.  Its 3-index integrals are the blocks' own; it
+//! makes no fit basis (a test asks the block's own factory).
+template <class T> class LooseBlocks : public virtual qchem::BasisSet::BasisSet_DFT<T>
+{
+    using tables_t=qchem::BasisSet::BlockedPairProjection<T>;
+public:
+    template <class... B> explicit LooseBlocks(const B*... blocks) {(Hold(*blocks), ...);}
+    virtual tables_t Overlap3C(const std::shared_ptr<const qchem::BasisSet::FIT_SF_ABS<T>>& fit) const override
+    {return Tables(fit, [&](tables_t& t, const auto& b){qchem::BasisSet::InsertOverlap3C(t, *fit, b);});}
+    virtual tables_t Repulsion3C(const std::shared_ptr<const qchem::BasisSet::FIT_CD_ABS<T>>& fit) const override
+    {return Tables(fit, [&](tables_t& t, const auto& b){qchem::BasisSet::InsertRepulsion3C(t, *fit, b);});}
+    virtual tables_t GradOverlap3C(const std::shared_ptr<const qchem::BasisSet::FIT_SF_ABS<T>>& fit) const override
+    {return Tables(fit, [&](tables_t& t, const auto& b){qchem::BasisSet::InsertGradOverlap3C(t, *fit, b);});}
+    virtual qchem::BasisSet::FIT_CD_ABS<T>* CreateCDFitBasisSet(const Structure*, const qchem::BasisSet::FitRecipe_CD&) const override
+    {throw std::logic_error("LooseBlocks: a test's set makes no fit basis (ask the block's own factory)");}
+    virtual qchem::BasisSet::FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure*, qchem::BasisSet::VxcFit, const qchem::BasisSet::FitRecipe_Vxc&) const override
+    {throw std::logic_error("LooseBlocks: a test's set makes no fit basis (ask the block's own factory)");}
+private:
+    void Hold(const qchem::BasisSet::Orbital_1E_IBS<double>& b) {itsBlocks.push_back({.real =&b});}
+    void Hold(const qchem::BasisSet::Orbital_1E_IBS<dcmplx>& b) requires std::is_same_v<T,dcmplx> {itsBlocks.push_back({.bloch=&b});}
+    template <class Fit, class F> tables_t Tables(const std::shared_ptr<const Fit>& fit, F&& insert) const
+    {
+        tables_t t(fit);
+        for (const auto& b : itsBlocks)
+        {
+            if (b.real) insert(t, *b.real);
+            else if constexpr (std::is_same_v<T,dcmplx>) insert(t, *b.bloch);
+        }
+        return t;
+    }
+    std::vector<qchem::BasisSet::FoldBlockRef> itsBlocks;
+};
+
 //! A NON-OWNING one-block whole basis: what a test that drives one term (or one Hamiltonian) on one block hands the refresh, whose
 //! \c BuildBlocks builds every block of the basis it is given (V1.41 stage 3).  \a b is the block; for a complex set it may be a
-//! REAL TRIM block instead.
-template <class T> class OneBlockBS : public virtual qchem::BasisSet::tBasisSet<T>
+//! REAL TRIM block instead.  It is also the ORBITAL SET a fitter or sampler of that one block is built with (\c BasisSet_DFT, stage B 2026-12-30):
+//! its 3-index integrals are the block's own, and it makes no fit basis (\c LooseBlocks).
+template <class T> class OneBlockBS
+    : public virtual qchem::BasisSet::tBasisSet<T>
+    , public LooseBlocks<T>
 {
 public:
-    explicit OneBlockBS(const qchem::BasisSet::Orbital_1E_IBS<T>* b) : itsB(b) {}
-    explicit OneBlockBS(const qchem::BasisSet::Orbital_1E_IBS<double>* r) requires std::is_same_v<T,dcmplx> : itsR(r) {}
+    explicit OneBlockBS(const qchem::BasisSet::Orbital_1E_IBS<T>* b) : LooseBlocks<T>(b), itsB(b) {}
+    explicit OneBlockBS(const qchem::BasisSet::Orbital_1E_IBS<double>* r) requires std::is_same_v<T,dcmplx> : LooseBlocks<T>(r), itsR(r) {}
     virtual size_t GetNumFunctions() const override {return itsB ? itsB->GetNumFunctions() : itsR->GetNumFunctions();}
     virtual qchem::BasisSet::irrepv_t GetIrreps(const Spin& s) const override {return {itsB ? itsB->GetIrrep(s) : itsR->GetIrrep(s)};}
     virtual const qchem::Symmetry::SymmetryImposition* GetImposition() const override {return nullptr;}

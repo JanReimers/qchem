@@ -345,11 +345,11 @@ struct ScopedEnv
 // (2026-09-20) the default is (rho,m), and the per-channel-leaf contracts below are (up,dn) statements.
 
 //! A channel density's ρ̃ on \a fit, through the one projection face (V-ONE-OF-N 3c; it was a FourierDensity cast).
-ΔG_Map RhoTildeOf(const ρ* cd, const BasisSet::cFIT_SF_ABS& fit)
+ΔG_Map RhoTildeOf(const BasisSet::Complex_BS& bs, const ρ* cd, const BasisSet::cFIT_SF_ABS& fit)
 {
     if (!cd) throw std::runtime_error("test: no channel density");
     std::shared_ptr<const BasisSet::cFIT_SF_ABS> view(&fit, [](const BasisSet::cFIT_SF_ABS*){});   // non-owning: the box owns the basis
-    return cd->Project(*BasisSet::MakeGSpaceDensityProjector(view)).GMap();
+    return cd->Project(*BasisSet::MakeGSpaceDensityProjector(qchem::BasisSet::RequireDFT(&bs, "test"), view)).GMap();
 }
 //! Two ρ̃ maps agree entry for entry (same G set, same coefficients to \a tol).
 void ExpectSameMap(const ΔG_Map& a, const ΔG_Map& b, double tol, const char* what)
@@ -415,10 +415,10 @@ TEST(KerkerMix, PolarizedSeedComposesPerChannel)
     EXPECT_NEAR(fock->GetTotalCharge(), seed.GetTotalCharge(), 1e-12);
     EXPECT_NEAR(up->GetTotalCharge()-dn->GetTotalCharge(), seed.GetTotalSpin(), 1e-12)
         << "the presented moment is the seed's moment";
-    ExpectSameMap(RhoTildeOf(up, *box.fitSF),
-                  RhoTildeOf(ChannelOf(&seed, Spin::Up), *box.fitSF), 1e-12, "up channel at iteration 0");
-    ExpectSameMap(RhoTildeOf(dn, *box.fitSF),
-                  RhoTildeOf(ChannelOf(&seed, Spin::Down), *box.fitSF), 1e-12, "down channel at iteration 0");
+    ExpectSameMap(RhoTildeOf(*box.bs, up, *box.fitSF),
+                  RhoTildeOf(*box.bs, ChannelOf(&seed, Spin::Up), *box.fitSF), 1e-12, "up channel at iteration 0");
+    ExpectSameMap(RhoTildeOf(*box.bs, dn, *box.fitSF),
+                  RhoTildeOf(*box.bs, ChannelOf(&seed, Spin::Down), *box.fitSF), 1e-12, "down channel at iteration 0");
 }
 
 // THE MIXER'S G-SPACE IS THE DENSITY'S (OOD V-MIXER-GBALL, 2026-12-06): the factory reads ρ̃ on the run's DENSITY fit (the Hartree
@@ -434,10 +434,10 @@ TEST(KerkerMix, TheMixersGSpaceIsTheDensityFits)
     ASSERT_NE(fock, nullptr);
     const auto rhoFace=BasisSet::ProjectionFaceOf(box.fitCD);
     for (Spin s : {Spin::Up, Spin::Down})
-        ExpectSameMap(RhoTildeOf(ChannelOf(fock, s), *rhoFace), RhoTildeOf(ChannelOf(&seed, s), *rhoFace), 1e-12,
+        ExpectSameMap(RhoTildeOf(*box.bs, ChannelOf(fock, s), *rhoFace), RhoTildeOf(*box.bs, ChannelOf(&seed, s), *rhoFace), 1e-12,
                       "a presented channel is the seed's on the density fit");
     const std::shared_ptr<const BasisSet::cFIT_SF_ABS> vxcFit(qchem::BasisSet::RequireDFT(&*box.bs, "test").CreateVxcFitBasisSet(box.st.get(), BasisSet::VxcFit::Auto, {}));
-    ExpectSameMap(RhoTildeOf(ChannelOf(&seed, Spin::Up), *rhoFace), RhoTildeOf(ChannelOf(&seed, Spin::Up), *vxcFit), 0.0,
+    ExpectSameMap(RhoTildeOf(*box.bs, ChannelOf(&seed, Spin::Up), *rhoFace), RhoTildeOf(*box.bs, ChannelOf(&seed, Spin::Up), *vxcFit), 0.0,
                   "on plane-wave orbitals the density fit and the old Vxc-fit borrow are one ball");
 }
 
@@ -453,8 +453,8 @@ TEST(KerkerMix, PolarizedStepMovesEachChannelAtAlpha)
     auto mixer=KerkerMixerFactory(KerkerParams{.relax=alpha, .G0=1.0, .mixRhoM=false}, box.bs.get(), box.lat.GetUnitCell(), &seed);
     ASSERT_EQ(PerChannel(mixer.get()), 2u);
 
-    const ΔG_Map up0=RhoTildeOf(ChannelOf(&seed, Spin::Up  ), *box.fitSF);
-    const ΔG_Map dn0=RhoTildeOf(ChannelOf(&seed, Spin::Down), *box.fitSF);
+    const ΔG_Map up0=RhoTildeOf(*box.bs, ChannelOf(&seed, Spin::Up  ), *box.fitSF);
+    const ΔG_Map dn0=RhoTildeOf(*box.bs, ChannelOf(&seed, Spin::Down), *box.fitSF);
     const ivec3_t G0(0,0,0);
     ASSERT_TRUE(up0.count(G0) && dn0.count(G0));
     ΔG_Map upOut=up0, dnOut=dn0;
@@ -467,8 +467,8 @@ TEST(KerkerMix, PolarizedStepMovesEachChannelAtAlpha)
     EXPECT_NEAR(resid, delta, 1e-12) << "the residual is the worse channel's ‖ρ̃_out−ρ̃_in‖∞";
 
     const ρ* fock=mixer->FockDensity(out);
-    const ΔG_Map upMix=RhoTildeOf(ChannelOf(fock, Spin::Up  ), *box.fitSF);
-    const ΔG_Map dnMix=RhoTildeOf(ChannelOf(fock, Spin::Down), *box.fitSF);
+    const ΔG_Map upMix=RhoTildeOf(*box.bs, ChannelOf(fock, Spin::Up  ), *box.fitSF);
+    const ΔG_Map dnMix=RhoTildeOf(*box.bs, ChannelOf(fock, Spin::Down), *box.fitSF);
     EXPECT_NEAR(std::real(dcmplx(upMix.at(G0))), std::real(dcmplx(up0.at(G0)))+alpha*delta, 1e-12);
     EXPECT_NEAR(std::real(dcmplx(dnMix.at(G0))), std::real(dcmplx(dn0.at(G0)))-alpha*delta, 1e-12);
     EXPECT_NEAR(std::real(dcmplx(upMix.at(G0))+dcmplx(dnMix.at(G0))),
@@ -492,8 +492,8 @@ TEST(KerkerMix, PolarizedStepInRhoMBasisMovesTheMomentLinearly)
     auto mixer=KerkerMixerFactory(KerkerParams{.relax=alpha, .G0=1.0, .mixRhoM=true}, box.bs.get(), box.lat.GetUnitCell(), &seed);
     ASSERT_EQ(PerChannel(mixer.get()), 2u);
 
-    const ΔG_Map up0=RhoTildeOf(ChannelOf(&seed, Spin::Up  ), *box.fitSF);
-    const ΔG_Map dn0=RhoTildeOf(ChannelOf(&seed, Spin::Down), *box.fitSF);
+    const ΔG_Map up0=RhoTildeOf(*box.bs, ChannelOf(&seed, Spin::Up  ), *box.fitSF);
+    const ΔG_Map dn0=RhoTildeOf(*box.bs, ChannelOf(&seed, Spin::Down), *box.fitSF);
     const ivec3_t G0(0,0,0);
     ΔG_Map upOut=up0, dnOut=dn0;
     upOut[G0]=dcmplx(upOut[G0])+delta;
@@ -505,8 +505,8 @@ TEST(KerkerMix, PolarizedStepInRhoMBasisMovesTheMomentLinearly)
     EXPECT_NEAR(resid, 2*delta, 1e-12) << "the residual is the m channel's: the whole step was a moment move";
 
     const ρ* fock=mixer->FockDensity(out);
-    const ΔG_Map upMix=RhoTildeOf(ChannelOf(fock, Spin::Up  ), *box.fitSF);
-    const ΔG_Map dnMix=RhoTildeOf(ChannelOf(fock, Spin::Down), *box.fitSF);
+    const ΔG_Map upMix=RhoTildeOf(*box.bs, ChannelOf(fock, Spin::Up  ), *box.fitSF);
+    const ΔG_Map dnMix=RhoTildeOf(*box.bs, ChannelOf(fock, Spin::Down), *box.fitSF);
     EXPECT_NEAR(std::real(dcmplx(upMix.at(G0))), std::real(dcmplx(up0.at(G0)))+alpha*delta, 1e-12) << "m at alpha, rebuilt into up";
     EXPECT_NEAR(std::real(dcmplx(dnMix.at(G0))), std::real(dcmplx(dn0.at(G0)))-alpha*delta, 1e-12) << "m at alpha, rebuilt into down";
     EXPECT_NEAR(std::real(dcmplx(upMix.at(G0))+dcmplx(dnMix.at(G0))),
@@ -539,12 +539,12 @@ TEST(KerkerMix, SpinBlindValveCollapsesTheChannels)
 // which is what makes XC see rho[D] exactly there; and with the flag off no correction is built at all.
 TEST(KerkerMix, CuspDeficitIsPerSpinOnThePulayArmInEitherChannelBasis)
 {
-    auto corrOf=[](const ρ* ch, const auto& fit)
+    auto corrOf=[](const BasisSet::Complex_BS& bs, const ρ* ch, const auto& fit)
     {
         auto* src=dynamic_cast<const cDM_Sourced_CD*>(ch);
         if (!src) throw std::runtime_error("test: a presented channel must carry the DM-sourced face");
         auto c=src->XCCorrection();
-        return c ? RhoTildeOf(c.get(), fit) : ΔG_Map{};
+        return c ? RhoTildeOf(bs, c.get(), fit) : ΔG_Map{};
     };
     for (bool rhoM : {false, true})
         for (bool cusp : {true, false})
@@ -553,8 +553,8 @@ TEST(KerkerMix, CuspDeficitIsPerSpinOnThePulayArmInEitherChannelBasis)
             PolarizedSeedCD seed(box.fitCD, box.lat.GetUnitCell(), box.key);
             PulayParams p; p.relax=0.5; p.G0=1.0; p.cuspDeficit=cusp; p.mixRhoM=rhoM; p.depth=8; p.start=3;   // step 1 primes: plain Kerker
             auto mixer=PulayMixerFactory(p, box.bs.get(), box.lat.GetUnitCell(), &seed);
-            const ΔG_Map up0=RhoTildeOf(ChannelOf(&seed, Spin::Up  ), *box.fitSF);
-            const ΔG_Map dn0=RhoTildeOf(ChannelOf(&seed, Spin::Down), *box.fitSF);
+            const ΔG_Map up0=RhoTildeOf(*box.bs, ChannelOf(&seed, Spin::Up  ), *box.fitSF);
+            const ΔG_Map dn0=RhoTildeOf(*box.bs, ChannelOf(&seed, Spin::Down), *box.fitSF);
             const double qUp=ChannelOf(&seed, Spin::Up)->GetTotalCharge(), qDn=ChannelOf(&seed, Spin::Down)->GetTotalCharge();
             const ivec3_t G0(0,0,0);
             ΔG_Map upOut=up0, dnOut=dn0;
@@ -567,9 +567,9 @@ TEST(KerkerMix, CuspDeficitIsPerSpinOnThePulayArmInEitherChannelBasis)
             for (Spin s : {Spin::Up, Spin::Down})
             {
                 const ρ* ch=ChannelOf(fock, s);
-                const ΔG_Map corr=corrOf(ch, *box.fitSF);
+                const ΔG_Map corr=corrOf(*box.bs, ch, *box.fitSF);
                 if (!cusp) { EXPECT_TRUE(corr.empty()) << tag << ": the correction must not even be formed"; continue; }
-                const ΔG_Map mix=RhoTildeOf(ch, *box.fitSF);
+                const ΔG_Map mix=RhoTildeOf(*box.bs, ch, *box.fitSF);
                 const ΔG_Map& o=(s==Spin::Up) ? upOut : dnOut;
                 ΔG_Map expect=mix;
                 for (const auto& [g,v] : o) expect[g]=dcmplx(expect[g])-dcmplx(v);
@@ -578,13 +578,13 @@ TEST(KerkerMix, CuspDeficitIsPerSpinOnThePulayArmInEitherChannelBasis)
             }
             if (!cusp) continue;
             // THE FIXED POINT: feed back exactly what the mixer presented, so out = in -- the deficit is zero.
-            const ΔG_Map upIn=RhoTildeOf(ChannelOf(fock, Spin::Up  ), *box.fitSF);
-            const ΔG_Map dnIn=RhoTildeOf(ChannelOf(fock, Spin::Down), *box.fitSF);
+            const ΔG_Map upIn=RhoTildeOf(*box.bs, ChannelOf(fock, Spin::Up  ), *box.fitSF);
+            const ΔG_Map dnIn=RhoTildeOf(*box.bs, ChannelOf(fock, Spin::Down), *box.fitSF);
             TwoChannelWorking same(upIn, dnIn, ReciprocalLattice(box.lat.GetUnitCell().MakeReciprocal()), qUp, qDn);
             (void)mixer->Mix(same, same);
             const ρ* fock2=mixer->FockDensity(same);
             for (Spin s : {Spin::Up, Spin::Down})
-                for (const auto& [g,v] : corrOf(ChannelOf(fock2, s), *box.fitSF))
+                for (const auto& [g,v] : corrOf(*box.bs, ChannelOf(fock2, s), *box.fitSF))
                     EXPECT_NEAR(std::abs(dcmplx(v)), 0.0, 1e-12) << tag << ": the deficit vanishes at the fixed point";
         }
 }

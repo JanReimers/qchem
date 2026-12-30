@@ -87,8 +87,9 @@ public:
         return itsERI4.GetOrFill(std::make_tuple(op, a, b), Reported(op==Pair::Direct ? "eri4Direct" : "eri4Exchange", std::forward<F>(make)));
     }
     //! ⟨ab|c⟩ of block \a block against the partner \a fit (named \a fitName for the report).  Sweeps dead partners' entries first.
-    template <class TFit, class F> const PairProjection<TFit>& Get(Three op, size_t block, const InstanceToken& fit, const std::string& fitName,
-                                                                   F&& make) const
+    //! Held as the handle the basis set's BlockedPairProjection shares: \a make returns it.
+    template <class TFit, class F> const std::shared_ptr<const PairProjection<TFit>>& Get(Three op, size_t block, const InstanceToken& fit,
+                                                                                        const std::string& fitName, F&& make) const
     {
         EvictDeadPartners();
         {
@@ -208,7 +209,7 @@ private:
     {
         if constexpr (std::is_same_v<T,double>) return itsCross_r; else return itsCross_c;
     }
-    template <class T> const once_t<PairProjection<T>,three_key>& ThreeC() const
+    template <class T> const once_t<std::shared_ptr<const PairProjection<T>>,three_key>& ThreeC() const
     {
         if constexpr (std::is_same_v<T,double>) return its3C_r; else return its3C_c;
     }
@@ -225,8 +226,8 @@ private:
     once_t<mat_t<double>,size_t>              itsCross_r;
     once_t<mat_t<dcmplx>,size_t>              itsCross_c;
     once_t<ERI4,pair_key>                     itsERI4;
-    once_t<PairProjection<double>,three_key>  its3C_r;
-    once_t<PairProjection<dcmplx>,three_key>  its3C_c;
+    once_t<std::shared_ptr<const PairProjection<double>>,three_key>  its3C_r;
+    once_t<std::shared_ptr<const PairProjection<dcmplx>>,three_key>  its3C_c;
     mutable std::mutex                        itsPartnerLock;
     mutable std::map<uint64_t,Partner>        itsPartners;
     std::shared_ptr<PrimitiveStore>                        itsPrimitives=std::make_shared<PrimitiveStore>();

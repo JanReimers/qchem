@@ -78,8 +78,8 @@ TEST(DensityFitAxes, UnconstrainedTheRobustEnergyIsThePlainOneAndConstrainedTheC
     ASSERT_NE(s.block, nullptr);
     const hmat_t<double> D=SomeD(s.block->GetNumFunctions(), 0.3);
     const double N=10.0;
-    auto plain=Fitting::MakeDunlapDensityFitter(s.fit, Fitting::DensityFitConstraint::None);
-    auto dunlap=Fitting::MakeDunlapDensityFitter(s.fit, Fitting::DensityFitConstraint::Charge);
+    auto plain=Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*s.bs, "test"), s.fit, Fitting::DensityFitConstraint::None);
+    auto dunlap=Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*s.bs, "test"), s.fit, Fitting::DensityFitConstraint::Charge);
     const Energies u=Fit(*plain, *s.block, D, N), c=Fit(*dunlap, *s.block, D, N);
     EXPECT_NEAR(u.eFit, u.eFitFit, 1e-10*std::fabs(u.eFit)) << "unconstrained Coulomb least squares: (ρ|ρ̃) = (ρ̃|ρ̃)";
     EXPECT_NEAR(c.charge, N, 1e-10*N) << "the constraint holds the fit's charge to N";
@@ -97,7 +97,7 @@ TEST(DensityFitAxes, EitherWayTheFockIsTheExactDerivativeOfTheRobustEnergy)
     const double N=10.0, h=1e-3;
     for (auto con : {Fitting::DensityFitConstraint::None, Fitting::DensityFitConstraint::Charge})
     {
-        auto f=Fitting::MakeDunlapDensityFitter(s.fit, con);
+        auto f=Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*s.bs, "test"), s.fit, con);
         const Energies e=Fit(*f, *s.block, D, N);
         const double Ep=Fit(*f, *s.block, hmat_t<double>(D+h*X), N).robust, Em=Fit(*f, *s.block, hmat_t<double>(D-h*X), N).robust;
         const double fd=(Ep-Em)/(2*h), an=Tr(X,e.V);

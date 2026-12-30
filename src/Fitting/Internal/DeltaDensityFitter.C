@@ -63,26 +63,27 @@ public:
     //! at \f$W_o\f$, \f$\tilde g=\sum_o|o|c(r_o)\f$, and the full mesh's gradient is their A1 projection \f$P\tilde g\f$ through the parent's
     //! related atoms (as the XC route's, \c DensitySampler_Singles.C); leg 1 contracts the PARENT's weight response.
     //! \a folds: which orbital blocks fold together (the SALC blocks of one raw basis, D-IRREPFOLD-SALC), from the factory that knows them.
-    DeltaDensityFitter(fbs_t fbs, const BasisSet::PointCoulombIntegrals& coulomb, const BasisSet::FitQuadrature& quad, BasisSet::FoldPlan folds={});
+    //! \a tables: the orbital basis set's \f$\langle ij|\delta_g\rangle\f$ against \a fbs (\c BasisSet_DFT::Overlap3C), which my views borrow.
+    DeltaDensityFitter(fbs_t fbs, BasisSet::BlockedPairProjection<double> tables, const BasisSet::PointCoulombIntegrals& coulomb, const BasisSet::FitQuadrature& quad, BasisSet::FoldPlan folds={});
 
     double HartreeEnergy() const override;
     //! \copydoc FirstOrderDensityFit<double>::DoFit -- on a δ basis the projections ARE the fit (values at the points).
     void DoFit(const Projections& rho) override;
     //! \copydoc FirstOrderDensityFit<double>::Repulsion
-    hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
+    hmat_t<double> Repulsion(const BasisSet::Orbital_1E_IBS<double>& orb) const override;
     //! \copydoc FirstOrderDensityFit<double>::FitResponse
     //! Linear in D, so δρ's projections go through the same steps as \c DoFit's and \c Repulsion's (lane A 2026-12-19).
     bool CanFitResponse() const override {return true;}
     std::unique_ptr<const DensityResponseFit> FitResponse(const Projections& dp) const override;
     //! Leg 2 of the force for one block: \f$\sum_g w_gv_g\,\partial\rho_D(r_g)\f$, the block's functions moving and the points riding their
     //! owners, the weights held (the block's own \c Adjoint with \f$c_g=w_gv_g\f$).
-    bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
-    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>& orb, const hmat_t<double>& D,
+    bool CanPullbackRepulsion(const BasisSet::Orbital_1E_IBS<double>& orb) const override;
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_1E_IBS<double>& orb, const hmat_t<double>& D,
                                                              const Structure* st) const override;
     //! \brief Leg 2 for the WHOLE density (D-IRREPFOLD-SALC): the blocks MY fold plan names with one fold domain (the SALC blocks of one raw
     //! basis, both spins: the Hartree field is spin-free) go through their lead's \c IrrepFoldAdjoint::AdjointFolded, ONE raw walk for the
     //! group; the rest go alone.  Linear in D, so it is the per-block sum.
-    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks,
                                                                    const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const override;
     //! Legs 1 and 3, the fit side: \f$\sum_gv_g\rho_g\,\partial w_g+\tfrac12q^T\partial Kq\f$.
     bool CanPullbackHartree() const override {return ForceGap().empty();}
@@ -91,7 +92,7 @@ public:
     //! \copydoc FirstOrderDensityFit<double>::LTail
     std::optional<double> LTail() const override {return itsLTail;}
     // PairProjector<double>
-    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override {return Integrator(orb);}
+    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_1E_IBS<double>& orb) const override {return Integrator(orb);}
     size_t NumCoefficients() const override {return itsW->size();}
     //! A field's projection on the δ basis: its values at the points (\c OrthogonalFit), the axis \c Forward uses.
     Projections ProjectField(const DifferentiableFunction<double>& f) const override {return Projections(OrthogonalFit(*itsFitBasis,f));}
@@ -109,13 +110,14 @@ private:
     //! Leg 2 from a point-set pullback at \c LegTwoField: each point rides its owner, then the A1 projection.
     rvec3vec_t FinishLegTwo(const BasisSet::CentreAdjoint<double>::Result& p) const;
     rvec_t Projection() const {return (*itsW)*itsC;}   // <f_a|rho>.  Blaze: element-wise for two column vectors
-    //! The forward+adjoint pair for one orbital block, off the basis's cached tensor.  Locked for the same reason
+    //! The forward+adjoint pair for one orbital block, off the orbital set's table.  Locked for the same reason
     //! DeltaScalarFitter::Integrator is: a parallel Fock pass's blocks share this fitter.
-    const ScreenedMatrixIntegrator<double>& Integrator(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const;
+    const ScreenedMatrixIntegrator<double>& Integrator(const BasisSet::Orbital_1E_IBS<double>& orb) const;
 
     mutable InstanceSlotMap<ScreenedMatrixIntegrator<double>> itsInt;   //!< per block, by the block's instance
     qchem::LazyLock itsCacheLock;
-    fbs_t  itsFitBasis;                             //!< co-owned: the integrators' closures capture it
+    fbs_t  itsFitBasis;                             //!< co-owned: its metric and its Coulomb integrals
+    BasisSet::BlockedPairProjection<double> itsTables;   //!< the orbital set's 3-centre overlaps with it, which the integrators borrow
     const BasisSet::PointCoulombIntegrals* itsCoulomb;   //!< the basis's own Coulomb integrals (a face of itsFitBasis, co-owned there)
     BasisSet::FitQuadrature itsQuad;   //!< the δ basis's points (the force's owners and weight response), or the representatives of a fold
     std::shared_ptr<const qcMesh::Mesh> itsMesh;   //!< \c itsQuad's mesh

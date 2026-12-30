@@ -74,13 +74,18 @@ struct Rig
                                     .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2};
         quad=MakeMeshMaker(mol)->Make(mp, qcMesh::NoSymmetry());
         fb.reset(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Delta, {.quad=&quad}));
-        cd.reset(IrrepCD_Factory<double>(SomePSD_D(block->GetNumFunctions()), block, bs->GetOverlap().Of<double>()[SpatialIrrep(block->GetSymt())], bs->GetIrreps(Spin::None)[0], qchem::ChargeDensity::RhoRoute::PivotedCholesky));
+        cd=Density();
+    }
+    //! A density on the rig's one block: a new object at each call, of equal D.
+    std::unique_ptr<tDM_CD<double>> Density() const
+    {
+        return std::unique_ptr<tDM_CD<double>>(IrrepCD_Factory<double>(SomePSD_D(block->GetNumFunctions()), block, bs->GetOverlap().Of<double>()[SpatialIrrep(block->GetSymt())], bs->GetIrreps(Spin::None)[0], qchem::ChargeDensity::RhoRoute::PivotedCholesky));
     }
     //! The route the sampler used before: the fitter's FIELD projection of the density, point by point.
     rvec_t PointwiseRho() const
     {
         std::shared_ptr<const BasisSet::rFIT_SF_ABS> f=fb;
-        const auto fitter=Fitting::MakeDeltaScalarFitter(f);
+        const auto fitter=Fitting::MakeDeltaScalarFitter(qchem::BasisSet::RequireDFT(&*bs, "test"), f);
         return static_cast<const Fitting::FieldProjector&>(*fitter).Project(*cd);
     }
 };
@@ -92,7 +97,7 @@ TEST(SinglesSampler, TheRealDeltaFitterVendsTheForward)
 {
     Rig rig;
     std::shared_ptr<const BasisSet::rFIT_SF_ABS> f=rig.fb;
-    const auto fitter=Fitting::MakeDeltaScalarFitter(f);
+    const auto fitter=Fitting::MakeDeltaScalarFitter(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), f);
     EXPECT_NE(dynamic_cast<const BasisSet::PairProjector<double>*>(fitter.get()), nullptr)
         << "the molecular δ fitter must vend PairProjector<double>: without it the sampler falls back to the pointwise raster SILENTLY";
 }
@@ -104,7 +109,7 @@ TEST(SinglesSampler, TheRealDeltaFitterVendsTheForward)
 TEST(SinglesSampler, TheForwardRhoIsThePointwiseOneElementwise)
 {
     Rig rig;
-    const auto sampler=MakeDensitySampler(rig.fb, rig.quad);
+    const auto sampler=MakeDensitySampler(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), rig.fb, rig.quad);
     sampler->RefreshForDensity(rig.cd.get(), false);
     const rvec_t rho=sampler->Rho(rig.cd.get());
     const rvec_t ref=rig.PointwiseRho();
@@ -130,7 +135,7 @@ TEST(SinglesSampler, TheForwardRhoIsThePointwiseOneElementwise)
 TEST(SinglesSampler, TheHxcFromTheForwardRhoIsThePointwiseOnesElementwise)
 {
     Rig rig;
-    const auto sampler=MakeDensitySampler(rig.fb, rig.quad);
+    const auto sampler=MakeDensitySampler(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), rig.fb, rig.quad);
     sampler->RefreshForDensity(rig.cd.get(), false);
     auto v=[](const rvec_t& rho)   // a Slater-shaped potential: nonlinear and pointwise, as v_xc is
     {
@@ -159,7 +164,7 @@ TEST(SinglesSampler, TheHxcFromTheForwardRhoIsThePointwiseOnesElementwise)
 TEST(SinglesGradientSampler, TheGradientIsTheDensitysOwnByCentralDifference)
 {
     Rig rig;
-    const auto sampler=MakeDensityGradientSampler(rig.fb, rig.quad);
+    const auto sampler=MakeDensityGradientSampler(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), rig.fb, rig.quad);
     sampler->RefreshGradientForDensity(rig.cd.get());
     const rvec3vec_t& gUp=sampler->GradRhoPol(rig.cd.get(), Spin::Up);   // a spin-agnostic density: ∇ρ/2 per channel
     const rvec3vec_t& gDn=sampler->GradRhoPol(rig.cd.get(), Spin::Down);
@@ -197,7 +202,7 @@ TEST(SinglesGradientSampler, TheGradientIsTheDensitysOwnByCentralDifference)
 TEST(SinglesGradientSampler, TheGradientHalfOfHIsTheAdjointOfTheGradient)
 {
     Rig rig;
-    const auto sampler=MakeDensityGradientSampler(rig.fb, rig.quad);
+    const auto sampler=MakeDensityGradientSampler(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), rig.fb, rig.quad);
     const size_t N=sampler->NumPoints();
     sampler->RefreshGradientForDensity(rig.cd.get());
     const rvec3vec_t& gUp=sampler->GradRhoPol(rig.cd.get(), Spin::Up);
@@ -224,8 +229,8 @@ TEST(SinglesGradientSampler, TheGradientHalfOfHIsTheAdjointOfTheGradient)
 TEST(SinglesGradientSampler, ItsRhoAndItsZeroWGatherAreTheLDAStrategys)
 {
     Rig rig;
-    const auto lda=MakeDensitySampler(rig.fb, rig.quad);
-    const auto gga=MakeDensityGradientSampler(rig.fb, rig.quad);
+    const auto lda=MakeDensitySampler(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), rig.fb, rig.quad);
+    const auto gga=MakeDensityGradientSampler(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), rig.fb, rig.quad);
     lda->RefreshForDensity(rig.cd.get(), false);
     gga->RefreshForDensity(rig.cd.get(), false);
     const rvec_t r0=lda->Rho(rig.cd.get()), r1=gga->Rho(rig.cd.get());
@@ -289,7 +294,7 @@ TEST(SinglesGradientSampler, OnAFoldedMeshTheGatherIsTheEnergysDerivativeWithout
     ASSERT_TRUE(quad.HasFold());
     ASSERT_TRUE(quad.CanSymmetrizeVectors()) << "a molecular fold carries its ops' rotations (the related atoms')";
     std::shared_ptr<const BasisSet::rFIT_SF_ABS> fb(qchem::BasisSet::RequireDFT(&*rig.bs, "test").CreateVxcFitBasisSet(&rig.mol, BasisSet::VxcFit::Delta, {.quad=&quad}));
-    const auto s=MakeDensityGradientSampler(fb, quad);
+    const auto s=MakeDensityGradientSampler(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), fb, quad);
     const rvec_t w8=fb->Charge();
     const size_t n=rig.block->GetNumFunctions();
     const hmat_t<double> D=SomePSD_D(n);   // not C2v-symmetric: the fold has work to do
@@ -337,7 +342,7 @@ TEST(SinglesGradientSampler, OnAFoldedMeshTheGatherIsTheEnergysDerivativeWithout
 TEST(SinglesGradientSampler, AMoleculesTransitionDensityIsSampledAsItsGroundStateRouteAndGatheredByItsTranspose)
 {
     Rig rig;
-    const auto sampler=MakeDensityGradientSampler(rig.fb, rig.quad);
+    const auto sampler=MakeDensityGradientSampler(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), rig.fb, rig.quad);
     const auto* ts=dynamic_cast<const tTransitionGradientSampler<double>*>(sampler.get());
     ASSERT_TRUE(ts) << "the molecular singles sampler carries the transition faces";
     const size_t n=rig.block->GetNumFunctions(), N=sampler->NumPoints();
@@ -391,9 +396,10 @@ TEST(SinglesGradientSampler, AMoleculesTransitionDensityIsSampledAsItsGroundStat
 // VxcProductSpace.EverySamplersPin28CertificateMatchesItsMeasuredDistanceFromRhoD.)
 TEST(SinglesGradientSampler, TheReadsRefuseWhatNoRefreshSampled)
 {
-    Rig rig, other;   // two densities of equal D: only their identities differ
-    const auto s=MakeDensityGradientSampler(rig.fb, rig.quad);
-    const ρ *a=rig.cd.get(), *b=other.cd.get();
+    Rig rig;
+    const auto other=rig.Density();   // two densities of equal D on one basis set: only their identities differ
+    const auto s=MakeDensityGradientSampler(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), rig.fb, rig.quad);
+    const ρ *a=rig.cd.get(), *b=other.get();
     EXPECT_THROW((void)s->RhoPol(a, Spin::Up),     std::logic_error);
     EXPECT_THROW((void)s->GradRhoPol(a, Spin::Up), std::logic_error);
     s->RefreshForDensity(a, true);

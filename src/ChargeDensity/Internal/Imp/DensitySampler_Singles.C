@@ -44,7 +44,7 @@ double GroupResidualOf(const rvec_t& rho0, const rvec_t& rho, const rvec_t& m0, 
 
 // ---- SinglesDensitySampler: the pair-shared mesh + Phi tables + per-serial rho ----------------------------------
 
-template <class T> tSinglesDensitySampler<T>::tSinglesDensitySampler(fit_t fit, BasisSet::FitQuadrature quad, const XCSourceRoute& source,
+template <class T> tSinglesDensitySampler<T>::tSinglesDensitySampler(const BasisSet::BasisSet_DFT<T>& orbitals, fit_t fit, BasisSet::FitQuadrature quad, const XCSourceRoute& source,
                                                                      std::shared_ptr<const qcMesh::SitePartition> sites,
                                                                      const SamplingAccuracy& accuracy, BasisSet::FoldPlan folds)
     : itsFit(std::move(fit))
@@ -54,10 +54,9 @@ template <class T> tSinglesDensitySampler<T>::tSinglesDensitySampler(fit_t fit, 
     , itsSites(std::move(sites))
 {
     itsTarget.Stated(accuracy);
-    // A delta basis, so the delta fitter, by type (V1.34).  A named lvalue because the factory takes its argument by non-const
-    // reference, as its siblings do.
-    std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fb=itsFit;
-    itsScalarFitter=Fitting::MakeDeltaScalarFitter(fb);
+    // A delta basis, so the delta fitter, by type (V1.34).  The field fitters are made here too: this is where the orbital set is at hand.
+    itsScalarFitter=Fitting::MakeDeltaScalarFitter(orbitals, itsFit);
+    for (size_t i=0; i<kFieldFits; i++) itsUnusedFits.push_back(Fitting::MakeDeltaScalarFitter(orbitals, itsFit));
     // THE MATRIX FORWARD IS REQUIRED (R7a, 2026-12-14): every δ fitter vends it, on both axes (since 2026-11-12), so a fitter
     // without it is a broken wiring, said here once -- never a silent pointwise route that costs 45 % of an LDA single point.
     itsForward=&RequireFace<BasisSet::PairProjector<T>>(*itsScalarFitter, "SinglesDensitySampler",
@@ -502,14 +501,12 @@ template <class T> std::shared_ptr<const Fitting::DeltaScalarFit<T>> tSinglesDen
     std::lock_guard<std::mutex> lock(itsFieldFitsLock.m);
     for (const auto& f : itsFieldFits) if (same(f.v)) return f.fitter;
     std::shared_ptr<Fitting::DeltaScalarFit<T>> fitter;
-    if (itsFieldFits.size()>=kFieldFits)                       // recycle the OLDEST slot no block is reading
+    if (!itsUnusedFits.empty()) {fitter=std::move(itsUnusedFits.back()); itsUnusedFits.pop_back();}
+    else                                                       // recycle the OLDEST slot no block is reading
         for (auto i=itsFieldFits.begin(); i!=itsFieldFits.end(); ++i)
             if (i->fitter.use_count()==1) {fitter=std::move(i->fitter); itsFieldFits.erase(i); break;}
-    if (!fitter)
-    {
-        std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fb=itsFit;   // Factory takes a non-const lvalue (see the ctor)
-        fitter=Fitting::MakeDeltaScalarFitter(fb);
-    }
+    if (!fitter) throw std::logic_error("SinglesDensitySampler: "+std::to_string(kFieldFits+1)+" different fields are being contracted at once; "
+                                        "one iteration has at most "+std::to_string(kFieldFits)+" (the two spin channels)");
     fitter->DoFit(SampledField(v, NumPoints()));                // under the lock: on a delta basis the fit is a copy
     itsFieldFits.push_back({v, fitter});
     return fitter;
@@ -518,13 +515,8 @@ template <class T> std::shared_ptr<const Fitting::DeltaScalarFit<T>> tSinglesDen
 template <class T> template <class U> hmat_t<U> tSinglesDensitySampler<T>::MatrixT(const tobs_t<U>* bs, const rvec_t& v) const
 {
     const std::shared_ptr<const Fitting::DeltaScalarFit<T>> fitter=FitFor(v);   // held: its slot cannot be recycled
-    // TWO scalars on the face, and they DIFFER here (3c-3): the block is U, but the delta fit basis this
-    // strategy holds is the run's periodic one, so the fit axis is dcmplx for both.  <U> alone would name
-    // <U,U>, which for a real TRIM block is a face no fitter in the tree declares.  And the DFT cross-cast
-    // is the XC strategy's, for the reason given on FitContraction: this layer is DFT by construction.
-    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<U,T>>(*bs, "SinglesDensitySampler", "basis "+bs->GetID());
-    const Fitting::FitContraction<U,T>& contraction=*fitter;   // a block scalar this fit lacks does not compile (V1.34)
-    return contraction.Overlap(orb);
+    const Fitting::FitContraction<U>& contraction=*fitter;   // a block scalar this fit lacks does not compile (V1.34)
+    return contraction.Overlap(*bs);
 }
 template <class T> hmat_t<T> tSinglesDensitySampler<T>::Matrix(const tobs_t<T>* bs, const rvec_t& v) const {return MatrixT<T>(bs,v);}
 rsmat_t SinglesDensitySampler::Matrix(const robs_t* bs, const rvec_t& v) const {return MatrixT<double>(bs,v);}
@@ -781,13 +773,11 @@ template class tSinglesDensitySampler<dcmplx>;   // the periodic path
 
 // ---- THE DENSITY-GRADIENT STRATEGY (GGA stages 2-3, the point route) ------------------------------------------------------------------
 
-template <class T> DeltaGradientProjector<T>::DeltaGradientProjector(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fb, const qcMesh::Mesh& mesh)
+template <class T> DeltaGradientProjector<T>::DeltaGradientProjector(const BasisSet::BasisSet_DFT<T>& orbitals, std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fb, const qcMesh::Mesh& mesh)
     : itsFit(std::move(fb))
+    , itsTables(orbitals.GradOverlap3C(itsFit))   // THROWS for a fit basis with no gradient
     , itsPoints(mesh.Points())
 {
-    if (!dynamic_cast<const BasisSet::Integrals_GradOverlap3C<T,T>*>(itsFit.get()))   // abstract -> abstract
-        throw std::invalid_argument("DeltaGradientProjector: the fit basis "+itsFit->Name()+" has no gradient 3-centre overlap "
-                                    "(BasisSet::Integrals_GradOverlap3C), so this route cannot sample the density gradient");
     if (itsPoints.size()!=itsFit->GetNumFunctions())
         throw std::logic_error("DeltaGradientProjector: the mesh and the delta basis must be one object -- one point per function");
     const rvec_t& w=mesh.Weights();
@@ -798,14 +788,12 @@ template <class T> DeltaGradientProjector<T>::DeltaGradientProjector(std::shared
 }
 
 template <class T> template <class U>
-const ScreenedMatrixIntegrator<U>& DeltaGradientProjector<T>::Integrator(const BasisSet::Orbital_DFT_IBS<U,T>& orb) const
+const ScreenedMatrixIntegrator<U>& DeltaGradientProjector<T>::Integrator(const BasisSet::Orbital_1E_IBS<U>& orb) const
 {
     std::lock_guard<std::mutex> lock(itsIntLock.m);   // filled from the parallel Fock pass
     return Cache<U>().GetOrFill(orb.Instance(), [&]
     {
-        const auto* face=dynamic_cast<const BasisSet::Integrals_GradOverlap3C<U,T>*>(itsFit.get());   // abstract -> abstract
-        if (!face) throw std::logic_error("DeltaGradientProjector: the fit basis has no gradient 3-centre overlap for this block scalar");
-        return ScreenedMatrixIntegrator<U>(face->GradOverlap3C(orb), itsW3);
+        return ScreenedMatrixIntegrator<U>(itsTables.template Table<U>(orb), itsW3);
     });
 }
 
@@ -821,10 +809,10 @@ template <class T> Projections DeltaGradientProjector<T>::ProjectField(const Dif
     return Projections(std::move(c));
 }
 
-template <class T, class Base> tSinglesGradientSampler<T,Base>::tSinglesGradientSampler(typename tSinglesDensitySampler<T>::fit_t fit,
+template <class T, class Base> tSinglesGradientSampler<T,Base>::tSinglesGradientSampler(const BasisSet::BasisSet_DFT<T>& orbitals, typename tSinglesDensitySampler<T>::fit_t fit,
                                                                                          BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds)
-    : Base(fit, quad, {}, {}, {}, std::move(folds))
-    , itsGrad(fit, *quad.GetMesh())
+    : Base(orbitals, fit, quad, {}, {}, {}, std::move(folds))
+    , itsGrad(orbitals, fit, *quad.GetMesh())
 {
     if (!this->itsQuad.CanSymmetrizeVectors())
         throw std::invalid_argument("tSinglesGradientSampler: a FOLDED quadrature star-averages rho over orbits, and the density gradient "
@@ -915,9 +903,8 @@ hmat_t<U> tSinglesGradientSampler<T,Base>::MatrixVW(const tobs_t<U>* bs, const r
     if (v.size()!=n || w.size()!=n) throw std::invalid_argument("tSinglesGradientSampler::Matrix: v and w must be one entry per point");
     rvec_t c(3*n);
     for (size_t g=0; g<n; g++) {c[g]=w[g].x; c[n+g]=w[g].y; c[2*n+g]=w[g].z;}
-    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<U,T>>(*bs, "SinglesDensitySampler", "basis "+bs->GetID());   // the DFT tier, as the LDA Matrix asks it
     hmat_t<U> H=this->template MatrixT<U>(bs, v);                                // v chi_i chi_j, through the LDA path
-    H+=itsGrad.template Integrator<U>(orb).Adjoint(c);                           // + w . grad(chi_i chi_j), through the gradient tensor
+    H+=itsGrad.template Integrator<U>(*bs).Adjoint(c);                           // + w . grad(chi_i chi_j), through the gradient tensor
     return H;
 }
 template <class T, class Base> hmat_t<T> tSinglesGradientSampler<T,Base>::Matrix(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w) const
@@ -1060,9 +1047,9 @@ template class DeltaGradientProjector<dcmplx>;
 template class tSinglesGradientSampler<double>;                          // stage 2: the molecular point route
 template class tSinglesGradientSampler<dcmplx, SinglesDensitySampler>;   // stage 3: the periodic point route
 // The member templates the interface's inline faces call (a class instantiation does not reach them): each lineage's block scalars.
-template const ScreenedMatrixIntegrator<double>& DeltaGradientProjector<double>::Integrator<double>(const BasisSet::Orbital_DFT_IBS<double,double>&) const;
-template const ScreenedMatrixIntegrator<double>& DeltaGradientProjector<dcmplx>::Integrator<double>(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&) const;
-template const ScreenedMatrixIntegrator<dcmplx>& DeltaGradientProjector<dcmplx>::Integrator<dcmplx>(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const;
+template const ScreenedMatrixIntegrator<double>& DeltaGradientProjector<double>::Integrator<double>(const BasisSet::Orbital_1E_IBS<double>&) const;
+template const ScreenedMatrixIntegrator<double>& DeltaGradientProjector<dcmplx>::Integrator<double>(const BasisSet::Orbital_1E_IBS<double>&) const;
+template const ScreenedMatrixIntegrator<dcmplx>& DeltaGradientProjector<dcmplx>::Integrator<dcmplx>(const BasisSet::Orbital_1E_IBS<dcmplx>&) const;
 template hmat_t<double> tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::MatrixVW<double>(const tobs_t<double>*, const rvec_t&, const rvec3vec_t&) const;
 template bool tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::CanGGA<double>(const tobs_t<double>*) const;
 template Outcome<rvec3vec_t,AutoDiff::NoGradient> tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::PullbackGGAT<double>(const tobs_t<double>*, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const;

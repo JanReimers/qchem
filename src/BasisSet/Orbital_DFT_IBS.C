@@ -36,12 +36,6 @@ template <class T, class TFit = T> class Orbital_DFT_IBS
     , public virtual IrrepBasisSet_IDs   // Name / BasisSetID identity face
 {
 public:
-    //! 3 centre overlap used for DFT \f$ \left\langle ab\left|1\right|c\right\rangle \f$.  The fit \a c is an
-    //! overlap-metric (scalar-function) aux basis, in the FIT representation.  Cached; pure here: a family implements both by listing
-    //! the Internal CachedFit3C<T,TFit> (the parent's cache).
-    virtual const PairProjection<TFit>& Overlap3C  (const FIT_SF_ABS<TFit>& c) const=0;
-    //! 3 centre repulsion used for DFT.  The fit \a c is a Coulomb-metric (charge-density) aux basis.
-    virtual const PairProjection<TFit>& Repulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
     //! Can this block give MakeRepulsion3CPullback against the fit \a c?  CLIENT: the Dunlap Hartree term's MissingdE_dR() entry,
     //! through its fitter.  False exactly when it would refuse.
     virtual bool CanPullbackRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
@@ -51,9 +45,7 @@ public:
     virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsion3CPullback(const FIT_CD_ABS<TFit>& c, const hmat_t<T>& D, const vec_t<TFit>& a,
                                                                        const Structure* st) const=0;
 
-    // NB: there is deliberately NO Repulsion3C(D,c)/Overlap3C(D,c) here -- the density-matrix contraction
-    // <rho|c> = Sum_ab D_ab <ab|c> is a DENSITY operation (it lives in the charge density, which owns D),
-    // NOT a basis one.  The basis exposes only the D-free integral tensors above; D never enters qcBasisSet.
+    // This block's 3-centre tables are the basis SET's to hand out (BasisSet_DFT::Overlap3C / Repulsion3C); a block only MAKES them, below.
     //
     // V1.1(ii): the tensor element type follows TFit, NOT T.  The integrand is g_a g_b f_c, so complex FIT
     // functions make <ab|c> complex even with real orbitals: TFit is right for all three meaningful
@@ -61,27 +53,12 @@ public:
     // unified PairProjection<TFit> (dense realization for the finite lineages, delta/matrix-free for the
     // reciprocal-space ones) -- the reconciliation that let the old Band_FT_IBS become an INSTANTIATION of this face.
 protected:
+    //! \f$\langle ab|c\rangle\f$ against an overlap-metric (scalar-function) fit basis.
     virtual PairProjection<TFit> MakeOverlap3C  (const FIT_SF_ABS<TFit>& c) const=0;
+    //! \f$\langle ab|1/r_{12}|c\rangle\f$ against a Coulomb-metric (charge-density) fit basis.
     virtual PairProjection<TFit> MakeRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
 };
 
 typedef Orbital_DFT_IBS<double> Real_DFT_OIBS;
-// FIT_SF_ABS<T>::Overlap3C's DEFAULT, defined here because it needs Orbital_DFT_IBS complete -- which is
-// exactly why Fit_IBS became a partition of this module rather than staying a module of its own.  Before
-// that it had to be a free template declared in the fit interface, defined in an implementation unit and
-// EXPLICITLY INSTANTIATED for both scalars, purely to dodge the module cycle; all three of those props are
-// now gone.
-//
-// And since 2026-08-24 there is no cast in it: the parameter IS the DFT face, so "this orbital basis has a
-// 3-centre tier" is checked by the compiler at every call site instead of thrown from here.
-template <class T> const PairProjection<T>& FIT_SF_ABS<T>::Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const
-{
-    return orb.Overlap3C(*this);
-}
-// ...and it must still be EXPLICITLY INSTANTIATED.  The partition move removed the module cycle and with
-// it the free-function indirection, but not this: the class is declared in a sibling partition, so Clang
-// does not instantiate the out-of-line member on demand in a downstream TU.  Two scalars, two lines.
-template const PairProjection<double>& FIT_SF_ABS<double>::Overlap3C(const Orbital_DFT_IBS<double,double>&) const;
-template const PairProjection<dcmplx>& FIT_SF_ABS<dcmplx>::Overlap3C(const Orbital_DFT_IBS<dcmplx,dcmplx>&) const;
 
 } //namespace

@@ -37,7 +37,7 @@ public:
     //! The energy of the density whose projections (\c ρ::Project(*this)) are \a h.
     double Energy(const Projections& h) const;
 
-    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
+    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_1E_IBS<double>& orb) const override;
     size_t NumCoefficients() const override {return itsExpansion->size();}
     //! REFUSES: a field has no D, and the expansion is D's.
     Projections ProjectField(const DifferentiableFunction<double>&) const override;

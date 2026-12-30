@@ -10,7 +10,17 @@ using std::endl;
 import qchem.BasisSet.Radial.Factory;
 import qchem.BasisSet.Internal.Orbital_ERI4_IBS;  // tests may cheat: the ERI4 substrate face
 import qchem.BasisSet.Orbital_DFT_IBS;
+import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
+
+namespace
+{
+//! One orbital block's own table against an analytic fit (the face \c BasisSet_DFT gathers them through).
+std::shared_ptr<const qchem::PairProjection<double>> Overlap3COf  (const qchem::BasisSet::Orbital_1E_IBS<double>& b, const qchem::BasisSet::rFIT_SF_ABS& f)
+{return dynamic_cast<const qchem::BasisSet::BlockTables<double>&>(b).ShareOverlap3C(f);}
+std::shared_ptr<const qchem::PairProjection<double>> Repulsion3COf(const qchem::BasisSet::Orbital_1E_IBS<double>& b, const qchem::BasisSet::rFIT_CD_ABS& f)
+{return dynamic_cast<const qchem::BasisSet::BlockTables<double>&>(b).ShareRepulsion3C(f);}
+} // namespace
 using namespace qchem;
 
 using namespace qchem::BasisSet::Radial;
@@ -102,14 +112,16 @@ public:
         for (auto ibs1:bs1->Iterate<Real_DFT_OIBS>())
         {
             const BasisSet::FitQuadrature quad=MakeMeshMaker(dynamic_cast<const Atom&>(*cl_hydrogen))->Make(qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=30, .mhl_m=2, .mhl_alpha=2.0, .angular=qcMesh::AngularKind::Lebedev, .angularDegree=3, .beckeOrder=3}, qcMesh::NoSymmetry());
-            auto ff=BasisSet::RequireDFT(&*bs1, "test").CreateVxcFitBasisSet(cl_hydrogen, BasisSet::VxcFit::Auxiliary, {.quad=&quad});
-            const PairProjection<double>& E1=ibs1->Overlap3C(*ff);
-            const PairProjection<double>& E2=(*ibs2)->Overlap3C(*ff);
-            EXPECT_EQ(&E1,&ibs1->Overlap3C(*ff));
+            auto ff =BasisSet::RequireDFT(&*bs1, "test").CreateVxcFitBasisSet(cl_hydrogen, BasisSet::VxcFit::Auxiliary, {.quad=&quad});
+            auto ff2=BasisSet::RequireDFT(&*bs2, "test").CreateVxcFitBasisSet(cl_hydrogen, BasisSet::VxcFit::Auxiliary, {.quad=&quad});   // one fit serves one set
+            const PairProjection<double>& E1=*Overlap3COf(*ibs1, *ff);
+            const PairProjection<double>& E2=*Overlap3COf(**ibs2, *ff2);
+            EXPECT_EQ(&E1,Overlap3COf(*ibs1, *ff).get());
             EXPECT_EQ(E1.dense,E2.dense);
             EXPECT_NE(&E1,&E2);
             ++ibs2;
             delete ff;
+            delete ff2;
         }
     }
     void TestRepulsion3C(double eps) const
@@ -118,14 +130,16 @@ public:
         auto ibs2=bs2->Iterate<Real_DFT_OIBS>().begin();
         for (auto ibs1:bs1->Iterate<Real_DFT_OIBS>())
         {
-            auto ff=BasisSet::RequireDFT(&*bs1, "test").CreateCDFitBasisSet(cl_hydrogen, {});
-            const PairProjection<double>& E1=ibs1->Repulsion3C(*ff);
-            const PairProjection<double>& E2=(*ibs2)->Repulsion3C(*ff);
-            EXPECT_EQ(&E1,&ibs1->Repulsion3C(*ff));
+            auto ff =BasisSet::RequireDFT(&*bs1, "test").CreateCDFitBasisSet(cl_hydrogen, {});
+            auto ff2=BasisSet::RequireDFT(&*bs2, "test").CreateCDFitBasisSet(cl_hydrogen, {});   // one fit serves one set
+            const PairProjection<double>& E1=*Repulsion3COf(*ibs1, *ff);
+            const PairProjection<double>& E2=*Repulsion3COf(**ibs2, *ff2);
+            EXPECT_EQ(&E1,Repulsion3COf(*ibs1, *ff).get());
             EXPECT_EQ(E1.dense,E2.dense);
             EXPECT_NE(&E1,&E2);
             ++ibs2;
             delete ff;
+            delete ff2;
         }
     }
     // The ERI4 store is canonical-only (doc/ERI4Rework.md §5.2): only the a<=b block of an unordered pair is built and stored, a by the

@@ -23,7 +23,17 @@ import qchem.Structure;
 import qchem.Parallel;                         // ScopedWorkerThreads (the serial-vs-threaded bit gate)
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
+import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+
+namespace
+{
+//! One orbital block's own table against an analytic fit (the face \c BasisSet_DFT gathers them through).
+std::shared_ptr<const qchem::PairProjection<double>> Overlap3COf  (const qchem::BasisSet::Orbital_1E_IBS<double>& b, const qchem::BasisSet::rFIT_SF_ABS& f)
+{return dynamic_cast<const qchem::BasisSet::BlockTables<double>&>(b).ShareOverlap3C(f);}
+std::shared_ptr<const qchem::PairProjection<double>> Repulsion3COf(const qchem::BasisSet::Orbital_1E_IBS<double>& b, const qchem::BasisSet::rFIT_CD_ABS& f)
+{return dynamic_cast<const qchem::BasisSet::BlockTables<double>&>(b).ShareRepulsion3C(f);}
+} // namespace
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
@@ -65,8 +75,8 @@ void GroupedIsElementwise(const char* what, const std::string& file, bool expect
         EXPECT_GE(MaxL(*ecd), minFitL) << what << ": the Coulomb fit must reach l " << minFitL << " for this case to cover it";
         const size_t N=e->size();
         const auto t0=std::chrono::steady_clock::now();
-        const PairProjection<double>& R=ibs->Repulsion3C(*cd);
-        const PairProjection<double>& O=ibs->Overlap3C(*sf);
+        const PairProjection<double>& R=*Repulsion3COf(*ibs, *cd);
+        const PairProjection<double>& O=*Overlap3COf(*ibs, *sf);
         const double grouped=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
         ASSERT_EQ(R.dense.size(), ecd->size()) << what;
         ASSERT_EQ(O.dense.size(), esf->size()) << what;
@@ -107,7 +117,7 @@ void ThreadedIsSerial(const char* what, const std::string& file, int workers)
             std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&mol, {}));   // fresh instances: a MISS, built in this scope
             std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Auxiliary, {.quad=&quad}));
             const auto t0=std::chrono::steady_clock::now();
-            std::pair<std::vector<rsmat_t>,std::vector<rsmat_t>> RO{ibs->Repulsion3C(*cd).dense, ibs->Overlap3C(*sf).dense};   // copies
+            std::pair<std::vector<rsmat_t>,std::vector<rsmat_t>> RO{Repulsion3COf(*ibs, *cd)->dense, Overlap3COf(*ibs, *sf)->dense};   // copies
             sec=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
             return RO;
         };
@@ -208,8 +218,8 @@ void SphericalBlocksAreElementwise(const char* what, const std::string& file)
         ASSERT_TRUE(ecd && esf) << what;
         const size_t N=e->size();
         const auto t0=std::chrono::steady_clock::now();
-        const PairProjection<double>& R=ibs->Repulsion3C(*cd);
-        const PairProjection<double>& O=ibs->Overlap3C(*sf);
+        const PairProjection<double>& R=*Repulsion3COf(*ibs, *cd);
+        const PairProjection<double>& O=*Overlap3COf(*ibs, *sf);
         const double blocked=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
         const auto t1=std::chrono::steady_clock::now();
         double dR=0, sR=0, dO=0, sO=0;
