@@ -2711,3 +2711,24 @@ Run data: decks + logs `~/Code/qchem6-runs/Li/mu/q3fixed/Li_bcc_q3_k{12,16}_u.{j
 - **Fixed-size tables guarded by assert only** (OpenWork §3 row: Boys AuxillaryFJ, Wigner3j, RelWigner3j): make each throw at entry
   (CLAUDE.md "Where to check, and with what").
 Small helper scripts from this session: `~/Code/qchem6-runs/lane-h-scratch/`.
+
+## 2026-12-30 -- the +U matrix carried the eigensolver's choice: E_U and W are built from n itself (lane A)
+
+**Symptom.**  On the cloud's EPYC Genoa `FixedDCanary.MnO_raster_U` read the Hubbard_U matrix 4.7e-8 off its pin (gate 1e-8), its energy 4e-17 off, every other term's matrix within 5e-12.  Green on janr2.
+
+**Cause.**  Not a square root (the block's smallest overlap eigenvalue is 1.29e-3).  `IsotypicDecomposition::Label` takes eigenvalues within 1e-7 of each other as one cluster and rotates their vectors to name them, but left each eigenvalue in its
+column.  So sum lambda v v^T missed n by up to the cluster's spread, and among copies of one irrep the rotation is the eigensolver's own choice.  A seven-multiplet d manifold has many near-empty occupations that close.  W = sum U_i (1/2 - lambda_i) v_i v_i^T
+carried the miss; with one U the energy reads only the eigenvalues and did not.  With two U's the ENERGY was wrong too (7.6e-9 Ha in the unit test).
+
+**Fix.**  `DudarevInSlots`: with A = sum_i U_i v_i v_i^T, E_U = 1/2 Tr[A(n - n^2)], W = A/2 - (An + nA)/2.  The named vectors only place the U's; eq 6 on exact eigenvectors, U(1/2 - n) with one U.  `Label` returns lambda_i = v_i^T n v_i.  The 1e-7 tolerance stays:
+it gives a near-empty vector a clean name, which matters with a U per slot.  Not chosen: a tolerance at roundoff (moves the names of two-U runs) or a looser gate (hides a W that is not dE/dn).
+
+**The pin, re-judged (pin 10).**  Independent route: E_U is quadratic in D, so Q_p = x_p^T W x_p is exactly the central difference of the ENERGY alone at D +- 1e-3 x_p x_p^T (temporary code in the canary, 12 refreshes).
+
+| probe | old pin | from the energy | new matrix | old pin's error |
+|---|---|---|---|---|
+| 0 | 6.172406084388 | 6.172406082620769 | 6.172406082621005 | +1.8e-9 |
+| 1 | 8.423503621783 | 8.423503617505993 | 8.423503617505833 | +4.3e-9 |
+| 2 | 3.491651352120 | 3.491651354262576 | 3.491651354262615 | -2.1e-9 |
+
+`MnO_k222_raster_U` moved 6e-15 and `MnO2_becke_dD` 0.  **Gate:** `SlotTable.NearlyDegenerateOccupationsGiveThePotentialOfNItself` (one U and two: E, W, and W = dE/dn by finite difference), red by 5e-9 to 3e-8 on the old code.  The Genoa itself has not been re-run.
