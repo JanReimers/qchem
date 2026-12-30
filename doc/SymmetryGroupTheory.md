@@ -414,7 +414,7 @@ factory installs such an answer on each reduced mesh when it makes it.  The mesh
 | | Landing | Arrow that goes | Numbers | Hub |
 |---|---|---|---|---|
 | M1 | the average of the multipoles into qcSymmetry | | last digits at most | none |
-| M2 | 3b in its new form: a record with two groups, `SymmetrySource` out | | none move | none |
+| M2 | 3b in its new form: a record with two groups, `SymmetrySource` out.  `MeshFactory.C`'s `FoldOrbits` then sorts the points with the group it is handed; today it calls `cell.DetectSymmetry(ops, infinity)` just to have a group that can sort | | none move | none |
 | M3 | the new library.  Files move, no code changes | **qcStructure → qcMesh** | none move | none |
 | M4 | `FoldedMesh` out, `MeshPerGroup` in, `Forces` off the mesh.  This is the start of R5, or of the crystals' own groups if they come first | **qcMesh → qcSymmetry** | last digits | `Fit_Types` |
 
@@ -664,7 +664,7 @@ Not checked: anything in our own C++ code; the three cases of k → −k in A9 (
 | | What | Why there |
 |---|---|---|
 | a | 3a lands | |
-| b | The chart of qcSymmetry's modules drawn again, and one line of proposal for each class that sits badly on it | the review starts from it |
+| b | The chart of qcSymmetry's modules drawn again, and one line of proposal for each class that sits badly on it.  On the list whatever the chart says: `StructureSymmetry:RelatedPoints` is a partition only because its private constructor needs a friend, and the user prefers modules to partitions for shared helpers | the review starts from it |
 | c | M1, M2, M3: the four libraries take their places, no result changes | M2 and M3 also make smaller what the review has to judge |
 | d | The review of qcSymmetry and its rounds of refactoring, on the classes that route 1 does not replace | |
 | e | R1 and R2, as the last rounds of that refactoring | they rewrite the molecular half (`PointGroup`, `AbelianGroup`, `CharacterTable`, `SALC`, `SymmetryAxes`, the molecule's `Irrep`), which is then reviewed once, in its new form |
