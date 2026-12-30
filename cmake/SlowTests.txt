@@ -242,6 +242,7 @@ LatticeMesh.BeckeSiteIntegralsSumToTheTotal | twin not checked
 LatticeSeries.TheLocalGaussianBuildsOneHermite3PerExponentSetTriple | twin not checked
 LatticeSeries.TheRResolvedRouteEqualsThePerKRoute_MnO | twin: LatticeSeries.TheRResolvedRouteEqualsThePerKRoute_Si
 LatticeSeries.TheSetBlockedLocalGaussianEqualsThePerFunctionKernel_WaterMolopt | twin not checked
+MOLOPT_H2O.Sph_GeneratedRIJ_LDA_eqExactJAtFixedD | twin: CoulombFitCheck.IsTheErrorAgainstTheFourCentreJ
 MOLOPT_H2O.GeneratedRIJ_LDA_eqExactJAtFixedD | twin: DZVP_H2O.GeneratedRIJ_LDA_eqExactJ
 MOLOPT_H2O.HF_MatchesPySCF | twin not checked
 MOLOPT_H2O.Sph_HF_MatchesPySCF | twin not checked
