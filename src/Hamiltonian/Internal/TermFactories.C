@@ -163,7 +163,7 @@ public:
     //! rotation of \f$\nabla\rho\f$.  ONLY the δ route: a Gaussian or multipole Vxc fit projects onto single fit functions, which are not
     //! invariant, so those keep the full folded quadrature (\c Quadrature()).  The δ-fit Hartree samples on the SAME representatives
     //! (\c XCDelta(), shared): its operator couples every point, but an invariant charge has an invariant potential, so the operator scatters
-    //! the orbits' charges to the full mesh, solves there and reads v back at the representatives (\c qcMesh::MakeFoldedCoulomb).
+    //! the orbits' charges to the full mesh, solves there and reads v back at the representatives (\c qcMesh::MakeCoulombOnRepresentatives).
     //!@{
     //! The quadrature the δ XC route samples on: the representatives when the run folds, else \c Quadrature().
     const BasisSet::FitQuadrature& XCQuadrature() [[clang::lifetimebound]];

@@ -926,6 +926,8 @@ void ExpectTheFoldedPoissonIsTheFullOne(const qcMesh::FoldedMesh& q, const qcMes
     for (size_t a=0;a<centres.size();a++) centres[a]=mol.Sites()[a].R;
     const auto sites=std::make_shared<const qcMesh::SiteMultipoles>(full, centres, qcMesh::MakeRadial(mp), qcMesh::MakeAngular(mp), 8);
     const auto K=qcMesh::MakeRadialPoissonCoulomb(sites);
+    ASSERT_TRUE(q.RelatedAtoms()) << "the molecular fold carries its atoms";
+    const qcMesh::ChannelAverage average=q.RelatedAtoms()->MakeExpansionAverage(sites->LMax(), [&](const rvec3_t& u){return sites->Harmonics(u);});
 
     rvec_t qf(full.size());
     for (size_t i=0;i<full.size();i++) qf[i]=full.Weights()[i]*EvenField(full.Points()[i], mol, Q, shift);
@@ -946,7 +948,7 @@ void ExpectTheFoldedPoissonIsTheFullOne(const qcMesh::FoldedMesh& q, const qcMes
 
     rvec_t Qo(rep.size());
     for (size_t o=0;o<rep.size();o++) Qo[o]=reps.Weights()[o]*EvenField(reps.Points()[o], mol, Q, shift);
-    const auto F=qcMesh::MakeFoldedCoulomb(qcMesh::MakeRadialPoissonCoulomb(sites), q);
+    const auto F=qcMesh::MakeCoulombOnRepresentatives(qcMesh::MakeRadialPoissonCoulomb(sites), full, q.RepresentativeOfEach(), average);
     const rvec_t vo=F->Potential(Qo);
     ASSERT_EQ(vo.size(), rep.size());
     double dv=0.0;
@@ -957,9 +959,15 @@ void ExpectTheFoldedPoissonIsTheFullOne(const qcMesh::FoldedMesh& q, const qcMes
     for (size_t o=0;o<rep.size();o++) Eo+=Qo[o]*vo[o];
     EXPECT_NEAR(Eo, Ef, 1e-12*std::abs(Ef)) << "the self-repulsion on the representatives is the full mesh's";
 
-    // Phase B: the radial Poisson's own route on the representatives builds no full-mesh vector, and is the one MakeFoldedCoulomb takes.
-    const auto R=K->MakeOnRepresentatives(q);
-    ASSERT_TRUE(R) << "the molecular fold carries its atoms, so the radial Poisson has its own route on the representatives";
+    // Phase B: the radial Poisson's own route on the representatives builds no full-mesh vector, and is the one MakeCoulombOnRepresentatives takes.
+    const auto R=K->MakeOnRepresentatives(rep, average);
+    ASSERT_TRUE(R) << "given the average, the radial Poisson has its own route on the representatives";
+    EXPECT_FALSE(K->MakeOnRepresentatives(rep, {})) << "without it there is none";
+    // Without the average the charge is spread over every point: the other route to the same answer.
+    const rvec_t vs=qcMesh::MakeCoulombOnRepresentatives(qcMesh::MakeRadialPoissonCoulomb(sites), full, q.RepresentativeOfEach(), {})->Potential(Qo);
+    double dsp=0.0;
+    for (size_t o=0;o<rep.size();o++) dsp=qchem::NanMax(dsp, std::abs(vs[o]-vrep[o]));
+    EXPECT_LT(dsp, 1e-12*vmax) << "spreading the charge answers the full operator's potential";
     const rvec_t vr=R->Potential(Qo);
     double dr=0.0;
     for (size_t o=0;o<rep.size();o++) dr=qchem::NanMax(dr, std::abs(vr[o]-vrep[o]));
@@ -967,9 +975,8 @@ void ExpectTheFoldedPoissonIsTheFullOne(const qcMesh::FoldedMesh& q, const qcMes
     EXPECT_LT(dr, 1e-12*vmax) << "the representatives' route answers the full operator's potential";
     // Its pieces: the representatives' moments, group-averaged, are the full mesh's (and so is the transposed synthesis).
     {
-        const qcMesh::SiteMultipoles::ChannelAction act=sites->MakeChannelAction(*q.RelatedAtoms());
-        auto Mo=sites->MomentsAt(rep,Qo);            sites->SymmetrizeChannels(Mo,act);
-        auto So=sites->SynthesizeAdjointAt(rep,Qo);  sites->SymmetrizeChannels(So,act);
+        auto Mo=sites->MomentsAt(rep,Qo);            average(Mo);
+        auto So=sites->SynthesizeAdjointAt(rep,Qo);  average(So);
         const auto Mf=sites->Moments(qf), Sf=sites->SynthesizeAdjoint(qf);
         double mmax=0.0, dm=0.0, smax=0.0, ds=0.0;
         for (size_t a=0;a<Mf.size();a++)
@@ -1007,9 +1014,18 @@ TEST(MolecularPointGroupMesh, TheFoldedPoissonIsTheFullOneOnAnInvariantCharge)
     }
     {
         auto mol=Placed(kWater, kQ, shift);
-        EXPECT_THROW(qcMesh::MakeFoldedCoulomb(qcMesh::MakeDirectSumCoulomb(*StructureMeshMaker<Molecule>(mol).Make(SymParams(), qcMesh::NoSymmetry()).GetMesh()),
-                                               StructureMeshMaker<Molecule>(mol).Make(SymParams(), qcMesh::NoSymmetry())), std::logic_error)
-            << "a free run's mesh has no orbits to fold over";
+        const qcMesh::FoldedMesh free=StructureMeshMaker<Molecule>(mol).Make(SymParams(), qcMesh::NoSymmetry());
+        const qcMesh::Mesh& m=*free.GetMesh();
+        const rvec_t v=qcMesh::MakeDirectSumCoulomb(m)->Potential(m.Weights());
+        const rvec_t w=qcMesh::MakeCoulombOnRepresentatives(qcMesh::MakeDirectSumCoulomb(m), m, free.RepresentativeOfEach(), {})->Potential(m.Weights());
+        ASSERT_EQ(w.size(), v.size()) << "in a free run every point represents itself";
+        double d=0.0, vmax=0.0;
+        for (size_t g=0;g<v.size();g++) {d=qchem::NanMax(d, std::abs(w[g]-v[g])); vmax=qchem::NanMax(vmax, std::abs(v[g]));}
+        EXPECT_LE(d, 1e-14*vmax);
+        std::vector<size_t> none(m.size()-1,0), notItself(m.size(),1); notItself[1]=0;
+        EXPECT_THROW(qcMesh::MakeCoulombOnRepresentatives(qcMesh::MakeDirectSumCoulomb(m), m, none, {}), std::invalid_argument);
+        EXPECT_THROW(qcMesh::MakeCoulombOnRepresentatives(qcMesh::MakeDirectSumCoulomb(m), m, notItself, {}), std::invalid_argument);
+        EXPECT_THROW(qcMesh::MakeCoulombOnRepresentatives(nullptr, m, free.RepresentativeOfEach(), {}), std::logic_error);
     }
 }
 

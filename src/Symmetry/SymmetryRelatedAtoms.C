@@ -51,6 +51,18 @@ public:
     virtual void Average(rvec3vec_t& perAtom) const=0;
     //! \brief Replaces a Cartesian tensor, such as the stress, by the mean over the group: \f$V\leftarrow\frac1{|G|}\sum_kW_kVW_k^{\mathsf T}\f$.
     virtual void Average(rmat3_t& tensor) const=0;
+
+    //! \brief One expansion in spherical harmonics about each atom, up to some \f$l_{max}\f$: rows of \f$(l_{max}+1)^2\f$ coefficients, \f$Y_{lm}\f$ at \f$l^2+l+m\f$.
+    //!
+    //! There may be any number of rows, for example one per radius.
+    typedef std::vector<std::vector<double>> expansions_t;
+    //! \brief The function that replaces one expansion per atom by the mean over the group, \f$c_a\leftarrow\frac1{|G|}\sum_kD(W_k)^{\mathsf T}c_{k(a)}\f$ with \f$Y(W\hat u)=D(W)Y(\hat u)\f$.
+    //!
+    //! \a harmonics gives all \f$(l_{max}+1)^2\f$ harmonics at a unit vector.  The caller supplies them because their order within one \f$l\f$ and their signs are the caller's.  They must be
+    //! real.  Making the function finds \f$D(W)\f$ for every operation; calling it is cheap, and it needs neither this object nor \a harmonics any more.
+    //!
+    //! Throws \c std::logic_error when \a harmonics are not closed under a rotation, and the function throws \c std::invalid_argument for another number of atoms or a part of a row.
+    std::function<void(expansions_t&)> MakeExpansionAverage(int lMax, const std::function<rvec_t(const rvec3_t&)>& harmonics) const;
 };
 
 } //namespace

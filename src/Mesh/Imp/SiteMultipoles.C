@@ -264,130 +264,6 @@ SiteMultipoles::channels_t SiteMultipoles::SynthesizeAdjointAt(const std::vector
     return W;
 }
 
-namespace
-{
-//! Solve the symmetric positive definite \a A (n x n, row-major) X = B for the n x m \a B in place, by Cholesky.  THROWS on a non-positive pivot.
-void CholeskySolve(std::vector<double> A, std::vector<double>& B, size_t n, size_t m)
-{
-    for (size_t j=0; j<n; j++)
-    {
-        double d=A[j*n+j];
-        for (size_t k=0; k<j; k++) d-=A[j*n+k]*A[j*n+k];
-        if (!(d>0.0)) throw std::logic_error("SiteMultipoles::MakeChannelAction: the directions do not fix D^l (a singular normal matrix)");
-        A[j*n+j]=std::sqrt(d);
-        for (size_t i=j+1; i<n; i++)
-        {
-            double s=A[i*n+j];
-            for (size_t k=0; k<j; k++) s-=A[i*n+k]*A[j*n+k];
-            A[i*n+j]=s/A[j*n+j];
-        }
-    }
-    for (size_t c=0; c<m; c++)
-    {
-        for (size_t i=0; i<n; i++)
-        {
-            double s=B[i*m+c];
-            for (size_t k=0; k<i; k++) s-=A[i*n+k]*B[k*m+c];
-            B[i*m+c]=s/A[i*n+i];
-        }
-        for (size_t i=n; i-- >0;)
-        {
-            double s=B[i*m+c];
-            for (size_t k=i+1; k<n; k++) s-=A[k*n+i]*B[k*m+c];
-            B[i*m+c]=s/A[i*n+i];
-        }
-    }
-}
-} //anonymous namespace
-
-SiteMultipoles::ChannelAction SiteMultipoles::MakeChannelAction(const Symmetry::SymmetryRelatedAtoms& atoms) const
-{
-    if (atoms.NumAtoms()!=NumSites())
-        throw std::invalid_argument("SiteMultipoles::MakeChannelAction: "+std::to_string(atoms.NumAtoms())+" atoms for "+std::to_string(NumSites())+" sites");
-    const std::vector<Matrix3D<double>>& W=atoms.Rotations();
-    std::vector<std::vector<size_t>> image(W.size(), std::vector<size_t>(NumSites()));
-    for (size_t k=0; k<W.size(); k++) for (size_t a=0; a<NumSites(); a++) image[k][a]=atoms.ImageOf(k,a);
-    // Generic directions (a Fibonacci sphere), NOT the angular rule's: a low-degree rule is too small, and its own symmetry makes the high-l
-    // harmonics linearly dependent on it (H₂O at the test rung: a singular normal matrix).  2(lMax+1)^2 of them over-determine every block.
-    const size_t nD=2*itsNLM;
-    rvec3vec_t dirs(nD);
-    std::vector<double> yU(nD*itsNLM), yW(nD*itsNLM);
-    for (size_t d=0; d<nD; d++)
-    {
-        const double z=1.0-(2.0*d+1.0)/double(nD), rho=std::sqrt(1.0-z*z), phi=d*std::numbers::pi*(3.0-std::sqrt(5.0));
-        dirs[d]=rvec3_t(rho*std::cos(phi),rho*std::sin(phi),z);
-        Ylm(dirs[d],&yU[d*itsNLM]);
-    }
-    ChannelAction act{std::move(image),std::vector<std::vector<std::vector<double>>>(W.size(),std::vector<std::vector<double>>(itsLMax+1))};
-    for (size_t k=0; k<W.size(); k++)
-    {
-        for (size_t d=0; d<nD; d++) Ylm(W[k]*dirs[d],&yW[d*itsNLM]);
-        for (int l=0; l<=itsLMax; l++)
-        {
-            const size_t n=2*l+1, o=size_t(l)*l;
-            // Rows d: A_d = Y_l(u_d), B_d = Y_l(W u_d) = A_d D^T.  Normal equations (A^T A) D^T = A^T B.
-            std::vector<double> AtA(n*n,0.0), AtB(n*n,0.0);
-            for (size_t d=0; d<nD; d++)
-            {
-                const double* a=&yU[d*itsNLM+o];
-                const double* b=&yW[d*itsNLM+o];
-                for (size_t i=0; i<n; i++)
-                    for (size_t j=0; j<n; j++) {AtA[i*n+j]+=a[i]*a[j]; AtB[i*n+j]+=a[i]*b[j];}
-            }
-            CholeskySolve(AtA,AtB,n,n);   // AtB now holds D^T
-            std::vector<double>& D=act.D[k][l];
-            D.assign(n*n,0.0);
-            for (size_t i=0; i<n; i++) for (size_t j=0; j<n; j++) D[i*n+j]=AtB[j*n+i];
-            double res=0.0;
-            for (size_t d=0; d<nD; d++)
-            {
-                const double* a=&yU[d*itsNLM+o];
-                const double* b=&yW[d*itsNLM+o];
-                for (size_t i=0; i<n; i++)
-                {
-                    double s=0.0;
-                    for (size_t j=0; j<n; j++) s+=D[i*n+j]*a[j];
-                    res=std::max(res,std::fabs(s-b[i]));
-                }
-            }
-            if (!(res<1e-9))
-                throw std::logic_error("SiteMultipoles::MakeChannelAction: Y_l(W u) is not D^l Y_l(u) (residual "+std::to_string(res)
-                                       +" at l="+std::to_string(l)+"): W is not a rotation, or the rule's directions do not fix D^l");
-        }
-    }
-    return act;
-}
-
-void SiteMultipoles::SymmetrizeChannels(channels_t& G, const ChannelAction& act) const
-{
-    const size_t nA=NumSites(), nR=itsR.size();
-    if (G.size()!=nA || act.image.empty() || act.image.front().size()!=nA)
-        throw std::invalid_argument("SiteMultipoles::SymmetrizeChannels: the channels or the action do not match this mesh's sites");
-    const double inv=1.0/double(act.image.size());
-    channels_t out(nA,std::vector<double>(nR*itsNLM,0.0));
-    OuterFor(nA, [&](size_t a)   // each site writes only its own channels
-    {
-        for (size_t k=0; k<act.image.size(); k++)
-        {
-            const std::vector<double>& src=G[act.image[k][a]];
-            for (int l=0; l<=itsLMax; l++)
-            {
-                const size_t n=2*l+1, o=size_t(l)*l;
-                const std::vector<double>& D=act.D[k][l];
-                for (size_t i=0; i<nR; i++)
-                {
-                    const double* in=&src[i*itsNLM+o];
-                    double* to=&out[a][i*itsNLM+o];
-                    for (size_t m=0; m<n; m++)
-                        for (size_t mp=0; mp<n; mp++) to[mp]+=D[m*n+mp]*in[m];   // D^T in
-                }
-            }
-        }
-        for (double& x : out[a]) x*=inv;
-    });
-    G=std::move(out);
-}
-
 rvec3vec_t SiteMultipoles::CrossSitePullback(const channels_t& V, const rvec_t& q) const
 {
     const size_t nA=NumSites(), n=itsPoints.size();
@@ -683,6 +559,13 @@ void SiteMultipoles::Ylm(const rvec3_t& u, double* y) const
         }
         const double cn=c*u.x-s*u.y; s=c*u.y+s*u.x; c=cn;
     }
+}
+
+rvec_t SiteMultipoles::Harmonics(const rvec3_t& u) const
+{
+    rvec_t y(itsNLM);
+    Ylm(u,y.data());
+    return y;
 }
 
 void SiteMultipoles::YlmGradient(const rvec3_t& u, double* y, double* gu) const
