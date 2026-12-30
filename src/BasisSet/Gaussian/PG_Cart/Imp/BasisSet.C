@@ -94,7 +94,10 @@ std::unique_ptr<EFit_IBS> MakeGeneratedCoulombFit(const Structure& cl, const std
         const std::string symbol=thePeriodicTable().GetSymbol(site.Z);
         const auto made=fits.Get(OrbitalLMultipletsAt(orbitals, site.R), recipe, BasisSet::CoulombIntegralLMax());
         if (!made) throw FitNotGenerated("no Coulomb fit set could be generated for "+symbol+": "+made.Error());
-        for (const ElementLMultiplet& s : *made.Value())
+        // In order of l: the three-centre kernel shares its primitive work between consecutive functions of one l on one exponent list.
+        std::vector<ElementLMultiplet> byL=*made.Value();
+        std::ranges::stable_sort(byL, {}, &ElementLMultiplet::l);
+        for (const ElementLMultiplet& s : byL)
             placed.push_back({site.R, s.l, s.exponents, GaussianRF(s.coefficients, s.exponents, rvec3_t(0,0,0), s.l).GetCoeffs()});
         if (!reported.insert(site.Z).second) continue;
         const auto [contractions, functions]=CountPerL(*made.Value());
