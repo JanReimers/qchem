@@ -144,8 +144,8 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                           //   `generatedCoulombFit` lists the functions per element.  Cartesian orbitals on the MnD engine only;
                                           //   an atom and a solid refuse it.  A coulombAudit reference states all three
                "auxBasis": "A2_coul" },   // the Auxiliary route's fit file stem (A1_coul, A2_coul); empty = A2 (A1 where A2 misses an element).  An atom
-                                          //   refuses it; so do the Delta / Multipole routes (on HF it selects RI-J HF).  Every Auxiliary run reports the fit's J error,
-                                          //   one delta J at the seed and at the converged density (policy CoulombFitResidual), WARNING over eps x N
+                                          //   refuses it; so do the Delta / Multipole routes (on HF it selects RI-J HF).  Every Auxiliary run reports the fit's energy error,
+                                          //   measured against the exact Hartree energy at the seed and at the converged density (policy CoulombFitResidual), WARNING over eps x N
   "solid": {                              // the PERIODIC-ONLY options
     "kShift": [0,0,0], "densityEcut": -1, "cutoffFactor": 2,
     "firstIterateMargin": 1.0,            // EXPERT, Ha per atom: iterate 1 below (sum of the free pseudo-atoms' energies) - margin x N_atoms is REFUSED as a collapse (kFirstIterateMargin, its record at the declaration); >= 0
