@@ -18,6 +18,8 @@ export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.Mesh.CoulombOperator;
 export import qchem.BasisSet.PointCoulombIntegrals;   // the face this decorator answers (its own module: V-RUNOPTIONS-BLAST (c))
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
+import qchem.BasisSet.Internal.ThreeCentreSource;   // PointFitTables
+import qchem.FaceMissing;                           // RequireFace
 import qchem.Symmetry;
 import qchem.Symmetry.Group;   // Symmetry::GroupPtr / TrivialGroup (Forces, Group face step 3)
 import qchem.Types;
@@ -28,6 +30,7 @@ export namespace qchem::BasisSet
 class CoulombDeltaFit_IBS
     : public virtual rFIT_SF_Ortho   // the δ basis's diagonal metric, kept (R1.0)
     , public virtual PointCoulombIntegrals
+    , public virtual PointFitTables<double>   // the δ basis's own
     , public         IrrepBasisSetImp<double>
     , public         Symmetry::IdentityRepresentation<double>
 {
@@ -36,13 +39,15 @@ public:
         : IrrepBasisSetImp<double>(sym, cache), itsDelta(std::move(delta)), itsOp(std::move(op))
     {
         if (!itsDelta || !itsOp) throw std::logic_error("CoulombDeltaFit_IBS: needs a δ basis and its Coulomb operator");
+        itsTables=&RequireFace<PointFitTables<double>>(*itsDelta, "CoulombDeltaFit_IBS", "the δ basis's tables");
     }
     // --- the δ basis, unchanged
     Symmetry::GroupPtr      Forces () const override {return itsDelta->Forces ();}   //!< the \f$\delta\f$ basis's ({e})
     rvec_t Overlap        (const ScalarFunction<double>& f) const override {return itsDelta->Overlap(f);}
     rvec_t OverlapDiagonal() const override {return itsDelta->OverlapDiagonal();}
     rvec_t Charge         () const override {return itsDelta->Charge();}
-    const PairProjection<double>& Overlap3C(const Orbital_DFT_IBS<double,double>& orb) const override {return itsDelta->Overlap3C(orb);}
+    std::shared_ptr<const PairProjection<double>> ShareOverlap3C    (const Orbital_1E_IBS<double>& b) const override {return itsTables->ShareOverlap3C(b);}
+    std::shared_ptr<const PairProjection<double>> ShareGradOverlap3C(const Orbital_1E_IBS<double>& b) const override {return itsTables->ShareGradOverlap3C(b);}
     size_t        GetNumFunctions() const override {return itsDelta->GetNumFunctions();}
     std::string   Name           () const override {return itsDelta->Name();}
     //! The SAME basis as the δ one (the integrals do not change its functions), so the same ID and the same cached tables.
@@ -57,6 +62,7 @@ public:
 
 private:
     std::shared_ptr<const rFIT_SF_Ortho> itsDelta;
+    const PointFitTables<double>*        itsTables;   //!< ...its tables on a block, the same object
     std::unique_ptr<qcMesh::CoulombOperator> itsOp;
 };
 

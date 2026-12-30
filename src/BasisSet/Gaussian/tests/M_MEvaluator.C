@@ -26,7 +26,17 @@ import qchem.BasisSet.Internal.ERI4;                          // ERI4, fnorm
 import qchem.Structure;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
+import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.BasisSet.Fit_Types;   // FitQuadrature: the Vxc fit factory's quadrature argument (V-MESH-FACTORY §5)
+
+namespace
+{
+//! One orbital block's own table against an analytic fit (the face \c BasisSet_DFT gathers them through).
+std::shared_ptr<const qchem::PairProjection<double>> Overlap3COf  (const qchem::BasisSet::Orbital_1E_IBS<double>& b, const qchem::BasisSet::rFIT_SF_ABS& f)
+{return dynamic_cast<const qchem::BasisSet::BlockTables<double>&>(b).ShareOverlap3C(f);}
+std::shared_ptr<const qchem::PairProjection<double>> Repulsion3COf(const qchem::BasisSet::Orbital_1E_IBS<double>& b, const qchem::BasisSet::rFIT_CD_ABS& f)
+{return dynamic_cast<const qchem::BasisSet::BlockTables<double>&>(b).ShareRepulsion3C(f);}
+} // namespace
 using namespace qchem;
 
 using namespace qchem::BasisSet::Gaussian::Evaluators;
@@ -163,8 +173,8 @@ TEST(M_MEvaluator, matrix_3C_4C_match_scalar)
     Matrix_Adapter<NRE> mcdfit(dynamic_cast<const NRE&>(*cdfit));
     Matrix_Adapter<NRE> mvxcfit(dynamic_cast<const NRE&>(*vxcfit));
     const BasisSet::Orbital_DFT_IBS<double>& dft = ibs;
-    EXPECT_LT(fnorm(mev.OverlapThreeC_Matrix(mvxcfit),   dft.Overlap3C  (*vxcfit)),   1e-10);
-    EXPECT_LT(fnorm(mev.RepulsionThreeC_Matrix(mcdfit), dft.Repulsion3C(* cdfit)), 1e-10);
+    EXPECT_LT(fnorm(mev.OverlapThreeC_Matrix(mvxcfit),   *Overlap3COf(dft, *vxcfit)),   1e-10);
+    EXPECT_LT(fnorm(mev.RepulsionThreeC_Matrix(mcdfit), *Repulsion3COf(dft, *cdfit)), 1e-10);
     delete vxcfit;
     delete  cdfit;
 }

@@ -189,6 +189,11 @@ struct GPWParams
     //! pass, never an SCF.  Empty (the default): the lattice's Monkhorst-Pack mesh, as before.  Each label must lie in [-N, N].
     std::vector<ivec3_t> kList = {};
     ivec3_t              kListMesh = ivec3_t(1,1,1);   //!< the grid \c kList is labelled on
+    //! \brief The set whose density this one's fits will project, when it is not this one: the run's, for a band path (its Fock matrix is on the
+    //! path's blocks, its density on the run's).  Its blocks join the tables of this set's 3-index integrals (\c BasisSet_DFT).  Not owned: it must
+    //! outlive this set.  No label of the two sets may name different blocks, or those integrals throw.  Null (the default): the density is on
+    //! this set's own blocks.
+    const Complex_BS* densityBasis = nullptr;
     //! \brief THE POINT'S BLOCKS (GridOwnershipDesign S4c step 4; was the point's orbital cores, S4b): every block of this basis is taken
     //! from here, so every basis over the same functions at this point -- a raised round, the raster pilot's references, the band path -- is a
     //! view over shared blocks (their S, T, nuclear, local-PP short and KB tables, and every block-keyed cache) instead of building its own.

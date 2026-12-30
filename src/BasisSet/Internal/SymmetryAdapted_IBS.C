@@ -171,8 +171,8 @@ public:
     virtual void    SliceAOFock (rsmat_t& Fab, const rsmat_t& Fao) const override; // Fab += O^T Fao O
     virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeAOPullback(const rsmat_t& Dao, bool exchange, const Structure* st) const override; // ∂Tr(Dao X[Dao])/∂R
 
-    // DFT 3-centre fitted Coulomb / Vxc.  The cached accessors Overlap3C/Repulsion3C are inherited
-    // from Orbital_DFT_IBS unchanged: they key the *transformed* block under this irrep's
+    // DFT 3-centre fitted Coulomb / Vxc.  The cached accessors are CachedFit3C's,
+    // unchanged: they key the *transformed* block under this irrep's
     // AngularID and, on a miss, call our MakeXxx3C below.  MakeXxx3C transforms the raw basis's
     // *cached* 3C (now safe -- the integral cache is re-entrant), so the raw 3C is computed once
     // and shared by every irrep.

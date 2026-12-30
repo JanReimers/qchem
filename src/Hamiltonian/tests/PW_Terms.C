@@ -71,7 +71,7 @@ qchem::Hamiltonian::Vee_Fit<dcmplx>* NewPWHartree(const PlaneWave_IBS& pw)
     // The periodic Hartree term is the first-order fitted term on the plane-wave density fitter (V-ONE-OF-N 3b).
     qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
     std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr, {.raster={.grids=&ownGrids}}));
-    return new qchem::Hamiltonian::Vee_Fit<dcmplx>(qchem::Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb);
+    return new qchem::Hamiltonian::Vee_Fit<dcmplx>(qchem::Fitting::MakeGSpaceDensityFitter(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), fb), 0.0, fb);
 }
 // The XC term takes a QUADRATURE, and MakeDensitySampler reads off the strategy the fit basis supports --
 // here a plane-wave (raster) basis, so the pair/collocation one.
@@ -79,7 +79,7 @@ qchem::Hamiltonian::cVxc_DFT* NewPWXC(const PlaneWave_IBS& pw, const qchem::Hami
 {
     qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
     return new qchem::Hamiltonian::cVxc_DFT(xc, qchem::ChargeDensity::MakeDensitySampler(
-        qchem::ChargeDensity::fitbasis_t(pw.CreateVxcFitBasisSet(nullptr, {.raster={.grids=&ownGrids}}))), SpinGroup::UnPolarized);
+        qchem::tests::pw::LooseBlocks<dcmplx>(&pw), qchem::ChargeDensity::fitbasis_t(pw.CreateVxcFitBasisSet(nullptr, {.raster={.grids=&ownGrids}}))), SpinGroup::UnPolarized);
 }
 
 
@@ -245,7 +245,7 @@ TEST(PW_Terms, ItemK_RelCutoffDensifiesAndConvergesVxc)
         auto fb=qchem::ChargeDensity::fitbasis_t(F.pw.CreateVxcFitBasisSet(nullptr, {.raster={.grids=&ownGrids, .cover=mp.relCutoff}}));
         nGfit=fb->GetNumFunctions();
         std::unique_ptr<qchem::Hamiltonian::cVxc_DFT> xc(
-            new qchem::Hamiltonian::cVxc_DFT(dirac, qchem::ChargeDensity::MakeDensitySampler(fb), SpinGroup::UnPolarized));
+            new qchem::Hamiltonian::cVxc_DFT(dirac, qchem::ChargeDensity::MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&F.pw), fb), SpinGroup::UnPolarized));
         qchem::Hamiltonian::cDynamic_HT* t=xc.get();
         RefreshTerm(*t, &cd, &F.pw);
         return chmat_t(t->GetMatrix(&F.pw, Spin::None, ChargeDensity::DensityID(&cd)).Ref());
@@ -336,7 +336,7 @@ TEST(PW_Terms, TheBallTailEstimatesWhatALargerBallAdds)
         hmat_t<dcmplx> D(pw.GetNumFunctions(), 1.0);   // every pair, so every G of the ball
         qchem::ΔG_Map rho=RhoTilde(pw, D);
         for (auto& [dm,r] : rho) {const double k=pk->CoulombKernel(dm); r = k>0.0 ? std::exp(-std::numbers::pi/(k*p)) : 0.0;}   // e^{-G^2/4p}
-        const auto fit=qchem::Fitting::MakeGSpaceDensityFitter(fb);
+        const auto fit=qchem::Fitting::MakeGSpaceDensityFitter(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), fb);
         fit->DoFit(qchem::Projections(rho));
         return Fitted{fit->HartreeEnergy(), fit->BallTail().value()};
     };
@@ -523,7 +523,7 @@ TEST(PW_Terms, TheBallAtBeckePointsIsItsEnergysDerivative)
     BasisSet::FitQuadrature quad=MakeMeshMaker(*cell)->Make(becke, qcMesh::NoSymmetry());
     qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
     const qchem::ChargeDensity::fitbasis_t fb(pw.CreateVxcFitBasisSet(nullptr, {.raster={.grids=&ownGrids}}));
-    const auto s=qchem::ChargeDensity::MakeDensitySampler(fb, quad);
+    const auto s=qchem::ChargeDensity::MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), fb, quad);
     auto energy=[&](double t)
     {
         const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(hmat_t<dcmplx>(D+t*Delta), &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);

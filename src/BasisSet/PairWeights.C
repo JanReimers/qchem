@@ -55,8 +55,8 @@ private:
 };
 //! \brief THE ONE DOOR TO A LENT D (V-PAIRPROJECTOR-D-BORROW): a class that reads a lent D derives from me, PRIVATELY, by name, and
 //! reads each block's D through \c LentD.  The borrowers, ruled (ctest \c FoldBorrowerAudit, \c scripts/audit-fold-borrowers): the
-//! projection fold and its per-block default (\c FoldedForward, \c PerBlockForward), the Hartree force/virial fold and its per-block
-//! default (\c FoldedRepulsionTerms, \c PerBlockRepulsion), and -- 2026-12-19 (b), until each has its bulk face -- the terms whose
+//! fold over a basis set's tables, projections and force/virial alike (\c TableFold in \c BlockedPairProjection), the two per-block defaults
+//! (\c PerBlockForward, \c PerBlockRepulsion), and -- 2026-12-19 (b), until each has its bulk face -- the terms whose
 //! derivative is not a pair walk (the XC samplers' terms, the KB projector terms, the +U term, the Dunlap Hartree).  Data-free.
 class FoldBorrower
 {

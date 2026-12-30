@@ -17,12 +17,10 @@ import qchem.BasisSet.Orbital_DFT_IBS;        // cFIT_SF_ABS
 export namespace qchem::BasisSet::Internal_Levels
 {
 
-//! The level projector on fit basis \a sf (co-owned): ContentKey {"collocated levels", sf's serial}.  Its per-block forward is the block's
-//! \c PairProjection::applyLevels on \a sf, its k-fold \c applyLevelsFolded; a block without them THROWS (ask \c CollocatesOnLevels first).
-std::shared_ptr<const PairProjector<dcmplx>> MakeLevelCollocationProjector(std::shared_ptr<const cFIT_SF_ABS> sf);
-
-//! True when every one of \a blocks (at least one) collocates on a ladder over \a sf (\c PairProjection::applyLevels set): the condition
-//! under which a ρ̃ or raw-raster projector on \a sf names the level projector as its stage.
-bool CollocatesOnLevels(const cFIT_SF_ABS& sf, const std::vector<FoldBlockRef>& blocks);
+//! The level projector on fit basis \a sf (co-owned), over the orbital basis set's overlap \a tables against it: ContentKey {"collocated
+//! levels", sf's ID}.  Its per-block forward is the block's \c PairProjection::applyLevels, its k-fold \c applyLevelsFolded; a block without
+//! them THROWS (ask \c BlockedPairProjection::Realizes(ProjectionRoute::Levels, blocks) first: the condition under which a ρ̃ or raw-raster
+//! projector on \a sf names this as its stage).
+std::shared_ptr<const PairProjector<dcmplx>> MakeLevelCollocationProjector(std::shared_ptr<const cFIT_SF_ABS> sf, BlockedPairProjection<dcmplx> tables);
 
 } //namespace

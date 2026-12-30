@@ -29,7 +29,7 @@ struct PerBlockRepulsion : private BasisSet::FoldBorrower
 } //anon
 
 // The whole-density defaults (the k-fold's and the irrep fold's per-block fallback): each block through its own derivative, summed.
-Outcome<rvec3vec_t,AutoDiff::NoGradient> FirstOrderDensityFit<double>::MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> FirstOrderDensityFit<double>::MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks,
                                                                                             const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const
 {
     using R=Outcome<rvec3vec_t,AutoDiff::NoGradient>;
@@ -80,7 +80,7 @@ Outcome<rmat3_t,AutoDiff::NoGradient> FirstOrderDensityFit<dcmplx>::MakeRepulsio
 }
 
 std::unique_ptr<FirstOrderDensityFit<double>>
-MakeDeltaDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, const BasisSet::FitQuadrature& quad, BasisSet::FoldPlan folds)
+MakeDeltaDensityFitter(const BasisSet::BasisSet_DFT<double>& orbitals, std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, const BasisSet::FitQuadrature& quad, BasisSet::FoldPlan folds)
 {
     // The factory gathers the basis's Coulomb-integral face (the concrete association lives here, not in the class).
     if (!deltaBasis) throw std::logic_error("MakeDeltaDensityFitter: no fit basis");
@@ -89,27 +89,27 @@ MakeDeltaDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, 
         throw std::logic_error("MakeDeltaDensityFitter: the fit basis '"+deltaBasis->Name()+"' carries no Coulomb integrals "
                                "(wrap a δ basis in BasisSet::CoulombDeltaFit_IBS with its operator)");
     if (!quad.GetMesh()) throw std::logic_error("MakeDeltaDensityFitter: no mesh for the fit basis '"+deltaBasis->Name()+"'");
-    return std::make_unique<DeltaDensityFitter>(BasisSet::RequireDiagonalMetric(deltaBasis, "MakeDeltaDensityFitter"), *coulomb, quad, std::move(folds));
+    return std::make_unique<DeltaDensityFitter>(BasisSet::RequireDiagonalMetric(deltaBasis, "MakeDeltaDensityFitter"), orbitals.Overlap3C(deltaBasis), *coulomb, quad, std::move(folds));
 }
 
 std::unique_ptr<FirstOrderDensityFit<double>>
-MakeDeltaProjectionDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, std::shared_ptr<const qcMesh::Mesh> mesh)
+MakeDeltaProjectionDensityFitter(const BasisSet::BasisSet_DFT<double>& orbitals, std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, std::shared_ptr<const qcMesh::Mesh> mesh)
 {
     if (!deltaBasis) throw std::logic_error("MakeDeltaProjectionDensityFitter: no fit basis");
     if (!mesh) throw std::logic_error("MakeDeltaProjectionDensityFitter: no mesh for the fit basis '"+deltaBasis->Name()+"'");
-    return std::make_unique<DeltaProjectionDensityFitter>(BasisSet::RequireDiagonalMetric(deltaBasis, "MakeDeltaProjectionDensityFitter"), std::move(mesh));
+    return std::make_unique<DeltaProjectionDensityFitter>(BasisSet::RequireDiagonalMetric(deltaBasis, "MakeDeltaProjectionDensityFitter"), orbitals.Overlap3C(deltaBasis), std::move(mesh));
 }
 
-std::unique_ptr<DunlapDensityFit<double>> MakeDunlapDensityFitter(std::shared_ptr<const BasisSet::rFIT_CD_ABS> fbs, DensityFitConstraint constraint)
+std::unique_ptr<DunlapDensityFit<double>> MakeDunlapDensityFitter(const BasisSet::BasisSet_DFT<double>& orbitals, std::shared_ptr<const BasisSet::rFIT_CD_ABS> fbs, DensityFitConstraint constraint)
 {
     if (!fbs) throw std::logic_error("MakeDunlapDensityFitter: no fit basis");
     auto nonOrtho=std::dynamic_pointer_cast<const BasisSet::FIT_CD_NonOrtho>(fbs);   // its Coulomb metric-solve face
     if (!nonOrtho)
         throw std::logic_error("MakeDunlapDensityFitter: the fit basis '"+fbs->Name()+"' has no Coulomb metric to solve in");
-    return std::make_unique<IntegralConstrainedFF<double>>(nonOrtho, constraint==DensityFitConstraint::Charge);
+    return std::make_unique<IntegralConstrainedFF<double>>(nonOrtho, orbitals.Repulsion3C(fbs), constraint==DensityFitConstraint::Charge);
 }
 
-std::unique_ptr<FirstOrderDensityFit<dcmplx>> MakeGSpaceDensityFitter(std::shared_ptr<const BasisSet::cFIT_CD_ABS> pw)
+std::unique_ptr<FirstOrderDensityFit<dcmplx>> MakeGSpaceDensityFitter(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, std::shared_ptr<const BasisSet::cFIT_CD_ABS> pw)
 {
     // The factory gathers the plane-wave fit basis's faces (the concrete association lives here, not in the class).
     if (!pw) throw std::logic_error("MakeGSpaceDensityFitter: no fit basis");
@@ -118,8 +118,9 @@ std::unique_ptr<FirstOrderDensityFit<dcmplx>> MakeGSpaceDensityFitter(std::share
     if (!pk || !rt)
         throw std::logic_error("MakeGSpaceDensityFitter: the fit basis '"+pw->Name()+"' lacks a G-space face (Poisson kernel, raster)");
     // The projection half: ρ̃ on the same object's overlap face (ProjectionFaceOf, shared with the ρ̃ mixers' factory).
-    auto projector=BasisSet::MakeGSpaceDensityProjector(BasisSet::ProjectionFaceOf(pw), "scf: rho-tilde IBZ star-average (SymmetrizeGMap)");
-    return std::make_unique<GSpaceDensityFitter>(std::move(pw), *pk, *rt, std::move(projector));
+    auto projector=BasisSet::MakeGSpaceDensityProjector(orbitals, BasisSet::ProjectionFaceOf(pw), "scf: rho-tilde IBZ star-average (SymmetrizeGMap)");
+    auto tables=orbitals.Repulsion3C(pw);
+    return std::make_unique<GSpaceDensityFitter>(std::move(pw), std::move(tables), *pk, *rt, std::move(projector));
 }
 
 } //namespace

@@ -19,7 +19,7 @@ module;
 #include <cassert>
 export module qchem.Fitting.Internal.OrthoNormalFunctionFitter;
 import std.compat;
-export import qchem.Fitting.FunctionFitter;  // FunctionFitter_Scalar + FitContraction<dcmplx,dcmplx>, ProjectedScalar_R
+export import qchem.Fitting.FunctionFitter;  // FunctionFitter_Scalar + FitContraction<dcmplx>, ProjectedScalar_R
 import qchem.BasisSet.Orbital_DFT_IBS;                // cFIT_SF_ABS (the held fit basis)
 import qchem.BasisSet.G_FieldEvaluator;       // the DIP seam: inverse-transform itsMap to real space (op(r))
 import qchem.Blaze;                           // hmat_t<dcmplx>
@@ -41,7 +41,8 @@ class OrthoNormalScalarFitter
 {
 public:
     typedef std::shared_ptr<const BasisSet::cFIT_SF_Ortho> fbs_t;   //!< a diagonal metric by type (R1.0); this class assumes it is ONES
-    explicit OrthoNormalScalarFitter(const fbs_t& fbs) : itsFitBasis(fbs) {}
+    //! \a tables: the orbital basis set's \f$\langle i|e^{iG\cdot r}|j\rangle\f$ against \a fbs (\c BasisSet_DFT::Overlap3C).
+    OrthoNormalScalarFitter(const fbs_t& fbs, BasisSet::BlockedPairProjection<dcmplx> tables) : itsFitBasis(fbs), itsTables(std::move(tables)) {}
 
     //! The "fit": batch-sample v_xc(r) on the fit basis's own RASTER, then forward-transform.  Orthonormal
     //! exactness => the projection IS the fit (no metric solve).
@@ -65,43 +66,39 @@ public:
     //! reciprocal-index difference up in OUR fit-grid coefficients -- so the fit grid may be denser than (or
     //! offset from) the orbital's.  The orbital's assembly is its applyAdjoint realization (the
     //! orbital-specific step); the fit grid's GridCoeff lookup is the shared G_FieldEvaluator grid engine.
-    virtual hmat_t<dcmplx> Overlap(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override
+    virtual hmat_t<dcmplx> Overlap(const BasisSet::Orbital_1E_IBS<dcmplx>& orb) const override
     {
-        // ASK THE FIT BASIS for <i|f_a|j> (2026-08-23): FIT_SF_ABS::Overlap3C's default delegates straight
-        // back to orb.Overlap3C(*this), so this is the same cached tensor this line used to fetch by hand.
         const BasisSet::G_RasterTransform& fit=FitRaster();                           // the coefficient lookup
         // <i|v_xc|j> = Σ_k v_xc-tilde(G_k) <i|e^{iG_k}|j> -- the BACKWARD contraction of the OVERLAP 3-centre
         // tensor over OUR fit basis (which carries the fit {G}/grid), so the KS matrix is integrated back on the
         // SAME grid the density was collocated on (doc/GPWPlan §0e step 2).  No grid-less MakeOverlap(field).
-        // The CONTRACTION FACE takes the DFT block since 2026-08-24, so "is it DFT-capable?" is answered by
-        // the compiler at the call site and there is no cast in this fitter at all.
-        return ContractAdjoint(itsFitBasis->Overlap3C(orb),
+        return ContractAdjoint(itsTables.Table<dcmplx>(orb),
                                      [&](const ivec3_t& dm)->dcmplx {return fit.GridCoeff(itsVt, dm);});
     }
     //! The derivative of \c Overlap at my FIXED \f$\tilde v\f$ (§13.2): the SAME tensor's adjoint pullback, the same coefficient lookup.  A
     //! plane-wave block's is an exact zero (no centre); a GPW block's is the jet walk of the gather.
-    virtual bool CanPullbackOverlap(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override
-    {return RealisesAdjointPullback(itsFitBasis->Overlap3C(orb));}
-    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb, const chmat_t& D,
+    virtual bool CanPullbackOverlap(const BasisSet::Orbital_1E_IBS<dcmplx>& orb) const override
+    {return RealisesAdjointPullback(itsTables.Table<dcmplx>(orb));}
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const BasisSet::Orbital_1E_IBS<dcmplx>& orb, const chmat_t& D,
                                                                    const Structure* st) const override
     {
-        const PairProjection<dcmplx>& g=itsFitBasis->Overlap3C(orb);
+        const PairProjection<dcmplx>& g=itsTables.Table<dcmplx>(orb);
         if (!RealisesAdjointPullback(g))
-            return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"the block "+orb.Name()+"'s overlap tensor against the plane-wave fit gives no pullback"});
+            return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"the block "+orb.GetID()+"'s overlap tensor against the plane-wave fit gives no pullback"});
         const BasisSet::G_RasterTransform& fit=FitRaster();
         return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(ContractAdjointPullback(g, [&](const ivec3_t& dm)->dcmplx {return fit.GridCoeff(itsVt, dm);}, D, st));
     }
 
     //! The orbital side of its strain derivative at my FIXED \f$\tilde v\f$ (CellHalf_Design §5): the same tensor's adjoint virial, the same
     //! coefficient lookup.  A plane-wave block's is an exact zero.
-    virtual bool CanVirialOverlap(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override
-    {return RealisesAdjointVirial(itsFitBasis->Overlap3C(orb));}
-    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb, const chmat_t& D,
+    virtual bool CanVirialOverlap(const BasisSet::Orbital_1E_IBS<dcmplx>& orb) const override
+    {return RealisesAdjointVirial(itsTables.Table<dcmplx>(orb));}
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const BasisSet::Orbital_1E_IBS<dcmplx>& orb, const chmat_t& D,
                                                                const Structure* st) const override
     {
-        const PairProjection<dcmplx>& g=itsFitBasis->Overlap3C(orb);
+        const PairProjection<dcmplx>& g=itsTables.Table<dcmplx>(orb);
         if (!RealisesAdjointVirial(g))
-            return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"the block "+orb.Name()+"'s overlap tensor against the plane-wave fit gives no virial"});
+            return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"the block "+orb.GetID()+"'s overlap tensor against the plane-wave fit gives no virial"});
         const BasisSet::G_RasterTransform& fit=FitRaster();
         return Outcome<rmat3_t,AutoDiff::NoGradient>::Ok(ContractAdjointVirial(g, [&](const ivec3_t& dm)->dcmplx {return fit.GridCoeff(itsVt, dm);}, D, st));
     }
@@ -129,6 +126,7 @@ private:
         return RequireFace<BasisSet::G_FieldEvaluator>(itsFitBasis.get(), "OrthoNormalScalarFitter", "the {G} fit basis (to evaluate v_xc,fit(r))");
     }
     fbs_t      itsFitBasis;   //!< the {G} fit basis -- owns the (possibly denser) quadrature grid
+    BasisSet::BlockedPairProjection<dcmplx> itsTables;   //!< the orbital set's 3-centre overlaps with it
     cvec_t     itsVt;         //!< v_xc forward-FFT'd on the fit grid (full raster grid), for the operator assembly
     ΔG_Map     itsMap;        //!< the fit-basis coefficients, for op(r)/Gradient (GUI / fit-residual)
 };
