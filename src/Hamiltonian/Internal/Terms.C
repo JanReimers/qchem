@@ -363,8 +363,8 @@ public:
     //! \copydoc tDynamic_HT::RefreshForDensity
     //! The fitted charge density: k-INDEPENDENT, fitted once per density.
     virtual void RefreshForDensity(const ρ* cd) const override;
-    //! \f$2E_{fit}-E_{fitfit}\f$, which needs \a cd's fit to be the Coulomb one.  A seed (\c NumericCD) is overlap-fitted, and the formula
-    //! would be wrong for it: taking a density MATRIX here is the one thing keeping a seed out, so this argument type is load-bearing.
+    //! \f$2E_{fit}-E_{fitfit}\f$, which needs \a cd's fit to be the Coulomb one.  A seed (\c NumericCD) gives its Coulomb
+    //! integrals by quadrature, so its fit is not exact to roundoff: taking a density MATRIX here keeps a seed out of an energy.
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd) const override;
     virtual TermRoles     Role() const override {return TermRole::Hartree;}   //!< the Dunlap-robust fitted Coulomb
     virtual std::string_view Name() const override {return "Vee_Fit_Dunlap";}   //!< my canonical name (CLAUDE.md term naming)

@@ -488,6 +488,21 @@ TEST(MoleculeSetup, HartreeFockUnderAPseudopotentialTakesItsExactJAndNamesThePPs
     EXPECT_EQ(checks[0].matchingModel, "PADE") << "the advice names the model the fit matches";
 }
 
+// A SEED NEEDS NO FIT FILE (lane H 2026-12-30): an exact-J or HF run bootstraps its SAD seed through an LDA sibling, whose Hartree is the delta
+// fit on the run's mesh.  Tungsten is in no shipped Coulomb fit file, so a sibling that read one would refuse this run on its seed alone.
+TEST(MoleculeSetup, AnExactJRunSeedsAnElementNoFitFileCovers)
+{
+    Molecule wf;
+    wf.Insert(Site{74, rvec3_t(0,0,0)});
+    wf.Insert(Site{9,  rvec3_t(0,0,3.46)});
+    for (const Model model : {Model::LDA, Model::HF})
+    {
+        RunOptions o{.multiplicity=2, .spin=SpinGroup::Polarized, .model=model, .pp="gth-lda-valence", .species={{"W",14}}, .molecule={.basis="dzvp_molopt_sr_gth"}};
+        if (model!=Model::HF) o.coulomb.route=Hamiltonian::HartreeRoute::Exact;   // HF's J is the exact one, and refuses a stated route
+        EXPECT_NO_THROW((void)MoleculeCalculation::Prepare(MoleculeSetup::Resolve(wf, o)).TakeValue());
+    }
+}
+
 TEST(MoleculeSetup, APseudopotentialRunWithAModelThatHasNoPPRouteIsRefusedByName)
 {
     try

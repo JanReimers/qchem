@@ -79,7 +79,7 @@ static SCFIter::seed_sibling_t SeedSibling(std::shared_ptr<const Structure> st, 
     return [=](SpinGroup g)
     {
         const H::XCFunctional dirac{H::XC::SlaterXalpha, 2.0/3.0};
-        const H::CoulombRoute delta{.route=H::HartreeRoute::Fit};
+        const H::CoulombRoute delta{.route=H::HartreeRoute::Fit, .fit=H::CoulombFit::Delta};
         return std::unique_ptr<H::rHamiltonian>(pp
             ? H::Factory(g, st, *pp,  mesh, *maker, qcMesh::NoSymmetry(), bs, *slot, H::XCRoute{}, delta, dirac)
             : H::Factory(g, st, dirac, mesh, *maker, qcMesh::NoSymmetry(), bs, *slot, H::XCRoute{}, delta, {}, nuclear));

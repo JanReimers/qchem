@@ -52,6 +52,35 @@ TEST(AtomicDensity, RecentredMatchesRadial)
     EXPECT_DOUBLE_EQ(cd(R + rvec3_t(d,0,0)), (*rad)(d));
 }
 
+// The potential is the exact one of the interpolated table.  A Gaussian table (alpha/pi)^1.5 e^{-alpha r^2} gives erf(sqrt(alpha) r)/r up to the
+// interpolation: on a log grid of step h, a linear segment is high by h^2 r^2 rho''/12 on average, which integrates to a relative h^2 in the
+// charge and h^2/2 in V(0).  Outside the grid any table gives charge/r; and a shipped atom obeys Poisson's equation, -(r V)''/r = 4 pi rho.
+TEST(AtomicDensity, PotentialIsTheElectrostaticOneOfTheTable)
+{
+    const double α=1.7, rmin=1e-4, rmax=12.0; const int n=2000;
+    const double h2=std::pow(std::log(rmax/rmin)/(n-1), 2);
+    std::vector<double> t(n);
+    for (int i=0;i<n;i++) {const double r=rmin*std::pow(rmax/rmin, double(i)/(n-1)); t[i]=std::pow(α/M_PI,1.5)*std::exp(-α*r*r);}
+    const RadialDensity gauss(rmin, rmax, t);
+    const double V0=2.0*std::sqrt(α/M_PI);
+    EXPECT_NEAR(gauss.Potential(0.0)/V0, 1.0+h2/2, 0.02*h2);
+    for (double r : {5e-5, 1e-3, 0.03, 0.4, 1.0, 2.7, 6.0, 11.9})
+    {
+        const double V=std::erf(std::sqrt(α)*r)/r;
+        EXPECT_NEAR(gauss.Potential(r)/V, 1.0, 1.05*h2) << "r=" << r;
+    }
+
+    const RadialDensity O=GetAtomicDensity(8, "LDA");
+    EXPECT_NEAR(O.Potential(2*O.Rmax())*2*O.Rmax(), O.Charge(), 8*2e-3) << "outside, the charge over r";
+    EXPECT_NEAR(O.Potential(O.Rmax()*(1-1e-12)), O.Potential(O.Rmax()), 1e-10) << "continuous at the grid's end";
+    for (double r : {0.2, 0.9, 2.5})
+    {
+        const double h=1e-3*r;
+        const double lap=((r+h)*O.Potential(r+h)-2*r*O.Potential(r)+(r-h)*O.Potential(r-h))/(h*h*r);
+        EXPECT_NEAR(-lap, 4*M_PI*O(r), 2e-3*4*M_PI*O(r)+1e-6) << "Poisson at r=" << r;
+    }
+}
+
 TEST(AtomicDensity, MissingElementThrows)
 {
     EXPECT_THROW(GetAtomicDensity(123, "LDA"), std::runtime_error);

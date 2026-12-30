@@ -5,7 +5,7 @@ module;
 module qchem.ChargeDensity.NumericCD;
 import std.compat;
 import qchem.Blaze;                        // rvec3_t vector arithmetic (Gradient accumulation) + rvec_t
-import qchem.Mesh.Quadrature;                   // qcMesh::Overlap (OverlapWith)
+import qchem.Mesh.Quadrature;                   // qcMesh::Overlap (CoulombWith)
 
 namespace qchem::ChargeDensity
 {
@@ -21,12 +21,28 @@ NumericCD::NumericCD(double totalCharge, std::shared_ptr<const qcMesh::Mesh> qua
         throw std::logic_error("NumericCD: a matrix-free seed needs the quadrature it integrates itself on (it is only a function on space)");
 }
 
-rvec_t NumericCD::OverlapWith(const VectorFunction<double>& g) const
+//! The superposition's electrostatic potential as a function on space, for the quadrature.  A view, alive for one CoulombWith.
+class AtomPotentials : public virtual ScalarFunction<double>
 {
-    return qcMesh::Overlap(*itsQuadrature, g, static_cast<const ScalarFunction<double>&>(*this));
+public:
+    AtomPotentials(const std::vector<std::shared_ptr<const DensityWithPotential>>& atoms, double scale) : itsAtoms(atoms), itsScale(scale) {}
+    virtual double operator()(const rvec3_t& r) const override
+    {
+        double V=0;
+        for (const auto& a : itsAtoms) V+=a->Potential(r);
+        return itsScale*V;
+    }
+private:
+    const std::vector<std::shared_ptr<const DensityWithPotential>>& itsAtoms;
+    double itsScale;
+};
+
+rvec_t NumericCD::CoulombWith(const VectorFunction<double>& g) const
+{
+    return qcMesh::Overlap(*itsQuadrature, g, static_cast<const ScalarFunction<double>&>(AtomPotentials(itsDensities, itsScale)));
 }
 
-void NumericCD::Insert(std::shared_ptr<const DifferentiableFunction<double>> d)
+void NumericCD::Insert(std::shared_ptr<const DensityWithPotential> d)
 {
     assert(d);
     itsDensities.push_back(std::move(d));
@@ -69,7 +85,7 @@ const ρ* PolarizedNumericCD::GetChannel(const Spin& s) const
 
 double  PolarizedNumericCD::operator()(const rvec3_t& r) const {return (*itsUp)(r)+(*itsDn)(r);}
 rvec3_t PolarizedNumericCD::Gradient  (const rvec3_t& r) const {return itsUp->Gradient(r)+itsDn->Gradient(r);}
-rvec_t  PolarizedNumericCD::OverlapWith(const VectorFunction<double>& g) const {return itsUp->OverlapWith(g)+itsDn->OverlapWith(g);}
+rvec_t  PolarizedNumericCD::CoulombWith(const VectorFunction<double>& g) const {return itsUp->CoulombWith(g)+itsDn->CoulombWith(g);}
 double  PolarizedNumericCD::GetTotalCharge() const {return itsUp->GetTotalCharge()+itsDn->GetTotalCharge();}
 
 void PolarizedNumericCD::ReScale(double factor)
