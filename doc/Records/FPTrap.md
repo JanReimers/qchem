@@ -1,34 +1,43 @@
-# The NaN trap (QCHEM_FPTRAP), recipe and first census
+# The NaN trap: always on, in every build and every program
 
 User, 2026-12-20: "I used assert(!isnan(matrix)); routinely.  Typically at the lowest levels, trying and catch it at or near the
 source.  Is there a way to have any and all nans to just throw?  Unlike +/-inf, nan seems to be a non useful concept for this sort of
 work."  Approach left to the controller and lane A; built by lane G (branch `lane-g-fptrap`).
 
+**Always on since 2026-12-30** (user: "we desire 0 nans anywhere, they are like poison"; every run must "simply crash loudly at the first
+creation of a nan"; "All we need to do verify that the trap is always and everywhere active").  Until then it was the option
+`QCHEM_FPTRAP`, ON in RelChecked only, armed by a call in four mains.  The option and the call are gone.
+
 ## What it is
 
 - **The hardware does the work.**  Unmask the IEEE INVALID exception (`feenableexcept(FE_INVALID)`) and every instruction that MAKES a
   NaN (0/0, inf-inf, 0*inf, sqrt(<0), a libm domain error, an out-of-range `lround`) raises SIGFPE at that instruction.  Arithmetic on a
-  NaN that already exists does not raise, so the trap fires at the SOURCE.  FE_DIVBYZERO / FE_OVERFLOW stay masked: an infinity is a
-  legitimate value.
-- **`qchem.FPTrap`** (`src/Common/FPTrap.C`, `Imp/FPTrap.C`):
-  - `InstallFPTrap(who)`: called ONCE by a main before any OpenMP region.  It is a write-once process setting; a second call throws.
-  - The SIGFPE handler prints the kind, the faulting instruction and a backtrace as `[FP trap]` lines, then aborts.  It never throws.
-  - `FPTrapSuspended(why)`: a scoped guard for third-party calls that make and clean NaNs internally.  It clears the INVALID flag on
-    exit and restores the mask.  No use so far: the first census found no third-party trap.
-- **Threads.**  `pthread_create` copies the FP environment, and libomp copies the master's MXCSR into its workers at every fork
-  (KMP_INHERIT_FP_CONTROL, on by default), so OpenMP workers trap too.  OpenBLAS's own pool is made at library load, before main, so it
-  does not.
-- **Where it is armed:** the three gtest mains (`IntegrationTests/`, `src/Common/tests/`, `src/BasisSet/Radial/tests/`) and `rundeck`.
-  It is a no-op unless the tree has `QCHEM_FPTRAP`.
-- **`QCHEM_FPTRAP` defaults to `QCHEM_RELCHECKED`**: ON in the RelChecked tree, off elsewhere.  It landed OFF and was flipped ON with the fixes below (controller 2026-12-20).  It defines `QCHEM_FPTRAP` for
-  `Imp/FPTrap.C` only and changes NO codegen.
-- **Canary:** `UTCommon FPTrap.*`.
-  - In a trap tree: 0/0 dies by SIGABRT with the handler's lines; quiet operations and infinities live; a suspension lets a 0/0 through
-    and re-arms; a second install throws.
-  - In Release the trap cases SKIP (4 skips; the install case runs).
-- **Reading a trap:** `scripts/fptrap-symbolize <LastTest.log>` groups the tests by trap SITE (function, file:line, inlined frames).
-  - `--per-test` prints one stack per test instead.
-  - `--tree build/RelChecked` resolves a log whose scripts/snaprun snapshot is gone.
+  NaN that already exists does not raise, so the trap fires at the SOURCE, and it does NOT see a NaN that arrives from a file.
+  FE_DIVBYZERO / FE_OVERFLOW stay masked: an infinity is a legitimate value.
+- **The arming: `src/Common/FPTrapArm/FPTrapArm.C`**, an object file with a `.preinit_array` entry.  The root CMakeLists links it into every
+  executable its own walk finds, so a new program is armed without a line of code.
+- **The handler** prints the kind, the instruction and a backtrace as `[FP trap]` lines, then aborts.  It never throws.
+- **`qchem.FPTrap`**: `FPTrapArmed()`; `FPTrapSuspended(why)`, a scoped guard
+  for a third-party call that makes and cleans NaNs of its own.  Production code has none.
+- **Reading a trap:** `scripts/fptrap-symbolize <log>` groups the tests by trap SITE (function, file:line, inlined frames).
+  `--per-test` prints one stack per test; `--tree build/Release` resolves a log whose scripts/snaprun snapshot is gone.
+
+## Who is covered
+
+| code | covered by |
+|---|---|
+| the main thread, `std::thread`, OpenMP workers | `pthread_create` copies the mask; libomp copies the master's MXCSR at every fork |
+| OpenBLAS's pool | `.preinit_array` runs before the shared libraries' constructors, so the pool is made with the trap armed |
+| libxc, libcint, LAPACK, HDF5, simple-dftd3, spglib | they run on our threads, under our mask; no suspension |
+| the Python module `qchem_py` | **NOT covered**: a shared object cannot carry a `.preinit_array`, and a trap would kill the user's session |
+
+## What proves it (every tree, no skips)
+
+- `FPTrapAudit.EveryProgramIsArmed`: every executable is started with `FPTrapCanary` preloaded, which replaces its `main` by a 0/0 on the
+  main thread, then on a new thread.  Each must die by the trap.  The list is configure's own, so a program cannot be left out.
+- `FPTrapAudit.ITMainEndsArmed`, `RundeckEndsArmed`: the program runs its own `main` first (rundeck a whole Si SCF), then 0/0.
+- `FPTrapAudit.NoSourceTouchesTheMask`: no source outside the trap's own changes the FP mask or suspends the trap in production code.
+- `UTCommon FPTrap.*`: the main thread, an OpenMP worker, an OpenBLAS worker, an integer conversion, the suspension.
 
 ## Why not -ffp-exception-behavior=maytrap (tried first, refused)
 
@@ -104,7 +113,7 @@ denominator is now floored too.
 
 After the fixes: the 435 failed tests rerun 435/435 green with no trap.
 
-## Landing note
+## Landing note (2026-12-20, history)
 
 Land the tooling OFF (`lane-g-fptrap`), then the fixes with the default flipped ON (`lane-g-fptrap-fix`).  Then tonight's RelChecked
 nightly runs with the trap armed, and any new trap is a fresh failure.

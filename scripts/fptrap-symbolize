@@ -5,7 +5,7 @@
     scripts/fptrap-symbolize --frames 8 LOG                                              # deeper stacks per site
     scripts/fptrap-symbolize --per-test LOG                                              # one stack per test instead
 
-A QCHEM_FPTRAP tree's handler prints `[FP trap] frame <object>(<symbol>+<offset>) [<address>]` per frame (an unexported symbol, which is
+The trap's handler prints `[FP trap] frame <object>(<symbol>+<offset>) [<address>]` per frame (an unexported symbol, which is
 every symbol of the static libqchem, prints as `(+<offset>)`).  This resolves each frame with llvm-symbolizer (function, file:line,
 inlined frames expanded), drops the handler and the kernel's signal trampoline, and groups the tests by the FIRST frame left: the
 instruction that made the NaN (or compared one).  A third-party first frame (libm, libxc, OpenBLAS) is listed with the first qchem

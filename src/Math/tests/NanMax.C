@@ -5,7 +5,7 @@ import qchem.FPTrap;   // the NaN input is these tests' SUBJECT, so the trap sta
 import std;
 
 //! Each test feeds NanMax / NanMin a NaN ON PURPOSE and compares against std::max / std::min, whose ordered comparison with a NaN raises
-//! FE_INVALID: in a QCHEM_FPTRAP tree (RelChecked) the armed trap aborted the test (nightly RelChecked 2026-12-21, NanMin).  The guard is
+//! FE_INVALID: the armed trap aborted the test (nightly RelChecked 2026-12-21, NanMin).  The guard is
 //! scoped to the test body; FPTrap's own rule ("never wrap our own code") is about a NaN code MAKES, and here the NaN is the input.
 
 TEST(NanMax, PropagatesANaNFromEitherSideWhereStdMaxDropsIt)

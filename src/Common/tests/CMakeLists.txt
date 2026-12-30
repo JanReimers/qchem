@@ -12,7 +12,7 @@ add_executable(UTCommon gtestmain.C
     SlotMap.C   # qchem.SlotMap: the owner-held keyed cache (cache-ownership S1)
     Iterators.C   # qchem.Iterators: what the index ranges accept, and the face range that names the element without the face
     ConsoleWidth.C   # the console tables' display-width probe (cmake/tabulate-override): columns, not bytes, and no locale
-    FPTrap.C   # QCHEM_FPTRAP (RelChecked): making a NaN aborts with a backtrace (the NaN-trap canary)
+    FPTrap.C   # making a NaN aborts with a backtrace, on every thread (the NaN-trap canary)
     Hardening.C   # RelChecked: an overrun of a C-array member or a std::array TRAPS (the hardening canary)
 )
 
@@ -26,6 +26,11 @@ target_include_directories(UTCommon PRIVATE
     ${QCHEM_TABULATE_INCLUDE}   # ConsoleWidth: the width probe it gates
 )
 
-target_link_libraries(UTCommon PRIVATE qcCommon qcTesting gtest)   # qcCommon (+ qcTesting for the scratch dir) only: qcMath's tests are UTMath's (module review of qcCommon, E2)
+target_link_libraries(UTCommon PRIVATE qcCommon qcTesting gtest openblas)   # qcCommon (+ qcTesting for the scratch dir) only: qcMath's tests are UTMath's (module review of qcCommon, E2)
 
 qchem_discover_tests(UTCommon)
+
+# The audit's probe (scripts/audit-fptrap), preloaded into each program; linked into none.
+add_library(qcFPTrapCanary MODULE FPTrapCanary.C)
+set_target_properties(qcFPTrapCanary PROPERTIES CXX_STANDARD 23 CXX_MODULE_STD OFF CXX_SCAN_FOR_MODULES OFF)
+target_link_libraries(qcFPTrapCanary PRIVATE ${CMAKE_DL_LIBS} pthread)
