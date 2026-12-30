@@ -10,9 +10,10 @@ int main()
                                                  {0, {0.5},      {1.0}},
                                                  {1, {0.8},      {1.0}}};
 
+    const int lMax = GeneratorLMax();                                               // the highest l your Coulomb integrals reach
     const AtomicCholeskyFits fits;                                                  // keeps each set it makes
-    const auto loose = fits.Get(orbital, {.tau = 1e-2});
-    const auto tight = fits.Get(orbital, {.tau = 1e-6});
+    const auto loose = fits.Get(orbital, {.tau = 1e-2}, lMax);
+    const auto tight = fits.Get(orbital, {.tau = 1e-6}, lMax);
     if (!loose || !tight) return 1;
     for (const ElementLMultiplet& f : *tight.Value())
         std::cout << "l = " << f.l << ", " << f.exponents.size() << " primitives\n";
@@ -23,10 +24,10 @@ int main()
         nested = nested && a.l == b.l && a.exponents.size() == b.exponents.size();
 
     // Every other atom of the element gets the same set, not a second one.
-    const bool shared = fits.Get(orbital, {.tau = 1e-6}).Value() == tight.Value();
+    const bool shared = fits.Get(orbital, {.tau = 1e-6}, lMax).Value() == tight.Value();
 
     // What cannot be generated comes back as a reason.
-    const auto refused = MakeAtomicCholeskyFit(orbital, {.tau = 0.0});
+    const auto refused = MakeAtomicCholeskyFit(orbital, {.tau = 0.0}, lMax);
     if (!refused) std::cout << "refused: " << refused.Error() << "\n";
 
     return nested && shared && !refused ? 0 : 1;

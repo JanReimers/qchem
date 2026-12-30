@@ -26,6 +26,10 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
+import qchem.BasisSet.Gaussian.Point.Factory;
+import qchem.BasisSet.Gaussian.Point.LMultipletTrim;
+import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;
+import qchem.BasisSet;
 import qchem.BasisSet.Internal.PrimitiveStore;
 import qchem.Structure;
 import qchem.Parallel;   // ScopedWorkerThreads
@@ -34,11 +38,14 @@ import qchem.Types;
 import qchem.Blaze;
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian::PG_Cart;
+using qchem::BasisSet::AtomicCholeskyRecipe;
 using MnDEval = qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator;
 using json = nlohmann::json;
 
 namespace
 {
+const int theMnDLMax=GeneratorLMax();   // these tests use the generator's own engine
+
 json Reference()
 {
     std::ifstream f(std::filesystem::path(ORACLE_DATA_PATH) / "generated_fitbasis.json");
@@ -73,7 +80,7 @@ void PlaceAt(const rvec3_t& R, const std::vector<ElementLMultiplet>& set, std::v
 
 std::vector<ElementLMultiplet> MustMake(const std::vector<ElementLMultiplet>& orbital, AtomicCholeskyRecipe r)
 {
-    auto made=MakeAtomicCholeskyFit(orbital,r);
+    auto made=MakeAtomicCholeskyFit(orbital,r,theMnDLMax);
     if (!made) throw std::runtime_error(made.Error());
     return made.TakeValue();
 }
@@ -316,8 +323,8 @@ TEST(AtomicCholeskyFit, TheLCapHoldsAndAProductPastTheIntegralsIsRefusedByName)
         for (const ElementLMultiplet& s : MustMake(theToy,{.tau=1e-6,.lMax=lMax})) EXPECT_LE(s.l,lMax);
     // f orbitals: the parent has g, and g x g is l = 8.
     const std::vector<ElementLMultiplet> f{{0,{1.0},{1.0}}, {3,{0.75},{1.0}}};
-    EXPECT_TRUE(MakeAtomicCholeskyFit(f,{.tau=1e-5,.lMax=6}).IsOk());
-    const auto refused=MakeAtomicCholeskyFit(f,{.tau=1e-5,.lMax=8});
+    EXPECT_TRUE(MakeAtomicCholeskyFit(f,{.tau=1e-5,.lMax=6},theMnDLMax).IsOk());
+    const auto refused=MakeAtomicCholeskyFit(f,{.tau=1e-5,.lMax=8},theMnDLMax);
     ASSERT_FALSE(refused.IsOk());
     for (const char* says : {"l=4 {0.75}", "l=3 {0.75}", "l=7", "stop at l=6"})
         EXPECT_NE(refused.Error().find(says), std::string::npos) << says << " in: " << refused.Error();
@@ -349,39 +356,122 @@ TEST(AtomicCholeskyFit, NoFunctionIsKeptTwice)
 
 TEST(AtomicCholeskyFit, AnAddedLTheIntegralsCannotHoldIsRefusedByName)
 {
-    EXPECT_TRUE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.lMax=6,.addedL=5}).IsOk());   // p copied to i
+    EXPECT_TRUE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.lMax=6,.addedL=5},theMnDLMax).IsOk());   // p copied to i
     const AtomicCholeskyFits fits;
-    for (const std::string& why : {MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.addedL=6}).Error(), fits.Get(theToy,{.tau=1e-5,.addedL=6}).Error()})
+    for (const std::string& why : {MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.addedL=6},theMnDLMax).Error(), fits.Get(theToy,{.tau=1e-5,.addedL=6},theMnDLMax).Error()})
         for (const char* says : {"addedL=6", "l=1 {0.7}", "beyond l=6", "the most it can add is 5"})
             EXPECT_NE(why.find(says), std::string::npos) << says << " in: " << why;
-    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.addedL=std::numeric_limits<int>::max()}).IsOk());
-    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.addedL=-1}).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.addedL=std::numeric_limits<int>::max()},theMnDLMax).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.addedL=-1},theMnDLMax).IsOk());
 }
 
 TEST(AtomicCholeskyFit, WhatCannotBeGeneratedIsRefused)
 {
-    EXPECT_FALSE(MakeAtomicCholeskyFit({},{.tau=1e-5}).IsOk());
-    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=0.0}).IsOk());
-    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=std::nan("")}).IsOk());
-    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-18}).IsOk()) << "below the Cholesky's roundoff";
-    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.lMax=-1}).IsOk());
-    EXPECT_FALSE(MakeAtomicCholeskyFit({{0,{1.0,2.0},{1.0}}},{.tau=1e-5}).IsOk());
-    EXPECT_FALSE(MakeAtomicCholeskyFit({{0,{-1.0},{1.0}}},{.tau=1e-5}).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit({},{.tau=1e-5},theMnDLMax).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=0.0},theMnDLMax).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=std::nan("")},theMnDLMax).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-18},theMnDLMax).IsOk()) << "below the Cholesky's roundoff";
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.lMax=-1},theMnDLMax).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit({{0,{1.0,2.0},{1.0}}},{.tau=1e-5},theMnDLMax).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit({{0,{-1.0},{1.0}}},{.tau=1e-5},theMnDLMax).IsOk());
+}
+
+// The factory: a Cartesian basis makes its fit from its own functions, on every atom, whatever was read or trimmed.  Compared through the Coulomb
+// metric (k|l), which sees every exponent, coefficient, centre and l.
+static Molecule Water()
+{
+    Molecule m;
+    m.Insert(Site{.Z=8, .R={0,0,0}});
+    m.Insert(Site{.Z=1, .R={0, 1.43,1.11}});
+    m.Insert(Site{.Z=1, .R={0,-1.43,1.11}});
+    return m;
+}
+static rsmat_t MetricOf(const qchem::BasisSet::rFIT_CD_ABS& fit) {return MakeRepulsion2C(dynamic_cast<const MnDEval&>(fit));}   // a test may cheat
+static void ExpectSameMetric(const rsmat_t& A, const rsmat_t& B)
+{
+    ASSERT_EQ(A.rows(), B.rows());
+    double worst=0.0;
+    for (size_t i=0;i<A.rows();i++) for (size_t j=i;j<A.rows();j++)
+        worst=qchem::NanMax(worst, std::fabs(A(i,j)-B(i,j))/std::sqrt(A(i,i)*A(j,j)));
+    EXPECT_LE(worst, 1e-12);
+}
+static std::unique_ptr<qchem::BasisSet::rFIT_CD_ABS> FactoryFit(const qchem::BasisSet::Real_BS& bs, const Molecule& m, const AtomicCholeskyRecipe& r)
+{
+    return std::unique_ptr<qchem::BasisSet::rFIT_CD_ABS>(qchem::BasisSet::RequireDFT(&bs,"test").CreateCDFitBasisSet(&m, {.generated=r}));
+}
+
+TEST(AtomicCholeskyFit, TheFactoryMakesTheGeneratorsSetOnEveryAtom)
+{
+    namespace G=qchem::BasisSet::Gaussian;
+    const Molecule water=Water();
+    const AtomicCholeskyRecipe recipe{.tau=1e-5};
+    for (const char* file : {"dzvp.bsd","dzvp_molopt_gth.bsd"})
+    {
+        SCOPED_TRACE(file);
+        std::vector<ContractedLMultiplet> placed;
+        for (const Site& s : water.Sites()) PlaceAt(s.R, MustMake(OrbitalLMultiplets(file,s.Z),recipe), placed);
+        const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), placed, "by hand");
+        const std::shared_ptr<const qchem::BasisSet::Real_BS> raw(G::FactoryFromFile(file,&water));
+        const auto fit=FactoryFit(*raw,water,recipe);
+        EXPECT_EQ(fit->Name(), "generated");
+        ExpectSameMetric(MetricOf(*fit), MetricOf(byHand));
+        const std::unique_ptr<const qchem::BasisSet::Real_BS> adapted(SymmetryAdapt(raw,water));   // the symmetry blocks ask the raw basis
+        ExpectSameMetric(MetricOf(*FactoryFit(*adapted,water,recipe)), MetricOf(byHand));
+    }
+}
+
+TEST(AtomicCholeskyFit, ATrimmedBasisMakesTheFitOfWhatIsLeft)
+{
+    namespace G=qchem::BasisSet::Gaussian;
+    const Molecule water=Water();
+    const AtomicCholeskyRecipe recipe{.tau=1e-5};
+    auto oxygen=OrbitalLMultiplets("dzvp.bsd",8);
+    const auto d=std::ranges::find(oxygen,2,&ElementLMultiplet::l);
+    ASSERT_NE(d,oxygen.end());
+    G::LMultipletTrim trim;
+    trim.removed.push_back({8,2,d->exponents});
+    oxygen.erase(d);
+    std::vector<ContractedLMultiplet> placed;
+    for (const Site& s : water.Sites()) PlaceAt(s.R, MustMake(s.Z==8 ? oxygen : OrbitalLMultiplets("dzvp.bsd",s.Z),recipe), placed);
+    const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), placed, "by hand");
+    const std::unique_ptr<const qchem::BasisSet::Real_BS> bs(G::FactoryFromFile("dzvp.bsd",&water,G::Engine::MnD,G::Angular::Cartesian,trim));
+    ExpectSameMetric(MetricOf(*FactoryFit(*bs,water,recipe)), MetricOf(byHand));
+}
+
+TEST(AtomicCholeskyFit, WhatCannotBeGeneratedIsRefusedWithTheReason)
+{
+    namespace G=qchem::BasisSet::Gaussian;
+    const Molecule water=Water();
+    const std::unique_ptr<const qchem::BasisSet::Real_BS> cartesian(G::FactoryFromFile("dzvp.bsd",&water)),
+                                                          spherical(G::FactoryFromFile("dzvp.bsd",&water,G::Engine::MnD,G::Angular::Spherical));
+    try { (void)FactoryFit(*cartesian,water,{.tau=1e-5,.addedL=9}); ADD_FAILURE() << "accepted"; }
+    catch (const FitNotGenerated& e) { EXPECT_NE(std::string(e.what()).find("generated for O"),std::string::npos) << e.what(); }
+    EXPECT_THROW((void)FactoryFit(*spherical,water,{.tau=1e-5}), std::invalid_argument);
+}
+
+// The limit is the engine's that will USE the set: a lower one than the generator's own is honoured, and named.
+TEST(AtomicCholeskyFit, TheEnginesOwnLLimitIsHonoured)
+{
+    EXPECT_TRUE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.lMax=4},4).IsOk());
+    const auto refused=MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.lMax=4},3);
+    ASSERT_FALSE(refused.IsOk());
+    EXPECT_NE(refused.Error().find("l=3"),std::string::npos) << refused.Error();
+    EXPECT_TRUE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.lMax=4},theMnDLMax+5).IsOk()) << "an engine that reaches further is no obstacle";
 }
 
 TEST(AtomicCholeskyFit, TheSetsAreKeptByValue)
 {
     const AtomicCholeskyFits fits;
-    const auto set=fits.Get(theToy,{.tau=1e-5}).TakeValue();
+    const auto set=fits.Get(theToy,{.tau=1e-5},theMnDLMax).TakeValue();
     const std::vector<ElementLMultiplet> copy=theToy;                                  // the same element at another address
-    EXPECT_EQ(fits.Get(copy,{.tau=1e-5}).TakeValue(), set);
-    EXPECT_NE(fits.Get(theToy,{.tau=1e-6}).TakeValue(), set);
-    EXPECT_NE(fits.Get(theToy,{.tau=1e-5,.lMax=3}).TakeValue(), set);
-    EXPECT_NE(fits.Get(theToy,{.tau=1e-5,.addedL=2}).TakeValue(), set);
+    EXPECT_EQ(fits.Get(copy,{.tau=1e-5},theMnDLMax).TakeValue(), set);
+    EXPECT_NE(fits.Get(theToy,{.tau=1e-6},theMnDLMax).TakeValue(), set);
+    EXPECT_NE(fits.Get(theToy,{.tau=1e-5,.lMax=3},theMnDLMax).TakeValue(), set);
+    EXPECT_NE(fits.Get(theToy,{.tau=1e-5,.addedL=2},theMnDLMax).TakeValue(), set);
     std::vector<ElementLMultiplet> other=theToy;
     other[0].coefficients[1]=std::nextafter(other[0].coefficients[1],1.0);
-    EXPECT_NE(fits.Get(other,{.tau=1e-5}).TakeValue(), set) << "one ulp in one coefficient is another key";
-    EXPECT_FALSE(fits.Get(theToy,{.tau=-1.0}).IsOk());
+    EXPECT_NE(fits.Get(other,{.tau=1e-5},theMnDLMax).TakeValue(), set) << "one ulp in one coefficient is another key";
+    EXPECT_FALSE(fits.Get(theToy,{.tau=-1.0},theMnDLMax).IsOk());
 }
 
 // A NaN compares equivalent to every key in the map's order: it must fail, not find a stored set.
@@ -389,11 +479,11 @@ TEST(AtomicCholeskyFit, ANaNNeverFindsAKeptSet)
 {
     const double nan=std::nan("");
     const AtomicCholeskyFits fits;
-    ASSERT_TRUE(fits.Get(theToy,{.tau=1e-5}).IsOk());
-    EXPECT_FALSE(fits.Get(theToy,{.tau=nan}).IsOk());
+    ASSERT_TRUE(fits.Get(theToy,{.tau=1e-5},theMnDLMax).IsOk());
+    EXPECT_FALSE(fits.Get(theToy,{.tau=nan},theMnDLMax).IsOk());
     auto exponent=theToy, coefficient=theToy;
     exponent   [0].exponents   [1]=nan;
     coefficient[0].coefficients[1]=nan;
-    EXPECT_FALSE(fits.Get(exponent,   {.tau=1e-5}).IsOk());
-    EXPECT_FALSE(fits.Get(coefficient,{.tau=1e-5}).IsOk());
+    EXPECT_FALSE(fits.Get(exponent,   {.tau=1e-5},theMnDLMax).IsOk());
+    EXPECT_FALSE(fits.Get(coefficient,{.tau=1e-5},theMnDLMax).IsOk());
 }

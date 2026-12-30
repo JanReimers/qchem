@@ -107,4 +107,8 @@ export namespace qchem::BasisSet::Gaussian
     //! (\c MoleculeSetup, policy \c CoulombFit), never chosen here.  \a name is the fit basis's reported name.  THROWS for \c LibCint, whose
     //! orbital blocks have no DFT face, so no Coulomb fit pairs with them.
     rFIT_CD_ABS* CoulombFitFromFile(const std::string& bsdFile, const std::string& name, const Structure* cl, Engine engine, Angular angular);
+
+    //! The highest l of \a engine's Coulomb integrals: the highest a Coulomb fit function of its may have.  THROWS for \c LibCint, which pairs
+    //! with no Coulomb fit yet.
+    int CoulombIntegralLMax(Engine engine);
 }

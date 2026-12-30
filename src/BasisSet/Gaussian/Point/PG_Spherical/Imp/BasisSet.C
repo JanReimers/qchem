@@ -19,8 +19,10 @@ void BasisSet::Insert(obs_t* bs)
     ::qchem::BasisSet::BasisSetImp<double>::Insert(bs);
 }
 
-rFIT_CD_ABS* BasisSet::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD&) const
+rFIT_CD_ABS* BasisSet::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const
 {
+    // The generated functions are whole Cartesian products (d x d holds r^2 d and r^4 s too); a spherical fit block keeps pure harmonics only.
+    RefuseGeneratedFit(recipe, "PG_Spherical::BasisSet::CreateCDFitBasisSet");
     // PLACEHOLDER until G2 step 1 (OpenWork "The Coulomb-fit default is a hidden policy" and G2 "An eps-sized Coulomb fit basis
     // SYNTHESIZED from the orbital basis"; user 2026-11-22).  The orbital basis is the factory for its own fit, and G2 replaces this
     // read with a fit DERIVED from the set's own exponents (products, thinned by pivoted Cholesky).  Until then this A1 read is

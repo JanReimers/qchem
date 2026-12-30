@@ -80,12 +80,29 @@ enum class VxcFit {Auto, PlaneWave, Delta, Auxiliary, Multipole};
 //! \c FitQuadrature), and a fit holds the r-grid object it was given, never the registry.  A family handed a part it cannot honour REFUSES,
 //! naming it and how to fix it; it never substitutes.
 
-//! \brief THE COULOMB (CD) FIT'S RECIPE.  Every analytic family (Gaussian, radial, the GPW block's PW fit on its ladder) reads nothing; the
-//! plane-wave block's exact-cover ball sits on a raster, so it reads \c raster: the registry (REQUIRED, refused when null) and an optional
-//! stated FFT raster.  \c raster.cover is not read: the Coulomb ball is the exact difference-set cover, a property of the basis.
+//! \brief How a Gaussian Coulomb fit set is GENERATED from an element's own orbital functions (atomic Cholesky; the generator is
+//! \c Gaussian::PG_Cart::MakeAtomicCholeskyFit).  FINISHED numbers: the caller's policy turned its accuracy target into them (user 2026-12-29:
+//! "that decision is up at the Calculation/Pilot level").
+struct AtomicCholeskyRecipe
+{
+    double tau;      //!< the Cholesky threshold (Ha): products whose residual self-repulsion is above it are kept
+    int    lMax=4;   //!< the highest fit l
+    //! EXPERT: how many l the parent adds above the element's highest.  0 fits the products of the orbital set alone.  A copy above lMax makes
+    //! no product that is kept, so there a larger addedL changes nothing.
+    int    addedL=1;
+    bool operator==(const AtomicCholeskyRecipe&) const = default;
+};
+
+//! \brief THE COULOMB (CD) FIT'S RECIPE.  EACH FAMILY READS ONLY ITS PART:
+//!  - \c raster: the plane-wave block's exact-cover ball sits on a raster, so it reads the registry (REQUIRED, refused when null) and an optional
+//!    stated FFT raster.  \c raster.cover is not read: the Coulomb ball is the exact difference-set cover, a property of the basis;
+//!  - \c generated: a Cartesian Gaussian set makes its fit from its own orbital functions.  Every other family REFUSES it.
+//!
+//! The radial fit and the GPW block's PW fit on its ladder read neither.
 struct FitRecipe_CD
 {
     qcMesh::RasterRecipe raster = {};   //!< the raster a plane-wave fit is built on (qcMesh::RasterRecipe)
+    std::optional<AtomicCholeskyRecipe> generated = {};   //!< how a Gaussian fit set is generated; empty = not asked for
 };
 
 //! \brief THE Vxc FIT'S RECIPE.  EACH FAMILY READS ONLY ITS PART:

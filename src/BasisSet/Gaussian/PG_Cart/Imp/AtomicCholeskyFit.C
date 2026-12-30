@@ -3,7 +3,7 @@ module qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1::LMax: the Coulomb integrals' l limit
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1::LMax: the generator's own Coulomb integrals' l limit
 import qchem.Constants;   // π
 import qchem.Factorials;   // DoubleFactorial
 import qchem.Blaze;
@@ -16,7 +16,6 @@ using Evaluators::PG_Cart_MnD::Polarization;
 namespace
 {
 const std::string theName="Atomic Cholesky fit set: ";   // opens every refusal
-constexpr int theIntegralLMax=Evaluators::PG_Cart_MnD::Hermite1::LMax;
 
 std::vector<Polarization> ComponentsOf(int l)
 {
@@ -96,8 +95,8 @@ std::string Name(const ElementLMultiplet& s)
     return os.str();
 }
 
-//! Why \a orbital and the recipe cannot be used, or empty.
-std::string Malformed(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe& r)
+//! Why \a orbital and the recipe cannot be used with Coulomb integrals to l = \a limit, or empty.
+std::string Malformed(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe& r, int limit)
 {
     if (orbital.empty()) return "the element has no orbital LMultiplets";
     if (r.lMax<0) return "the highest fit l is "+std::to_string(r.lMax);
@@ -112,9 +111,9 @@ std::string Malformed(const std::vector<ElementLMultiplet>& orbital, const Atomi
         for (double c : s.coefficients) if (!std::isfinite(c)) return "the orbital LMultiplet "+Name(s)+" has a coefficient that is not finite";
     }
     const ElementLMultiplet& top=*std::ranges::max_element(orbital, {}, &ElementLMultiplet::l);
-    if (r.addedL>theIntegralLMax-top.l)   // no fit function could use the copy
-        return "addedL="+std::to_string(r.addedL)+" copies the orbital LMultiplet "+Name(top)+" beyond l="+std::to_string(theIntegralLMax)
-               +", where the Coulomb integrals stop; the most it can add is "+std::to_string(std::max(0,theIntegralLMax-top.l));
+    if (r.addedL>limit-top.l)   // no fit function could use the copy
+        return "addedL="+std::to_string(r.addedL)+" copies the orbital LMultiplet "+Name(top)+" beyond l="+std::to_string(limit)
+               +", where the Coulomb integrals stop; the most it can add is "+std::to_string(std::max(0,limit-top.l));
     return {};
 }
 
@@ -146,11 +145,15 @@ std::vector<ElementLMultiplet> PolarizedParent(const std::vector<ElementLMultipl
     return parent;
 }
 
-Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe& recipe)
+int GeneratorLMax() {return Evaluators::PG_Cart_MnD::Hermite1::LMax;}
+
+Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe& recipe,
+                                                                        int integralLMax)
 {
     using R=Outcome<std::vector<ElementLMultiplet>,std::string>;
     const std::string who=theName;
-    if (const std::string why=Malformed(orbital,recipe); !why.empty()) return R::Fail(who+why);
+    const int limit=std::min(integralLMax,GeneratorLMax());
+    if (const std::string why=Malformed(orbital,recipe,limit); !why.empty()) return R::Fail(who+why);
 
     const std::vector<ElementLMultiplet> parent=PolarizedParent(orbital,recipe.addedL);
     std::vector<rvec_t> raw;
@@ -163,9 +166,9 @@ Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const 
         const ElementLMultiplet &A=parent[i], &B=parent[j];
         const int l=A.l+B.l;
         if (l>recipe.lMax) continue;
-        if (l>theIntegralLMax)
+        if (l>limit)
             return R::Fail(who+"the product of "+Name(A)+" and "+Name(B)+" has l="+std::to_string(l)+", and the Coulomb integrals stop at l="
-                           +std::to_string(theIntegralLMax)+"; ask for fit functions to l="+std::to_string(theIntegralLMax)+" at most");
+                           +std::to_string(limit)+"; ask for fit functions to l="+std::to_string(limit)+" at most");
         ElementLMultiplet P=ProductOf(A,raw[i],B,raw[j]);
         GaussianRF radial(P.coefficients, P.exponents, rvec3_t(0,0,0), l);
         Candidate c{std::move(P), std::move(radial), ComponentsOf(l), {}, n};
@@ -228,12 +231,13 @@ Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const 
     return R::Ok(std::move(fit));
 }
 
-Outcome<AtomicCholeskyFits::Set,std::string> AtomicCholeskyFits::Get(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe& recipe) const
+Outcome<AtomicCholeskyFits::Set,std::string> AtomicCholeskyFits::Get(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe& recipe,
+                                                                     int integralLMax) const
 {
     using R=Outcome<Set,std::string>;
     // BEFORE the lookup: a NaN compares equivalent to anything in the map's order, so an unchecked key could find another recipe's set.
-    if (const std::string why=Malformed(orbital,recipe); !why.empty()) return R::Fail(theName+why);
-    Key key{recipe.tau, double(recipe.lMax), double(recipe.addedL)};
+    if (const std::string why=Malformed(orbital,recipe,std::min(integralLMax,GeneratorLMax())); !why.empty()) return R::Fail(theName+why);
+    Key key{recipe.tau, double(recipe.lMax), double(recipe.addedL), double(integralLMax)};
     for (const ElementLMultiplet& s : orbital)
     {
         key.push_back(double(s.l));
@@ -244,7 +248,7 @@ Outcome<AtomicCholeskyFits::Set,std::string> AtomicCholeskyFits::Get(const std::
     }
     const std::lock_guard<std::mutex> lock(itsLock);
     if (const auto it=itsSets.find(key); it!=itsSets.end()) return R::Ok(it->second);
-    auto made=MakeAtomicCholeskyFit(orbital,recipe);
+    auto made=MakeAtomicCholeskyFit(orbital,recipe,integralLMax);
     if (!made) return R::Fail(made.Error());
     return R::Ok(itsSets.emplace(std::move(key), std::make_shared<const std::vector<ElementLMultiplet>>(made.TakeValue())).first->second);
 }

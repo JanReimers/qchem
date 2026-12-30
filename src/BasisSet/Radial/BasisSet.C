@@ -203,7 +203,11 @@ public:
             return itsBlocks.front()->MakeCoulombFitOver(MergedCoulombFitExponents(perBlock, rung));
     }
     //! The Coulomb fit: rung 0 of the ladder, the first block's own.
-    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe_CD&) const override {return MakeCoulombFitRung(0);}
+    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const override
+    {
+        RefuseGeneratedFit(recipe, "Radial::BasisSet_HF::CreateCDFitBasisSet");
+        return MakeCoulombFitRung(0);
+    }
     //! \brief The δ fit over these blocks reads their RADIAL face (R1.0 step 2, user ruling 2026-11-14; V-XC-ONE-TERM step 5).
     //! An atom block stores the radial \f$\chi_i(r)\f$ of every m of its l, the m count living in the OCCUPATION, so the spherical
     //! density at a point is \f$\sum D_{ij}\chi_i(|r|)\chi_j(|r|)\f$ whatever the direction: \f$\Phi_{gi}=\chi_i(|r_g|)\f$.  The factory

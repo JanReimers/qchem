@@ -8,6 +8,11 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;   // the auto fit-basis reader
 import qchem.BasisSet.Gaussian.Point.BasisFiles;           // the auto fit-basis files (path owned by BasisFiles)
+import qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit;   // the generated Coulomb fit set
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1::LMax: this engine's Coulomb integrals' l limit
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
+import qchem.PeriodicTable;   // element symbols, for the report and a failure
+import qchem.Reporting;
 import qchem.Structure;
 
 namespace qchem::BasisSet::Gaussian::PG_Cart
@@ -16,7 +21,9 @@ namespace qchem::BasisSet::Gaussian::PG_Cart
 
 BasisSet::BasisSet( Reader* reader, const Structure* cl)
 {
-    Insert(new ::qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS(BlockCache(),reader,cl));
+    auto* block=new ::qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS(BlockCache(),reader,cl);
+    Insert(block);
+    itsReadBlock=block;
 }
 
 void BasisSet::BindTolerances(const GPWTolerances& t)
@@ -39,13 +46,79 @@ void BasisSet::Insert(obs_t* bs)
     // Append(oibs);
 }
 
-rFIT_CD_ABS* BasisSet::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD&) const
+int BasisSet::CoulombIntegralLMax() {return Hermite1::LMax;}
+
+namespace
 {
-    // PLACEHOLDER until G2 step 1 (OpenWork "The Coulomb-fit default is a hidden policy" and G2 "An eps-sized Coulomb fit basis
-    // SYNTHESIZED from the orbital basis"; user 2026-11-22).  The orbital basis is the factory for its own fit, and G2 replaces this
-    // read with a fit DERIVED from the set's own exponents (products, thinned by pivoted Cholesky).  Until then this A1 read is
-    // reached by TESTS only: a molecular run's Hartree is delta by default, and a stated Auxiliary is named in MoleculeSetup (policy
-    // CoulombFit) and pre-filled into the run's CoulombFitSlot, so no production path asks here.
+// The orbital LMultiplets of \a pg centred at \a R, in a basis file's convention.  A block of several l on one radial (SP) gives one per l: its
+// raw coefficients are the same for each, and each l divides by its own primitives' norms.
+std::vector<ElementLMultiplet> OrbitalLMultipletsAt(const PGData& pg, const rvec3_t& R)
+{
+    std::vector<ElementLMultiplet> out;
+    const GaussianRF* radial=nullptr;
+    int l=-1;
+    for (const auto& [r, p] : std::views::zip(pg.radials, pg.pols))
+    {
+        if (r==radial && p.GetTotalL()==l) continue;   // another component of the same LMultiplet
+        radial=r; l=p.GetTotalL();
+        const rvec3_t C=r->GetCenter();
+        if (C.x!=R.x || C.y!=R.y || C.z!=R.z) continue;
+        ElementLMultiplet s{l, r->GetExponents(), r->GetCoeffs()};
+        for (size_t i=0;i<s.exponents.size();i++)
+            s.coefficients[i]/=GaussianRF(s.exponents[i], rvec3_t(0,0,0), l).GetNormalization(Polarization(l,0,0));
+        out.push_back(std::move(s));
+    }
+    return out;
+}
+// "5s 4p 3d" and the function count of one atom's set.
+std::pair<std::string,size_t> CountPerL(const std::vector<ElementLMultiplet>& set)
+{
+    std::map<int,size_t> n;
+    for (const ElementLMultiplet& s : set) ++n[s.l];
+    std::string text;
+    size_t functions=0;
+    for (const auto& [l,count] : n)
+    {
+        text+=(text.empty() ? "" : " ")+std::to_string(count)+std::string(1,"spdfghiklmnoqrtu"[size_t(l)]);
+        functions+=count*size_t((l+1)*(l+2)/2);
+    }
+    return {text,functions};
+}
+} //anonymous namespace
+
+rFIT_CD_ABS* BasisSet::MakeGeneratedFit(const Structure& cl, const AtomicCholeskyRecipe& recipe) const
+{
+    if (!itsReadBlock) throw FitNotGenerated("no Coulomb fit set could be generated: this basis was not read from a basis file");
+    const PGData& orbitals=*itsReadBlock;
+    const AtomicCholeskyFits fits;   // every atom of an element shares one set
+    std::vector<ContractedLMultiplet> placed;
+    std::map<int,size_t> atoms;
+    for (const Site& site : cl.Sites()) ++atoms[site.Z];
+    std::set<int> reported;
+    for (const Site& site : cl.Sites())
+    {
+        const std::string symbol=thePeriodicTable().GetSymbol(site.Z);
+        const auto made=fits.Get(OrbitalLMultipletsAt(orbitals, site.R), recipe, CoulombIntegralLMax());
+        if (!made) throw FitNotGenerated("no Coulomb fit set could be generated for "+symbol+": "+made.Error());
+        for (const ElementLMultiplet& s : *made.Value())
+            placed.push_back({site.R, s.l, s.exponents, GaussianRF(s.coefficients, s.exponents, rvec3_t(0,0,0), s.l).GetCoeffs()});
+        if (!reported.insert(site.Z).second) continue;
+        const auto [contractions, functions]=CountPerL(*made.Value());
+        qchem::report::Row row("elements");
+        qchem::report::Set("element",      symbol);
+        qchem::report::Set("Z",            site.Z);
+        qchem::report::Set("atoms",        atoms[site.Z]);
+        qchem::report::Set("contractions", contractions);
+        qchem::report::Set("nFunctions",   functions);
+    }
+    return new EFit_IBS(std::make_shared<BasisCache>(), placed, "generated");   // a fit basis gets its OWN cache from its factory (S3a)
+}
+
+rFIT_CD_ABS* BasisSet::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const
+{
+    if (recipe.generated) return MakeGeneratedFit(*cl, *recipe.generated);
+    // PLACEHOLDER (OpenWork "The Coulomb-fit default is a hidden policy"): reached by TESTS only.  A molecular run's Hartree is delta or exact by
+    // default, and a stated Auxiliary is named in MoleculeSetup (policy CoulombFit) and pre-filled into the run's CoulombFitSlot.
     // The A1 files support Z=1-54 (H-Te)  A2 version only go up to Zn
     Gaussian94Reader reader(BasisFile("A1_coul.bsd"));
     return new EFit_IBS(std::make_shared<BasisCache>(),&reader,cl,"A1_coul");   // a fit basis gets its OWN cache from its factory (S3a)

@@ -90,6 +90,13 @@ template <class T> FIT_SF_ABS<T>* BasisSet_DFTImp<T>::CreateVxcFitBasisSet(const
     return MakeLineageVxcFit(cl, recipe);
 }
 
+void RefuseGeneratedFit(const FitRecipe_CD& recipe, std::string_view who)
+{
+    if (!recipe.generated) return;
+    throw std::invalid_argument(std::string(who)+": a generated Coulomb fit set (FitRecipe_CD::generated) is made from Cartesian Gaussian orbital "
+                                "functions, and this family has none.  To fix: leave the field empty, or use a Cartesian Gaussian basis");
+}
+
 template class BasisSet_DFTImp<double>;
 template class BasisSet_DFTImp<dcmplx>;
 
