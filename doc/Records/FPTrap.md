@@ -47,10 +47,24 @@ maytrap tells the optimizer the FP exceptions are observable, so it never comput
 - An Enzyme TU inherits strictfp from every BMI it imports: qchem.Types' Vector3D, inlined in BeckePartition.  So a per-file `ignore`
   does not rescue the 7 Enzyme TUs.
 
-The tree therefore keeps clang's default `ignore`, with one consequence: **a guarded division or sqrt that the vectorizer turns into a
-select can raise INVALID in a lane it discards**.  Example: `d==0 ? 0 : p/d` computed as a `vdivpd` over all lanes.  That is a CODEGEN
-false positive.
-- **How to tell one:** the scalar code guards the NaN away, and the fault is a packed instruction (`vdivpd`, `vsqrtpd`).
+The tree therefore keeps clang's default `ignore`, with one consequence, the FALSE ALARM:
+
+### The class: a division the optimizer computes BEFORE its guard
+
+`cond ? a/b : c`, or `if (cond) return a/b;`, is compiled as "divide, then keep or drop the quotient".  When the guard is false and a and b are
+both 0 (or a sqrt's argument is negative), the dropped quotient is a NaN, and the trap fires.  The program's numbers never see it.
+
+**Recognize one, in this order:**
+1. The faulting instruction is a division or a sqrt: packed (`vdivpd`, a vectorized loop) or SCALAR (`vdivsd`, a plain `if`; site 11).
+2. The source line has a guard that excludes the case, and the guard was false for the values at hand.
+3. The machine code has no jump between the guard's compare and the division: `llvm-objdump -d -C -l`, or gdb at the SIGFPE.
+If 2 fails (the guard let the 0/0 through, or there is no guard), the NaN is REAL: fix what made it.
+
+**The three shapes met so far:** a guarded division in a loop (sites 1, 6); a guard on a `std::optional`, whose unread value is whatever its bytes
+hold (site 11: it comes and goes with the stack's contents, so one machine or one test traps and the next does not); a constant divisor in an
+SLP-packed row, padded with zero (site 4).
+
+**The fix:**
 - **The trap-clean form floors the DENOMINATOR**, so the speculated quotient stays finite: `d==0 ? 0.0 : p/std::max(d, DBL_MIN)`.  Kept
   lanes are bit-identical whenever the real denominator is never subnormal.
   - Guarding both operands, `(c ? p : 0)/(c ? d : 1)`, is NOT robust: LLVM folds it back to `c ? p/d : 1` and speculates `p/d`
@@ -58,6 +72,7 @@ false positive.
   - A guard that an `assert` makes provably redundant is folded away: after `assert(E>0)` the compiler drops `max(2E, 0)` and still
     hoists the sqrt (site 10).  Put the guard BEFORE the assert.
   - Constant DIVISORS packed by the SLP vectorizer get a zero padding lane (site 4: `{6,24,120,0}`).  Multiply by the reciprocal instead.
+  - A `std::optional` divisor: read it once with `value_or`, then floor it (site 11).
 
 If Enzyme gains constrained-FP support, revisit maytrap: it would remove this class.
 
@@ -112,6 +127,21 @@ A second layer showed up once these cleared.  `BeckeMeshUT`'s `UnwrapOntoNodes` 
 denominator is now floored too.
 
 After the fixes: the 435 failed tests rerun 435/435 green with no trap.
+
+## Second census, Release, on the cloud box (AMD Genoa, AVX-512), 2026-12-30
+
+The trap on in Release for the first time: long 66 of 66, short 3194 of 3200, no compared test moved.  Logs:
+`~/Code/qchem6-runs/cloud/20261230-190957/lane-g-nan-zero-b69298bac/`.  Panel and periodic have not run yet.
+
+| # | site | tests | class | what |
+|---|---|---|---|---|
+| 11 | `Calculation/Imp/Climb.C` ClimbTailEstimate | 1 (`MOLOPT_Hydroxide.Sph_DeltaFit_LDA_KeepsItsChargeVsPySCF`) | **codegen** | `if (dBelow && d<*dBelow) return d/(1-d/(*dBelow))`: the scalar divisions are done first and discarded after.  With no rung below, `*dBelow` is whatever its bytes hold; with d = 0 and those bytes 0 it is a discarded 0/0.  No number saw it. |
+
+- **How it was placed without the box's binary:** the source's IR compiled for znver4 has the call and the division exactly as far apart as the
+  log's two frames (0x1ae2 bytes).  The generic (skylake) build speculates the same division, so the CPU only chooses the stale bytes.
+- **No compiler switch turns it off:** `-mllvm -speculate-one-expensive-inst=false` leaves both the scalar and the vectorized form as they are.
+- `NanMax`'s sample and `BlockedMatrix.MaxAbsKeepsANaNElement` feed a NaN on purpose: they suspend the trap.
+- **A trap while the libraries load has no backtrace**, only its `site` line (object and offset): glibc's backtrace crashed there in all 125 programs.
 
 ## Landing note (2026-12-20, history)
 

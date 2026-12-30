@@ -92,12 +92,12 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
                     {   // its chain of looks past, re-formed with this round's d1
                         const std::vector<double> chain=Chain(d, *p);
                         const double e = LastAtRoundoff(*p) ? Sum(chain) : BeckeChainEstimate(chain);
-                        if (std::isfinite(e)) { step.carried=true; step.ratio=p->beyondDelivered/d; est=e; }
+                        if (std::isfinite(e)) { step.carried=true; step.ratio=BeckeRatio(p->beyondDelivered, d); est=e; }
                     }
                     else if (d<p->below)
                     {
                         step.carried=true;
-                        step.ratio=d/p->below;
+                        step.ratio=BeckeRatio(d, p->below);
                         est=BeckeTailEstimate(d, p->below);
                     }
                     if (step.carried)
@@ -115,7 +115,7 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
                 const BeckeRungDifference d2=dist(*up[a], *past);
                 step.beyond=*past;
                 step.beyondDelivered=d2.delivered;
-                step.ratio=d2.delivered/d;
+                step.ratio=BeckeRatio(d2.delivered, d);
                 step.beyondAtRoundoff=d2.AtRoundoff();
                 est = step.beyondAtRoundoff ? d+d2.delivered : BeckeLookAheadEstimate(d, d2.delivered);
                 // No converging ratio yet, but the measured part meets the target: across a rule-family switch r >= 1 is not a divergent

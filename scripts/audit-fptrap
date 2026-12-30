@@ -20,7 +20,7 @@ def trapped(canary, mode, cmd, timeout=300):
         p = subprocess.run(cmd, env=env, capture_output=True, text=True, errors="replace", timeout=timeout, preexec_fn=nocore)
     except subprocess.TimeoutExpired:
         return f"no answer in {timeout} s"
-    if p.returncode == -6 and "[FP trap] SIGFPE, FE_INVALID" in p.stderr and "[FP trap] end" in p.stderr:
+    if p.returncode == -6 and "[FP trap] SIGFPE, FE_INVALID" in p.stderr and "[FP trap] site " in p.stderr and "[FP trap] end" in p.stderr:
         if mode != "exit" or "FPTrapCanary: the program's main returned" in p.stderr:
             return None
         return "trapped INSIDE its own main, before the canary's NaN:\n" + p.stderr[-3000:]

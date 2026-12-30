@@ -83,18 +83,29 @@ const char* Kind(int code, const unsigned char* at)
         default:         return "floating-point exception";
     }
 }
+//! Set once, by WarmBacktrace, before main and before any thread of ours: may the handler ask for a backtrace?  Per process is right (one
+//! unwinder per process); a sig_atomic_t because a signal handler reads it.
+volatile sig_atomic_t unwinderReady=0;
+
 void OnSIGFPE(int, siginfo_t* si, void*)   // the signature sigaction demands
 {
     Put("\n[FP trap] SIGFPE, "); Put(Kind(si->si_code, static_cast<const unsigned char*>(si->si_addr)));
     Put("\n[FP trap] at instruction "); PutHex(reinterpret_cast<uintptr_t>(si->si_addr));
-    Put("\n[FP trap] backtrace (scripts/fptrap-symbolize <log> turns these frames into function and file:line):\n");
-    // A library's constructor can trap before WarmBacktrace has run; backtrace then loads the unwinder here, and could wait for a lock the
-    // interrupted code holds.  Everything above is already printed, and the alarm ends the process if that happens.
+    // The instruction's own object and offset: no unwinder needed, so it is there however early the trap comes.
+    Put("\n[FP trap] site "); ::backtrace_symbols_fd(&si->si_addr, 1, 2);
     struct sigaction dfl{}; dfl.sa_handler=SIG_DFL;
     ::sigaction(SIGALRM, &dfl, nullptr);
-    ::alarm(30);
+    ::alarm(30);                           // if the unwinder waits for a lock the interrupted code holds: everything above is printed
     void* frames[64];                      // the type backtrace() fills
-    const int n=::backtrace(frames, 64);
+    int n=0;
+    if (unwinderReady)
+    {
+        Put("[FP trap] backtrace (scripts/fptrap-symbolize <log> turns these frames into function and file:line):\n");
+        n=::backtrace(frames, 64);
+    }
+    // A library's constructor trapped: backtrace would load the unwinder now, in a process still loading, and crashes there (every program,
+    // cloud run of 2026-12-30).
+    else Put("[FP trap] no backtrace: the program was still loading its libraries\n");
     // One frame per line, `<object>(<symbol>+<offset>) [<address>]` (or `(+<offset>)` for an unexported symbol, which is every symbol of a
     // static libqchem): the <object>(+<offset>) pair is what fptrap-symbolize needs.
     for (int i=0; i<n; i++) {Put("[FP trap] frame "); ::backtrace_symbols_fd(frames+i, 1, 2);}
@@ -117,6 +128,6 @@ __attribute__((section(".preinit_array"), used)) void (*const armBeforeEverythin
 
 // backtrace's first call loads the unwinder (libgcc_s), which is not async-signal-safe: done here, in an ordinary constructor, because the
 // dynamic linker is not ready for a dlopen while .preinit_array runs.
-__attribute__((constructor)) void WarmBacktrace() {void* warm[2]; ::backtrace(warm, 2);}
+__attribute__((constructor)) void WarmBacktrace() {void* warm[2]; ::backtrace(warm, 2); unwinderReady=1;}
 
 } // namespace
