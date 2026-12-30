@@ -5,6 +5,7 @@
 //  - 0/0 dies by SIGABRT after the handler's `[FP trap]` lines, on the main thread, an OpenMP worker and an OpenBLAS worker;
 //  - quiet operations live: std::isnan, ==, !=, arithmetic on an existing NaN, and the infinities (FE_DIVBYZERO / FE_OVERFLOW stay masked).
 //    A scalar `<` on a NaN is not asserted either way: clang's default codegen makes it the quiet ucomisd, but that is codegen, not a rule;
+//  - the message names the run in progress and the last saved state;
 //  - FPTrapSuspended lets a 0/0 through for its scope, then re-arms with the INVALID flag cleared.
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include <stdexcept>
 #include <vector>
 import qchem.FPTrap;
+import qchem.Reporting;
 
 namespace
 {
@@ -58,6 +60,16 @@ long   ToInteger(double x)     {longSink=static_cast<long>(x); return longSink;}
     std::_Exit(86);
 }
 
+[[noreturn]] void MakeANaNInARun()
+{
+    qchem::report::Begin("canary-outer");
+    {
+        const qchem::report::Run nested("canary-nested");
+        qchem::NoteStateForCrash("/somewhere/canary.h5");
+    }
+    ZeroOverZero();
+    std::_Exit(86);
+}
 } // namespace
 
 TEST(FPTrap, MakingANaNAbortsWithABacktrace)
@@ -85,6 +97,13 @@ TEST(FPTrap, AnOpenBLASWorkerTraps)
 {
     GTEST_FLAG_SET(death_test_style, "threadsafe");
     EXPECT_EXIT(MakeANaNOnAnOpenBLASWorker(), testing::KilledBySignal(SIGABRT), "SIGFPE, FE_INVALID");
+}
+
+TEST(FPTrap, TheMessageNamesTheRunAndTheLastSavedState)
+{
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_EXIT(MakeANaNInARun(), testing::KilledBySignal(SIGABRT), "in run canary-outer.*last state this process saved: /somewhere/canary.h5  \\(saved in run canary-nested");
+    EXPECT_EXIT(ZeroOverZero(), testing::KilledBySignal(SIGABRT), "this process saved no state");
 }
 
 TEST(FPTrap, QuietOperationsAndInfinitiesDoNotTrap)

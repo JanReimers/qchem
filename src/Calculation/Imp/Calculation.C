@@ -4,6 +4,7 @@ import qchem.NearNullTracePolicy;   // policy NearNullTrace: the nnW column's su
 import std.compat;
 import qchem.Reporting;
 import qchem.Timing;      // the timing ledger
+import qchem.FPTrap;      // NoteStateForCrash: the NaN trap's message names the last saved state
 import qchem.RunControl;         // RunCommand, ProcessRunControl (the poll)
 import qchem.Parallel;           // SetRunThreads, CurrentThreads (a SetThreads command)
 import qchem.SCFCap;             // ReportSCFStopped: a stop fails the running test (a test main's hook)
@@ -168,6 +169,7 @@ void Calculation::SaveState(const std::string& path) const
         for (const StateBlock& b : r.blocks) irreps.push_back(b.irrep);
         WriteState(path, StateKind(), r.fp, r.summary, irreps, MakeBlockSaver(), MakeGDMHistory());
     }
+    qchem::NoteStateForCrash(path);   // a later crash (the NaN trap) says what to restart from
     std::cout << "["<<r.summary.label<<"] state saved to "<<path
               << (r.summary.converged ? "" : "  (NOT converged -- a restart will say so)") << std::endl;
     // The save reports itself one level into the caller's context (D-REPORT-TREE-REVIEW D1: a "<ID> state save" run used to file nothing).

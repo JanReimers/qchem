@@ -31,7 +31,7 @@
 //! A NaN used as a "not set" marker is caught when it reaches a \c max or a vectorized comparison; use \c std::optional for that.
 //!
 //! \par What it prints
-//! Lines marked `[FP trap]`: the instruction and a backtrace.
+//! Lines marked `[FP trap]`: the instruction, the run in progress, the last state the process saved, and a backtrace.
 //! scripts/fptrap-symbolize turns the backtrace into file and line numbers.
 //!
 //! \par Where it is armed
@@ -44,6 +44,14 @@ export namespace qchem
 {
 //! Is the trap armed on the calling thread right now?  True in every program of the project; false in a Python session that loaded qchem_py.
 bool FPTrapArmed();
+
+//! \name What the crash message says
+//! The trap's message names the run in progress and the last state the process saved, so a killed run says where to restart from.
+//! \c qchem::report and \c Calculation::SaveState call these; a program has no need to.  Text longer than 1000 bytes is cut.
+//!@{
+void NoteRunForCrash  (std::string_view run);    //!< the innermost report run in progress; "" = none
+void NoteStateForCrash(std::string_view path);   //!< the state just saved; the message says in which run
+//!@}
 
 //! \brief The NaN trap SUSPENDED on this thread for this scope, around a third-party call that makes and cleans NaNs internally.
 //! \a why is required: name the call and why its NaNs are its own business (e.g. "libxc's PBE tail makes 0/0 below its density

@@ -17,7 +17,7 @@ target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Parallel.C
     Diagnostics.C
     SlotMap.C
-    FPTrap.C                              # the NaN trap: is it armed, the scoped suspension (doc/Records/FPTrap.md)
+    FPTrap.C                              # the NaN trap: is it armed, the crash note, the scoped suspension (doc/Records/FPTrap.md)
     InstanceToken.C                       # an object's instance identity: a never-reused serial + a weak handle (IntegralCacheOwnershipPlan §3b)
     )
 

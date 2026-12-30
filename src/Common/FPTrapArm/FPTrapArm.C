@@ -13,13 +13,16 @@
 // never covered; armed here, they are (UTCommon FPTrap.AnOpenBLASWorkerTraps).  A shared object may not have a .preinit_array (the linker
 // refuses it), so the Python module qchem_py is NOT armed by this file.
 //
-// NO qchem IMPORT: some samples link qcMath alone.
+// NO qchem IMPORT: some samples link qcMath alone.  The crash note is read through a WEAK symbol, absent in a program without qcCommon.
 #include <execinfo.h>   // backtrace, backtrace_symbols_fd (glibc; async-signal-safe once warmed, see WarmBacktrace)
 #include <fenv.h>       // feenableexcept (a GNU extension)
 #include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <unistd.h>
+
+extern "C" __attribute__((weak)) const char* qchem_crash_note_run();     // Common/Imp/FPTrap.C: the report run in progress ("" = none)
+extern "C" __attribute__((weak)) const char* qchem_crash_note_state();   // the last state this process saved ("" = none)
 
 namespace {
 
@@ -93,6 +96,11 @@ void OnSIGFPE(int, siginfo_t* si, void*)   // the signature sigaction demands
     Put("\n[FP trap] at instruction "); PutHex(reinterpret_cast<uintptr_t>(si->si_addr));
     // The instruction's own object and offset: no unwinder needed, so it is there however early the trap comes.
     Put("\n[FP trap] site "); ::backtrace_symbols_fd(&si->si_addr, 1, 2);
+    const char* run  =qchem_crash_note_run   ? qchem_crash_note_run()   : "";
+    const char* state=qchem_crash_note_state ? qchem_crash_note_state() : "";
+    if (*run)   {Put("[FP trap] in run "); Put(run); Put("\n");}
+    if (*state) {Put("[FP trap] the last state this process saved: "); Put(state); Put("\n[FP trap] restart from it with state.restartFrom\n");}
+    else        Put("[FP trap] this process saved no state\n");
     struct sigaction dfl{}; dfl.sa_handler=SIG_DFL;
     ::sigaction(SIGALRM, &dfl, nullptr);
     ::alarm(30);                           // if the unwinder waits for a lock the interrupted code holds: everything above is printed
