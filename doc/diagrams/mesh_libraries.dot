@@ -1,0 +1,10 @@
+digraph L { rankdir=BT; bgcolor="white"; nodesep=0.35; ranksep=0.5; fontname="Helvetica"; compound=true;
+ node [shape=box, style="rounded,filled", fillcolor="#f4f4f4", color="#777777", fontname="Helvetica", fontsize=11]; edge [color="#555555", fontname="Helvetica", fontsize=9];
+ subgraph cluster_now { label="today"; color="#bbbbbb"; fontsize=12;
+  y0 [label="qcSymmetry", fillcolor="#dbe9f8", color="#2a6bb0"]; m0 [label="qcMesh\n+ FoldedMesh, SymmetrySource", fillcolor="#fdf0d5", color="#b8860b"]; s0 [label="qcStructure\n+ the mesh factory (2100 lines)", fillcolor="#e4f2e1", color="#3c8a3c"]; b0 [label="qcBasisSet and above"];
+  m0->y0; s0->m0; s0->y0; b0->s0; }
+ subgraph cluster_then { label="target"; color="#bbbbbb"; fontsize=12;
+  y1 [label="qcSymmetry\ngroups, irreps, own groups,\nrelated points, averages", fillcolor="#dbe9f8", color="#2a6bb0"]; m1 [label="qcMesh\npoints and weights", fillcolor="#fdf0d5", color="#b8860b"]; s1 [label="qcStructure\natoms and cell", fillcolor="#e4f2e1", color="#3c8a3c"];
+  f1 [label="qcMeshFactory\none full mesh, one reduced mesh\nper different own group", fillcolor="#f3e3f3", color="#8a3c8a", penwidth=1.6]; b1 [label="qcBasisSet and above"];
+  s1->y1; f1->s1; f1->m1; f1->y1; b1->f1; }
+}
