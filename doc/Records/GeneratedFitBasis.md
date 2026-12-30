@@ -783,3 +783,16 @@ Those state a very coarse mesh (30 radial, degree 5), where the first density's 
 
 **Tests**: `AtomicDensity.PotentialIsTheElectrostaticOneOfTheTable`, `SADSeed.ItsCoulombFitHasItsOwnHartreeEnergy` (A1 and generated within 1 mHa of the seed's own 45 Ha), `MoleculeSetup.AnExactJRunSeedsAnElementNoFitFileCovers`.
 Data: `~/Code/qchem6-runs/Q2/seedproj/`.
+
+## 15. Cheaper sets for a looser ε (lane H 2026-12-30)
+
+User 2026-12-30: *"What are really achieving is tun-ability.  We can get the short A2 run times back by simply raising epsilon."*  The table of §12 starts at ε = 1e-5, so a looser ε bought nothing.
+Fixed density, the fifteen molecules of §8 and §11: `scripts/fit_error_measures.py --loose`.
+
+**Expected, written before the runs** (six molecules' added-l-0 rows at l ≤ 4 were already in §3; everything else is a guess):
+
+- **ε = 1e-4, added l 0**: τ 1e-4 with l ≤ 4 holds on all six of §3 (worst 4.7e-5 per atom).  Expected to hold on the nine others, with UF₆ the doubtful one: its f·f products need l = 6.
+- **ε = 1e-3, added l 0**: τ 1e-3 with l ≤ 4 (worst of the six 3.1e-4).  τ 1e-2 is enough on the light molecules and misses both TeF₆.
+- **The l cap**: l ≤ 2 misses 1e-4 wherever an occupied d or a d-polarized bond matters, because d·d products are left out; l ≤ 3 may do for 1e-3.
+- **ε = 1e-4, added l 1**: the same τ, and l ≤ 3 instead of 4 saves about a third of the functions.  It stays well above A2's count, because the copied shell's products with s and p come in at any τ this side of 1e-2.
+- **A2 is not an ε = 1e-4 set everywhere**: on §3's numbers it misses on SF₆ and both TeF₆ (1.6e-4 to 1.4e-3 per atom).
