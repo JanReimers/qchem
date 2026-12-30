@@ -1,20 +1,22 @@
 # The group theory behind the mesh, and the classes it gives
 
-Lane B, 2026-12-30, for the user's review.  Nothing here is built.  Step 3a of [SymmetryClientsPlan.md](SymmetryClientsPlan.md) is finished beside it; 3b and 3c wait for the review (section C).
+Lane B, 2026-12-30.  **Reviewed by the user the same day**: *"OK I read the whole SymmetryGroupTheory.md doc.  Very nice work and planning."*  Route 1 (K = G for molecules) is the direction; the order is at the end.
+Nothing here is built but step 3a of [SymmetryClientsPlan.md](SymmetryClientsPlan.md).
 
 User, 2026-12-30: *"I suspect if you can couch what you just wrote in the language of formal group theory [...] I suspect the correct design will then emerge."* and *"\"our molecules D2h type\" this sounds like
 a historical accident.  We need to handle any molecule, including \"C2v inside Td\"."*
 
 ## In short
 
-1. **A run has two groups, and today a molecule uses one for both jobs.**  The IMPOSED group G is what the density must have.  The SORTING group K cuts the orbitals into blocks.  A crystal already has two:
-   G = the space group, K = the translations.  A molecule takes G = K = one of eight small groups, and that is the historical accident.
+1. **A run has two groups, and they should be the same one.**  The IMPOSED group G is what the density must have.  The SORTING group K cuts the orbitals into blocks.  **Where K is smaller than G, that is software not yet written, never
+   physics**: whatever has the symmetry of G can be sorted by all of G.  For molecules we did not write the groups whose operations do not commute, nor complex irreps, and cut G down to one of eight small groups to match.  For crystals we do
+   not yet sort further at special k points, so K = the translations and G = the space group.  That stays for now.
 2. **Every block has its own group**: the operations that take the block into itself.  The block is sampled at one point per set of points that ITS OWN group relates.  Two blocks share a mesh exactly when their
    own groups are the same.
 3. **No new kind of mesh is needed for degenerate orbitals, and no template on the degeneracy.**  The number of partners is a run-time count, and it already exists: `GetDegeneracy()`.
 4. **Recommended for molecules: K = G, the whole point group**, as the atom does already with the whole sphere.  Then all blocks have the same own group, one mesh serves them all, and no question of normality
-   arises.  Crystals keep K = translations.  The sampler is the same code for both.
-5. **Finish 3a, then this, then 3b and 3c.**  3a serves any group and keeps its interface.  Two parts of 3b would be redone, and the first landings of the whole group need neither 3b nor 3c (B4, C).
+   arises.  Crystals sort by the translations alone until SALCs at special k points are written; then K = G there too (A9).  The sampler and the mesh classes are the same code for all of it.
+5. **The order**: 3a, the chart, the moves M1 to M3, the review of qcSymmetry with R1 and R2 as its last rounds, and there that review closes.  The rest follows as feature work (B4, "Decisions").
 6. **Four libraries** (ruled as the target, 2026-12-30): qcSymmetry and qcMesh know nothing of each other, qcStructure knows qcSymmetry, and a small library above all three makes the meshes (C2).  Both leftover uses of
    symmetry in qcMesh can go.
 
@@ -71,7 +73,7 @@ All blocks of one star hold the same information.  Solve one, and the operations
 Both are exact for ANY D, symmetric or not.  Both averages use matrices that the block already has.
 
 **When the averages are free.**  An operation of K multiplies every function of a one-dimensional block by the same χ(k), and χ(k)χ(k)* = 1: it leaves every product alone.  So only the operations of G_χ that are
-not in K do any work.  Today's molecules have G = K, so there is nothing to average.  At Γ of a crystal every rotation works.
+not in K do any work.  Today's molecules have G = K, so there is nothing to average.  At Γ of a crystal every rotation works, because we sort by the translations only (A9).
 
 ### A3. More than one partner (d > 1)
 
@@ -106,7 +108,8 @@ They have the same shape: K has 8 elements in both, and G has 48.
 | solved today | 3 blocks, each on all N points | 8 blocks, each on N/8 points |
 | the theory asks for | 3 blocks, on N/48 + N/16 + N/12 = N/6 | 4 blocks, on N/48 + N/48 + N/16 + N/16 = N/6 |
 
-So today the crystal uses the stars and not the own groups, and the molecule uses neither.  The same class can serve both.
+So today the crystal uses the stars and not the own groups, and the molecule uses neither.  The same class can serve both.  The K of both columns is what our code can do today, not what the systems ask for: with K = G each becomes smaller
+blocks on the same number of points.
 
 ### A6. When K is not normal: C₂v inside T_d
 
@@ -157,6 +160,41 @@ So D could be left alone in most steps.  I would still average it always: it cos
 **None of these acts on a mesh.**  They act on a block's matrices, on one vector per atom, or on the coefficients of the multipoles, and the group does each of them.  The sum over a star works on values at points; for that the sampler asks
 qcSymmetry which points are related (`SymmetryRelatedPoints`), and the mesh is not involved.
 
+### A9. K = G for a crystal: SALCs at special k points
+
+User, 2026-12-30: *"I think K < G is purely an issue of incomplete software implementation.  For molecules K was < G only because we initially do not code up for non-abelian point group, and complex irreps.  For solids it simply that we do no
+(yet) support SALC at special k points.  We can keep K < G for solids for now."*
+
+That is right, and it holds for every space group.  An irrep of the whole space group is a pair: **a star of k points, and an irrep of the own group of one of them**.  Its partners are the k points of the star, times the d partners at each k.
+So sorting by the translations is the first half of the job, and sorting each k block by its own group is the second.
+
+What the second half takes:
+
+| | What is new | Remark |
+|---|---|---|
+| **Columns** | O_k for each irrep of the own group of k, over the Bloch functions at k, complex in general.  Then F and S of the k block fall into blocks of n × n, n the number of copies | what `BuildSALCs` does for a molecule |
+| **Phase factors** | with glides and screws, on the boundary of the zone, the matrices follow M(g)M(h) = phase × M(gh).  The irreps are then not those in the tables of the point group.  Diamond at X has only d = 2: all bands come in pairs there.  In the garnet group Ia-3d d goes up to 6.  Inside the zone, and without glides and screws, the ordinary irreps serve | the matrices exist: `BlochOperationRep` has the phases.  A builder that finds the irreps from the matrices needs no tables |
+| **k and −k** | time reversal is no ordinary operation: it conjugates.  Where one of our operations takes k to −k, it does one of three things to an irrep: the block can be made real; or two different irreps have the same levels; or an irrep is there twice.  In the last two cases the number of partners doubles | the C₃h pair of B2 is the second case.  Where no operation takes k to −k, −k is simply one more member of the star, as now |
+| **Labels and counts** | (k, irrep), with star × d as the degeneracy | `BlochQN` counts the star alone |
+| **G** | the operations that keep the k mesh, as now (`KeepingKMesh`) | |
+| **Spin flips** | up and down are partners, like the k points of a star | A4 |
+
+What disappears, and what stays:
+
+| Average | With K = G |
+|---|---|
+| D over the own group, before the sum over points | **gone**: the sum over the d partners has the symmetry for any D |
+| F over the own group, after the sum | **gone**: the mean over the partners, on one point per set, is the whole matrix |
+| D and F over k → −k | **gone** as an average: a real block, or the doubled partners, do it |
+| the density over the star of k | stays, but it is not a mean: it is the sum over the partners at the other k points, read at the related points because those k were not solved |
+| gradients, forces, multipoles | stay, exactly as for molecules (A8): they put back what was summed at one point per set |
+
+The meshes stay too: one k point is still sampled at one point per set of its own group, so the number of points does not change.  What gets smaller is the matrices, and with them the diagonalisations.  One partner alone is wrong here as well.
+
+Checked with a two-dimensional crystal that has glides (p4g, 8 operations, 4×4 k mesh, 42 functions): at each of its six kinds of k point, without any average, the density of a random D and the matrix of a symmetric potential from one point
+per set equal the full ones to 3e-11 or better, and different irreps do not mix.  On the boundary the point (0, 1/2) has the one irrep d = 2.  The sizes for diamond and the garnet were computed from the operations and their phases
+(`laneB-solid-small-irreps-check.py`).
+
 ---
 
 ## B. Any point group for molecules
@@ -181,14 +219,13 @@ The reason written down at the time (`OldPlans/MolecularSymmetryPlan.md`, decisi
 | blocks | one per irrep of G; partners never solved twice | one per star, larger |
 | meshes | one for all blocks | one per different own group |
 | averages of D and F | none | needed, with M(g) of each block |
-| normality | no question | decides how much is saved |
+| normality (A6) | no question | decides how much is saved |
 | C₃, C₅, C₆ axes | included | K would need complex characters, so complex orbitals; or K stays small and the saving is lost (NH₃, BF₃, benzene gain nothing) |
 | levels | named by the true irrep, exactly degenerate | split into pieces that are equal only to roundoff |
 | new code | partner columns; naming of irreps; the fill of a degenerate level (exists for atoms) | averages and stars for molecules |
 | who does it today | the atom | the crystal (stars, not yet the own groups) |
 
-**Recommendation: (i) for molecules.**  (ii) stays the right one for crystals: the translations must sort, because the k mesh does.  A crystal could sort further by the irreps of its own groups.  With screw axes and glide planes
-those are of a harder kind ("projective").  That is a separate step and nothing here blocks it.
+**Recommendation: (i) for molecules.**  Crystals stay on (ii) for now, because the second half of their sorting is not written.  With it they are on (i) too (A9).  That is a separate step and nothing here blocks it.
 
 What changes for a block in route (i) is small, because everything two-electron and one-electron goes over the raw functions:
 - the one-electron and Fock blocks, OᵀFO, need the columns O of ONE partner: as now;
@@ -214,7 +251,9 @@ A mesh around the atoms has the symmetry of G when each atom's directions have t
 
 So benzene needs no new directions, although its own group D₆h is not part of O_h.  `MakeInvariantAngularMesh` takes any list of rotations; so far it has served the sites of crystals only.
 
-### B4. A landing order for the whole group
+### B4. The landings of the whole group
+
+**When they come** (decided 2026-12-30, "Decisions" below): R1 and R2 are the last rounds of the qcSymmetry review.  R3 to R8 are feature work after it.  Their numbers give the order among themselves.
 
 User, 2026-12-30: *"I also suspect route 1 is the right way to go.  \"the abelian subgroup now, the full group as a follow-up\" yes I had forgotten about that.  It was pragmatic at the time ... but now it could lead us down the
 wrong path for our design."*  Does the comparison go the other way anywhere?  I looked for it.  Three things cost more on this route, none of them decides against it: a partly filled degenerate level becomes a fractional one (A7), the
@@ -231,13 +270,17 @@ For a symmetric F_raw one partner would do on the way down.  The mean over partn
 | | Landing | What it touches | What you can do after it | Proof |
 |---|---|---|---|---|
 | R1 | **The group itself**: every operation of any point group, from the axes and planes that `DetectPointGroup` finds; linear molecules with n from the basis | qcSymmetry | a `StructureSymmetry` of the whole group for any molecule | unit tests on all groups of D2 |
-| R2 | **The blocks**: columns per partner, copies × partners, the names of the irreps | qcSymmetry: a general builder beside `BuildSALCs`; `Molecule::Irrep` gets d and an id for any group | nothing yet for a run | unit tests: the blocks fill the basis; partners give equal matrices; the C₃h pair |
+| R2 | **The blocks**: columns per partner, copies × partners, the names of the irreps | qcSymmetry: a general builder in place of `BuildSALCs`, written so that a crystal can use it (C5); `Molecule::Irrep` gets d and an id for any group | nothing yet for a run | unit tests: the blocks fill the basis; partners give equal matrices; the C₃h pair |
 | R3 | **Hartree-Fock, closed shell**: the density up, the Fock matrix down, filling d levels at once, energies, labels, and the forces | `SymmetryAdapted_IBS` (`AddAODensity`, `AddSlice`, `Transform`), `IrrepFoldTransform::SALC` and `SALCPairWeights` (hub), the block's convergence measures.  The deck asks for it; the default stays | NH₃, CH₄, SF₆ in HF with true irreps, exact degeneracies, smaller matrices | imposed = free, energy and force; the force against the finite difference |
 | R4 | **Density functionals on the full mesh**: the orbital table gets d columns per point, no fold | `ParentRows` / `FromParent`, the δ fits | LDA, PBE and hybrids for any group, at today's mesh cost | the same, and H against dE/dD |
 | R5 | **The mesh with the whole symmetry, and its fold**: sites inside O_h first, then D₃h, C₅v and linear | 3b and 3c, `FoldedMesh` out, `MeshPerGroup` | the saving of section E; folded forces | folded = unfolded, energy, matrices, force |
 | R6 | **Open shells**: fractional filling of a degenerate level, and stated fills per irrep | `Molecule_EC`, the policy `StatedOccupations`, the report that says a level is shared | O₂, CH₄⁺; the atom's rule, now for molecules | O₂ triplet = today's D₂h result; CH₄⁺ says that it is shared |
 | R7 | **Around the run**: saved states, geometry steps, the minimum check | see below | everything a molecule can do today | restart starts at its answer; the check finds the same modes |
 | R8 | **The default**: "impose symmetry" means the whole group; the eight-group code goes | the character tables, `SymmetryAxes`, `AbelianGroup`; a stated subgroup stays, and is then simply G | one route | the imposed tests of today, on the new route |
+
+**R2 should replace, not add.**  If the new builder only stands beside `BuildSALCs`, then `CharacterTable`, `AbelianGroup` and `BuildSALCs` stay in use until R8, and the review closes with two ways to sort a molecule.  The new builder can serve today's
+runs at once: given one of the eight groups it finds blocks with d = 1.  Then those three go in R2 (outside qcSymmetry seven production files use them), and only `SymmetryAxes` waits, for the mesh (R5).  Two things to hold: the names
+of the irreps (saved states, stated occupations), and no number beyond the last digits.
 
 Until R7, a run with the whole group REFUSES what is not ready, by name: saving a state, stepping the geometry, the minimum check.
 
@@ -288,9 +331,18 @@ How each kind fills it in:
 | free run | the identity | 1 | none; every point |
 | atom | all rotations | 2l+1 | none; one direction |
 | molecule, route (i) | G for every block | 1 to 5 | none |
-| crystal | that of k, and of k → −k | 1 | over the own group |
+| crystal, sorted by translations (now) | that of k, and of k → −k | 1 | over the own group |
+| crystal, K = G (A9) | the same | 1 to 6, doubled where k → −k asks for it | none |
 
 No branch on the kind is left in the samplers.
+
+**Does any class or name here fix "a crystal sorts by translations"?**  I went through them with A9 in hand.  No: `MeshPerGroup` gets the own groups from the blocks and never asks how the blocks were sorted, and `StructureSymmetry`,
+`SymmetryRelatedPoints` and `Representation` know no K at all.  Three places would have gone wrong later, and are written down here instead:
+- **Two counts, not one.**  "The number of partners" is two numbers: those the block has columns for (d), and those reached by an operation (the star).  An atom has only the first, a crystal today only the second, a crystal with K = G both.
+  `GetDegeneracy()` is their product.  So the sorted blocks answer both, by different names; the sampler reads the first.
+- **R2's builder takes the matrices, not a group table.**  It may assume neither that they are real nor that M(g)M(h) = M(gh) without a phase (C5).
+- **H3 has real columns.**  Right for a molecule without a magnetic field, too narrow for a k block.  The record holds one of several realizations, so columns over Bloch functions can join it as a third one without a change to the others.
+  But a name must not claim more than the molecule: see H3.
 
 ### C2. The four libraries
 
@@ -366,7 +418,7 @@ factory installs such an answer on each reduced mesh when it makes it.  The mesh
 | M3 | the new library.  Files move, no code changes | **qcStructure → qcMesh** | none move | none |
 | M4 | `FoldedMesh` out, `MeshPerGroup` in, `Forces` off the mesh.  This is the start of R5, or of the crystals' own groups if they come first | **qcMesh → qcSymmetry** | last digits | `Fit_Types` |
 
-M1 needs only 3a.  M3 needs M2, because `Imposition.C` in qcStructure could not import a maker that lives above it.  3c is best done after M3, inside the new library.  M4 needs M1 to M3, 3c and the hub ruling.  M1 to M3 and R1 to R4 do not wait for each other.
+M1 to M3 come right after 3a and the chart (decided 2026-12-30).  M1 needs only 3a.  M3 needs M2, because `Imposition.C` in qcStructure could not import a maker that lives above it.  3c is best done after M3, inside the new library.  M4 needs M1 to M3, 3c and the hub ruling.  M1 to M3 and R1 to R4 do not wait for each other.
 
 ### C3. Hub changes, each for its own ruling, none in 3a
 
@@ -399,7 +451,8 @@ A run whose blocks have different own groups makes one such fit basis per differ
 +        virtual Symmetry::StructureSymmetryPtr OwnGroup() const=0;
 ```
 
-**H3. `qchem.BasisSet.IrrepFoldRecord` and `qchem.BasisSet.PairWeights`, with R3.**  The columns of all partners instead of one.
+**H3. `qchem.BasisSet.IrrepFoldRecord` and `qchem.BasisSet.PairWeights`, with R3.**  The columns of all partners instead of one.  Real, as today: the raw functions of a molecule are real.  A crystal's SALCs at k are complex columns over Bloch
+functions, which carry the phases themselves.  They will need a template on the scalar, or a member beside these two; that is for their own ruling, and `SALC` stays the name for both.
 
 ```diff
      class IrrepFoldTransform {
@@ -449,6 +502,65 @@ A run whose blocks have different own groups makes one such fit basis per differ
 
 So the interface stays.  The tests of 3a will run C₃v, T_d and O_h and several of their subgroups on one set of points.  Two functions can be added later without changing it: the own group of a k-point or an irrep, as a new way to pick a
 subgroup, and the related points of a subgroup from those of G without a second search.
+
+### C5. Crystals: close the gap, or code around it?
+
+User, 2026-12-30: *"to keep K < G for solids for now, and to list what closing the gap would take" yes and if closing that gap is easier than coding around it ... by all means you are welcome to do so.*  Before that, on 2026-12-17: *"I think we don't
+want to implement solid SALC right now (unless you say it is easy)"* (OpenWork §2, "Solid symmetry-adapted blocks").
+
+**Both ways need the same things first**: the own group of each k, one mesh per own group (M4, H1, H2), the directions of 3c, and the star of k.  Both sample the same number of points.  A k point whose own group is the identity gains nothing on
+either way; on the cubic meshes counted here every k point has more than that.
+
+| | Code around it (K = translations, then average) | Close it (K = G) |
+|---|---|---|
+| **Exists** | the matrices of the operations at k, with their phases (`tGPW_IBS::MakeRepMatrix`), in both directions (`Image`, `AdjointImage`).  The average of D over the own group, spin flips included, but only at Γ of a magnetic run (`ProjectSpinPair`, about 20 lines).  The averages of forces, stress and multipoles | the same matrices.  Filling with any degeneracy.  The sums over the star |
+| **From R1 to R4** | nothing | R2: the columns.  R3: folding D up and cutting F out, for d partners.  R4: d columns per point in the samplers.  R1 does not matter: a crystal has its operations |
+| **Still to build** | D averaged at every k.  F averaged, in each route that samples.  k → −k with conjugated matrices (H4) | the columns for complex matrices, and the rule for k → −k.  A block class over a k block: `SymmetryAdapted_IBS` does this for a molecule in about 680 lines, and a GPW block answers more questions than a molecule's.  The label (k, irrep).  The code that expects ONE block per k: the response, +U, band plots, `SaveBlock` |
+| **Forces and stress** | the existing pullbacks take the averaged D: the matrices do not change along a move that keeps the symmetry.  Then the existing averages | the existing pullbacks take D folded up |
+| **Restarts** | nothing | the file keeps D of the whole k block, folded up as before.  Reading cuts it into irreps.  So the file does not change |
+| **Fill** | nothing | star × d.  Nothing new after R6 |
+| **Tests** | D and F averaged = not averaged on the full mesh; flips; −k; the derivative H = dE/dD.  They go when the averages go | the blocks fill the basis; imposed = free; restart; glides at the zone boundary |
+| **Hubs** | H4 | `SALCPairWeights` for complex columns; the composite basis set, which must fold the irreps of one k together before the raster code sees them |
+| **Size, my estimate** | a few hundred lines, one or two landings | three to five times that, several landings |
+| **When it pays** | as soon as M4 and 3c are in | also needs R2 to R4 |
+| **If it is forgotten somewhere** | F is wrong by up to 100 %, with no sign of it (A8) | a partner missing in the density shows in the count of electrons; one missing in F does not show either |
+| **What it gives besides** | nothing | fills stated per irrep on a cell (refused today), bands named by irrep, exact degeneracies, no mixing of irreps in the optimizer |
+
+What each k point then costs.  Counted for fcc and for diamond, 48 operations, −k not used, in units of today's work at one k point; the last column assumes a basis so large that every irrep occurs in proportion to its size:
+
+| k mesh | k points solved | points sampled, both ways | work for D and F with averages | the same with K = G |
+|---|---|---|---|---|
+| Γ | 1 | 0.021 | 0.021 | 0.0012 |
+| 2×2×2 | 3 | 0.17 | 0.17 | 0.019 to 0.021 |
+| 4×4×4 | 8 | 1.3 | 1.3 | 0.42 to 0.43 |
+| 6×6×6 | 16 | 4.5 | 4.5 | 1.8 to 1.9 |
+
+The averages themselves cost 2 |G_χ| n / (points sampled) times the sampling, if the matrices are used as dense ones.  For 48 operations and n = 30 that is 0.17 of the sampling on today's largest NaF mesh (16 772 points sampled) and as much as
+the sampling on a small one (2 326).  The matrices are mostly zeros, so this can be cut.  The diagonalisations play no part: below 0.6 s in the long solid tests, 4 s in one long cell relaxation.  And beside the first step down, from 1 to 0.02 at Γ, the second one is small for the whole run (E2).
+
+**What stays at K = G**: the star of k, solved once and summed over the related points; the own group of each k and its mesh; the averages of forces, stress, multipoles and gradients; the raster route, which folds D of the whole k block as it does now.
+Exchange over four functions does not get faster by itself either: its lever is integrals unique under the group, a separate matter.
+
+**So: is closing easier?**  No.  Coding around it is the smaller job, by a factor of three to five, because half of it exists.  Closing it is the cleaner job: nothing that must be remembered in every sampler, no H4, and three things users can see.
+Most of what makes it large (partners in the samplers, in the fold and in the fill) will exist for molecules by R4.
+
+**Recommendation: close it, and do not build the averages.  Decide for good after R2, before the crystals' own groups are coded.**  R2 will have shown on real cases whether the general builder is as simple as I think.  Then:
+1. Γ and the points with k = −k first.  There the blocks are real, so nothing new is asked of the scalar, and on 1×1×1 and 2×2×2 meshes those are all the points.
+2. The other k points after that, with complex columns.
+3. What needs one block per k (response, +U, band plots) gets the whole k block, folded up from the irreps, until its own turn comes.
+
+What would change my mind: if the time of large crystal runs is wanted before R4, the averages give it sooner; or if the block class over a k block cannot stay small.  In both cases the averages are the fallback, built in one place.
+
+**What this asks of R1 and R2 now.**  Yes, R2 should be written differently from a plain extension of `BuildSALCs`.  None of it costs the molecules anything:
+1. **It takes the matrices M(g), not a group.**  It averages a matrix over them, finds the irreps from the degenerate levels, compares them by their characters, and turns the copies until their matrices are equal.  No step multiplies two operations, so the phases of glides cancel by
+   themselves.  My check of A9 is written this way and treats Γ and the zone boundary alike.
+2. **Its scalar is a template parameter**, `double` and `dcmplx`, one body.  Structure and scalar are separate questions in this project.  The complex one is tested in qcSymmetry at once, on a k point of a crystal with glides.
+3. **It cannot be `IsotypicDecomposition` as it is.**  That one takes real matrices that form a group, and it finds irreps but not matching partners.  R2 should either grow it or share its clustering, not make a second one.
+4. **The answer holds no molecule's label.**  Columns by partner, d, the characters.  Who asks wraps it: a molecule's irrep, or (k, irrep).
+5. **M(g) need not be orthogonal.**  With Cartesian d functions it is not, for molecules and crystals alike.  So the average is taken in a metric that the operations keep.
+6. **R3's fold up and cut out** (D = Σ (1/d) Σ_m O_m D O_m⁺ and back) goes into a small class of its own with the same template parameter, which `SymmetryAdapted_IBS` uses.  A crystal can then use it without that class.
+
+R1 needs no change.  A crystal has its operations already; what it lacks is the own group of one k, as a new way to pick a subgroup, and that belongs to M4.
 
 ---
 
@@ -535,16 +647,34 @@ Small Python models with the real group operations, a random mesh made complete 
 - the seven molecules of E1: density and matrix from the own groups equal the full sums to 1e-10 or better, for each block, normal K or not; for route (i) the matrix agrees to 3e-12 or better, and with one partner alone it is wrong by 40 to 120 %;
 - a two-dimensional crystal with 8 operations and 4 k-points: density to 3e-14, matrix to 1e-15;
 - when averaging matters: the numbers of A8;
+- crystals sorted by the whole space group: the numbers of A9;
 - a one-dimensional crystal with inversion: k and −k to 3e-15 (2.6 off without the average); the down density read off the up block to 4e-15.
 
 For C2, the imports and links of qcMesh, qcStructure and the users of the moving modules were read.  Nothing was moved or compiled.
 
-Not checked: anything in our own C++ code; projective irreps; the complex pair beyond seeing that it appears as d = 2.
+Not checked: anything in our own C++ code; the three cases of k → −k in A9 (that part is the textbook's); the complex pair beyond seeing that it appears as d = 2.
 
-## Decisions, in this order
+## Decisions
 
-1. **Two groups instead of one**, and for molecules K = G (route i)?  The user leans to it (2026-12-30); the comparison agrees.
-2. When a molecule's G is not one of the eight: does "impose symmetry" mean the whole group from then on, or must the deck ask for it?  It matters only for open shells (A7).
-3. The four hub changes (C3), each when its step comes.  H1 decides whether `FoldedMesh` can go.
-4. The landing order of B4: after 3a, R1 to R4 for molecules; then 3b and 3c in their new form, which R5 and the crystals' own groups both need.  The crystals' own groups gain the most time and can go before or after R5.
-5. The moves M1 to M3 (C2): after 3a, before or beside R1 to R4?  The four libraries themselves are ruled.  I would do them early: they change no result, and every later step then lands in its final place.
+**Decided, 2026-12-30**
+- **Route 1, K = G, is the direction for molecules** (the user, after the review).  K smaller than G is unfinished software in both kinds; for crystals it stays for now (A9).
+- **The four libraries** are the target (the user).
+- **The order** (the user: *"As for ordering of even I will let you and B decide that.  I just want to clarify that this started from refactoring qcSymmetry library.  SO at some point we need to get back to that refactoring and finish it."*):
+
+| | What | Why there |
+|---|---|---|
+| a | 3a lands | |
+| b | The chart of qcSymmetry's modules drawn again, and one line of proposal for each class that sits badly on it | the review starts from it |
+| c | M1, M2, M3: the four libraries take their places, no result changes | M2 and M3 also make smaller what the review has to judge |
+| d | The review of qcSymmetry and its rounds of refactoring, on the classes that route 1 does not replace | |
+| e | R1 and R2, as the last rounds of that refactoring | they rewrite the molecular half (`PointGroup`, `AbelianGroup`, `CharacterTable`, `SALC`, `SymmetryAxes`, the molecule's `Irrep`), which is then reviewed once, in its new form |
+| f | **The review of qcSymmetry closes** | |
+| g | Feature work: R3 onward, M4, 3c, and the crystals' own groups | their order is settled then |
+
+`SymmetryAxes` is the exception in (e): the molecular mesh needs it until R5, so R1 and R2 do not remove it.
+
+**Open, each when its step comes**
+1. When a molecule's G is not one of the eight: does "impose symmetry" mean the whole group from then on, or must the deck ask for it?  It matters only for open shells (A7).
+2. The four hub changes (C3).  H1 decides whether `FoldedMesh` can go.
+3. Crystals: K = G, or averages over the own group?  Decided after R2 and before either is coded (C5).  I recommend K = G.
+4. The order inside (g).  The crystals' own groups gain the most time.  They need M4 and 3c, and with K = G also R3 and R4.
