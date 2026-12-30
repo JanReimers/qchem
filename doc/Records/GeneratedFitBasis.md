@@ -746,28 +746,37 @@ So p = ∫ f V, one integral on the seed's own mesh, in place of an overlap fit 
 **The seed's own fit.**  An exact-J or HF run makes its first density through an LDA run without a density matrix.  That run was meant to use the delta fit on the mesh, but left the fit unstated, so it read A1 and refused I, W and U.
 It now states the delta fit.
 
-**Timings**, ε = 1e-5, 4 threads, old and new program one after the other.  **The box was busy** (another session's test panel on about 4 cores), so compare old with new, not with section 13.
+**Timings**, ε = 1e-5, 4 threads, old and new program one after the other, one run each, on a quiet box (other programs used 0.1 to 0.6 of a core).  They replace the busy-box rows first recorded here.
 
-| case | wall s, old → new | peak MB, old → new | first refresh s, old → new | iterations | energy |
+| case | fit | wall s, old → new | peak MB, old → new | first refresh s, old → new | iterations |
 |---|---|---|---|---|---|
-| H₂O PP (2 runs each) | 18.2, 16.1 → 8.1, 8.1 | 465 → 172 | | 7 → 7 | same to 1e-10 |
-| CH₄ PP (2 runs each) | 41.1, 34.4 → 17.7, 19.1 | 1090 → 296 | 16.7 → 2.5 | 7 → 7 | same to 1e-11 |
-| TeF₆ PP | 105 → 67 | 1154 → 680 | 38.8 → 3.7 | 9 → 9 | same to 1e-9 |
+| H₂O PP | generated | 9.6 → 4.7 | 464 → 173 | 5.5 → 0.6 | 7 → 7 |
+| | A2 | 1.7 → 1.7 | 126 → 127 | | 7 → 7 |
+| | exact J | 2.6 → 2.7 | 128 → 131 | | 7 → 7 |
+| CH₄ PP | generated | 23.4 → 10.8 | 1090 → 296 | 14.0 → 1.6 | 7 → 7 |
+| | A2 | 3.9 → 3.8 | 219 → 217 | | 7 → 7 |
+| | exact J | 7.6 → 7.5 | 221 → 232 | | 7 → 7 |
+| TeF₆ PP | generated | 62.6 → 43.5 | 1158 → 680 | 21.9 → 3.1 | 9 → 9 |
+| | A2 | 17.5 → 17.5 | 582 → 579 | | 9 → 9 |
+| | exact J | 75.5 → 74.8 | 1060 → 1040 | | 9 → 9 |
 
-- What is left of the refresh is on one core.  The largest cost is now the three-index integrals: 33 s of TeF₆'s 67, on 4 cores.
-- WF₆ PP: 803 MB against section 13's 1343, 11 iterations as before.
+- In all nine pairs the energy is the same to every printed digit.
+- **The gain is the generated fit's.**  A2 and exact J keep their times.  The generated fit now costs 2.5 to 2.8 times A2 (3.6 to 6.0 with the old program).  It is still slower than exact J on H₂O and CH₄, and faster on TeF₆.
+- **What is left on TeF₆** (43.5 s): the three-index integrals, 20.2 s on 4 cores; then three steps on one core, the mesh pilot's samples (6.4 s), the first refresh (3.1 s) and the first Fock build (3.2 s).
+- WF₆ PP: 76.8 s and 804 MB against section 13's 102 s and 1343 MB, 11 iterations as before.
 
-**Exact J from the cold start**, refused before (same busy box; UF₆ with section 13's damped recipe):
+**Exact J from the cold start**, refused before (same quiet box; UF₆ with section 13's damped recipe):
 
-| case | iterations | E (Ha) | restored run of section 13 | generated − exact | wall s |
+| case | iterations | E (Ha) | restored run of section 13 | generated − exact | wall s, generated \| exact |
 |---|---|---|---|---|---|
-| I₂ AE | 11 | −13817.8655153 | −13817.8655253 | −1.8e-5 (target 2e-5) | 46 |
-| WF₆ PP | 11 | −213.757341196 | the same | −1.5e-7 | 250 |
-| UF₆ PP | 15 | −196.959777163 | the same | −3.8e-5 (target 7e-5) | 1095 |
+| I₂ AE | 11 | −13817.8655153 | −13817.8655253 | −1.8e-5 (target 2e-5) | 21.6 \| 28.5 |
+| WF₆ PP | 11 | −213.757341196 | the same | −1.5e-7 | 76.8 \| 176 |
+| UF₆ PP | 15 | −196.959777163 | the same | −3.8e-5 (target 7e-5) | 178 \| 720 |
 
 I₂'s two exact-J runs differ by 1.0e-5, inside its target; the cold one gives the fixed-density fit error (−1.8e-5) more closely.
 
 **Other runs.**  In the short tier (3194 tests) 19 moved.  No converged energy moved by more than 1.3e-9 Ha; one run that its test stops at iteration 3 moved by 1.8e-7.
+The landing sweep found one more: `CalculationFacade.AFitBasisFilesItsElementsInsideItsOwnRow`, +6.5e-6 Ha, because the same change gave that test its own v_xc fit.
 Iteration counts moved by at most 2 per test, both ways, except the two `DZVP_H2O.RIJ_Xalpha_Imp…eqFree` tests: 9 → 12 in each of their two runs.
 Those state a very coarse mesh (30 radial, degree 5), where the first density's fit error went from 1.7 to 11.4 mHa.  In the other 196 seed lines the logs share it is unchanged within 0.5 %.
 **So the potential needs a somewhat finer mesh than the density did; it shows on that mesh only.**
