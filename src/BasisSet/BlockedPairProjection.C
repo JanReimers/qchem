@@ -74,8 +74,6 @@ public:
     //! belongs to another basis set (the same label on another block instance), or when the table is on the other scalar.
     template <class S, class U> const PairProjection<S>& Table(const Orbital_1E_IBS<U>& block) const [[clang::lifetimebound]]
     {return *Handle<S>(block);}
-    //! The same table, shared: for a client that outlives this object.
-    template <class S, class U> std::shared_ptr<const PairProjection<S>> Share(const Orbital_1E_IBS<U>& block) const {return Handle<S>(block);}
 
     //! \name The whole run
     //! \a blocks names the density's blocks and \a Ds lends their D, in the same order.  Blocks whose tables share a k-fold collocate TOGETHER
@@ -88,9 +86,6 @@ public:
     Projections Contract(const std::vector<FoldBlockRef>& blocks, const std::vector<FoldBlockD>& Ds, ProjectionRoute route=ProjectionRoute::Ball) const;
     //! \f$\langle a|\sum_f c_f f|b\rangle\f$ for every block of the set, a real block's matrix in the real map.
     SpatialBlockedMatrix ContractAdjoint(const Projections& c) const;
-    //! Can the block's table differentiate its adjoint: with the atoms (\c Pullback), with the cell (\c Virial)?
-    bool CanPullback(const FoldBlockRef& block) const;
-    bool CanVirial  (const FoldBlockRef& block) const;
     //! \f$\sum_{ab} D_{ab}\,\partial\langle a|\sum_f c_f f|b\rangle\f$ per atom of \a st, summed over the blocks, at fixed \a c (a G-map).  An
     //! error if a block's table gives none.
     Outcome<rvec3vec_t,AutoDiff::NoGradient> ContractAdjointPullback(const Projections& c, const std::vector<FoldBlockRef>& blocks,

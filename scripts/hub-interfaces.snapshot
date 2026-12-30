@@ -902,12 +902,9 @@ namespace qchem::BasisSet {
         bool empty () const;
         template <class U> auto Irreps() const;
         template <class S, class U> const PairProjection<S>& Table(const Orbital_1E_IBS<U>& block) const [[clang::lifetimebound]];
-        template <class S, class U> std::shared_ptr<const PairProjection<S>> Share(const Orbital_1E_IBS<U>& block) const;
         bool Realizes(ProjectionRoute route, const std::vector<FoldBlockRef>& blocks) const;
         Projections Contract(const std::vector<FoldBlockRef>& blocks, const std::vector<FoldBlockD>& Ds, ProjectionRoute route=ProjectionRoute::Ball) const;
         SpatialBlockedMatrix ContractAdjoint(const Projections& c) const;
-        bool CanPullback(const FoldBlockRef& block) const;
-        bool CanVirial (const FoldBlockRef& block) const;
         Outcome<rvec3vec_t,AutoDiff::NoGradient> ContractAdjointPullback(const Projections& c, const std::vector<FoldBlockRef>& blocks, const std::vector<FoldBlockD>& Ds, const Structure* st) const;
         Outcome<rmat3_t,AutoDiff::NoGradient> ContractAdjointVirial(const Projections& c, const std::vector<FoldBlockRef>& blocks, const std::vector<FoldBlockD>& Ds, const Structure* st) const;
     private:

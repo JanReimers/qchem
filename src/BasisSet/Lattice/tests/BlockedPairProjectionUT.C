@@ -14,6 +14,7 @@
 #include <vector>
 
 import qchem.BasisSet.BlockedPairProjection;
+import qchem.BasisSet.Internal.ThreeCentreSource;          // BlockTables: a block's own table (tests may cheat)
 import qchem.Tests.PW_Fields;                              // LooseBlocks: the orbital set of hand-built blocks
 import qchem.Tests.GPW_TestBlock;                          // a bare GPW block with the ladder its fits come from
 import qchem.BasisSet.Gaussian.Point.Factory;
@@ -143,7 +144,7 @@ TEST(BlockedPairProjection, RefusesABlockItWasNotBuiltFrom)
     const tGpwTestBlock<double> reb(r.cache, r.cell, MakeMeshMaker(r.cell), ivec3_t(4,4,4), ivec3_t(2,0,0), r.mol, r.k1->RasterLadder());
     const tables_t t=r.orbitals->Overlap3C(r.raster);
     EXPECT_THROW((void)t.Table<dcmplx>(k1b), std::logic_error) << "a Bloch block of another set, under a label the tables hold";
-    EXPECT_THROW((void)t.Share<dcmplx>(reb), std::logic_error) << "a real one";
+    EXPECT_THROW((void)t.Table<dcmplx>(reb), std::logic_error) << "a real one";
     EXPECT_THROW((void)t.Contract({{.bloch=&k1b}}, {FoldBlockD(r.D1)}), std::logic_error) << "the whole-run contraction checks too";
     EXPECT_THROW((void)t.Realizes(ProjectionRoute::Raw, {{.real=&reb}}), std::logic_error);
     EXPECT_NO_THROW((void)t.Table<dcmplx>(*r.k1)) << "the refusals left its own block served";
@@ -168,12 +169,13 @@ TEST(BlockedPairProjection, InsertRefusesADuplicateIrrepInEitherMapAndANullTable
     const Rig r;
     tables_t t(r.raster);
     EXPECT_TRUE(t.empty());
-    const tables_t whole=r.orbitals->Overlap3C(r.raster);
-    t.Insert(*r.k1, whole.Share<dcmplx>(*r.k1));
-    t.Insert(*r.re, whole.Share<dcmplx>(*r.re));
-    EXPECT_THROW(t.Insert(*r.k1, whole.Share<dcmplx>(*r.k1)), std::logic_error) << "the same block twice";
+    // A block's own table, from the source the basis set fills its tables from (tests may cheat).
+    auto own=[&](const auto& block){return dynamic_cast<const BlockTables<dcmplx>&>(block).ShareOverlap3C(*r.raster);};
+    t.Insert(*r.k1, own(*r.k1));
+    t.Insert(*r.re, own(*r.re));
+    EXPECT_THROW(t.Insert(*r.k1, own(*r.k1)), std::logic_error) << "the same block twice";
     const tGpwTestBlock<dcmplx> cplxTwin(r.cache, r.cell, MakeMeshMaker(r.cell), ivec3_t(4,4,4), ivec3_t(2,0,0), r.mol, r.k1->RasterLadder());
-    EXPECT_THROW(t.Insert(cplxTwin, whole.Share<dcmplx>(*r.re)), std::logic_error) << "an irrep the REAL map holds, offered to the complex one";
+    EXPECT_THROW(t.Insert(cplxTwin, own(*r.re)), std::logic_error) << "an irrep the REAL map holds, offered to the complex one";
     EXPECT_THROW(t.Insert(*r.k2, std::shared_ptr<const PairProjection<dcmplx>>()), std::logic_error) << "no table";
     EXPECT_EQ(t.size(), 2u) << "a refused insert left nothing behind";
     EXPECT_THROW(tables_t(nullptr), std::logic_error) << "tables against no fit";
@@ -235,7 +237,11 @@ TEST(BlockedPairProjection, TheFoldedDerivativesAreTheSumsOverTheirBlocks)
     const tables_t t=r.orbitals->Overlap3C(r.raster);
     const auto blocks=r.Blocks(); const auto Ds=r.Ds();
     const Projections field=t.Contract(blocks, Ds);      // any real field on the fit's own G
-    for (const auto& b : blocks) {ASSERT_TRUE(t.CanPullback(b)); ASSERT_TRUE(t.CanVirial(b));}
+    for (const PairProjection<dcmplx>* p : {&t.Table<dcmplx>(*r.re), &t.Table<dcmplx>(*r.k1), &t.Table<dcmplx>(*r.k2)})
+    {
+        ASSERT_TRUE(RealisesAdjointPullback(*p));
+        ASSERT_TRUE(RealisesAdjointVirial(*p));
+    }
     const auto F=t.ContractAdjointPullback(field, blocks, Ds, &r.cell);
     const auto V=t.ContractAdjointVirial  (field, blocks, Ds, &r.cell);
     ASSERT_TRUE(F.IsOk() && V.IsOk());
@@ -258,7 +264,7 @@ TEST(BlockedPairProjection, TheFoldedDerivativesAreTheSumsOverTheirBlocks)
     EXPECT_LT(dF, 1e-11*sizeF); EXPECT_LT(dV, 1e-11*sizeV);
     // A fit with no such derivative says so: an error to the caller, not a zero force.
     const tables_t d=r.orbitals->Overlap3C(r.delta);
-    EXPECT_FALSE(d.CanPullback({.bloch=r.k1.get()}));
+    EXPECT_FALSE(RealisesAdjointPullback(d.Table<dcmplx>(*r.k1)));
     EXPECT_FALSE(d.ContractAdjointPullback(field, blocks, Ds, &r.cell).IsOk());
     EXPECT_FALSE(d.ContractAdjointVirial  (field, blocks, Ds, &r.cell).IsOk());
 }

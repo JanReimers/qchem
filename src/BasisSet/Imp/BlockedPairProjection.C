@@ -228,17 +228,6 @@ template <class TFit> SpatialBlockedMatrix BlockedPairProjection<TFit>::Contract
     return H;
 }
 
-template <class TFit> bool BlockedPairProjection<TFit>::CanPullback(const FoldBlockRef& block) const
-{
-    const Entry& e=Find(block, "CanPullback");
-    return e.real ? RealisesAdjointPullback(*e.real) : RealisesAdjointPullback(*e.cplx);
-}
-template <class TFit> bool BlockedPairProjection<TFit>::CanVirial(const FoldBlockRef& block) const
-{
-    const Entry& e=Find(block, "CanVirial");
-    return e.real ? RealisesAdjointVirial(*e.real) : RealisesAdjointVirial(*e.cplx);
-}
-
 namespace {
 //! The two derivatives share the walk: \a can / \a fold / \a single / \a add are what differs.
 template <class Res, class Can, class Fold, class Single, class Add> Outcome<Res,AutoDiff::NoGradient>
