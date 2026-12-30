@@ -140,3 +140,22 @@ returned object keeps the fit after the call ends." ok that settles it.*
 - Gates: `BlockedPairProjection.*` in UTLattice_BS, eight cases.  Seven errors were planted in the class one at a time (a foreign block accepted, a
   duplicate irrep, a null table, a fold that drops the real block, unchecked list lengths, a derivative of the lead block only, a doubled real
   adjoint), and the suite fails on each.
+
+### Time and memory, before against after (2026-12-30)
+
+Main ae55c7275 against stage B merged with it (f4f7777db); serial, five rounds, the two builds back to back with the order swapped each round, on a
+quiet box.  Medians; energies and iteration counts are identical to every printed digit in all 40 runs.
+
+| deck | wall s | setup s | peak MB | average MB |
+|---|---|---|---|---|
+| H₂O LDA, delta fit | 15.60 → 15.60 | 0.50 → 0.50 | 184 → 206 | 129 → 128 |
+| SF₆ PBE, Gaussian fit A2, D2h blocks | 11.59 → 11.49 | 2.26 → 2.26 | 354 → 353 | 216 → 265 |
+| Si k222 (CP2K-parity deck) | 6.72 → 6.77 | 0.65 → 0.67 | 130 → 131 | 88 → 89 |
+| NaF Γ, real blocks (CP2K-parity deck) | 91.2 → 84.0 | 0.76 → 0.78 | 829 → 881 | 443 → 445 |
+
+- **Time: no regression.**  Setup gains about 0.02 s on the two solids, whose tables moved there from the first Fock build.  NaF's shorter wall time is
+  not claimed as a gain: the two builds' ranges overlap (84-97 s against 82-93 s), and both make the same calls.
+- **Memory, SF₆ average and H₂O peak: the allocator, not held tables.**  With glibc told to return freed blocks at once
+  (`MALLOC_MMAP_THRESHOLD_=131072`, one run each) SF₆ sits at 208-212 MB after the pilot in both builds, and H₂O's peak is 192 → 183 MB.
+- **Memory, NaF peak: real, about 45 MB (805 → 850 MB under the same setting).**  It is short-lived, once in each raster-pilot reference round; between
+  rounds the two builds hold the same.  Read as: a reference's terms now build their tables together at construction, where main built each at its first use.
