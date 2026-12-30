@@ -1,6 +1,6 @@
 # The group theory behind the mesh, and the classes it gives
 
-Lane B, 2026-12-30, for the user's review.  Nothing here is built.  Step 3a of [SymmetryClientsPlan.md](SymmetryClientsPlan.md) goes on beside it, because its interface does not change (section C).
+Lane B, 2026-12-30, for the user's review.  Nothing here is built.  Step 3a of [SymmetryClientsPlan.md](SymmetryClientsPlan.md) is finished beside it; 3b and 3c wait for the review (section C).
 
 User, 2026-12-30: *"I suspect if you can couch what you just wrote in the language of formal group theory [...] I suspect the correct design will then emerge."* and *"\"our molecules D2h type\" this sounds like
 a historical accident.  We need to handle any molecule, including \"C2v inside Td\"."*
@@ -14,7 +14,7 @@ a historical accident.  We need to handle any molecule, including \"C2v inside T
 3. **No new kind of mesh is needed for degenerate orbitals, and no template on the degeneracy.**  The number of partners is a run-time count, and it already exists: `GetDegeneracy()`.
 4. **Recommended for molecules: K = G, the whole point group**, as the atom does already with the whole sphere.  Then all blocks have the same own group, one mesh serves them all, and no question of normality
    arises.  Crystals keep K = translations.  The sampler is the same code for both.
-5. **3a, 3b and 3c keep their interfaces.**
+5. **Finish 3a, then this, then 3b and 3c.**  3a serves any group and keeps its interface.  Two parts of 3b would be redone, and the first landings of the whole group need neither 3b nor 3c (B4, C).
 
 The user's questions, answered:
 
@@ -182,6 +182,43 @@ A mesh around the atoms has the symmetry of G when each atom's directions have t
 
 So benzene needs no new directions, although its own group D₆h is not part of O_h.  `MakeInvariantAngularMesh` takes any list of rotations; so far it has served the sites of crystals only.
 
+### B4. A landing order for the whole group
+
+User, 2026-12-30: *"I also suspect route 1 is the right way to go.  \"the abelian subgroup now, the full group as a follow-up\" yes I had forgotten about that.  It was pragmatic at the time ... but now it could lead us down the
+wrong path for our design."*  Does the comparison go the other way anywhere?  I looked for it.  Three things cost more on this route, none of them decides against it: a partly filled degenerate level becomes a fractional one (A7), the
+irreps need names, and the complex pairs need their own rule.
+
+The smallest useful step is **Hartree-Fock, because it has no mesh at all**.  So the blocks can be proved right in full SCF runs before any mesh question comes up.
+
+A convention first.  The density matrix D of a block holds the electrons of all d partners, as an atom's does.  Then Tr(DS) and Tr(DF) keep their form, and going up to the raw functions and coming down are exact mirror images:
+
+    up:    D_raw = Σ_blocks (1/d) Σ_m O_m D O_mᵀ          down:   F_block = (1/d) Σ_m O_mᵀ F_raw O_m
+
+For a symmetric F_raw one partner would do on the way down.  The mean over partners keeps the matrix the exact derivative of the energy when the mesh is not quite symmetric, so H = dE/dD holds in every step below.
+
+| | Landing | What it touches | What you can do after it | Proof |
+|---|---|---|---|---|
+| R1 | **The group itself**: every operation of any point group, from the axes and planes that `DetectPointGroup` finds; linear molecules with n from the basis | qcSymmetry | a `StructureSymmetry` of the whole group for any molecule | unit tests on all groups of D2 |
+| R2 | **The blocks**: columns per partner, copies × partners, the names of the irreps | qcSymmetry: a general builder beside `BuildSALCs`; `Molecule::Irrep` gets d and an id for any group | nothing yet for a run | unit tests: the blocks fill the basis; partners give equal matrices; the C₃h pair |
+| R3 | **Hartree-Fock, closed shell**: the density up, the Fock matrix down, filling d levels at once, energies, labels, and the forces | `SymmetryAdapted_IBS` (`AddAODensity`, `AddSlice`, `Transform`), `IrrepFoldTransform::SALC` and `SALCPairWeights` (hub), the block's convergence measures.  The deck asks for it; the default stays | NH₃, CH₄, SF₆ in HF with true irreps, exact degeneracies, smaller matrices | imposed = free, energy and force; the force against the finite difference |
+| R4 | **Density functionals on the full mesh**: the orbital table gets d columns per point, no fold | `ParentRows` / `FromParent`, the δ fits | LDA, PBE and hybrids for any group, at today's mesh cost | the same, and H against dE/dD |
+| R5 | **The mesh with the whole symmetry, and its fold**: sites inside O_h first, then D₃h, C₅v and linear | 3b and 3c, `FoldedMesh` out, `MeshPerGroup` | the saving of section E; folded forces | folded = unfolded, energy, matrices, force |
+| R6 | **Open shells**: fractional filling of a degenerate level, and stated fills per irrep | `Molecule_EC`, the policy `StatedOccupations`, the report that says a level is shared | O₂, CH₄⁺; the atom's rule, now for molecules | O₂ triplet = today's D₂h result; CH₄⁺ says that it is shared |
+| R7 | **Around the run**: saved states, geometry steps, the minimum check | see below | everything a molecule can do today | restart starts at its answer; the check finds the same modes |
+| R8 | **The default**: "impose symmetry" means the whole group; the eight-group code goes | the character tables, `SymmetryAxes`, `AbelianGroup`; a stated subgroup stays, and is then simply G | one route | the imposed tests of today, on the new route |
+
+Until R7, a run with the whole group REFUSES what is not ready, by name: saving a state, stepping the geometry, the minimum check.
+
+What reading the code showed for R3 to R7:
+- **Forces come almost free in R3.**  Every derivative of a block already goes up to the raw functions (`FoldUp`, `SALCPairWeights`), so a sum over the partners in one place serves them all.
+- **Filling exists.**  Orbitals, the Fermi level, the residual norms and the GDM weights all read `GetDegeneracy()`; atoms have used that with 2l+1.  A molecule's answer is fixed at 1 in one line.
+- **Saved states.**  The file knows only "SALC" or "AO" for the blocks (`basis.blocks`).  It must also hold the group, and enough to tell the partner convention.  Old files stay readable by the old route until R8; after R8 they can be carried
+  over through the raw functions.
+- **Geometry steps** compare the name of the eight-group subgroup before and after a step (`MoleculeGeometryModel.C:44`).  That must become the imposed group.
+- **The minimum check** refuses a block that stands for copies, unless the caller says that each block couples only to itself (`FoldedBlocks::SelfPaired`, made for atoms).  Rotations that break the symmetry, such as those between partners, are then not checked.
+  The report must say so.  Today's small group sees some of them.
+- **Block labels.**  An irrep's key is its row in one of eight tables.  The new key is the group's name, any group, and the irrep's place in a fixed order.
+
 ---
 
 ## C. The classes
@@ -228,14 +265,31 @@ No branch on the kind is left in the samplers.
 | `BasisSet.Fit_Types` | `FitQuadrature = qcMesh::FoldedMesh` goes; a fit basis gets a plain `Mesh` | when `FoldedMesh` goes, after 3b |
 | `IrrepBasisSet` | a block says its own group: `virtual StructureSymmetryPtr OwnGroup() const=0;` | with the first crystal that uses it |
 | `Symmetry.Representation` | an image with a complex conjugation, for k → −k | later, a factor up to 2 |
-| `BasisSet.IrrepFoldRecord` | `IrrepFoldTransform::SALC(O)` takes the columns of all partners | with route (i) |
+| `BasisSet.IrrepFoldRecord`, `BasisSet.PairWeights` | `IrrepFoldTransform::SALC(O)` and `SALCPairWeights(D, O)` take the columns of all partners | R3 |
 
-**Effect on step 3**
+**What of step 3 survives**
 
-- **3a: no change.**  An own group is a `StructureSymmetry`, and `RelatedPoints` is a question to that class.  So it works for an own group as it does for G.  It costs one more search of the points per different own group;
-  should that ever show, the points related by G can hand out those of a subgroup without a search, as an added function.
-- **3b: no change in the interface, one rule**: the group that setup hands to the mesh is G, the imposed one.  Today that is also K, so nothing moves.
-- **3c: no change**, but it becomes more useful: "directions about an atom" is exactly the site group of B3.  Its tests should include a D₃h and a C₅v site.
+| Part | Verdict | Why |
+|---|---|---|
+| **3a** `SymmetryRelatedPoints`, `RelatedPoints` | **survives, finish it** | needed on either route, and by crystals with 48 operations today |
+| 3b: `At`, "the same group on the maker's own atoms" | survives | the maker still owns the geometry |
+| 3b: `SameOperations` | survives | `MeshPerGroup` finds equal own groups with it |
+| 3b: the five classes behind `SymmetrySource` become one record | survives, **with other members** | `{group, averagesDensity}` says "one group, used or not".  What the maker needs is two groups: the one the MESH has, and the one the DENSITY is made to have (none in a free run) |
+| 3b: `WhyChanged` | **goes** | it asks whether the average may be skipped.  With own groups the block says what is needed, and nothing hangs on the answer |
+| 3b: the group handed over for a molecule | redone in R5 | today one of the eight, then the whole group |
+| 3c: `DirectionsAbout(atom)`, `WithAllImages` | survive, and matter more | the site group is what the directions must fit, for molecules as for crystals (B3) |
+| 3c: its tests | widened | add a D₃h and a C₅v site |
+| `SymmetryAxes` (built, case 4) | goes in R8 | it holds only operations that change signs along three axes |
+
+**The checks on 3a's draft**, by reading it, before it is built:
+- *Any subgroup*: yes.  `RelatedPoints` is a question to a `StructureSymmetry`, and every subgroup is one.  It numbers the operations of that subgroup.
+- *One object per own group, several alive at once*: yes.  Each is made separately, holds its own data and shares nothing.
+- *Not abelian*: the mean of vectors uses W(kh) = W(k)W(h) in the right order, and takes the mean over the operations that leave the representative in place first.  No step swaps two operations.
+- *Not the eight groups*: rotations are full matrices; nothing is read as a sign.
+- *Complete*: members × operations that leave the point in place must equal the order of the group, for each set.  This holds for every finite group.
+
+So the interface stays.  The tests of 3a will run C₃v, T_d and O_h and several of their subgroups on one set of points.  Two functions can be added later without changing it: the own group of a k-point or an irrep, as a new way to pick a
+subgroup, and the related points of a subgroup from those of G without a second search.
 
 ---
 
@@ -327,7 +381,7 @@ Not checked: anything in our own C++ code; projective irreps; the complex pair b
 
 ## Decisions, in this order
 
-1. **Two groups instead of one**, and for molecules K = G (route i)?
+1. **Two groups instead of one**, and for molecules K = G (route i)?  The user leans to it (2026-12-30); the comparison agrees.
 2. When a molecule's G is not one of the eight: does "impose symmetry" mean the whole group from then on, or must the deck ask for it?  It matters only for open shells (A7).
 3. The four hub changes, each when its step comes.
-4. The order after step 3: `FoldedMesh` out, own groups for crystals, whole group for molecules.  The first gains no time, the second the most, the third any molecule.
+4. The landing order of B4: after 3a, R1 to R4 for molecules; then 3b and 3c in their new form, which R5 and the crystals' own groups both need.  The crystals' own groups gain the most time and can go before or after R5.
