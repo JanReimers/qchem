@@ -1140,13 +1140,13 @@ TEST(CalculationFacade, EachFoldFilesUnderTheBuilderThatMadeIt)
     EXPECT_GE(raws.size(), 2u) << "the two meshes keep their own point counts";
 }
 
-// A FIT BASIS FILES ITS OWN ELEMENTS INSIDE ITS ROW (D-REPORT-TREE-REVIEW B3): a term's fit (H2O's Hartree fit on A1_coul) reads its file
+// A FIT BASIS FILES ITS OWN ELEMENTS INSIDE ITS ROW (D-REPORT-TREE-REVIEW B3): a term's fit (H2O's Gaussian v_xc fit) reads its file
 // while it builds, and the element rows it announces land in its `fitbasis` row -- never beside it, where they read as the orbital basis's.
 TEST(CalculationFacade, AFitBasisFilesItsElementsInsideItsOwnRow)
 {
     {
         qchem::report::Run run("fit elements H2O");
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .molecule={.basis="dzvp"}})).TakeValue();
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Auxiliary, .molecule={.basis="dzvp"}})).TakeValue();
         ASSERT_TRUE(calc->Converge());
     }
     size_t rows=0, withElements=0;
@@ -1166,7 +1166,7 @@ TEST(CalculationFacade, AFitBasisFilesItsElementsInsideItsOwnRow)
     for (auto it=qchem::report::GlobalReport().begin(); it!=qchem::report::GlobalReport().end(); ++it)
         if (it.key().rfind("fit elements H2O",0)==0) walk(it.value(), it.key());
     ASSERT_GT(rows, 0u) << "the run builds term fits";
-    EXPECT_GT(withElements, 0u) << "a Gaussian fit (A1_coul) files its own element rows inside its row";
+    EXPECT_GT(withElements, 0u) << "a Gaussian fit files its own element rows inside its row";
 }
 
 // A MESH'S FOLD ROW NAMES ITS OWN MESH (lane G 2026-12-03): the radial atom's Hartree route builds its own mesh, and its δ fit announced it
