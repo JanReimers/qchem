@@ -183,7 +183,7 @@ def loose(case):
         print(f'{tag:<16}{n:>5}{prims:>6}  dE {r["dE"]:.2e} (1c {r["dE1"]:.1e}, 2c {r["dE2"]:.1e})  per atom {r["dE"]/mol.natm:.1e}{"  REFUSED" if piv <= floor else ""}  pivot {piv:.1e}  {time.time()-t:.0f} s', flush=True)
     for tab in ('A2_coul', 'A1_coul'):
         try: b = {e: g.q2.g94(tab+'.bsd', e) for e in els}
-        except Exception as x: print(f'{tab}: not covered ({type(x).__name__}: {x})', flush=True); continue
+        except SystemExit as x: print(f"{tab}: not covered ({x})", flush=True); continue      # how g94 says an element is missing
         go(tab, b)
     for n in (0, 1):
         for cap in (2, 3, 4):
