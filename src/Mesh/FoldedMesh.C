@@ -17,15 +17,12 @@
 // rather than something every consumer re-writes.  It is the same move as keeping an integrator's forward
 // and adjoint in one object: when two things are only correct together, make them one thing.
 //
-// ⚠ THIS IS WHY qcMesh LINKS qcSymmetry.  `Fold` is pure INDEX bookkeeping -- owner / repRaw / starSize /
-// members, no geometry -- and `SymmetrizeValues` is a template over the value container, so the dependency
-// is on a partition type, not on group theory.  qcSymmetry imports nothing from qcMesh, so this closes no
-// cycle (checked both directions, 2026-09-08).
+// THE FOLD ITSELF IS qcSymmetry's (user 2026-12-30: "Yes to both"): Symmetry::SymmetryRelatedPoints sorts the points and averages over them, and this class pairs one with the
+// mesh its points came from.  That is why qcMesh links qcSymmetry; qcSymmetry imports nothing from qcMesh.
 export module qchem.Mesh.Folded;
 import std.compat;
 export import qchem.Mesh;                       // qcMesh::Mesh
-export import qchem.Symmetry.SymmetryRelatedAtoms;   // the atoms the site blocks belong to, under the fold's ops
-export import qchem.Symmetry.Lattice_3D.Fold;   // Fold + SymmetrizeValues / SymmetrizeValuesSigned
+export import qchem.Symmetry.StructureSymmetry;   // SymmetryRelatedPoints (the fold), SymmetryRelatedAtoms (the atoms of the site blocks)
 
 export namespace qchem::qcMesh
 {
@@ -39,29 +36,17 @@ export namespace qchem::qcMesh
 class FoldedMesh
 {
 public:
-    using Fold       = Symmetry::Lattice_3D::Fold;
-    using SpinAction = Symmetry::SpinAction;
-
     FoldedMesh() = default;
 
     //! \brief The checked constructor -- THE reason this type exists.
     //!
-    //! \a fold's indices must address \a mesh's points, and \a flipFixed (when present) must be one flag
-    //! per point.  A fold built for a different mesh is a composition error: it produces silently wrong
-    //! averages where the indices happen to be in range, so it THROWS rather than asserting -- an assert
-    //! is compiled out under NDEBUG, which is exactly where production runs live.
+    //! \a points must have been made from \a mesh's points, in their order; null = a free run.  THROWS when their numbers differ: a fold built for a different mesh gives
+    //! silently wrong averages, and an assert is compiled out under NDEBUG, which is exactly where production runs live.
     //!
-    //! \a rotations, when supplied, is the CARTESIAN linear part \f$W_c\f$ of every op the fold was built under (parallel to the op list,
-    //! as \a sigmas): what the VECTOR star average \c SymmetrizeGradSpin rotates with.  The fold must then carry its stabilisers
-    //! (\c Fold::stab) and every edge must name its op; both are checked here, once.  Empty = a scalar-only fold.
-    FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold,
-               std::vector<SpinAction> sigmas={}, std::vector<char> flipFixed={},
-               std::vector<Matrix3D<double>> rotations={});
-
-    //! \brief The checked constructor WITH THE ATOMS the mesh's site blocks belong to, one block per atom in the same order, under the ops
-    //! the fold was built from.  A per-orbit consumer's GEOMETRY GRADIENT needs them (\c SymmetrizeSiteVectors).  Their rotations are also
-    //! the ops' rotations, so such a fold can average vectors (\c SymmetrizeGradSpin).
-    FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms);
+    //! \a atoms, when supplied, are THE ATOMS the mesh's site blocks belong to, one block per atom in the same order, under the operations that \a points were made with.  A
+    //! per-orbit consumer's GEOMETRY GRADIENT needs them (\c SymmetrizeSiteVectors).
+    FoldedMesh(std::shared_ptr<const Mesh> mesh, std::shared_ptr<const Symmetry::SymmetryRelatedPoints> points,
+               std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms={});
 
     //! The mesh.  Null on a default-constructed (free-run) bundle -- ask before dereferencing.
     const std::shared_ptr<const Mesh>& GetMesh() const [[clang::lifetimebound]] {return itsMesh;}
@@ -71,14 +56,14 @@ public:
     const std::string& Role() const [[clang::lifetimebound]] {return itsRole;}
     //! A copy of this quadrature under the role \a role (the builder's naming; value semantics, nothing shared changes).
     FoldedMesh WithRole(std::string role) const {FoldedMesh m(*this); m.itsRole=std::move(role); return m;}
-    bool   HasFold  () const {return !itsFold.owner.empty();}   //!< is a partition present at all?
-    bool   IsMagnetic() const {return !itsSigmas.empty();}      //!< are Shubnikov spin tags present?
+    bool   HasFold  () const {return bool(itsPoints);}   //!< is a partition present at all?
+    bool   IsMagnetic() const {return itsPoints && itsPoints->FlipsSpin();}   //!< does an operation flip the spin?
     size_t size     () const {return itsMesh ? itsMesh->size() : 0;}     //!< mesh points
     //! Orbits under the fold -- \c size() when there is no fold, since then every point is its own star.
     //! Reported as the FOLD FACTOR's denominator, so the no-fold answer has to be the honest one.
-    size_t NumOrbits() const {return HasFold() ? itsFold.Reps() : size();}
-    //! How many ops the Shubnikov tags cover (0 = not magnetically imposed).  Reporting only.
-    size_t NumSpinOps() const {return itsSigmas.size();}
+    size_t NumOrbits() const {return itsPoints ? itsPoints->NumSets() : size();}
+    //! How many operations a magnetic fold has (0 = not magnetically imposed).  Reporting only.
+    size_t NumSpinOps() const {return IsMagnetic() ? itsPoints->NumOps() : 0;}
 
     //! \brief STAR-AVERAGE a per-point field in place: the exact orbit projector on an invariant mesh.
     //! No fold => exact no-op, so no caller asks whether symmetry was imposed.  REAL-space, so it
@@ -88,24 +73,16 @@ public:
     //! \brief The MAGNETIC sibling: project the \f$(\rho,m)\f$ PAIR, which is what diagonalises \f$\sigma\f$
     //! -- \f$\rho\f$ EVEN under the orbit mean, \f$m\f$ ODD under the \f$\chi\f$-signed one, with the
     //! flip-fixed entries of \f$m\f$ zeroed first (Shubnikov S3, doc/SymmetryUpgradePlan.md §7).
-    //! No spin tags => grey/free semantics => each channel averaged independently.
+    //! No operation flips the spin => grey/free semantics => each channel averaged independently.
     void SymmetrizeSpin(rvec_t& rho, rvec_t& m) const;
 
-    //! \name THE VECTOR STAR AVERAGE: the density GRADIENT under an imposed fold (the periodic GGA, lane S 2026-12-02)
-    //! \f$\bar\rho(r)=\tfrac1{|G|}\sum_g\rho(gr)\f$ differentiates to \f$\nabla\bar\rho(r)=\tfrac1{|G|}\sum_g W_g^\top(\nabla\rho)(gr)\f$ (Cartesian
-    //! \f$W\f$; \f$\tau\f$ and the lattice wrap drop out of a gradient).  Per orbit: the representative's value is
-    //! \f$s=P_H\,\tfrac1n\sum_m\chi_mW_m^\top g(r_m)\f$ with the STABILISER projector \f$P_H=\tfrac1{|H|}\sum_{h\in H}\chi_hW_h^\top\f$ (the fold
-    //! keeps one op per member, and the copies \f$g_mh\f$ of a member carry different rotations, so \f$P_H\f$ supplies the rest), and a
-    //! member's is the covariant image \f$\chi_mW_m\,s\f$.  \f$\chi\f$ is the Shubnikov character: 1 for \f$\nabla\rho\f$, \f$\pm1\f$ for \f$\nabla m\f$.
-    //! ⚠ \f$\nabla m\f$ is NOT zeroed at the flip-fixed points: \f$m\equiv0\f$ there but its slope need not be (MnO AFM-II's O site, fixed by
-    //! the flip-inversion: \f$P_H^\chi=1\f$).  The flip-fixed zeroing of \f$m\f$ is the rank-0 case of the same projector.
-    //! Design: side-session-notes lane-s-gradrho-fold-DESIGN.md (controller-approved 2026-12-02).
+    //! \name THE VECTOR STAR AVERAGE: the density GRADIENT under an imposed fold (the periodic GGA)
+    //! \c SymmetryRelatedPoints::AverageGradients has the formula.
     //!@{
-    //! Can this fold average vectors (were the Cartesian rotations supplied)?  A free run trivially can.
-    bool CanSymmetrizeVectors() const {return !HasFold() || !itsRotations.empty();}
+    //! Can this fold average vectors?  Always: a fold knows its operations' rotations, and a free run has nothing to average.
+    bool CanSymmetrizeVectors() const {return true;}
     //! \brief Project the channel gradients \f$(\nabla\rho_\uparrow,\nabla\rho_\downarrow)\f$ in place, with the decision \c SymmetrizeSpin makes for
-    //! the scalars: MAGNETIC (\f$\nabla\rho\f$ even, \f$\nabla m\f$ odd), GREY (each channel averaged), FREE (a no-op).  THROWS on a fold built
-    //! without its rotations: a scalar fold cannot average a vector, and silently skipping it would hand XC a non-invariant field.
+    //! the scalars: MAGNETIC (\f$\nabla\rho\f$ even, \f$\nabla m\f$ odd), GREY (each channel averaged), FREE (a no-op).
     void SymmetrizeGradSpin(rvec3vec_t& gUp, rvec3vec_t& gDn) const;
     //! \brief HEALTH, not a projection: how far a pair of per-point vector fields that the theory says is ALREADY covariant (the GGA
     //! adjoint \f$\mathbf w_\sigma\f$ built from an invariant \f$(\rho,\nabla\rho)\f$) sits from its own projection,
@@ -114,17 +91,8 @@ public:
     double VectorGroupResidual(const rvec3vec_t& wUp, const rvec3vec_t& wDn) const;
     //!@}
 
-    //! \brief The Shubnikov spin actions, parallel to the op list the fold was built under.  READ-only,
-    //! and for OBSERVATION (a gate counting flips, a report line) -- the projection itself is
-    //! \c SymmetrizeSpin above, which is where the tags and the fold are used together correctly.
-    const std::vector<SpinAction>& GetSpinOps() const [[clang::lifetimebound]] {return itsSigmas;}
-    //! Is mesh point \a g fixed by some \f$\sigma\f$=Flip op?  \f$m\f$ must vanish there exactly.
-    bool   IsFlipFixed(size_t g) const {return g<itsFlipFixed.size() && itsFlipFixed[g];}
-    size_t NumFlipFixed() const {return itsFlipFixed.size();}   //!< 0 = no odd-field audit was supplied
-
-    //! The raw partition, for the few consumers that must walk orbits themselves (the orbit-consistency
-    //! filter).  Prefer the two members above: they are why this type exists.
-    const Fold& GetFold() const [[clang::lifetimebound]] {return itsFold;}
+    //! Is mesh point \a g fixed by some operation that flips the spin?  \f$m\f$ must vanish there exactly.
+    bool   IsFlipFixed(size_t g) const {return itsPoints && itsPoints->IsFixedByAFlip(g);}
 
     //! \name THE PER-ORBIT CONSUMER'S VIEW (OpenWork §3, the cost lever V-FOLD-NEUTRAL did not buy; lane H 2026-11-24)
     //! On an invariant mesh, for an integrand \f$f\f$ that is itself INVARIANT under the fold's group,
@@ -141,8 +109,8 @@ public:
     //! \brief Copy one value per representative (in \c MakeRepresentativeMesh order) out to every member of its orbit: the full-mesh
     //! samples of an INVARIANT field, exactly.  With no fold, the identity.
     rvec_t CopyOut(const rvec_t& repValues) const;
-    //! The full-mesh index of each representative, in \c MakeRepresentativeMesh order.
-    const std::vector<size_t>& RepresentativeIndices() const [[clang::lifetimebound]] {return itsRepIndex;}
+    //! The full-mesh index of each representative, in \c MakeRepresentativeMesh order.  Empty with no fold.
+    const std::vector<size_t>& RepresentativeIndices() const [[clang::lifetimebound]];
     //! \brief The REPRESENTATIVES AS A QUADRATURE: \c MakeRepresentativeMesh with no fold (nothing is left to star-average), holding
     //! THIS folded mesh as its \c Parent -- what a geometry derivative on it needs (the full mesh's weight response, the related atoms).
     FoldedMesh MakeRepresentatives() const;
@@ -171,20 +139,8 @@ public:
 private:
     std::shared_ptr<const Mesh> itsMesh;
     std::string                 itsRole="XC mesh";   //!< what it is for, as a report names it (\c Role)
-    Fold                        itsFold;      //!< its orbit partition ({} = no star-averaging)
-    //! Shubnikov S3: the per-op spin actions PARALLEL to the op list the fold was built under (the edge
-    //! opIndex indexes it), and the odd-field zero flags (points some \f$\sigma\f$=Flip op maps onto
-    //! themselves, where \f$m\f$ must vanish exactly).  Both empty = grey/free semantics.
-    std::vector<SpinAction>     itsSigmas;
-    std::vector<char>           itsFlipFixed;
-    std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> itsAtoms;   //!< null = none supplied
-    //! The vector star average's data (empty = a scalar-only fold): the Cartesian op rotations, parallel to the op list, and per orbit
-    //! the stabiliser projectors \f$P_H\f$ (even) and \f$P_H^\chi\f$ (odd; magnetic folds only).  Geometry-fixed, built once.
-    std::vector<Matrix3D<double>> itsRotations;
-    std::vector<Matrix3D<double>> itsStabEven;
-    std::vector<Matrix3D<double>> itsStabOdd;
-    void SymmetrizeVectors(rvec3vec_t& g, bool odd) const;   //!< one field, even or \f$\chi\f$-odd
-    std::vector<size_t>         itsRepIndex;   //!< the representatives' full-mesh indices, ascending (a pure function of the fold)
+    std::shared_ptr<const Symmetry::SymmetryRelatedPoints> itsPoints;   //!< its points, sorted (null = no star-averaging)
+    std::shared_ptr<const Symmetry::SymmetryRelatedAtoms>  itsAtoms;    //!< null = none supplied
     std::shared_ptr<const FoldedMesh> itsParent;   //!< the folded mesh these are the representatives of (null otherwise)
 };
 

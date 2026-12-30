@@ -184,7 +184,7 @@ TEST(PW_Cosine, Γ_Prototype_VxcFitConverges)
         for (size_t q=0;q<rgrid.size();q++) exc[q]=epsOf(rgrid[q])*rgrid[q];
         double Exc=ge->Integral(exc);
 
-        auto fitter=qchem::Fitting::Factory(fb);
+        auto fitter=qchem::Fitting::Factory(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), fb);
         fitter->DoFit(vtrue);
         // The fitted FIELD is a capability now, not part of the fitter face (a delta fit has no
         // value between its points), so ask for it: a plane-wave fit inverse-transforms and can.

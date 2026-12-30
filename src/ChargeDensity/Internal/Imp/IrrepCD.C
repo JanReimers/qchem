@@ -9,7 +9,6 @@ import qchem.NanMax;                          // NanMax: the Δρ gate must not 
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Reporting;                       // report::Accumulate: the factored route's health (E-c)
 import qchem.Symmetry;
-import qchem.BasisSet.Orbital_DFT_IBS;  // Integrals_Overlap3C<T,TFit> -- this block's scalar arm of the fit basis's 3C
 import qchem.Blaze;
 import qchem.Parallel;                         // InnerThreads(): the batch op() threads over its point chunks
 import qchem.BasisSet.Orbital_DFT_IBS;   // cast the basis UP to the G-space capability (dcmplx path)
@@ -215,8 +214,7 @@ Projections FiniteIrrepCD::Project(const BasisSet::PairProjector<double>& p) con
     // <ab|c> tensor.  This method used to fetch that tensor itself (Repulsion3C(fbs).dense) and loop over
     // it here, while the fitter looped over the same borrowed array for the adjoint -- two callers on one
     // tensor, agreeing by convention; both now come off the one object the fitter built.
-    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<double,double>>(*this->itsBasisSet, "IrrepCD", "its orbital block");
-    return p.Forward(orb).Forward(this->itsDensityMatrix);   // <rho|c> = Sum_ab D_ab <ab|c>, per block
+    return p.Forward(*this->itsBasisSet).Forward(this->itsDensityMatrix);   // <rho|c> = Sum_ab D_ab <ab|c>, per block
 }
 
 
@@ -494,10 +492,9 @@ template <class T> bool IrrepCD_Core<T>::JoinFold(const BasisSet::PairProjector<
                                                     std::vector<BasisSet::FoldBlockD>& Ds) const
 {
     if (IsZero()) return false;   // my Project answers the projector's own zero; nothing to collocate
-    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<T,dcmplx>>(*itsBasisSet, "IrrepCD", "its orbital block");   // as Project: an abstract face of my block
     BasisSet::FoldBlockRef o;
-    if constexpr (std::is_same_v<T,double>) o.real =&orb;
-    else                                    o.bloch=&orb;
+    if constexpr (std::is_same_v<T,double>) o.real =itsBasisSet;
+    else                                    o.bloch=itsBasisSet;
     blocks.push_back(o); Ds.push_back(BasisSet::FoldBlockD(itsDensityMatrix));   // LENT for the one call (sealed: only the fold reads it)
     return true;
 }
@@ -545,17 +542,12 @@ template <class T> Projections IrrepCD_Core<T>::Project(const BasisSet::PairProj
     // BLAS-dispatch constraints and its output-block threading moved with the integral, into
     // BasisSet::DeltaFit_IBS, where they sit beside the adjoint contraction that must match them.
     ReportDMRank<T>(itsDensityMatrix, itsIrrep, itsVersion, itsModesVersion, itsModes);   // hmat_t<T> is a conditional_t: T is non-deduced
-    // The projector takes the DFT block (2026-08-24), so this density -- which asserted its basis is
-    // DFT-capable by being fitted at all -- makes the cross-cast.  By reference: it throws rather than
-    // being release-mode UB.  TFit is dcmplx (the periodic fit axis) for BOTH block scalars; T==double is
-    // the 3c-3 real TRIM block, which is exactly why the face carries both axes.  The SECOND cast that
-    // used to stand here -- picking the fit basis's face for this scalar -- is gone: the FITTER holds the
-    // handles now, so overload resolution on the block type does that job at compile time.
-    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<T,dcmplx>>(*itsBasisSet, "IrrepCD", "its orbital block");
+    // My block is only a KEY here: the projector holds the orbital set's 3-centre tables (V-DFT-BASISSET stage B, 2026-12-30), and
+    // overload resolution on the block's scalar picks the real (TRIM) or the Bloch one.
     // TWO STEPS, AND THEY ARE DIFFERENT VERBS DESPITE THE SHARED NAME -- one SELECTS an operator, the
     // other APPLIES it:
     //
-    //   p.Forward(orb)   pick the forward integrator for THIS orbital block, i.e. the 3-centre overlap
+    //   p.Forward(*this->itsBasisSet)   pick the forward integrator for THIS orbital block, i.e. the 3-centre overlap
     //                    of my fit basis with that block's orbital pairs,
     //                        \f$ W^{(a)}_{ij} \;=\; \langle f_a \,|\, \chi_i \chi_j \rangle \f$
     //                    (a is the fit-function index, i/j the orbital indices of this block).
@@ -574,7 +566,7 @@ template <class T> Projections IrrepCD_Core<T>::Project(const BasisSet::PairProj
     // owns D and wants ONE thing done with it; naming the concrete 3-centre tensor to get that was the
     // dependency inversion this face was missing.  The assert is gone with it: if you hold a
     // MatrixForward, it forwards.
-    return p.Forward(orb).Forward(itsDensityMatrix);
+    return p.Forward(*this->itsBasisSet).Forward(itsDensityMatrix);
 }
 
 template <class T> double IrrepCD_Core<T>::GetTotalCharge() const
@@ -852,8 +844,7 @@ template <class Leaf> bool FactoredRho<Leaf>::JoinFold(const BasisSet::PairProje
                                                          std::vector<BasisSet::FoldBlockD>& Ds) const
 {
     if (this->IsZero()) return false;
-    const auto& o=RequireFace<BasisSet::Orbital_DFT_IBS<T,dcmplx>>(*this->itsBasisSet, "IrrepCD", "its orbital block");
-    if (p.Forward(o).FactorPays()) return false;   // my Project may take the factored path: it stays my own call
+    if (p.Forward(*this->itsBasisSet).FactorPays()) return false;   // my Project may take the factored path: it stays my own call
     return Leaf::JoinFold(p, blocks, Ds);
 }
 
@@ -861,8 +852,7 @@ template <class Leaf> Projections FactoredRho<Leaf>::Project(const BasisSet::Pai
 {
     if (this->IsZero()) return p.Zero();   // as IrrepCD_Core::Project
     {   // A forward with no native factored path wants D itself: no factorisation, no rebuilt L L^dagger (MatrixForward::FactorPays).
-        const auto& o=RequireFace<BasisSet::Orbital_DFT_IBS<T,dcmplx>>(*this->itsBasisSet, "IrrepCD", "its orbital block");
-        if (!p.Forward(o).FactorPays()) return Leaf::Project(p);
+        if (!p.Forward(*this->itsBasisSet).FactorPays()) return Leaf::Project(p);
     }
 
     // Tr(D) -- the memo's integrity check AND, on a miss, the value to remember.  A STALE FACTOR IS A
@@ -905,7 +895,6 @@ template <class Leaf> Projections FactoredRho<Leaf>::Project(const BasisSet::Pai
     // ONE integral, TWO representations of D (2026-08-23).  Which form this density holds -- and whether
     // the rank pays -- is decided HERE, where the factor and its memo live; the contraction against
     // <delta_g|chi_i chi_j> is the BASIS's, exactly as the full quadratic form above is.
-    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<T,dcmplx>>(*this->itsBasisSet, "IrrepCD", "its orbital block");
     // The same two steps as ProjectOnto above, with D in FACTORED form \f$D=LL^\dagger\f$ (L thin,
     // \f$n\times r\f$):
     //     \f$ \rho_a \;=\; \sum_{ij}[LL^\dagger]_{ij}\,\langle f_a|\chi_i\chi_j\rangle
@@ -919,7 +908,7 @@ template <class Leaf> Projections FactoredRho<Leaf>::Project(const BasisSet::Pai
     // closure empty; MatrixForward's factored overload has a DEFAULT (form D=LL^dagger, delegate), so
     // every implementation answers and which path runs is an optimisation, not a capability (user,
     // 2026-09-09).
-    return p.Forward(orb).Forward(itsL);
+    return p.Forward(*this->itsBasisSet).Forward(itsL);
 }
 
 template class FactoredRho<FiniteIrrepCD>;

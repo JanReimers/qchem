@@ -2,6 +2,7 @@
 module qchem.BasisSet.Internal.BasisSet_DFTImp;
 import std.compat;
 import qchem.BasisSet.DeltaFit_IBS;      // DeltaFit_IBS -- the delta representation this layer builds itself
+import qchem.BasisSet.Internal.ThreeCentreSource;   // one block's table into the set's
 import qchem.Symmetry.Factory;           // BlochFactory (the delta basis's Gamma irrep)
 import qchem.Symmetry.Unit;              // UnitQN: the molecular fit lineage's trivial irrep (the real delta basis's)
 import qchem.Timing;                     // report::Timed (the timing ledger)
@@ -88,6 +89,37 @@ template <class T> FIT_SF_ABS<T>* BasisSet_DFTImp<T>::CreateVxcFitBasisSet(const
         throw std::logic_error("BasisSet_DFT: VxcFit::PlaneWave has no realization on a non-periodic (molecular / atom) basis -- an open "
                                "gap of the Vxc product space (pin 30); use Delta or Auxiliary");
     return MakeLineageVxcFit(cl, recipe);
+}
+
+// Is block one of those the tables were built from?  A label held for ANOTHER block THROWS: Realizes finds each block it is asked about by instance.
+template <class T, class U> static bool HeldBy(const BlockedPairProjection<T>& tables, const Orbital_1E_IBS<U>& block)
+{
+    if (!tables.Has(SpatialIrrep(block.GetSymt()))) return false;
+    FoldBlockRef ref;
+    if constexpr (std::is_same_v<U,double>) ref.real=&block; else ref.bloch=&block;
+    (void)tables.Realizes(ProjectionRoute::Ball, {ref});
+    return true;
+}
+
+template <class T> template <class Fit, class F>
+BlockedPairProjection<T> BasisSet_DFTImp<T>::Tables(const std::shared_ptr<const Fit>& fit, F insert) const
+{
+    BlockedPairProjection<T> tables(fit);
+    this->ForEachBlock([&](size_t, const auto* b){insert(tables, *b);});
+    if (const tBasisSet<T>* d=DensityBasis()) d->ForEachBlock([&](size_t, const auto* b){if (!HeldBy(tables, *b)) insert(tables, *b);});
+    return tables;
+}
+template <class T> BlockedPairProjection<T> BasisSet_DFTImp<T>::Overlap3C(const std::shared_ptr<const FIT_SF_ABS<T>>& fit) const
+{
+    return Tables(fit, [&](auto& tables, const auto& b){InsertOverlap3C(tables, *fit, b);});
+}
+template <class T> BlockedPairProjection<T> BasisSet_DFTImp<T>::Repulsion3C(const std::shared_ptr<const FIT_CD_ABS<T>>& fit) const
+{
+    return Tables(fit, [&](auto& tables, const auto& b){InsertRepulsion3C(tables, *fit, b);});
+}
+template <class T> BlockedPairProjection<T> BasisSet_DFTImp<T>::GradOverlap3C(const std::shared_ptr<const FIT_SF_ABS<T>>& fit) const
+{
+    return Tables(fit, [&](auto& tables, const auto& b){InsertGradOverlap3C(tables, *fit, b);});
 }
 
 void RefuseGeneratedFit(const FitRecipe_CD& recipe, std::string_view who)

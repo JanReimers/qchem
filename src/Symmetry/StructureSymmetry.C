@@ -9,7 +9,7 @@ module;
 //!
 //! The code that chooses a structure's group makes one \c StructureSymmetry, with \c StructureSymmetry::Detect, and hands it on instead of a list of operations.  Other code asks
 //! only the face it needs: \ref SymmetryRelatedAtoms_usage "SymmetryRelatedAtoms" for where the atoms go, \ref SymmetrySymmetricMoves_usage "SymmetricMoves" for the
-//! moves that keep the symmetry.
+//! moves that keep the symmetry.  The points of a mesh are related too: \c RelatedPoints sorts them into a \ref SymmetryRelatedPoints_usage "SymmetryRelatedPoints".
 //!
 //! A calculation seldom uses the whole group everywhere: a sum over k points allows only the operations that keep the mesh, and the density of one spin only those that keep the
 //! spin.  Each such subgroup is asked of the group and is again a \c StructureSymmetry.
@@ -22,6 +22,7 @@ import std.compat;
 export import qchem.Symmetry.SymOp;
 export import qchem.Symmetry.SymmetryRelatedAtoms;
 export import qchem.Symmetry.SymmetricMoves;
+export import :RelatedPoints;                           // SymmetryRelatedPoints, PointsMissed
 export import qchem.Symmetry.StarGroup;                 // StarGroup (MakeStarGroup)
 export import qchem.Symmetry.Lattice_3D.BZReduction;    // IBZMesh (IrreducibleKPoints)
 export import qchem.Outcome;
@@ -75,6 +76,15 @@ public:
 
     //! \brief Is \a op one of the operations?  A lattice vector in the translation makes no difference; the action on the spin does.
     virtual bool Contains(const SymOp& op) const=0;
+
+    //! \brief Sorts \a points into sets that the operations take into each other.
+    //!
+    //! The points are given as \c Detect received the atoms: along the lattice vectors for a crystal, where points that differ by whole numbers are the same, and in bohr
+    //! for a molecule.  An image is the nearest point within \a tol, in the same units.
+    //!
+    //! It fails when an operation takes a point to a place where the set has none: the mean over the points that are there is not the mean over the group.  Throws
+    //! \c std::invalid_argument for a tolerance that is not positive, and \c std::logic_error when points lie so close together that their images are mistaken for each other.
+    virtual Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> RelatedPoints(const std::vector<rvec3_t>& points, double tol) const=0;
 
     //! \brief The group that averages a density over these operations.
     virtual std::shared_ptr<const StarGroup> MakeStarGroup() const=0;

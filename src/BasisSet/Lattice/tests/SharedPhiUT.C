@@ -31,6 +31,7 @@ import qchem.Types;
 import qchem.Blaze;
 import qchem.Parallel;                                     // ScopedWorkerThreads (grad rho's thread-count identity)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
@@ -46,6 +47,8 @@ UnitCell MnOCell()   // rocksalt MnO, FCC primitive: Mn d LMultiplets, so the sp
     c.AddAtom( 8, {0.5,0.5,0.5});
     return c;
 }
+//! The delta basis's per-block tables for blocks of scalar \a U (it has one face for each).
+template <class U> const PointFitTables<U>& Faces(const DeltaFit_IBS<dcmplx>& fit) {return fit;}
 std::shared_ptr<const Real_BS> Mol(const UnitCell& cell, bool spherical)
 {
     std::shared_ptr<const Real_BS> cart(Factory(BasisSetData::VALENCE_LOWQ_VA, &cell, Engine::MnD, Angular::Cartesian));
@@ -164,8 +167,8 @@ void ContractionsAgree(bool spherical)
     };
     for (const tGPW_IBS<dcmplx>* k : {&k1, &k2})
     {
-        const PairProjection<dcmplx>& Pd=dense .Overlap3C(*k);
-        const PairProjection<dcmplx>& Pi=images.Overlap3C(*k);
+        const auto heldPd=Faces<dcmplx>(dense).ShareOverlap3C(*k); const PairProjection<dcmplx>& Pd=*heldPd;
+        const auto heldPi=Faces<dcmplx>(images).ShareOverlap3C(*k); const PairProjection<dcmplx>& Pi=*heldPi;
         EXPECT_LT(rel(Pi.applyRaw(D), Pd.applyRaw(D)), 1e-13) << "forward";
         EXPECT_LT(rel(Pi.applyRawFactored(L), Pd.applyRawFactored(L)), 1e-13) << "factored forward";
         const chmat_t Hd=Pd.applyRawAdjoint(v), Hi=Pi.applyRawAdjoint(v);
@@ -174,10 +177,10 @@ void ContractionsAgree(bool spherical)
         EXPECT_LT(d/s, 1e-13) << "adjoint";
     }
     {
-        const Integrals_Overlap3C<double,dcmplx>& fd=dense;
-        const Integrals_Overlap3C<double,dcmplx>& fi=images;
-        const PairProjection<double>& Pd=fd.Overlap3C(kr);
-        const PairProjection<double>& Pi=fi.Overlap3C(kr);
+        const PointFitTables<double>& fd=dense;
+        const PointFitTables<double>& fi=images;
+        const auto heldPd=fd.ShareOverlap3C(kr); const PairProjection<double>& Pd=*heldPd;
+        const auto heldPi=fi.ShareOverlap3C(kr); const PairProjection<double>& Pi=*heldPi;
         hmat_t<double> Dr(n); mat_t<double> Lr(n, 3);
         for (size_t i=0;i<n;i++)
         {
@@ -270,8 +273,8 @@ void GradientContractionsAgree(bool spherical)
     };
     for (const tGPW_IBS<dcmplx>* k : {&k1, &k2})
     {
-        const PairProjection<dcmplx>& Gd=dense .GradOverlap3C(*k);
-        const PairProjection<dcmplx>& Gi=images.GradOverlap3C(*k);
+        const auto heldGd=Faces<dcmplx>(dense).ShareGradOverlap3C(*k); const PairProjection<dcmplx>& Gd=*heldGd;
+        const auto heldGi=Faces<dcmplx>(images).ShareGradOverlap3C(*k); const PairProjection<dcmplx>& Gi=*heldGi;
         EXPECT_LT(rel(Gi.applyRaw(D), Gd.applyRaw(D)), 1e-13) << "grad rho";
         // THREAD-COUNT IDENTITY (lane S 2026-12-19, OpenWork §4 G9): both realizations fill fixed row batches, each owning its rows.
         for (const PairProjection<dcmplx>* G : {&Gd, &Gi})
@@ -285,12 +288,12 @@ void GradientContractionsAgree(bool spherical)
         EXPECT_LT(relM(mat_t<dcmplx>(Gi.applyRawAdjoint(c)), mat_t<dcmplx>(Gd.applyRawAdjoint(c))), 1e-13) << "the gradient half of H";
     }
     {
-        const Integrals_GradOverlap3C<double,dcmplx>& fd=dense;
-        const Integrals_GradOverlap3C<double,dcmplx>& fi=images;
+        const PointFitTables<double>& fd=dense;
+        const PointFitTables<double>& fi=images;
         hmat_t<double> Dr(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) Dr(i,j)=0.3/(1.0+i+j);
-        EXPECT_LT(rel(fi.GradOverlap3C(kr).applyRaw(Dr), fd.GradOverlap3C(kr).applyRaw(Dr)), 1e-13) << "grad rho, real TRIM block";
-        EXPECT_LT(relM(mat_t<double>(fi.GradOverlap3C(kr).applyRawAdjoint(c)), mat_t<double>(fd.GradOverlap3C(kr).applyRawAdjoint(c))), 1e-13)
+        EXPECT_LT(rel(fi.ShareGradOverlap3C(kr)->applyRaw(Dr), fd.ShareGradOverlap3C(kr)->applyRaw(Dr)), 1e-13) << "grad rho, real TRIM block";
+        EXPECT_LT(relM(mat_t<double>(fi.ShareGradOverlap3C(kr)->applyRawAdjoint(c)), mat_t<double>(fd.ShareGradOverlap3C(kr)->applyRawAdjoint(c))), 1e-13)
             << "the gradient half of H, real TRIM block";
     }
     {   // the response's transition gradient pair, bra k1 -> ket k2
@@ -343,7 +346,7 @@ void ChunkPhasedFillIsThePerKBuild(bool spherical)
     const rvec3vec_t& pts=q.GetMesh()->Points();
     ASSERT_GT(pts.size(), 256u*4) << "the gate needs many point chunks";
 
-    (void)fit.Overlap3C(k2);                       // ONE dense ask ...
+    (void)Faces<dcmplx>(fit).ShareOverlap3C(k2);                       // ONE dense ask ...
     EXPECT_EQ(store->PhiBuilds(), 3u) << "... fills every k-block over the lattice basis (two complex, one real TRIM)";
     auto none=[](){return std::logic_error("the chunk-phased fill did not deposit this block's table");};
     const auto p1=store->Dense<dcmplx>(KeyOf(k1), k1.GetNumFunctions(), [&]()->mat_t<dcmplx>{throw none();});
@@ -358,8 +361,8 @@ void ChunkPhasedFillIsThePerKBuild(bool spherical)
     EXPECT_EQ(CountDiff(*pr, mat_t<double>(kr(pts))), 0u) << "the real TRIM block's chunk-phased table is not its per-k build bit for bit";
     EXPECT_EQ(store->PhiBuilds(), 3u) << "the reads above must not build again";
 
-    const Integrals_GradOverlap3C<double,dcmplx>& fr=fit;
-    (void)fr.GradOverlap3C(kr);                    // ONE gradient ask, on the real block this time ...
+    const PointFitTables<double>& fr=fit;
+    (void)fr.ShareGradOverlap3C(kr);                    // ONE gradient ask, on the real block this time ...
     EXPECT_EQ(store->GradBuilds(), 3u) << "... fills every k-block's three gradient tables";
     using GR=PhiTableStore::GradRows<dcmplx>; using GRr=PhiTableStore::GradRows<double>;
     const auto g1=store->Grad<dcmplx>(KeyOf(k1), k1.GetNumFunctions(), [&]()->GR{throw none();});
@@ -404,7 +407,7 @@ TEST(SharedPhi, ASecondFitOnAKeptStoreSeesItsTablesAsHeldAndBuildsNothing)
         fit.UseStore(store);
         ASSERT_EQ(fit.ChoosePhiRealization(cb, rb, [&](const PhiFootprint& f){first=f; return PhiRealization::Dense;}), PhiRealization::Dense);
         fit.UseFolds(cb, cfoldOf, rb, rfoldOf);   // the factory's fold step (V-ONE-FOLD (ii))
-        (void)fit.Overlap3C(k1);   // builds both blocks' tables into the store
+        (void)Faces<dcmplx>(fit).ShareOverlap3C(k1);   // builds both blocks' tables into the store
     }
     EXPECT_DOUBLE_EQ(first.denseHeldBytes, 0.0) << "an empty store holds nothing";
     const size_t built=store->PhiBuilds();
@@ -414,6 +417,6 @@ TEST(SharedPhi, ASecondFitOnAKeptStoreSeesItsTablesAsHeldAndBuildsNothing)
     ASSERT_EQ(again.ChoosePhiRealization(cb, rb, [&](const PhiFootprint& f){second=f; return PhiRealization::Dense;}), PhiRealization::Dense);
     again.UseFolds(cb, cfoldOf, rb, rfoldOf);
     EXPECT_DOUBLE_EQ(second.denseHeldBytes, second.denseBytes) << "every dense table this fit needs is already held";
-    (void)again.Overlap3C(k1);
+    (void)Faces<dcmplx>(again).ShareOverlap3C(k1);
     EXPECT_EQ(store->PhiBuilds(), built) << "the second fit builds nothing: one table set in the store";
 }

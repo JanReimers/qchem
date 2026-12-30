@@ -172,7 +172,7 @@ TEST(PW_Si, Γ_eqPrototype)
     {
         qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
         std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr, {.raster={.grids=&ownGrids}}));
-        ham.Add(new Vee_Fit<dcmplx>(qchem::Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb));   // the periodic Hartree term (V-ONE-OF-N 3b)
+        ham.Add(new Vee_Fit<dcmplx>(qchem::Fitting::MakeGSpaceDensityFitter(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), fb), 0.0, fb));   // the periodic Hartree term (V-ONE-OF-N 3b)
     }
     ham.Add(NewPWXC(pw, std::make_shared<SlaterExchange> (2.0/3.0)));   // Dirac exchange
     ham.Add(NewPWXC(pw, std::make_shared<VWN_Correlation>()));          // VWN5 correlation

@@ -21,6 +21,7 @@ import std.compat;
 export import qchem.BasisSet.PairProjector;     // what the factory returns: the one projection face a density answers
 export import qchem.BasisSet.Orbital_DFT_IBS;   // cFIT_SF_ABS (the raster's fit basis)
 export import qchem.Types;                      // rvec_t
+export import qchem.BasisSet;                   // BasisSet_DFT (whose blocks' tables it holds)
 
 export namespace qchem::BasisSet
 {
@@ -60,8 +61,8 @@ public:
     virtual rvec_t RasterValues() const=0;
 };
 
-//! \brief The raw ρ_DM projector on the plane-wave fit basis \a sf's raster.  Clients hold the FACE and only ever ask
+//! \brief The raw ρ_DM projector, of densities on \a orbitals' blocks, on the plane-wave fit basis \a sf's raster.  Clients hold the FACE and only ever ask
 //! \c density.Project(*p).  THROWS when \a sf has no raster (\c G_RasterTransform) or cannot star-average one (\c G_RasterStarField).
-std::unique_ptr<PairProjector<dcmplx>> MakeRasterDensityProjector(std::shared_ptr<const cFIT_SF_ABS> sf);
+std::unique_ptr<PairProjector<dcmplx>> MakeRasterDensityProjector(const BasisSet_DFT<dcmplx>& orbitals, std::shared_ptr<const cFIT_SF_ABS> sf);
 
 } //namespace

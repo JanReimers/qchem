@@ -31,6 +31,7 @@
 #include <nlohmann/json.hpp>  // the deck the AFM arm is run from
 #include "forward.H"          // BandsTests: the band gate's door to the run's own basis and Hamiltonian at the converged D
 
+import qchem.Tests.PW_Fields;   // LooseBlocks: the orbital set of a hand-built block
 import qchem.Structure;                          // Molecule, Atom
 import qchem.Constants;   // π
 import qchem.SCFCap;                             // IterationBudget: the convergence PANEL's budget (doc/SCFRobustnessPlan.md §4)
@@ -242,7 +243,7 @@ TEST(GPW_MnO, Γ_Becke_Pol_SeedVxcMirror)
     ASSERT_GT(N, 0u);
 
     // The channel rasters EXACTLY as the Fock build gets them (RhoPol's SpinResolved_CD seed branch).
-    auto engine=SinglesEngineOver({mesh, {}});
+    auto engine=SinglesEngineOver(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), {mesh, {}});
     engine->RefreshForDensity(&seedCD, true);
     const rvec_t ru=engine->RhoPol(&seedCD, Spin::Up);
     const rvec_t rd=engine->RhoPol(&seedCD, Spin::Down);
@@ -365,11 +366,13 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     // The magnetically IMPOSED GPW basis (coarse everything: this gate tests symmetry, not accuracy).
     std::unique_ptr<Complex_BS> bs(L3::GPWFactory(lat, MakeBasisLowQ(cell, BasisSetData::VALENCE_LOWQ_SR), MakeMeshMaker(lat.GetUnitCell()),
         L3::GPWParams{.densityEcut=8.0, .imposeSymmetry=true, .siteSpins=spins, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()}));
-    BasisSet::FitQuadrature q = MakeMeshMaker(lat.GetUnitCell())->Make(qcMesh::BeckeXCParams(20, -1.0, 11), dynamic_cast<const qcMesh::SymmetrySource&>(*bs->GetImposition()));
+    const auto& imposed=dynamic_cast<const qcMesh::SymmetrySource&>(*bs->GetImposition());
+    BasisSet::FitQuadrature q = MakeMeshMaker(lat.GetUnitCell())->Make(qcMesh::BeckeXCParams(20, -1.0, 11), imposed);
     ASSERT_EQ(q.NumSpinOps(), 24u) << "the Shubnikov group of the AFM-II cell has 24 ops (12+12)";
-    size_t nFlip=0; for (auto s : q.GetSpinOps()) if (s==Symmetry::SpinAction::Flip) nFlip++;
+    size_t nFlip=0;
+    std::vector<Symmetry::SymOp> greyOps=imposed.MeshOps();
+    for (Symmetry::SymOp& op : greyOps) if (op.sigma==Symmetry::SpinAction::Flip) {nFlip++; op.sigma=Symmetry::SpinAction::None;}
     EXPECT_EQ(nFlip, 12u);
-    ASSERT_EQ(q.NumFlipFixed(), q.GetMesh()->size());   // (FoldedMesh's ctor now checks this too)
 
     // The seed (the same PolarizedSeedCD the run uses), through the engine's channel-pair projector.
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
@@ -378,7 +381,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     const std::vector<int> ionic{5,5,8,8};   // per site: Mn2+ Mn2+ O2- O2-
     PolarizedSeedCD seedCD(fb, cell, kMnQ7, ionic);
 
-    auto engine=SinglesEngineOver(q);
+    auto engine=SinglesEngineOver(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), q);
     engine->RefreshForDensity(&seedCD, true);
     const rvec_t up=engine->RhoPol(&seedCD, Spin::Up);
     const rvec_t dn=engine->RhoPol(&seedCD, Spin::Down);
@@ -402,10 +405,14 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     EXPECT_LT(std::abs(net), 1e-7) << "an imposed AFM pair carries ZERO net moment by construction";
     EXPECT_LT(worstFixed, 1e-12) << "m must vanish exactly at the flip-fixed mesh points";
 
-    // (c) The GREY control: the SAME mesh and fold with the sigma tags withheld = the historical
+    // (c) The GREY control: the SAME mesh and operations, none of them flipping the spin = the historical
     // per-channel spatial average, which maps +m sites onto -m sites and ERASES the order.  This is the
     // unit-level half of the S4 negative control ("imposing the grey group kills the staggered order").
-    auto grey=SinglesEngineOver(qcMesh::FoldedMesh(q.GetMesh(), q.GetFold()));
+    std::vector<rvec3_t> fractional;
+    for (size_t g=0; g<q.size(); g++) fractional.push_back(cell.ToFractional(q.GetMesh()->Points()[g]));
+    const auto greyGroup=cell.DetectSymmetry(greyOps, 1e-3);
+    ASSERT_TRUE(greyGroup) << greyGroup.Error();
+    auto grey=SinglesEngineOver(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), qcMesh::FoldedMesh(q.GetMesh(), (*greyGroup)->RelatedPoints(fractional, 1e-8).TakeValue()));
     grey->RefreshForDensity(&seedCD, true);
     const rvec_t gup=grey->RhoPol(&seedCD, Spin::Up);
     const rvec_t gdn=grey->RhoPol(&seedCD, Spin::Down);
@@ -449,7 +456,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedReadsTheStatedOrdering)
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&spinless, {.raster={.grids=&ownGrids}}));
     const std::vector<int> ionic{5,5,8,8};   // Mn2+ Mn2+ O2- O2- (O2- is closed: no moment either way)
     SeedKey key=kMnQ7; key.siteSpins=stated;
-    auto engine=SinglesEngineOver(q);
+    auto engine=SinglesEngineOver(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), q);
     auto maxM=[&](const ρ& seed)
     {
         engine->RefreshForDensity(&seed, true);

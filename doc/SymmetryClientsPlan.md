@@ -1,6 +1,10 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 5 are built, and steps 1 and 2 of the design below (one object that holds the operations, and its subgroups).  Step 3, the mesh, is drafted at the end and waits for a ruling.  The others are open.  It retires to `doc/Records/` when the last case is settled.
+LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 5 are built, and steps 1 and 2 of the design below (one object that holds the operations, and its subgroups), and landing 3a of step 3, the mesh, at the end.  The others are open.
+
+**The plan's end point** (order decided 2026-12-30, [SymmetryGroupTheory.md](SymmetryGroupTheory.md) "Decisions"): the qcSymmetry review CLOSES after its last rounds, R1 and R2, which rewrite the molecular half of the library.  Before them come
+the chart, the moves M1 to M3 (M2 is landing 3b in its new form) and the rounds on the other classes.  What is left then, 3c and the cases that call back into a basis, goes on as feature work with rows of its own, and this file
+retires to `doc/Records/`.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
 should ask: 1) What operations are you going to do with those SymOps? 2) Why not ask qcSymmetry to do those operations?  What we often find is that operations in question need the SymOps \*and\* some
@@ -46,7 +50,7 @@ The dependency stays qcMesh, qcStructure, qcBasisSet -> qcSymmetry, never back.
 | 6 | asks whether two groups are the same, or makes a key of one | `Hamiltonians.C`, `MeshFactory`, `Lattice/BasisSet` | nothing | MOVE |
 | 7 | checks that a list is a group | `Imposition.C`, `WyckoffMap`, `MeshFactory`, `Response/LittleGroup` | nothing | MOVE: a group object is checked once, when it is made.  Built but for the mesh factory and the little group |
 | 8 | holds a list only to hand it on, or to print its length | `SymmetrySource::MeshOps` and its 11 files, `XCQuadrature`, `DeckRun`, `DeckRelax` | nothing | hold the group instead |
-| 9 | folds mesh points; averages values, spin densities and gradients over the stars | `MeshFactory::FoldOrbits`, `FoldedMesh` | points, values | ASK for the fold; the averages follow it |
+| 9 ✅ | folds mesh points; averages values, spin densities and gradients over the stars | `MeshFactory::FoldOrbits`, `FoldedMesh` | points, values | ASK for the fold; the averages follow it: `SymmetryRelatedPoints` |
 | 10 | makes a mesh or a set of directions invariant | `SymmetrizeMesh.C` | points, weights | ASK for a point's images; the quadrature stays |
 | 11 | averages a density on the FFT grid | `PlaneWaveFit_IBS` | grid size; the FFT for a fractional glide | CALL BACK, built; the voxel map can MOVE beside `GIndexSpace` |
 | 12 | sorts products of basis functions into stars | `MakeStreamFold` (MnD evaluator, handed through three layers) | centres, exponents, polarizations | CALL BACK; the hardest (OpenWork §3, "The stream fold's ops list") |
@@ -265,13 +269,25 @@ WyckoffMap::WyckoffMap(const PESGeometry& ref, std::shared_ptr<const Symmetry::S
 
 No step up to 3 is seen to need a change of a tier-1 hub.
 
-**To rule on**: the four questions at the end of the last section.
+**Ruled** (user, 2026-12-30: *"Yes to both"*): the four questions at the end of the last section, all as recommended.
 
-## Step 3, the mesh: the design (a draft, nothing is built)
+## Step 3, the mesh: the design, landing 3a built
 
 The user, 2026-12-30: *"Yes, tell lane B to start the mesh design."*  Written on 0fcb7a5e4.  It covers cases 6, 8, 9 and 10, and the part of case 7 that is the mesh factory's.
 
-### What the mesh asks of symmetry today
+**Landing 3a is built (2026-12-30).**  The user: *"Yes to both, tell lane B to start 3a."* (the averages move into qcSymmetry, and a point without an image is an error), and on the class: *"let's keep it
+concrete for now."*  First the count with the old code: 131 imposed meshes, in the short tests and 14 long ones of crystals, and not one point without an image.  What came out otherwise than drafted:
+
+- **`SymmetryRelatedPoints` has four more members**: `NumOps`, `SizeOfSet`, `SumOverSets` (the weights of the representatives), `ToAllPoints` (a value per set, given to each point).
+  `FoldedMesh` needs them once it no longer sees the sets.  The class is a partition of the module `StructureSymmetry`: only the hidden class behind that face may make one, and a friend must be of the same module.
+- **A crystal's fold asks for the group at any distance of the atoms**, on a raster and on an atom-centred mesh alike, not at the detection's tolerance (point 2 below).  The atoms take no part in the fold, and the maker
+  does not know the run's own tolerance: a run that states a looser one would have been refused.  The atom-centred mesh still makes its own check, at 1e-6 of the longest edge.
+- **`FoldByImages` went.**  The molecular mesh was checked by one search over all points and folded from its result.  Now the sorting is the check.
+- **The check that the weights agree** compares each point with the representative of its set, not with all its images.  So `orbitWeightSpread` in the report may differ in size (by at most a factor 2).
+- **The site partition's message** for a raster that does not have the symmetry says "operation 3 (translation ...) takes 210 of the 3375 points to a place where there is none".
+- `UnmatchedCounts`, `Symmetrize` and `FoldMesh` stay for 3c: now only tests call all three.
+
+### What the mesh asks of symmetry today (written before 3a)
 
 A list of operations goes from setup through the Hamiltonian factories to the mesh factory.  It stands in 26 places on six interfaces (`MeshFactory` 11, `Maker` 7, `SymmetrizeMesh` 4, `Imposition` 2 of its 5,
 `XCQuadrature` 1, `TermFactories` 1).
@@ -294,9 +310,11 @@ A list of operations goes from setup through the Hamiltonian factories to the me
 
 ### The classes
 
-The group theory under this step, and what it asks for after it, is in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (for review).  It keeps 3a as drafted here; 3b and 3c wait for the review, and 3b changes: `WhyChanged` goes and `MeshSymmetry` gets a second group.
+The group theory under this step, and what it asks for after it, is in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (reviewed by the user, 2026-12-30).  It keeps 3a as drafted here.  3b becomes M2 there: `WhyChanged` goes and `MeshSymmetry` gets a second group.  3c comes after the new library of M3.
 
 ![from the choice of the group to the folded mesh](diagrams/mesh_symmetry_design.svg)
+
+(As drafted; what came out otherwise is said above.)
 
 **`SymmetryRelatedPoints`** (new, qcSymmetry): the partner of `SymmetryRelatedAtoms` for a set of points.  It says which points the group takes into each other, and it averages values over them.  A plain class, not
 a face: there is one way to do this, and `FoldedMesh` and the mesh factory are its only clients.
@@ -372,7 +390,7 @@ None changes, by the text in `scripts/hub-interfaces.snapshot`.  It names `FitQu
 None should move.  These are the places where one could, and what the draft does about it:
 
 1. **A point without an image.**  Today a crystal's fold skips it in silence.  With `RelatedPoints` it is an error.  No production mesh should have one, but that is not measured.  So the first act of
-   landing 3a is to count them over the short tests with the old code.
+   landing 3a is to count them over the short tests with the old code.  (Counted: none.)
 2. **A raster under an imposed group** does not check the atoms today; an atom-centred mesh does, to 1e-6 of the longest edge.  At that tolerance a crystal which is symmetric only to the detection's 1e-4
    would be refused on a raster, where it runs now.  So the raster uses the detection's tolerance.
 3. **The order of the operations** decides which one is written down for a point, and the order of sums.  The object keeps it.
@@ -415,3 +433,54 @@ Each one stands alone, with its own check that nothing moved.
 3. **When an operation takes a mesh point to where there is no point, stop with an error?**  Recommended: yes, after counting that no test does it today.  The average over such a set is not a true
    symmetry average.
 4. **Take the directions about an atom (landing 3c) in this step too?**  Recommended: yes, last.  It is the smallest gain, since only bare matrices travel there, but it lets the test-only functions go.
+
+## The chart after 3a, and one proposal per class (2026-12-30; for the user's decision, no code)
+
+User: *"Once the four-library arrangement is established (after step 3a) then we need to go back to reviewing qcSymmetry, starting with what the AI diagram looks like."*
+
+![qcSymmetry: abstractness against instability](diagrams/qcSymmetry_main_sequence.svg)
+
+Drawn on 334c6218f (3a and lane S's stage B, on their way to main); the one before is of 2026-12-29 (64443c509).  45 classes against 44.  `class-chart` did not read module partitions, so it had left out the new class; that is
+mended.
+
+**What moved**, in brackets (used by, uses):
+- `SymmetryRelatedPoints` (5, 0): new, from 3a.  Concrete and used by five, so it sits in the far corner, as was accepted with *"let's keep it concrete for now"*.
+- `StructureSymmetry` uses four classes, not three: it makes the new one.  `PointIndex` is used by two, not one: the new sorting is in the library, the old users are still outside.
+- `BlockedMatrixOf` 21 to 23 and `Symmetry` 147 to 148: lane S's work, not 3a.  Nothing else moved.
+
+**The classes half the plane or more from the line.**  "Changes with" names a landing that is already decided or proposed and rewrites the class anyway.
+
+| Class (used by, uses) | What it is, and for whom | Proposal | Changes with |
+|---|---|---|---|
+| `SymmetryRelatedPoints` (5, 0) | points sorted by symmetry; the folded mesh and its maker | stay concrete (ruled).  Make its file a module of its own, not a partition: the friend goes if its constructor takes what the maker computed | 3c |
+| `SpaceGroup` (5, 0) | finds a crystal's operations; `UnitCell`, `Lattice_3D`, the snap, the CIF reader | **behind a face**: most callers take its list only to hand it to `StructureSymmetry`.  Let `StructureSymmetry` be detected from the cell in one step; then Internal | cases 8 and 15 |
+| `Generator` (4, 0) | one operation or a family, as a question to a group | **Internal**: outside the library nobody makes one; callers ask `Contains` of another group | |
+| `PointIndex` (2, 0) | finds the nearest point; the mesh factory, for directions of angular rules | **Internal** when the directions are asked of the symmetry | 3c |
+| `Stabiliser` (4, 0) | which operations leave a set's functions unchanged; `IdentityRepresentation` and three kinds of basis set | stay; `OwnGroup` on the hub would answer the same | M4 (a hub ruling) |
+| `StarTable` (5, 0) | the coefficients of a star average; `StarGroup` and two fields | stay: it is how a field averages its own values without seeing an operation | |
+| `StarGroup` (15, 3) | averages a field over a group; densities and their fitters | stay: it answers a question and shows no operation | |
+| `IsotypicDecomposition` (2, 0) | finds irreps in a list of matrices; +U only | stay until R2, which needs the same clustering and either grows this class or shares its core | R2 |
+| `Irrep` (90, 1), `Orbital_QNs` (9, 2) | keys: the name of a block, of a level | stay: values, with nothing to hide | |
+| `tBlockedMatrix` (18, 0), `BlockedMatrixOf` (23, 1), `tBlockedMatrixBuilder` (8, 1) | a matrix stored by block | stay: values | |
+| `Symmetry` (148, 0) | the face of a label.  Half its functions have a default | stay: the defaults hold for most families | |
+| `UnitQN` (6, 1) | the label of no symmetry; six places in the basis sets and the Hamiltonian's factory write `new UnitQN` | **Internal**: `UnitFactory()` makes the same label already | |
+| `Molecule::Irrep` (1, 1) | a molecule's label; one basis set | leave alone now | R1, R2 |
+| `CartesianLMultipletRep` (2, 1), `SphericalLMultipletRep` (3, 2) | how the functions of one l mix under a rotation; the Gaussian bases, +U | **behind a face**: `LMultipletRep` is the face, and callers name these two only to make one.  Two factory functions; then Internal | |
+| `SphericalSpinor` (6, 1) | the face of a relativistic label.  Outside the library most use only its arithmetic, j and l from κ | **split**: the arithmetic becomes free functions, the face stays | |
+| `IdentityRepresentation` (11, 2) | for sets that the operations leave unchanged; most basis sets | stay.  With partners it is no longer true of every molecular block | R3, R4 |
+| `Invariant` (4, 2) | the rule "each block with itself"; the response | stay: it is named only where it is made | |
+| `MeshShift` (7, 3) | a wave vector between two points of a k mesh; the response | stay: its two faces exist, and who names it needs the mesh | |
+| `GIndexSpace` (1, 1) | a list of G vectors under a group; one field class | stay: it keeps the rule for moving a G vector in one place | |
+
+**Modules without a dot** have only functions or plain data:
+
+| Module | Proposal | Changes with |
+|---|---|---|
+| `Lattice_3D.Fold` | three imports are left over since 3a: `PWTerms.C`, `DensitySampler.C`, and `Fit_Types.C`, which hands it on to 16 files.  None of the three names anything of it any more (read, not yet compiled).  **Delete them first**; an edit of `Fold` recompiled 527 files.  **Internal** after 3c, when the little group of the response (case 7) also asks the symmetry | 3c |
+| `Lattice_3D.BZReduction` | **split**: its result `IBZMesh` stays public, `ReduceToIBZ` becomes Internal; only `StructureSymmetry` calls it | |
+| `Labels` | **Internal**: outside the library only tests use it | |
+| `CharacterTable`, `AbelianGroup`, `PointGroup`, `SALC` | leave alone now | R1, R2 |
+| `SymOp`, `Spin`, `Factory`, `OperationRep`, `BlochOperationRep`, `BandPathHPKOT` | stay | |
+
+**Order I propose**: first the small ones that need no design and move no number (the three imports, `Labels`, `UnitQN`, `Generator`, `BZReduction`), as one round; then `SphericalSpinor` and the two rotation classes; then `SpaceGroup`, which needs a
+design and your reading.  Imports removed from interfaces touch qcBasisSet, qcHamiltonian and qcChargeDensity, so that round is agreed with lane S first.

@@ -16,11 +16,6 @@ import qchem.BasisSet.Orbital_DFT_IBS;
 namespace qchem::Hamiltonian
 {
 
-namespace
-{
-template <class T, class U> const BasisSet::Orbital_DFT_IBS<U,T>* DFTof(const tobs_t<U>* b) {return dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,T>*>(b);}
-} // namespace
-
 template <class T> std::string Vee_Fit<T>::MissingdE_dε(const tbs_t<T>* bs, const Structure*) const
 {
     if constexpr (!std::is_same_v<T,dcmplx>) return "Vee_Fit: a molecular density fit has no cell, so no virial";
@@ -32,9 +27,7 @@ template <class T> std::string Vee_Fit<T>::MissingdE_dε(const tbs_t<T>* bs, con
         ForEachBlock(bs, [&](const auto* b)
         {
             if (!why.empty()) return;
-            const auto* dft=DFTof<T>(b);
-            if (!dft) why="Vee_Fit: the basis block "+b->Name()+" has no DFT tier";
-            else if (!itsFit->CanVirialRepulsion(*dft)) why="Vee_Fit: the basis block "+b->Name()+" gives no repulsion virial against its fit";
+            if (!itsFit->CanVirialRepulsion(*b)) why="Vee_Fit: the basis block "+b->Name()+" gives no repulsion virial against its fit";
         });
         return why;
     }
@@ -46,10 +39,8 @@ template <class T> template <class U> rmat3_t Vee_Fit<T>::VirialBlock(const tobs
         throw std::logic_error("Vee_Fit::Virial: a molecular density fit has no virial (MissingdE_dε() names it before a stress is asked)");
     else
     {
-        const auto* dft=DFTof<T>(bs);
-        if (!dft) throw std::logic_error("Vee_Fit::Virial: the block has no DFT tier (MissingdE_dε() names it before a stress is asked)");
         const hmat_t<U>& D=this->template LentMatrix<U>(w.Lend(), "Vee_Fit::Virial");   // a borrower until the Hartree step (ruling (b) 2026-12-19)
-        const auto r=itsFit->MakeRepulsionVirial(*dft, D, st);
+        const auto r=itsFit->MakeRepulsionVirial(*bs, D, st);
         if (!r) throw std::logic_error("Vee_Fit::Virial: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");
         return *r;
     }

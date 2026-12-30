@@ -33,12 +33,12 @@ export module qchem.BasisSet.DeltaFit_IBS;
 import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.Orbital_DFT_IBS;
-export import qchem.BasisSet.Fit_Types;   // FitQuadrature / VxcFit -- the fit-factory vocabulary                    // cFIT_SF_ABS + Integrals_Overlap3C + FitQuadrature
+export import qchem.BasisSet.Fit_Types;   // FitQuadrature / VxcFit -- the fit-factory vocabulary                    
 export import qchem.BasisSet.PointImages;          // PhiRealization / PhiTableInputs / PhiTableStore / BlochImageSource: the shared-Φ realization (2026-11-19)
 export import qchem.BasisSet.Transition_DFT_IBS;   // Transition_Overlap3C: the (k+q, k) pair on my Φ tables (LinearResponsePlan B2)
-export import qchem.BasisSet.GradOverlap3C;        // Integrals_GradOverlap3C: the GGA's ∇(χ_iχ_j) at my points (GGA stage 2)
 export import qchem.BasisSet.IrrepFold;            // IrrepFoldForward<double>: a molecule's SALC blocks fill their Φ tables in ONE raw pass (FoldOf)
 import qchem.Parallel;                             // LazyLock: the fold roster's pending tables
+import qchem.BasisSet.Internal.ThreeCentreSource;        // PointFitTables: my tables on an orbital block
 import qchem.BasisSet.Internal.IrrepBasisSetImp;         // GetSymmetry/GetSymt/GetIrrep + itsSymmetry
 import qchem.Symmetry;                                   // sym_t (the Bloch irrep)
 import qchem.Symmetry.Group;   // Symmetry::GroupPtr / TrivialGroup (Forces, Group face step 3)
@@ -50,47 +50,21 @@ import qchem.BasisSet.FoldReport;                        // EmitFold -- this bas
 export namespace qchem::BasisSet
 {
 
-//! \brief THE PERIODIC FIT AXIS'S EXTRA FACE, which only a \f$\delta\f$ basis on the complex (Bloch) axis has
-//! (2026-10-31): a REAL TRIM block contracted in real arithmetic (3c-3, \c Integrals_Overlap3C<double,dcmplx>).  (The
-//! transition pair, \c Transition_Overlap3C<T>, moved onto \c DeltaFit_IBS itself: every axis has one, lane A 2026-12-19.)  A base that EXISTS only for \c dcmplx, so the real
-//! (molecular) instantiation does not carry capabilities it has no use for.  CRTP: the bodies are the δ basis's own
-//! (its tables, its weights), reached through \a Self.
-template <class Self, class T> class DeltaPeriodicFaces {};
-template <class Self> class DeltaPeriodicFaces<Self,dcmplx>
-    : public virtual Integrals_Overlap3C<double,dcmplx>  // a REAL TRIM block (3c-3), in real arithmetic
+//! \brief THE TABLES A δ BASIS GIVES, one face per block scalar its fit axis serves (\c PointFitTables): the real (molecular) axis its real blocks;
+//! the complex (Bloch) axis its Bloch blocks AND its real TRIM blocks, in real arithmetic (3c-3).  \f$\Phi\f$'s record and \f$\nabla\Phi\f$'s, on
+//! either realization of the Φ table, the ∂Φ taking the same one.  CRTP: the bodies are the δ basis's own (\a Self).
+template <class Self, class U> class DeltaTablesOn
+    : public virtual PointFitTables<U>
 {
 public:
-    //! \copydoc BasisSet::Integrals_Overlap3C::Overlap3C
-    const PairProjection<double>& Overlap3C(const Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Self_().RealTensor(orb);}
+    std::shared_ptr<const PairProjection<U>> ShareOverlap3C    (const Orbital_1E_IBS<U>& orb) const override {return Self_().template MakeTable    <U>(orb);}
+    std::shared_ptr<const PairProjection<U>> ShareGradOverlap3C(const Orbital_1E_IBS<U>& orb) const override {return Self_().template MakeGradTable<U>(orb);}
 private:
     const Self& Self_() const {return static_cast<const Self&>(*this);}
 };
-
-//! \brief THE GRADIENT 3-CENTRE OVERLAP FACES (GGA stages 2-3): \f$\nabla(\overline{\chi_i}\chi_j)(r_g)\f$ (\c Integrals_GradOverlap3C), which a
-//! GGA's \f$\nabla\rho\f$ and its gradient term of H go through, for every block scalar a fit axis serves: the real (molecular) axis its real
-//! blocks; the complex (Bloch) axis its Bloch blocks AND its real TRIM blocks (3c-3).  On either realization of the Φ table, the ∂Φ
-//! taking the same one (the shared gradient images since lane S 2026-12-01).  CRTP: the bodies are the δ basis's own.
-template <class Self, class T> class DeltaGradFaces;
-template <class Self> class DeltaGradFaces<Self,double>
-    : public virtual Integrals_GradOverlap3C<double,double>
-{
-public:
-    //! \copydoc BasisSet::Integrals_GradOverlap3C::GradOverlap3C
-    const PairProjection<double>& GradOverlap3C(const Orbital_DFT_IBS<double,double>& orb) const override {return Self_().template GradTensor<double>(orb);}
-private:
-    const Self& Self_() const {return static_cast<const Self&>(*this);}
-};
-template <class Self> class DeltaGradFaces<Self,dcmplx>
-    : public virtual Integrals_GradOverlap3C<dcmplx,dcmplx>
-    , public virtual Integrals_GradOverlap3C<double,dcmplx>   // a REAL TRIM block, in real arithmetic (3c-3)
-{
-public:
-    //! \copydoc BasisSet::Integrals_GradOverlap3C::GradOverlap3C
-    const PairProjection<dcmplx>& GradOverlap3C(const Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override {return Self_().template GradTensor<dcmplx>(orb);}
-    const PairProjection<double>& GradOverlap3C(const Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Self_().template GradTensor<double>(orb);}
-private:
-    const Self& Self_() const {return static_cast<const Self&>(*this);}
-};
+template <class Self, class T> class DeltaTables;
+template <class Self> class DeltaTables<Self,double> : public DeltaTablesOn<Self,double> {};
+template <class Self> class DeltaTables<Self,dcmplx> : public DeltaTablesOn<Self,dcmplx>, public DeltaTablesOn<Self,double> {};
 
 //! \brief The \f$\delta\f$-basis realization of the \f$v_{xc}\f$ fit face: it holds the finished XC quadrature and
 //! answers nothing else.
@@ -109,17 +83,15 @@ private:
 //! but nothing keys an integral cache on a \f$\delta\f$ basis today: it has no 3-centre tensor, because the quadrature
 //! route never forms one.
 template <class T> class DeltaFit_IBS
-    : public virtual FIT_SF_Ortho<T>                 // the scalar-fit face with a DIAGONAL metric (R1.0; + Integrals_Overlap3C<T,T>)
-    , public         DeltaPeriodicFaces<DeltaFit_IBS<T>,T>   // dcmplx only: the real TRIM block + the transition pair
-    , public         DeltaGradFaces<DeltaFit_IBS<T>,T>       // the GGA's gradient 3-centre overlap, every block scalar the axis serves
+    : public virtual FIT_SF_Ortho<T>                 // the scalar-fit face with a DIAGONAL metric (R1.0)
+    , public         DeltaTables<DeltaFit_IBS<T>,T>  // my tables on an orbital block, every block scalar the axis serves
     , public virtual Transition_Overlap3C<T>         // the transition pair on my points (a molecule's real q = 0 pair too), lane A 2026-12-19
     , public virtual Transition_GradOverlap3C<T>     // ... and its gradient (a GGA's response kernel)
     , public         IrrepBasisSetImp<T>             // GetSymmetry/GetSymt/GetIrrep
     , public         Symmetry::IdentityRepresentation<T>   // identity at E only: the points PERMUTE under an op, which is the
                                                             // orbit fold's business (a vector op), not a matrix image (S3)
 {
-    friend class DeltaPeriodicFaces<DeltaFit_IBS<T>,T>;
-    friend class DeltaGradFaces<DeltaFit_IBS<T>,T>;
+    template <class Self, class U> friend class DeltaTablesOn;
 public:
     // ORTHOGONAL, with <δ_g|δ_g> = w_g -- diagonal, so no metric SOLVE: the FIT_SF_Ortho face (R1.0).  (Not orthoNORMAL: a fit through
     // this basis divides by that diagonal, c_g = <δ_g|f>/w_g = f(r_g).)
@@ -171,13 +143,6 @@ public:
                                 itsQuad.NumOrbits(),
                                 (itsQuad.NumSpinOps()==0) ? std::string() : std::string("magnetic (Shubnikov)"));
     }
-
-    //! \copydoc BasisSet::Integrals_Overlap3C::Overlap3C
-    //! \f$\langle\chi_i|\delta_g|\chi_j\rangle=w_g\overline{\chi_i(r_g)}\chi_j(r_g)\f$, built from the
-    //! orbital basis's own \c op(r) -- no orbital-side 3-centre machinery is asked for or needed.  The SAME-scalar block
-    //! here; on the periodic axis a real TRIM block takes \c DeltaPeriodicFaces' overload, through the same templated
-    //! body (its \f$\Phi\f$ table is typed by the ORBITAL block, so a real block contracts in real arithmetic).
-    const PairProjection<T>& Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const override;
 
     // ---- the integrals over my own functions, one entry per FUNCTION (FIT_SF_ABS) ---------------------
     //! \brief The diagonal metric: the mesh weights.
@@ -262,10 +227,6 @@ private:
         for (size_t g=0; g<r.size(); g++) c[g]=T(r[g]);
         return c;
     }
-    //! The real-block tensor (\c DeltaPeriodicFaces' 3c-3 overload): periodic-axis work, reached only through that base.
-    const PairProjection<double>& RealTensor(const Orbital_DFT_IBS<double,dcmplx>& orb) const {return Tensor(itsO3R, itsPhiR, orb);}
-    //! ONE body for both \c Overlap3C overloads, each with its own typed cache.  R2.9(i) idiom: the
-    //! accessor is const and the tensor is a lazily-built, geometry-fixed cache, so the maps are \c mutable.
     //! \brief ONE BLOCK'S \f$\Phi\f$, one of two realizations (V-ONE-OF-N; exactly one populated): the DENSE table, or the shared IMAGE
     //! record plus this block's phases, from which a contraction forms a point batch of rows when it needs one.  Read only by this class's
     //! own contraction bodies (they are the record's realization-aware clients); nothing above them sees which one is filled.
@@ -284,9 +245,9 @@ private:
         size_t NumRows()  const {return images ? images->NumPoints()    : Dense().rows();}
         size_t NumCols()  const {return images ? images->NumFunctions() : Dense().columns();}
     };
-    template <class U> const PairProjection<U>& Tensor(const InstanceSlotMap<PairProjection<U>>& cache,
-                                                   const InstanceSlotMap<PhiRows<U>>& phis,
-                                                   const Orbital_1E_IBS<U>& orb) const;
+    //! \f$\langle\chi_i|\delta_g|\chi_j\rangle=w_g\overline{\chi_i(r_g)}\chi_j(r_g)\f$, built from the orbital block's own \c op(r): no orbital-side
+    //! 3-centre machinery.  The record is three closures over the block's \f$\Phi\f$, which is cached (\c Table); so it is made per ask, not kept.
+    template <class U> std::shared_ptr<const PairProjection<U>> MakeTable(const Orbital_1E_IBS<U>& orb) const;
     //! \f$\Phi_{gi}=\chi_i(r_g)\f$ -- HOW this class evaluates its own 3-centre integral, cached per block.
     //! Entirely private since 2026-08-23: a table of values is not an integral and has no business in an
     //! interface (user).  The three contractions below are what leaves.
@@ -296,7 +257,7 @@ private:
     template <class U> mat_t<U> Rows(const PhiRows<U>& P, size_t lo, size_t hi) const;
     //! The shared image record of \a src on my points, built once (threaded over point chunks) and cached per source.
     std::shared_ptr<const PointImages> Images(const BlochImageSource& src) const;
-    //! \name THE GRADIENT TENSOR (GGA stages 2-3; \c DeltaGradFaces), one body per block scalar \a U.
+    //! \name THE GRADIENT TENSOR (GGA stages 2-3), one body per block scalar \a U.
     //! \f$\partial_a\Phi_{gi}=\partial_a\chi_i(r_g)\f$ per block, in the SAME realization as its \f$\Phi\f$ (one policy decision covers both): three
     //! dense (npts x n) tables from the block's point-set \c VectorFunction::Gradients, or the shared gradient image records (one per lattice
     //! basis, \c BlochImageSource::MakePointGradientImages) phased per point batch on use (lane S 2026-12-01: a GGA's dense ∂Φ was 3x the
@@ -319,7 +280,7 @@ private:
             return *dense;
         }
     };
-    template <class U> const PairProjection<U>& GradTensor(const Orbital_DFT_IBS<U,T>& orb) const;
+    template <class U> std::shared_ptr<const PairProjection<U>> MakeGradTable(const Orbital_1E_IBS<U>& orb) const;
     template <class U> const GradPhiRows<U>& GradTable(const Orbital_1E_IBS<U>& orb) const;
     //! Rows [lo,hi) of a block's three \f$\partial_a\Phi\f$ tables, whichever realization holds them (as \c Rows).
     template <class U> GradRows<U> GradBatch(const GradPhiRows<U>& G, size_t lo, size_t hi) const;
@@ -337,11 +298,6 @@ private:
         if constexpr (std::is_same_v<U,double>) return itsGradPhiR;
         else                                    return itsGradPhi;
     }
-    template <class U> const InstanceSlotMap<PairProjection<U>>& GradTensorCache() const
-    {
-        if constexpr (std::is_same_v<U,double>) return itsGO3R;
-        else                                    return itsGO3;
-    }
     //!@}
     //! \f$\langle\chi_i|\sum_g c_g\delta_g|\chi_j\rangle=\Phi^\dagger\mathrm{diag}(w\,c)\Phi\f$
     template <class U> hmat_t<U> AdjointT(const PhiRows<U>& P, const rvec_t& c) const;
@@ -355,28 +311,23 @@ private:
     // Per orbital BLOCK, keyed by the block's InstanceToken (S3c, user ruling 2026-11-14: the δ fit caches Φ itself).  Not by its
     // spatial sym_t: two blocks of equal symmetry (two basis sets, or one rebuilt at a new geometry against a surviving fit) are two
     // tables.  The spin channels share one block object, so they share its table.  A dead block's entries go on the next fill.
-    // Thread-safe once-fills (the parallel Fock pass reaches them per block); a Tensor fill asks its Table, never the reverse.
+    // Thread-safe once-fills.
     InstanceSlotMap<PhiRows<dcmplx>> itsPhi;    //!< Bloch blocks' Φ (npts x n), dense or images
     InstanceSlotMap<PhiRows<double>> itsPhiR;   //!< real TRIM blocks' Φ (3c-3)
-    //! The block-typed Φ cache: a real block's table on \c itsPhiR, a complex block's on \c itsPhi (as \c Overlap3C picks).
+    //! The block-typed Φ cache: a real block's table on \c itsPhiR, a complex block's on \c itsPhi (a block's table is typed by the BLOCK's scalar).
     template <class U> const InstanceSlotMap<PhiRows<U>>& PhiCache() const
     {if constexpr (std::is_same_v<U,double>) return itsPhiR; else return itsPhi;}
     //! The shared image records, one per lattice basis behind the blocks (keyed by \c BlochImageSource::ImageSource), on the images route.
     InstanceSlotMap<std::shared_ptr<const PointImages>> itsImages;
-    InstanceSlotMap<PairProjection<dcmplx>> itsO3;   //!< the Bloch blocks' 3-centre tensors, built on itsPhi
-    InstanceSlotMap<PairProjection<double>> itsO3R;  //!< ...and the real TRIM blocks', on itsPhiR
     InstanceSlotMap<GradPhiRows<dcmplx>>    itsGradPhi;   //!< Bloch blocks' ∂_aΦ (GGA stage 3), beside itsPhi and keyed the same
     InstanceSlotMap<GradPhiRows<double>>    itsGradPhiR; //!< real blocks' ∂_aΦ (GGA stage 2; and the real TRIM blocks)
     //! The shared gradient image records, one per lattice basis (keyed as \c itsImages), on the images route.
     InstanceSlotMap<std::shared_ptr<const GradImageRecords>> itsGradImages;
-    InstanceSlotMap<PairProjection<dcmplx>> itsGO3;       //!< their gradient tensors (\c GradTensor), on the Φ and ∂Φ tables
-    InstanceSlotMap<PairProjection<double>> itsGO3R;
     FitQuadrature itsQuad;   //!< the mesh + its orbit fold + the Shubnikov spin tags
     RealPointValues itsRealValues;   //!< the factory's evaluation of a real block at my points, or empty (\c RealPointValues)
     ImageSourceOf   itsImageSourceOf;   //!< the factory's image source of a block, or empty (\c ImageSourceOf)
     PhiRealization  itsRealization=PhiRealization::Dense;   //!< set once, at setup, by \c ChoosePhiRealization
-    //! The run's shared store for my quadrature (\c UseStore), or null: my own caches above hold the tables.  The per-block CACHES of what
-    //! is built ON the tables (the 3-centre tensors, their closures) stay mine.
+    //! The run's shared store for my quadrature (\c UseStore), or null: my own caches above hold the tables.  
     std::shared_ptr<PhiTableStore> itsStore;
     //! The store key of block \a orb (its image source's serial, its symmetry's key and label, its scalar), or none: a block with no
     //! image source has no molecular identity to share by.
