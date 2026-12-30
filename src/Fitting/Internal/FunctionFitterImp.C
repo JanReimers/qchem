@@ -41,7 +41,7 @@ public: // Client code needs read access to this data.
 };
 
 //---------------------------------------------------------------------- Scalar (overlap-metric) impl
-//! The molecular (Gaussian/Slater/BSpline) scalar fit.  It declares \c FitContraction<T,T> and NOT the
+//! The molecular (Gaussian/Slater/BSpline) scalar fit.  It declares \c FitContraction<T> and NOT the
 //! other scalar: its basis has no Bloch 3-centre path, so "contract me against a complex orbital block"
 //! is a question it cannot answer -- and now one it is never asked (ISP, 2026-08-22).  \c TFit==T is
 //! written out rather than defaulted: on this lineage the fit basis IS real, and that is a fact about the
@@ -54,11 +54,13 @@ template <class T> class FunctionFitterImp
 public:
     typedef typename Base::fbs_t fbs_t;
 
-    FunctionFitterImp(     ) : Base( ) {}
-    FunctionFitterImp(fbs_t& fbs) : Base(fbs) {}
+    //! \a tables: the orbital basis set's \f$\langle O_i|f_a|O_j\rangle\f$ against \a fbs (\c BasisSet_DFT::Overlap3C).
+    FunctionFitterImp(fbs_t& fbs, BasisSet::BlockedPairProjection<T> tables) : Base(fbs), itsTables(std::move(tables)) {}
 
     virtual void      DoFit  (const ProjectedScalar_R&) override;  // overlap-metric projection of the field f(r)
-    virtual hmat_t<T> Overlap(const BasisSet::Orbital_DFT_IBS<T,T>&) const override;  // Sum_a c_a <Oi|f_a|Oj>
+    virtual hmat_t<T> Overlap(const BasisSet::Orbital_1E_IBS<T>&) const override;  // Sum_a c_a <Oi|f_a|Oj>
+private:
+    BasisSet::BlockedPairProjection<T> itsTables;
 };
 
 //---------------------------------------------------------------- Density (Coulomb-metric) impl
@@ -75,10 +77,11 @@ public:
     typedef std::shared_ptr<const BasisSet::FIT_CD_NonOrtho> fbs_t;
 
     //! \a constrained: apply the charge constraint \f$g\cdot c=N\f$ after the Coulomb solve (\c DensityFitConstraint::Charge), or not.
-    ConstrainedFF(fbs_t&, const vec_t<T>& g, bool constrained=true);
+    //! \a tables: the orbital basis set's \f$\langle ab|1/r_{12}|c\rangle\f$ against the fit (\c BasisSet_DFT::Repulsion3C), which my views borrow.
+    ConstrainedFF(fbs_t&, BasisSet::BlockedPairProjection<T> tables, const vec_t<T>& g, bool constrained=true);
 
     // --- PairProjector<double>: the projections are COULOMB ones, ⟨f_a|1/r₁₂|ρ⟩
-    virtual const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,double>&) const override;
+    virtual const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_1E_IBS<double>&) const override;
     virtual size_t NumCoefficients() const override {return itsBasisSet->GetNumFunctions();}
     //! \brief A field's COULOMB projections \f$\langle f_a|1/r_{12}|\rho\rangle\f$, the axis \c Forward uses, so a seed is fitted in the
     //! same metric as every density after it.
@@ -88,14 +91,14 @@ public:
 
     // --- DunlapDensityFit
     virtual void      DoFit        (const Projections& rho, double charge) override;   //!< \f$c=G^{-1}p\f$, then the constraint if it is on
-    virtual hmat_t<T> Repulsion    (const BasisSet::Orbital_DFT_IBS<T,T>&) const override;
+    virtual hmat_t<T> Repulsion    (const BasisSet::Orbital_1E_IBS<T>&) const override;
     virtual double    SelfRepulsion() const override;   //!< \f$\tfrac12 c^TGc\f$
     virtual double    Integral     () const override;   //!< \f$\sum_a c_a\int f_a\f$
     //! \f$\delta c=G^{-1}\delta p\f$, then the constraint at \f$\Delta N=0\f$ if it is on (\c Constrain's one Lagrange step, on \f$\delta c\f$).
     virtual std::unique_ptr<const DensityResponseFit> FitResponse(const Projections& dp) const override;
     // d/dR (GeometryOptimizationPlan §13.2, lane B): the two pieces of the Dunlap force at fixed c, each forwarded to the basis face that owns it.
-    virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<T,T>&) const override;
-    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<T,T>&, const hmat_t<T>& D, const Structure* st) const override;
+    virtual bool CanPullbackRepulsion(const BasisSet::Orbital_1E_IBS<T>&) const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_1E_IBS<T>&, const hmat_t<T>& D, const Structure* st) const override;
     virtual bool CanPullbackSelfRepulsion() const override;
     virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeSelfRepulsionPullback(const Structure* st) const override;
 private:
@@ -116,10 +119,11 @@ private:
     //! Applied to \a c in place: the ground-state fit's \f$c\f$ at \a N, or a response fit's \f$\delta c\f$ at \f$\Delta N=0\f$.
     void Constrain(vec_t<T>& c, T N) const;
     class Response;   //!< \c FitResponse's answer: \f$\delta c\f$, read through my integrators
-    //! The (forward, adjoint) VIEW for one orbital block, built on first use over the basis's cached
-    //! tensor and keyed by the block's spatial symmetry -- the same idiom as \c DeltaScalarFitter::Integrator.
-    const DensePairProjectionIntegrator<T>& Integrator(const BasisSet::Orbital_DFT_IBS<T,T>&) const [[clang::lifetimebound]];
+    //! The (forward, adjoint) VIEW for one orbital block, built on first use over the orbital set's
+    //! table and keyed by the block's instance -- the same idiom as \c DeltaScalarFitter::Integrator.
+    const DensePairProjectionIntegrator<T>& Integrator(const BasisSet::Orbital_1E_IBS<T>&) const [[clang::lifetimebound]];
     fbs_t    itsBasisSet;
+    BasisSet::BlockedPairProjection<T> itsTables;
     vec_t<T> itsFitCoeff;
     mutable InstanceSlotMap<DensePairProjectionIntegrator<T>> itsInt;   //!< by value, by the block's instance: no ownership question to get wrong
     qchem::LazyLock itsIntLock;   //!< itsInt is reached per block from the parallel Fock pass (DeltaScalarFitter::Integrator)
@@ -135,7 +139,7 @@ template <class T> class IntegralConstrainedFF
 public:
     typedef typename ConstrainedFF<T>::fbs_t   fbs_t;
 
-    IntegralConstrainedFF(fbs_t&, bool constrained=true);
+    IntegralConstrainedFF(fbs_t&, BasisSet::BlockedPairProjection<T> tables, bool constrained=true);
 };
 
 } //namespace

@@ -58,6 +58,7 @@ import qchem.Symmetry.Lattice_3D.BlochOperationRep; // BuildBlochOperationRep / 
 import qchem.Symmetry.Lattice_3D.BlochQN;           // Getk (a block's fractional k)
 import qchem.Parallel;                          // ScopedWorkerThreads (the +U overlap's thread-count identity gate)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
@@ -2635,7 +2636,7 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
     {   // the Hartree collocation vs k(G)·(the overlap forward on the CD fit grid): Repulsion3C has no forward since V-ONE-OF-N 3c,
         // the kernel is the physics round's (D-aware screen on the ground-state side)
         const ΔGq_Map t=ket.TransitionRepulsion(*cd, ket, Dm, q0);
-        ΔG_Map g=ket.Overlap3C(dynamic_cast<const BasisSet::cFIT_SF_ABS&>(*cd)).apply(Dh);   // tests may cheat
+        ΔG_Map g=ket.ShareOverlap3C(dynamic_cast<const BasisSet::cFIT_SF_ABS&>(*cd))->apply(Dh);   // tests may cheat
         for (auto& [dm,c] : g) c*=grid.Recip().CoulombKernel(dm);
         double diff=0, sc=0;
         for (const auto& [dm,c] : g)
@@ -2648,7 +2649,7 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
     }
     {   // the raw feed vs Overlap3C.applyRaw
         const cvec_t t=ket.TransitionOnGrid(*sf, ket, Dm, q0);
-        const rvec_t g=ket.Overlap3C(*sf).applyRaw(Dh);
+        const rvec_t g=ket.ShareOverlap3C(*sf)->applyRaw(Dh);
         double diff=0, sc=0, im=0;
         for (size_t r=0;r<g.size();r++) {diff=qchem::NanMax(diff, std::fabs(t[r].real()-g[r])); sc=qchem::NanMax(sc, std::fabs(g[r])); im=qchem::NanMax(im, std::fabs(t[r].imag()));}
         std::cout << "[B2] q=0 raw collocation vs applyRaw  rel " << maxRel(diff,sc) << "  max|Im| " << im << std::endl;
@@ -2665,15 +2666,15 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
         const mat_t<dcmplx> t=ket.TransitionPotential(*cd, ket, Vq);
         // The OVERLAP gather on the CD fit grid (V-ONE-OF-N 3b: Repulsion3C's adjoint is now the Coulomb integral, k applied).
         const auto& cdAsSF=dynamic_cast<const BasisSet::cFIT_SF_ABS&>(*cd);
-        const chmat_t g=ket.Overlap3C(cdAsSF).applyAdjoint(field);
+        const chmat_t g=ket.ShareOverlap3C(cdAsSF)->applyAdjoint(field);
         double diff=0, sc=0;
         for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {diff=qchem::NanMax(diff, std::abs(t(i,j)-dcmplx(g(i,j)))); sc=qchem::NanMax(sc, std::abs(dcmplx(g(i,j))));}
         std::cout << "[B2] q=0 Hartree gather vs applyAdjoint  rel " << maxRel(diff,sc) << std::endl;
         EXPECT_LT(maxRel(diff,sc), 1e-12) << "q = 0 Hartree gather != the ground-state gather";
         // ...and the Coulomb integral IS the overlap gather of k(G)·f (doc/Records/VOneOfN_D2Design.md §1a (A), gate 1).
         const auto& pk=dynamic_cast<const BasisSet::G_PoissonKernel&>(*cd);
-        const chmat_t gc=ket.Repulsion3C(*cd).applyAdjoint(field);
-        const chmat_t gk=ket.Overlap3C(cdAsSF).applyAdjoint([&](const ivec3_t& dm){return pk.CoulombKernel(dm)*field(dm);});
+        const chmat_t gc=ket.ShareRepulsion3C(*cd)->applyAdjoint(field);
+        const chmat_t gk=ket.ShareOverlap3C(cdAsSF)->applyAdjoint([&](const ivec3_t& dm){return pk.CoulombKernel(dm)*field(dm);});
         double dk=0, sk=0;
         for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {dk=qchem::NanMax(dk, std::abs(dcmplx(gc(i,j))-dcmplx(gk(i,j)))); sk=qchem::NanMax(sk, std::abs(dcmplx(gk(i,j))));}
         std::cout << "[B2] Repulsion3C adjoint vs overlap gather of k f  rel " << maxRel(dk,sk) << std::endl;
@@ -2685,7 +2686,7 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
         cvec_t vc(u.size());
         for (size_t r=0;r<u.size();r++) vc[r]=vre[r];
         const mat_t<dcmplx> t=ket.TransitionGridAdjoint(*sf, ket, vc, q0);
-        const chmat_t g=ket.Overlap3C(*sf).applyRawAdjoint(vre);
+        const chmat_t g=ket.ShareOverlap3C(*sf)->applyRawAdjoint(vre);
         double diff=0, sc=0;
         for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {diff=qchem::NanMax(diff, std::abs(t(i,j)-dcmplx(g(i,j)))); sc=qchem::NanMax(sc, std::abs(dcmplx(g(i,j))));}
         std::cout << "[B2] q=0 raw gather vs applyRawAdjoint  rel " << maxRel(diff,sc) << std::endl;
@@ -2702,7 +2703,7 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
 
 // THE TRANSITION PAIR'S GRADIENT (GGA stage 6, the response kernel): on the δ basis, (1) the forward and adjoint are an EXACT pair at q != 0
 // (Σ conj(δD) h = Σ_g w_g conj(∇δρ_g)·W_g, bra and ket at different k), and (2) at q = 0 with a Hermitian D on one block the forward IS the
-// ground-state gradient tensor (Integrals_GradOverlap3C::applyRaw, gated against a Richardson FD of ρ since stage 3), and the adjoint of a
+// ground-state gradient tensor (PointFitTables::ShareGradOverlap3C's applyRaw, gated against a Richardson FD of ρ since stage 3), and the adjoint of a
 // real W IS its applyRawAdjoint.  So the response samples ∇δρ and gathers δ𝐰 exactly as the ground state samples ∇ρ and gathers 𝐰.
 TEST(GPW, TransitionGradPair_ExactAdjointAndQ0Reduction)
 {
@@ -2738,7 +2739,8 @@ TEST(GPW, TransitionGradPair_ExactAdjointAndQ0Reduction)
         const mat_t<dcmplx> r=RandomComplex(n, n, 31);
         for (size_t i=0;i<n;i++) {Dh(i,i)=r(i,i).real(); for (size_t j=i+1;j<n;j++) Dh(i,j)=r(i,j);}
     }
-    const PairProjection<dcmplx>& G=dfit.GradOverlap3C(ket);
+    const auto held=static_cast<const BasisSet::PointFitTables<dcmplx>&>(dfit).ShareGradOverlap3C(ket);
+    const PairProjection<dcmplx>& G=*held;
     const cvec_t t=dfit.TransitionGradForward(ket, ket, mat_t<dcmplx>(Dh));
     const rvec_t g=G.applyRaw(Dh);
     double diff=0, sc=0, im=0;

@@ -86,7 +86,7 @@ TEST(DeltaProjectionHartree, ItsFockIsTheExactDerivativeOfItsEnergyAndTracesToTw
 {
     HartreeFixture s;
     ASSERT_NE(s.block, nullptr);
-    auto f=Fitting::MakeDeltaProjectionDensityFitter(s.delta, s.quad.GetMesh());
+    auto f=Fitting::MakeDeltaProjectionDensityFitter(qchem::BasisSet::RequireDFT(&*s.bs, "test"), s.delta, s.quad.GetMesh());
     const size_t n=s.block->GetNumFunctions();
     const hmat_t<double> D=SomeD(n, 0.3), X=SomeD(n, 1.9);
     const auto [E, V]=Fit(*f, *s.block, D);
@@ -105,13 +105,13 @@ TEST(DeltaProjectionHartree, ItsChargeIsTheMeshsAndItsEnergyIsTheDirectSumRoutes
     ASSERT_NE(s.block, nullptr);
     const size_t n=s.block->GetNumFunctions();
     const hmat_t<double> D=SomeD(n, 0.3);
-    auto f=Fitting::MakeDeltaProjectionDensityFitter(s.delta, s.quad.GetMesh());
+    auto f=Fitting::MakeDeltaProjectionDensityFitter(qchem::BasisSet::RequireDFT(&*s.bs, "test"), s.delta, s.quad.GetMesh());
     const double E=Fit(*f, *s.block, D).first;
     // the operator route on the same δ points (same charges q_g; its potential the direct sum over the other points, no self term): a
     // sanity bound only, the direct sum's own error on this coarse mesh is the larger one
     const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(s.delta, "the test"),
                                   qcMesh::MakeDirectSumCoulomb(*s.quad.GetMesh()), sym_t(new UnitQN));
-    auto p=Fitting::MakeDeltaDensityFitter(cdelta, s.quad);
+    auto p=Fitting::MakeDeltaDensityFitter(qchem::BasisSet::RequireDFT(&*s.bs, "test"), cdelta, s.quad);
     const double Ep=Fit(*p, *s.block, D).first;
     EXPECT_NEAR(f->Integral(), p->Integral(), 1e-12*std::fabs(p->Integral())) << "the same δ charges";
     EXPECT_NEAR(E, Ep, 5e-2*std::fabs(Ep)) << "two routes on one coarse mesh agree to the direct sum's error";
@@ -121,7 +121,7 @@ TEST(DeltaProjectionHartree, ItsChargeIsTheMeshsAndItsEnergyIsTheDirectSumRoutes
 TEST(DeltaProjectionHartree, ItsProjectionsAreTwoPerPointAndAOneLegVectorIsRefused)
 {
     HartreeFixture s;
-    auto f=Fitting::MakeDeltaProjectionDensityFitter(s.delta, s.quad.GetMesh());
+    auto f=Fitting::MakeDeltaProjectionDensityFitter(qchem::BasisSet::RequireDFT(&*s.bs, "test"), s.delta, s.quad.GetMesh());
     EXPECT_EQ(f->NumCoefficients(), 2*s.quad.GetMesh()->size()) << "two projections per point: [rho ; v]";
     EXPECT_FALSE(f->CanProjectField()) << "a field has no D: the Hartree term must RequiresDensityMatrix so the seed bootstrap gives one";
     EXPECT_THROW((void)f->DoFit(Projections(rvec_t(s.quad.GetMesh()->size(), 0.0))), std::logic_error) << "one projection per point is not this fitter's";

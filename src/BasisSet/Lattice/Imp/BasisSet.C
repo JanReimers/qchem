@@ -81,6 +81,8 @@ public:
     bool XCReadsRawRaster() const override {return itsLadder->Inputs().tol.xcRungFeed!=Gaussian::XCRungFeed::None;}
 private:
     FIT_SF_ABS<dcmplx>* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
+    const tBasisSet<dcmplx>* DensityBasis() const override {return itsDensityBasis;}
+    const Complex_BS* itsDensityBasis=nullptr;                    //!< a band path's: the run's set, whose density my fits project (GPWParams)
     std::shared_ptr<const Gaussian::GpwRasterLadder> itsLadder;   //!< the point's raster ladder: every fit this set makes carries it
     // The density star ops and the Shubnikov pair group are the imposition's (\c GetImposition, V-BS-SYMMETRY S3); the pair
     // projection is \c Symmetry::ProjectSpinPair over each block's \c DenseRepresentation.
@@ -238,6 +240,7 @@ std::string FoldKey(const Gaussian::StreamFold* f)
 
 GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                            std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const GPWParams& p)
+    : itsDensityBasis(p.densityBasis)
 {
     const rvec3_t kShift=p.kShift;
     const ivec3_t N=lat.GetLimits();

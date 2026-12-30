@@ -10,6 +10,7 @@ export module qchem.BasisSet.Internal.CachedIntegrals;
 export import qchem.BasisSet.Internal.CacheSlot;
 export import qchem.BasisSet.Orbital_1E_IBS;
 export import qchem.BasisSet.Orbital_DFT_IBS;
+export import qchem.BasisSet.Internal.ThreeCentreSource;   // BlockTables: what CachedFit3C answers
 
 export namespace qchem::BasisSet
 {
@@ -28,14 +29,16 @@ public:
 
 //! The cached 3-centre tensors \f$\langle ab|c\rangle\f$ (overlap and repulsion metric), keyed by (this block's index, the fit's INSTANCE
 //! serial) (doc/IntegralCacheOwnershipPlan.md S3a, §3b): never the fit's address (reused after it dies) nor its content ID.  The element
-//! type follows the FIT axis (TFit, NOT T), so a real TRIM block on the run's complex fit lands in the cache's TFit map.
+//! type follows the FIT axis (TFit, NOT T), so a real TRIM block on the run's complex fit lands in the cache's TFit map.  SHARED with the
+//! cache: the basis set's BlockedPairProjection holds the handles, and an evicted table lives as long as they do.
 template <class T, class TFit = T> class CachedFit3C
     : protected virtual CacheSlot
     , public    virtual Orbital_DFT_IBS<T,TFit>
+    , public    virtual BlockTables<TFit>
 {
 public:
-    const PairProjection<TFit>& Overlap3C  (const FIT_SF_ABS<TFit>& c) const override;
-    const PairProjection<TFit>& Repulsion3C(const FIT_CD_ABS<TFit>& c) const override;
+    std::shared_ptr<const PairProjection<TFit>> ShareOverlap3C  (const FIT_SF_ABS<TFit>& c) const override;
+    std::shared_ptr<const PairProjection<TFit>> ShareRepulsion3C(const FIT_CD_ABS<TFit>& c) const override;
 };
 
 } //namespace

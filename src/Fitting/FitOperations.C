@@ -23,7 +23,7 @@
 // See doc/OpenWork.md, item 2.
 //
 // GONE 2026-08-24 (user): Overlap3CFace<U>(b), which returned the fit basis's 3-centre face for a given
-// block scalar.  Once the face itself took BOTH axes (Integrals_Overlap3C<U,TFit>, increment 7) the helper
+// block scalar.  Once the face itself took BOTH axes (increment 7; the basis set's tables since 2026-12-30) the helper
 // was one reference cross-cast wrapped in an if constexpr, saving two lines at three call sites -- and the
 // if constexpr arm was buying nothing: the same-scalar case is a derived-to-virtual-base cast, which never
 // fails, and every call site runs once per Fock block, not in a loop.  Each site now spells its own cast.

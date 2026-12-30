@@ -367,7 +367,7 @@ template <class T> Projections tBlocked_CD<T>::Project(const BasisSet::PairProje
 template <class T> Projections tBlocked_CD<T>::ProjectNow(const BasisSet::PairProjector<dcmplx>& p) const
 {
     // THE WHOLE DENSITY PROJECTS ITSELF (the k-FOLD, user ruling 2026-11-22 "I agree A"): the blocks that can join hand the projector
-    // their orbital blocks, it vends ONE forward for them, and I apply it to their D's -- so a basis whose k-blocks collocate the same
+    // their orbital blocks and lend their D's for the one call -- so a basis whose k-blocks collocate the same
     // pair products (GPW) sums them before the grid, once.  A block that declines (zero, factored, not a D block) projects itself.
     std::vector<BasisSet::FoldBlockRef> fold;
     std::vector<BasisSet::FoldBlockD>   foldD;
@@ -386,7 +386,7 @@ template <class T> Projections tBlocked_CD<T>::ProjectNow(const BasisSet::PairPr
     else
     {
         for (const Block* b:alone) std::visit([&](const auto* c){ ro+=c->Project(p); }, b->cd);
-        if (!fold.empty()) ro+=p.ForwardBlocks(std::move(fold))->Forward(foldD);
+        if (!fold.empty()) ro+=p.ForwardBlocks(fold, foldD);
     }
     // THE IBZ STAR-AVERAGE, ONCE, ON THE SUM (as GetFourierDensity always did).  I hold the group; the BASIS owns how its
     // functions transform under one op, so the projector wraps ro as a field the group averages (a no-op on a delta /

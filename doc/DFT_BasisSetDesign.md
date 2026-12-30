@@ -107,3 +107,36 @@ and, to the controller's answer on question 4: *"Yes that sounds really good.  P
   set, `SymmetryAdaptedBasisSet_DFT` over one with the face.
 - Gone: the factories on `Orbital_DFT_IBS` and `tBasisSet`, `FirstRealDFT` / `FirstPeriodicDFT`, the GPW block's two throwing factories.
 - Measured: the full short tier against land184, 0 of 3125 compared tests moved (1e-10 Ha, iteration counts).
+
+## 7. Stage B as built (lane S, 2026-12-30)
+
+The hub diffs were approved by the user 2026-12-30: *"Approve."*  The fit is passed as a `shared_ptr`, and the user on why: *"because the
+returned object keeps the fit after the call ends." ok that settles it.*
+
+- `BasisSet_DFT<T>` gains `Overlap3C(fit)`, `Repulsion3C(fit)` and `GradOverlap3C(fit)`, each returning a `BlockedPairProjection<T>` by value.
+- `BlockedPairProjection<TFit>` (`qchem.BasisSet.BlockedPairProjection`) follows section 5 point 5.  The two maps go by the ORBITAL block's scalar,
+  as H's and D's do; the table's own scalar can differ (a real TRIM block has a real table against a delta fit, a complex one against a plane-wave
+  fit), so an entry is one of two and `Table<S>(block)` throws on the wrong one.
+- **It refuses a block it was not built from**: the same irrep label on another basis set's block throws, naming both.  Step 1 (d870f1dd1) put that
+  check on the fits first; the class carries it now, and `OneBlockSet`, step 1's holder of it, is gone.
+- The k-fold is `Contract` itself: blocks whose tables share a fold domain are summed before the grid, the rest go one by one.  `FoldedForward` is
+  gone.  The two agree to the collocation's screen (`densityEps`, which drops a term after weighting it with D: 8e-9 relative at the default 1e-10
+  on the unit rig), and to 1e-12 with the screen at 1e-15.
+- A fitter, sampler or projector takes the orbital set as its first constructor argument and asks for its tables once, there.  So the tables are
+  built at construction, no longer at the first Fock build.
+- **Public members of `BlockedPairProjection` beyond the approved draft** (the class is on the hub surface through `qchem.BasisSet`), ruled by the user
+  2026-12-30.  Kept: the constructor and `Insert` (the per-block source fills the tables), `Realizes` (does every block give this route), and the
+  free enum `ProjectionRoute` (drafted as a nested `Route`).  *"Drop them"*: `Share`, `CanPullback`, `CanVirial`, which only the unit test called.
+  `Share` also handed out a table without the fit that a delta table's closures call back into.
+- **A band path is the one place where a term meets two orbital sets.**  Its Fock matrix is on the path's blocks and the converged density on the
+  run's.  The path's basis names the run's (`GPWParams::densityBasis`), and that set's blocks join its tables.  On the run's own mesh the two sets
+  have different blocks at one k label (the run's carry star weights), so the path is then labelled on the doubled grid.  Step 1's check alone
+  would, by its rule, have refused that path (read from the code, not run); no test had a reduced mesh and a path on it.  Two gates were added to
+  `Bands.*`.
+- Found on the way, and on main before this: the +U term read its overlaps from the path's set only, so a +U band path off the run's mesh would
+  throw there (read from the code; the new gate has not been run on main, whose +U band gates are all on the mesh).  Fixed here (`OverlapOn`), because the doubled labels would have carried it to the reduced mesh.
+- Gone: `Overlap3C` / `Repulsion3C` on `Orbital_DFT_IBS`, the faces `Integrals_Overlap3C` and `Integrals_GradOverlap3C`, and the second scalar on
+  `FitContraction`.  What fills the tables is internal (`ThreeCentreSource`): an analytic fit asks the block, a delta fit builds from it.
+- Gates: `BlockedPairProjection.*` in UTLattice_BS, eight cases.  Seven errors were planted in the class one at a time (a foreign block accepted, a
+  duplicate irrep, a null table, a fold that drops the real block, unchecked list lengths, a derivative of the lead block only, a doubled real
+  adjoint), and the suite fails on each.

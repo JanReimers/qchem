@@ -2,7 +2,6 @@
 module qchem.BasisSet.RasterDensityProjector;
 import std.compat;
 import qchem.BasisSet.PairProjection;      // PairProjection<dcmplx>::applyRaw (the block's raw collocation)
-import qchem.BasisSet.Internal.FoldedForward;   // the k-fold (Route::Raw)
 import qchem.BasisSet.Internal.LevelCollocationProjector;   // my STAGE on a ladder basis (lane G option A step 2)
 import qchem.BasisSet.G_FieldEvaluator;    // G_RasterTransform (the raster's size)
 import qchem.BasisSet.G_RasterStarField;   // the real-space star field over a raster array
@@ -32,18 +31,18 @@ public:
     // FactorPays: the default (FALSE).  applyRaw has no thin-factor kernel, and the raw route's answer is the exact contraction of D
     // (what GetRhoOnGrid returned before 2026-11-19); TRUE here moved 14 SCF iteration counts in R1.0n/o (D-FACTORPAYS-DEFAULT).
 private:
-    const PairProjection<dcmplx>* itsG;   //!< borrowed: owned by the orbital basis's integral cache
+    const PairProjection<dcmplx>* itsG;   //!< borrowed: the projector's tables hold it
     size_t itsN;                          //!< the raster's point count
 };
 
 class RasterDensityProjector : public virtual PairProjector<dcmplx>
 {
 public:
-    RasterDensityProjector(std::shared_ptr<const cFIT_SF_ABS> sf, const G_RasterTransform& rt, const G_RasterStarField& star)
-        : itsSF(std::move(sf)), itsRT(&rt), itsStar(&star), itsLevels(Internal_Levels::MakeLevelCollocationProjector(itsSF)) {}
+    RasterDensityProjector(std::shared_ptr<const cFIT_SF_ABS> sf, const G_RasterTransform& rt, const G_RasterStarField& star, BlockedPairProjection<dcmplx> tables)
+        : itsSF(std::move(sf)), itsRT(&rt), itsStar(&star), itsTables(std::move(tables)), itsLevels(Internal_Levels::MakeLevelCollocationProjector(itsSF, itsTables)) {}
 
-    const qcMesh::MatrixForward<double>& Forward(const Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Raw<double>(orb);}
-    const qcMesh::MatrixForward<dcmplx>& Forward(const Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override {return Raw<dcmplx>(orb);}
+    const qcMesh::MatrixForward<double>& Forward(const Orbital_1E_IBS<double>& orb) const override {return Raw<double>(orb);}
+    const qcMesh::MatrixForward<dcmplx>& Forward(const Orbital_1E_IBS<dcmplx>& orb) const override {return Raw<dcmplx>(orb);}
     //! A density with no D: its field's own raster values (a mixer's shadow, or none for a seed).  A field without the face has no
     //! raster values to give, and sampling it here would quietly turn "raw" into "sampled" (pin 28): THROWS.
     Projections ProjectField(const DifferentiableFunction<double>& f) const override
@@ -62,14 +61,15 @@ public:
     }
     size_t NumCoefficients() const override {return itsRT->RasterSize();}
     //! THE k-FOLD: blocks whose overlap tensors share a fold domain collocate their summed density ONCE (\c applyRawFolded).
-    std::unique_ptr<MultiBlockForward> ForwardBlocks(std::vector<FoldBlockRef> blocks) const override;
+    Projections ForwardBlocks(const std::vector<FoldBlockRef>& blocks, const std::vector<FoldBlockD>& Ds) const override
+    {return itsTables.Contract(blocks, Ds, ProjectionRoute::Raw);}
     //! rho_DM raw on my fit basis's raster: a pure function of the density, so a density may keep it (\c ProjectionKey).
     std::optional<ProjectionKey> ContentKey() const override {return ProjectionKey{"raw raster", itsSF->Instance().Serial()};}
     //! \copydoc PairProjector<dcmplx>::Stage -- the level collocation, when every block collocates on a ladder over my fit basis (GPW):
     //! the raw raster is then its \c Raster finish, and the ρ̃ projector finishes the same kept levels (one collocation for both).
     const PairProjector<dcmplx>* Stage(const std::vector<FoldBlockRef>& blocks) const override
     {
-        return Internal_Levels::CollocatesOnLevels(*itsSF, blocks) ? itsLevels.get() : nullptr;
+        return itsTables.Realizes(ProjectionRoute::Levels, blocks) ? itsLevels.get() : nullptr;
     }
     //! The raw raster from the kept levels: the XC feed's assembly onto the finest raster (\c LevelFinish::Raster).
     Projections Finish(const Projections& staged) const override
@@ -95,13 +95,13 @@ public:
     }
 
 private:
-    template <class U> const RawRasterForward<U>& Raw(const Orbital_DFT_IBS<U,dcmplx>& orb) const
+    template <class U> const RawRasterForward<U>& Raw(const Orbital_1E_IBS<U>& orb) const
     {
         auto& cache=Cache<U>();
         std::lock_guard<std::mutex> lock(itsCacheLock.m);
         return cache.GetOrFill(orb.Instance(), [&]
         {
-            const PairProjection<dcmplx>& g=orb.Overlap3C(*itsSF);
+            const PairProjection<dcmplx>& g=itsTables.template Table<dcmplx>(orb);
             if (!g.applyRaw)
                 throw std::logic_error("RasterDensityProjector: the orbital block '"+orb.Name()+"' has no raw collocation on the raster of '"
                                        +itsSF->Name()+"' -- the setup built a raster projector for a lineage without the raw route "
@@ -115,20 +115,16 @@ private:
     std::shared_ptr<const cFIT_SF_ABS> itsSF;     //!< the plane-wave fit basis whose raster this is
     const G_RasterTransform*           itsRT;     //!< ...its raster
     const G_RasterStarField*           itsStar;   //!< ...and how the raster's voxels transform
+    BlockedPairProjection<dcmplx>      itsTables; //!< the orbital blocks' overlap tables against the fit basis
     std::shared_ptr<const PairProjector<dcmplx>> itsLevels;   //!< my stage (the level collocation on itsSF)
     mutable InstanceSlotMap<RawRasterForward<double>> itsRawR;   //!< real TRIM blocks
     mutable InstanceSlotMap<RawRasterForward<dcmplx>> itsRawC;   //!< Bloch blocks
     qchem::LazyLock itsCacheLock;
 };
 
-std::unique_ptr<MultiBlockForward> RasterDensityProjector::ForwardBlocks(std::vector<FoldBlockRef> blocks) const
-{
-    return Internal_Fold::MakeFoldedForward(*this, *itsSF, Internal_Fold::Route::Raw, std::move(blocks));
-}
-
 } //anon
 
-std::unique_ptr<PairProjector<dcmplx>> MakeRasterDensityProjector(std::shared_ptr<const cFIT_SF_ABS> sf)
+std::unique_ptr<PairProjector<dcmplx>> MakeRasterDensityProjector(const BasisSet_DFT<dcmplx>& orbitals, std::shared_ptr<const cFIT_SF_ABS> sf)
 {
     if (!sf) throw std::logic_error("MakeRasterDensityProjector: no fit basis");
     // The factory gathers the two faces of the same object (CLAUDE.md "constructors pass concrete objects").
@@ -136,7 +132,8 @@ std::unique_ptr<PairProjector<dcmplx>> MakeRasterDensityProjector(std::shared_pt
     if (!rt) throw std::logic_error("MakeRasterDensityProjector: the fit basis '"+sf->Name()+"' has no raster (G_RasterTransform)");
     auto* star=dynamic_cast<const G_RasterStarField*>(sf.get());
     if (!star) throw std::logic_error("MakeRasterDensityProjector: the fit basis '"+sf->Name()+"' cannot star-average its raster (G_RasterStarField)");
-    return std::make_unique<RasterDensityProjector>(std::move(sf), *rt, *star);
+    auto tables=orbitals.Overlap3C(sf);
+    return std::make_unique<RasterDensityProjector>(std::move(sf), *rt, *star, std::move(tables));
 }
 
 } //namespace

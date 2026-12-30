@@ -32,7 +32,7 @@ void DensitySamplerBase::RequireSampled(const ρ* cd, size_t sampled, const char
 // raster-backed one carries the FFT transforms and keys the 3-centre tensor -> pair.  One decision, taken
 // once, and latched for the run by the simple fact that the Hamiltonian builds this object once.
 std::shared_ptr<const DensitySampler>
-MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source, std::shared_ptr<const qcMesh::SitePartition> sites,
+MakeDensitySampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source, std::shared_ptr<const qcMesh::SitePartition> sites,
                    const SamplingAccuracy& accuracy, BasisSet::FoldPlan folds)
 {
     assert(fb);
@@ -52,8 +52,8 @@ MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCS
         if (source.fromDM)
             throw std::invalid_argument("MakeDensitySampler: policy.xcFromDM is not wired on the raster (pair / projected) route -- its rho "
                 "comes from the ball, not from a projector, so the retained-D repair needs its own design.  Use the delta/singles quadrature for it.");
-        if (ball && ball->HoldsEveryOrbitalPair()) raster=std::make_shared<const ProjectedDensitySampler>(fb, sites);
-        else                                       raster=std::make_shared<const PairDensitySampler>(fb, std::move(sites));
+        if (ball && ball->HoldsEveryOrbitalPair()) raster=std::make_shared<const ProjectedDensitySampler>(orbitals, fb, sites);
+        else                                       raster=std::make_shared<const PairDensitySampler>(orbitals, fb, std::move(sites));
         // A POINT SET handed in with a ball (a Becke mesh, I3): XC is evaluated there, on top of the raster strategy's exact pair -- ONLY where
         // the ball holds every pair, so its synthesis IS rho[D].  Over GPW orbitals it would be the raster's rho[D] truncated to the ball: no
         // path may project rho before XC (pin 28, the rho axis retired 2026-11-15).
@@ -66,42 +66,42 @@ MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCS
         }
         return raster;
     }
-    return std::make_shared<const SinglesDensitySampler>(fb, std::move(quad), source, std::move(sites), accuracy, std::move(folds));
+    return std::make_shared<const SinglesDensitySampler>(orbitals, fb, std::move(quad), source, std::move(sites), accuracy, std::move(folds));
 }
 
 std::shared_ptr<const DensitySampler>
-MakeAuxiliaryFitSampler(const fitbasis_t& delta, BasisSet::FitQuadrature points, const LatticeSummedSet& a1, const XCSourceRoute& source,
+MakeAuxiliaryFitSampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, const fitbasis_t& delta, BasisSet::FitQuadrature points, const LatticeSummedSet& a1, const XCSourceRoute& source,
                         const SamplingAccuracy& accuracy, BasisSet::FoldPlan folds)
 {
     if (!points.GetMesh()) throw std::logic_error("MakeAuxiliaryFitSampler: the periodic A1 fit needs the XC point set");
     if (!delta) throw std::logic_error("MakeAuxiliaryFitSampler: the periodic A1 fit samples rho[D] through the delta basis on the XC points");
     auto fit=std::make_shared<const GaussianFitSpace>(a1, points);
-    auto inner=MakeDensitySampler(delta, points, source, {}, accuracy, std::move(folds));
+    auto inner=MakeDensitySampler(orbitals, delta, points, source, {}, accuracy, std::move(folds));
     return std::make_shared<const FittedPotentialDensitySampler>(fit, inner);
 }
 
 std::shared_ptr<const tDensitySampler<double>>
-MakeDensitySampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds)
+MakeDensitySampler(const BasisSet::BasisSet_DFT<double>& orbitals, const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds)
 {
     assert(fb);
     // A non-orthogonal (A1) fit's projection P rho is not rho[D]: it never reaches XC (pin 28; its projected strategy is deleted with the rho
     // axis, 2026-11-15).  The A1 cell is the fitted-potential sampler, which samples rho[D] through the delta basis.
     (void)BasisSet::RequireDiagonalMetric(fb, "MakeDensitySampler (a non-orthogonal fit would hand XC its projection P rho, not rho[D], "
                                               "doc/Pins.md pin 28 -- its cell is MakeFittedPotentialSampler)");   // R1.0: the admission
-    return std::make_shared<const tSinglesDensitySampler<double>>(fb, std::move(quad), XCSourceRoute{}, nullptr, SamplingAccuracy{}, std::move(folds));
+    return std::make_shared<const tSinglesDensitySampler<double>>(orbitals, fb, std::move(quad), XCSourceRoute{}, nullptr, SamplingAccuracy{}, std::move(folds));
 }
 
 std::shared_ptr<const tDensityGradientSampler<double>>
-MakeDensityGradientSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds)
+MakeDensityGradientSampler(const BasisSet::BasisSet_DFT<double>& orbitals, const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds)
 {
     if (!fb) throw std::logic_error("MakeDensityGradientSampler: no fit basis");
     (void)BasisSet::RequireDiagonalMetric(fb, "MakeDensityGradientSampler (only the delta route samples the density gradient, GGA stage 2)");
     if (!quad.GetMesh()) throw std::invalid_argument("MakeDensityGradientSampler: the delta basis needs its quadrature (the XC points)");
-    return std::make_shared<const tSinglesGradientSampler<double>>(fb, std::move(quad), std::move(folds));
+    return std::make_shared<const tSinglesGradientSampler<double>>(orbitals, fb, std::move(quad), std::move(folds));
 }
 
 std::shared_ptr<const DensityGradientSampler>
-MakeDensityGradientSampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source, BasisSet::FoldPlan folds,
+MakeDensityGradientSampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source, BasisSet::FoldPlan folds,
                            std::shared_ptr<const qcMesh::SitePartition> sites)
 {
     if (source.fromDM)
@@ -118,15 +118,15 @@ MakeDensityGradientSampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, c
         if (quad.GetMesh())
             throw std::invalid_argument("MakeDensityGradientSampler: the plane-wave ball at a point set is not a GGA route -- the delta fit on "
                                         "those points is (doc/Pins.md pin 28)");
-        return std::make_shared<const PairGradientSampler>(fb, std::move(sites));
+        return std::make_shared<const PairGradientSampler>(orbitals, fb, std::move(sites));
     }
     (void)BasisSet::RequireDiagonalMetric(fb, "MakeDensityGradientSampler (only the delta route samples the density gradient, GGA stage 3)");
     if (!quad.GetMesh()) throw std::invalid_argument("MakeDensityGradientSampler: the delta basis needs its quadrature (the XC points)");
-    return std::make_shared<const SinglesGradientSampler>(fb, std::move(quad), std::move(folds));
+    return std::make_shared<const SinglesGradientSampler>(orbitals, fb, std::move(quad), std::move(folds));
 }
 
 std::shared_ptr<const tDensitySampler<double>>
-MakeFittedPotentialSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& delta, BasisSet::FitQuadrature points,
+MakeFittedPotentialSampler(const BasisSet::BasisSet_DFT<double>& orbitals, const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& delta, BasisSet::FitQuadrature points,
                            const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fit)
 {
     if (!fit) throw std::logic_error("MakeFittedPotentialSampler: no fit basis");
@@ -137,15 +137,15 @@ MakeFittedPotentialSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& d
         throw std::logic_error("MakeFittedPotentialSampler: the fit basis "+fit->Name()+" cannot evaluate its functions at points (Evaluatable_IBS)");
     auto eval=[fit](const rvec3vec_t& R) {return rmat_t((*dynamic_cast<const BasisSet::Evaluatable_IBS<double>*>(fit.get()))(R));};
     auto space=std::make_shared<const GaussianFitSpace>(metric->Overlap().Ref(), eval, points, "the A1 Gaussian set", fit->Forces());
-    return std::make_shared<const tFittedPotentialDensitySampler<double>>(space, MakeDensitySampler(delta, std::move(points)));
+    return std::make_shared<const tFittedPotentialDensitySampler<double>>(space, MakeDensitySampler(orbitals, delta, std::move(points)));
 }
 
 std::shared_ptr<const tDensitySampler<double>>
-MakeMultipoleFittedPotentialSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& delta, BasisSet::FitQuadrature points,
+MakeMultipoleFittedPotentialSampler(const BasisSet::BasisSet_DFT<double>& orbitals, const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& delta, BasisSet::FitQuadrature points,
                                     std::shared_ptr<const qcMesh::SiteMultipoles> sites)
 {
     auto space=std::make_shared<const MultipoleFitSpace>(std::move(sites), points);
-    return std::make_shared<const tFittedPotentialDensitySampler<double>>(space, MakeDensitySampler(delta, std::move(points)));
+    return std::make_shared<const tFittedPotentialDensitySampler<double>>(space, MakeDensitySampler(orbitals, delta, std::move(points)));
 }
 
 } //namespace

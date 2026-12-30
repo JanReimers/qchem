@@ -35,11 +35,12 @@ namespace qchem::ChargeDensity
 // It carries the fit basis (quadrature + collocation key + Overlap3C key) and, for the BALL fallback only,
 // an ortho scalar fitter over it.  No grid announcement here: the fit basis self-reports at ITS
 // construction, role-labeled (user ruling 2026-08-16).
-PairDensitySampler::PairDensitySampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites)
+PairDensitySampler::PairDensitySampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites)
     : itsFitBasis(std::move(fb))
+    , itsTables(orbitals.Overlap3C(itsFitBasis))
     , itsSiteIntegrals(std::move(sites))
-    , itsRhoProjector(BasisSet::MakeGSpaceDensityProjector(itsFitBasis, "xc: rho-tilde IBZ star-average (SymmetrizeGMap)"))
-    , itsRasterProjector(BasisSet::MakeRasterDensityProjector(itsFitBasis))
+    , itsRhoProjector(BasisSet::MakeGSpaceDensityProjector(orbitals, itsFitBasis, "xc: rho-tilde IBZ star-average (SymmetrizeGMap)"))
+    , itsRasterProjector(BasisSet::MakeRasterDensityProjector(orbitals, itsFitBasis))
 {
     assert(itsFitBasis);
 }
@@ -352,7 +353,6 @@ template <class U> hmat_t<U> PairDensitySampler::MatrixT(const tobs_t<U>* bs, co
     assert((itsRhoVersion!=size_t(-1) || itsPolVersion!=size_t(-1))
            && "PairDensitySampler::Matrix before RefreshForDensity: the adjoint must follow the collocation that "
               "fixed the route");
-    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<U,dcmplx>>(*bs, "PairDensitySampler", "basis "+bs->GetID());   // genuine "is it?" cross-cast (throws)
     // ★ THE ADJOINT FOLLOWS THE LINEAGE'S CAPABILITY; rho follows the DENSITY's.  They differ on exactly
     // one iteration and the design already grants it: a matrix-free SEED has no D to collocate, so it can
     // only sample BALL, while the route latch exempts it and iteration 0's energy is discarded anyway.
@@ -375,7 +375,7 @@ template <class U> hmat_t<U> PairDensitySampler::MatrixT(const tobs_t<U>* bs, co
     // than as the tensor, so this function no longer names `applyRawAdjoint` or `PairProjection` at all.  The
     // tensor is dcmplx whichever scalar the BLOCK is (a real TRIM block contracts against the run's complex
     // fit axis, 3c-3), so the narrow stays here.
-    if (const qcMesh::MatrixAdjoint<dcmplx>* adj=BlockAdjoint(orb))
+    if (const qcMesh::MatrixAdjoint<dcmplx>* adj=BlockAdjoint(*bs))
         return blazem::NarrowExact<U>(adj->Adjoint(v));
     // A block with no raw pair is a plane-wave lineage, and MakeDensitySampler sends that to the PROJECTED strategy (V-XC-ONE-TERM
     // step 2, 2026-11-09): the ball fit of v that used to answer here lives there now.  Reaching this is a factory defect.
@@ -392,16 +392,16 @@ template <class U> hmat_t<U> PairDensitySampler::MatrixT(const tobs_t<U>* bs, co
 // construction rather than by the caller remembering which to use.
 //
 // ⚠ The view is CACHED per block because the face returns a reference and a ScreenedMatrixIntegrator
-// BORROWS its PairProjection; a temporary would dangle on use.  The tensor itself is the basis's own cached
-// one, and the coefficient axis (a raster-sized vector the rule never reads, RasterSize doubles) is ONE vector
+// BORROWS its PairProjection; a temporary would dangle on use.  The tensor itself is the orbital set's
+// table, and the coefficient axis (a raster-sized vector the rule never reads, RasterSize doubles) is ONE vector
 // shared by every block's view, so this map holds a view per block, not a table.
 template <class U> const qcMesh::MatrixAdjoint<dcmplx>*
-PairDensitySampler::BlockAdjoint(const BasisSet::Orbital_DFT_IBS<U,dcmplx>& orb) const
+PairDensitySampler::BlockAdjoint(const BasisSet::Orbital_1E_IBS<U>& orb) const
 {
     std::lock_guard<std::mutex> lock(itsAdjLock.m);  // k-block workers (KAxisPlan P1): the ↑ and ↓ pairs share a block
     const auto& view=itsAdj.GetOrFill(orb.Instance(), [&]() -> std::optional<ScreenedMatrixIntegrator<dcmplx>>
     {
-        const PairProjection<dcmplx>& g=orb.Overlap3C(*itsFitBasis);
+        const PairProjection<dcmplx>& g=itsTables.Table<dcmplx>(orb);
         if (!g.applyRawAdjoint) return std::nullopt;     // a plane-wave lineage: the ball fit answers instead
         const BasisSet::G_RasterTransform& r=Raster();
         if (!itsAdjAxis) itsAdjAxis=std::make_shared<const rvec_t>(r.RasterSize(), 0.0);   // sizes the coefficient axis; the RULE does the sum
@@ -431,9 +431,7 @@ template <class U> chmat_t WidenD(const hmat_t<U>& D)
 
 template <class U> const PairProjection<dcmplx>* PairDensitySampler::RawDerivativeTensor(const tobs_t<U>* bs) const
 {
-    const auto* orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,dcmplx>*>(bs);   // abstract -> abstract: a block without the DFT tier refuses
-    if (!orb) return nullptr;
-    const PairProjection<dcmplx>& g=orb->Overlap3C(*itsFitBasis);
+    const PairProjection<dcmplx>& g=itsTables.Table<dcmplx>(*bs);
     return (g.applyRawAdjointPullback && g.applyRawAdjointVirial) ? &g : nullptr;
 }
 bool PairDensitySampler::CanPullbackMatrix(const cobs_t* bs) const {return RawDerivativeTensor(bs)!=nullptr;}
@@ -476,8 +474,8 @@ namespace qchem::ChargeDensity
 {
 // ---- PairGradientSampler: the raster GGA (the derivation is at BasisSet::G_RasterSpectralDerivative) ---------------------------------
 
-PairGradientSampler::PairGradientSampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites)
-    : PairDensitySampler(fb, std::move(sites))
+PairGradientSampler::PairGradientSampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites)
+    : PairDensitySampler(orbitals, fb, std::move(sites))
     , itsSpectral(dynamic_cast<const BasisSet::G_RasterSpectralDerivative*>(fb.get()))   // abstract -> abstract
 {
     if (!itsSpectral)

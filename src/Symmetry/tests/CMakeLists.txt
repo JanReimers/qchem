@@ -17,6 +17,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    FaceMissingQN.C      # R4 gate: a QN accessor asked of another family's label is a FaceMissing naming it (lane G 2026-12-12)
    StructureSymmetryUT.C      # one object behind two faces: found groups pass whole, and what is no group is refused
    SymmetryRelatedAtomsUT.C   # each atom's image, orbits, site rotations, averages, and the refusals
+   SymmetryRelatedPointsUT.C  # the points of a mesh in sets, and the means over them against the sums over the whole group
    SymmetricMovesUT.C   # the displacements and strains that keep the symmetry, against the group averages
    SymmetryAxesUT.C     # a molecule's perpendicular axes, sharpened on the atoms, and the refusals
    StarTableUT.C        # the cached star table against the per-op averages it replaces (lane B star-table landing)

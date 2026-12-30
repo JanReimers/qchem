@@ -19,7 +19,7 @@ export module qchem.ChargeDensity.Internal.DensitySampler;
 import std.compat;
 export import qchem.ChargeDensity.DensitySampler;   // the abstract face these realise
 import qchem.BasisSet.Fit_Types;
-import qchem.BasisSet.Orbital_DFT_IBS;      // the fit-basis faces + FitQuadrature
+import qchem.BasisSet;                      // BasisSet_DFT (the orbital set a strategy is built with), the fit-basis faces
 import qchem.BasisSet.Orbital_1E_IBS;       // Orbital_1E_IBS<double>: the periodic A1 Gamma block (GaussianFitSpace)
 import qchem.BasisSet.G_FieldEvaluator;     // G_RasterTransform -- the pair route asks its raster for size/quadrature
 import qchem.BasisSet.G_RasterSpectralDerivative;   // the raster's spectral gradient / divergence (the raster GGA, lane S 2026-12-09)
@@ -37,7 +37,6 @@ import qchem.Mesh.SitePartition;            // SitePartition / SiteShares: the r
 import qchem.Symmetry.Lattice_3D.Fold;      // Fold + SymmetrizeValues (the Becke rho star-average, §6a W1)
 import qchem.Symmetry;                      // sym_t / SymMap
 import qchem.SlotMap;                       // InstanceSlotMap: the per-block adjoint views, by the block's instance
-import qchem.BasisSet.GradOverlap3C;   // the δ basis's gradient 3-centre overlap (GGA stage 2)
 import qchem.BasisSet.PairProjection;  // ScreenedMatrixIntegrator -- the pair route's MatrixAdjoint view
 import qchem.BasisSet.GSpaceDensityProjector;
 import qchem.BasisSet.IrrepFold;   // FoldPlan: which blocks fold, handed in by the factory that built them (D-KFOLDABLE-CAST)
@@ -127,10 +126,11 @@ public:
     //! the delta fit), so \c SiteIntegrals still answers; an atom-centred mesh answers from its blocks and never asks it.
     //! \a accuracy: what the run states for a Fourier series sampled on my points (the rho-tilde sampler, step 2), the seed of MY sampling
     //! slot (\c FourierTarget); unset (the default) = the step-1 fixed tolerance.
+    //! \a orbitals: the basis set whose blocks I serve; my fitters take its 3-centre tables against the fit basis here.
     //! \a folds: which of the blocks I will be handed fold together (\c BasisSet::FoldPlan), from the factory that built them (the
     //! plane-wave Hamiltonian's, D-KFOLDABLE-CAST; the molecular term factory's for SALC blocks, D-IRREPFOLD-SALC); empty (the default) =
     //! every block goes alone, as an unblocked molecule's and an atom's do.
-    tSinglesDensitySampler(fit_t, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={},
+    tSinglesDensitySampler(const BasisSet::BasisSet_DFT<T>& orbitals, fit_t, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={},
                            std::shared_ptr<const qcMesh::SitePartition> sites={}, const SamplingAccuracy& accuracy={},
                            BasisSet::FoldPlan folds={});
     double Integrate(const rvec_t& f) const override;
@@ -278,9 +278,11 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     const BasisSet::PairProjector<T>* itsForward=nullptr;            //!< itsScalarFitter's matrix forward, checked once in the ctor
     //! The FIELD fits \c MatrixT contracts against: one fitter per distinct v (an iteration asks with v_up and v_dn), so
     //! concurrent Fock blocks (OOD V1.41 / doc/KAxisPlan.md P2) never refit a fitter another block is reading.  A slot is
-    //! recycled only when no block holds its fitter; v is compared exactly (the fit is re-done only when v CHANGES).
+    //! recycled only when no block holds its fitter; v is compared exactly (the fit is re-done only when v CHANGES).  The kFieldFits
+    //! fitters are made at construction, where the orbital basis set is at hand (they share its tables).
     struct FieldFit { rvec_t v; std::shared_ptr<Fitting::DeltaScalarFit<T>> fitter; };
     mutable std::vector<FieldFit> itsFieldFits;
+    mutable std::vector<std::shared_ptr<Fitting::DeltaScalarFit<T>>> itsUnusedFits;   //!< made, and not yet fitted to any v
     qchem::LazyLock               itsFieldFitsLock;
     static constexpr size_t       kFieldFits=2;   //!< the two spin channels of one iteration
     std::shared_ptr<const Fitting::DeltaScalarFit<T>> FitFor(const rvec_t& v) const;
@@ -355,7 +357,7 @@ public:
 
 //! \brief THE GRADIENT PROJECTOR (GGA stages 2-3): the density's ONE operation (\c ρ::Project) onto the δ basis's GRADIENT
 //! 3-centre overlap, so \f$\nabla\rho\f$ at the points comes off the density exactly as \f$\rho\f$ does -- the density contracts its own D, and
-//! no density face changes.  Its coefficient axis is 3N long, component-major (\c BasisSet::Integrals_GradOverlap3C).  Per block it vends the
+//! no density face changes.  Its coefficient axis is 3N long, component-major (\c BasisSet_DFT::GradOverlap3C).  Per block it vends the
 //! forward + adjoint PAIR (\c ScreenedMatrixIntegrator over the tensor), so the gradient half of H is the exact transpose of what sampled it.
 //! A density with no D (the seed) projects its FIELD: the field's own analytic gradient at the points.  The \c Forward overloads are each
 //! lineage's block faces (CRTP, as \c DeltaAxisFitFaces), so the periodic projector serves the Bloch AND the real TRIM blocks.
@@ -364,16 +366,16 @@ template <class Self> class GradProjectorFaces<Self,double>
     : public virtual BasisSet::PairProjector<double>
 {
 public:
-    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override
+    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_1E_IBS<double>& orb) const override
         {return static_cast<const Self&>(*this).template Integrator<double>(orb);}
 };
 template <class Self> class GradProjectorFaces<Self,dcmplx>
     : public virtual BasisSet::PairProjector<dcmplx>
 {
 public:
-    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& orb) const override
+    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_1E_IBS<double>& orb) const override
         {return static_cast<const Self&>(*this).template Integrator<double>(orb);}
-    const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override
+    const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_1E_IBS<dcmplx>& orb) const override
         {return static_cast<const Self&>(*this).template Integrator<dcmplx>(orb);}
 };
 
@@ -381,10 +383,10 @@ template <class T> class DeltaGradientProjector
     : public GradProjectorFaces<DeltaGradientProjector<T>,T>
 {
 public:
-    //! \a fb must have the gradient face (THROWS \c invalid_argument otherwise); \a mesh is its quadrature (one point per function).
-    DeltaGradientProjector(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fb, const qcMesh::Mesh& mesh);
+    //! \a orbitals gives the gradient tables against \a fb (THROWS when \a fb has no gradient); \a mesh is its quadrature (one point per function).
+    DeltaGradientProjector(const BasisSet::BasisSet_DFT<T>& orbitals, std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fb, const qcMesh::Mesh& mesh);
     //! The block's forward + adjoint pair over its gradient tensor (\a U the block scalar), cached for the run (geometry-fixed).
-    template <class U> const ScreenedMatrixIntegrator<U>& Integrator(const BasisSet::Orbital_DFT_IBS<U,T>& orb) const;
+    template <class U> const ScreenedMatrixIntegrator<U>& Integrator(const BasisSet::Orbital_1E_IBS<U>& orb) const;
     //! \f$\nabla f(r_g)\f$, component-major: the field's own gradient (\c DifferentiableFunction::Gradient: every density has one, so no cast) at each point.
     Projections ProjectField(const DifferentiableFunction<double>& f) const override;
     size_t NumCoefficients() const override {return 3*itsPoints.size();}
@@ -394,7 +396,8 @@ private:
         if constexpr (std::is_same_v<U,double>) return itsIntR;
         else                                    return itsIntC;
     }
-    std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>          itsFit;    //!< co-owned: the tensors' closures capture its tables
+    std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>          itsFit;    //!< co-owned: the δ basis
+    BasisSet::BlockedPairProjection<T>                      itsTables; //!< the orbital set's gradient 3-centre overlaps with it
     rvec3vec_t                                              itsPoints;
     std::shared_ptr<const rvec_t>                           itsW3;     //!< the mesh weights, tiled once per component (\c Integrate only)
     InstanceSlotMap<ScreenedMatrixIntegrator<double>>       itsIntR;
@@ -414,7 +417,7 @@ template <class T, class Base=tSinglesDensitySampler<T>> class tSinglesGradientS
     , public virtual tTransitionGradientSampler<T>   // the GGA response, either block scalar (lane A 2026-12-19)
 {
 public:
-    tSinglesGradientSampler(typename tSinglesDensitySampler<T>::fit_t fit, BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds={});
+    tSinglesGradientSampler(const BasisSet::BasisSet_DFT<T>& orbitals, typename tSinglesDensitySampler<T>::fit_t fit, BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds={});
     using Base::Matrix;
     //! \f$\rho=\rho_\uparrow+\rho_\downarrow\f$ off the spin cache (never the base's scalar cache: see the class note).
     const rvec_t& Rho(const ρ* cd) const [[clang::lifetimebound]] override;
@@ -525,12 +528,13 @@ class PairDensitySampler
 {
 public:
     typedef std::shared_ptr<const BasisSet::cFIT_SF_ABS> fbs_t;
+    //! \a orbitals: the basis set whose blocks I serve (its 3-centre tables against \a fb are taken here).
     //! \a fb is the raster-backed \f$v_{xc}\f$ fit basis from \c CreateVxcFitBasisSet: it supplies the
     //! quadrature (\c BasisSet::Quadrature), keys the density's collocation and the orbital's
     //! \c Overlap3C, and -- on the BALL fallback -- backs the ortho scalar fitter built here.  \a sites: the structure's site
     //! partition (its \c qcMesh::MeshMaker's), through which \c SiteIntegrals answers on a raster that has no site blocks; null = no
     //! partition known, and \c SiteIntegrals answers empty (the caller treats that as "this run cannot answer").
-    explicit PairDensitySampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites={});
+    PairDensitySampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites={});
     ~PairDensitySampler();
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
@@ -602,7 +606,8 @@ private:
     //! the two routes minimise DIFFERENT discrete functionals, so switching mid-SCF moves the target).
     void LatchRoute(const ρ* cd, bool isRaw) const;
 
-    fbs_t itsFitBasis;      //!< the raster fit basis: quadrature, collocation key, Overlap3C key
+    fbs_t itsFitBasis;      //!< the raster fit basis: the quadrature
+    BasisSet::BlockedPairProjection<dcmplx> itsTables;   //!< the orbital set's 3-centre overlaps with it (my adjoint; the projectors hold a share)
     RasterSiteIntegrals itsSiteIntegrals;   //!< the site partition at my voxels (no partition: SiteIntegrals answers empty)
     //! The seed's ρ̃ on this basis (iteration 0 only: a matrix-free seed has no D to collocate).  The ball ADJOINT is gone from this
     //! strategy (V-XC-ONE-TERM step 2): a plane-wave lineage runs on \c ProjectedDensitySampler.
@@ -631,7 +636,7 @@ private:
     //! it has functions, so a caller holding a raster array must ask the raster (2026-08-23).
     const BasisSet::G_RasterTransform& Raster() const;
     //! \brief MY ADJOINT HALF for one orbital block -- null when this lineage has no raw pair (then the
-    //! BALL fallback answers).  The \c PairProjection behind it is the basis's own cached tensor; the view is
+    //! BALL fallback answers).  The \c PairProjection behind it is the orbital set's table (\c itsTables); the view is
     //! cached HERE, keyed by block, because the face hands back a reference and the view borrows.
     //!
     //! ★ I HOLD THE ADJOINT AND NOTHING ELSE (2026-09-09, user: *"nobody should need both sides"*).  The
@@ -642,7 +647,7 @@ private:
     //! \note A template MEMBER defined in the implementation unit, like \c MatrixT beside it: both
     //! instantiations are used in that same TU, so no explicit instantiation is needed.
     template <class U> const qcMesh::MatrixAdjoint<dcmplx>*
-    BlockAdjoint(const BasisSet::Orbital_DFT_IBS<U,dcmplx>& orb) const;
+    BlockAdjoint(const BasisSet::Orbital_1E_IBS<U>& orb) const;
     //! Per block, by the block's INSTANCE (lane H 2026-11-15: by its spatial symmetry, two blocks of equal symmetry got the first one's
     //! view).  Empty for a block with no raw pair (a plane-wave lineage), so that answer is asked once too.
     mutable InstanceSlotMap<std::optional<ScreenedMatrixIntegrator<dcmplx>>> itsAdj;
@@ -670,7 +675,7 @@ class PairGradientSampler
     , public virtual DensityGradientSampler
 {
 public:
-    explicit PairGradientSampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites={});
+    PairGradientSampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites={});
     using PairDensitySampler::Matrix;
     using PairDensitySampler::CanPullbackMatrix;
     using PairDensitySampler::MakeMatrixPullback;
@@ -741,8 +746,9 @@ class ProjectedDensitySampler
 {
 public:
     typedef std::shared_ptr<const BasisSet::cFIT_SF_ABS> fbs_t;
+    //! \a orbitals: the basis set whose blocks I serve (its 3-centre tables against \a fb are taken here).
     //! \a fb must be raster-backed (\c G_RasterTransform): the raster is where \f$P\rho\f$ is evaluated and integrated.
-    explicit ProjectedDensitySampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites={});
+    ProjectedDensitySampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites={});
     //! \copydoc PairDensitySampler::SiteIntegrals
     rvec_t SiteIntegrals(const rvec_t& f) const override;
     ~ProjectedDensitySampler();

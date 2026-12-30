@@ -242,6 +242,7 @@ rmesh_t MolecularNonlinearMesh(const st_t& st, const rbs_t* bs, MolecularTermCon
         throw std::invalid_argument(std::string("MolecularVxcTerm: xc.rho fit on the ")+(resolved==VxcFit::Multipole ? "multipole" : "A1")
                                     +" Vxc fit -- the fit is incomplete, so P rho is not rho[D], and XC must see rho[D] (doc/Pins.md pin 28; "
                                      "the rho axis retired 2026-11-15)");
+    const auto& orbitals=BasisSet::RequireDFT(bs, "MolecularNonlinearMesh");
     BasisSet::FitQuadrature quad=share.Quadrature();   // shared with a δ-fit Hartree term on the same mesh (P2)
     // The δ basis on the XC points: the whole term on the δ cell, the inner strategy of a fitted-potential one.  It is the share's:
     // one Φ table per block for the whole Hamiltonian (P2).
@@ -259,7 +260,7 @@ rmesh_t MolecularNonlinearMesh(const st_t& st, const rbs_t* bs, MolecularTermCon
             qchem::report::Set("lMax", lMax);
             return makeDelta();
         });
-        auto sampler=ChargeDensity::MakeMultipoleFittedPotentialSampler(delta, quad, MakeSiteMultipoles(st, *quad.GetMesh(), mp, lMax));
+        auto sampler=ChargeDensity::MakeMultipoleFittedPotentialSampler(orbitals, delta, quad, MakeSiteMultipoles(st, *quad.GetMesh(), mp, lMax));
         RequireForcedWithinG(*sampler, quad.GetMesh().get(), *st);
         return sampler;
     }
@@ -273,7 +274,7 @@ rmesh_t MolecularNonlinearMesh(const st_t& st, const rbs_t* bs, MolecularTermCon
             if (!built) qchem::report::Set("sharedWith", "Vee_Fit");
             return d;
         }
-        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(BasisSet::RequireDFT(bs, "MolecularNonlinearMesh").CreateVxcFitBasisSet(st.get(), resolved, {.quad=&quad, .raster={.cover=mp.relCutoff}}));
+        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(orbitals.CreateVxcFitBasisSet(st.get(), resolved, {.quad=&quad, .raster={.cover=mp.relCutoff}}));
     });
     const auto points=quad.GetMesh();   // held past the move: the point set answers for itself
     // THE METRIC picks the sampler (R1.0, a visitor: no type test).  Diagonal: the fit's points ARE the sampling (δ singles).  A solve:
@@ -287,12 +288,12 @@ rmesh_t MolecularNonlinearMesh(const st_t& st, const rbs_t* bs, MolecularTermCon
     fb->AcceptMetric(metric);
     if (metric.diagonal)
     {
-        auto sampler=ChargeDensity::MakeDensitySampler(fb, std::move(quad), FoldPlanOf(bs));   // a SALC basis's irreps fold (D-IRREPFOLD-SALC)
+        auto sampler=ChargeDensity::MakeDensitySampler(orbitals, fb, std::move(quad), FoldPlanOf(bs));   // a SALC basis's irreps fold (D-IRREPFOLD-SALC)
         RequireForcedWithinG(*sampler, points.get(), *st);
         return sampler;
     }
     const auto delta=BuildTermFit<BasisSet::rFIT_SF_ABS>("Vxc_DFT", "Vxc points", makeDelta);
-    auto sampler=ChargeDensity::MakeFittedPotentialSampler(delta, quad, fb);
+    auto sampler=ChargeDensity::MakeFittedPotentialSampler(orbitals, delta, quad, fb);
     RequireForcedWithinG(*sampler, points.get(), *st);
     return sampler;
 }
@@ -315,7 +316,7 @@ rgmesh_t MolecularGradientMesh(const st_t& st, MolecularTermContext& share, XCRo
         return d;
     });
     const auto points=quad.GetMesh();   // held past the move
-    auto sampler=ChargeDensity::MakeDensityGradientSampler(fb, std::move(quad), FoldPlanOf(share.Basis()));   // as the LDA's
+    auto sampler=ChargeDensity::MakeDensityGradientSampler(BasisSet::RequireDFT(share.Basis(), "MolecularGradientMesh"), fb, std::move(quad), FoldPlanOf(share.Basis()));   // as the LDA's
     RequireForcedWithinG(*sampler, points.get(), *st);
     return sampler;
 }
@@ -345,17 +346,18 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
         qchem::report::Set("coulombRoute", "exact four-centre J");
         return rTerm::Of(new Vee_HF);
     }
+    const auto& orbitals=BasisSet::RequireDFT(bs, "MakeCoulombTerm");
     if (UsesCoulombFitBasis(coulomb))
     {
         Vee_FitDunlap::fbs_t fb=BuildTermFit<BasisSet::rFIT_CD_ABS>("Vee_Fit_Dunlap", "Hartree ρ fit",
-            [&]{return OneCoulombFit(coulombFit, [&]{return BasisSet::RequireDFT(bs, "MakeCoulombTerm").CreateCDFitBasisSet(st.get(), {});});});
+            [&]{return OneCoulombFit(coulombFit, [&]{return orbitals.CreateCDFitBasisSet(st.get(), {});});});
         // Dunlap needs a Coulomb METRIC, so a δ basis (none) cannot reach it: the route enum picks the fit, and this branch only
         // ever builds the Gaussian one.  Ruling (g)'s "refuse Dunlap on a δ basis" has no deck path to fire on today.
         // The constraint axis (V-FIT-AXES), resolved by the policy layer; an unresolved Auto (an atom, a test) is Dunlap's, constrained.
         const auto con=coulomb.constraint==ChargeConstraint::None ? Fitting::DensityFitConstraint::None : Fitting::DensityFitConstraint::Charge;
         std::unique_ptr<const Fitting::ExactHartree> exact;
         if (Fitting::ExactHartree::CanMeasure(*bs)) exact=std::make_unique<const Fitting::ExactHartree>(*bs, kExactHartreeTolerance);
-        return rTerm::Of(new Vee_FitDunlap(Fitting::MakeDunlapDensityFitter(fb, con), st->GetNumElectrons(), std::move(exact)));
+        return rTerm::Of(new Vee_FitDunlap(Fitting::MakeDunlapDensityFitter(orbitals, fb, con), st->GetNumElectrons(), std::move(exact)));
     }
     const qcMesh::MeshParams& mp=share.Params();
     qcMesh::MeshParams hmp=mp;
@@ -395,7 +397,7 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
             qchem::report::Set("perOrbit", std::to_string(quad.size())+" points in "+std::to_string(quad.NumOrbits())
                                            +" orbits: the δ-fit Hartree samples one point per orbit");
         }
-        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(BasisSet::RequireDFT(bs, "MakeCoulombTerm").CreateVxcFitBasisSet(st.get(), VxcFit::Delta, {.quad=&fitQuad, .raster={.cover=hmp.relCutoff}}));
+        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(orbitals.CreateVxcFitBasisSet(st.get(), VxcFit::Delta, {.quad=&fitQuad, .raster={.cover=hmp.relCutoff}}));
     });
     const qcMesh::Mesh& mesh=*quad.GetMesh();
     // The δ basis carries its Coulomb integrals (V-ONE-OF-N 3b-ii, ruling (f)): the operator is the BASIS's physics, chosen here.
@@ -406,16 +408,16 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
     auto onFitPoints=[&](std::unique_ptr<qcMesh::CoulombOperator> op)
         {return fitQuad.IsRepresentatives() ? qcMesh::MakeFoldedCoulomb(std::move(op), quad) : std::move(op);};
     const BasisSet::FoldPlan folds=FoldPlanOf(share.Basis());   // a SALC basis's irreps walk the raw basis once in the force (D-IRREPFOLD-SALC)
-    if (direct) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(withCoulomb(onFitPoints(qcMesh::MakeDirectSumCoulomb(mesh))), fitQuad, folds), st->GetNumElectrons()));
+    if (direct) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(orbitals, withCoulomb(onFitPoints(qcMesh::MakeDirectSumCoulomb(mesh))), fitQuad, folds), st->GetNumElectrons()));
     // The analytic route needs no operator: the δ basis's own points (the representatives on a folded run, each weight its orbit's) ARE
     // where ρ̃'s potential is taken, from the orbital blocks' (ij|δ_g).  Exact per orbit for the invariant density such a run has.
     // A matrix-free seed (SAD) has no (ρ|δ_g): the fitter says so (CanProjectField false), the term then RequiresDensityMatrix, and the
     // SCF's existing bootstrap (SCFIterator: one iteration-0 step through an LDA sibling) manufactures D0 before this term sees a density.
-    if (analytic) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaProjectionDensityFitter(fb, fitQuad.GetMesh()), st->GetNumElectrons()));
+    if (analytic) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaProjectionDensityFitter(orbitals, fb, fitQuad.GetMesh()), st->GetNumElectrons()));
     const auto sites=MakeSiteMultipoles(st, mesh, hmp, lMax);
-    if (!multipole) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(withCoulomb(onFitPoints(qcMesh::MakeRadialPoissonCoulomb(sites))), fitQuad, folds), st->GetNumElectrons()));
+    if (!multipole) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(orbitals, withCoulomb(onFitPoints(qcMesh::MakeRadialPoissonCoulomb(sites))), fitQuad, folds), st->GetNumElectrons()));
     // The multipole route is an OPERATOR on the same δ fit (X-a, lane B 2026-12-06): the radial solve with its two-leg energy.
-    return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(withCoulomb(qcMesh::MakeMultipoleCoulomb(sites)), quad, folds), st->GetNumElectrons()));
+    return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(orbitals, withCoulomb(qcMesh::MakeMultipoleCoulomb(sites)), quad, folds), st->GetNumElectrons()));
 }
 
 namespace

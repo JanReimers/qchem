@@ -81,8 +81,8 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell&, 
 qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops, SiteAngularSetMemo* memo=nullptr);
 //! An atom's radial-only mesh: one direction per RadialSphere, so every orbit is a single point -- the trivial fold.
 qcMesh::FoldedMesh MakeFoldedMesh(const Atom&,     const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops);
-//! A molecule's: the orbit partition under \a ops about its centroid; no Shubnikov tags (a spin action throws).  Folded from the image
-//! table \c MakeMesh(Molecule, ops) searches to verify the mesh, so every point is matched under every op once, not twice.
+//! A molecule's: the orbit partition under \a ops about its centroid; no Shubnikov tags (a spin action throws).  The partition is the one
+//! that \c MakeMesh(Molecule, ops) makes to verify the mesh, so every point is matched under every op once, not twice.
 qcMesh::FoldedMesh MakeFoldedMesh(const Molecule&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops);
 
 //! \brief THE concrete \c qcMesh::MeshMaker: closes over one structure of concrete type \a S and builds through \c MakeMesh(const S&, mp).

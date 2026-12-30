@@ -32,15 +32,17 @@ namespace qchem::Fitting
 // The checks used to live at FIRST USE (OrthoScalarFitter::FitGrid): a basis constructed happily and tripped later, somewhere
 // else -- so every contract is established here, once, where the object is made.
 template <class T> std::unique_ptr<ScalarFit<T>>
-Factory(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& bs)
+Factory(const BasisSet::BasisSet_DFT<T>& orbitals, const std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& bs)
 {
+    if (!bs) throw std::logic_error("Fitting::Factory: no fit basis");
     if (dynamic_cast<const BasisSet::G_RasterTransform*>(bs.get()))
     {
         // A raster fit basis must stay evaluatable (the fitted v_xc,fit(r): GUI / fit residual).
         (void)RequireFace<BasisSet::G_FieldEvaluator>(bs.get(), "Fitting::Factory", "a raster fit basis");
         // The raster fitter is reciprocal-space -- complex -- BY ITS FACE, not by a choice made here: a REAL basis claiming a
         // raster transform has no fitter to go to, and that is a design defect to name, not an input to refuse quietly.
-        if constexpr (std::is_same_v<T,dcmplx>) return std::make_unique<OrthoNormalScalarFitter>(BasisSet::RequireDiagonalMetric(bs, "Fitting::Factory (a raster fit basis)"));
+        if constexpr (std::is_same_v<T,dcmplx>) return std::make_unique<OrthoNormalScalarFitter>(BasisSet::RequireDiagonalMetric(bs, "Fitting::Factory (a raster fit basis)"),
+                                                                                                             orbitals.Overlap3C(bs));
         else throw std::logic_error("Fitting::Factory: a REAL fit basis offers G_RasterTransform, whose fitter is reciprocal-space "
                                     "(complex) by its face -- there is no real raster fitter (an OOD gap, pin 30)");
     }
@@ -48,11 +50,12 @@ Factory(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& bs)
     // aliasing constructor: co-owning, no cast).
     struct Pick : BasisSet::FitMetricVisitor<T>
     {
+        const BasisSet::BasisSet_DFT<T>& orbitals;
         const std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& bs;
         std::unique_ptr<ScalarFit<T>> fitter;
-        explicit Pick(const std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& b) : bs(b) {}
+        Pick(const BasisSet::BasisSet_DFT<T>& o, const std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& b) : orbitals(o), bs(b) {}
         void Diagonal(const BasisSet::FIT_SF_Ortho<T>& o) override   // projection / metric diagonal
-            {fitter=std::make_unique<DeltaScalarFitter<T>>(std::shared_ptr<const BasisSet::FIT_SF_Ortho<T>>(bs, &o));}
+            {fitter=std::make_unique<DeltaScalarFitter<T>>(std::shared_ptr<const BasisSet::FIT_SF_Ortho<T>>(bs, &o), orbitals.Overlap3C(bs));}
     };
     if constexpr (std::is_same_v<T,double>)
     {
@@ -62,30 +65,31 @@ Factory(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& bs)
             void Solve(const BasisSet::FIT_SF_NonOrtho& n) override   // the overlap-metric solve
             {
                 std::shared_ptr<const BasisSet::FIT_SF_NonOrtho> nonOrtho(this->bs, &n);   // FunctionFitterImp takes an lvalue
-                this->fitter=std::make_unique<FunctionFitterImp<double>>(nonOrtho);
+                this->fitter=std::make_unique<FunctionFitterImp<double>>(nonOrtho, this->orbitals.Overlap3C(this->bs));
             }
-        } v(bs);
+        } v(orbitals, bs);
         bs->AcceptMetric(v);
         return std::move(v.fitter);
     }
     else
     {
-        Pick v(bs);
+        Pick v(orbitals, bs);
         bs->AcceptMetric(v);
         return std::move(v.fitter);
     }
 }
-template std::unique_ptr<ScalarFit<double>> Factory<double>(std::shared_ptr<const BasisSet::FIT_SF_ABS<double>>&);
-template std::unique_ptr<ScalarFit<dcmplx>> Factory<dcmplx>(std::shared_ptr<const BasisSet::FIT_SF_ABS<dcmplx>>&);
+template std::unique_ptr<ScalarFit<double>> Factory<double>(const BasisSet::BasisSet_DFT<double>&, const std::shared_ptr<const BasisSet::FIT_SF_ABS<double>>&);
+template std::unique_ptr<ScalarFit<dcmplx>> Factory<dcmplx>(const BasisSet::BasisSet_DFT<dcmplx>&, const std::shared_ptr<const BasisSet::FIT_SF_ABS<dcmplx>>&);
 
 template <class T> std::unique_ptr<DeltaScalarFit<T>>
-MakeDeltaScalarFitter(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& bs)
+MakeDeltaScalarFitter(const BasisSet::BasisSet_DFT<T>& orbitals, const std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& bs)
 {
+    if (!bs) throw std::logic_error("Fitting::MakeDeltaScalarFitter: no fit basis");
     if (dynamic_cast<const BasisSet::G_RasterTransform*>(bs.get()))
         throw std::logic_error("Fitting::MakeDeltaScalarFitter: the fit basis '"+bs->Name()+"' is not a delta basis (it has a raster)");
-    return std::make_unique<DeltaScalarFitter<T>>(BasisSet::RequireDiagonalMetric(bs, "Fitting::MakeDeltaScalarFitter"));
+    return std::make_unique<DeltaScalarFitter<T>>(BasisSet::RequireDiagonalMetric(bs, "Fitting::MakeDeltaScalarFitter"), orbitals.Overlap3C(bs));
 }
-template std::unique_ptr<DeltaScalarFit<double>> MakeDeltaScalarFitter<double>(std::shared_ptr<const BasisSet::FIT_SF_ABS<double>>&);
-template std::unique_ptr<DeltaScalarFit<dcmplx>> MakeDeltaScalarFitter<dcmplx>(std::shared_ptr<const BasisSet::FIT_SF_ABS<dcmplx>>&);
+template std::unique_ptr<DeltaScalarFit<double>> MakeDeltaScalarFitter<double>(const BasisSet::BasisSet_DFT<double>&, const std::shared_ptr<const BasisSet::FIT_SF_ABS<double>>&);
+template std::unique_ptr<DeltaScalarFit<dcmplx>> MakeDeltaScalarFitter<dcmplx>(const BasisSet::BasisSet_DFT<dcmplx>&, const std::shared_ptr<const BasisSet::FIT_SF_ABS<dcmplx>>&);
 
 } //namespace

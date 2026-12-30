@@ -28,7 +28,7 @@ module;
 #include <cassert>
 export module qchem.ChargeDensity.DensitySampler;
 import std.compat;
-import qchem.BasisSet.Orbital_DFT_IBS;      // the fit-basis faces
+import qchem.BasisSet;                      // BasisSet_DFT (the orbital basis set a sampler is built with), the fit-basis faces
 import qchem.BasisSet.Orbital_1E_IBS;       // Orbital_1E_IBS<double>: the periodic A1 Gamma block
 import qchem.BasisSet.Fit_Types;            // FitQuadrature
 import qchem.ChargeDensity.Types;           // tobs_t/cobs_t/robs_t -- this library has its OWN, identical to the
@@ -501,6 +501,9 @@ public:
 //! client that has to spell it should not have to reach into a concrete strategy for the spelling.
 typedef std::shared_ptr<const BasisSet::cFIT_SF_ABS> fitbasis_t;
 
+//! \a orbitals, in every factory below: the orbital basis set whose blocks (and densities) the sampler will serve.  Its 3-centre tables
+//! against the fit basis are taken at construction (\c BasisSet_DFT::Overlap3C); a block of another set THROWS there.
+
 //! \a sites: the structure's site partition (its \c qcMesh::MeshMaker's), handed to a RASTER strategy, whose voxels carry no site blocks,
 //! so it can answer \c SiteIntegrals (the integrated site moments); an atom-centred quadrature answers from its own site blocks and
 //! ignores it.  Null: a raster strategy answers \c SiteIntegrals empty.
@@ -509,7 +512,7 @@ typedef std::shared_ptr<const BasisSet::cFIT_SF_ABS> fitbasis_t;
 std::shared_ptr<const DensitySampler>
 //! \a folds: which of the run's orbital blocks fold together (irrep blocks of one parent basis: one real-space walk for the whole-density
 //! XC pullback and virial), built by the factory that built the blocks; empty = every block alone.  Only the singles strategy folds.
-MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={},
+MakeDensitySampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, const fitbasis_t& fb, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={},
                    std::shared_ptr<const qcMesh::SitePartition> sites={}, const SamplingAccuracy& accuracy={}, BasisSet::FoldPlan folds={});
 
 //! \brief The REAL path's strategy (V-XC-ONE-TERM, 2026-10-31): a molecule's or an atom's δ basis -- points and nothing else,
@@ -518,20 +521,20 @@ MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad={}, const 
 //! \a folds: which of the run's orbital blocks fold together (the SALC blocks of one raw basis, D-IRREPFOLD-SALC), built by the molecular
 //! term factory that knows its blocks; empty = every block alone.
 std::shared_ptr<const tDensitySampler<double>>
-MakeDensitySampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad={}, BasisSet::FoldPlan folds={});
+MakeDensitySampler(const BasisSet::BasisSet_DFT<double>& orbitals, const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad={}, BasisSet::FoldPlan folds={});
 
 //! \brief THE MOLECULAR DENSITY-GRADIENT STRATEGY (GGA stage 2): Singles on a real δ basis that has the gradient 3-centre overlap
-//! (\c BasisSet::Integrals_GradOverlap3C).  THROWS \c invalid_argument for a fit basis that is not δ or has no gradient face, and for a FOLDED
+//! (\c BasisSet_DFT::GradOverlap3C).  THROWS for a fit basis that is not δ (\c FaceMissing: only points have a gradient table) and for a FOLDED
 //! quadrature (the star-average of a vector field rotates it, which no fold does yet): both are refused above, by policy, first.
 std::shared_ptr<const tDensityGradientSampler<double>>
-MakeDensityGradientSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad={}, BasisSet::FoldPlan folds={});
+MakeDensityGradientSampler(const BasisSet::BasisSet_DFT<double>& orbitals, const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad={}, BasisSet::FoldPlan folds={});
 
 //! \brief THE PERIODIC DENSITY-GRADIENT STRATEGY: CAPABILITY decides, as \c MakeDensitySampler.  A raster-backed fit basis (GPW's uniform
 //! XC raster) takes the PAIR strategy with the raster's spectral gradient (the raster GGA, lane S 2026-12-09; \a sites as
 //! \c MakeDensitySampler's); a δ basis takes Singles over its dense Φ tables (GGA stage 3).  THROWS \c invalid_argument as the molecular one
 //! does (not δ, no gradient face, a FOLDED quadrature), and for a plane-wave orbital ball or a ball at a point set (no raster GGA there yet).
 std::shared_ptr<const DensityGradientSampler>
-MakeDensityGradientSampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={}, BasisSet::FoldPlan folds={},
+MakeDensityGradientSampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, const fitbasis_t& fb, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={}, BasisSet::FoldPlan folds={},
                            std::shared_ptr<const qcMesh::SitePartition> sites={});
 
 //! \brief THE PERIODIC A1 VXC FIT's strategies (V-XC-ONE-TERM step 6, lane S 2026-11-15), over \a a1: the REAL Gamma block of the A1 set on
@@ -550,7 +553,7 @@ struct LatticeSummedSet
 };
 
 std::shared_ptr<const DensitySampler>
-MakeAuxiliaryFitSampler(const fitbasis_t& delta, BasisSet::FitQuadrature points, const LatticeSummedSet& a1, const XCSourceRoute& source={},
+MakeAuxiliaryFitSampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, const fitbasis_t& delta, BasisSet::FitQuadrature points, const LatticeSummedSet& a1, const XCSourceRoute& source={},
                         const SamplingAccuracy& accuracy={}, BasisSet::FoldPlan folds={});
 
 //! \brief THE MOLECULAR / ATOM FITTED-POTENTIAL CELLS (target W; FittedVxc's retirement, lane S 2026-11-15): XC of rho[D] on \a points through
@@ -561,10 +564,10 @@ MakeAuxiliaryFitSampler(const fitbasis_t& delta, BasisSet::FitQuadrature points,
 //! H is not dE/dD (pin 32): the policy layer warns, and refuses what needs dE/dD.  Which one is the Hamiltonian factory's choice: it built
 //! the fit, so it knows (Martin's dependency inversion: the factory holds the concrete association).
 std::shared_ptr<const tDensitySampler<double>>
-MakeFittedPotentialSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& delta, BasisSet::FitQuadrature points,
+MakeFittedPotentialSampler(const BasisSet::BasisSet_DFT<double>& orbitals, const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& delta, BasisSet::FitQuadrature points,
                            const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fit);
 std::shared_ptr<const tDensitySampler<double>>
-MakeMultipoleFittedPotentialSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& delta, BasisSet::FitQuadrature points,
+MakeMultipoleFittedPotentialSampler(const BasisSet::BasisSet_DFT<double>& orbitals, const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& delta, BasisSet::FitQuadrature points,
                                     std::shared_ptr<const qcMesh::SiteMultipoles> sites);
 
 } //namespace

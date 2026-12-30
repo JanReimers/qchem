@@ -97,12 +97,6 @@ private:
 Fold FoldPoints(const std::vector<rvec3_t>& pts,
                 const std::vector<SymOp>& ops, double tol);
 
-//! \brief \c FoldPoints for a caller that already knows where each operation takes each point.
-//!
-//! \a image[o*n+i] is the number of the point where operation \a o takes point \a i, or -1.  Throws when the table has another size or a number out of range.
-// The molecular mesh checks every image while it is built; a second search was 29% of building it for SF6 (1.0M points, 8 operations).
-Fold FoldByImages(const std::vector<int>& image, size_t n, size_t nops);
-
 //! \brief Is every product of two operations in the list, up to a lattice vector: is it a group?
 //!
 //! Only the mean over a group gives a symmetric field.  A smaller group is as good as a larger one.  The cost grows as the cube of the number of operations.

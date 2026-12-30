@@ -11,43 +11,14 @@ export import qchem.BasisSet.IrrepBasisSet;
 export import qchem.ScalarFunction;
 import qchem.Structure;               // Structure (the ctor builds the quadrature mesh from it)
 import qchem.Symmetry.Group;          // Symmetry::GroupPtr -- what a fit FORCES (Forces, Group face step 3)
-export import qchem.BasisSet.Orbital_1E_IBS;  // Orbital_1E_IBS<U> -- the block Integrals_Overlap3C takes
+export import qchem.BasisSet.Orbital_1E_IBS;
 export import qchem.BasisSet.PairProjection;  // PairProjection<U> -- the house CONTRACTIBLE 3-centre object
 export import qchem.Blaze;            // ReadOnly<M>: the cached tables' owning read-only return (V-CACHED-TABLE-RETURN)
 
 export namespace qchem::BasisSet
 {
 
-//! \brief Common base interface for the two 3-centre overlap integrals.
-//! Forward declaration: \c Orbital_DFT_IBS is defined in this module's PRIMARY interface unit, which
-//! imports this partition.  Legal and it names the SAME entity, because both are attached to this module --
-//! the very thing that fails across modules (2026-08-24).  No default argument here: the primary's
-//! definition supplies \c TFit=T.
-template <class T, class TFit> class Orbital_DFT_IBS;
-
-//! \brief Common base interface for the two 3-centre overlap integrals.
-//!
-//! BOTH axes are template parameters, and that is not redundancy (2026-08-24): \a U is the ORBITAL block's
-//! scalar and \a TFit the scalar of the fit axis it was built on, and doc/RealComplexPlan.md 3c-3 makes
-//! them differ -- a real TRIM block on a periodic run is `Orbital_DFT_IBS<double,dcmplx>`.  Keying on
-//! \a U alone (via `Orbital_DFT_IBS<U>`, i.e. `<U,U>`) would silently exclude exactly that block, which
-//! is the one case this face exists to serve.
-//!
-//! The argument is the DFT face, not \c Orbital_1E_IBS: a 3-centre overlap against a fit basis is a
-//! DFT-tier question, so an orbital basis that has no such tier cannot be passed at all -- a COMPILE error
-//! instead of a \c dynamic_cast somewhere downstream (user, 2026-08-24).  The cost is that callers holding
-//! only the 1E face must cross-cast; that is deliberate and correct, since they are the ones asserting the
-//! block is DFT-capable.
-template <class U, class TFit> class Integrals_Overlap3C
-{
-public:
-    virtual ~Integrals_Overlap3C() = default;
-    virtual const PairProjection<U>& Overlap3C(const Orbital_DFT_IBS<U,TFit>& orb) const=0;
-};
-
-
-
-//! \brief Abstract interface for a charge density auxilliary fit basis set: the type \c Orbital_DFT_IBS::Repulsion3C and
+//! \brief Abstract interface for a charge density auxilliary fit basis set: the type \c BasisSet_DFT::Repulsion3C and
 //! \c CreateCDFitBasisSet speak.  No behaviour beyond IrrepBasisSet is defined at this level, and it has no metric query (R1.0, user
 //! ruling 2026-08-23): no CD consumer CHOOSES between metrics -- Dunlap requires the \c FIT_CD_NonOrtho face, the G-space fitter its G
 //! faces -- so each asks for the face it needs, by name.
@@ -116,7 +87,6 @@ public:
 //! integrals to compute the projection onto the fit basis.  
 template <class T> class FIT_SF_ABS
     : public virtual IrrepBasisSet<T>
-    , public virtual Integrals_Overlap3C<T,T>   // <chi_i|f|chi_j> against a SAME-SCALAR orbital block
 {
 public:
     //! Which metric face this basis is: \a v's case for it is called.  Defined by the two metric faces, never by a leaf.
@@ -128,17 +98,6 @@ public:
     //! (\c G->Contains(*Forces())).  Pure: every fit class must state it.  (Replaced \c Imposes and its three-state enum in step 3b.)
     virtual Symmetry::GroupPtr Forces() const=0;
     virtual vec_t<T> Overlap(const ScalarFunction<double>& f) const=0; //!< \brief \f$\langle f_a|f\rangle\f$ -- the projection of a scalar function onto this basis, NOT cached.
-    //! \brief \f$\langle\chi_i|f_a|\chi_j\rangle\f$ -- the 3-CENTRE overlap between an orbital block's
-    //! functions and this fit, used by Hamiltonian terms to form \f$H_{ij}\f$ and \f$E\f$ 
-    //! DEFAULT: delegate to the orbital basis, \c orb.Overlap3C(*this) -- where a Gaussian's and a
-    //! plane-wave's tensor already lives.  A \f$\delta\f$ basis OVERRIDES: it builds its own from
-    //! \c op(r) and needs no orbital-side machinery.
-    //! \note DEFINED OUT-OF-LINE in this module's PRIMARY interface unit, after \c Orbital_DFT_IBS is
-    //! complete.  That is the whole reason this file became a partition of it (2026-08-24): the body needs
-    //! the orbital face, which used to be a different module and therefore a cycle.
-    const PairProjection<T>& Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const override;
-
-    
     virtual vec_t<T> Charge() const=0; //!< \brief \f$\langle f_a|1\rangle\f$ -- the integral of each fit function over the box or cell.
 
     // GONE 2026-08-24 (user): Symmetrize / SymmetrizeSpin.  "These look like functions that need access to

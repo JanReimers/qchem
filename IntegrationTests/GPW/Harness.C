@@ -69,10 +69,10 @@ std::shared_ptr<const qchem::BasisSet::DeltaFit_IBS<dcmplx>> DeltaFitOver(qchem:
 // strategy here bought nothing except a dependency on an Internal module.  Exercising the factory also gates
 // the capability decision itself, which direct construction silently skipped.
 std::shared_ptr<const qchem::ChargeDensity::DensitySampler>
-SinglesEngineOver(qchem::BasisSet::FitQuadrature q)
+SinglesEngineOver(const qchem::BasisSet::BasisSet_DFT<dcmplx>& orbitals, qchem::BasisSet::FitQuadrature q)
 {
     auto fit=DeltaFitOver(q);   // NOT inline with the move below: argument evaluation order is unspecified
-    return qchem::ChargeDensity::MakeDensitySampler(std::move(fit), std::move(q));
+    return qchem::ChargeDensity::MakeDensitySampler(orbitals, std::move(fit), std::move(q));
 }
 
 //---------------------------------- the basis factories ----------------------------------
@@ -409,7 +409,7 @@ XCProbe UniformXCProbe(const GpwHandles& h, const std::shared_ptr<const Structur
     auto corr=std::make_shared<Hamiltonian::VWN_Correlation>();
     qcMesh::MeshParams mp; mp.relCutoff=std::max(exch->GridCutoffFactor(), corr->GridCutoffFactor());
     ChargeDensity::fitbasis_t vfb(qchem::BasisSet::RequireDFT(&*h.bs, "test").CreateVxcFitBasisSet(st.get(), BasisSet::VxcFit::Auto, {.raster={.cover=mp.relCutoff}}));
-    auto pair=ChargeDensity::MakeDensitySampler(vfb);   // raster fit basis -> the pair/collocation strategy
+    auto pair=ChargeDensity::MakeDensitySampler(qchem::BasisSet::RequireDFT(&*h.bs, "test"), vfb);   // raster fit basis -> the pair/collocation strategy
     Hamiltonian::cVxc_DFT x(exch,pair,SpinGroup::UnPolarized), c(corr,pair,SpinGroup::UnPolarized);
     x.RefreshForDensity(h.cd); c.RefreshForDensity(h.cd);   // THE CONTRACT: an energy reads its refresh
     EnergyBreakdown e; x.GetEnergy(e,h.cd); c.GetEnergy(e,h.cd);
@@ -426,7 +426,7 @@ XCProbe BeckeXCProbe(const GpwHandles& h, const std::shared_ptr<const Structure>
     auto exch=std::make_shared<Hamiltonian::SlaterExchange>(2.0/3.0);
     auto corr=std::make_shared<Hamiltonian::VWN_Correlation>();
     auto mesh=std::make_shared<const qcMesh::Mesh>(MakeMesh(dynamic_cast<const UnitCell&>(*st), mpB));
-    auto engine=SinglesEngineOver({mesh, {}});      // ONE quadrature, shared by the pair; free probe: no fold
+    auto engine=SinglesEngineOver(qchem::BasisSet::RequireDFT(&*h.bs, "test"), {mesh, {}});      // ONE quadrature, shared by the pair; free probe: no fold
     Hamiltonian::cVxc_DFT x(exch,engine,SpinGroup::UnPolarized), c(corr,engine,SpinGroup::UnPolarized);
     x.RefreshForDensity(h.cd); c.RefreshForDensity(h.cd);   // THE CONTRACT: an energy reads its refresh
     EnergyBreakdown e; x.GetEnergy(e,h.cd); c.GetEnergy(e,h.cd);

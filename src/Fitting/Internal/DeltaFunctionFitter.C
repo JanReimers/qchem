@@ -21,15 +21,15 @@
 // AND WHY THE CONTRACTION IS THE BASIS'S.  Overlap is sum_g c_g <chi_i|delta_g|chi_j>, which is the
 // weighted quadrature Phi^dag diag(w c) Phi -- the basis owns the points, the weights AND the Phi table,
 // so it performs it and this class only decides WHICH c to hand over.  Both block scalars are served
-// (FitContraction<double,dcmplx> and <dcmplx,dcmplx>), which a mixed real/complex run needs and which is
+// (FitContraction<double> and <dcmplx,dcmplx>), which a mixed real/complex run needs and which is
 // exactly what the single-scalar fitter face could not express before the FitContraction split.
 module;
 #include <cassert>
 export module qchem.Fitting.Internal.DeltaFunctionFitter;
 import std.compat;
-export import qchem.Fitting.FunctionFitter;  // FunctionFitter_Scalar + FitContraction<U,TFit>, ProjectedScalar_R
+export import qchem.Fitting.FunctionFitter;  // FunctionFitter_Scalar + FitContraction<U>, ProjectedScalar_R
 import qchem.Fitting.Types;                   // robs_t<U>
-import qchem.BasisSet.Orbital_DFT_IBS;                // FIT_SF_Ortho + Integrals_Overlap3C<U,TFit> (the held fit basis)
+import qchem.BasisSet.Orbital_DFT_IBS;                // FIT_SF_Ortho (the held fit basis)
 import qchem.Fitting.FitOperations;           // OrthogonalFit -- this library's projection/diagonal fit
 import qchem.Blaze;                           // hmat_t<U>
 import qchem.Parallel;                        // LazyLock -- the per-block caches' guard
@@ -42,7 +42,7 @@ export namespace qchem::Fitting
 //! \brief EACH FIT AXIS'S EXTRA FACES (CRTP: the bodies are the fitter's own), so an instantiation carries exactly the faces it serves.
 //! BOTH axes vend the FORWARD a density projects onto (\c BasisSet::PairProjector<T>): the density contracts its D into the fitter's
 //! held \f$\Phi\f$ handle, \f$\rho_g=\sum_{ij}\Phi_{gi}D_{ij}\Phi_{gj}\f$ as one GEMM over the table the H_xc adjoint already holds.
-//! The complex (Bloch) axis adds the real TRIM block's contraction (3c-3, \c FitContraction<double,dcmplx>) and a real block's forward.
+//! The complex (Bloch) axis adds the real TRIM block's contraction (3c-3, \c FitContraction<double>) and a real block's forward.
 //! ⚠ The REAL axis had no forward until 2026-11-12 (lane H, OpenWork §4 "rasters ρ point by point"): the molecular sampler then fell
 //! to the pointwise field projection, which evaluated every basis function at every mesh point on every sampling -- 45 % of an LDA
 //! single point, serial.  "Carries no face it cannot serve" was true of the TRIM contraction, never of the forward.
@@ -52,7 +52,7 @@ template <class Self> class DeltaAxisFitFaces<Self,double>
 {
 public:
     //! \copydoc BasisSet::PairProjector<double>::Forward
-    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override
+    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_1E_IBS<double>& orb) const override
         {return Self_().template Integrator<double>(orb);}
     //! \copydoc BasisSet::PairProjector<double>::ProjectField -- a δ basis's projection of a field is its values at the points.
     Projections ProjectField(const DifferentiableFunction<double>& f) const override {return Projections(Self_().Project(f));}
@@ -61,17 +61,17 @@ private:
 };
 template <class Self> class DeltaAxisFitFaces<Self,dcmplx>
     : public virtual BasisSet::PairProjector<dcmplx>   // ...the FORWARD direction, off the same handles
-    , public virtual FitContraction<double,dcmplx>   // a real TRIM block's quadrature runs in real arithmetic
+    , public virtual FitContraction<double>   // a real TRIM block's quadrature runs in real arithmetic
 {
 public:
-    virtual hmat_t<double> Overlap(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Self_().template Contract<double>(orb);}
+    virtual hmat_t<double> Overlap(const BasisSet::Orbital_1E_IBS<double>& orb) const override {return Self_().template Contract<double>(orb);}
     //! \copydoc BasisSet::PairProjector<dcmplx>::Forward
     //! Built over the SAME held handle the adjoint contracts -- which is the point of holding it: the density's forward and
     //! the term's adjoint come off ONE constructed object.  ▶ The fitter is "ACTOR 2": it builds that object per block and
     //! hands each client only its own half -- `IrrepCD` the FORWARD (through this face), the XC term the ADJOINT (\c Overlap).
-    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& orb) const override
+    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_1E_IBS<double>& orb) const override
         {return Self_().template Integrator<double>(orb);}
-    const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override
+    const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_1E_IBS<dcmplx>& orb) const override
         {return Self_().template Integrator<dcmplx>(orb);}
     //! A δ basis's projection of a field is its values at the points.
     Projections ProjectField(const DifferentiableFunction<double>& f) const override {return Projections(Self_().Project(f));}
@@ -90,7 +90,8 @@ template <class T> class DeltaScalarFitter
     friend class DeltaAxisFitFaces<DeltaScalarFitter<T>,T>;
 public:
     typedef std::shared_ptr<const BasisSet::FIT_SF_Ortho<T>> fbs_t;   //!< a diagonal metric, by type (R1.0)
-    explicit DeltaScalarFitter(const fbs_t& fbs) : itsFitBasis(fbs)
+    //! \a tables: the orbital basis set's \f$\langle\chi_i|\delta_g|\chi_j\rangle\f$ against \a fbs (\c BasisSet_DFT::Overlap3C), which my views borrow.
+    DeltaScalarFitter(const fbs_t& fbs, BasisSet::BlockedPairProjection<T> tables) : itsFitBasis(fbs), itsTables(std::move(tables))
     {
         if (!itsFitBasis) throw std::logic_error("DeltaScalarFitter: needs a fit basis");
     }
@@ -118,7 +119,7 @@ public:
     //! ITS functions and contract it with MY coefficients.  Structurally the same two calls the Gaussian
     //! fitter makes (\c Overlap3C then contract) -- which is what Liskov substitutability of the
     //! representations means in practice, rather than by analogy.
-    virtual hmat_t<T> Overlap(const BasisSet::Orbital_DFT_IBS<T,T>& orb) const override {return Contract<T>(orb);}
+    virtual hmat_t<T> Overlap(const BasisSet::Orbital_1E_IBS<T>& orb) const override {return Contract<T>(orb);}
 
     virtual void ReScale(double factor) override {itsC *= factor;}
 
@@ -146,38 +147,12 @@ private:
     //! too: both overloads above take the DFT block, so the cross-cast that used to stand here belongs
     //! to (and now lives with) the caller.  TFit is \a T, the fit axis's scalar; on the periodic axis a real TRIM block
     //! against it is exactly the 3c-3 mixed case (U = double, T = dcmplx).
-    template <class U> hmat_t<U> Contract(const BasisSet::Orbital_DFT_IBS<U,T>& orb) const
+    template <class U> hmat_t<U> Contract(const BasisSet::Orbital_1E_IBS<U>& orb) const
     {
         const qcMesh::MatrixAdjoint<U>& adj=Integrator<U>(orb);
         return adj.Adjoint(itsC);
     }
-    //! \brief THE SHALLOW Φ HANDLE for one orbital block, held for the run (user, 2026-08-24).
-    //!
-    //! \c PairProjection is three closures over the fit basis's OWN address-stable \f$\Phi\f$ table, so a copy
-    //! is ~100 bytes and the npts×n table is never duplicated -- which is what makes "hold it" affordable
-    //! at all.  Held rather than re-fetched so BOTH directions demonstrably come off one object.
-    //! \warning the closures capture the producing basis: valid only while \c itsFitBasis lives, which it
-    //! does, because this class co-owns it.
-    //! \pre the caller holds \c itsCacheLock (\c Integrator, its only caller).
-    template <class U> const PairProjection<U>& Handle(InstanceSlotMap<PairProjection<U>>& cache,
-                                                   const BasisSet::Orbital_DFT_IBS<U,T>& orb) const
-    {
-        // KEYED BY THE BLOCK'S INSTANCE (lane H 2026-11-15, as the fit basis's own table is since S3c): two blocks of equal spatial
-        // symmetry are two blocks.  The genuine 3c-3 "can you serve a REAL block?" question for U==double; for U==dcmplx it is a
-        // derived-to-virtual-base cast that cannot fail.  Asked ONCE per block per run, here.
-        return cache.GetOrFill(orb.Instance(), [&]
-        {
-            const auto& face=RequireFace<BasisSet::Integrals_Overlap3C<U,T>>(*itsFitBasis, "DeltaFunctionFitter", "the fit basis");
-            return face.Overlap3C(orb);   // shallow: closures, not the table
-        });
-    }
-    //! Which typed cache \a U uses -- so \c Contract and \c Overlap3C name one place, not two.
-    template <class U> InstanceSlotMap<PairProjection<U>>& Cache() const
-    {
-        if constexpr (std::is_same_v<U,double>) return itsO3R;
-        else                                    return itsO3;
-    }
-    //! Which typed integrator cache \a U uses -- the sibling of \c Cache, so the two never drift apart.
+    //! Which typed integrator cache \a U uses.
     template <class U> InstanceSlotMap<ScreenedMatrixIntegrator<U>>& IntCache() const
     {
         if constexpr (std::is_same_v<U,double>) return itsIntR;
@@ -200,13 +175,12 @@ private:
     //! std::map::find for 10 h.  The lock is per call (one per block per iteration), and a reference into a std::map survives
     //! later insertions, so what is returned stays valid after the lock is released.
     template <class U> const ScreenedMatrixIntegrator<U>&
-    Integrator(const BasisSet::Orbital_DFT_IBS<U,T>& orb) const
+    Integrator(const BasisSet::Orbital_1E_IBS<U>& orb) const
     {
-        std::lock_guard<std::mutex> lock(itsCacheLock.m);   // guards itsO3R/itsO3/itsIntR/itsInt/itsW: Handle is reached only from here
+        std::lock_guard<std::mutex> lock(itsCacheLock.m);   // guards itsIntR/itsInt/itsW
         return IntCache<U>().GetOrFill(orb.Instance(), [&]
         {
-            const PairProjection<U>& g=Handle(Cache<U>(), orb);   // materialise (or find) the tensor first
-            return ScreenedMatrixIntegrator<U>(g, Weights());
+            return ScreenedMatrixIntegrator<U>(itsTables.template Table<U>(orb), Weights());   // THROWS for a block of another basis set
         });
     }
     //! \brief The integrators' "weights", ONE vector shared by every block (the basis-on-grid survey D2, 2026-11-15: it was a copy
@@ -225,14 +199,13 @@ private:
         return itsW;
     }
 
-    mutable InstanceSlotMap<PairProjection<double>> itsO3R;   //!< real TRIM blocks' handles (3c-3), by the block's instance
-    mutable InstanceSlotMap<PairProjection<dcmplx>> itsO3;    //!< Bloch blocks' handles
-    //! Their forward+adjoint views -- BOTH halves off one object per block (2026-09-09).
+    //! The tables' forward+adjoint views, by the block's instance -- BOTH halves off one object per block (2026-09-09).
     mutable InstanceSlotMap<ScreenedMatrixIntegrator<double>> itsIntR;
     mutable InstanceSlotMap<ScreenedMatrixIntegrator<dcmplx>> itsInt;
     mutable std::shared_ptr<const rvec_t> itsW;   //!< the views' shared weights (Weights)
     qchem::LazyLock itsCacheLock;   //!< the maps above and itsW: filled from the parallel Fock pass (see Integrator)
-    fbs_t  itsFitBasis;   //!< the δ basis -- my functions, their metric, and their 3-centre overlap
+    fbs_t  itsFitBasis;   //!< the δ basis -- my functions and their metric
+    BasisSet::BlockedPairProjection<T> itsTables;   //!< the orbital set's 3-centre overlaps with it, for either block scalar (3c-3)
     rvec_t itsC;          //!< MY fit coefficients over that basis (see DoFit): fitter-private (doc/Records/VOneOfN_D2Design.md §2a)
 };
 
