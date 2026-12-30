@@ -15,6 +15,8 @@ a historical accident.  We need to handle any molecule, including \"C2v inside T
 4. **Recommended for molecules: K = G, the whole point group**, as the atom does already with the whole sphere.  Then all blocks have the same own group, one mesh serves them all, and no question of normality
    arises.  Crystals keep K = translations.  The sampler is the same code for both.
 5. **Finish 3a, then this, then 3b and 3c.**  3a serves any group and keeps its interface.  Two parts of 3b would be redone, and the first landings of the whole group need neither 3b nor 3c (B4, C).
+6. **Four libraries** (ruled as the target, 2026-12-30): qcSymmetry and qcMesh know nothing of each other, qcStructure knows qcSymmetry, and a small library above all three makes the meshes (C2).  Both leftover uses of
+   symmetry in qcMesh can go.
 
 The user's questions, answered:
 
@@ -26,6 +28,8 @@ The user's questions, answered:
 | "k points are just irreps ... but they can grouped .. by symmetry?" | Yes.  They are the irreps of the translations.  The rotations carry one to another; such a set is a star. |
 | "Each irrep has its own folding?" | Yes, by its own group. |
 | "Sometime irreps can share a mesh because the folding lands in same place?" | Yes, exactly when their own groups are equal.  When one own group is part of another, the smaller mesh is part of the larger one. |
+| "We also need a way to average (I think this just minimizes numerical noise?)" | Partly.  For the density matrix of a normal SCF step, yes.  For the Fock matrix, no: without its average it is wrong by up to 100 % (A8). |
+| "Can we use this to decide how the dependency flow of Structure, Symmetry and Mesh libraries should be arranged?" | Yes: C2. |
 
 ![two groups, blocks, own groups, meshes](diagrams/symmetry_blocks.svg)
 
@@ -125,6 +129,34 @@ For methane:
 - **New, and it matters: averaging over G asks more of the density than sorting by K does.**  With a closed shell the answer is the same.  With a partly filled degenerate level (CH₄⁺) G spreads the electrons evenly over the
   partners, as our open-shell atoms do, while K may leave the hole in one of them: another state, with another energy.  So G is a choice of MODEL and must be stated and reported.  K is only a matter of speed.
 
+### A8. When is averaging real work, and when does it only remove roundoff?
+
+User, 2026-12-30: *"We also need a way to average (I think this just minimizes numerical noise?)."*  It depends on what is averaged.
+
+| What is averaged | Real work | Only roundoff, or nothing |
+|---|---|---|
+| a block's density matrix D, before the sum over points | D lacks the symmetry of the block's own group: a degenerate level filled in part, or a D that did not come from a symmetric Fock matrix (a restored one, an optimizer's trial step) | D made by filling the levels of a symmetric Fock matrix, equally within each degenerate level: the normal step, smeared or not |
+| a block's Fock matrix, after the sum over points | **always**, when the own group has operations that K lacks: one point per set gives only a part of the matrix | the own group is K itself |
+| the d partners of a block (their sum) | **always**: one partner alone is 40 to 120 % wrong | d = 1 |
+| the density over the whole of G | a star has several blocks and only one was solved (k-points); the down density read off the up block | every block has G as its own group: atoms, molecules on route (i), a crystal at Γ |
+| the gradient of the density | carrying it from one point to the others of its set | at a point that an operation leaves in place |
+| forces, stress | summed from one point per set | summed over the full mesh |
+| the multipoles of a charge, for the Coulomb solve on the mesh | the charge is given at one point per set | it is given at every point |
+| anything in a free run | | nothing is averaged |
+
+Measured on CH₄, SF₆ and NH₃, sorted by their small groups, one point per set of the block's own group (`laneB-averaging-check.py`, same models as below):
+
+| Error, for blocks whose own group is larger than K | random D | levels filled completely | a degenerate level filled in part |
+|---|---|---|---|
+| density, D not averaged | 1 to 100 % | 2e-14 or less | 3 to 30 % |
+| Fock matrix, not averaged (it does not depend on D) | 0.5 to 100 % | | |
+| Fock matrix, averaged | 1e-14 or less | | |
+
+So D could be left alone in most steps.  I would still average it always: it costs little beside the sampling, and the cases where it matters give no sign of it.
+
+**None of these acts on a mesh.**  They act on a block's matrices, on one vector per atom, or on the coefficients of the multipoles, and the group does each of them.  The sum over a star works on values at points; for that the sampler asks
+qcSymmetry which points are related (`SymmetryRelatedPoints`), and the mesh is not involved.
+
 ---
 
 ## B. Any point group for molecules
@@ -221,14 +253,16 @@ What reading the code showed for R3 to R7:
 
 ---
 
-## C. The classes
+## C. The classes and the libraries
+
+### C1. The classes
 
 | Class | Library | Its one job |
 |---|---|---|
 | `StructureSymmetry` (exists) | qcSymmetry | the group G with its atoms.  A block's own group is again one of these |
 | `SymmetryRelatedPoints` (3a) | qcSymmetry | which points a group relates; averages values over them |
 | `Mesh` (exists) | qcMesh | points and weights, nothing else.  The mesh of the representatives is a plain `Mesh` |
-| `MeshPerGroup` (new, replaces `FoldedMesh`) | qcMesh | owns the full mesh and one reduced mesh per different own group |
+| `MeshPerGroup` (new, replaces `FoldedMesh`) | the mesh factory (C2) | owns the full mesh and one reduced mesh per different own group |
 | the sorted blocks (today `SALCs`) | qcSymmetry | K's work: the columns per block, the number of partners, the own group, one block per star |
 | `Representation` (exists; every orbital block is one) | qcSymmetry | what an operation does to the block's matrices: D̄ and F̄ |
 
@@ -239,7 +273,7 @@ class MeshPerGroup
 {
 public:
     MeshPerGroup(std::shared_ptr<const Mesh> full, StructureSymmetryPtr imposed, const std::vector<StructureSymmetryPtr>& ownGroups);
-    const Mesh& MeshFor(const StructureSymmetry& own) const;     // equal own groups get the same object
+    std::shared_ptr<const Mesh> MeshFor(const StructureSymmetry& own) const;   // equal own groups get the same object
     ...                                                          // and the related points of G, for the final average
 };
 ```
@@ -258,23 +292,146 @@ How each kind fills it in:
 
 No branch on the kind is left in the samplers.
 
-**Hub changes this needs, each for its own ruling, none in 3a**
+### C2. The four libraries
 
-| Hub face | Change | When |
+User, 2026-12-30: *"Can we use this to decide how the dependency flow of Structure, Symmetry and Mesh libraries should be arranged?"* and, on the arrangement below, *"Yes, give lane B the four-library arrangement as the target."*
+
+![the libraries today and in the target](diagrams/mesh_libraries.svg)
+
+| Library | What it holds | Links (beside qcMath and qcCommon) |
 |---|---|---|
-| `BasisSet.Fit_Types` | `FitQuadrature = qcMesh::FoldedMesh` goes; a fit basis gets a plain `Mesh` | when `FoldedMesh` goes, after 3b |
-| `IrrepBasisSet` | a block says its own group: `virtual StructureSymmetryPtr OwnGroup() const=0;` | with the first crystal that uses it |
-| `Symmetry.Representation` | an image with a complex conjugation, for k → −k | later, a factor up to 2 |
-| `BasisSet.IrrepFoldRecord`, `BasisSet.PairWeights` | `IrrepFoldTransform::SALC(O)` and `SALCPairWeights(D, O)` take the columns of all partners | R3 |
+| qcSymmetry | groups, irreps, stars, own groups, related points, every average | nothing |
+| qcMesh | points and weights, the radial and angular rules, the partition of space among atoms given as numbers | qcAutoDiff |
+| qcStructure | atoms and cell; asks qcSymmetry for its group | qcSymmetry, qcState |
+| qcMeshFactory (new, `src/MeshFactory`) | the atoms' mesh, and one reduced mesh per different own group | the three above |
 
-**What of step 3 survives**
+qcSymmetry and qcMesh can be built side by side.  Then come qcStructure, qcMeshFactory, qcBasisSet and the rest.  qcBasisSet links the factory because the crystal basis holds a mesh maker, and everything above gets it from there.  What a client holds is an
+abstract maker, in a module of its own: it sees no structure and no factory code.
+
+I read the imports of qcMesh and qcStructure, and who uses the modules that move.  **No cycle, and nobody loses anything**: the libraries that link qcStructure without qcMesh either name no mesh (qcSCFAccelerator, qcPseudopotential, qcOrbitals, qcWaveFunction) or get it from qcBasisSet.
+
+**The two leftovers: both can go.**
+
+*1. The group that a set of points forces on a field* (pin 30; `Mesh::Forces`, and the function `Forces(MeshParams, Frame)` in `Recipe.C`).
+- Who reads the record on the mesh: **one place in production**, the check that the finished points fit the structure's group (`RequireForcedWithinG`, `Hamiltonian/Internal/TermFactories.C:89`).  `FoldedMesh` copies it, and one test file reads it
+  (`VxcProductSpace.C`).
+- Who writes it: only the mesh factory, and it writes what the function answers.  So the record tells nothing that the factory does not know.
+- **So the factory keeps it.**  `MeshPerGroup` answers `Forces()`, and the check asks that.  The function moves to the factory library too: it is the one question that needs a mesh recipe and a frame together.  `AdmitVxc` in `Model.C`
+  goes on asking it before anything is built.
+- What is lost: somebody holding a bare `Mesh` can no longer ask.  Nobody does.
+
+*2. `SiteMultipoles`* (the expansion of a field on the mesh in spherical harmonics around each atom).
+- It is not only Coulomb code: the multipole fit of the XC potential uses it too (`MultipoleFitSpace`, qcChargeDensity).  It belongs with a mesh that has directions, and **it stays in qcMesh**.
+- Only two members know about symmetry, `MakeChannelAction` and `SymmetrizeChannels`: the average of one expansion per atom.  qcSymmetry already averages a vector and a tensor per atom, `SymmetryRelatedAtoms::Average`.  This is the same thing for any l,
+  so **it moves there**.  The caller gives its own harmonics, because their order and signs are the caller's.
+- The Coulomb solve on one point per set then takes the average as a function, and the related points as plain numbers:
+
+```cpp
+// qchem.Mesh.CoulombOperator: no symmetry type in it
+std::unique_ptr<CoulombOperator> MakeCoulombOnRepresentatives(std::unique_ptr<CoulombOperator> full, const Mesh& mesh,
+                                                              std::vector<size_t> representativeOf, std::function<void(SiteMultipoles::channels_t&)> average);
+```
+
+  Its caller is `Hamiltonian/Internal/Imp/TermFactories.C`, which knows both sides already.
+- `CoulombOperator` and the radial Poisson solve are Coulomb code in a library of points and weights, true.  But they use only the mesh, so no arrow depends on where they live.  They sit below qcBasisSet for a reason: the fit basis on the mesh points
+  answers its own Coulomb integrals with them (`VOneOfN_D2Design.md`, ruling (f)).  I would leave them until the qcBasisSet review.
+
+**One thing that the plain meshes must still carry.**  For forces a mesh answers how its weights change when atoms move (`MeshWeightResponse`).  For a reduced mesh the weight of a point is the sum over its set, and that needs the full mesh and the group.  The
+factory installs such an answer on each reduced mesh when it makes it.  The mesh holds it behind an abstract face, as today, and the callers no longer reach for the parent mesh (the XC sampler and the density fit on the mesh points do now).
+
+**Where each file ends up**
+
+| File today | Goes to | In |
+|---|---|---|
+| `Structure/MeshFactory.C`, `Imp/MeshFactory.C` | qcMeshFactory, split by subject as you asked on 2026-12-28 | M3 |
+| `Structure/Lattice_3D/SymmetrizeMesh.C`, `Imp/` | qcMeshFactory: the invariant angular rules.  Its sorting of points goes to qcSymmetry; `Symmetrize` and the `SpaceGroup` overloads, called only by tests, go away | sorting 3a, the rest M3 |
+| `Structure/Lattice_3D/Imposition.C`, `Imp/` | stays; loses `SymmetrySource` and with it the mesh import | M2 |
+| `Mesh/Maker.C` | `MeshMaker` and `MeshGeometry` to qcMeshFactory; `SymmetrySource` and `NoSymmetry` replaced by the record with two groups | M2, M3 |
+| `Mesh/Recipe.C`, `Imp/` | stays; the function `Forces` to qcMeshFactory | M3 |
+| `Mesh/Mesh.C`, `Imp/` | stays; loses `Forces` and `InstallForces` | M4 |
+| `Mesh/FoldedMesh.C`, `Internal/FoldedMesh.C` | gone: the averages to qcSymmetry, the reduced mesh to `MeshPerGroup` | averages 3a, the rest M4 |
+| `Mesh/SiteMultipoles.C`, `Imp/` | stays; the average to qcSymmetry | M1 |
+| `Mesh/CoulombOperator.C`, `Internal/RadialPoissonCoulomb.C`, `Internal/Imp/FoldedCoulomb.C` | stay; plain numbers instead of a `FoldedMesh` | M1, M4 |
+| all other files of qcMesh, qcStructure, qcSymmetry | stay | |
+| `MolecularPointGroupSource` (`Calculation/Imp/MoleculeSetup.C`), `InvariantOnly` (`TermFactories.C`) | gone, with `SymmetrySource` | M2 |
+| Tests: `BeckeMeshUT`, `MolecularMeshTests`, `SymmetrizeMeshUT`, `SitePartitionUT`, `PointSetUT`, and the mesh parts of `ImpositionUT` and `SymmetrySnapUT` | a new `UTMeshFactory` | M3 |
+| `FoldedMeshUT.C` | its claims to the tests of `SymmetryRelatedPoints` and `MeshPerGroup` | 3a, M4 |
+
+**The landings of the moves**, beside R1 to R8:
+
+| | Landing | Arrow that goes | Numbers | Hub |
+|---|---|---|---|---|
+| M1 | the average of the multipoles into qcSymmetry | | last digits at most | none |
+| M2 | 3b in its new form: a record with two groups, `SymmetrySource` out | | none move | none |
+| M3 | the new library.  Files move, no code changes | **qcStructure → qcMesh** | none move | none |
+| M4 | `FoldedMesh` out, `MeshPerGroup` in, `Forces` off the mesh.  This is the start of R5, or of the crystals' own groups if they come first | **qcMesh → qcSymmetry** | last digits | `Fit_Types` |
+
+M1 needs only 3a.  M3 needs M2, because `Imposition.C` in qcStructure could not import a maker that lives above it.  3c is best done after M3, inside the new library.  M4 needs M1 to M3, 3c and the hub ruling.  M1 to M3 and R1 to R4 do not wait for each other.
+
+### C3. Hub changes, each for its own ruling, none in 3a
+
+No hub names `MeshMaker` or `SymmetrySource`, so M1, M2 and M3 change no hub.  The lines below are those of `scripts/hub-interfaces.snapshot`.  They are drafts: not compiled.
+
+**H1. `qchem.BasisSet.Fit_Types`, with M4.**  A fit basis gets plain points.  The report line on the fold moves to the factory, which is the one that folds.
+
+```diff
+ export import qchem.Mesh;
+-export import qchem.Mesh.Folded;
+-export import qchem.Symmetry.Lattice_3D.Fold;
+ export import qchem.BasisSet.PointImages;
+ namespace qchem::BasisSet {
+-    using FitQuadrature = qcMesh::FoldedMesh;
+...
+     struct FitRecipe_Vxc {
+-        const FitQuadrature* quad = nullptr;
++        std::shared_ptr<const qcMesh::Mesh> points = {};
+```
+
+A run whose blocks have different own groups makes one such fit basis per different mesh.
+
+**H2. `qchem.BasisSet.IrrepBasisSet`, with the first crystal that uses own groups.**
+
+```diff
+     template <class T> class IrrepBasisSet : public virtual IrrepBasisSet_IDs , public virtual Symmetry::Representation<T> {
+     public:
+         virtual const Symmetry::Symmetry& GetSymmetry() const=0;
+         virtual const sym_t & GetSymt () const=0;
++        virtual Symmetry::StructureSymmetryPtr OwnGroup() const=0;
+```
+
+**H3. `qchem.BasisSet.IrrepFoldRecord` and `qchem.BasisSet.PairWeights`, with R3.**  The columns of all partners instead of one.
+
+```diff
+     class IrrepFoldTransform {
+-        static IrrepFoldTransform SALC (const rmat_t& O);
++        static IrrepFoldTransform SALC (const std::vector<rmat_t>& partners);
+-        const rmat_t& SALC() const;
++        const std::vector<rmat_t>& SALC() const;
+-        const rmat_t* itsSALC =nullptr;
++        const std::vector<rmat_t>* itsSALC =nullptr;
+...
+     class SALCPairWeights : public PairWeights {
+-        SALCPairWeights(const hmat_t<double>& D, const rmat_t& O);
++        SALCPairWeights(const hmat_t<double>& D, const std::vector<rmat_t>& partners);
+```
+
+**H4. `qchem.Symmetry.Representation`, later.**  For k → −k; saves up to a factor 2.
+
+```diff
+         virtual mat_t<T> Image (const SymOp& g, const hmat_t<T>& O) const=0;
+         virtual mat_t<T> AdjointImage(const SymOp& g, const hmat_t<T>& X) const=0;
++        virtual mat_t<T> ConjugateImage (const SymOp& g, const hmat_t<T>& O) const=0;
++        virtual mat_t<T> AdjointConjugateImage(const SymOp& g, const hmat_t<T>& X) const=0;
+```
+
+### C4. What of step 3 survives
 
 | Part | Verdict | Why |
 |---|---|---|
 | **3a** `SymmetryRelatedPoints`, `RelatedPoints` | **survives, finish it** | needed on either route, and by crystals with 48 operations today |
 | 3b: `At`, "the same group on the maker's own atoms" | survives | the maker still owns the geometry |
 | 3b: `SameOperations` | survives | `MeshPerGroup` finds equal own groups with it |
-| 3b: the five classes behind `SymmetrySource` become one record | survives, **with other members** | `{group, averagesDensity}` says "one group, used or not".  What the maker needs is two groups: the one the MESH has, and the one the DENSITY is made to have (none in a free run) |
+| 3b (now M2): the five classes behind `SymmetrySource` become one record | survives, **with other members** | `{group, averagesDensity}` says "one group, used or not".  What the maker needs is two groups: the one the MESH has, and the one the DENSITY is made to have (none in a free run) |
 | 3b: `WhyChanged` | **goes** | it asks whether the average may be skipped.  With own groups the block says what is needed, and nothing hangs on the answer |
 | 3b: the group handed over for a molecule | redone in R5 | today one of the eight, then the whole group |
 | 3c: `DirectionsAbout(atom)`, `WithAllImages` | survive, and matter more | the site group is what the directions must fit, for molecules as for crystals (B3) |
@@ -287,6 +444,8 @@ No branch on the kind is left in the samplers.
 - *Not abelian*: the mean of vectors uses W(kh) = W(k)W(h) in the right order, and takes the mean over the operations that leave the representative in place first.  No step swaps two operations.
 - *Not the eight groups*: rotations are full matrices; nothing is read as a sign.
 - *Complete*: members × operations that leave the point in place must equal the order of the group, for each set.  This holds for every finite group.
+
+- *The four libraries*: the draft takes points as numbers and names no mesh and no structure.  Until M4, `FoldedMesh` holds one of these objects, so 3a adds no arrow that is not there today.
 
 So the interface stays.  The tests of 3a will run C₃v, T_d and O_h and several of their subgroups on one set of points.  Two functions can be added later without changing it: the own group of a k-point or an irrep, as a new way to pick a
 subgroup, and the related points of a subgroup from those of G without a second search.
@@ -375,7 +534,10 @@ Small Python models with the real group operations, a random mesh made complete 
 
 - the seven molecules of E1: density and matrix from the own groups equal the full sums to 1e-10 or better, for each block, normal K or not; for route (i) the matrix agrees to 3e-12 or better, and with one partner alone it is wrong by 40 to 120 %;
 - a two-dimensional crystal with 8 operations and 4 k-points: density to 3e-14, matrix to 1e-15;
+- when averaging matters: the numbers of A8;
 - a one-dimensional crystal with inversion: k and −k to 3e-15 (2.6 off without the average); the down density read off the up block to 4e-15.
+
+For C2, the imports and links of qcMesh, qcStructure and the users of the moving modules were read.  Nothing was moved or compiled.
 
 Not checked: anything in our own C++ code; projective irreps; the complex pair beyond seeing that it appears as d = 2.
 
@@ -383,5 +545,6 @@ Not checked: anything in our own C++ code; projective irreps; the complex pair b
 
 1. **Two groups instead of one**, and for molecules K = G (route i)?  The user leans to it (2026-12-30); the comparison agrees.
 2. When a molecule's G is not one of the eight: does "impose symmetry" mean the whole group from then on, or must the deck ask for it?  It matters only for open shells (A7).
-3. The four hub changes, each when its step comes.
+3. The four hub changes (C3), each when its step comes.  H1 decides whether `FoldedMesh` can go.
 4. The landing order of B4: after 3a, R1 to R4 for molecules; then 3b and 3c in their new form, which R5 and the crystals' own groups both need.  The crystals' own groups gain the most time and can go before or after R5.
+5. The moves M1 to M3 (C2): after 3a, before or beside R1 to R4?  The four libraries themselves are ruled.  I would do them early: they change no result, and every later step then lands in its final place.
