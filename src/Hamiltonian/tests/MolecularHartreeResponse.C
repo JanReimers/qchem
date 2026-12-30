@@ -133,7 +133,7 @@ TEST(Vee_FitDunlap, ResponseIsTheDerivativeOfItsFixedNFockAndLeavesTheGroundStat
     mat_t<double> R[2];
     for (const auto con : {Fitting::DensityFitConstraint::Charge, Fitting::DensityFitConstraint::None})
     {
-        Vee_FitDunlap term(Fitting::MakeDunlapDensityFitter(rig.fit, con), N);
+        Vee_FitDunlap term(Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), rig.fit, con), N);
         R[con==Fitting::DensityFitConstraint::Charge ? 0 : 1]=
             CheckResponse(rig, term, D0, dD, con==Fitting::DensityFitConstraint::Charge ? "Dunlap constrained" : "Dunlap unconstrained");
     }
@@ -153,11 +153,11 @@ TEST(Vee_Fit, AMoleculesDeltaFitResponseIsTheDerivativeOfItsFockOnBothRoutes)
     {
         auto withCoulomb=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(),
             BasisSet::RequireDiagonalMetric(fb, "the test"), qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), sym_t(new UnitQN));
-        Vee_Fit<double> term(Fitting::MakeDeltaDensityFitter(withCoulomb, quad), 10.0);
+        Vee_Fit<double> term(Fitting::MakeDeltaDensityFitter(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), withCoulomb, quad), 10.0);
         CheckResponse(rig, term, D0, dD, "delta fit, direct-sum operator");
     }
     {
-        Vee_Fit<double> term(Fitting::MakeDeltaProjectionDensityFitter(fb, quad.GetMesh()), 10.0);
+        Vee_Fit<double> term(Fitting::MakeDeltaProjectionDensityFitter(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), fb, quad.GetMesh()), 10.0);
         CheckResponse(rig, term, D0, dD, "delta fit, analytic (ij|delta)");
     }
 }

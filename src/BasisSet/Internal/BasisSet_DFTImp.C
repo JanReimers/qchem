@@ -20,7 +20,15 @@ template <class T> class BasisSet_DFTImp
 {
 public:
     virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const override;
+    virtual BlockedPairProjection<T> Overlap3C    (const std::shared_ptr<const FIT_SF_ABS<T>>& fit) const override;
+    virtual BlockedPairProjection<T> Repulsion3C  (const std::shared_ptr<const FIT_CD_ABS<T>>& fit) const override;
+    virtual BlockedPairProjection<T> GradOverlap3C(const std::shared_ptr<const FIT_SF_ABS<T>>& fit) const override;
 private:
+    //! \brief The set whose DENSITY my fits will project, when it is not my own: a band path's basis reads the converged density, which is on the
+    //! run's blocks.  Its blocks' tables join mine.  Null (the default): the density is on my blocks.
+    virtual const tBasisSet<T>* DensityBasis() const {return nullptr;}
+    //! \a insert(tables, block) for each of my blocks, then for each of \c DensityBasis's that is not one of mine.
+    template <class Fit, class F> BlockedPairProjection<T> Tables(const std::shared_ptr<const Fit>& fit, F insert) const;
     //! The family's own fitted Vxc basis: a Gaussian or radial auxiliary set on \a recipe.quad, a G-grid ball on \a recipe.raster.
     virtual FIT_SF_ABS<T>* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const=0;
     FIT_SF_ABS<T>* MakeDeltaVxcFit(const FitRecipe_Vxc& recipe) const;

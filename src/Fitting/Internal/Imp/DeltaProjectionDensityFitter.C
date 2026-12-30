@@ -3,7 +3,6 @@
 module qchem.Fitting.Internal.DeltaProjectionDensityFitter;
 import std.compat;
 import qchem.Blaze;   // hmat_t operator+ (the adjoint sum); the interface needs only qchem.Types
-import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Fitting
 {
@@ -33,8 +32,8 @@ struct DeltaProjectionDensityFitter::Block
     ScreenedMatrixIntegrator<double> ovl, cou;
 };
 
-DeltaProjectionDensityFitter::DeltaProjectionDensityFitter(fbs_t fbs, std::shared_ptr<const qcMesh::Mesh> mesh)
-    : itsFitBasis(std::move(fbs)), itsMesh(std::move(mesh))
+DeltaProjectionDensityFitter::DeltaProjectionDensityFitter(fbs_t fbs, BasisSet::BlockedPairProjection<double> tables, std::shared_ptr<const qcMesh::Mesh> mesh)
+    : itsFitBasis(std::move(fbs)), itsTables(std::move(tables)), itsMesh(std::move(mesh))
 {
     if (!itsFitBasis) throw std::logic_error("DeltaProjectionDensityFitter: needs a fit basis");
     if (!itsMesh) throw std::logic_error("DeltaProjectionDensityFitter: needs the fit basis's mesh");
@@ -66,7 +65,7 @@ void DeltaProjectionDensityFitter::DoFit(const Projections& proj)
     for (size_t g=0;g<n;g++) { itsRho[g]=p[g]; itsQ[g]=(*itsW)[g]*p[g]; itsV[g]=p[n+g]; }
 }
 
-hmat_t<double> DeltaProjectionDensityFitter::Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const
+hmat_t<double> DeltaProjectionDensityFitter::Repulsion(const BasisSet::Orbital_1E_IBS<double>& orb) const
 {
     if (itsV.size()==0) throw std::logic_error("DeltaProjectionDensityFitter: asked for a repulsion before any DoFit");
     const Block& b=BlockFor(orb);
@@ -83,7 +82,7 @@ class DeltaProjectionDensityFitter::Response : public DensityResponseFit
 {
 public:
     Response(const DeltaProjectionDensityFitter& f, rvec_t halfV, rvec_t halfQ) : itsFit(f), itsHalfV(std::move(halfV)), itsHalfQ(std::move(halfQ)) {}
-    hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override
+    hmat_t<double> Repulsion(const BasisSet::Orbital_1E_IBS<double>& orb) const override
     {
         const Block& b=itsFit.BlockFor(orb);
         return b.ovl.Adjoint(itsHalfV) + b.cou.Adjoint(itsHalfQ);
@@ -105,7 +104,7 @@ std::unique_ptr<const DensityResponseFit> DeltaProjectionDensityFitter::FitRespo
     return std::make_unique<Response>(*this, std::move(hv), std::move(hq));
 }
 
-Outcome<rvec3vec_t,AutoDiff::NoGradient> DeltaProjectionDensityFitter::MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> DeltaProjectionDensityFitter::MakeRepulsionPullback(const BasisSet::Orbital_1E_IBS<double>&,
                                                                                         const hmat_t<double>&, const Structure*) const
 {
     return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"the δ-projection Hartree's fixed-D force is not built yet (lane-s-design-ij-delta.md §4)"});
@@ -118,7 +117,7 @@ double DeltaProjectionDensityFitter::Integral() const
     return n;
 }
 
-const qcMesh::MatrixForward<double>& DeltaProjectionDensityFitter::Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const
+const qcMesh::MatrixForward<double>& DeltaProjectionDensityFitter::Forward(const BasisSet::Orbital_1E_IBS<double>& orb) const
 {
     return BlockFor(orb);
 }
@@ -129,17 +128,16 @@ Projections DeltaProjectionDensityFitter::ProjectField(const DifferentiableFunct
                            "the δ-projection Hartree needs D");
 }
 
-const DeltaProjectionDensityFitter::Block& DeltaProjectionDensityFitter::BlockFor(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const
+const DeltaProjectionDensityFitter::Block& DeltaProjectionDensityFitter::BlockFor(const BasisSet::Orbital_1E_IBS<double>& orb) const
 {
     std::lock_guard<std::mutex> lock(itsCacheLock.m);
     return *itsBlocks.GetOrFill(orb.Instance(), [&]   // by the block's INSTANCE, as DeltaDensityFitter
     {
-        const auto& ovlFace=RequireFace<BasisSet::Integrals_Overlap3C<double,double>>(*itsFitBasis, "DeltaProjectionDensityFitter", "the fit basis");
         const auto* pc=dynamic_cast<const BasisSet::PointCoulomb<double>*>(&orb);   // abstract -> abstract, as the XC sampler's
         if (!pc || !pc->CanPointCoulomb())
-            throw std::logic_error("DeltaProjectionDensityFitter: the orbital block "+orb.Name()+" gives no point-charge Coulomb integrals "
+            throw std::logic_error("DeltaProjectionDensityFitter: the orbital block "+orb.GetID()+" gives no point-charge Coulomb integrals "
                                    "(BasisSet::PointCoulomb), so the δ-projection Hartree cannot run on it");
-        return std::make_unique<Block>(ovlFace.Overlap3C(orb), pc->MakePointCoulomb(itsMesh->Points()), itsW);
+        return std::make_unique<Block>(itsTables.Table<double>(orb), pc->MakePointCoulomb(itsMesh->Points()), itsW);
     });
 }
 

@@ -69,7 +69,7 @@ public:
 //! TEMPLATED ON THE BLOCK SCALAR \a T (lane A 2026-12-19; the user's 2026-12-14 ruling that structure and scalar type are orthogonal): a
 //! molecule's real blocks (and a solid's real TRIM blocks) have a transition pair too.  A REAL pair exists only at q = 0 -- a q != 0 pair is
 //! complex for any structure, and the response frame refuses a real block there -- so on \c double δρ and v are real.  \a T is the scalar
-//! of the orbital blocks and the field, as in \c Integrals_Overlap3C<T,T>.
+//! of the orbital blocks and the field, as in the ground state's tables (\c BasisSet_DFT::Overlap3C).
 template <class T> class Transition_Overlap3C
 {
 public:
@@ -82,7 +82,7 @@ public:
 
 //! \brief THE GRADIENT of the transition pair on a POINT (δ) fit basis (GGA stage 6, the response kernel): what a GGA's response samples
 //! beside \c Transition_Overlap3C -- \f$\nabla\delta\rho\f$ at my points, and the adjoint that gathers a vector field \f$\mathbf W\f$ through it.
-//! Component-major (\f$3N\f$: x at every point, then y, then z), the layout of the ground-state gradient tensor (\c Integrals_GradOverlap3C).
+//! Component-major (\f$3N\f$: x at every point, then y, then z), the layout of the ground-state gradient tensor (\c BasisSet_DFT::GradOverlap3C).
 //! Templated on the block scalar \a T, as \c Transition_Overlap3C.
 template <class T> class Transition_GradOverlap3C
 {

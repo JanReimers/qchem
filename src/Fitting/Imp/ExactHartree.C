@@ -8,15 +8,15 @@ namespace qchem::Fitting
 {
 namespace
 {
-const BasisSet::HartreeExpansionSource<double>* Source(const BasisSet::Orbital_DFT_IBS<double,double>& orb)
+const BasisSet::HartreeExpansionSource<double>* Source(const BasisSet::Orbital_1E_IBS<double>& orb)
 {
     const auto* s=dynamic_cast<const BasisSet::HartreeExpansionSource<double>*>(&orb);   // abstract -> abstract, as PointCoulomb's
     return s && s->CanExpandHartree() ? s : nullptr;
 }
-const BasisSet::HartreeExpansionSource<double>& RequireSource(const BasisSet::Orbital_DFT_IBS<double,double>& orb)
+const BasisSet::HartreeExpansionSource<double>& RequireSource(const BasisSet::Orbital_1E_IBS<double>& orb)
 {
     if (const auto* s=Source(orb)) return *s;
-    throw std::logic_error("ExactHartree: the orbital block "+orb.Name()+" cannot expand its density (BasisSet::HartreeExpansionSource)");
+    throw std::logic_error("ExactHartree: the orbital block "+orb.GetID()+" cannot expand its density (BasisSet::HartreeExpansionSource)");
 }
 }
 
@@ -33,7 +33,7 @@ struct ExactHartree::Block : public virtual qcMesh::MatrixForward<double>
 bool ExactHartree::CanMeasure(const BasisSet::tBasisSet<double>& bs)
 {
     bool any=false;
-    for (auto b : bs.Iterate<BasisSet::Orbital_DFT_IBS<double,double>>())
+    for (auto b : bs.Iterate<BasisSet::Orbital_1E_IBS<double>>())
     {
         if (!Source(*b)) return false;
         any=true;
@@ -44,7 +44,7 @@ bool ExactHartree::CanMeasure(const BasisSet::tBasisSet<double>& bs)
 ExactHartree::ExactHartree(const BasisSet::tBasisSet<double>& bs, double tolerance) : itsTolerance(tolerance)
 {
     if (!(tolerance>0.0)) throw std::invalid_argument("ExactHartree: needs a tolerance > 0");
-    for (auto b : bs.Iterate<BasisSet::Orbital_DFT_IBS<double,double>>())
+    for (auto b : bs.Iterate<BasisSet::Orbital_1E_IBS<double>>())
     {
         if (!itsExpansion) itsExpansion=RequireSource(*b).MakeHartreeExpansion();
         (void)RequireSource(*b);
@@ -55,14 +55,14 @@ ExactHartree::~ExactHartree() = default;
 
 double ExactHartree::Energy(const Projections& h) const {return itsExpansion->SelfRepulsion(h.Vector(), itsTolerance).E;}
 
-const qcMesh::MatrixForward<double>& ExactHartree::Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const
+const qcMesh::MatrixForward<double>& ExactHartree::Forward(const BasisSet::Orbital_1E_IBS<double>& orb) const
 {
     std::lock_guard<std::mutex> lock(itsCacheLock.m);
     return *itsBlocks.GetOrFill(orb.Instance(), [&]
     {
         auto x=RequireSource(orb).MakeHartreeExpansion();
         if (x->size()!=itsExpansion->size())
-            throw std::logic_error("ExactHartree: block "+orb.Name()+" expands in "+std::to_string(x->size())+" functions, the basis's first in "
+            throw std::logic_error("ExactHartree: block "+orb.GetID()+" expands in "+std::to_string(x->size())+" functions, the basis's first in "
                                    +std::to_string(itsExpansion->size())+" -- not blocks of one basis set");
         return std::make_unique<Block>(std::move(x));
     });

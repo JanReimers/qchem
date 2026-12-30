@@ -82,12 +82,16 @@ PairProjection<double> SymmetryAdapted_IBS::Transform3C(const PairProjection<dou
     return out;
 }
 
-// DFT 3-centre integrals in the irrep basis.  These are the cache-miss compute hooks invoked by
-// the inherited Overlap3C/Repulsion3C accessors; they transform the raw basis's *cached* 3C (the
+// DFT 3-centre integrals in the irrep basis.  These are the cache-miss compute hooks behind
+// CachedFit3C; they transform the raw basis's *cached* 3C (the
 // integral cache is re-entrant now, so the nested cached access is safe).  The raw 3C is therefore
 // computed once and shared across all irreps; only the cheap O^T (.) O transform is per irrep.
-PairProjection<double> SymmetryAdapted_IBS::MakeOverlap3C  (const rFIT_SF_ABS& c) const { return Transform3C(itsRawDFT->Overlap3C(c));   }
-PairProjection<double> SymmetryAdapted_IBS::MakeRepulsion3C(const rFIT_CD_ABS& c) const { return Transform3C(itsRawDFT->Repulsion3C(c)); }
+static const BlockTables<double>& RawTables(const Orbital_1E_IBS<double>* raw)
+{
+    return RequireFace<BlockTables<double>>(raw, "SymmetryAdapted_IBS", "the raw basis's 3-centre tables");
+}
+PairProjection<double> SymmetryAdapted_IBS::MakeOverlap3C  (const rFIT_SF_ABS& c) const { return Transform3C(*RawTables(itsRaw).ShareOverlap3C(c));   }
+PairProjection<double> SymmetryAdapted_IBS::MakeRepulsion3C(const rFIT_CD_ABS& c) const { return Transform3C(*RawTables(itsRaw).ShareRepulsion3C(c)); }
 
 // Coulomb / exchange are linear in the density, so build the AO matrix from the cd-irrep's
 // density block and slice to this irrep (no 4-index ERI transform).  The AO build depends only

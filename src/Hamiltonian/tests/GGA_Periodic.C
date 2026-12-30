@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <memory>
 
+import qchem.Tests.PW_Fields;   // LooseBlocks: the orbital set of hand-built blocks
 import qchem.Tests.GPW_TestBlock;   // a bare GPW block WITH the ladder its fits come from (S4c step 3: a block holds none)
 using qchem::tests::gpw::GpwTestBlock;
 using qchem::tests::gpw::tGpwTestBlock;
@@ -76,7 +77,7 @@ struct Rig
         quad=MakeMeshMaker(cell)->Make(qcMesh::BeckeXCParams(30, -1.0, 11), qcMesh::NoSymmetry());
         fb=std::make_shared<const BasisSet::DeltaFit_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), quad,
                                                                   Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)));
-        sampler=ChargeDensity::MakeDensityGradientSampler(fb, quad);
+        sampler=ChargeDensity::MakeDensityGradientSampler(qchem::tests::pw::LooseBlocks<dcmplx>(cx.get(), re.get()), fb, quad);
     }
     template <class U> std::unique_ptr<ChargeDensity::cDM_CD> Density(const hmat_t<U>& D) const
     {

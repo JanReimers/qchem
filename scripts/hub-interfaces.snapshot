@@ -3,6 +3,7 @@
 
 ### qchem.BasisSet   (src/BasisSet/BasisSet.C)
 export import qchem.BasisSet.Orbital_1E_IBS;
+export import qchem.BasisSet.BlockedPairProjection;
 export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.BasisSet.Fit_Types;
 export import qchem.BasisSet.PointImages;
@@ -46,6 +47,9 @@ namespace qchem::BasisSet {
         virtual ~BasisSet_DFT();
         virtual FIT_CD_ABS<T>* CreateCDFitBasisSet (const Structure* cl, const FitRecipe_CD& recipe) const=0;
         virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const=0;
+        virtual BlockedPairProjection<T> Overlap3C (const std::shared_ptr<const FIT_SF_ABS<T>>& fit) const=0;
+        virtual BlockedPairProjection<T> Repulsion3C (const std::shared_ptr<const FIT_CD_ABS<T>>& fit) const=0;
+        virtual BlockedPairProjection<T> GradOverlap3C(const std::shared_ptr<const FIT_SF_ABS<T>>& fit) const=0;
     };
     template <class T> const BasisSet_DFT<T>& RequireDFT(const tBasisSet<T>* bs, std::string_view who);
 }
@@ -58,8 +62,6 @@ export import qchem.BasisSet.PairProjection;
 namespace qchem::BasisSet {
     template <class T, class TFit = T> class Orbital_DFT_IBS : public virtual Orbital_1E_IBS<T> , public virtual IrrepBasisSet_IDs {
     public:
-        virtual const PairProjection<TFit>& Overlap3C (const FIT_SF_ABS<TFit>& c) const=0;
-        virtual const PairProjection<TFit>& Repulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
         virtual bool CanPullbackRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
         virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsion3CPullback(const FIT_CD_ABS<TFit>& c, const hmat_t<T>& D, const vec_t<TFit>& a, const Structure* st) const=0;
     protected:
@@ -67,9 +69,6 @@ namespace qchem::BasisSet {
         virtual PairProjection<TFit> MakeRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
     };
     typedef Orbital_DFT_IBS<double> Real_DFT_OIBS;
-    template <class T> const PairProjection<T>& FIT_SF_ABS<T>::Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const;
-    template const PairProjection<double>& FIT_SF_ABS<double>::Overlap3C(const Orbital_DFT_IBS<double,double>&) const;
-    template const PairProjection<dcmplx>& FIT_SF_ABS<dcmplx>::Overlap3C(const Orbital_DFT_IBS<dcmplx,dcmplx>&) const;
 }
 
 ### qchem.BasisSet.Orbital_DFT_IBS:Fit_IBS   (src/BasisSet/Fit_IBS.C)
@@ -79,12 +78,6 @@ export import qchem.BasisSet.Orbital_1E_IBS;
 export import qchem.BasisSet.PairProjection;
 export import qchem.Blaze;
 namespace qchem::BasisSet {
-    template <class T, class TFit> class Orbital_DFT_IBS;
-    template <class U, class TFit> class Integrals_Overlap3C {
-    public:
-        virtual ~Integrals_Overlap3C() = default;
-        virtual const PairProjection<U>& Overlap3C(const Orbital_DFT_IBS<U,TFit>& orb) const=0;
-    };
     template <class T> class FIT_CD_ABS : public virtual IrrepBasisSet<T> {
     };
     using rFIT_CD_ABS = FIT_CD_ABS<double>;
@@ -112,12 +105,11 @@ namespace qchem::BasisSet {
         virtual ~FitMetricVisitor() = default;
         virtual void Diagonal(const FIT_SF_Ortho<dcmplx>&)=0;
     };
-    template <class T> class FIT_SF_ABS : public virtual IrrepBasisSet<T> , public virtual Integrals_Overlap3C<T,T> {
+    template <class T> class FIT_SF_ABS : public virtual IrrepBasisSet<T> {
     public:
         virtual void AcceptMetric(FitMetricVisitor<T>& v) const=0;
         virtual Symmetry::GroupPtr Forces() const=0;
         virtual vec_t<T> Overlap(const ScalarFunction<double>& f) const=0;
-        const PairProjection<T>& Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const override;
         virtual vec_t<T> Charge() const=0;
     };
     using rFIT_SF_ABS = FIT_SF_ABS<double>;
@@ -674,7 +666,7 @@ namespace qchem::WaveFunction {
 export import qchem.Mesh.Integrator;
 export import qchem.ScalarFunction;
 export import qchem.BasisSet.PairProjector;
-export import qchem.BasisSet.Orbital_DFT_IBS;
+export import qchem.BasisSet;
 namespace qchem::Fitting {
     class ProjectedScalar_R {
     public:
@@ -693,25 +685,25 @@ namespace qchem::Fitting {
         virtual void DoFit (const ProjectedScalar_R&) =0;
         virtual void ReScale (double factor) =0;
     };
-    template <class U, class TFit> class FitContraction {
+    template <class U> class FitContraction {
     public:
         virtual ~FitContraction() = default;
-        virtual hmat_t<U> Overlap(const BasisSet::Orbital_DFT_IBS<U,TFit>&) const=0;
-        virtual bool CanPullbackOverlap(const BasisSet::Orbital_DFT_IBS<U,TFit>&) const;
-        virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const BasisSet::Orbital_DFT_IBS<U,TFit>& orb, const hmat_t<U>&, const Structure*) const;
-        virtual bool CanVirialOverlap(const BasisSet::Orbital_DFT_IBS<U,TFit>&) const;
-        virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const BasisSet::Orbital_DFT_IBS<U,TFit>& orb, const hmat_t<U>&, const Structure*) const;
+        virtual hmat_t<U> Overlap(const BasisSet::Orbital_1E_IBS<U>&) const=0;
+        virtual bool CanPullbackOverlap(const BasisSet::Orbital_1E_IBS<U>&) const;
+        virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const BasisSet::Orbital_1E_IBS<U>& orb, const hmat_t<U>&, const Structure*) const;
+        virtual bool CanVirialOverlap(const BasisSet::Orbital_1E_IBS<U>&) const;
+        virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const BasisSet::Orbital_1E_IBS<U>& orb, const hmat_t<U>&, const Structure*) const;
     };
-    template <class T> class ScalarFit : public virtual FunctionFitter_Scalar , public virtual FitContraction<T,T> {
+    template <class T> class ScalarFit : public virtual FunctionFitter_Scalar , public virtual FitContraction<T> {
     };
     template <class T> class DeltaScalarFit : public virtual ScalarFit<T> , public virtual FieldProjector {
     };
-    template <> class DeltaScalarFit<dcmplx> : public virtual ScalarFit<dcmplx> , public virtual FitContraction<double,dcmplx> , public virtual FieldProjector , public virtual BasisSet::PairProjector<dcmplx> {
+    template <> class DeltaScalarFit<dcmplx> : public virtual ScalarFit<dcmplx> , public virtual FitContraction<double> , public virtual FieldProjector , public virtual BasisSet::PairProjector<dcmplx> {
     public:
         virtual size_t NumCoefficients() const override=0;
     };
-    template <class T> std::unique_ptr<ScalarFit<T>> Factory(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>&);
-    template <class T> std::unique_ptr<DeltaScalarFit<T>> MakeDeltaScalarFitter(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>&);
+    template <class T> std::unique_ptr<ScalarFit<T>> Factory(const BasisSet::BasisSet_DFT<T>& orbitals, const std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>&);
+    template <class T> std::unique_ptr<DeltaScalarFit<T>> MakeDeltaScalarFitter(const BasisSet::BasisSet_DFT<T>& orbitals, const std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>&);
 }
 
 ### qchem.Symmetry.Representation   (src/Symmetry/Representation.C)
@@ -877,6 +869,56 @@ namespace qchem {
 }
 
 # ---- RE-EXPORTED FROM THE HUBS' OWN FAMILIES: part of the protected face too (see the script's docstring) ----
+
+### qchem.BasisSet.BlockedPairProjection   (src/BasisSet/BlockedPairProjection.C)   re-exported by qchem.BasisSet
+export import qchem.BasisSet.PairProjection;
+export import qchem.BasisSet.Orbital_1E_IBS;
+export import qchem.BasisSet.PairWeights;
+export import qchem.Symmetry.BlockedMatrix;
+export import qchem.Projections;
+namespace qchem::BasisSet {
+    struct FoldBlockRef {
+        const Orbital_1E_IBS<double>* real =nullptr;
+        const Orbital_1E_IBS<dcmplx>* bloch=nullptr;
+    };
+    enum class ProjectionRoute {
+        Ball, Raw, Levels
+    };
+    template <class TFit> class BlockedPairProjection {
+        struct Entry {
+            uint64_t block=0;
+            std::shared_ptr<const PairProjection<double>> real;
+            std::shared_ptr<const PairProjection<dcmplx>> cplx;
+            template <class S> const std::shared_ptr<const PairProjection<S>>& Of() const;
+            template <class S> std::shared_ptr<const PairProjection<S>>& Of();
+        };
+        using map_t=std::map<SpatialIrrep, Entry>;
+    public:
+        explicit BlockedPairProjection(std::shared_ptr<const IrrepBasisSet<TFit>> fit);
+        template <class U, class S> void Insert(const Orbital_1E_IBS<U>& block, std::shared_ptr<const PairProjection<S>> table);
+        bool Has (const SpatialIrrep& irr) const;
+        bool IsReal(const SpatialIrrep& irr) const;
+        size_t size () const;
+        bool empty () const;
+        template <class U> auto Irreps() const;
+        template <class S, class U> const PairProjection<S>& Table(const Orbital_1E_IBS<U>& block) const [[clang::lifetimebound]];
+        bool Realizes(ProjectionRoute route, const std::vector<FoldBlockRef>& blocks) const;
+        Projections Contract(const std::vector<FoldBlockRef>& blocks, const std::vector<FoldBlockD>& Ds, ProjectionRoute route=ProjectionRoute::Ball) const;
+        SpatialBlockedMatrix ContractAdjoint(const Projections& c) const;
+        Outcome<rvec3vec_t,AutoDiff::NoGradient> ContractAdjointPullback(const Projections& c, const std::vector<FoldBlockRef>& blocks, const std::vector<FoldBlockD>& Ds, const Structure* st) const;
+        Outcome<rmat3_t,AutoDiff::NoGradient> ContractAdjointVirial(const Projections& c, const std::vector<FoldBlockRef>& blocks, const std::vector<FoldBlockD>& Ds, const Structure* st) const;
+    private:
+        template <class U> const map_t& Of() const;
+        template <class U> const Entry& Find(const Orbital_1E_IBS<U>& block) const;
+        const Entry& Find(const FoldBlockRef& block, const char* who) const;
+        template <class S, class U> const std::shared_ptr<const PairProjection<S>>& Handle(const Orbital_1E_IBS<U>& block) const;
+        std::vector<const Entry*> FindAll(const std::vector<FoldBlockRef>& blocks, const std::vector<FoldBlockD>& Ds, const char* who) const;
+        std::shared_ptr<const IrrepBasisSet<TFit>> itsFit;
+        map_t itsReal, itsBloch;
+    };
+    extern template class BlockedPairProjection<double>;
+    extern template class BlockedPairProjection<dcmplx>;
+}
 
 ### qchem.BasisSet.DBCacheClient   (src/BasisSet/DBCacheClient.C)   re-exported by qchem.BasisSet.Orbital_DFT_IBS
 namespace qchem::BasisSet {
@@ -1069,7 +1111,7 @@ namespace qchem::BasisSet {
     };
 }
 
-### qchem.BasisSet.PairProjection   (src/BasisSet/PairProjection.C)   re-exported by qchem.BasisSet.Orbital_DFT_IBS
+### qchem.BasisSet.PairProjection   (src/BasisSet/PairProjection.C)   re-exported by qchem.BasisSet.Orbital_DFT_IBS, qchem.BasisSet
 export import qchem.Types;
 export import qchem.Projections;
 export import qchem.Mesh.Integrator;
@@ -1155,7 +1197,7 @@ namespace qchem {
     };
 }
 
-### qchem.BasisSet.PairWeights   (src/BasisSet/PairWeights.C)   re-exported by qchem.BasisSet.Orbital_1E_IBS, qchem.BasisSet.Orbital_DFT_IBS
+### qchem.BasisSet.PairWeights   (src/BasisSet/PairWeights.C)   re-exported by qchem.BasisSet.Orbital_1E_IBS, qchem.BasisSet, qchem.BasisSet.Orbital_DFT_IBS
 export import qchem.Types;
 export import qchem.BasisSet.KFoldable;
 namespace qchem::BasisSet {

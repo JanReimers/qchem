@@ -413,27 +413,17 @@ template <class T> PhiRealization DeltaFit_IBS<T>::ChoosePhiRealization(const st
 // object: rank-3 and never materialised, so what the caller gets is the two contractions of it (three, once
 // the density's factored form is counted -- one integral, two representations of D).  Phi and w stay in
 // here; the caller supplies only what it owns, its coefficients or its density matrix.
-template <class T> template <class U> const PairProjection<U>& DeltaFit_IBS<T>::Tensor(const InstanceSlotMap<PairProjection<U>>& cache,
-                                                             const InstanceSlotMap<PhiRows<U>>& phis,
-                                                             const Orbital_1E_IBS<U>& orb) const
+//
+// The closures hold the block's Phi record BY VALUE (shared handles and the block's phases), so the table outlives the block's cache slot; they
+// call this basis, which the holder of the table keeps alive (BlockedPairProjection).
+template <class T> template <class U> std::shared_ptr<const PairProjection<U>> DeltaFit_IBS<T>::MakeTable(const Orbital_1E_IBS<U>& orb) const
 {
-    return cache.GetOrFill(orb.Instance(), [this,&phis,&orb]
-    {
-        // Bind the table ONCE here: a filled slot is address-stable, and the table and this record share the block's key, so they are
-        // evicted together; the closures may capture it by reference and no contraction re-does the lookup.
-        const PhiRows<U>& P=Table(phis, orb);
-        PairProjection<U> g;
-        g.applyRawAdjoint  =[this,&P](const rvec_t& c)   {return AdjointT<U>(P, c);};
-        g.applyRaw         =[this,&P](const hmat_t<U>& D){return ForwardT<U>(P, D);};
-        g.applyRawFactored =[this,&P](const mat_t<U>& L) {return ForwardFactoredT<U>(P, L);};
-        return g;
-    });
-}
-
-template <class T> const PairProjection<T>& DeltaFit_IBS<T>::Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const
-{
-    if constexpr (std::is_same_v<T,double>) return Tensor(itsO3R, itsPhiR, orb);   // a block's table is typed by the BLOCK's scalar
-    else                                    return Tensor(itsO3 , itsPhi , orb);
+    const PhiRows<U> P=Table(PhiCache<U>(), orb);
+    auto g=std::make_shared<PairProjection<U>>();
+    g->applyRawAdjoint  =[this,P](const rvec_t& c)   {return AdjointT<U>(P, c);};
+    g->applyRaw         =[this,P](const hmat_t<U>& D){return ForwardT<U>(P, D);};
+    g->applyRawFactored =[this,P](const mat_t<U>& L) {return ForwardFactoredT<U>(P, L);};
+    return g;
 }
 
 namespace
@@ -1028,19 +1018,14 @@ template <class T> template <class U> auto DeltaFit_IBS<T>::GradBatch(const Grad
     return B;
 }
 
-template <class T> template <class U> const PairProjection<U>& DeltaFit_IBS<T>::GradTensor(const Orbital_DFT_IBS<U,T>& orb) const
+template <class T> template <class U> std::shared_ptr<const PairProjection<U>> DeltaFit_IBS<T>::MakeGradTable(const Orbital_1E_IBS<U>& orb) const
 {
-    return GradTensorCache<U>().GetOrFill(orb.Instance(), [this,&orb]
-    {
-        const PhiRows<U>* P=nullptr;
-        if constexpr (std::is_same_v<U,double>) P=&Table(itsPhiR, orb);
-        else                                    P=&Table(itsPhi , orb);
-        const GradPhiRows<U>& G=GradTable<U>(orb);   // address-stable: the slots and this record share the block's key
-        PairProjection<U> g;
-        g.applyRaw       =[this,P,&G](const hmat_t<U>& D){return GradForward<U>(*P, G, D);};
-        g.applyRawAdjoint=[this,P,&G](const rvec_t& c)   {return GradAdjoint<U>(*P, G, c);};
-        return g;
-    });
+    const PhiRows<U>     P=Table(PhiCache<U>(), orb);
+    const GradPhiRows<U> G=GradTable<U>(orb);
+    auto g=std::make_shared<PairProjection<U>>();
+    g->applyRaw       =[this,P,G](const hmat_t<U>& D){return GradForward<U>(P, G, D);};
+    g->applyRawAdjoint=[this,P,G](const rvec_t& c)   {return GradAdjoint<U>(P, G, c);};
+    return g;
 }
 
 // [∇ρ]_{aN+g} = 2 Re Σ_i ∂_aΦ_gi conj([Φ D]_gi).  Dense: the same row batches, threaded, Φ D by explicit BLAS per batch.  Images: per row batch, threaded over
@@ -1243,12 +1228,13 @@ template <class T> mat_t<T> DeltaFit_IBS<T>::TransitionGradAdjoint(const Orbital
 
 template class DeltaFit_IBS<dcmplx>;
 template class DeltaFit_IBS<double>;
-// The gradient tensor's member templates, one per (fit axis, block scalar) the faces serve (a class instantiation does not reach them).
-template const PairProjection<double>& DeltaFit_IBS<double>::GradTensor<double>(const Orbital_DFT_IBS<double,double>&) const;
-template const PairProjection<dcmplx>& DeltaFit_IBS<dcmplx>::GradTensor<dcmplx>(const Orbital_DFT_IBS<dcmplx,dcmplx>&) const;
-template const PairProjection<double>& DeltaFit_IBS<dcmplx>::GradTensor<double>(const Orbital_DFT_IBS<double,dcmplx>&) const;
-// The real-TRIM record of the Bloch fit (RealTensor, inline in the interface, reaches it from other TUs): named here so it is emitted.
-template const PairProjection<double>& DeltaFit_IBS<dcmplx>::Tensor<double>(const InstanceSlotMap<PairProjection<double>>&,
-                                                                           const InstanceSlotMap<PhiRows<double>>&, const Orbital_1E_IBS<double>&) const;
+// The two records' member templates, one per (fit axis, block scalar) the faces serve (a class instantiation does not reach them, and DeltaTablesOn,
+// inline in the interface, asks for them from other TUs).
+template std::shared_ptr<const PairProjection<double>> DeltaFit_IBS<double>::MakeTable    <double>(const Orbital_1E_IBS<double>&) const;
+template std::shared_ptr<const PairProjection<double>> DeltaFit_IBS<double>::MakeGradTable<double>(const Orbital_1E_IBS<double>&) const;
+template std::shared_ptr<const PairProjection<dcmplx>> DeltaFit_IBS<dcmplx>::MakeTable    <dcmplx>(const Orbital_1E_IBS<dcmplx>&) const;
+template std::shared_ptr<const PairProjection<dcmplx>> DeltaFit_IBS<dcmplx>::MakeGradTable<dcmplx>(const Orbital_1E_IBS<dcmplx>&) const;
+template std::shared_ptr<const PairProjection<double>> DeltaFit_IBS<dcmplx>::MakeTable    <double>(const Orbital_1E_IBS<double>&) const;
+template std::shared_ptr<const PairProjection<double>> DeltaFit_IBS<dcmplx>::MakeGradTable<double>(const Orbital_1E_IBS<double>&) const;
 
 } //namespace

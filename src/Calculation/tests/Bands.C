@@ -117,6 +117,24 @@ TEST(Bands, MeshPointsAreTheRunsBands_UnPol)    {ExpectTheMeshPointsAreTheRunsBa
 TEST(Bands, MeshPointsAreTheRunsBands_Pol)      {ExpectTheMeshPointsAreTheRunsBands(true,  0.0);}
 TEST(Bands, MeshPointsAreTheRunsBands_Pol_U)    {ExpectTheMeshPointsAreTheRunsBands(true,  3.0);}
 
+//! +U and a path OFF the run's mesh: the term's occupations come from the run's blocks, its Fock matrix goes on the path's.
+TEST(Bands, APathOffTheMeshCarriesTheUTermToo)
+{
+    SiRun& si=Si(true, 3.0);
+    const auto run=BandsTests::RunBands(*si.calc, 8);
+    const auto B=si.calc->MakeBands({.corners={{0,0,0}, {0.5,0,0}}, .labels={"Γ","L"}, .pointsPerSegment=2}, 8);
+    ASSERT_TRUE(B) << B.Error().details;
+    size_t matched=0;
+    for (const auto& b : run)
+        for (size_t p : {size_t(0), size_t(2)})                    // the path's two mesh points: the run's own bands
+            if (SameK(b.k, B->k[p]))
+            {
+                matched++;
+                for (size_t j=0;j<8;j++) EXPECT_NEAR((b.s==Spin::Down ? B->down : B->up)(p,j), b.e[j], 1e-10) << "point " << p << " band " << j;
+            }
+    EXPECT_EQ(matched, 4u) << "two points, two spins";
+}
+
 //! The levels the run REPORTS (eigenvalues of its last Fock, built at the D_in the mixer handed it) against the bands at the converged
 //! D_out: apart only by the SCF's own convergence, which this run stops at Δρ/N 1e-8.
 TEST(Bands, MeshPointsAreTheRunsLevels_UnPol)
@@ -177,6 +195,33 @@ TEST(Bands, TicksDistanceAndOrder)
     // each segment's points are evenly spaced, so the arc length is linear in the index
     EXPECT_NEAR(B->distance[2]-B->distance[0], 2.0*(B->distance[1]-B->distance[0]), 1e-12);
     for (size_t p=0;p<B->k.size();p++) for (size_t j=1;j<B->up.columns();j++) EXPECT_LE(B->up(p,j-1), B->up(p,j)+1e-14);
+}
+
+//! A SYMMETRY-REDUCED RUN, and a path labelled on the run's own mesh: the wedge's blocks carry star weights and the path's do not, so at one k the
+//! two sets hold DIFFERENT blocks.  The density is on the run's and the Fock matrix on the path's, and each must be read against its own
+//! integrals; the bands at the run's k stay the run's.
+TEST(Bands, AReducedMeshsOwnKPointsAreTheRunsBands)
+{
+    FCCUnitCell cell(10.26);
+    cell.AddAtom(14, {0,0,0});
+    cell.AddAtom(14, {0.25,0.25,0.25});
+    const Lattice_3D lat(cell, ivec3_t(2,2,2));
+    const std::shared_ptr<const BasisSet::Real_BS> mol(
+        BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell, BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
+    SCFParams p;
+    p.NMaxIter=80; p.MinΔρPerElectron=1e-8; p.MinΔE=1e-11; p.MinΔFD=1e-8; p.MinVirial=std::nullopt; p.MinFD=std::nullopt;
+    RunOptions o{.Nelec=8, .species={{"Si",4}}, .imposeSymmetry=true, .label="bands, reduced", .scf=p, .solid={.densityEcut=20.0}};
+    const auto calc=SolidCalculation::Prepare(std::make_shared<SolidSetup>(*SolidSetup::Resolve(lat, mol, o))).TakeValue();
+    ASSERT_TRUE(calc->Converge());
+    const auto run=BandsTests::RunBands(*calc, 8);
+    ASSERT_LT(run.size(), 8u) << "the k222 mesh must have been reduced, or the gate is vacuous";
+    BP path{.pointsPerSegment=1};
+    for (const auto& b : run) path.corners.push_back(b.k);
+    ASSERT_GE(path.corners.size(), 2u);
+    const auto B=calc->MakeBands(path, 8);
+    ASSERT_TRUE(B) << B.Error().details;
+    for (size_t i=0;i<run.size();i++)
+        for (size_t j=0;j<8;j++) EXPECT_NEAR(B->up(i,j), run[i].e[j], 1e-10) << "k " << i << " band " << j;
 }
 
 //! A corner off every small fraction (an HPKOT point at an irrational eta) is SNAPPED to the fine grid, within half a division; a corner

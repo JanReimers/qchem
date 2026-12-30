@@ -64,8 +64,9 @@ std::unique_ptr<tDensityMixer<dcmplx>> ComposePeriodic(
     // kernel is Kerker's 4π/G² and whose coefficients ρ̃ ARE.  Read off the WHOLE-SET density-fit factory (it serves from the first
     // periodic block; a non-periodic basis fails loudly there), gathered ONCE into the record every channel shares.  It was the Vxc fit
     // set until this date -- the same ball on GPW (both DensityGrid()) and on plane-wave orbitals (both 4 Ecut), so no number moved.
+    const auto& orbitals=BasisSet::RequireDFT(basis, "DensityMixer (G-space)");
     auto densityFit=[&]{ qchem::report::Scope here("densityMixer");   // the mixer's G-space grid reports one level in
-                         return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(BasisSet::RequireDFT(basis, "DensityMixer (G-space)").CreateCDFitBasisSet(&cell, {})); }();
+                         return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(orbitals.CreateCDFitBasisSet(&cell, {})); }();
     const auto sf=BasisSet::ProjectionFaceOf(densityFit);
     // THE RAW SHADOW NEEDS ITS FILTER (R7b, 2026-12-14): with a raw route the shadow is stepped by the raster's Kerker face, so the
     // density fit MUST answer it -- a wiring invariant (the fit's projection face is the plane-wave evaluator, which always does), never
@@ -75,8 +76,8 @@ std::unique_ptr<tDensityMixer<dcmplx>> ComposePeriodic(
         ? &RequireFace<BasisSet::G_SpectralFilter>(*sf, "DensityMixer (G-space)", "the density fit's projection face, for the raw-XC shadow's Kerker step")
         : nullptr;
     const DensityGSpace g{
-        .rho   =BasisSet::MakeGSpaceDensityProjector(sf, kMixerStarAverageBucket),   // ρ̃ (V-ONE-OF-N 3c), ONE for every channel
-        .raster=rawRoute ? std::shared_ptr<const BasisSet::PairProjector<dcmplx>>(BasisSet::MakeRasterDensityProjector(sf))
+        .rho   =BasisSet::MakeGSpaceDensityProjector(orbitals, sf, kMixerStarAverageBucket),   // ρ̃ (V-ONE-OF-N 3c), ONE for every channel
+        .raster=rawRoute ? std::shared_ptr<const BasisSet::PairProjector<dcmplx>>(BasisSet::MakeRasterDensityProjector(orbitals, sf))
                          : nullptr,
         .filter=filter ? std::shared_ptr<const BasisSet::G_SpectralFilter>(sf, filter) : nullptr,   // co-owned through the fit
         .recip =ReciprocalLattice(cell.MakeReciprocal())};

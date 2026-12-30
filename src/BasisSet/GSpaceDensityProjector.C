@@ -16,14 +16,15 @@ export module qchem.BasisSet.GSpaceDensityProjector;
 import std.compat;
 export import qchem.BasisSet.PairProjector;     // what the factory returns: the one projection face a density answers
 export import qchem.BasisSet.Orbital_DFT_IBS;   // cFIT_SF_ABS (the fit basis it projects onto)
+export import qchem.BasisSet;                   // BasisSet_DFT (whose blocks' tables it holds)
 
 export namespace qchem::BasisSet
 {
 
-//! \brief The ρ̃ projector on the plane-wave fit basis \a sf: the overlap projection on its orthonormal {G}, with the k-composite's
+//! \brief The ρ̃ projector of densities on \a orbitals' blocks onto the plane-wave fit basis \a sf: the overlap projection on its orthonormal {G}, with the k-composite's
 //! star-average timed under \a starAverageBucket (each client keeps its own ledger row).  Clients hold the FACE: they only ever ask
 //! \c density.Project(*p).  THROWS when \a sf is not orthonormal or has no raster.
-std::unique_ptr<PairProjector<dcmplx>> MakeGSpaceDensityProjector(std::shared_ptr<const cFIT_SF_ABS> sf,
+std::unique_ptr<PairProjector<dcmplx>> MakeGSpaceDensityProjector(const BasisSet_DFT<dcmplx>& orbitals, std::shared_ptr<const cFIT_SF_ABS> sf,
                                                                   std::string starAverageBucket="scf: rho-tilde IBZ star-average (SymmetrizeGMap)");
 
 //! \brief THE DENSITY FIT'S PROJECTION FACE: the plane-wave density fit \a densityFit (the Hartree ball, from

@@ -23,7 +23,7 @@ export import qchem.Mesh.Integrator;   // MatrixForward -- what a forward vendor
 export import qchem.ScalarFunction;   // ScalarFunction<double> (operator(), Gradient) + Types
 import qchem.Fitting.Types;           // robs_t<T>
 export import qchem.BasisSet.PairProjector;   // the density-facing projector (V-ONE-OF-N 3a)
-export import qchem.BasisSet.Orbital_DFT_IBS;  // rFIT_SF_ABS / rFIT_CD_ABS (the fit faces) + Orbital_DFT_IBS (FitContraction's argument)
+export import qchem.BasisSet;                 // BasisSet_DFT (the orbital basis set a fitter is built with), Orbital_1E_IBS (FitContraction's argument), the fit faces
 
 export namespace qchem::Fitting
 {
@@ -48,7 +48,7 @@ public:
 //! fit (user, 2026-08-24: *"client code needs to use that framework, not dodge around it"*).
 //!
 //! It offers the two things a density can be projected BY, and a density picks by what it has:
-//!  - it carries a MATRIX (or a thin factor) -> ask for its block's \c Overlap3C and contract its OWN
+//!  - it carries a MATRIX (or a thin factor) -> ask for its block's \c Forward and contract its OWN
 //!    \f$D\f$/\f$L\f$ into it.  Nothing but the integral crosses, exactly as before;
 //!  - it carries NO matrix (a seed, a \f$\tilde\rho\f$-mixed field) -> \c Project itself as a FIELD.
 //!
@@ -122,7 +122,7 @@ public:
     virtual void   ReScale         (double factor)                         =0;  //!< c *= factor
 };
 
-//! \brief "I can contract my fit against a \a U-scalar ORBITAL BLOCK built on a \a TFit fit axis":
+//! \brief "I can contract my fit against a \a U-scalar ORBITAL BLOCK":
 //! \f$\sum_a c_a\langle O_i|f_a|O_j\rangle\f$.
 //!
 //! WHY IT IS ITS OWN FACE (user, 2026-08-22 -- ISP).  \c FunctionFitter_Scalar used to be templated, and
@@ -137,41 +137,31 @@ public:
 //! Bloch 3-centre path), a periodic fit declares both -- instead of every fitter carrying a second
 //! \c Overlap it would have to throw from.  Consumers reach it by the sanctioned "I want more" cross-cast.
 //!
-//! BOTH AXES ARE PARAMETERS (2026-08-24), exactly as on the basis-side mirror \c BasisSet::Integrals_Overlap3C
-//! -- and for the same reason, so the two stay spellable in the same words.  \a U is the ORBITAL block's
-//! scalar, \a TFit the scalar of the fit axis the run was built on, and doc/RealComplexPlan.md 3c-3 makes
-//! them differ in production: a real TRIM block on a periodic run is \c <double,dcmplx>.  Keying on \a U
-//! alone means \c <U,U>, which silently excludes precisely that block.  No default for \a TFit, again as
-//! on the basis side: the coincidence \c TFit==U is a FACT about the molecular lineage, and writing it out
-//! is what stops it being assumed.
-//!
-//! And the argument is the DFT face, not \c Orbital_1E_IBS (user, item 1): what this contraction needs from
-//! the block is its 3-centre tier, so a basis without one cannot be passed at all -- a COMPILE error rather
-//! than a \c dynamic_cast inside every fitter.  The cast moves UP to the caller, which is the right place:
-//! the generic term machinery is deliberately method-neutral (a Kinetic term must not see DFT types), while
-//! an XC strategy is DFT-specific by construction, so the assumption ends up stated where it lives.
-template <class U, class TFit> class FitContraction
+//! THE ARGUMENT IS ANY ORBITAL BLOCK, and only its scalar \a U is a parameter (V-DFT-BASISSET stage B, user 2026-12-30, "Approve.").  A
+//! fitter is BUILT with the orbital basis SET (\c Factory) and holds the set's 3-centre tables (\c BasisSet::BlockedPairProjection), so the
+//! block is a key into them: nothing 3-centre is asked of it and no caller casts it.  A block of another basis set THROWS there.
+template <class U> class FitContraction
 {
 public:
     virtual ~FitContraction() = default;
     //! Sum_a c_a <Oi|f_a|Oj>.  By REFERENCE: there is no meaningful null block, and a caller that had to
     //! cross-cast to get here gets a throw rather than release-mode UB.
-    virtual hmat_t<U> Overlap(const BasisSet::Orbital_DFT_IBS<U,TFit>&) const=0;
+    virtual hmat_t<U> Overlap(const BasisSet::Orbital_1E_IBS<U>&) const=0;
     //! THE DERIVATIVE BESIDE \c Overlap (doc/GeometryOptimizationPlan.md §13.2; the user's pre-approval 2026-11-08): per atom of \a st,
     //! Re Tr(D ∂_R Overlap(orb)) at the FIXED fit -- only the block's functions move.  CLIENT: the XC term's fixed-D force, through the
     //! density sampler's \c MakeMatrixPullback.  The default REFUSES by name (a fitter that has not stated its derivative has none).
-    virtual bool CanPullbackOverlap(const BasisSet::Orbital_DFT_IBS<U,TFit>&) const {return false;}
-    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const BasisSet::Orbital_DFT_IBS<U,TFit>& orb, const hmat_t<U>&,
+    virtual bool CanPullbackOverlap(const BasisSet::Orbital_1E_IBS<U>&) const {return false;}
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const BasisSet::Orbital_1E_IBS<U>& orb, const hmat_t<U>&,
                                                                    const Structure*) const
-    {return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"this fitter gives no pullback of its contraction against the block "+orb.Name()});}
+    {return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Fail({"this fitter gives no pullback of its contraction against the block "+orb.GetID()});}
     //! THE STRAIN DERIVATIVE beside it (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10): the ORBITAL side of
     //! \f$\partial\,\mathrm{Re\,Tr}(D\,\mathrm{Overlap}(orb))/\partial\varepsilon_{ab}\f$ at the FIXED fit, the fit functions and \f$\Omega\f$ held, only
     //! the block's pair counts moving (\c BasisSet::PairProjection::applyAdjointVirial; a plane-wave block: an exact zero).  CLIENT: the XC
     //! term's virial, through the density sampler's \c MakeMatrixVirial.  The default REFUSES by name.
-    virtual bool CanVirialOverlap(const BasisSet::Orbital_DFT_IBS<U,TFit>&) const {return false;}
-    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const BasisSet::Orbital_DFT_IBS<U,TFit>& orb, const hmat_t<U>&,
+    virtual bool CanVirialOverlap(const BasisSet::Orbital_1E_IBS<U>&) const {return false;}
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeOverlapVirial(const BasisSet::Orbital_1E_IBS<U>& orb, const hmat_t<U>&,
                                                                const Structure*) const
-    {return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"this fitter gives no virial of its contraction against the block "+orb.Name()});}
+    {return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"this fitter gives no virial of its contraction against the block "+orb.GetID()});}
 };
 
 //! \brief A scalar fitter that contracts same-scalar blocks: what \c Factory hands back (OOD V1.34, shape 3, ruled 2026-09-19; surface
@@ -179,7 +169,7 @@ public:
 //! COMPILE, where it used to be a \c bad_cast mid-SCF.  Data-free.
 template <class T> class ScalarFit
     : public virtual FunctionFitter_Scalar
-    , public virtual FitContraction<T,T>
+    , public virtual FitContraction<T>
 {};
 
 //! \brief A \f$\delta\f$ scalar fitter (\c MakeDeltaScalarFitter): a \c ScalarFit that also projects fields.  Data-free.
@@ -190,7 +180,7 @@ template <class T> class DeltaScalarFit
 //! The periodic one also serves a real TRIM block (\f$\delta\f$ alone does: a raster fit has no \c <double,dcmplx>) and is the forward vendor.
 template <> class DeltaScalarFit<dcmplx>
     : public virtual ScalarFit<dcmplx>
-    , public virtual FitContraction<double,dcmplx>
+    , public virtual FitContraction<double>
     , public virtual FieldProjector
     , public virtual BasisSet::PairProjector<dcmplx>
 {
@@ -227,13 +217,14 @@ public:
 //!     at the orbital basis's reciprocal-index differences (only a plane-wave basis offers it);
 //!   - else the METRIC (\c AcceptMetric, R1.0): \c FIT_SF_Ortho -> the \f$\delta\f$ / diagonal-metric fitter, projection over the
 //!     diagonal; \c FIT_SF_NonOrtho -> the Gaussian (A1) fitter, \f$S^{-1}\f$ on the projection.  Every basis is one of the two, by type.
+//! \a orbitals is the basis set whose blocks this fitter will contract against: its \c Overlap3C tables are taken here, once.
 template <class T> std::unique_ptr<ScalarFit<T>>
-Factory(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>&);
+Factory(const BasisSet::BasisSet_DFT<T>& orbitals, const std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>&);
 
 //! \brief The \f$\delta\f$ fitter, for a caller that holds a \f$\delta\f$ basis and needs its extra faces.  THROWS when the basis is not
 //! orthogonal or is a raster, which have fitters of their own (\c Factory).
 template <class T> std::unique_ptr<DeltaScalarFit<T>>
-MakeDeltaScalarFitter(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>&);
+MakeDeltaScalarFitter(const BasisSet::BasisSet_DFT<T>& orbitals, const std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>&);
 
 //!@}
 
