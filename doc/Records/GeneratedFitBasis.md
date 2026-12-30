@@ -363,7 +363,7 @@ Data and scripts: `~/Code/qchem6-runs/Q2/fitbasis/metric/` (`dump.py`, `judge.py
 - **Short tier against land168**: no energy moved by 1e-10 Ha; five iteration counts moved (40→39, 20→19, 22→21, 13→15, 26→25), all molecules with a Coulomb fit, four of them O₂.
   Judged roundoff: random nudges of 1e-15 (relative) on the new metric's elements, four seeds, move the same five counts by as much or more, at the same energies to 1e-10 Ha.
 - **Still on the store**: the overlap metric of the same block (`MakeOverlap2C`), which a Coulomb fit builds when a field is projected (`InvOverlap` in `ConstrainedFF::ProjectField`):
-  0.44 GB and 22 s on this set.  The spherical fit block keeps no store but rebuilds its tables per element; not measured.
+  0.44 GB and 22 s on this set.  A spherical FILE set still builds its metric element by element, once; a generated one uses the Cartesian block's (section 12).
 
 ## 6. How to certify a rung
 
@@ -657,7 +657,11 @@ The charge missed is between atoms, and nearly all of it is p × p (P₄ 6.9e-6 
 - **Who decides what**: the policy `GeneratedCoulombFit` (`src/Calculation/GeneratedFitPolicy.C`) turns the accuracy into τ and the l cap by section 8's two lines, and a stated value wins; the added l
   is 1 unless stated.  The numbers reach the basis as `FitRecipe_CD::generated`, and the Cartesian Gaussian set makes the fit from its own functions, after any trim.  A second policy,
   `GeneratedCoulombFitMemory`, compares the size of the three-index integrals with the machine's memory.
-- **Refused by name**: libcint, spherical orbitals (landing 3), atoms, solids.
+- **Refused by name**: libcint, atoms, solids.
+- **Spherical orbitals** (landing 3, lane H 2026-12-29) take the SAME set, whole Cartesian products: a pure harmonic would drop the r²d and r⁴s parts of a d×d product.  The spherical family holds each
+  function as one monomial instead of a harmonic (`PG_Spherical::CartesianEFit_IBS`), so its three-centre integrals take the set unchanged, and the metric is the Cartesian block's own table.  H₂O DZVP
+  all-electron LDA at ε 1e-5: error 2.63e-6 Ha (Cartesian orbitals 2.64e-6); GTH-MOLOPT at τ 1e-6 on the exact-J density 6.4e-7 Ha (Cartesian 6.4e-7).  The imposed-symmetry run gives the free run's energy
+  to 1e-10 Ha in both forms.  No Hartree force yet, as for every spherical fit.
 - **Checked** (H₂O, DZVP all-electron, LDA, ε 1e-5): at the exact-J run's own D the fit is below the exact E_H by under 4e-6 Ha (with GTH-MOLOPT 6.4e-7), and a tighter τ only lowers the error; its own SCF
   agrees with the exact-J one within the 3e-5 target, for LDA and for HF.  The Hartree force at fixed D is the finite difference of the fitted energy at l ≤ 6.
 - **The run checks its fit exactly** (landing 2, lane H 2026-12-29): `CoulombFitResidual` now reads the fitted Hartree term's own error (section 6) at the seed and the converged density, in place of the

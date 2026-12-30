@@ -141,7 +141,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                           //   this block, even empty, implies it).  Each key is optional: tau (the Cholesky threshold, Ha) and lMax (the
                                           //   highest fit l, 0-6) are chosen from the accuracy when left out, addedL (EXPERT: how many l are added above
                                           //   each element's highest) is 1.  Policy row GeneratedCoulombFit says which were stated; the run report's
-                                          //   `generatedCoulombFit` lists the functions per element.  Cartesian orbitals on the MnD engine only;
+                                          //   `generatedCoulombFit` lists the functions per element.  The MnD engine only, Cartesian or spherical;
                                           //   an atom and a solid refuse it.  A coulombAudit reference states all three
                "auxBasis": "A2_coul" },   // the Auxiliary route's fit file stem (A1_coul, A2_coul); empty = A2 (A1 where A2 misses an element).  An atom
                                           //   refuses it; so do the Delta / Multipole routes (on HF it selects RI-J HF).  Every Auxiliary run reports the fit's energy error,
