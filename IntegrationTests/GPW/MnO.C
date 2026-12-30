@@ -365,11 +365,13 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     // The magnetically IMPOSED GPW basis (coarse everything: this gate tests symmetry, not accuracy).
     std::unique_ptr<Complex_BS> bs(L3::GPWFactory(lat, MakeBasisLowQ(cell, BasisSetData::VALENCE_LOWQ_SR), MakeMeshMaker(lat.GetUnitCell()),
         L3::GPWParams{.densityEcut=8.0, .imposeSymmetry=true, .siteSpins=spins, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()}));
-    BasisSet::FitQuadrature q = MakeMeshMaker(lat.GetUnitCell())->Make(qcMesh::BeckeXCParams(20, -1.0, 11), dynamic_cast<const qcMesh::SymmetrySource&>(*bs->GetImposition()));
+    const auto& imposed=dynamic_cast<const qcMesh::SymmetrySource&>(*bs->GetImposition());
+    BasisSet::FitQuadrature q = MakeMeshMaker(lat.GetUnitCell())->Make(qcMesh::BeckeXCParams(20, -1.0, 11), imposed);
     ASSERT_EQ(q.NumSpinOps(), 24u) << "the Shubnikov group of the AFM-II cell has 24 ops (12+12)";
-    size_t nFlip=0; for (auto s : q.GetSpinOps()) if (s==Symmetry::SpinAction::Flip) nFlip++;
+    size_t nFlip=0;
+    std::vector<Symmetry::SymOp> greyOps=imposed.MeshOps();
+    for (Symmetry::SymOp& op : greyOps) if (op.sigma==Symmetry::SpinAction::Flip) {nFlip++; op.sigma=Symmetry::SpinAction::None;}
     EXPECT_EQ(nFlip, 12u);
-    ASSERT_EQ(q.NumFlipFixed(), q.GetMesh()->size());   // (FoldedMesh's ctor now checks this too)
 
     // The seed (the same PolarizedSeedCD the run uses), through the engine's channel-pair projector.
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
@@ -402,10 +404,14 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     EXPECT_LT(std::abs(net), 1e-7) << "an imposed AFM pair carries ZERO net moment by construction";
     EXPECT_LT(worstFixed, 1e-12) << "m must vanish exactly at the flip-fixed mesh points";
 
-    // (c) The GREY control: the SAME mesh and fold with the sigma tags withheld = the historical
+    // (c) The GREY control: the SAME mesh and operations, none of them flipping the spin = the historical
     // per-channel spatial average, which maps +m sites onto -m sites and ERASES the order.  This is the
     // unit-level half of the S4 negative control ("imposing the grey group kills the staggered order").
-    auto grey=SinglesEngineOver(qcMesh::FoldedMesh(q.GetMesh(), q.GetFold()));
+    std::vector<rvec3_t> fractional;
+    for (size_t g=0; g<q.size(); g++) fractional.push_back(cell.ToFractional(q.GetMesh()->Points()[g]));
+    const auto greyGroup=cell.DetectSymmetry(greyOps, 1e-3);
+    ASSERT_TRUE(greyGroup) << greyGroup.Error();
+    auto grey=SinglesEngineOver(qcMesh::FoldedMesh(q.GetMesh(), (*greyGroup)->RelatedPoints(fractional, 1e-8).TakeValue()));
     grey->RefreshForDensity(&seedCD, true);
     const rvec_t gup=grey->RhoPol(&seedCD, Spin::Up);
     const rvec_t gdn=grey->RhoPol(&seedCD, Spin::Down);
