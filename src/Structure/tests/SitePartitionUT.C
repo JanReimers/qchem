@@ -372,6 +372,6 @@ TEST(SitePartition, ARasterTheOpsDoNotMapOntoItselfTakesEveryVoxel)
     const TwoRoutes t=BothRoutes(c, pts, ops);
     EXPECT_EQ(size_t(t.computed), pts.size()) << "the fallback computes every voxel";
     EXPECT_EQ(t.withOps.MaxDeviationFrom(t.full), 0.0) << "the fallback IS the full route";
-    EXPECT_EQ(t.route.rfind("every point: op ", 0), 0u) << "the report names the fallback and the op that broke the raster: " << t.route;
+    EXPECT_EQ(t.route.rfind("every point: operation ", 0), 0u) << "the report names the fallback and the op that broke the raster: " << t.route;
     EXPECT_NE(t.route.find("raster N 15"), std::string::npos) << "... and the raster N a commensurate size would raise: " << t.route;
 }

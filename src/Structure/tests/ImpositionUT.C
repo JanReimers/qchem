@@ -296,6 +296,5 @@ TEST(Imposition, ItIsTheSymmetrySourceACellsMeshIsBuiltUnder)
     const CrystalImposition mag=ResolveImposition(mlat, {.imposeSymmetry=true, .siteSpins={+1,-1,0,0}});
     const qcMesh::FoldedMesh shub=MakeMeshMaker(mno)->Make(mp, mag);
     EXPECT_TRUE(shub.HasFold() && shub.IsMagnetic());
-    EXPECT_EQ(shub.NumSpinOps(), mag.meshOps.size()) << "one σ tag per Shubnikov op";
-    EXPECT_EQ(shub.NumFlipFixed(), shub.size()) << "one flip-fixed flag per mesh point";
+    EXPECT_EQ(shub.NumSpinOps(), mag.meshOps.size()) << "the fold is the Shubnikov group's";
 }

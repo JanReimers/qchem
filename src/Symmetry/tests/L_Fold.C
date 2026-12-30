@@ -332,9 +332,6 @@ TEST(Fold, PointIndexFindsTheNearestPointWithinTol)
     EXPECT_THROW(PointIndex(pts, 0.0), std::invalid_argument);
 }
 
-// THE FOLD FROM A KNOWN IMAGE TABLE (lane H 2026-11-25): a molecule's invariant mesh folds from the images its own invariance check
-// searched.  It must be FoldPoints' partition exactly -- owners, reps, star sizes and the edge op onto every member -- on a D2h-invariant
-// cloud with full orbits, points on the mirror planes and axes (short orbits), and the centre.
 //! The nearest point can lie in the next bucket while another within the tolerance lies in the query's own (buckets are 2 tol wide, from 0).
 TEST(Fold, PointIndexLooksPastItsOwnBucket)
 {
@@ -343,54 +340,22 @@ TEST(Fold, PointIndexLooksPastItsOwnBucket)
     EXPECT_EQ(PointIndex(pts, 0.1).Find(rvec3_t(0.12,0.05,0.05)), 0);
 }
 
-TEST(Fold, FoldByImagesIsFoldPointsOnTheSameImages)
-{
-    using namespace qchem::Symmetry::Lattice_3D;
-    std::vector<SymOp> ops;
-    for (int sx : {1,-1}) for (int sy : {1,-1}) for (int sz : {1,-1})
-    {
-        ops.push_back({Matrix3D<double>(sx,0,0, 0,sy,0, 0,0,sz), rvec3_t(0,0,0)});
-    }
-    const std::vector<rvec3_t> seeds = {rvec3_t(0.3,0.7,1.1), rvec3_t(0.4,0.0,0.9), rvec3_t(0.0,0.0,1.3), rvec3_t(0,0,0), rvec3_t(0.5,0.2,0.0)};
-    std::vector<rvec3_t> pts;
-    for (const rvec3_t& s : seeds)
-        for (const SymOp& op : ops)
-        {
-            const rvec3_t p=op.W*s;
-            bool seen=false; for (const rvec3_t& q : pts) seen = seen || norm(q-p)<1e-12;
-            if (!seen) pts.push_back(p);
-        }
-    const double tol=1e-8;
-    const PointIndex index(pts, tol);
-    std::vector<int> images(ops.size()*pts.size());
-    for (size_t o=0;o<ops.size();o++) for (size_t i=0;i<pts.size();i++) images[o*pts.size()+i]=int(index.Find(ops[o].W*pts[i]+ops[o].tau));
-
-    const Fold a = FoldPoints(pts, ops, tol);
-    const Fold b = FoldByImages(images, pts.size(), ops.size());
-    CheckPartition(b, pts.size());
-    EXPECT_EQ(b.Reps(), seeds.size());
-    EXPECT_EQ(b.owner, a.owner);
-    EXPECT_EQ(b.repRaw, a.repRaw);
-    EXPECT_EQ(b.starSize, a.starSize);
-    EXPECT_EQ(b.members, a.members);
-
-    EXPECT_THROW(FoldByImages(images, pts.size(), ops.size()+1), std::invalid_argument) << "a table of the wrong shape";
-    std::vector<int> bad=images; bad[3]=int(pts.size());
-    EXPECT_THROW(FoldByImages(bad, pts.size(), ops.size()), std::invalid_argument) << "an image index out of range";
-}
-
 //! An op whose inverse is missing maps point 1 onto point 0 but not back: the orbits {0} and {1,0} overlap, and star sizes would count
 //! point 0 twice.
 TEST(Fold, OrbitsThatOverlapAreRefused)
 {
-    EXPECT_THROW(FoldByImages({-1, 0}, 2, 1), std::invalid_argument);
-    EXPECT_EQ(FoldByImages({-1, 0, 1, -1}, 2, 2).Reps(), 1u);   // with the inverse: one orbit
+    const std::vector<rvec3_t> pts{{0,0,0}, {1,0,0}};
+    const Matrix3D<double> E(1,0,0, 0,1,0, 0,0,1);
+    const SymOp down{E, {-1,0,0}}, up{E, {1,0,0}};
+    EXPECT_THROW(FoldPoints(pts, {down}, 1e-8), std::invalid_argument);
+    EXPECT_EQ(FoldPoints(pts, {down, up}, 1e-8).Reps(), 1u);   // with the inverse: one orbit
 }
 
 //! A point that its star reaches by a product of operations only has no sign of its own.
 TEST(Fold, ASignedMeanNeedsAnOperationForEveryPoint)
 {
-    const Fold f=FoldByImages({1, 0, 2,  0, 2, 1}, 3, 2);   // the swaps (01) and (12): 0 reaches 2 only through 1
+    // The unit vectors under the swaps (xy) and (yz): x reaches z only through y.
+    const Fold f=FoldPoints({{1,0,0}, {0,1,0}, {0,0,1}}, {{{0,1,0, 1,0,0, 0,0,1}, {}}, {{1,0,0, 0,0,1, 0,1,0}, {}}}, 1e-8);
     ASSERT_EQ(f.Reps(), 1u);
     using qchem::Symmetry::SpinAction;
     std::vector<double> v={1.0, 2.0, 6.0};

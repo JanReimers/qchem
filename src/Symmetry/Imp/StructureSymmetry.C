@@ -4,14 +4,12 @@ import std.compat;
 import qchem.Vector3D;   // norm
 import qchem.Blaze;      // eigen
 import qchem.NanMax;     // a NaN miss must not read as zero
-import qchem.Symmetry.Lattice_3D.Fold;   // MapsMeshOntoItself
+import qchem.Symmetry.Lattice_3D.Fold;   // FoldPoints, MapsMeshOntoItself
 
 namespace qchem::Symmetry
 {
 
-namespace
-{
-
+// Not in an anonymous namespace: SymmetryRelatedPoints names it as its friend.  No other module sees it.
 class StructureSymmetryImp : public virtual StructureSymmetry
 {
 public:
@@ -41,8 +39,11 @@ public:
     bool                 Contains          (const SymOp& op) const override;
     std::shared_ptr<const StarGroup> MakeStarGroup() const override {return std::make_shared<const StarGroup>(itsOps);}
     Lattice_3D::IBZMesh  IrreducibleKPoints(const ivec3_t& N, const rvec3_t& shift) const override;
+    Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> RelatedPoints(const std::vector<rvec3_t>& points, double tol) const override;
 
 private:
+    //! For each operation, how many of \a points it takes to a place where there is none.
+    std::vector<int>     CountMissed(const std::vector<rvec3_t>& points, double tol) const;
     //! The operations \a keep alone, by their numbers.  They need no new search: a subgroup moves the atoms as the group does.
     Detected             Subgroup(const std::vector<size_t>& keep) const;
     //! The operations that \a keeps accepts, by a rule that picks a subgroup of any group.  Throws when it does not.
@@ -259,6 +260,52 @@ Lattice_3D::IBZMesh StructureSymmetryImp::IrreducibleKPoints(const ivec3_t& N, c
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------
+// The points of a mesh.
+
+// THE TEST THAT NOTHING IS MISSED costs no second search: the points related to one, times the operations that leave it in place, number the whole group, and a missing image makes the
+// product smaller.  Only a failure looks up which operation it was.
+Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> StructureSymmetryImp::RelatedPoints(const std::vector<rvec3_t>& points, double tol) const
+{
+    using O=Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed>;
+    if (!(tol>0.0)) throw std::invalid_argument("StructureSymmetry::RelatedPoints: the tolerance must be positive");
+    Lattice_3D::Fold fold= itsPeriodic ? Lattice_3D::FoldPointsPeriodic(points, itsOps, tol) : Lattice_3D::FoldPoints(points, itsOps, tol);
+    bool complete=true;
+    for (size_t s=0; s<fold.Reps(); s++) complete = complete && fold.members[s].size()*fold.stab[s].size()==NumOps();
+    if (!complete)
+    {
+        const std::vector<int> missed=CountMissed(points, tol);
+        for (size_t k=0; k<NumOps(); k++)
+            if (missed[k]>0)
+            {
+                const rvec3_t t=itsOps[k].tau;
+                std::ostringstream os;
+                os<<"operation "<<k<<" (translation "<<t.x<<", "<<t.y<<", "<<t.z<<") takes "<<missed[k]<<" of the "<<points.size()<<" points to a place where there is none";
+                return O::Fail({k, size_t(missed[k]), t, os.str()});
+            }
+        std::ostringstream os;
+        os<<"StructureSymmetry::RelatedPoints: every point has its images, but some lie closer together than the tolerance "<<tol<<", so it is not clear which is which";
+        throw std::logic_error(os.str());
+    }
+    std::vector<char> fixed;
+    if (std::ranges::any_of(itsOps, [](const SymOp& op) {return op.sigma==SpinAction::Flip;}))
+    {
+        if (itsPeriodic) fixed=Lattice_3D::FlipFixedPointsPeriodic(points, itsOps, tol);
+        else for (const rvec3_t& p : points)
+            fixed.push_back(std::ranges::any_of(itsOps, [&](const SymOp& op) {return op.sigma==SpinAction::Flip && norm(op.W*p+op.tau-p)<=tol;}));
+    }
+    return O::Ok(std::shared_ptr<const SymmetryRelatedPoints>(new SymmetryRelatedPoints(std::move(fold), itsOps, itsRotations, std::move(fixed))));
+}
+
+std::vector<int> StructureSymmetryImp::CountMissed(const std::vector<rvec3_t>& points, double tol) const
+{
+    if (itsPeriodic) return Lattice_3D::CountUnmappedPeriodic(points, itsOps, tol);
+    const Lattice_3D::PointIndex index(points, tol);
+    std::vector<int> missed(NumOps(), 0);
+    for (size_t k=0; k<NumOps(); k++) for (const rvec3_t& p : points) if (index.Find(itsOps[k].W*p+itsOps[k].tau)<0) missed[k]++;
+    return missed;
+}
+
+//------------------------------------------------------------------------------------------------------------------------------------
 std::vector<rmat3_t> StructureSymmetryImp::RotationsAbout(size_t atom) const
 {
     std::vector<rmat3_t> R;
@@ -304,6 +351,9 @@ void StructureSymmetryImp::Average(rmat3_t& tensor) const
 //------------------------------------------------------------------------------------------------------------------------------------
 // The moves: the average over a group is a projector, and what it keeps is what has the symmetry.
 
+namespace
+{
+
 rhmat_t Zero(size_t n) {rhmat_t P(n); for (size_t i=0;i<n;++i) for (size_t j=i;j<n;++j) P(i,j)=0.0; return P;}
 
 //! An orthonormal basis (columns) of what the average \a P over a group keeps.  The average of a group has the eigenvalues 0 and 1 alone; anything between says that the
@@ -334,6 +384,8 @@ std::vector<rmat3_t> SymmetricBasis()
     return B;
 }
 double Dot(const rmat3_t& a, const rmat3_t& b) {double s=0; for (int i=0;i<3;++i) for (int j=0;j<3;++j) s+=a(i,j)*b(i,j); return s;}
+
+} //anon
 
 // An atom's own displacements u are those that the rotations which leave it in place keep; they are the free x, y, z of its Wyckoff position.  The related atoms follow:
 // atom b moves by R_b u, with R_b the rotation from the representative to b, and 1/√m makes the column's length 1 for m related
@@ -397,13 +449,11 @@ std::vector<rmat3_t> StructureSymmetryImp::Strains() const
     return strains;
 }
 
-StructureSymmetry::Detected Searched(std::shared_ptr<StructureSymmetryImp> symmetry, const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol)
+static StructureSymmetry::Detected Searched(std::shared_ptr<StructureSymmetryImp> symmetry, const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol)
 {
     std::string why=symmetry->Search(species, positions, tol);
     return why.empty() ? StructureSymmetry::Detected::Ok(std::move(symmetry)) : StructureSymmetry::Detected::Fail(std::move(why));
 }
-
-} //anon
 
 StructureSymmetry::Detected StructureSymmetry::Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional,
                                                       const std::vector<SymOp>& ops, double tol)

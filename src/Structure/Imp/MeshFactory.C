@@ -8,6 +8,7 @@ import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Parallel;       // WorkerThreads (QCHEM_OPENMP_THREADS: the Becke mesh build)
 import qchem.Vector3D;       // norm(rvec3_t)
+import qchem.NanMax;         // a NaN weight must not read as no spread
 import qchem.Mesh.Product;   // ProductMesh, MakeRadial, MakeAngular (the single-centre template)
 import qchem.Mesh.Builder;   // MeshBuilder (efficient incremental accumulation)
 import qchem.Mesh.BeckePartition;   // BeckePartitionWeight / PeriodicBeckeWeight: the ONE partition (the build and its derivative)
@@ -19,7 +20,7 @@ import qchem.Timing;      // the timing ledger
 import qchem.FormatGuard;   // FormatGuard
 import qchem.Symmetry.Molecule.SymmetryAxes;  // a molecule's group on perpendicular axes, sharpened on its atoms
 import qchem.Symmetry.StructureSymmetry;      // the group with the atoms: which atom each operation takes each atom to
-import qchem.Symmetry.Lattice_3D.Fold;   // FlipFixedPointsPeriodic (a Shubnikov fold's m = 0 points)
+import qchem.Symmetry.Lattice_3D.Fold;   // PointIndex (an angular rule's directions under the group)
 import qchem.Matrix3D;                   // Invert (fractional mesh coordinates)
 
 namespace qchem {
@@ -1011,47 +1012,32 @@ qcMesh::Mesh MakeMesh(const Molecule& mol, const qcMesh::MeshParams& mp)
 // ------------------------------------------------------------------ the symmetric overload's hooks (StructureMeshMaker<S>)
 
 // The orbit fold, moved from CrystalImposition::MakeXCMesh (controller + user rulings 2026-11-22): the geometry it needs -- the cell
-// matrix, the flip-fixed test's fractional coordinates -- is the cell's, so it is the maker's, never the source's.
+// matrix, the points' fractional coordinates -- is the cell's, so it is the maker's, never the source's.
 static qcMesh::FoldedMesh FoldOrbits(const UnitCell& cell, qcMesh::Mesh mesh, const std::vector<Symmetry::SymOp>& ops)
 {
-    const double tol = qchem::kMeshMatchTol;   // the ONE mesh-point coincidence tolerance (R2.12)
-    const Matrix3D<double>& A = cell.GetCellMatrix();
-    // ★ 1.1(b): the XC quadrature build is 23.75 s/call EXCLUSIVE of the mesh build and the Φ tables, and it is the largest
-    // non-threading block in a GPW run.  These two buckets are the only candidates left inside it -- both are point-matching
-    // passes over ~97k mesh points against 24 ops.
-    auto fold = [&]{ qchem::report::Timed timed("setup: XC mesh orbit fold (FoldMesh)");
-                     return FoldMesh(mesh, A, ops, tol); }();
+    // The atoms take no part here, so how far they are from the symmetry is no question of the fold's: the choice of the group judged it, and an atom-centred mesh has.
+    const auto symmetry=cell.DetectSymmetry(ops, std::numeric_limits<double>::infinity());
+    if (!symmetry) throw std::logic_error("the imposed group does not fit the cell's atoms: "+symmetry.Error());
+    const Matrix3D<double> Ainv=Invert(cell.GetCellMatrix());
+    std::vector<rvec3_t> fractional;
+    fractional.reserve(mesh.size());
+    for (size_t i=0; i<mesh.size(); ++i) fractional.push_back(Ainv*mesh.Points()[i]);
+    auto points=[&]{ qchem::report::Timed timed("setup: XC mesh orbit fold (FoldMesh)");
+                     return (*symmetry)->RelatedPoints(fractional, qchem::kMeshMatchTol); }();   // the ONE mesh-point coincidence tolerance (R2.12)
+    if (!points) throw std::logic_error("the mesh does not have the imposed symmetry: "+points.Error().message);   // the builder made it invariant
+    const Symmetry::SymmetryRelatedPoints& fold=**points;
     std::cout << "[Becke grid] imposed symmetry (" << ops.size() << " ops): invariant mesh "
-              << mesh.size() << " points in " << fold.Reps()
+              << mesh.size() << " points in " << fold.NumSets()
               << " orbits; rho star-averaged each iteration (doc/SymmetryUpgradePlan.md 6a)" << std::endl;
-    qchem::report::Set("foldOps", (long)ops.size()); qchem::report::Set("orbits", (long)fold.Reps());   // the same, in the caller's scope
-    // The ops' CARTESIAN rotations W_c = A W A^-1 (the ops act on fractional coordinates, r = A f): what the VECTOR star average of a
-    // GGA's grad rho rotates with (FoldedMesh::SymmetrizeGradSpin; lane S 2026-12-02).  tau drops out of a gradient.
-    const Matrix3D<double> Ainv = Invert(A);
-    std::vector<Matrix3D<double>> rotations;
-    rotations.reserve(ops.size());
-    for (const auto& op : ops) rotations.push_back(A*op.W*Ainv);
-    const bool magnetic=std::any_of(ops.begin(), ops.end(), [](const Symmetry::SymOp& op){return op.sigma!=Symmetry::SpinAction::None;});
-    if (!magnetic)
-        return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(fold), {}, {}, std::move(rotations)};
-
-    // The σ tags (parallel to ops -- the fold's edge opIndex indexes them) and the odd-field zero flags: FRACTIONAL mesh
-    // coordinates for the torus-metric fixed-point test.
-    std::vector<Symmetry::SpinAction> sigmas;
-    sigmas.reserve(ops.size());
-    for (const auto& op : ops) sigmas.push_back(op.sigma);
-    auto flags = [&]{
-        qchem::report::Timed timed("setup: XC mesh Shubnikov flip-fixed test");
-        std::vector<rvec3_t> frac;
-        frac.reserve(mesh.size());
-        for (size_t i=0;i<mesh.size();++i) frac.push_back(Ainv*mesh.Points()[i]);
-        return Symmetry::Lattice_3D::FlipFixedPointsPeriodic(frac, ops, tol); }();
-    size_t nFixed=0; for (char c : flags) if (c) nFixed++;
-    std::cout << "[Becke grid] Shubnikov: " << nFixed << " flip-fixed mesh points (m==0 there exactly)"
-              << std::endl;
-    qchem::report::Set("flipFixedPoints", (long)nFixed);
-    return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(fold),
-            std::move(sigmas), std::move(flags), std::move(rotations)};
+    qchem::report::Set("foldOps", (long)ops.size()); qchem::report::Set("orbits", (long)fold.NumSets());   // the same, in the caller's scope
+    if (fold.FlipsSpin())
+    {
+        size_t nFixed=0; for (size_t i=0; i<fold.NumPoints(); ++i) if (fold.IsFixedByAFlip(i)) nFixed++;
+        std::cout << "[Becke grid] Shubnikov: " << nFixed << " flip-fixed mesh points (m==0 there exactly)"
+                  << std::endl;
+        qchem::report::Set("flipFixedPoints", (long)nFixed);
+    }
+    return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), points.TakeValue()};
 }
 
 qcMesh::Mesh MakeMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance)   // radial-only: nothing replaced
@@ -1095,16 +1081,14 @@ private:
     Symmetry::Lattice_3D::PointIndex      itsIndex;
 };
 
-// The invariant molecular mesh, and when \a images is non-null the image table its invariance check searched: images[k*n + i] = the
-// point op k (the sharpened ops about the centroid, in the caller's order) carries point i onto.  The check finds every image or throws,
-// so the table is complete.
+// The invariant molecular mesh with what its invariance check found: its points under the group.
 struct InvariantMolecularBuild
 {
     qcMesh::Mesh                   mesh;
-    std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms;   //!< the atoms (one site block each) under the ops the mesh was built with
+    std::shared_ptr<const Symmetry::SymmetryRelatedPoints> points;   //!< its points under the ops it was built with
+    std::shared_ptr<const Symmetry::SymmetryRelatedAtoms>  atoms;    //!< the atoms (one site block each) under them
 };
-static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops,
-                                                      std::vector<int>* images)
+static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
 {
     // The molecular cost census (2026-12-05): a fifth of an H2O LDA pilot run (each candidate rung's mesh), and no bucket named it.
     qchem::report::Timed timed("setup: molecular XC mesh build (invariant points + the image check)");
@@ -1121,7 +1105,6 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
                                     +".  The molecular mesh is built for groups of D2h type, the abelian subgroup the SALC blocking uses "
                                     "(OOD-SOLID V-FOLD-NEUTRAL; the full point group is its follow-up)");
     const Symmetry::Molecule::SymmetryAxes&      axes =*found;
-    const std::vector<Symmetry::SymOp>&          opsC =axes.Ops();
     const Symmetry::SymmetryRelatedAtoms&        atoms=*axes.Symmetry();
     const rvec3_t                                centre=Symmetry::Molecule::Centroid(pts);
     MolecularOrbitBuild sym;
@@ -1203,33 +1186,26 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
         const double  r=norm(x);
         return r<=rMin ? p : rvec3_t(centre+x*(rMin*(1.0+std::log(r/rMin))/r));
     };
+    std::vector<rvec3_t> compressed(m.size());
+    for (size_t i=0; i<m.size(); i++) compressed[i]=compress(m.Points()[i]);
+    auto points=[&]{ qchem::report::Timed foldTimed("setup: XC mesh orbit fold (FoldMesh)");
+                     return axes.Symmetry()->RelatedPoints(compressed, kMeshMatchTol); }();
+    if (!points) throw std::logic_error("MakeMesh(Molecule, ops): the built mesh is not invariant: "+points.Error().message);
     double spread=0.0;
     {
-        rvec3vec_t cpts(m.size());
-        for (size_t i=0; i<m.size(); i++) cpts[i]=compress(m.Points()[i]);
-        EuclideanIndex index(cpts, kMeshMatchTol);
         const rvec_t& w=m.Weights();
-        if (images) images->assign(opsC.size()*m.size(), -1);
-        std::vector<size_t> siteOf(m.size(), 0);
-        for (size_t a=0; a<m.NSites(); a++) for (size_t i=m.SiteBegin(a); i<m.SiteEnd(a); i++) siteOf[i]=a;
         const std::shared_ptr<const qcMesh::CellPartition> part=qcMesh::MakeCellPartition(mp.partition, mp.beckeOrder, Z);   // the build's
-        for (size_t i=0; i<m.size(); i++)
+        std::vector<double> P(m.size(), 0.0);   // at the representatives
+        for (size_t a=0; a<m.NSites(); a++)
+            for (size_t i=m.SiteBegin(a); i<m.SiteEnd(a); i++)
+                if ((*points)->RepresentativeOf(i)==i) P[i]=part->Weight(Rv, a, m.Points()[i]);
+        for (size_t i=0; i<m.size(); i++)   // no weight is zero: the symmetric build drops those points
         {
-            const double P= w[i]==0.0 ? 0.0 : part->Weight(Rv, siteOf[i], m.Points()[i]);   // once per point
-            const double reach=std::max(1.0, norm(m.Points()[i]-centre)/rMin);
-            for (size_t k=0; k<opsC.size(); k++)
-            {
-                const long j=index.Find(compress(opsC[k].W*m.Points()[i]+opsC[k].tau));
-                if (j<0)
-                    throw std::logic_error("MakeMesh(Molecule, ops): the built mesh is not invariant under op "+std::to_string(k)
-                                           +": point "+std::to_string(i)+" has no image point");
-                if (images) (*images)[k*m.size()+i]=int(j);
-                if (P==0.0) continue;
-                spread=std::max(spread, std::abs(w[size_t(j)]-w[i])*P/std::abs(w[i])/reach);   // |ΔP| = |Δw| / w_q, w_q = w / P
-            }
+            const size_t r=(*points)->RepresentativeOf(i);
+            spread=NanMax(spread, std::abs(w[i]-w[r])*P[r]/std::abs(w[r])/std::max(1.0, norm(m.Points()[r]-centre)/rMin));   // |ΔP| = |Δw| / w_q, w_q = w / P
         }
     }
-    if (spread>1e-10)
+    if (!(spread<=1e-10))
     {
         std::ostringstream o; o << std::scientific << spread;
         throw std::logic_error("MakeMesh(Molecule, ops): the weights differ across an orbit by "+o.str()+" relative (per unit of r / R_min) "
@@ -1243,28 +1219,21 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
         qchem::report::Set("pointGroupOps", (long)ops.size());
         qchem::report::Set("frame", fs.str());   // rows of the matrix whose columns are the frame axes
     }
-    return {std::move(m), axes.Symmetry()};
+    return {std::move(m), points.TakeValue(), axes.Symmetry()};
 }
 
 qcMesh::Mesh MakeMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance)   // replaces no recipe: the one Lebedev set is rotated into the frame
 {
-    return InvariantMolecularMesh(mol, mp, ops, nullptr).mesh;
+    return InvariantMolecularMesh(mol, mp, ops).mesh;
 }
 
 qcMesh::FoldedMesh MakeFoldedMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
 {
-    // ONE image search: the build's invariance check matches every point under every op (it must, to verify the mesh), and the fold
-    // partitions those same matches.  FoldPoints would repeat the search (a second index, n x |ops| nearest-point queries): 29% of building
-    // SF₆'s pilot-raised 1.0M-point mesh, on every candidate mesh the pilot climbs (lane H 2026-11-25).
-    std::vector<int> images;
-    auto [mesh, atoms]=InvariantMolecularMesh(mol, mp, ops, &images);   // one site block per atom, in the same order (RequireSiteBlocks)
-    const size_t npoints=mesh.size();
-    auto fold=[&]{ qchem::report::Timed timed("setup: XC mesh orbit fold (FoldMesh)");
-                   return Symmetry::Lattice_3D::FoldByImages(images, npoints, ops.size()); }();
-    std::cout << "[Becke grid] molecular point group (" << ops.size() << " ops): invariant mesh " << npoints << " points in "
-              << fold.Reps() << " orbits; rho star-averaged each iteration" << std::endl;
-    qchem::report::Set("foldOps", (long)ops.size()); qchem::report::Set("orbits", (long)fold.Reps());   // the same, in the caller's scope
-    return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(fold), std::move(atoms)};
+    auto [mesh, points, atoms]=InvariantMolecularMesh(mol, mp, ops);   // one site block per atom, in the same order (RequireSiteBlocks)
+    std::cout << "[Becke grid] molecular point group (" << ops.size() << " ops): invariant mesh " << mesh.size() << " points in "
+              << points->NumSets() << " orbits; rho star-averaged each iteration" << std::endl;
+    qchem::report::Set("foldOps", (long)ops.size()); qchem::report::Set("orbits", (long)points->NumSets());   // the same, in the caller's scope
+    return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(points), std::move(atoms)};
 }
 
 // ------------------------------------------------------------------ the site partition (qcMesh::MeshMaker::MakeSitePartition)
@@ -1479,8 +1448,6 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& c
     const Matrix3D<double> Ainv=Invert(cell.GetCellMatrix());
     auto orbits=[ops,found=cell.DetectSymmetry(ops, 1e-6*cell.GetMaximumCellEdge()),Ainv](const rvec3vec_t& pts) -> SiteOrbitRoute
     {
-        const double tol=kMeshMatchTol;
-        auto wrap=[](double x){double r=x-std::floor(x); return r<1.0 ? r : 0.0;};
         SiteOrbitPlan plan;
         if (!found) return {std::nullopt, "the ops are not this structure's: "+found.Error()};
         const Symmetry::SymmetryRelatedAtoms& atoms=**found;
@@ -1491,34 +1458,26 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& c
             plan.perm.push_back(std::move(sigma));
         }
         std::vector<rvec3_t> frac(pts.size());
-        for (size_t g=0; g<pts.size(); g++) {const rvec3_t f=Ainv*pts[g]; frac[g]=rvec3_t(wrap(f.x), wrap(f.y), wrap(f.z));}
-        const std::vector<int> unmapped=Symmetry::Lattice_3D::CountUnmappedPeriodic(frac, ops, tol);
-        for (size_t k=0; k<unmapped.size(); k++)
-            if (unmapped[k]>0)
-            {   // name the op's glide and, on a cubic N^3 raster (the isotropic policy rasters), N and N*tau: what a commensurate N would fix
-                std::ostringstream os;
-                os<<std::setprecision(6)<<"op "<<k<<" (tau "<<ops[k].tau.x<<","<<ops[k].tau.y<<","<<ops[k].tau.z<<") maps "<<unmapped[k]<<" of the "
-                  <<pts.size()<<" points off the set";
-                const long N=std::lround(std::cbrt(double(pts.size())));
-                if (size_t(N*N*N)==pts.size())
-                    os<<" (raster N "<<N<<": N*tau = "<<N*ops[k].tau.x<<","<<N*ops[k].tau.y<<","<<N*ops[k].tau.z<<", not whole voxels)";
-                return {std::nullopt, os.str()};
-            }
-        const Symmetry::Lattice_3D::Fold fold=Symmetry::Lattice_3D::FoldPointsPeriodic(frac, ops, tol);
-        plan.rep.assign(pts.size(), -1);
-        plan.op.assign(pts.size(), -1);
-        for (size_t r=0; r<fold.Reps(); r++)
-        {
-            plan.reps.push_back(fold.repRaw[r]);
-            for (auto [m, o] : fold.members[r])
-            {
-                if (o<0) return {std::nullopt, "an orbit member no single op reaches (the op set is not a closed group)"};
-                plan.rep[size_t(m)]=fold.repRaw[r];
-                plan.op [size_t(m)]=o;
-            }
+        for (size_t g=0; g<pts.size(); g++) frac[g]=Ainv*pts[g];
+        const auto related=(*found)->RelatedPoints(frac, kMeshMatchTol);
+        if (!related)
+        {   // name the op's glide and, on a cubic N^3 raster (the isotropic policy rasters), N and N*tau: what a commensurate N would fix
+            const Symmetry::PointsMissed& miss=related.Error();
+            const rvec3_t& tau=miss.translation;
+            std::ostringstream os;
+            os<<std::setprecision(6)<<miss.message;
+            const long N=std::lround(std::cbrt(double(pts.size())));
+            if (size_t(N*N*N)==pts.size())
+                os<<" (raster N "<<N<<": N*tau = "<<N*tau.x<<","<<N*tau.y<<","<<N*tau.z<<", not whole voxels)";
+            return {std::nullopt, os.str()};
         }
-        for (int o : plan.op) if (o<0) return {std::nullopt, "a point the fold left unassigned"};
-        std::sort(plan.reps.begin(), plan.reps.end());
+        const Symmetry::SymmetryRelatedPoints& points=**related;
+        for (size_t r : points.Representatives()) plan.reps.push_back(int(r));
+        for (size_t g=0; g<pts.size(); g++)
+        {
+            plan.rep.push_back(int(points.RepresentativeOf(g)));
+            plan.op .push_back(int(points.OpFromRepresentative(g)));
+        }
         const std::string why=std::to_string(ops.size())+" ops, "+std::to_string(plan.reps.size())+" orbits";
         return {std::move(plan), why};
     };
