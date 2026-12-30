@@ -85,7 +85,7 @@ struct Rig
         cx=std::make_unique<tGpwTestBlock<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(3,1,1), ivec3_t(1,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), ecut);
         re=std::make_unique<tGpwTestBlock<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, cx->RasterLadder());   // the twin's ladder: one point, as a whole set's fits share
         fb.reset(cx->CreateVxcFitBasisSet(&cell, {}));
-        sampler=ChargeDensity::MakeDensityGradientSampler(fb);
+        sampler=ChargeDensity::MakeDensityGradientSampler(qchem::tests::pw::LooseBlocks<dcmplx>(cx.get(), re.get()), fb);
     }
     template <class U> std::unique_ptr<ChargeDensity::cDM_CD> Density(const hmat_t<U>& D) const
     {
@@ -284,8 +284,8 @@ TEST(GGARaster, EitherFaceIsRightWhateverTheOtherServed)
     const auto A=rig.Density<dcmplx>(SomeD<dcmplx>(n, 1.0)), B=rig.Density<dcmplx>(SomeD<dcmplx>(n, 2.3));
     using Sampler=std::shared_ptr<const ChargeDensity::DensitySampler>;
     const std::pair<const char*, std::function<Sampler()>> kinds[]={
-        {"raster GGA", [&]{return Sampler(ChargeDensity::MakeDensityGradientSampler(rig.fb));}},
-        {"plain pair", [&]{return Sampler(ChargeDensity::MakeDensitySampler(rig.fb));}}};
+        {"raster GGA", [&]{return Sampler(ChargeDensity::MakeDensityGradientSampler(qchem::tests::pw::LooseBlocks<dcmplx>(rig.cx.get(), rig.re.get()), rig.fb));}},
+        {"plain pair", [&]{return Sampler(ChargeDensity::MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(rig.cx.get(), rig.re.get()), rig.fb));}}};
     auto diff=[](const rvec_t& a, const rvec_t& b){double d=0.0; for (size_t g=0; g<a.size(); g++) d=qchem::NanMax(d, std::fabs(a[g]-b[g])); return d;};
     for (const auto& [what, make] : kinds)
     {

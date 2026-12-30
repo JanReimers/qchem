@@ -47,7 +47,15 @@ import qchem.Structure.MeshFactory;                             // MakeMeshMaker
 import qchem.Symmetry.Unit;                                      // UnitQN: the hand-built δ basis's trivial irrep
 import qchem.Structure;
 import qchem.Types;
+import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+
+namespace
+{
+//! One orbital block's own table against an analytic fit (the face \c BasisSet_DFT gathers them through).
+std::shared_ptr<const qchem::PairProjection<double>> Repulsion3COf(const qchem::BasisSet::Orbital_1E_IBS<double>& b, const qchem::BasisSet::rFIT_CD_ABS& f)
+{return dynamic_cast<const qchem::BasisSet::BlockTables<double>&>(b).ShareRepulsion3C(f);}
+} // namespace
 
 using namespace qchem;
 using BasisSet::Gaussian::PG_Cart::Orbital_IBS;
@@ -458,7 +466,7 @@ TEST(GeometryDerivatives, PG_CartsCoulombFitPullbacksAreTheFiniteDifferenceOfIts
     {
         auto [b, f]=build(st);
         const BasisSet::Orbital_DFT_IBS<double>& d=*b;
-        const auto& P=d.Repulsion3C(*f);
+        const auto& P=*Repulsion3COf(d, *f);
         double s3=0.0; for (size_t k=0;k<nf;k++) s3+=a[k]*TrAM(D, P.dense[k]);
         const auto& G=dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*f).Repulsion();
         double s2=0.0; for (size_t k=0;k<nf;k++) for (size_t l=0;l<nf;l++) s2+=A(k,l)*G(k,l);
@@ -1064,15 +1072,15 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
         // (2) the factory's δ basis (folded) against a hand-built unfolded one on the same quadrature
         std::unique_ptr<BasisSet::rFIT_SF_ABS> folded(sab.CreateVxcFitBasisSet(mol.get(), BasisSet::VxcFit::Delta, {.quad=&quad}));
         BasisSet::DeltaFit_IBS<double> alone(std::make_shared<BasisSet::BasisCache>(), quad, sym_t(new UnitQN));
-        const auto& f3 =dynamic_cast<const BasisSet::Integrals_Overlap3C<double,double>&>(*folded);
-        const auto& fg3=dynamic_cast<const BasisSet::Integrals_GradOverlap3C<double,double>&>(*folded);
+        const auto& f3 =dynamic_cast<const BasisSet::PointFitTables<double>&>(*folded);
+        const auto& fg3=dynamic_cast<const BasisSet::PointFitTables<double>&>(*folded);
         std::mt19937 rng(17); std::uniform_real_distribution<double> U(-0.5,0.5);
         rvec_t c(pts.size()), c3(3*pts.size());
         for (size_t q=0;q<c.size();q++) c[q]=U(rng);
         for (size_t q=0;q<c3.size();q++) c3[q]=U(rng);
         for (const SALCBlock* b : B)
         {
-            const auto& orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>&>(*b);
+            const BasisSet::Orbital_1E_IBS<double>& orb=*b;
             const size_t n=b->GetNumFunctions();
             hmat_t<double> D(n);
             for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=U(rng);
@@ -1089,12 +1097,12 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
                 for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) { big=qchem::NanMax(big, std::fabs(y(i,j))); d=qchem::NanMax(d, std::fabs(x(i,j)-y(i,j))); }
                 EXPECT_LE(d, 1e-12*std::max(big,1.0)) << name << " " << b->Name() << ": " << what;
             };
-            const auto& pf=f3.Overlap3C(orb);   const auto& pa=alone.Overlap3C(orb);
-            vecClose(pf.applyRaw(D), pa.applyRaw(D), "forward ρ(r_g)");
-            matClose(pf.applyRawAdjoint(c), pa.applyRawAdjoint(c), "adjoint H");
-            const auto& gf=fg3.GradOverlap3C(orb); const auto& ga=alone.GradOverlap3C(orb);
-            vecClose(gf.applyRaw(D), ga.applyRaw(D), "gradient forward ∇ρ(r_g)");
-            matClose(gf.applyRawAdjoint(c3), ga.applyRawAdjoint(c3), "gradient adjoint");
+            const auto pf=f3.ShareOverlap3C(orb), pa=alone.ShareOverlap3C(orb);
+            vecClose(pf->applyRaw(D), pa->applyRaw(D), "forward ρ(r_g)");
+            matClose(pf->applyRawAdjoint(c), pa->applyRawAdjoint(c), "adjoint H");
+            const auto gf=fg3.ShareGradOverlap3C(orb), ga=alone.ShareGradOverlap3C(orb);
+            vecClose(gf->applyRaw(D), ga->applyRaw(D), "gradient forward ∇ρ(r_g)");
+            matClose(gf->applyRawAdjoint(c3), ga->applyRawAdjoint(c3), "gradient adjoint");
         }
     }
 }
@@ -1121,8 +1129,8 @@ TEST(GeometryDerivatives, AMoleculesRealTransitionPairIsTheGroundStateTensorAtQZ
     std::unique_ptr<BasisSet::rFIT_SF_ABS> fit(sab.CreateVxcFitBasisSet(mol.get(), BasisSet::VxcFit::Delta, {.quad=&quad}));
     const auto& t3 =dynamic_cast<const BasisSet::Transition_Overlap3C<double>&>(*fit);
     const auto& tg3=dynamic_cast<const BasisSet::Transition_GradOverlap3C<double>&>(*fit);
-    const auto& f3 =dynamic_cast<const BasisSet::Integrals_Overlap3C<double,double>&>(*fit);
-    const auto& fg3=dynamic_cast<const BasisSet::Integrals_GradOverlap3C<double,double>&>(*fit);
+    const auto& f3 =dynamic_cast<const BasisSet::PointFitTables<double>&>(*fit);
+    const auto& fg3=dynamic_cast<const BasisSet::PointFitTables<double>&>(*fit);
     const rvec_t& w=quad.GetMesh()->Weights();
     const size_t np=w.size();
     std::mt19937 rng(20261219); std::uniform_real_distribution<double> U(-0.5,0.5);
@@ -1142,10 +1150,10 @@ TEST(GeometryDerivatives, AMoleculesRealTransitionPairIsTheGroundStateTensorAtQZ
         hmat_t<double> D(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=U(rng);
         const mat_t<double> Dm(D);
-        EXPECT_LT(maxRel(t3.TransitionForward(*b,*b,Dm), f3.Overlap3C(*b).applyRaw(D), np), 1e-13) << "forward ρ(r_g)";
-        EXPECT_LT(maxRel(tg3.TransitionGradForward(*b,*b,Dm), fg3.GradOverlap3C(*b).applyRaw(D), 3*np), 1e-13) << "gradient forward";
+        EXPECT_LT(maxRel(t3.TransitionForward(*b,*b,Dm), f3.ShareOverlap3C(*b)->applyRaw(D), np), 1e-13) << "forward ρ(r_g)";
+        EXPECT_LT(maxRel(tg3.TransitionGradForward(*b,*b,Dm), fg3.ShareGradOverlap3C(*b)->applyRaw(D), 3*np), 1e-13) << "gradient forward";
         const mat_t<double> h=t3.TransitionAdjoint(*b,*b,v), hg=tg3.TransitionGradAdjoint(*b,*b,W);
-        const hmat_t<double> H=f3.Overlap3C(*b).applyRawAdjoint(v), HG=fg3.GradOverlap3C(*b).applyRawAdjoint(W);
+        const hmat_t<double> H=f3.ShareOverlap3C(*b)->applyRawAdjoint(v), HG=fg3.ShareGradOverlap3C(*b)->applyRawAdjoint(W);
         double big=0.0, d=0.0, bigG=0.0, dG=0.0;
         for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
         {

@@ -39,10 +39,11 @@ class DeltaProjectionDensityFitter
 {
 public:
     typedef std::shared_ptr<const BasisSet::rFIT_SF_Ortho> fbs_t;   //!< a diagonal metric, by type (R1.0)
-    //! \a fbs is the δ fit basis (orthogonal: its projection is its fit; its \c Overlap3C gives \f$\langle ij|\delta_g\rangle\f$), and \a mesh
+    //! \a fbs is the δ fit basis (orthogonal: its projection is its fit), \a tables the orbital basis set's \f$\langle ij|\delta_g\rangle\f$
+    //! against it (\c BasisSet_DFT::Overlap3C), and \a mesh
     //! its own point set (the factory gathers it: the basis keeps its points private), whose points the blocks' \c PointCoulomb integrals are
     //! taken at.  THROWS when the basis is not orthogonal or the mesh is not its points.
-    DeltaProjectionDensityFitter(fbs_t fbs, std::shared_ptr<const qcMesh::Mesh> mesh);
+    DeltaProjectionDensityFitter(fbs_t fbs, BasisSet::BlockedPairProjection<double> tables, std::shared_ptr<const qcMesh::Mesh> mesh);
     ~DeltaProjectionDensityFitter();   //!< out of line: \c Block is complete only in the Imp unit
 
     //! \brief THE ENERGY, \f$E_H=\tfrac12(\rho|\tilde\rho)\f$ with \f$\tilde\rho=\sum_g q_g\delta_g\f$ the δ fit of the density:
@@ -69,21 +70,21 @@ public:
     //! =\tfrac12\tilde v\neq0\f$ and the leg through \f$dq/dD\f$ stays.  Dropping it (\f$V=\sum_gq_g(ij|\delta_g)\f$ alone) is the gradient
     //! of no energy: an SCF on it would not stop where its reported \f$E_H\f$ is stationary (measured on TeF\f$_6\f$ PP 80/29: the two legs
     //! differ by 4.5e-4 Ha, lane-s-ij-delta-measurement.md §2).
-    hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
+    hmat_t<double> Repulsion(const BasisSet::Orbital_1E_IBS<double>& orb) const override;
     //! \copydoc FirstOrderDensityFit<double>::FitResponse
     //! Linear in D, so δρ's projections go through the same steps as \c DoFit's and \c Repulsion's (lane A 2026-12-19).
     bool CanFitResponse() const override {return true;}
     std::unique_ptr<const DensityResponseFit> FitResponse(const Projections& dp) const override;
     //! The fixed-D force is not built yet (design note §4: legs 1-2 of the Poisson route at ½ṽ, leg 3' = the blocks' PointCoulomb
     //! pullback): both say no, so a forces run names this term in MissingdE_dR.
-    bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const override {return false;}
-    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&, const hmat_t<double>&,
+    bool CanPullbackRepulsion(const BasisSet::Orbital_1E_IBS<double>&) const override {return false;}
+    Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_1E_IBS<double>&, const hmat_t<double>&,
                                                              const Structure*) const override;
     //! The mesh's charge \f$\sum_g w_g\rho(r_g)\f$ (no charge constraint, as \c DeltaDensityFitter).
     double Integral() const override;
     // PairProjector<double>
     //! The density's forward for one block: \f$[\rho(r_g);\ \tilde v_g]\f$ off the block's overlap and Coulomb projections.
-    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
+    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_1E_IBS<double>& orb) const override;
     size_t NumCoefficients() const override {return 2*itsW->size();}
     //! REFUSES: a field has no analytic \f$(\rho|\delta_g)\f$ (the Gaussian Coulomb fit refuses the same way).
     Projections ProjectField(const DifferentiableFunction<double>&) const override;
@@ -92,11 +93,12 @@ public:
 private:
     class Response;   //!< \c FitResponse's answer, read through my per-block integrators
     struct Block;   //!< one orbital block's two projections and their joint forward
-    const Block& BlockFor(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const;
+    const Block& BlockFor(const BasisSet::Orbital_1E_IBS<double>& orb) const;
 
     mutable InstanceSlotMap<std::unique_ptr<Block>> itsBlocks;   //!< per block, by the block's instance
     qchem::LazyLock itsCacheLock;
-    fbs_t  itsFitBasis;                             //!< co-owned: the overlap integrators borrow its cached tensors
+    fbs_t  itsFitBasis;                             //!< co-owned: its metric
+    BasisSet::BlockedPairProjection<double> itsTables;   //!< the orbital set's 3-centre overlaps with it, which the overlap integrators borrow
     std::shared_ptr<const qcMesh::Mesh> itsMesh;   //!< the δ basis's points (the Coulomb integrals are taken there)
     std::shared_ptr<const rvec_t> itsW;   //!< the mesh weights \f$w_g\f$ (the δ basis's \f$\langle\delta_g|\delta_g\rangle\f$)
     rvec_t itsCharge;   //!< \f$\langle\delta_g|1\rangle\f$ (the same numbers on a δ basis)

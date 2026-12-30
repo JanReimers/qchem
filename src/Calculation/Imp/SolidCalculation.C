@@ -4071,10 +4071,11 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     if (!cdo) throw std::logic_error("SolidCalculation::AuditXCSampler: the converged D does not restore onto its own basis");
     const qchem::ChargeDensity::cDM_CD* d=cdo->get();
     // The run's own raster and the sampler the XC term builds on it (the plane-wave fit on L0, the raster pair route).
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> fb(BasisSet::RequireDFT(BasisView(), "SolidCalculation::AuditXCSampler").CreateVxcFitBasisSet(itsImp->st.get(), qchem::Hamiltonian::VxcFit::PlaneWave, {}));
+    const auto& orbitals=BasisSet::RequireDFT(BasisView(), "SolidCalculation::AuditXCSampler");
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> fb(orbitals.CreateVxcFitBasisSet(itsImp->st.get(), qchem::Hamiltonian::VxcFit::PlaneWave, {}));
     const auto* raster=dynamic_cast<const BasisSet::G_RasterTransform*>(fb.get());   // abstract -> abstract
     if (!raster) throw std::logic_error("SolidCalculation::AuditXCSampler: the plane-wave XC fit has no raster face");
-    const auto sampler=qchem::ChargeDensity::MakeDensitySampler(fb, {});
+    const auto sampler=qchem::ChargeDensity::MakeDensitySampler(orbitals, fb, {});
     const size_t n=raster->RasterSize();
     const double w=raster->Integral(rvec_t(n,1.0))/double(n);   // the uniform rule's one weight, Omega/N
     rvec_t upI(n), dnI(n), upD(n), dnD(n);
@@ -5659,8 +5660,14 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
     // THE PATH BASIS: the run's resolved recipe over the path's k, and a Hamiltonian over it with the run's own settings and XC quadrature.
     namespace L3=BasisSet::Lattice;
     L3::GPWParams p=*itsImp->gpwParams;
+    // The converged density is on the RUN's blocks, so the path's fits need those blocks' integrals beside the path's own, and a label must not
+    // name two blocks: on the run's own mesh the path's block at a k is another one than the run's (its BZ weight is not a star's), so the path is
+    // then labelled on the doubled grid, the same k written 2ik/2N.
+    const int relabel= itsImp->lat->GetLimits()==ivec3_t(int(N), int(N), int(N)) ? 2 : 1;
+    p.densityBasis=BasisView();
     p.kList=kList;
-    p.kListMesh=ivec3_t(int(N), int(N), int(N));
+    for (ivec3_t& ik : p.kList) ik*=relabel;
+    p.kListMesh=ivec3_t(int(N), int(N), int(N))*relabel;
     std::unique_ptr<BasisSet::Complex_BS> bsPath;
     std::unique_ptr<qchem::Hamiltonian::cHamiltonian> hamPath;
     qchem::Hamiltonian::CoulombFitSlot<dcmplx> coulombFitPath;   // the path basis's own Coulomb fit (a different basis from the run's)

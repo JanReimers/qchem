@@ -151,7 +151,7 @@ TEST(EnergyIsARead, Vee_FitDunlap)
 {
     const MoleculeRig rig;
     std::shared_ptr<const BasisSet::rFIT_CD_ABS> fit(qchem::BasisSet::RequireDFT(&*rig.bs, "test").CreateCDFitBasisSet(&rig.mol, {}));
-    const Vee_FitDunlap term(Fitting::MakeDunlapDensityFitter(fit, Fitting::DensityFitConstraint::Charge), 10.0);
+    const Vee_FitDunlap term(Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), fit, Fitting::DensityFitConstraint::Charge), 10.0);
     ExpectTheEnergyIsARead<double>(term, *rig.Density(0.5), *rig.Density(1.9));
 }
 
@@ -165,8 +165,8 @@ TEST(EnergyIsARead, Vee_FitDunlapStatesItsFitsWholeError)
     const auto& J4=dynamic_cast<const BasisSet::Orbital_HF_IBS<double>&>(*rig.block);
     for (auto con : {Fitting::DensityFitConstraint::Charge, Fitting::DensityFitConstraint::None})
     {
-        const Vee_FitDunlap term (Fitting::MakeDunlapDensityFitter(fit, con), 10.0, std::make_unique<const Fitting::ExactHartree>(*rig.bs, 1e-10));
-        const Vee_FitDunlap plain(Fitting::MakeDunlapDensityFitter(fit, con), 10.0);
+        const Vee_FitDunlap term (Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), fit, con), 10.0, std::make_unique<const Fitting::ExactHartree>(*rig.bs, 1e-10));
+        const Vee_FitDunlap plain(Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), fit, con), 10.0);
         for (double phase : {0.5,1.9})
         {
             const auto cd=rig.Density(phase);
@@ -191,7 +191,7 @@ TEST(EnergyIsARead, Vee_FitDunlapStatesItsFitsWholeError)
 TEST(EnergyIsARead, Vee_FitOnAMolecule)
 {
     const MoleculeRig rig;
-    const Vee_Fit<double> term(Fitting::MakeDeltaProjectionDensityFitter(rig.delta, rig.quad.GetMesh()), 10.0);
+    const Vee_Fit<double> term(Fitting::MakeDeltaProjectionDensityFitter(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), rig.delta, rig.quad.GetMesh()), 10.0);
     ExpectTheEnergyIsARead<double>(term, *rig.Density(0.5), *rig.Density(1.9));
 }
 
@@ -199,7 +199,7 @@ TEST(EnergyIsARead, Vee_FitOnACrystal)
 {
     const CrystalRig rig;
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(rig.block->CreateCDFitBasisSet(&rig.cell, {}));
-    const Vee_Fit<dcmplx> term(Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb);
+    const Vee_Fit<dcmplx> term(Fitting::MakeGSpaceDensityFitter(qchem::tests::pw::LooseBlocks<dcmplx>(rig.block.get()), fb), 0.0, fb);
     ExpectTheEnergyIsARead<dcmplx>(term, *rig.Density(0.5), *rig.Density(1.9));
 }
 
@@ -209,10 +209,10 @@ TEST(EnergyIsARead, Vxc_DFT)
     for (SpinGroup g : {SpinGroup::UnPolarized, SpinGroup::Polarized})   // the sampler's two shapes
     {
         const MoleculeRig m;
-        const tVxc_DFT<double> molecular(slater, ChargeDensity::MakeDensitySampler(m.delta, m.quad), g);
+        const tVxc_DFT<double> molecular(slater, ChargeDensity::MakeDensitySampler(qchem::BasisSet::RequireDFT(&*m.bs, "test"), m.delta, m.quad), g);
         ExpectTheEnergyIsARead<double>(molecular, *m.Density(0.5), *m.Density(1.9));
         const CrystalRig c;
-        const tVxc_DFT<dcmplx> periodic(slater, ChargeDensity::MakeDensitySampler(c.raster), g);
+        const tVxc_DFT<dcmplx> periodic(slater, ChargeDensity::MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(c.block.get()), c.raster), g);
         ExpectTheEnergyIsARead<dcmplx>(periodic, *c.Density(0.5), *c.Density(1.9));
     }
 }
@@ -220,10 +220,10 @@ TEST(EnergyIsARead, Vxc_DFT)
 TEST(EnergyIsARead, Vxc_DFT_GGA)
 {
     const MoleculeRig m;
-    const tVxc_DFT_GGA<double> molecular(PBE(), ChargeDensity::MakeDensityGradientSampler(m.delta, m.quad), SpinGroup::UnPolarized);
+    const tVxc_DFT_GGA<double> molecular(PBE(), ChargeDensity::MakeDensityGradientSampler(qchem::BasisSet::RequireDFT(&*m.bs, "test"), m.delta, m.quad), SpinGroup::UnPolarized);
     ExpectTheEnergyIsARead<double>(molecular, *m.Density(0.5), *m.Density(1.9));
     const CrystalRig c;
-    const tVxc_DFT_GGA<dcmplx> periodic(PBE(), ChargeDensity::MakeDensityGradientSampler(c.raster), SpinGroup::UnPolarized);
+    const tVxc_DFT_GGA<dcmplx> periodic(PBE(), ChargeDensity::MakeDensityGradientSampler(qchem::tests::pw::LooseBlocks<dcmplx>(c.block.get()), c.raster), SpinGroup::UnPolarized);
     ExpectTheEnergyIsARead<dcmplx>(periodic, *c.Density(0.5), *c.Density(1.9));
 }
 

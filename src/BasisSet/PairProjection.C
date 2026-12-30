@@ -222,7 +222,7 @@ template <class T> ΔG_Map Contract(const PairProjection<T>& g, const hmat_t<T>&
 //! The G-space BACKWARD contraction \f$\langle i|f|j\rangle=\sum_k f(G_k)W_k(i,j)\f$ -- the ADJOINT of \ref
 //! Contract, building a KS matrix from a fitted G-space field \a f.  Delegates to the matrix-free \ref
 //! PairProjection::applyAdjoint the basis set (PW Fourier lookup / GPW integrate-back on the FIT grid the tensor
-//! was built over) -- so \c ⟨i|v_xc|j⟩ = ContractAdjoint(orb.Overlap3C(vxc_fit), v_xc_tilde), replacing the
+//! was built over) -- so \c ⟨i|v_xc|j⟩ = ContractAdjoint(orbitals.Overlap3C(vxc_fit).Table(block), v_xc_tilde), replacing the
 //! grid-less \c MakeOverlap(field) bridge (doc/GPWPlan §0e step 2).
 // (the field parameter is type_identity_t so a bare lambda still binds -- T deduces from the tensor alone)
 template <class T> hmat_t<T> ContractAdjoint(const PairProjection<T>& g,

@@ -44,17 +44,18 @@ cTerm MakePWCoulombTerm(const PWTermContext& ctx, const CoulombFitSlot<dcmplx>& 
     // factory builds Vee_FitDunlap's fit basis -- rho is cell-periodic so it is Gamma (k=0).  Analytic: no mesh
     // (BasisSet_DFT::CreateCDFitBasisSet).  The density (CD) fit takes no knob: its ball is the exact difference-set cover of rho[D]
     // (2026-11-11).
+    const auto& orbitals=BasisSet::RequireDFT(ctx.Basis(), "MakePWCoulombTerm");
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> CFitBasis;
     {
         qchem::report::Timed timed("setup: Hartree CD fit basis");
         // The run's ONE Coulomb fit (S2b): every Hamiltonian the facade builds on this basis shares it through the slot.
         CFitBasis=BuildTermFit<BasisSet::cFIT_CD_ABS>("Vee_Fit", "Hartree ρ fit",
-            [&]{return OneCoulombFit(coulombFit, [&]{return BasisSet::RequireDFT(ctx.Basis(), "MakePWCoulombTerm").CreateCDFitBasisSet(ctx.St().get(), {});});});
+            [&]{return OneCoulombFit(coulombFit, [&]{return orbitals.CreateCDFitBasisSet(ctx.St().get(), {});});});
     }
     // electron-electron Hartree V_H[rho]: the first-order fitted term on the plane-wave density fitter (V-ONE-OF-N 3b); the fit basis also
     // carries the response half's δV_H(G+q).  The cell's VALENCE count (the run's resolved Nelec, the same N the two Ven_PP_* G=0 terms
     // fix): the fit's Ω ρ̃(0) against it is the Hartree charge diagnostic (D-PW-HARTREE-N; it was 0, off, before every constructor took N).
-    return cTerm::Of(new Vee_Fit<dcmplx>(Fitting::MakeGSpaceDensityFitter(CFitBasis), ctx.NumElectrons(), CFitBasis));
+    return cTerm::Of(new Vee_Fit<dcmplx>(Fitting::MakeGSpaceDensityFitter(orbitals, CFitBasis), ctx.NumElectrons(), CFitBasis));
 }
 
 namespace {
@@ -171,6 +172,7 @@ cTerm MakePWXCTerm(const PWTermContext& ctx, const XCChoice& xcChoice, const XCR
     // (V-MESH-FACTORY §4.1), and goes IN to the factory -- it is constitutive of a δ basis -- and then down to the terms.  The
     // Hamiltonian does not read it, does not know what is in it, and pays for no mesh on the raster route.
     BasisSet::FitQuadrature quadrature;
+    const auto& orbitals=BasisSet::RequireDFT(bs, "MakePWXCTerm");
     std::shared_ptr<const BasisSet::cFIT_SF_ABS> XFitBasis;
     {
         // EXCLUSIVE of "setup: becke mesh build", which happens inside here and has its own bucket -- so
@@ -190,7 +192,7 @@ cTerm MakePWXCTerm(const PWTermContext& ctx, const XCChoice& xcChoice, const XCR
         // factory returns a complex fit, and a real one there would change a tier-1 hub): XFitBasis is then the delta basis on the XC points,
         // through which its strategy samples rho[D], and the A1 set comes from the caller and is held by the strategy.
         const VxcFit asFitBasis = resolved==VxcFit::Auxiliary ? VxcFit::Delta : resolved;
-        XFitBasis=BuildTermFit<BasisSet::cFIT_SF_ABS>("Vxc_DFT", "Vxc fit", [&]{return BasisSet::RequireDFT(bs, "MakePWXCTerm").CreateVxcFitBasisSet(st.get(), asFitBasis, {.quad=&quadrature, .raster={.cover=xc.relCutoff}, .phiTables=route.phiTables});});
+        XFitBasis=BuildTermFit<BasisSet::cFIT_SF_ABS>("Vxc_DFT", "Vxc fit", [&]{return orbitals.CreateVxcFitBasisSet(st.get(), asFitBasis, {.quad=&quadrature, .raster={.cover=xc.relCutoff}, .phiTables=route.phiTables});});
     }
     // THE RHO AXIS ON THE PLANE-WAVE FIT (the solid door's, since step 4).  A ball that holds every orbital pair has P rho = rho[D]: both
     // values of xc.rho are one cell.  Any other ball (GPW) splits them, and a cell with no realization is REFUSED (invalid_argument: the
@@ -212,7 +214,7 @@ cTerm MakePWXCTerm(const PWTermContext& ctx, const XCChoice& xcChoice, const XCR
                                         "XC must see rho[D] (doc/Pins.md pin 28; the rho axis retired 2026-11-15)");
         std::cout<<"[Vxc fit] the periodic A1 Gaussian set ("<<a1.set->GetNumFunctions()<<" functions, lattice-summed at Gamma), "
                  <<"v(rho[D]) fitted for H"<<std::endl;
-        a1Sampler=ChargeDensity::MakeAuxiliaryFitSampler(XFitBasis, std::move(quadrature), a1, route.xcSource, xc.sampling, folds);
+        a1Sampler=ChargeDensity::MakeAuxiliaryFitSampler(orbitals, XFitBasis, std::move(quadrature), a1, route.xcSource, xc.sampling, folds);
     }
     else if (resolved==VxcFit::PlaneWave)
     {
@@ -241,7 +243,7 @@ cTerm MakePWXCTerm(const PWTermContext& ctx, const XCChoice& xcChoice, const XCR
                                         "the setup should have refused this fit (policy GGARoute)");
         const bool rasterGGA = resolved==VxcFit::PlaneWave;
         const auto sites = rasterGGA ? meshMaker.MakeSitePartition(xc, symmetry) : nullptr;   // a raster's voxels carry no site blocks (as the LDA)
-        auto gsampler=ChargeDensity::MakeDensityGradientSampler(XFitBasis, std::move(quadrature), route.xcSource, folds, sites);
+        auto gsampler=ChargeDensity::MakeDensityGradientSampler(orbitals, XFitBasis, std::move(quadrature), route.xcSource, folds, sites);
         RequireForcedWithinG(*gsampler, xcPoints.get(), *st);
         if (sites) ReportMeshClients(false, "Vxc_DFT_GGA", "sitePartition", sites->Describe());
         else       ReportMeshClients(false, "Vxc_DFT_GGA");
@@ -254,7 +256,7 @@ cTerm MakePWXCTerm(const PWTermContext& ctx, const XCChoice& xcChoice, const XCR
     const bool noSiteBlocks = !xcPoints || xcPoints->NSites()==0;   // a raster, or a uniform mesh under the delta fit
     const auto sites = noSiteBlocks ? meshMaker.MakeSitePartition(xc, symmetry) : nullptr;
     std::shared_ptr<const ChargeDensity::DensitySampler> sampler=a1Sampler ? a1Sampler
-                                                                : ChargeDensity::MakeDensitySampler(XFitBasis, std::move(quadrature), route.xcSource, sites,
+                                                                : ChargeDensity::MakeDensitySampler(orbitals, XFitBasis, std::move(quadrature), route.xcSource, sites,
                                                                                                     xc.sampling, folds);
     RequireForcedWithinG(*sampler, xcPoints.get(), *st);
     if (sites) ReportMeshClients(false, "Vxc_DFT", "sitePartition", sites->Describe());

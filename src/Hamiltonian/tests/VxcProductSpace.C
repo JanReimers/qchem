@@ -36,6 +36,7 @@
 #include <string>
 #include <vector>
 
+import qchem.Tests.PW_Fields;                       // LooseBlocks: the orbital set of a hand-built block
 import qchem.Structure;
 import qchem.Lattice_3D;
 import qchem.BasisSet;
@@ -468,7 +469,7 @@ SamplerPair SampleBoth(double densityEcut, double rasterX)
 
     // PAIR: the plane-wave fit's raster, through the production factory
     std::shared_ptr<const BasisSet::cFIT_SF_ABS> pw(cx.CreateVxcFitBasisSet(st.get(), {}));
-    auto pair=MakeDensitySampler(pw, {});
+    auto pair=MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&cx), pw, {});
     const auto* r=dynamic_cast<const BasisSet::G_RasterTransform*>(pw.get());
     EXPECT_NE(r, nullptr) << "the plane-wave fit is the raster's face";
     const int N=int(std::lround(std::cbrt(double(r->RasterSize()))));
@@ -477,7 +478,7 @@ SamplerPair SampleBoth(double densityEcut, double rasterX)
     // SINGLES: the δ basis over a uniform cell mesh with the same N per axis, through the production factory
     BasisSet::FitQuadrature q=MeshMakerFor(*st)->Make(qcMesh::MeshParams{.nUniform=N, .cellKind=UnitCellKind::Uniform}, qcMesh::NoSymmetry());   // a bare block: the plain mesh
     auto delta=std::make_shared<const BasisSet::DeltaFit_IBS<dcmplx>>(std::make_shared<::qchem::BasisSet::BasisCache>(), q, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)));
-    auto singles=MakeDensitySampler(delta, q);
+    auto singles=MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&cx), delta, q);
     EXPECT_EQ(pair->NumPoints(), singles->NumPoints()) << "one point count, two point sets (corners vs midpoints)";
 
     auto observables=[&](const DensitySampler& s)
@@ -529,9 +530,9 @@ TEST(VxcProductSpace, ThePlaneWaveBallAtBeckePointsOverGPWOrbitalsIsRefused)
     const qcMesh::MeshParams becke=qcMesh::BeckeXCParams(30, -1.0, 11);
     BasisSet::FitQuadrature quad=MeshMakerFor(*st)->Make(becke, qcMesh::NoSymmetry());
     std::shared_ptr<const BasisSet::cFIT_SF_ABS> pw(cx.CreateVxcFitBasisSet(st.get(), {.raster={.cover=becke.relCutoff}}));
-    try { (void)MakeDensitySampler(pw, quad); FAIL() << "the GPW ball at Becke points was built"; }
+    try { (void)MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&cx), pw, quad); FAIL() << "the GPW ball at Becke points was built"; }
     catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find("pin 28"), std::string::npos) << e.what(); }
-    EXPECT_NO_THROW((void)MakeDensitySampler(pw, {})) << "on its raster the pair route collocates rho[D]";
+    EXPECT_NO_THROW((void)MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&cx), pw, {})) << "on its raster the pair route collocates rho[D]";
 }
 
 namespace
@@ -597,9 +598,9 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)= i==j ? 14.0/double(n) : 0.004*((3*i+5*j)%7)-0.012;
         const ChargeDensity::FiniteIrrepCD cd(D, orb, ReadOnly<hmat_t<double>>(orb->MakeOverlap()), orb->GetIrrep(Spin::None));
         const rvec_t ref=RhoDAt(cd, quad);
-        add("molecule: delta singles",           *MakeDensitySampler(delta, quad), &cd, ref);
-        EXPECT_THROW((void)MakeDensitySampler(a1, quad), std::logic_error) << "the A1 projection never reaches XC (pin 28): RequireDiagonalMetric refuses it (R1.0)";
-        add("molecule: A1 fitted potential",      *MakeFittedPotentialSampler(delta, quad, a1), &cd, ref);
+        add("molecule: delta singles",           *MakeDensitySampler(qchem::BasisSet::RequireDFT(&*bs, "test"), delta, quad), &cd, ref);
+        EXPECT_THROW((void)MakeDensitySampler(qchem::BasisSet::RequireDFT(&*bs, "test"), a1, quad), std::logic_error) << "the A1 projection never reaches XC (pin 28): RequireDiagonalMetric refuses it (R1.0)";
+        add("molecule: A1 fitted potential",      *MakeFittedPotentialSampler(qchem::BasisSet::RequireDFT(&*bs, "test"), delta, quad, a1), &cd, ref);
     }
     {   // PERIODIC, GPW orbitals: one Si atom in an 8-bohr cube at Gamma
         UnitCell cell(8.0); cell.AddAtom(14, {0.5,0.5,0.5});
@@ -626,7 +627,7 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
             auto cdFine=std::make_unique<tBlocked_CD<dcmplx>>();
             cdFine->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &fine, ReadOnly<hmat_t<dcmplx>>(fine.MakeOverlap()), fine.GetIrrep(Spin::None))), fine.GetIrrep(Spin::None));
             std::shared_ptr<const BasisSet::cFIT_SF_ABS> pwRaster(fine.CreateVxcFitBasisSet(st.get(), {}));
-            add("GPW: pair raster (densityEcut 48)", *MakeDensitySampler(pwRaster, {}), cdFine.get(),
+            add("GPW: pair raster (densityEcut 48)", *MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&fine), pwRaster, {}), cdFine.get(),
                 dynamic_cast<const BasisSet::G_RasterTransform&>(*pwRaster).Sample(*cdFine));
         }
 
@@ -635,10 +636,10 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         const rvec_t ref=RhoDAt(*cd, quad);
         auto delta=std::make_shared<const BasisSet::DeltaFit_IBS<dcmplx>>(std::make_shared<::qchem::BasisSet::BasisCache>(), quad,
                                                                           Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)));
-        add("GPW: delta singles at Becke",        *MakeDensitySampler(delta, quad), cd.get(), ref);
+        add("GPW: delta singles at Becke",        *MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&cx), delta, quad), cd.get(), ref);
         std::shared_ptr<const BasisSet::cFIT_SF_ABS> pwBecke(cx.CreateVxcFitBasisSet(st.get(), {.raster={.cover=becke.relCutoff}}));
-        EXPECT_THROW((void)MakeDensitySampler(pwBecke, quad), std::invalid_argument) << "the GPW ball at Becke points is not built (pin 28)";
-        add("GPW: periodic A1 fitted potential",  *MakeAuxiliaryFitSampler(delta, quad, {a1, Symmetry::TranslationGroup(cell.GetCellMatrix(), Symmetry::kExactTolerance)}), cd.get(), ref);
+        EXPECT_THROW((void)MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&cx), pwBecke, quad), std::invalid_argument) << "the GPW ball at Becke points is not built (pin 28)";
+        add("GPW: periodic A1 fitted potential",  *MakeAuxiliaryFitSampler(qchem::tests::pw::LooseBlocks<dcmplx>(&cx), delta, quad, {a1, Symmetry::TranslationGroup(cell.GetCellMatrix(), Symmetry::kExactTolerance)}), cd.get(), ref);
     }
     {   // PERIODIC, plane-wave orbitals: the ball (>= 4 Ecut) holds every orbital pair
         UnitCell cell(8.0); cell.AddAtom(14, {0.5,0.5,0.5});
@@ -653,12 +654,12 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr)), irr);
         qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
         std::shared_ptr<const BasisSet::cFIT_SF_ABS> ball(pw.CreateVxcFitBasisSet(st.get(), {.raster={.grids=&ownGrids}}));
-        add("PW orbitals: ball raster", *MakeDensitySampler(ball, {}), cd.get(),
+        add("PW orbitals: ball raster", *MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), ball, {}), cd.get(),
             dynamic_cast<const BasisSet::G_RasterTransform&>(*ball).Sample(*cd));
         const qcMesh::MeshParams becke=qcMesh::BeckeXCParams(30, -1.0, 11);
         BasisSet::FitQuadrature quad=MeshMakerFor(*st)->Make(becke, qcMesh::NoSymmetry());
         std::shared_ptr<const BasisSet::cFIT_SF_ABS> ballBecke(pw.CreateVxcFitBasisSet(st.get(), {.raster={.grids=&ownGrids, .cover=becke.relCutoff}}));
-        add("PW orbitals: ball at Becke", *MakeDensitySampler(ballBecke, quad), cd.get(), RhoDAt(*cd, quad));
+        add("PW orbitals: ball at Becke", *MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), ballBecke, quad), cd.get(), RhoDAt(*cd, quad));
     }
 
     for (const auto& c : cases)
@@ -712,7 +713,7 @@ TEST(VxcProductSpace, ThePairRastersInterpolationPumpedThroughVxcIsBoundedAndCon
         cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &bs, ReadOnly<hmat_t<dcmplx>>(bs.MakeOverlap()), irr)), irr);
         std::shared_ptr<const BasisSet::cFIT_SF_ABS> pw(bs.CreateVxcFitBasisSet(st.get(), {}));
         const auto& raster=dynamic_cast<const BasisSet::G_RasterTransform&>(*pw);
-        const auto sampler=MakeDensitySampler(pw, {});
+        const auto sampler=MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&bs), pw, {});
         sampler->RefreshForDensity(cd.get(), false);
         const rvec_t rhoI=sampler->Rho(cd.get());
         const rvec_t rhoD=raster.Sample(*cd);
@@ -805,7 +806,7 @@ TEST(VxcProductSpace, DeltaSinglesAreTheirEnergysDerivativeOnEveryGridKind)
         const auto* orb=FirstBlock(*bs);
         ASSERT_TRUE(orb);
         const auto [D, Delta]=TestDAndDelta<double>(orb->GetNumFunctions(), 14.0);
-        ExpectHIsDEdD("molecule, delta singles at Becke", *MakeDensitySampler(delta, quad), orb, D, Delta,
+        ExpectHIsDEdD("molecule, delta singles at Becke", *MakeDensitySampler(qchem::BasisSet::RequireDFT(&*bs, "test"), delta, quad), orb, D, Delta,
                       [&](const hmat_t<double>& d) {return FiniteIrrepCD(d, orb, ReadOnly<hmat_t<double>>(orb->MakeOverlap()), orb->GetIrrep(Spin::None));});
     }
     {   // SOLID, uniform cell mesh: one Si in an 8-bohr cube at Γ, GPW orbitals
@@ -819,7 +820,7 @@ TEST(VxcProductSpace, DeltaSinglesAreTheirEnergysDerivativeOnEveryGridKind)
                                                                           Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)));
         const auto [D, Delta]=TestDAndDelta<dcmplx>(cx.GetNumFunctions(), 4.0);
         const Irrep irr=cx.GetIrrep(Spin::None);
-        ExpectHIsDEdD("solid, delta singles on a uniform cell mesh", *MakeDensitySampler(delta, quad), &cx, D, Delta,
+        ExpectHIsDEdD("solid, delta singles on a uniform cell mesh", *MakeDensitySampler(qchem::tests::pw::LooseBlocks<dcmplx>(&cx), delta, quad), &cx, D, Delta,
                       [&](const hmat_t<dcmplx>& d) {return PeriodicIrrepCD<dcmplx>(d, &cx, ReadOnly<hmat_t<dcmplx>>(cx.MakeOverlap()), irr);});
     }
     {   // ATOM, the radial-only set: N, its s block
@@ -831,7 +832,7 @@ TEST(VxcProductSpace, DeltaSinglesAreTheirEnergysDerivativeOnEveryGridKind)
         const auto* orb=FirstBlock(*bs);
         ASSERT_TRUE(orb);
         const auto [D, Delta]=TestDAndDelta<double>(orb->GetNumFunctions(), 4.0);
-        ExpectHIsDEdD("atom, delta singles on the radial-only set", *MakeDensitySampler(delta, quad), orb, D, Delta,
+        ExpectHIsDEdD("atom, delta singles on the radial-only set", *MakeDensitySampler(qchem::BasisSet::RequireDFT(&*bs, "test"), delta, quad), orb, D, Delta,
                       [&](const hmat_t<double>& d) {return FiniteIrrepCD(d, orb, ReadOnly<hmat_t<double>>(orb->MakeOverlap()), orb->GetIrrep(Spin::None));});
     }
 }

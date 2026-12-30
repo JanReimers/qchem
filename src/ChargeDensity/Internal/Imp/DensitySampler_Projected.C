@@ -27,11 +27,11 @@ bool HasXCCorrection(const qchem::ChargeDensity::ρ* cd);
 void ReportNegativeRho(const DensitySamplerBase& q, const rvec_t& rho, const char* route);
 bool BallHoldsPairs(const BasisSet::cFIT_SF_ABS& fit);
 
-ProjectedDensitySampler::ProjectedDensitySampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites)
+ProjectedDensitySampler::ProjectedDensitySampler(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites)
     : itsFitBasis(std::move(fb))
     , itsExact(BallHoldsPairs(*itsFitBasis))
-    , itsScalarFitter(Fitting::Factory(itsFitBasis))
-    , itsRhoProjector(BasisSet::MakeGSpaceDensityProjector(itsFitBasis, "xc: rho-tilde IBZ star-average (SymmetrizeGMap)"))
+    , itsScalarFitter(Fitting::Factory(orbitals, itsFitBasis))
+    , itsRhoProjector(BasisSet::MakeGSpaceDensityProjector(orbitals, itsFitBasis, "xc: rho-tilde IBZ star-average (SymmetrizeGMap)"))
     , itsSiteIntegrals(std::move(sites))
 {
     assert(itsFitBasis);
@@ -130,16 +130,15 @@ const rvec_t& ProjectedDensitySampler::RhoPol(const ρ* cd, const Spin& s) const
 
 chmat_t ProjectedDensitySampler::Matrix(const cobs_t* bs, const rvec_t& v) const
 {
-    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*bs, "ProjectedDensitySampler", "basis "+bs->GetID());   // genuine "is it?" cross-cast (throws)
     std::lock_guard<std::mutex> lock(itsScalarFitterLock.m);   // ONE fitter refit per call: concurrent blocks take turns
     itsScalarFitter->DoFit(SampledField(v, NumPoints()));
-    return itsScalarFitter->Overlap(orb);
+    return itsScalarFitter->Overlap(*bs);
 }
 
 rsmat_t ProjectedDensitySampler::Matrix(const robs_t*, const rvec_t&) const
 {
     throw std::logic_error("ProjectedDensitySampler: a real TRIM block on the projected (ball-fit) XC route is not wired -- the ortho "
-                           "scalar fitter has no FitContraction<double,dcmplx> face (V1.34)");
+                           "scalar fitter has no FitContraction<double> face (V1.34)");
 }
 
 // THE DERIVATIVE OF Matrix at the fixed field v (GeometryOptimizationPlan §13.2): the scalar fitter's own derivative of its contraction,
@@ -147,15 +146,13 @@ rsmat_t ProjectedDensitySampler::Matrix(const robs_t*, const rvec_t&) const
 // mutable state Matrix shares (lane B's ball-route override, moved here from the pair sampler with step 2, 2026-11-10).
 bool ProjectedDensitySampler::CanPullbackMatrix(const cobs_t* bs) const
 {
-    const auto* orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>*>(bs);
-    return orb && itsScalarFitter->CanPullbackOverlap(*orb);
+    return itsScalarFitter->CanPullbackOverlap(*bs);
 }
 Outcome<rvec3vec_t,AutoDiff::NoGradient> ProjectedDensitySampler::MakeMatrixPullback(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const
 {
-    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*bs, "ProjectedDensitySampler", "basis "+bs->GetID());   // genuine "is it?" cross-cast (throws), as Matrix
     std::lock_guard<std::mutex> lock(itsScalarFitterLock.m);
     itsScalarFitter->DoFit(SampledField(v, NumPoints()));
-    return itsScalarFitter->MakeOverlapPullback(orb, D, st);
+    return itsScalarFitter->MakeOverlapPullback(*bs, D, st);
 }
 Outcome<rvec3vec_t,AutoDiff::NoGradient> ProjectedDensitySampler::MakeMatrixPullback(const robs_t* bs, const rvec_t&, const hmat_t<double>&, const Structure*) const
 {
@@ -166,15 +163,13 @@ Outcome<rvec3vec_t,AutoDiff::NoGradient> ProjectedDensitySampler::MakeMatrixPull
 // THE STRAIN DERIVATIVE's orbital side (CellHalf_Design §5): as MakeMatrixPullback, the fitter's own, at the same fit under the same lock.
 bool ProjectedDensitySampler::CanVirialMatrix(const cobs_t* bs) const
 {
-    const auto* orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>*>(bs);
-    return orb && itsScalarFitter->CanVirialOverlap(*orb);
+    return itsScalarFitter->CanVirialOverlap(*bs);
 }
 Outcome<rmat3_t,AutoDiff::NoGradient> ProjectedDensitySampler::MakeMatrixVirial(const cobs_t* bs, const rvec_t& v, const chmat_t& D, const Structure* st) const
 {
-    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*bs, "ProjectedDensitySampler", "basis "+bs->GetID());   // genuine "is it?" cross-cast (throws), as Matrix
     std::lock_guard<std::mutex> lock(itsScalarFitterLock.m);
     itsScalarFitter->DoFit(SampledField(v, NumPoints()));
-    return itsScalarFitter->MakeOverlapVirial(orb, D, st);
+    return itsScalarFitter->MakeOverlapVirial(*bs, D, st);
 }
 Outcome<rmat3_t,AutoDiff::NoGradient> ProjectedDensitySampler::MakeMatrixVirial(const robs_t* bs, const rvec_t&, const hmat_t<double>&, const Structure*) const
 {

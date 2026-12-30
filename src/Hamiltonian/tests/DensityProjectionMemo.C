@@ -15,6 +15,7 @@
 #include <thread>
 #include <vector>
 
+import qchem.Tests.PW_Fields;   // LooseBlocks: the orbital set of hand-built blocks
 import qchem.Tests.GPW_TestBlock;   // a bare GPW block WITH the ladder its fits come from (S4c step 3: a block holds none)
 using qchem::tests::gpw::GpwTestBlock;
 using qchem::tests::gpw::tGpwTestBlock;
@@ -72,14 +73,14 @@ class CountingProjector : public virtual BasisSet::PairProjector<dcmplx>
 {
 public:
     CountingProjector(const BasisSet::PairProjector<dcmplx>& inner, bool keyed, uint64_t id=1) : itsInner(inner), itsKeyed(keyed), itsId(id) {}
-    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
-    const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
+    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_1E_IBS<double>& o) const override {++forwards; return itsInner.Forward(o);}
+    const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_1E_IBS<dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
     Projections ProjectField(const DifferentiableFunction<double>& f) const override {return itsInner.ProjectField(f);}
     size_t NumCoefficients() const override {return itsInner.NumCoefficients();}
     Projections Zero() const override {return itsInner.Zero();}
     void StarAverage(Projections& p, const Symmetry::StarGroup& g) const override {itsInner.StarAverage(p, g);}
-    std::unique_ptr<BasisSet::MultiBlockForward> ForwardBlocks(std::vector<BasisSet::FoldBlockRef> blocks) const override
-        {++forwards; return itsInner.ForwardBlocks(std::move(blocks));}
+    Projections ForwardBlocks(const std::vector<BasisSet::FoldBlockRef>& blocks, const std::vector<BasisSet::FoldBlockD>& Ds) const override
+        {++forwards; return itsInner.ForwardBlocks(blocks, Ds);}
     std::optional<BasisSet::ProjectionKey> ContentKey() const override
         {return itsKeyed ? std::optional<BasisSet::ProjectionKey>(BasisSet::ProjectionKey{"counting test", itsId}) : std::nullopt;}
     mutable std::atomic<int> forwards{0};
@@ -108,7 +109,7 @@ struct Rig
         quad=MakeMeshMaker(cell)->Make(qcMesh::BeckeXCParams(30, -1.0, 11), qcMesh::NoSymmetry());
         fb=std::make_shared<const BasisSet::DeltaFit_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), quad,
                                                                   Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)));
-        fitter=Fitting::MakeDeltaScalarFitter(fb);
+        fitter=Fitting::MakeDeltaScalarFitter(qchem::tests::pw::LooseBlocks<dcmplx>(cx.get(), re.get()), fb);
     }
     //! A k-blocked density: the Bloch block and the real TRIM block, one composite.
     std::unique_ptr<ChargeDensity::tBlocked_CD<dcmplx>> Density() const
@@ -208,15 +209,15 @@ class Counting : public virtual BasisSet::PairProjector<dcmplx>
 {
 public:
     Counting(const BasisSet::PairProjector<dcmplx>& inner, const BasisSet::PairProjector<dcmplx>* stage) : itsInner(inner), itsStage(stage) {}
-    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
-    const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
+    const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_1E_IBS<double>& o) const override {++forwards; return itsInner.Forward(o);}
+    const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_1E_IBS<dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
     Projections ProjectField(const DifferentiableFunction<double>& f) const override {return itsInner.ProjectField(f);}
     bool CanProjectField() const override {return itsInner.CanProjectField();}
     size_t NumCoefficients() const override {return itsInner.NumCoefficients();}
     Projections Zero() const override {return itsInner.Zero();}
     void StarAverage(Projections& p, const Symmetry::StarGroup& g) const override {itsInner.StarAverage(p, g);}
-    std::unique_ptr<BasisSet::MultiBlockForward> ForwardBlocks(std::vector<BasisSet::FoldBlockRef> blocks) const override
-        {++forwards; return itsInner.ForwardBlocks(std::move(blocks));}
+    Projections ForwardBlocks(const std::vector<BasisSet::FoldBlockRef>& blocks, const std::vector<BasisSet::FoldBlockD>& Ds) const override
+        {++forwards; return itsInner.ForwardBlocks(blocks, Ds);}
     std::optional<BasisSet::ProjectionKey> ContentKey() const override {return itsInner.ContentKey();}
     const BasisSet::PairProjector<dcmplx>* Stage(const std::vector<BasisSet::FoldBlockRef>& b) const override
         {return itsInner.Stage(b) ? itsStage : nullptr;}
@@ -227,15 +228,15 @@ private:
     const BasisSet::PairProjector<dcmplx>* itsStage;
 };
 
-struct GammaRig
+struct TwoBlockRig
 {
     UnitCell cell;
     std::shared_ptr<const Structure> st;
     std::shared_ptr<const BasisSet::Real_BS> mol;
     std::shared_ptr<const qchem::BasisSet::Gaussian::GpwRasterLadder> ladder;   // the point's ladder: the fits carry it (S4c step 3)
-    std::unique_ptr<qchem::BasisSet::Gaussian::tGPW_IBS<dcmplx>> cx;   // a Bloch block at Gamma
+    std::unique_ptr<qchem::BasisSet::Gaussian::tGPW_IBS<dcmplx>> cx;   // a Bloch block at k = (1/3, 0, 0): one basis set holds one block per irrep
     std::unique_ptr<qchem::BasisSet::Gaussian::tGPW_IBS<double>> re;   // a real TRIM block at Gamma
-    GammaRig() : cell(8.0)
+    TwoBlockRig() : cell(8.0)
     {
         cell.AddAtom(14, {0.5,0.5,0.5});
         st=cell.Clone();
@@ -248,7 +249,7 @@ struct GammaRig
         ladder=M::MakeRasterLadder(cell, *mol, {.densityEcut=20.0}, std::make_shared<qcMesh::RasterGridRegistry>());
         const auto screen=M::MakeLatticeScreener(false, M::DensityEps({}));
         const auto gamma=Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0));
-        cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), gamma, mol, M::GpwFallbackRaster{}, screen, nullptr);
+        cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,1,1), ivec3_t(1,0,0)), mol, M::GpwFallbackRaster{}, screen, nullptr);
         re=std::make_unique<M::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), gamma, mol, M::GpwFallbackRaster{}, screen, nullptr);
     }
 };
@@ -257,20 +258,22 @@ struct GammaRig
 TEST(DensityProjectionMemo, RhoTildeAndTheRawRasterFinishOneLevelCollocation)
 {
     using namespace qchem::ChargeDensity;
-    const GammaRig rig;
+    const TwoBlockRig rig;
     // TWO fit-basis objects over ONE grid, as in production (the ρ̃ fitter and the XC raster each make their own; Si Γ: instances 7
     // and 8).  The stage is keyed by the grid's content, so the two finishes still share one collocation.
     std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf (qchem::BasisSet::Gaussian::MakeGpwVxcFit(rig.ladder, {}, "the test"));
     std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf2(qchem::BasisSet::Gaussian::MakeGpwVxcFit(rig.ladder, {}, "the test"));
     ASSERT_NE(sf->Instance().Serial(), sf2->Instance().Serial()) << "the rig must hold two instances, or it cannot catch an instance key";
-    const auto rhoP=BasisSet::MakeGSpaceDensityProjector(sf);
-    const auto rawP=BasisSet::MakeRasterDensityProjector(sf2);
+    const qchem::tests::pw::LooseBlocks<dcmplx> orbitals(rig.cx.get(), rig.re.get());
+    const auto rhoP=BasisSet::MakeGSpaceDensityProjector(orbitals, sf);
+    const auto rawP=BasisSet::MakeRasterDensityProjector(orbitals, sf2);
     const hmat_t<dcmplx> Dc=SomeD<dcmplx>(rig.cx->GetNumFunctions());
     const hmat_t<double> Dr=SomeD<double>(rig.re->GetNumFunctions());
 
     // The direct answers: each block's own closures, summed (the record's += is the sum over blocks).
-    const auto& gc=static_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(*rig.cx).Overlap3C(*sf);
-    const auto& gr=static_cast<const BasisSet::Orbital_DFT_IBS<double,dcmplx>&>(*rig.re).Overlap3C(*sf);
+    const auto tables=orbitals.Overlap3C(sf);
+    const auto& gc=tables.Table<dcmplx>(*rig.cx);
+    const auto& gr=tables.Table<dcmplx>(*rig.re);
     ASSERT_TRUE(gc.applyLevels && gr.applyLevels) << "a GPW block collocates on a ladder";
     Projections wantRho(gc.apply(Dc));   wantRho+=Projections(gr.apply(Dr));
     Projections wantRaw(gc.applyRaw(Dc)); wantRaw+=Projections(gr.applyRaw(Dr));

@@ -37,7 +37,7 @@ Vee_FitDunlap::~Vee_FitDunlap() = default;
 rsmat_t Vee_FitDunlap::MakeMatrix(const robs_t* bs,const Spin& s,DensityID id) const
 {
     RequireFitFor(id);   // a READ (V1.41 stage 2): the refresh fitted this density
-    return itsFit->Repulsion(RequireFace<BasisSet::Orbital_DFT_IBS<double,double>>(*bs, "Vee_Fit", "basis "+bs->GetID()));
+    return itsFit->Repulsion(*bs);
 }
 
 // Fit ONCE per density, here: MakeMatrix only reads the fit and throws when it is another density's (RequireFitFor).
@@ -83,7 +83,7 @@ public:
         if (bra->BasisSetID()!=ket->BasisSetID())
             throw std::logic_error(std::string(itsWho)+": a response on a (bra != ket) block pair -- a symmetry-lowering molecular response is "
                                    "not built (q = 0, one block at a time)");
-        return rmat_t(itsFit->Repulsion(RequireFace<BasisSet::Orbital_DFT_IBS<double,double>>(*bra, itsWho, "basis "+bra->GetID())));
+        return rmat_t(itsFit->Repulsion(*bra));
     }
 private:
     std::unique_ptr<const Fitting::DensityResponseFit> itsFit;
@@ -142,7 +142,7 @@ template <class T> void Vee_Fit<T>::Fit(const ρ& cd) const
 template <class T> template <class U> hmat_t<U> Vee_Fit<T>::MakeBlock(const tobs_t<U>* bs, const Spin&, DensityID id) const
 {
     this->RequireFitFor(id);   // a READ (V1.41 stage 2): the refresh fitted this density
-    return itsFit->Repulsion(RequireFace<BasisSet::Orbital_DFT_IBS<U,T>>(*bs, "Vee_Fit", "basis "+bs->GetID()));
+    return itsFit->Repulsion(*bs);
 }
 
 template <class T> void Vee_Fit<T>::RefreshForDensity(const ρ* cd) const

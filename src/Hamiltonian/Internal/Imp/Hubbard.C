@@ -427,6 +427,15 @@ std::vector<Symmetry::Molecule::AoLMultiplet> Hubbard_U::SetLMultiplets(size_t M
     return {sh};
 }
 
+// orb's overlap: my basis's one cached copy, or the block's own when it is not one of my basis's (a band path's term reads the converged density,
+// which is on the run's blocks).
+template <class U> static hmat_t<U> OverlapOn(const SpatialBlockedMatrix& mine, const BasisSet::Orbital_DFT_IBS<U,dcmplx>& orb)
+{
+    const SpatialIrrep irr(orb.GetSymt());
+    if (mine.Of<U>().Has(irr)) return mine.Of<U>()[irr].Ref();
+    return orb.MakeOverlap();
+}
+
 // D4 + D6: B and O from the block (AtomCentredOverlapSource, abstract->abstract), the pair from them; the
 // captured norm B^dag S^-1 B / O is said once -- how much of each projector the orbital basis spans, the number
 // that made the site-LMultiplet route basis-dependent.
@@ -442,7 +451,7 @@ template <class U> LowdinProjector<U> Hubbard_U::AtomicProjector(const BasisSet:
     if (!itsCapturedSaid)
     {
         itsCapturedSaid=true;
-        const hmat_t<U> R=LowdinProjector<U>::Represented(B, itsOverlap->template Of<U>()[SpatialIrrep(orb.GetSymt())].Ref());   // set: Projector checked
+        const hmat_t<U> R=LowdinProjector<U>::Represented(B, OverlapOn<U>(*itsOverlap, orb));   // set: Projector checked
         std::ostringstream os;
         os<<"[+U projector] pseudo-atomic (independent of the orbital basis); captured by the block, min over m of B'S^-1B/O:";
         for (size_t M=0;M<itsManifolds.size();M++)
@@ -556,17 +565,17 @@ template <class U> const LowdinProjector<U>& Hubbard_U::Projector(const BasisSet
             return p;
         }
         const Selection sel=Select(orb);
-        LowdinProjector<U> p(itsOverlap->template Of<U>()[SpatialIrrep(orb.GetSymt())].Ref(), sel.cols);
+        LowdinProjector<U> p(OverlapOn<U>(*itsOverlap, orb), sel.cols);
         if (!first(p) && itsNCoeff!=p.NumCoefficients())
             throw std::logic_error("Hubbard_U: blocks disagree on the manifold size -- the LMultiplet layout is not uniform across k");
         return p;
     });
 }
 
-const qcMesh::MatrixForward<double>& Hubbard_U::Forward(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& orb) const
-{return Projector<double>(orb);}
-const qcMesh::MatrixForward<dcmplx>& Hubbard_U::Forward(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const
-{return Projector<dcmplx>(orb);}
+const qcMesh::MatrixForward<double>& Hubbard_U::Forward(const BasisSet::Orbital_1E_IBS<double>& orb) const
+{return Projector<double>(RequireFace<BasisSet::Orbital_DFT_IBS<double,dcmplx>>(orb, "Hubbard_U", "basis "+orb.GetID()));}
+const qcMesh::MatrixForward<dcmplx>& Hubbard_U::Forward(const BasisSet::Orbital_1E_IBS<dcmplx>& orb) const
+{return Projector<dcmplx>(RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(orb, "Hubbard_U", "basis "+orb.GetID()));}
 
 //------------------------------------------------------------------------------------ the occupations
 double Hubbard_U::Analyse(Spin s, Channel& ch) const
