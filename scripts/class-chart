@@ -35,8 +35,9 @@ VOCABULARY = {
 }
 
 root, build, arg, options = sys.argv[1], os.path.abspath(sys.argv[2]), sys.argv[3], sys.argv[4:]
-UNIT  = re.compile(r'^\s*(export\s+)?module\s+([\w.]+)\s*;', re.M)
-IMP   = re.compile(r'^\s*(export\s+)?import\s+([\w.]+)\s*;', re.M)
+UNIT  = re.compile(r'^\s*(export\s+)?module\s+([\w.]+(?::[\w.]+)?)\s*;', re.M)     # a partition M:P is a module of its own here, which M exports
+IMP   = re.compile(r'^\s*(export\s+)?import\s+(:?[\w.]+)\s*;', re.M)
+whole = lambda mod: mod and mod.split(':')[0]
 CLASS = re.compile(r'(?<!enum )\b(class|struct)\s+([^\W\d]\w*)\s*(?:final\s*)?(:[^{;]*)?\{')
 ALIAS = re.compile(r'\busing\s+(\w+)\s*=\s*([^;]*);')
 TYPEDEF=re.compile(r'\btypedef\s+([^;]*?)\s*\b(\w+)\s*;')
@@ -74,9 +75,10 @@ for top in ('src', 'CLIapps'):
             path = os.path.join(d, name)
             with open(path, encoding='utf-8') as f: s = f.read()
             u = UNIT.search(s); mod = u.group(2) if u else None; isface = bool(u and u.group(1))
-            direct[path] = {m for _, m in IMP.findall(s)}
+            imports = [(e, whole(mod)+m if m[0] == ':' else m) for e, m in IMP.findall(s)]
+            direct[path] = {m for _, m in imports}
             if isface:
-                iface[mod] = path; exports[mod] = {m for e, m in IMP.findall(s) if e}
+                iface[mod] = path; exports[mod] = {m for e, m in imports if e}
                 g = re.search(r'\\ingroup\s+(\w+)', s)
                 if g: group[mod] = g.group(1)
             if mod and mod.endswith('.Factory') and not isface: continue
@@ -134,7 +136,7 @@ def resolve(name, qualifier, where, seen, mod):
     cs = [c for c in named[name] if c.path == where or (c.iface and c.module in seen)]
     if qualifier: cs = [c for c in cs if qualifier in c.space] if qualifier in spaces else []
     if len(cs) > 1:
-        own = [c for c in cs if c.module == mod]
+        own = [c for c in cs if whole(c.module) == whole(mod)]
         if own: cs = own
     if len(cs) > 1: unclear.add((os.path.relpath(where, root), name)); return None
     return cs[0] if cs else None
@@ -156,7 +158,7 @@ for path, (mod, isface, t) in files.items():
         user = next((s[2] for s in here if s[0] <= w.start() < s[1]), None)
         if not user and len(sole[mod]) == 1: user = sole[mod][0]          # helpers and constructors in the module of one class are that class
         for c in cs:
-            if not c or not shown(c) or user is c or (not user and c.module == mod): continue
+            if not c or not shown(c) or user is c or (not user and whole(c.module) == whole(mod)): continue
             c.users.add(user or 'the functions of '+(mod or os.path.relpath(path, root)))
             if user: user.uses.add(c)
 
@@ -179,7 +181,7 @@ def arguments(c):
     tries = [('', a) for a in plain]
     for a, _ in seen.most_common(8):                                    # a class of ours as the argument: its module, and its full name
         ours = {n: b for n in WORD.findall(a) for b in named.get(n, ()) if b.iface}
-        tries.append((''.join(f'import {b.module};\n' for b in ours.values()), WORD.sub(lambda w: '::'.join(ours[w.group()].space+[w.group()]) if w.group() in ours else w.group(), re.sub(r'\w+::', '', a))))
+        tries.append((''.join(f'import {whole(b.module)};\n' for b in ours.values()), WORD.sub(lambda w: '::'.join(ours[w.group()].space+[w.group()]) if w.group() in ours else w.group(), re.sub(r'\w+::', '', a))))
     return tries
 def has_virtual(c, busy=frozenset()):
     return c.marked or any(has_virtual(b, busy|{c}) for n in c.bases for b in named.get(n, ()) if b is not c and b not in busy)
@@ -187,7 +189,7 @@ def openness(c):
     """(functions left open, all virtual functions), or None if no try compiles"""
     if not has_virtual(c) or c.final: return 0, 0                       # a final class leaves nothing open, and nothing can be derived from it
     for modules, a in arguments(c):
-        source = f'import std.compat;\nimport qchem.Types;\n{modules}import {c.module};\nnamespace {"::".join(c.space) or "Probe"} {{ struct ProbeOf : {c.name}{a} {{ virtual void KeyOfTheProbe(); }}; void ProbeOf::KeyOfTheProbe() {{}} }}\n'
+        source = f'import std.compat;\nimport qchem.Types;\n{modules}import {whole(c.module)};\nnamespace {"::".join(c.space) or "Probe"} {{ struct ProbeOf : {c.name}{a} {{ virtual void KeyOfTheProbe(); }}; void ProbeOf::KeyOfTheProbe() {{}} }}\n'
         with tempfile.TemporaryDirectory() as d:
             with open(d+'/probe.cpp', 'w') as f: f.write(source)
             x = subprocess.run(common+['-Xclang', '-fdump-vtable-layouts', '-c', d+'/probe.cpp', '-o', d+'/probe.o'], capture_output=True, text=True, cwd=build)
