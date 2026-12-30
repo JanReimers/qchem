@@ -1,0 +1,9 @@
+digraph G { rankdir=LR; bgcolor="white"; nodesep=0.22; ranksep=0.55; fontname="Helvetica";
+ node [shape=box, style="rounded,filled", fillcolor="#f4f4f4", color="#777777", fontname="Helvetica", fontsize=11]; edge [color="#555555", fontname="Helvetica", fontsize=10];
+ G [label="imposed group G\nwhat the density must have\n(a choice of model)", fillcolor="#dbe9f8", color="#2a6bb0", penwidth=1.6];
+ K [label="sorting group K\ncuts the orbitals into blocks\n(a choice of speed)", fillcolor="#e4f2e1", color="#3c8a3c", penwidth=1.6];
+ full [label="full mesh, N points\nG maps it onto itself"];
+ subgraph cluster_sf6 { label="example: SF6, G = Oh (48), K = D2h (8 blocks)"; color="#bbbbbb"; fontsize=11;
+  a [label="Ag\nown group 48"]; u [label="Au\nown group 48"]; g [label="B1g, B2g, B3g: one star\nown group 16 each, solve one"]; b [label="B1u, B2u, B3u: one star\nown group 16 each, solve one"]; }
+ m48 [label="mesh A\nabout N/48 points", fillcolor="#fdf0d5", color="#b8860b"]; m16 [label="mesh B\nabout N/16 points,\ncontains mesh A", fillcolor="#fdf0d5", color="#b8860b"];
+ G->K [label="part of", constraint=false]; G->full; K->a; K->u; K->g; K->b; a->m48; u->m48; g->m16; b->m16; full->a [style=invis]; }
