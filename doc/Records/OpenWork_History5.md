@@ -6267,3 +6267,10 @@ The row, verbatim: | [G3] **Molecular point-group detection needs EXACT axes fro
 Closed by the exact frame: `AxisFrame` is orthonormal by construction, the operations are built in it and each is tested on the atoms within the tolerance, so nothing is compared exactly.
 Gates: `SALC.ATurnOfARoundoffChangesNoBlock` (water turned by 1e-17 to 1e-5 rad about four axes: the same group and the same irrep on every column) and
 `SALC.AMoleculeInAnyOrientationHasBlocksThatSpanItsBasis` (seven molecules, sixty orientations each).
+
+## An exact-J or HF run refused by its seed's fit file: closed 2026-12-30 (lane H, 778edfd03)
+
+The row, verbatim: · **An exact-J or HF run is refused for an element A1 does not cover (I, W, U), by its SEED** (lane H 2026-12-30, record `doc/Records/GeneratedFitBasis.md` §13) | `coulomb.route "Exact"` on I₂, WF₆ and UF₆ stops with "element I (Z=53) has no entry in ... A1_coul.bsd".  The SAD seed's LDA sibling (`MoleculeCalculation.C`, `SeedSibling`) names its Hartree choice `delta` but leaves `.fit` unset and hands an empty fit slot, so the library reads A1.  Seen on exact-J LDA; HF seeds through the same code, not run | state `CoulombFit::Delta` there, as the variable's name says (or the run's own fit), and gate exact J on I₂; every HF and exact-J molecule's seed moves, so judge the iteration counts.  Way round today: restart from a fitted run's saved state.
+
+Closed as the row proposed: `SeedSibling` states `CoulombFit::Delta`, so no fit file is read.  Gate: `MoleculeSetup.AnExactJRunSeedsAnElementNoFitFileCovers` (a tungsten molecule, exact-J LDA and HF; both fail without the fix).
+Exact J from the cold start then converges on I₂, WF₆ and UF₆ (`doc/Records/GeneratedFitBasis.md` §14).

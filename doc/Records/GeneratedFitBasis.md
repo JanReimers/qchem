@@ -725,15 +725,52 @@ E − E(exact) compares two converged SCF energies.  "Misses" is judged by the r
 - **Pseudopotential (MOLOPT): 3.5 to 6 times A2's.**  Slower than exact J on H₂O and CH₄ (10.1 against 2.7 s, 21.8 against 7.5 s); faster on TeF₆ (61 against 75 s).
 - An SCF iteration costs about the same as with A2.  Nearly all the extra time is setup: TeF₆ PP 47.8 s against 4.5 s.
 - **Where that setup goes, TeF₆ PP**: the three-index integrals, 19.8 s on 4 cores; and the first density refresh, 21.6 s on ONE core.
-- **Most of that refresh builds the fit's OVERLAP matrix, which only the seed uses.**  The SAD seed is a density on a grid, and `ConstrainedFF::ProjectField` turns it into Coulomb projections through an overlap fit, S⁻¹⟨f|ρ⟩.
+- **Most of that refresh builds the fit's OVERLAP matrix, which only the seed uses** (gone since, section 14).  The SAD seed is a density on a grid, and `ConstrainedFF::ProjectField` turns it into Coulomb projections through an overlap fit, S⁻¹⟨f|ρ⟩.
   In a CPU profile of CH₄ PP that matrix is 27 % of the run and the Coulomb metric 9 %.  It still uses the pair store that step (4b) removed from the metric.  A2 pays it too, on far fewer functions.
 - **Peak memory** is at most 1.4 times exact J's on the all-electron cases, and up to 4.9 times on the PP ones (CH₄ PP, 1.1 GB against 0.2).
 
 **What the timings do and do not show**
 - Other programs used under 0.7 cores, except beside H₂O AE exact and A2 at 1e-5 (0.9; those runs take 1 s).
 - C₁₀H₂₂ at 1e-5 ran with 9 GB, because exact J's integral table alone takes 5.3 GB; exact and generated reached that cap.  At 1e-6 all three were short of memory on this 14 GB box, so no times are given.
-- I₂, WF₆ and UF₆ have no exact-J time: exact J was started from the generated run's saved state, because the seed needs A1, which has none of these elements (OpenWork §3B).
+- I₂, WF₆ and UF₆ have no exact-J time here (section 14 has them): exact J was started from the generated run's saved state, because the seed needs A1, which has none of these elements (OpenWork §3B).
 - **UF₆ does not converge on the default recipe** (100 iterations, energy swinging by hundreds of Ha).  With the density step held to 0.2 at first and at most 0.3 it converges in 15 iterations, and those are the runs shown.
 
 **Tests**: `GeneratedRIJ_LDA_eqExactJ` runs both routes to convergence and asks for agreement within ε × atoms: `DZVP_CH4` in the short tier (5 s), and `DZVP_SF6`, `DZVP_TeF6`, `MOLOPT_CH4`, `MOLOPT_TeF6` as `_Long`,
 so nightly (82, 229, 56 and 375 s on one thread).
+
+## 14. The starting density without the overlap matrix (lane H 2026-12-30, 778edfd03)
+
+**The overlap matrix was not needed.**  A Coulomb fit wants p = ⟨f|1/r₁₂|ρ⟩.  The seed is a sum of spherical atoms given as radial tables, and the electrostatic potential V of such a table is known in closed form.
+So p = ∫ f V, one integral on the seed's own mesh, in place of an overlap fit (S⁻¹⟨f|ρ⟩) pushed through the metric.
+
+**The seed's own fit.**  An exact-J or HF run makes its first density through an LDA run without a density matrix.  That run was meant to use the delta fit on the mesh, but left the fit unstated, so it read A1 and refused I, W and U.
+It now states the delta fit.
+
+**Timings**, ε = 1e-5, 4 threads, old and new program one after the other.  **The box was busy** (another session's test panel on about 4 cores), so compare old with new, not with section 13.
+
+| case | wall s, old → new | peak MB, old → new | first refresh s, old → new | iterations | energy |
+|---|---|---|---|---|---|
+| H₂O PP (2 runs each) | 18.2, 16.1 → 8.1, 8.1 | 465 → 172 | | 7 → 7 | same to 1e-10 |
+| CH₄ PP (2 runs each) | 41.1, 34.4 → 17.7, 19.1 | 1090 → 296 | 16.7 → 2.5 | 7 → 7 | same to 1e-11 |
+| TeF₆ PP | 105 → 67 | 1154 → 680 | 38.8 → 3.7 | 9 → 9 | same to 1e-9 |
+
+- What is left of the refresh is on one core.  The largest cost is now the three-index integrals: 33 s of TeF₆'s 67, on 4 cores.
+- WF₆ PP: 803 MB against section 13's 1343, 11 iterations as before.
+
+**Exact J from the cold start**, refused before (same busy box; UF₆ with section 13's damped recipe):
+
+| case | iterations | E (Ha) | restored run of section 13 | generated − exact | wall s |
+|---|---|---|---|---|---|
+| I₂ AE | 11 | −13817.8655153 | −13817.8655253 | −1.8e-5 (target 2e-5) | 46 |
+| WF₆ PP | 11 | −213.757341196 | the same | −1.5e-7 | 250 |
+| UF₆ PP | 15 | −196.959777163 | the same | −3.8e-5 (target 7e-5) | 1095 |
+
+I₂'s two exact-J runs differ by 1.0e-5, inside its target; the cold one gives the fixed-density fit error (−1.8e-5) more closely.
+
+**Other runs.**  In the short tier (3194 tests) 19 moved.  No converged energy moved by more than 1.3e-9 Ha; one run that its test stops at iteration 3 moved by 1.8e-7.
+Iteration counts moved by at most 2 per test, both ways, except the two `DZVP_H2O.RIJ_Xalpha_Imp…eqFree` tests: 9 → 12 in each of their two runs.
+Those state a very coarse mesh (30 radial, degree 5), where the first density's fit error went from 1.7 to 11.4 mHa.  In the other 196 seed lines the logs share it is unchanged within 0.5 %.
+**So the potential needs a somewhat finer mesh than the density did; it shows on that mesh only.**
+
+**Tests**: `AtomicDensity.PotentialIsTheElectrostaticOneOfTheTable`, `SADSeed.ItsCoulombFitHasItsOwnHartreeEnergy` (A1 and generated within 1 mHa of the seed's own 45 Ha), `MoleculeSetup.AnExactJRunSeedsAnElementNoFitFileCovers`.
+Data: `~/Code/qchem6-runs/Q2/seedproj/`.

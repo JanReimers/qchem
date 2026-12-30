@@ -160,8 +160,9 @@ class SelfIntegratingField
 {
 public:
     virtual ~SelfIntegratingField() = default;
-    //! \f$\langle g_a|f\rangle=\int g_a(r)\,f(r)\,d^3r\f$ for every function of \a g, on this field's own quadrature.
-    virtual rvec_t OverlapWith(const VectorFunction<double>& g) const=0;
+    //! \f$\langle g_a|1/r_{12}|f\rangle=\int g_a(r)\,V_f(r)\,d^3r\f$ for every function of \a g, \f$V_f\f$ this field's electrostatic
+    //! potential, on this field's own quadrature.  CLIENT: a Coulomb fit, whose right-hand side this is.
+    virtual rvec_t CoulombWith(const VectorFunction<double>& g) const=0;
 };
 
 } // namespace qchem::BasisSet
