@@ -1029,6 +1029,36 @@ TEST(MolecularPointGroupMesh, TheFoldedPoissonIsTheFullOneOnAnInvariantCharge)
     }
 }
 
+//! An operator with a route of its own on the representatives is asked for it, with the average it needs; without the average that route would solve on every point again,
+//! and only the time of a run would tell.
+TEST(MolecularPointGroupMesh, TheOperatorsOwnRouteGetsTheAverage)
+{
+    struct Constant : public qcMesh::CoulombOperator
+    {
+        explicit Constant(double v) : itsV(v) {}
+        rvec_t Potential(const rvec_t& q) const override {return rvec_t(q.size(), itsV);}
+        double itsV;
+    };
+    struct WithARoute : public Constant   // 1 on the full mesh; on the representatives 2 with an average, 3 without
+    {
+        WithARoute() : Constant(1.0) {}
+        std::unique_ptr<qcMesh::CoulombOperator> MakeOnRepresentatives(const std::vector<size_t>& representatives, const qcMesh::ChannelAverage& average) const override
+        {
+            EXPECT_EQ(representatives, (std::vector<size_t>{0,2}));
+            return std::make_unique<Constant>(average ? 2.0 : 3.0);
+        }
+    };
+    const qcMesh::Mesh m(rvec3vec_t{rvec3_t(1,0,0), rvec3_t(-1,0,0), rvec3_t(0,0,1)}, rvec_t{0.5,0.5,2.0});
+    const std::vector<size_t> representativeOf{0,0,2};
+    const auto potential=[&](const qcMesh::ChannelAverage& average)
+        {return qcMesh::MakeCoulombOnRepresentatives(std::make_unique<WithARoute>(), m, representativeOf, average)->Potential(rvec_t{1.0,2.0});};
+    const auto identity=[](auto&){};
+    const rvec_t with=potential(identity), without=potential({});
+    ASSERT_EQ(with.size(), 2u);
+    EXPECT_EQ(with[0], 2.0);
+    EXPECT_EQ(without[0], 3.0);
+}
+
 // A PARTITION WITH EXACT ZEROS builds the invariant mesh (lane B 2026-12-08, the partition table: N2 and TeF6 under SSF threw "point has no
 // image": the N2 one is rebuilt here).  SSF's cell function is exactly 0 beyond a = 0.64 (and Laqua's at its clamp), so a point's partition weight is 0 where its
 // image's is ~1e-60 from roundoff; the maker drops both (kNegligiblePartitionWeight), and the mesh stays invariant.
