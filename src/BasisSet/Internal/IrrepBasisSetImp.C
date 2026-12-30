@@ -9,6 +9,7 @@ import std.compat;
 import qchem.BasisSet.IrrepBasisSet;
 import qchem.Symmetry.Irrep;
 export import qchem.BasisSet.BasisCache;   // every concrete block's constructor names it
+export import qchem.BasisSet.Internal.OneBlockSet;   // a fit basis serves one set of orbital blocks
 export import qchem.BasisSet.Internal.CacheSlot;   // the one implementer of a block's cache slot
 
 export namespace qchem::BasisSet
@@ -17,6 +18,7 @@ export namespace qchem::BasisSet
 template <class T> class IrrepBasisSetImp
     : protected virtual CacheSlot   // the block's slot in its parent's cache (non-public base first: the cross-cast trap)
     , public virtual IrrepBasisSet<T>
+    , public OneBlockSet            // used when the block is a FIT set: which orbital blocks its 3-centre tables serve
 {
 public:
     //! \a cache is the PARENT's cache (doc/IntegralCacheOwnershipPlan.md S3a): the parent BasisSet's factory makes it and passes it to
@@ -25,7 +27,7 @@ public:
         : itsSymmetry(sym), itsCache(cache), itsCacheIndex(Enrol(cache)) {assert(itsSymmetry);}
     //! A copy is a NEW block of the same parent: same symmetry and cache, its OWN index (and its own instance token), so it never reads
     //! the original's slots (a pruned subset has fewer functions).
-    IrrepBasisSetImp(const IrrepBasisSetImp& o) : itsSymmetry(o.itsSymmetry), itsCache(o.itsCache), itsCacheIndex(Enrol(o.itsCache)) {}
+    IrrepBasisSetImp(const IrrepBasisSetImp& o) : OneBlockSet(o), itsSymmetry(o.itsSymmetry), itsCache(o.itsCache), itsCacheIndex(Enrol(o.itsCache)) {}
     IrrepBasisSetImp& operator=(const IrrepBasisSetImp&) = delete;
     //! Readonly ref to the polymorphic Symmetry object.
     virtual const Symmetry::Symmetry& GetSymmetry() const [[clang::lifetimebound]] override {return *itsSymmetry;}

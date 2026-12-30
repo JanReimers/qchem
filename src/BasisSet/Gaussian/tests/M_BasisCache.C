@@ -99,10 +99,10 @@ TEST(M_BasisCache, ADeadFitsTablesAreFreedAndANewFitAtItsAddressMisses)
     fit2->~Fit();
 }
 
-// S3c, the latent defect the δ basis's own tables carried: they were keyed by the block's SPATIAL symmetry, so two blocks of equal
-// symmetry (two basis sets, or one rebuilt at a new geometry, against a surviving fit) got the FIRST block's Φ.  Now the fit keys
-// them by the block's InstanceToken: block 2 gets its own table, the one a fresh fit builds for it.
-TEST(M_BasisCache, TwoBlocksOfEqualSymmetryAskedOfOneDeltaFitGetTheirOwnTables)
+// One fit basis serves ONE orbital basis set (V-DFT-BASISSET stage B, user 2026-12-30).  Keyed by the block's spatial symmetry, the δ basis once
+// served block 1's Φ to another set's block 2 (S3c); keyed by the instance it then made block 2 a table of its own without a word.  Now block 2
+// is REFUSED, on the δ fit's own tables and on the orbital side's cached ones alike, and block 1 is still a hit afterwards.
+TEST(M_BasisCache, ABlockOfAnotherSetIsRefusedByAFitBasis)
 {
     auto water=[](double dy)
     {
@@ -135,25 +135,15 @@ TEST(M_BasisCache, TwoBlocksOfEqualSymmetryAskedOfOneDeltaFitGetTheirOwnTables)
     std::unique_ptr<const BasisSet::rFIT_SF_ABS> fresh(qchem::BasisSet::RequireDFT(&*bs1, "test").CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, {.quad=&quad}));
 
     const PairProjection<double>& r1=delta->Overlap3C(*b1);
-    const PairProjection<double>& r2=delta->Overlap3C(*b2);
-    const PairProjection<double>& f2=fresh->Overlap3C(*b2);
-    EXPECT_NE(&r1, &r2) << "block 2 was served block 1's record";
-    // Compare the records by what they DO: the adjoint Φ† diag(w c) Φ for one coefficient vector over the points.
-    const size_t np=delta->GetNumFunctions();
-    rvec_t c(np);
-    for (size_t g=0; g<np; g++) c[g]=1.0+0.37*std::sin(0.11*double(g));
-    const auto A1=r1.applyRawAdjoint(c), A2=r2.applyRawAdjoint(c), F2=f2.applyRawAdjoint(c);
-    ASSERT_EQ(A2.rows(), F2.rows()); ASSERT_EQ(A2.rows(), A1.rows());
-    double moved=0.0, stale=0.0;
-    for (size_t i=0; i<A2.rows(); i++)
-        for (size_t j=0; j<A2.columns(); j++)
-        {
-            moved=qchem::NanMax(moved, std::fabs(A2(i,j)-A1(i,j)));
-            stale=qchem::NanMax(stale, std::fabs(A2(i,j)-F2(i,j)));
-        }
-    EXPECT_GT(moved, 1e-3) << "block 2's record must differ from block 1's (its H moved)";
-    EXPECT_EQ(stale, 0.0) << "block 2's record must be the one a fresh fit builds for it";
+    EXPECT_THROW((void)delta->Overlap3C(*b2), std::logic_error) << "block 2 belongs to another basis set";
     EXPECT_EQ(&r1, &delta->Overlap3C(*b1)) << "asked again, block 1 is a HIT";
+    EXPECT_NO_THROW((void)fresh->Overlap3C(*b2)) << "a fit that has served nobody yet serves block 2";
+    EXPECT_THROW((void)fresh->Overlap3C(*b1), std::logic_error) << "and then block 1 is the stranger";
+
+    std::unique_ptr<const BasisSet::rFIT_CD_ABS> gauss(qchem::BasisSet::RequireDFT(&*bs1, "test").CreateCDFitBasisSet(&mol1, {}));
+    const PairProjection<double>& g1=b1->Repulsion3C(*gauss);
+    EXPECT_THROW((void)b2->Repulsion3C(*gauss), std::logic_error) << "the orbital side's cached tables";
+    EXPECT_EQ(&g1, &b1->Repulsion3C(*gauss));
 }
 
 // S5 (controller ruling 2026-11-14): the Gaussian primitive caches belong to their owner.  Two basis sets built from IDENTICAL primitives

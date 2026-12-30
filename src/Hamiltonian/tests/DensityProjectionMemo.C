@@ -227,15 +227,15 @@ private:
     const BasisSet::PairProjector<dcmplx>* itsStage;
 };
 
-struct GammaRig
+struct TwoBlockRig
 {
     UnitCell cell;
     std::shared_ptr<const Structure> st;
     std::shared_ptr<const BasisSet::Real_BS> mol;
     std::shared_ptr<const qchem::BasisSet::Gaussian::GpwRasterLadder> ladder;   // the point's ladder: the fits carry it (S4c step 3)
-    std::unique_ptr<qchem::BasisSet::Gaussian::tGPW_IBS<dcmplx>> cx;   // a Bloch block at Gamma
+    std::unique_ptr<qchem::BasisSet::Gaussian::tGPW_IBS<dcmplx>> cx;   // a Bloch block at k = (1/3, 0, 0): one basis set holds one block per irrep
     std::unique_ptr<qchem::BasisSet::Gaussian::tGPW_IBS<double>> re;   // a real TRIM block at Gamma
-    GammaRig() : cell(8.0)
+    TwoBlockRig() : cell(8.0)
     {
         cell.AddAtom(14, {0.5,0.5,0.5});
         st=cell.Clone();
@@ -248,7 +248,7 @@ struct GammaRig
         ladder=M::MakeRasterLadder(cell, *mol, {.densityEcut=20.0}, std::make_shared<qcMesh::RasterGridRegistry>());
         const auto screen=M::MakeLatticeScreener(false, M::DensityEps({}));
         const auto gamma=Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0));
-        cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), gamma, mol, M::GpwFallbackRaster{}, screen, nullptr);
+        cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,1,1), ivec3_t(1,0,0)), mol, M::GpwFallbackRaster{}, screen, nullptr);
         re=std::make_unique<M::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), gamma, mol, M::GpwFallbackRaster{}, screen, nullptr);
     }
 };
@@ -257,7 +257,7 @@ struct GammaRig
 TEST(DensityProjectionMemo, RhoTildeAndTheRawRasterFinishOneLevelCollocation)
 {
     using namespace qchem::ChargeDensity;
-    const GammaRig rig;
+    const TwoBlockRig rig;
     // TWO fit-basis objects over ONE grid, as in production (the ρ̃ fitter and the XC raster each make their own; Si Γ: instances 7
     // and 8).  The stage is keyed by the grid's content, so the two finishes still share one collocation.
     std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf (qchem::BasisSet::Gaussian::MakeGpwVxcFit(rig.ladder, {}, "the test"));

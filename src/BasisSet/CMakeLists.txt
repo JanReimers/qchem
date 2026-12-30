@@ -84,6 +84,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
   Internal/BasisSetImp.C
   Internal/BasisSet_DFTImp.C            # what every BasisSet_DFT shares (V-DFT-BASISSET stage A)
   Internal/IrrepBasisSetImp.C
+  Internal/OneBlockSet.C                # a fit basis serves one set of orbital blocks (V-DFT-BASISSET stage B)
   Internal/CacheSlot.C                  # a block's slot in its parent's cache + the cached overlap (D-BASISCACHE-FANIN, 2026-11-18)
   Internal/CachedIntegrals.C            # the cached kinetic and 3-centre accessors through it
   BasisCache.C                          # the parent-made cache of a basis's own tables (IntegralCacheOwnershipPlan S3a)

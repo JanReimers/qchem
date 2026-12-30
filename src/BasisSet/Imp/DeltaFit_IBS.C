@@ -417,6 +417,7 @@ template <class T> template <class U> const PairProjection<U>& DeltaFit_IBS<T>::
                                                              const InstanceSlotMap<PhiRows<U>>& phis,
                                                              const Orbital_1E_IBS<U>& orb) const
 {
+    this->RequireSameSet(orb.GetSymt(), orb.Instance(), Name());
     return cache.GetOrFill(orb.Instance(), [this,&phis,&orb]
     {
         // Bind the table ONCE here: a filled slot is address-stable, and the table and this record share the block's key, so they are
@@ -1030,6 +1031,7 @@ template <class T> template <class U> auto DeltaFit_IBS<T>::GradBatch(const Grad
 
 template <class T> template <class U> const PairProjection<U>& DeltaFit_IBS<T>::GradTensor(const Orbital_DFT_IBS<U,T>& orb) const
 {
+    this->RequireSameSet(orb.GetSymt(), orb.Instance(), Name());
     return GradTensorCache<U>().GetOrFill(orb.Instance(), [this,&orb]
     {
         const PhiRows<U>* P=nullptr;

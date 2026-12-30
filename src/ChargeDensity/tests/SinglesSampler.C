@@ -74,7 +74,12 @@ struct Rig
                                     .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2};
         quad=MakeMeshMaker(mol)->Make(mp, qcMesh::NoSymmetry());
         fb.reset(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Delta, {.quad=&quad}));
-        cd.reset(IrrepCD_Factory<double>(SomePSD_D(block->GetNumFunctions()), block, bs->GetOverlap().Of<double>()[SpatialIrrep(block->GetSymt())], bs->GetIrreps(Spin::None)[0], qchem::ChargeDensity::RhoRoute::PivotedCholesky));
+        cd=Density();
+    }
+    //! A density on the rig's one block: a new object at each call, of equal D.
+    std::unique_ptr<tDM_CD<double>> Density() const
+    {
+        return std::unique_ptr<tDM_CD<double>>(IrrepCD_Factory<double>(SomePSD_D(block->GetNumFunctions()), block, bs->GetOverlap().Of<double>()[SpatialIrrep(block->GetSymt())], bs->GetIrreps(Spin::None)[0], qchem::ChargeDensity::RhoRoute::PivotedCholesky));
     }
     //! The route the sampler used before: the fitter's FIELD projection of the density, point by point.
     rvec_t PointwiseRho() const
@@ -391,9 +396,10 @@ TEST(SinglesGradientSampler, AMoleculesTransitionDensityIsSampledAsItsGroundStat
 // VxcProductSpace.EverySamplersPin28CertificateMatchesItsMeasuredDistanceFromRhoD.)
 TEST(SinglesGradientSampler, TheReadsRefuseWhatNoRefreshSampled)
 {
-    Rig rig, other;   // two densities of equal D: only their identities differ
+    Rig rig;
+    const auto other=rig.Density();   // two densities of equal D on one basis set: only their identities differ
     const auto s=MakeDensityGradientSampler(rig.fb, rig.quad);
-    const ρ *a=rig.cd.get(), *b=other.cd.get();
+    const ρ *a=rig.cd.get(), *b=other.get();
     EXPECT_THROW((void)s->RhoPol(a, Spin::Up),     std::logic_error);
     EXPECT_THROW((void)s->GradRhoPol(a, Spin::Up), std::logic_error);
     s->RefreshForDensity(a, true);

@@ -1,13 +1,10 @@
-// File: ChargeDensity/tests/BlockInstanceKeys.C  A fitter's per-block views are keyed by the BLOCK, not by its symmetry (lane H 2026-11-15).
+// File: ChargeDensity/tests/BlockInstanceKeys.C  A fitter serves ONE orbital basis set: another set's block of equal symmetry is refused.
 //
-// The basis-on-grid survey (controller ruling 2026-11-15, P1): every fitter, sampler and projector that holds a view per orbital block
-// keyed it by the block's SPATIAL symmetry, so two blocks of equal symmetry (two basis sets, or one rebuilt at a new geometry, against a
-// surviving fitter) got the FIRST block's view -- the latent defect S3c removed from the δ fit basis's own Φ tables
-// (M_BasisCache.TwoBlocksOfEqualSymmetryAskedOfOneDeltaFitGetTheirOwnTables).  No production path reaches it (one fitter per Calculation,
-// and every geometry point or raster rebuild builds a new one), so this gate is at the library level, in S3c's shape: two waters, one H
-// moved, one fitter asked about both blocks; block 2's forward must be the one a FRESH fitter gives it.  It covers the three molecular
-// fitters (the δ scalar fitter, the grid density fitter, the Dunlap fitter); the sampler, the G-space projector and the Hubbard
-// projectors take the same InstanceSlotMap change.
+// The basis-on-grid survey (controller ruling 2026-11-15, P1) found every fitter keying its per-block view by the block's SPATIAL symmetry, so
+// two blocks of equal symmetry against one fitter got the FIRST block's view.  Keyed by the block instance, block 2 then got a table of its own
+// without a word.  Since V-DFT-BASISSET stage B (user 2026-12-30) the tables belong to the basis set, and block 2 is REFUSED: two waters, one H
+// moved, one fitter asked about both.  No production path does this (one fitter per Calculation; every geometry point or raster rebuild builds
+// a new one).  Covers the three molecular fitters (the δ scalar fitter, the grid density fitter, the Dunlap fitter).
 #include "gtest/gtest.h"
 #include <algorithm>
 #include <cmath>
@@ -67,7 +64,7 @@ double MaxDiff(const rvec_t& a, const rvec_t& b)
 }
 } // namespace
 
-TEST(FitterBlockKeys, TwoBlocksOfEqualSymmetryAskedOfOneFitterGetTheirOwnViews)
+TEST(FitterBlockKeys, ABlockOfAnotherSetIsRefusedByAFitter)
 {
     using namespace BasisSet::Gaussian;
     const Molecule mol1=Water(0.0), mol2=Water(0.1);   // one H moved 0.1 bohr: the same symmetry, different functions
@@ -89,7 +86,7 @@ TEST(FitterBlockKeys, TwoBlocksOfEqualSymmetryAskedOfOneFitterGetTheirOwnViews)
                                                                              qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), sym_t(new UnitQN));
     const std::shared_ptr<const BasisSet::rFIT_CD_ABS> gauss(qchem::BasisSet::RequireDFT(&*bs1, "test").CreateCDFitBasisSet(&mol1, {}));
 
-    // Each maker builds a fresh fitter over the SAME fit basis; the fitter is held through its forward face.
+    // Each maker builds a fresh fitter; the fitter is held through its forward face.
     struct Case {std::string name; std::function<std::shared_ptr<const BasisSet::PairProjector<double>>()> make;};
     const Case cases[]={
         {"delta scalar", [&]{return std::shared_ptr<const BasisSet::PairProjector<double>>(
@@ -103,14 +100,12 @@ TEST(FitterBlockKeys, TwoBlocksOfEqualSymmetryAskedOfOneFitterGetTheirOwnViews)
     for (const Case& c : cases)
     {
         SCOPED_TRACE(c.name);
-        const auto fitter=c.make(), fresh=c.make();
-        ASSERT_TRUE(fitter && fresh) << "the fitter vends no PairProjector<double>";
+        const auto fitter=c.make();
+        ASSERT_TRUE(fitter) << "the fitter vends no PairProjector<double>";
         const qcMesh::MatrixForward<double>& f1=fitter->Forward(*b1);
-        const qcMesh::MatrixForward<double>& f2=fitter->Forward(*b2);
-        EXPECT_NE(&f1, &f2) << "block 2 was served block 1's view";
-        const rvec_t p1=f1.Forward(D).Vector(), p2=f2.Forward(D).Vector(), pf=fresh->Forward(*b2).Forward(D).Vector();
-        EXPECT_GT(MaxDiff(p2,p1), 1e-6) << "block 2's forward must differ from block 1's (its H moved)";
-        EXPECT_EQ(MaxDiff(p2,pf), 0.0) << "block 2's forward must be the one a fresh fitter gives it";
+        const rvec_t p1=f1.Forward(D).Vector();
+        EXPECT_THROW((void)fitter->Forward(*b2), std::logic_error) << "block 2 belongs to another basis set";
         EXPECT_EQ(&f1, &fitter->Forward(*b1)) << "asked again, block 1 is a HIT";
+        EXPECT_EQ(MaxDiff(f1.Forward(D).Vector(), p1), 0.0) << "the refusal left block 1's view alone";
     }
 }
