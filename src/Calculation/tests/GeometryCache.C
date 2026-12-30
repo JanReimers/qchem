@@ -29,6 +29,7 @@ import qchem.SCFParams;
 import qchem.Types;
 import qchem.BasisSet;
 import qchem.BasisSet.Orbital_DFT_IBS;
+import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.BasisSet.PairProjection;          // DensePairProjectionIntegrator: one dispatching contraction of the 3-centre record
 import qchem.BasisSet.Internal.BasisSetImp;     // NuclearBuilds: the point's basis's count (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
@@ -75,9 +76,11 @@ public:
         for (auto ibs : c.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
             s.overlap.push_back(ibs->MakeOverlap());
-            const auto* dft=dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>*>(ibs);   // abstract face to abstract face
-            EXPECT_NE(dft, nullptr);
-            if (dft) s.repulsion3C.push_back(DensePairProjectionIntegrator<double>(dft->Repulsion3C(fit), fit.Charge()).Adjoint(a));
+            const auto* tables=dynamic_cast<const BasisSet::BlockTables<double>*>(ibs);   // abstract face to abstract face
+            EXPECT_NE(tables, nullptr);
+            if (!tables) continue;
+            const auto held=tables->ShareRepulsion3C(fit);
+            s.repulsion3C.push_back(DensePairProjectionIntegrator<double>(*held, fit.Charge()).Adjoint(a));
         }
         return s;
     }

@@ -31,6 +31,7 @@
 #include <nlohmann/json.hpp>  // the deck the AFM arm is run from
 #include "forward.H"          // BandsTests: the band gate's door to the run's own basis and Hamiltonian at the converged D
 
+import qchem.Tests.PW_Fields;   // LooseBlocks: the orbital set of a hand-built block
 import qchem.Structure;                          // Molecule, Atom
 import qchem.Constants;   // π
 import qchem.SCFCap;                             // IterationBudget: the convergence PANEL's budget (doc/SCFRobustnessPlan.md §4)
@@ -242,7 +243,7 @@ TEST(GPW_MnO, Γ_Becke_Pol_SeedVxcMirror)
     ASSERT_GT(N, 0u);
 
     // The channel rasters EXACTLY as the Fock build gets them (RhoPol's SpinResolved_CD seed branch).
-    auto engine=SinglesEngineOver({mesh, {}});
+    auto engine=SinglesEngineOver(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), {mesh, {}});
     engine->RefreshForDensity(&seedCD, true);
     const rvec_t ru=engine->RhoPol(&seedCD, Spin::Up);
     const rvec_t rd=engine->RhoPol(&seedCD, Spin::Down);
@@ -378,7 +379,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     const std::vector<int> ionic{5,5,8,8};   // per site: Mn2+ Mn2+ O2- O2-
     PolarizedSeedCD seedCD(fb, cell, kMnQ7, ionic);
 
-    auto engine=SinglesEngineOver(q);
+    auto engine=SinglesEngineOver(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), q);
     engine->RefreshForDensity(&seedCD, true);
     const rvec_t up=engine->RhoPol(&seedCD, Spin::Up);
     const rvec_t dn=engine->RhoPol(&seedCD, Spin::Down);
@@ -405,7 +406,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     // (c) The GREY control: the SAME mesh and fold with the sigma tags withheld = the historical
     // per-channel spatial average, which maps +m sites onto -m sites and ERASES the order.  This is the
     // unit-level half of the S4 negative control ("imposing the grey group kills the staggered order").
-    auto grey=SinglesEngineOver(qcMesh::FoldedMesh(q.GetMesh(), q.GetFold()));
+    auto grey=SinglesEngineOver(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), qcMesh::FoldedMesh(q.GetMesh(), q.GetFold()));
     grey->RefreshForDensity(&seedCD, true);
     const rvec_t gup=grey->RhoPol(&seedCD, Spin::Up);
     const rvec_t gdn=grey->RhoPol(&seedCD, Spin::Down);
@@ -449,7 +450,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedReadsTheStatedOrdering)
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&spinless, {.raster={.grids=&ownGrids}}));
     const std::vector<int> ionic{5,5,8,8};   // Mn2+ Mn2+ O2- O2- (O2- is closed: no moment either way)
     SeedKey key=kMnQ7; key.siteSpins=stated;
-    auto engine=SinglesEngineOver(q);
+    auto engine=SinglesEngineOver(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), q);
     auto maxM=[&](const ρ& seed)
     {
         engine->RefreshForDensity(&seed, true);

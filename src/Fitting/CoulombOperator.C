@@ -14,7 +14,7 @@
 export module qchem.Fitting.CoulombOperator;
 import std.compat;
 export import qchem.BasisSet.PairProjector;    // what both density-fit faces are (the density projects itself onto them)
-export import qchem.BasisSet.Orbital_DFT_IBS;  // the fit-basis faces and the orbital block
+export import qchem.BasisSet;                  // BasisSet_DFT (the orbital set a fit is built with), the fit-basis faces, the orbital block
 export import qchem.Mesh;                     // qcMesh::Mesh (the points a direct sum runs over)
 export import qchem.Mesh.SiteMultipoles;      // what a radial solve runs over
 export import qchem.Mesh.CoulombOperator;     // the point set's Coulomb integrals (moved to qcMesh, V-ONE-OF-N 3b-ii)
@@ -43,7 +43,7 @@ class DensityResponseFit
 public:
     virtual ~DensityResponseFit() = default;
     //! \f$\delta J_{ab}\f$ on one orbital block, the fitted Coulomb potential of δρ -- the response sibling of the fit face's \c Repulsion.
-    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0;
+    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_1E_IBS<double>&) const=0;
 };
 
 template <class T> class FirstOrderDensityFit;
@@ -52,7 +52,7 @@ template <> class FirstOrderDensityFit<double> : public virtual BasisSet::PairPr
 public:
     virtual ~FirstOrderDensityFit() = default;
     virtual void DoFit(const Projections& rho)=0;                                          //!< \f$\langle f|\rho\rangle\f$ from \c Project(*this)
-    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0; //!< \f$\sum_f c_f\langle ab|1/r|f\rangle\f$
+    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_1E_IBS<double>&) const=0; //!< \f$\sum_f c_f\langle ab|1/r|f\rangle\f$
     virtual double HartreeEnergy() const=0;                                                //!< the first-order \f$E_H\f$ of the last fit
     virtual double Integral() const=0;                                                     //!< the fit's charge \f$\int\tilde\rho\f$
     //! \brief The estimated energy (Ha) the operator's cut in \f$l\f$ leaves out of the last \c DoFit's \f$E_H\f$, built there; nullopt for a
@@ -79,14 +79,14 @@ public:
     //! quadratic in D through the projection, and its R-derivative at fixed D is this, once.  \c Can is false exactly when \c Make refuses.
     //! CLIENT: Vee_Fit's force.
     //!@{
-    virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0;
-    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&, const hmat_t<double>& D,
+    virtual bool CanPullbackRepulsion(const BasisSet::Orbital_1E_IBS<double>&) const=0;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_1E_IBS<double>&, const hmat_t<double>& D,
                                                                      const Structure* st) const=0;
     //! \brief THE WHOLE DENSITY's orbital side (the irrep fold, D-IRREPFOLD-SALC, lane B 2026-12-05; the `<dcmplx>` face's k-fold twin): the SUM
     //! of \c MakeRepulsionPullback over \a blocks, each with its D in \a Ds (the same order), asked once.  A fit whose blocks share one raw
     //! walk (the δ fitter over a SALC basis, through the fold plan its factory hands it) overrides it to walk once.  DEFAULT: block by
     //! block, the first refusal the answer.  CLIENT: Vee_Fit's PullbackBlocks.
-    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks,
                                                                            const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const;
     //!@}
     //! \name THE FIT SIDE of the fixed-D force, the derivative of \c HartreeEnergy beside it (lane S 2026-11-23; the user's 2026-11-08
@@ -106,8 +106,8 @@ template <> class FirstOrderDensityFit<dcmplx> : public virtual BasisSet::PairPr
 public:
     virtual ~FirstOrderDensityFit() = default;
     virtual void DoFit(const Projections& rho)=0;
-    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&) const=0;   //!< a real TRIM block
-    virtual hmat_t<dcmplx> Repulsion(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const=0;   //!< a Bloch block
+    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_1E_IBS<double>&) const=0;   //!< a real TRIM block
+    virtual hmat_t<dcmplx> Repulsion(const BasisSet::Orbital_1E_IBS<dcmplx>&) const=0;   //!< a Bloch block
     virtual double HartreeEnergy() const=0;
     virtual double Integral() const=0;
     //! \brief The estimated Hartree energy (Ha) beyond the fit's last \f$G\f$ at the last \c DoFit, built there; nullopt when the fit cannot
@@ -122,11 +122,11 @@ public:
     virtual std::optional<double> RepulsionBound() const {return std::nullopt;}
     //! \name The derivative of \c Repulsion beside it, as on \c FirstOrderDensityFit<double>: a real TRIM block and a Bloch block.
     //!@{
-    virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&) const=0;
-    virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const=0;
-    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&, const hmat_t<double>& D,
+    virtual bool CanPullbackRepulsion(const BasisSet::Orbital_1E_IBS<double>&) const=0;
+    virtual bool CanPullbackRepulsion(const BasisSet::Orbital_1E_IBS<dcmplx>&) const=0;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_1E_IBS<double>&, const hmat_t<double>& D,
                                                                      const Structure* st) const=0;
-    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&, const hmat_t<dcmplx>& D,
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_1E_IBS<dcmplx>&, const hmat_t<dcmplx>& D,
                                                                      const Structure* st) const=0;
     //!@}
     //! \name The fit side of the fixed-D force, as on \c FirstOrderDensityFit<double>.
@@ -147,12 +147,12 @@ public:
     virtual bool CanHartreeVirial() const {return false;}
     virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeHartreeVirial() const
     {return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"this density fit gives no Hartree virial"});}
-    virtual bool CanVirialRepulsion(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&) const {return false;}
-    virtual bool CanVirialRepulsion(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const {return false;}
-    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&, const hmat_t<double>&,
+    virtual bool CanVirialRepulsion(const BasisSet::Orbital_1E_IBS<double>&) const {return false;}
+    virtual bool CanVirialRepulsion(const BasisSet::Orbital_1E_IBS<dcmplx>&) const {return false;}
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_1E_IBS<double>&, const hmat_t<double>&,
                                                                  const Structure*) const
     {return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"this density fit gives no repulsion virial"});}
-    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&, const hmat_t<dcmplx>&,
+    virtual Outcome<rmat3_t,AutoDiff::NoGradient> MakeRepulsionVirial(const BasisSet::Orbital_1E_IBS<dcmplx>&, const hmat_t<dcmplx>&,
                                                                  const Structure*) const
     {return Outcome<rmat3_t,AutoDiff::NoGradient>::Fail({"this density fit gives no repulsion virial"});}
     //!@}
@@ -182,7 +182,7 @@ template <> class DunlapDensityFit<double> : public virtual BasisSet::PairProjec
 public:
     virtual ~DunlapDensityFit() = default;
     virtual void DoFit(const Projections& rho, double charge)=0;                           //!< fit, constrained to \a charge
-    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0; //!< \f$\sum_f c_f\langle ab|1/r|f\rangle\f$
+    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_1E_IBS<double>&) const=0; //!< \f$\sum_f c_f\langle ab|1/r|f\rangle\f$
     virtual double SelfRepulsion() const=0;                                                //!< \f$\tfrac12\langle\tilde\rho|1/r_{12}|\tilde\rho\rangle\f$
     virtual double Integral() const=0;                                                     //!< the fit's charge
     //! \brief THE RESPONSE FIT (lane A 2026-12-19): δρ's fit from its projections \a dp on my axis (\c PairProjectableTransition::Project),
@@ -195,8 +195,8 @@ public:
     //! variational and N is fixed.  CLIENT: Vee_FitDunlap's force.  Each \c Can is false exactly when its \c Make would refuse.
     //!@{
     //! \f$F_A=\sum_{ij}D_{ij}\,\partial\,\mathrm{Repulsion}(orb)_{ij}/\partial R_A\f$, the block's and the fit's centres moving.
-    virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0;
-    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&, const hmat_t<double>& D,
+    virtual bool CanPullbackRepulsion(const BasisSet::Orbital_1E_IBS<double>&) const=0;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_1E_IBS<double>&, const hmat_t<double>& D,
                                                                      const Structure* st) const=0;
     //! \f$\partial\,\mathrm{SelfRepulsion}()/\partial R_A\f$, the fit's centres moving -- scaled as the value is (the ½ included).
     virtual bool CanPullbackSelfRepulsion() const=0;
@@ -211,8 +211,9 @@ public:
 enum class DensityFitConstraint {Charge, None};
 
 //! \brief The Dunlap fit on a Gaussian (non-orthogonal, Coulomb-metric) fit basis \a fbs, charge-constrained or not (\a constraint).
+//! \a orbitals is the orbital basis set whose blocks the fit will serve: its 3-centre tables are taken here, once.
 //! THROWS when \a fbs has no Coulomb metric.  (The METRIC axis, overlap, is V-FIT-AXES step 2: not built.)
-std::unique_ptr<DunlapDensityFit<double>> MakeDunlapDensityFitter(std::shared_ptr<const BasisSet::rFIT_CD_ABS> fbs,
+std::unique_ptr<DunlapDensityFit<double>> MakeDunlapDensityFitter(const BasisSet::BasisSet_DFT<double>& orbitals, std::shared_ptr<const BasisSet::rFIT_CD_ABS> fbs,
                                                                   DensityFitConstraint constraint=DensityFitConstraint::Charge);
 
 //! \brief A density fit on \a deltaBasis (an orthogonal, \f$\delta\f$-like fit basis that answers its own Coulomb integrals,
@@ -224,17 +225,17 @@ std::unique_ptr<DunlapDensityFit<double>> MakeDunlapDensityFitter(std::shared_pt
 //! \a folds: which of the run's orbital blocks fold together (the SALC blocks of one raw basis, D-IRREPFOLD-SALC), from the term factory
 //! that knows its blocks: their force's orbital leg walks the raw basis once.  Empty = every block alone.
 std::unique_ptr<FirstOrderDensityFit<double>>
-MakeDeltaDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, const BasisSet::FitQuadrature& quad, BasisSet::FoldPlan folds={});
+MakeDeltaDensityFitter(const BasisSet::BasisSet_DFT<double>& orbitals, std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, const BasisSet::FitQuadrature& quad, BasisSet::FoldPlan folds={});
 
 //! \brief The δ-PROJECTION density fit on \a deltaBasis (lane S 2026-11-25): the same δ fit and overlap projection, with the Coulomb side the
 //! orbital blocks' analytic point-charge integrals \f$(ij|\delta_g)\f$ at \a mesh's points (\c BasisSet::PointCoulomb) instead of an
 //! operator, \f$E_H=\tfrac12(\rho|\tilde\rho)\f$ (the derivation at \c DeltaProjectionDensityFitter).  \a deltaBasis needs no Coulomb
 //! operator (a bare δ basis will do); \a mesh is its own point set.  THROWS when the basis is not orthogonal or the mesh is not its points.
 std::unique_ptr<FirstOrderDensityFit<double>>
-MakeDeltaProjectionDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, std::shared_ptr<const qcMesh::Mesh> mesh);
+MakeDeltaProjectionDensityFitter(const BasisSet::BasisSet_DFT<double>& orbitals, std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, std::shared_ptr<const qcMesh::Mesh> mesh);
 
 //! \brief A density fit on a PLANE-WAVE fit basis \a pw (orthonormal {G}): the fit is \f$\tilde\rho(G)\f$ itself, held privately;
 //! the physics is the basis's Coulomb integrals.  THROWS when \a pw is not orthonormal or lacks the G-space faces.
-std::unique_ptr<FirstOrderDensityFit<dcmplx>> MakeGSpaceDensityFitter(std::shared_ptr<const BasisSet::cFIT_CD_ABS> pw);
+std::unique_ptr<FirstOrderDensityFit<dcmplx>> MakeGSpaceDensityFitter(const BasisSet::BasisSet_DFT<dcmplx>& orbitals, std::shared_ptr<const BasisSet::cFIT_CD_ABS> pw);
 
 } //namespace

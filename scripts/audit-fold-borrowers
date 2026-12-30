@@ -19,11 +19,13 @@ import re, sys, glob, os
 root = sys.argv[1]
 
 # THE BORROWERS, as ruled 2026-12-17: the projection fold and its per-block default, the Hartree force/virial fold and its per-block default.
+# 2026-12-30 (V-DFT-BASISSET stage B): the two folds are ONE, over the basis set's tables (TableFold, BlockedPairProjection's).  Asked "May
+# `BlockedPairProjection` replace `FoldedForward` and `FoldedRepulsionTerms` on the list of classes allowed to borrow D?", the user: "Yes to both"
+# (the other question was another lane's).  Condition: it borrows D only during a call and never keeps it.
 # Added 2026-12-19 (below): the derivative terms that are not pair walks.
 RULED = {
-    ("src/BasisSet/Internal/Imp/FoldedForward.C",     "FoldedForward"),
+    ("src/BasisSet/Imp/BlockedPairProjection.C",      "TableFold"),
     ("src/BasisSet/Imp/PairProjector.C",              "PerBlockForward"),
-    ("src/Fitting/Internal/GSpaceDensityFitter.C",    "FoldedRepulsionTerms"),
     ("src/Fitting/Imp/CoulombOperator.C",             "PerBlockRepulsion"),
 # The terms whose derivative is NOT a pair walk, so they cannot take the density's PairWeights (V-BLOCK-DENSITY-SEAL, user rulings 2026-12-19:
 # "Yes let's try the PairWeights idea and remove BlockDensity" and "1. Approve PairWeights hubs", default (b): "the samplers keep the 12-17

@@ -35,7 +35,17 @@ import qchem.Structure;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
 import qchem.BasisSet.Fit_Types;   // FitQuadrature: the Vxc fit factory's quadrature argument (V-MESH-FACTORY §5)
+import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+
+namespace
+{
+//! One orbital block's own table against an analytic fit (the face \c BasisSet_DFT gathers them through).
+std::shared_ptr<const qchem::PairProjection<double>> Overlap3COf  (const qchem::BasisSet::Orbital_1E_IBS<double>& b, const qchem::BasisSet::rFIT_SF_ABS& f)
+{return dynamic_cast<const qchem::BasisSet::BlockTables<double>&>(b).ShareOverlap3C(f);}
+std::shared_ptr<const qchem::PairProjection<double>> Repulsion3COf(const qchem::BasisSet::Orbital_1E_IBS<double>& b, const qchem::BasisSet::rFIT_CD_ABS& f)
+{return dynamic_cast<const qchem::BasisSet::BlockTables<double>&>(b).ShareRepulsion3C(f);}
+} // namespace
 using namespace qchem;
 
 using BasisSet::Gaussian::PG_Cart::Orbital_IBS;
@@ -113,8 +123,8 @@ TEST(M_LibCint, matrix_3C_4C_match_scalar)
     LibCintEval lcdfit(dynamic_cast<const PGData&>(*cdfit), h2o);
     LibCintEval lvxcfit(dynamic_cast<const PGData&>(*vxcfit), h2o);
     const BasisSet::Orbital_DFT_IBS<double>& dft = ibs;
-    EXPECT_LT(fnorm(lc.OverlapThreeC_Matrix(lvxcfit),   dft.Overlap3C  (*vxcfit)),   1e-10);
-    EXPECT_LT(fnorm(lc.RepulsionThreeC_Matrix(lcdfit), dft.Repulsion3C(* cdfit)), 1e-10);
+    EXPECT_LT(fnorm(lc.OverlapThreeC_Matrix(lvxcfit),   *Overlap3COf(dft, *vxcfit)),   1e-10);
+    EXPECT_LT(fnorm(lc.RepulsionThreeC_Matrix(lcdfit), *Repulsion3COf(dft, *cdfit)), 1e-10);
     delete vxcfit;
     delete  cdfit;
 }
@@ -241,7 +251,7 @@ TEST(M_LibCint, coulomb_fit_geometry_gradients_match_finite_differences_of_the_M
     {
         auto [b, f]=build(st);
         const BasisSet::Orbital_DFT_IBS<double>& dft=*b;
-        const auto P=dft.Repulsion3C(*f);
+        const auto P=*Repulsion3COf(dft, *f);
         double s3=0.0; for (size_t k=0;k<nf;++k) for (size_t i=0;i<n;++i) for (size_t j=0;j<n;++j) s3+=D(i,j)*c[k]*P.dense[k](i,j);
         const auto& G=dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*f).Repulsion();
         double s2=0.0; for (size_t k=0;k<nf;++k) for (size_t l=0;l<nf;++l) s2+=c[k]*c[l]*G(k,l);

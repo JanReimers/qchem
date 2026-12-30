@@ -34,7 +34,15 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;   // GaussianR
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
 import qchem.Parallel;                 // OuterFor + ScopedWorkerThreads (the serial-vs-threaded store gate)
+import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+
+namespace
+{
+//! One orbital block's own table against an analytic fit (the face \c BasisSet_DFT gathers them through).
+std::shared_ptr<const qchem::PairProjection<double>> Repulsion3COf(const qchem::BasisSet::Orbital_1E_IBS<double>& b, const qchem::BasisSet::rFIT_CD_ABS& f)
+{return dynamic_cast<const qchem::BasisSet::BlockTables<double>&>(b).ShareRepulsion3C(f);}
+} // namespace
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
 
@@ -80,9 +88,9 @@ TEST(M_BasisCache, ADeadFitsTablesAreFreedAndANewFitAtItsAddressMisses)
     const size_t n0=cache.NumThreeCentre();
     Fit* fit1=makeFit(storage);
     const uint64_t serial1=fit1->Instance().Serial();
-    const PairProjection<double>& R1=ibs->Repulsion3C(*fit1);
+    const PairProjection<double>& R1=*Repulsion3COf(*ibs, *fit1);
     const auto dense1=R1.dense;                                        // a copy: the stored one dies with its partner
-    EXPECT_EQ(&R1, &ibs->Repulsion3C(*fit1)) << "the same fit asked twice must be a HIT";
+    EXPECT_EQ(&R1, Repulsion3COf(*ibs, *fit1).get()) << "the same fit asked twice must be a HIT";
     EXPECT_EQ(cache.NumThreeCentre(), n0+1);
 
     fit1->~Fit();
@@ -93,16 +101,16 @@ TEST(M_BasisCache, ADeadFitsTablesAreFreedAndANewFitAtItsAddressMisses)
     Fit* fit2=makeFit(storage);
     EXPECT_EQ(static_cast<void*>(fit1), static_cast<void*>(fit2)) << "placement-new did not reuse the address: the gate would be vacuous";
     EXPECT_NE(fit2->Instance().Serial(), serial1);
-    const PairProjection<double>& R2=ibs->Repulsion3C(*fit2);           // a MISS: filled fresh
+    const PairProjection<double>& R2=*Repulsion3COf(*ibs, *fit2);           // a MISS: filled fresh
     EXPECT_EQ(cache.NumThreeCentre(), n0+1);
     EXPECT_EQ(R2.dense, dense1) << "the same fit content rebuilt gives the same numbers";
     fit2->~Fit();
 }
 
-// One fit basis serves ONE orbital basis set (V-DFT-BASISSET stage B, user 2026-12-30).  Keyed by the block's spatial symmetry, the δ basis once
-// served block 1's Φ to another set's block 2 (S3c); keyed by the instance it then made block 2 a table of its own without a word.  Now block 2
-// is REFUSED, on the δ fit's own tables and on the orbital side's cached ones alike, and block 1 is still a hit afterwards.
-TEST(M_BasisCache, ABlockOfAnotherSetIsRefusedByAFitBasis)
+// One set's 3-index tables serve ONE orbital basis set (V-DFT-BASISSET stage B, user 2026-12-30).  Keyed by the block's spatial symmetry, the δ
+// basis once served block 1's Φ to another set's block 2 (S3c).  Now the tables are the set's, and block 2, whose LABEL they do hold, is REFUSED:
+// on a δ fit and on an analytic one alike, with block 1 served as before.
+TEST(M_BasisCache, ABlockOfAnotherSetIsRefusedByASetsTables)
 {
     auto water=[](double dy)
     {
@@ -131,19 +139,17 @@ TEST(M_BasisCache, ABlockOfAnotherSetIsRefusedByAFitBasis)
     const qcMesh::MeshParams mesh{.radial=qcMesh::RadialKind::MHL, .nRadial=40, .mhl_m=3, .mhl_alpha=2.0,
                                   .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2};
     BasisSet::FitQuadrature quad=MakeMeshMaker(mol1)->Make(mesh, qcMesh::NoSymmetry());
-    std::unique_ptr<const BasisSet::rFIT_SF_ABS> delta(qchem::BasisSet::RequireDFT(&*bs1, "test").CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, {.quad=&quad}));
-    std::unique_ptr<const BasisSet::rFIT_SF_ABS> fresh(qchem::BasisSet::RequireDFT(&*bs1, "test").CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, {.quad=&quad}));
-
-    const PairProjection<double>& r1=delta->Overlap3C(*b1);
-    EXPECT_THROW((void)delta->Overlap3C(*b2), std::logic_error) << "block 2 belongs to another basis set";
-    EXPECT_EQ(&r1, &delta->Overlap3C(*b1)) << "asked again, block 1 is a HIT";
-    EXPECT_NO_THROW((void)fresh->Overlap3C(*b2)) << "a fit that has served nobody yet serves block 2";
-    EXPECT_THROW((void)fresh->Overlap3C(*b1), std::logic_error) << "and then block 1 is the stranger";
-
-    std::unique_ptr<const BasisSet::rFIT_CD_ABS> gauss(qchem::BasisSet::RequireDFT(&*bs1, "test").CreateCDFitBasisSet(&mol1, {}));
-    const PairProjection<double>& g1=b1->Repulsion3C(*gauss);
-    EXPECT_THROW((void)b2->Repulsion3C(*gauss), std::logic_error) << "the orbital side's cached tables";
-    EXPECT_EQ(&g1, &b1->Repulsion3C(*gauss));
+    const auto& set1=qchem::BasisSet::RequireDFT(&*bs1, "test");
+    const std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(set1.CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, {.quad=&quad}));
+    const std::shared_ptr<const BasisSet::rFIT_CD_ABS> gauss(set1.CreateCDFitBasisSet(&mol1, {}));
+    const auto overlap=set1.Overlap3C(delta), repulsion=set1.Repulsion3C(gauss);
+    for (const auto* tables : {&overlap, &repulsion})
+    {
+        const PairProjection<double>* r1=&tables->Table<double>(*b1);
+        EXPECT_THROW((void)tables->Table<double>(*b2), std::logic_error) << "block 2 belongs to another basis set";
+        EXPECT_EQ(r1, &tables->Table<double>(*b1)) << "asked again, block 1 is served as before";
+    }
+    EXPECT_EQ(&repulsion.Table<double>(*b1), Repulsion3COf(*b1, *gauss).get()) << "the set's table IS the block's cached one, not a copy";
 }
 
 // S5 (controller ruling 2026-11-14): the Gaussian primitive caches belong to their owner.  Two basis sets built from IDENTICAL primitives

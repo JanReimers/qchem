@@ -59,7 +59,6 @@ qchem.BasisSet.Gaussian.Point.Reader
 qchem.BasisSet.Gaussian.Point.Readers.Gaussian94
 qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import
 qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet
-qchem.BasisSet.GradOverlap3C
 qchem.BasisSet.GridResolution
 qchem.BasisSet.ImplicitAngular_IBS
 qchem.BasisSet.IrrepBasisSet

@@ -391,8 +391,8 @@ TEST(SADSeed, ItsGridIsItsOwnAndGoneOnceItHasProjected)
     BasisSet::FitQuadrature quad=MakeMeshMaker(h2o)->Make(kSeedMesh, qcMesh::NoSymmetry());
     const std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&h2o, BasisSet::VxcFit::Delta, {.quad=&quad}));
     const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(delta, "the test"), qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), sym_t(new UnitQN));
-    const auto dunlap=Fitting::MakeDunlapDensityFitter(fb);
-    const auto grid  =Fitting::MakeDeltaDensityFitter(cdelta, quad);
+    const auto dunlap=Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*bs, "test"), fb);
+    const auto grid  =Fitting::MakeDeltaDensityFitter(qchem::BasisSet::RequireDFT(&*bs, "test"), cdelta, quad);
     for (const BasisSet::PairProjector<double>* fitter : {static_cast<const BasisSet::PairProjector<double>*>(dunlap.get()),
                                                           static_cast<const BasisSet::PairProjector<double>*>(grid.get())})
     {

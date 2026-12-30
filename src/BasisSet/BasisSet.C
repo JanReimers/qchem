@@ -365,6 +365,7 @@ Theory of Symmetry in Solids* (Oxford, 1972) for the space-group irreps and doub
 export module qchem.BasisSet;
 import std.compat;
 export import qchem.BasisSet.Orbital_1E_IBS;
+export import qchem.BasisSet.BlockedPairProjection;   // what BasisSet_DFT hands over: a whole set's 3-centre tables
 export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.BasisSet.Fit_Types;   // FitQuadrature / VxcFit -- the fit-factory vocabulary
 export import qchem.BasisSet.PointImages; // PhiTableInputs -- everything Φ a δ fit is handed (rulings 2026-11-19, 2026-12-01 (C))
@@ -507,8 +508,7 @@ typedef tBasisSet<dcmplx> Complex_BS;
 //! \tparam T the FIT's scalar, the run's (dcmplx on a periodic set, whose blocks may each be real or complex).
 //!
 //! WHY the set and not a block makes the fit: every block of a run shares one fit, and what a fit is built from (the structure, the
-//! quadrature, a periodic point's rasters) is the set's.  Data-free, inherited virtually like every face here.  The 3-index integrals over
-//! every block join it in the design's stage B.
+//! quadrature, a periodic point's rasters) is the set's.  Data-free, inherited virtually like every face here. 
 template <class T> class BasisSet_DFT
 {
 public:
@@ -548,6 +548,20 @@ public:
     //! \a recipe.phiTables are the three loose arguments described above, folded into the one record each family reads its part of; the Vxc
     //! family's own \c FitRecipe_Vxc since 2026-12-22 (S4a, "OK go with the two types.").
     virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const=0;
+
+    //! \name THE 3-INDEX INTEGRALS of every block against one fit basis (stage B; user 2026-12-30, "Approve.")
+    //! One table per spatial irrep, MADE here for every block and handed over by value: a fitter, sampler or projector asks once, in its
+    //! constructor, and looks blocks up in the answer.  The tables themselves are shared (an analytic fit's stay in the blocks' cache while the
+    //! fit lives), so a second ask costs handles.  \a fit is a \c shared_ptr because the returned object keeps the fit after the call ends: a delta
+    //! fit's tables call back into it (user 2026-12-30: "because the returned object keeps the fit after the call ends.  ok that settles it.").
+    //!@{
+    //! \f$\langle ab|f\rangle\f$.
+    virtual BlockedPairProjection<T> Overlap3C    (const std::shared_ptr<const FIT_SF_ABS<T>>& fit) const=0;
+    //! \f$\langle ab|1/r_{12}|f\rangle\f$.
+    virtual BlockedPairProjection<T> Repulsion3C  (const std::shared_ptr<const FIT_CD_ABS<T>>& fit) const=0;
+    //! \f$\langle\nabla(ab)|f\rangle\f$ of a delta fit, a GGA's: one coefficient axis 3N long (x at every point, then y, then z).  THROWS on another fit.
+    virtual BlockedPairProjection<T> GradOverlap3C(const std::shared_ptr<const FIT_SF_ABS<T>>& fit) const=0;
+    //!@}
 };
 
 //! \brief THE ONE CAST from a run's basis to its density-functional face, for the factories that wire a run together (the Hamiltonian's

@@ -2,14 +2,13 @@
 // Hartree energy and its fixed-D force legs (the interface carries the design and the rulings).
 module qchem.Fitting.Internal.DeltaDensityFitter;
 import std.compat;
-import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Fitting
 {
 
-DeltaDensityFitter::DeltaDensityFitter(fbs_t fbs, const BasisSet::PointCoulombIntegrals& coulomb, const BasisSet::FitQuadrature& quad,
+DeltaDensityFitter::DeltaDensityFitter(fbs_t fbs, BasisSet::BlockedPairProjection<double> tables, const BasisSet::PointCoulombIntegrals& coulomb, const BasisSet::FitQuadrature& quad,
                                        BasisSet::FoldPlan folds)
-    : itsFitBasis(std::move(fbs)), itsCoulomb(&coulomb), itsQuad(quad), itsMesh(quad.GetMesh()), itsFoldPlan(std::move(folds))
+    : itsFitBasis(std::move(fbs)), itsTables(std::move(tables)), itsCoulomb(&coulomb), itsQuad(quad), itsMesh(quad.GetMesh()), itsFoldPlan(std::move(folds))
 {
     if (!itsFitBasis) throw std::logic_error("DeltaDensityFitter: needs a fit basis");
     if (!itsMesh) throw std::logic_error("DeltaDensityFitter: needs the fit basis's mesh");
@@ -32,7 +31,7 @@ void DeltaDensityFitter::DoFit(const Projections& rho)
     itsV=std::move(p.v); itsLTail=p.lTail;
 }
 
-hmat_t<double> DeltaDensityFitter::Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const
+hmat_t<double> DeltaDensityFitter::Repulsion(const BasisSet::Orbital_1E_IBS<double>& orb) const
 {
     if (itsV.size()==0) throw std::logic_error("DeltaDensityFitter: asked for a repulsion before any DoFit");
     return Integrator(orb).Adjoint(itsV);   // sum_g w_g v_g chi_i chi_j
@@ -44,7 +43,7 @@ class DeltaDensityFitter::Response : public DensityResponseFit
 {
 public:
     Response(const DeltaDensityFitter& f, rvec_t dv) : itsFit(f), itsDv(std::move(dv)) {}
-    hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override {return itsFit.Integrator(orb).Adjoint(itsDv);}
+    hmat_t<double> Repulsion(const BasisSet::Orbital_1E_IBS<double>& orb) const override {return itsFit.Integrator(orb).Adjoint(itsDv);}
 private:
     const DeltaDensityFitter& itsFit;
     rvec_t                    itsDv;
@@ -58,20 +57,20 @@ std::unique_ptr<const DensityResponseFit> DeltaDensityFitter::FitResponse(const 
     return std::make_unique<Response>(*this, itsCoulomb->Potential(rvec_t((*itsW)*dc)));
 }
 
-bool DeltaDensityFitter::CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const
+bool DeltaDensityFitter::CanPullbackRepulsion(const BasisSet::Orbital_1E_IBS<double>& orb) const
 {
     if (!ForceGap().empty()) return false;
     const BasisSet::CentreAdjoint<double>& face=orb;   // the block's adjoint face, an implicit upcast (D-POINTSET-CAST)
     return face.CanAdjoint();
 }
 
-Outcome<rvec3vec_t,AutoDiff::NoGradient> DeltaDensityFitter::MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>& orb, const hmat_t<double>& D,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> DeltaDensityFitter::MakeRepulsionPullback(const BasisSet::Orbital_1E_IBS<double>& orb, const hmat_t<double>& D,
                                                                               const Structure* st) const
 {
     using R=Outcome<rvec3vec_t,AutoDiff::NoGradient>;
     if (const std::string gap=AtomsGap(st); !gap.empty()) return R::Fail({gap});
     const BasisSet::CentreAdjoint<double>& face=orb;
-    if (!face.CanAdjoint()) return R::Fail({"the orbital block "+orb.Name()+" gives no point-set pullback"});
+    if (!face.CanAdjoint()) return R::Fail({"the orbital block "+orb.GetID()+" gives no point-set pullback"});
     const auto p=face.Adjoint(itsMesh->Points(), LegTwoField(), D, st);
     if (!p) return R::Fail(p.Error());
     return R::Ok(FinishLegTwo(*p));
@@ -94,7 +93,7 @@ rvec3vec_t DeltaDensityFitter::FinishLegTwo(const BasisSet::CentreAdjoint<double
 
 // THE IRREP FOLD of leg 2 (D-IRREPFOLD-SALC): one field for every block, so every block my plan names with one fold domain is one group,
 // whatever its spin.  Linear end to end: the finish (owners, the A1 projection) of a summed result is the sum of the finishes.
-Outcome<rvec3vec_t,AutoDiff::NoGradient> DeltaDensityFitter::MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
+Outcome<rvec3vec_t,AutoDiff::NoGradient> DeltaDensityFitter::MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks,
                                                                                   const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const
 {
     using R=Outcome<rvec3vec_t,AutoDiff::NoGradient>;
@@ -131,7 +130,7 @@ Outcome<rvec3vec_t,AutoDiff::NoGradient> DeltaDensityFitter::MakeRepulsionPullba
             continue;
         }
         const BasisSet::CentreAdjoint<double>& face=*blocks[i];
-        if (!face.CanAdjoint()) return R::Fail({"the orbital block "+blocks[i]->Name()+" gives no point-set pullback"});
+        if (!face.CanAdjoint()) return R::Fail({"the orbital block "+blocks[i]->GetID()+" gives no point-set pullback"});
         std::vector<chmat_t> widened; widened.reserve(grp.size());   // reserved: the terms point into it
         std::vector<BasisSet::IrrepFoldTerm> terms;
         for (size_t j : grp)
@@ -202,13 +201,12 @@ std::string DeltaDensityFitter::AtomsGap(const Structure* st) const
     return "";
 }
 
-const ScreenedMatrixIntegrator<double>& DeltaDensityFitter::Integrator(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const
+const ScreenedMatrixIntegrator<double>& DeltaDensityFitter::Integrator(const BasisSet::Orbital_1E_IBS<double>& orb) const
 {
     std::lock_guard<std::mutex> lock(itsCacheLock.m);
     return itsInt.GetOrFill(orb.Instance(), [&]   // by the block's INSTANCE, not its symmetry (lane H 2026-11-15)
     {
-        const auto& face=RequireFace<BasisSet::Integrals_Overlap3C<double,double>>(*itsFitBasis, "DeltaDensityFitter", "the fit basis");
-        return ScreenedMatrixIntegrator<double>(face.Overlap3C(orb), itsW);   // the weights are shared, not copied per block
+        return ScreenedMatrixIntegrator<double>(itsTables.Table<double>(orb), itsW);   // the weights are shared, not copied per block
     });
 }
 

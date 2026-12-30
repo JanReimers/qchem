@@ -27,10 +27,10 @@ target_sources(qcBasisSet PRIVATE
   Internal/Imp/Cache3.C
   Internal/Imp/PrimitiveStore.C
   Imp/PairProjection.C
+  Imp/BlockedPairProjection.C
   Imp/GSpaceDensityProjector.C
   Imp/RasterDensityProjector.C
   Imp/PairProjector.C
-  Internal/Imp/FoldedForward.C
   Internal/Imp/LevelCollocationProjector.C
   Internal/Imp/PairWeightTable.C
   Internal/Imp/ERI4.C
@@ -74,7 +74,6 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
   Internal/Fit_IBS.C
   Internal/PairWeightTable.C            # a walk's whole weight table (= D for a block that is its own parent): family-internal
   DeltaFit_IBS.C
-  GradOverlap3C.C                       # a point fit basis's gradient 3-centre overlap (GGA stage 2; 2026-11-21)
   PointCoulombIntegrals.C               # the δ fitter's face onto a point set's Coulomb integrals (V-RUNOPTIONS-BLAST (c))
   CoulombDeltaFit_IBS.C
   GSpaceDensityProjector.C              # the ρ̃ projector FACTORY (returns the PairProjector<dcmplx> face)
@@ -84,7 +83,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
   Internal/BasisSetImp.C
   Internal/BasisSet_DFTImp.C            # what every BasisSet_DFT shares (V-DFT-BASISSET stage A)
   Internal/IrrepBasisSetImp.C
-  Internal/OneBlockSet.C                # a fit basis serves one set of orbital blocks (V-DFT-BASISSET stage B)
+  Internal/ThreeCentreSource.C          # where a set gets one block's <ab|f> table: the block, or a point fit (V-DFT-BASISSET stage B)
   Internal/CacheSlot.C                  # a block's slot in its parent's cache + the cached overlap (D-BASISCACHE-FANIN, 2026-11-18)
   Internal/CachedIntegrals.C            # the cached kinetic and 3-centre accessors through it
   BasisCache.C                          # the parent-made cache of a basis's own tables (IntegralCacheOwnershipPlan S3a)
@@ -95,8 +94,8 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
   Internal/Cache3.C
   Internal/PrimitiveStore.C             # one owner's Ω / RNLM / H3 caches (IntegralCacheOwnershipPlan S5)
   PairProjection.C
+  BlockedPairProjection.C               # a whole orbital set's <ab|f> tables, one per irrep (V-DFT-BASISSET stage B)
   PairProjector.C
-  Internal/FoldedForward.C              # the k-fold multi-block forward the folding projectors share (lane A 2026-11-22)
   Internal/LevelCollocationProjector.C  # the level-collocation STAGE the ρ̃ and raw projectors finish from (lane G 2026-12-06)
   GMap.C
   Internal/ERI4.C

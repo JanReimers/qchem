@@ -6,6 +6,7 @@ import std.compat;
 import qchem.Fitting.Types;
 import qchem.BasisSet.PairProjection;   // DensePairProjectionIntegrator + PairProjection (the borrowed tensor)
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace
 
 namespace qchem::Fitting
 {
@@ -16,8 +17,9 @@ namespace qchem::Fitting
 //  the initial guess carries the correct total charge (coeff[0] = 1/<f_0|1>).
 //
 template <class T> ConstrainedFF<T>::
-ConstrainedFF(fbs_t& fbs, const vec_t<T>& theg, bool constrained)
+ConstrainedFF(fbs_t& fbs, BasisSet::BlockedPairProjection<T> tables, const vec_t<T>& theg, bool constrained)
     : itsBasisSet(fbs)
+    , itsTables(std::move(tables))
     , itsFitCoeff(fbs->GetNumFunctions(),0.0)
     , g  (theg)
     , itsGinvg(fbs->SolveRepulsion(g))
@@ -28,17 +30,17 @@ ConstrainedFF(fbs_t& fbs, const vec_t<T>& theg, bool constrained)
 }
 
 template <class T> const DensePairProjectionIntegrator<T>&
-ConstrainedFF<T>::Integrator(const BasisSet::Orbital_DFT_IBS<T,T>& orb) const
+ConstrainedFF<T>::Integrator(const BasisSet::Orbital_1E_IBS<T>& orb) const
 {
     std::lock_guard<std::mutex> lock(itsIntLock.m);   // a parallel Fock pass's blocks share this fitter (see DeltaScalarFitter::Integrator)
     // By the block's INSTANCE (lane H 2026-11-15; its spatial symmetry served a second block of equal symmetry the first one's view).
-    // The basis's cached, D-free Coulomb tensor <ab|c> (built once, keyed by the fit's instance) -- borrowed by the
+    // The orbital set's D-free Coulomb table <ab|c>, held by itsTables and borrowed by the
     // integrator, which is a VIEW of it; the fit functions' own <f_a|1> size its energy quadrature.
-    return itsInt.GetOrFill(orb.Instance(), [&]{return DensePairProjectionIntegrator<T>(orb.Repulsion3C(*itsBasisSet), itsBasisSet->Charge());});
+    return itsInt.GetOrFill(orb.Instance(), [&]{return DensePairProjectionIntegrator<T>(itsTables.template Table<T>(orb), itsBasisSet->Charge());});
 }
 
 template <class T> const qcMesh::MatrixForward<double>&
-ConstrainedFF<T>::Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const
+ConstrainedFF<T>::Forward(const BasisSet::Orbital_1E_IBS<double>& orb) const
 {
     return Integrator(orb);
 }
@@ -67,7 +69,7 @@ template <class T> class ConstrainedFF<T>::Response : public DensityResponseFit
 {
 public:
     Response(const ConstrainedFF& f, vec_t<T> dc) : itsFit(f), itsDc(std::move(dc)) {}
-    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override {return itsFit.Integrator(orb).Adjoint(itsDc);}
+    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_1E_IBS<double>& orb) const override {return itsFit.Integrator(orb).Adjoint(itsDc);}
 private:
     const ConstrainedFF& itsFit;
     vec_t<T>             itsDc;
@@ -80,7 +82,7 @@ template <class T> std::unique_ptr<const DensityResponseFit> ConstrainedFF<T>::F
     return std::make_unique<Response>(*this, std::move(dc));
 }
 
-template <class T> hmat_t<T> ConstrainedFF<T>::Repulsion(const BasisSet::Orbital_DFT_IBS<T,T>& orb) const
+template <class T> hmat_t<T> ConstrainedFF<T>::Repulsion(const BasisSet::Orbital_1E_IBS<T>& orb) const
 {
     hmat_t<T> J=Integrator(orb).Adjoint(itsFitCoeff);   // THE ADJOINT HALF of the forward the density contracted D into
     assert(!blazem::isnan(J));
@@ -118,16 +120,18 @@ template <class T> double ConstrainedFF<T>::SelfRepulsion() const
 //  c-derivative of its energy is λ g with g = ∫f_k fixed (a function's integral does not move with it), and g·c = N, so c's response
 //  enters only as λ dN/dR, which is ZERO: N is the fixed electron count (user ruling 2026-11-08; Hamiltonian/Internal/Imp/Vee_FitDunlap_Forces.C).
 //
-template <class T> bool ConstrainedFF<T>::CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<T,T>& orb) const
+template <class T> bool ConstrainedFF<T>::CanPullbackRepulsion(const BasisSet::Orbital_1E_IBS<T>& orb) const
 {
-    return orb.CanPullbackRepulsion3C(*itsBasisSet);
+    const auto* dft=dynamic_cast<const BasisSet::Orbital_DFT_IBS<T,T>*>(&orb);   // abstract -> abstract: the derivative is the block's own
+    return dft && dft->CanPullbackRepulsion3C(*itsBasisSet);
 }
 
-template <class T> Outcome<rvec3vec_t,AutoDiff::NoGradient> ConstrainedFF<T>::MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<T,T>& orb, const hmat_t<T>& D,
+template <class T> Outcome<rvec3vec_t,AutoDiff::NoGradient> ConstrainedFF<T>::MakeRepulsionPullback(const BasisSet::Orbital_1E_IBS<T>& orb, const hmat_t<T>& D,
                                                                                           const Structure* st) const
 {
     // Repulsion(orb) = Σ_k c_k (ij|k) exactly (the integrator's Adjoint has no screen), so its pullback is the tensor's against D ⊗ c.
-    return orb.MakeRepulsion3CPullback(*itsBasisSet, D, itsFitCoeff, st);
+    return RequireFace<BasisSet::Orbital_DFT_IBS<T,T>>(orb, "ConstrainedFF::MakeRepulsionPullback", "the orbital block")
+        .MakeRepulsion3CPullback(*itsBasisSet, D, itsFitCoeff, st);
 }
 
 template <class T> bool ConstrainedFF<T>::CanPullbackSelfRepulsion() const

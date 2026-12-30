@@ -18,12 +18,13 @@
 // density hub no longer names a Fitting type.
 export module qchem.BasisSet.PairProjector;
 import std.compat;
-export import qchem.BasisSet.Orbital_DFT_IBS;   // Orbital_DFT_IBS<U,TFit> (the block faces)
+export import qchem.BasisSet.Orbital_DFT_IBS;   // the fit-basis faces a projector is built over
+export import qchem.BasisSet.BlockedPairProjection;   // FoldBlockRef (a density's block, by its orbital block); the tables a projector holds
 export import qchem.Mesh.Integrator;            // MatrixForward<U>
 export import qchem.ScalarFunction;             // DifferentiableFunction<double> (a matrix-free density's field)
 export import qchem.Projections;                // what a density returns
 export import qchem.Symmetry.StarGroup;   // StarGroup (the k-composite's IBZ star-average)
-export import qchem.BasisSet.PairWeights; // FoldBlockD, FoldBorrower (the sealed lend the k-fold forward reads)
+export import qchem.BasisSet.PairWeights; // FoldBlockD (a density's D, lent sealed)
 
 export namespace qchem::BasisSet
 {
@@ -49,7 +50,7 @@ template <> class PairProjector<double>
 public:
     virtual ~PairProjector() = default;
     //! The forward for one orbital block: the density contracts its D into it.
-    virtual const qcMesh::MatrixForward<double>& Forward(const Orbital_DFT_IBS<double,double>&) const=0;
+    virtual const qcMesh::MatrixForward<double>& Forward(const Orbital_1E_IBS<double>&) const=0;
     //! A density with no D projects its FIELD (it is a \c DifferentiableFunction).  The projector says how (quadrature, sampling, a
     //! transform); the answer is on the SAME axis as \c Forward's.  The field is the GRADIENT face (V-SCALARFUNCTION-GRADIENT, user
     //! ruling 2026-12-09, "Change the hub signature (ii)"): every caller is a density's \c Project, and every density differentiates, so
@@ -64,30 +65,13 @@ public:
     virtual Projections Zero() const {return Projections(rvec_t(NumCoefficients(), 0.0));}
 };
 
-//! \brief ONE BLOCK of a periodic density in a k-FOLD (lane A 2026-11-22): exactly one of the two faces is set, a real TRIM block or a
-//! Bloch block (the lineage's two block types).
-struct FoldBlockRef
-{
-    const Orbital_DFT_IBS<double,dcmplx>* real =nullptr;
-    const Orbital_DFT_IBS<dcmplx,dcmplx>* bloch=nullptr;
-};
-// FoldBlockD (a block's D, lent sealed) and FoldBorrower (the one door to it) live in qchem.BasisSet.PairWeights since 2026-12-19.
-//! \brief The forward for SEVERAL blocks of one density, vended by \c PairProjector<dcmplx>::ForwardBlocks: the density applies it to
-//! its blocks' D, in the order it named the blocks, and gets the SUM of their projections.
-class MultiBlockForward
-{
-public:
-    virtual ~MultiBlockForward() = default;
-    virtual Projections Forward(const std::vector<FoldBlockD>& Ds) const=0;
-};
-
 //! \brief The PERIODIC lineage: complex Bloch blocks and real TRIM blocks, both on the complex fit axis.
 template <> class PairProjector<dcmplx>
 {
 public:
     virtual ~PairProjector() = default;
-    virtual const qcMesh::MatrixForward<double>& Forward(const Orbital_DFT_IBS<double,dcmplx>&) const=0;   //!< a real TRIM block
-    virtual const qcMesh::MatrixForward<dcmplx>& Forward(const Orbital_DFT_IBS<dcmplx,dcmplx>&) const=0;   //!< a Bloch block
+    virtual const qcMesh::MatrixForward<double>& Forward(const Orbital_1E_IBS<double>&) const=0;   //!< a real TRIM block
+    virtual const qcMesh::MatrixForward<dcmplx>& Forward(const Orbital_1E_IBS<dcmplx>&) const=0;   //!< a Bloch block
     virtual Projections ProjectField(const DifferentiableFunction<double>&) const=0;   //!< a density with no D projects its field, as in the molecular face
     virtual bool CanProjectField() const {return true;}                        //!< false when \c ProjectField would throw for every field, as in the molecular face
     virtual size_t NumCoefficients() const=0;
@@ -100,12 +84,12 @@ public:
     //! (\c GMapStarField); a \f$\delta\f$ basis on a site-adapted invariant mesh, or an occupation axis, is already
     //! symmetric there, so the default does nothing -- which is today's behaviour for both.
     virtual void StarAverage(Projections& /*p*/, const Symmetry::StarGroup& /*group*/) const {}
-    //! \brief THE WHOLE DENSITY'S FORWARD (the k-FOLD, user ruling 2026-11-22 "I agree A"): one forward for SEVERAL blocks of one density.
-    //! A k-composite asks it once per projection instead of contracting block by block; the density then applies it to its D's (it
-    //! VENDS, as \c Forward does: D stays in the density).  A basis whose blocks collocate the same pair products (GPW: one lattice
-    //! basis at several k) overrides it to sum the blocks' coefficients BEFORE the grid -- one collocation whatever the k mesh.  The
-    //! DEFAULT is the block-by-block sum through \c Forward, today's behaviour, so every other projector is unchanged.
-    virtual std::unique_ptr<MultiBlockForward> ForwardBlocks(std::vector<FoldBlockRef> blocks) const;
+    //! \brief THE WHOLE DENSITY'S PROJECTION (the k-FOLD, user ruling 2026-11-22 "I agree A"): the sum over SEVERAL blocks of one density,
+    //! \a Ds lending each one's D in the order of \a blocks.  A k-composite asks it once per projection instead of contracting block by
+    //! block.  A projector holding the basis set's tables answers with \c BlockedPairProjection::Contract, where blocks that collocate the same
+    //! pair products (GPW: one lattice basis at several k) are summed BEFORE the grid -- one collocation whatever the k mesh.  The DEFAULT
+    //! is the block-by-block sum through \c Forward.
+    virtual Projections ForwardBlocks(const std::vector<FoldBlockRef>& blocks, const std::vector<FoldBlockD>& Ds) const;
     //! \brief WHAT I COMPUTE, so a density may keep my answer for the rest of its life (\c ProjectionKey).  CLIENT: a density matrix
     //! density's \c Project, which answers a second projector with an equal key from its cache instead of collocating its D again (the
     //! residual, the mixer and the energy each ask the current iteration's density; lane G census 2026-12-05).  EMPTY (the default):

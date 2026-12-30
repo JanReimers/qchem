@@ -138,7 +138,7 @@ public:
     Gaussian::LatticeCollocation::PointPullback PointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const chmat_t& D,
                                                                     const Structure* st) const;
     //! The k-fold domain (BasisSet::IrrepFold / KFoldable, carried by PairProjection::fold): my lattice basis's instance serial, and 0.  The
-    //! block holds no ladder (S4c step 3), and every fold groups projections against ONE fit (\c MakeFoldedForward), so the fit pins the raster.
+    //! block holds no ladder (S4c step 3), and every fold groups projections against ONE fit (\c BlockedPairProjection), so the fit pins the raster.
     std::array<uint64_t,2> FoldDomain() const;
     //! My Bloch phase on \a n (\c CellPhase's value): what a fold lead applies to my D (BasisSet::KFoldable::FoldPhase).
     dcmplx FoldPhase(const ivec3_t& n) const;

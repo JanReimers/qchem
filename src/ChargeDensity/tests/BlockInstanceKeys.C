@@ -91,11 +91,11 @@ TEST(FitterBlockKeys, ABlockOfAnotherSetIsRefusedByAFitter)
     const Case cases[]={
         {"delta scalar", [&]{return std::shared_ptr<const BasisSet::PairProjector<double>>(
                                  std::dynamic_pointer_cast<const BasisSet::PairProjector<double>>(
-                                     std::shared_ptr<const Fitting::DeltaScalarFit<double>>(Fitting::MakeDeltaScalarFitter(delta))));}},
+                                     std::shared_ptr<const Fitting::DeltaScalarFit<double>>(Fitting::MakeDeltaScalarFitter(qchem::BasisSet::RequireDFT(&*bs1, "test"), delta))));}},
         {"grid density", [&]{return std::dynamic_pointer_cast<const BasisSet::PairProjector<double>>(
-                                 std::shared_ptr<const Fitting::FirstOrderDensityFit<double>>(Fitting::MakeDeltaDensityFitter(cdelta, quad)));}},
+                                 std::shared_ptr<const Fitting::FirstOrderDensityFit<double>>(Fitting::MakeDeltaDensityFitter(qchem::BasisSet::RequireDFT(&*bs1, "test"), cdelta, quad)));}},
         {"dunlap",       [&]{return std::dynamic_pointer_cast<const BasisSet::PairProjector<double>>(
-                                 std::shared_ptr<const Fitting::DunlapDensityFit<double>>(Fitting::MakeDunlapDensityFitter(gauss)));}},
+                                 std::shared_ptr<const Fitting::DunlapDensityFit<double>>(Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*bs1, "test"), gauss)));}},
     };
     for (const Case& c : cases)
     {
