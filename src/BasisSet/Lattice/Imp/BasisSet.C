@@ -16,8 +16,8 @@ import qchem.Symmetry.Factory;                // BlochFactory (the Bloch irrep p
 import qchem.Symmetry.Lattice_3D.BlochQN;       // Symmetry::Lattice_3D::Getk (the k of a Bloch irrep: part of the point's block key, S4c step 4)
 import qchem.Vector3D;                          // KeyString (the block key: exact, never a printed double)
 import qchem.Symmetry;                         // Spin, Irrep (the Bloch block identity for the pre-flight)
-import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect + AtomSite (crystal ops from the cell)
-import qchem.Symmetry.Lattice_3D.BZReduction;  // ReduceToIBZ / IBZMesh (fold the MP mesh to the irreducible wedge)
+import qchem.Symmetry.StructureSymmetry;       // the imposed fold group's irreducible k points
+import qchem.Symmetry.SymOp;                   // the stream fold's list
 import qchem.UnitCell;                          // UnitCell::GetCellMatrix / ToFractional (the space-group input)
 import qchem.Structure;                         // Atom (itsZ / itsR -- the fractional basis for SpaceGroup)
 import qchem.LASolver;                         // PivotedCholeskyDrops (the conditioning detector)
@@ -115,11 +115,11 @@ PW_BasisSet::PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, std::share
     // family imposes ONLY the spin pair so far: its density faces are cleared, so the composite density is not star-averaged
     // (exactly the behaviour before S3; the pair projection already makes each channel symmetric under the σ=None subgroup).
     // Its XC quadrature is the cell's plain mesh too (no Shubnikov fold: the δ route's (ρ,m) star-average is GPW's), so the
-    // magnetic face is cleared with them and the imposition builds the plain mesh (V-BS-SYMMETRY S2).
+    // mesh's ops are cleared with them and the imposition builds the plain mesh (V-BS-SYMMETRY S2).
     auto imp=std::make_shared<CrystalImposition>(ResolveImposition(lat, {.imposeSymmetry=true, .siteSpins=siteSpins}));
     imp->densityGroup=nullptr;
     imp->directDensity.clear();
-    imp->magneticDirect.clear();
+    imp->meshOps.clear();
     SetImposition(std::move(imp));
     std::cout << "[symmetry] the plane-wave block imposes it by the (D_up, D_dn) pair projection" << std::endl;
 }
@@ -188,8 +188,6 @@ static Gaussian::RasterLadderInputs LadderInputs(const GPWParams& p)
 static std::vector<KBlock> BuildKBlocks(const ::qchem::Lattice_3D& lat, const GPWParams& p,
                                         const CrystalImposition& cops)
 {
-    namespace SL = qchem::Symmetry::Lattice_3D;
-    const std::vector<Matrix3D<double>>& ops = cops.recipFold;
     const rvec3_t kShift=p.kShift;
     const ivec3_t N=lat.GetLimits();
     std::vector<KBlock> blocks;
@@ -213,12 +211,12 @@ static std::vector<KBlock> BuildKBlocks(const ::qchem::Lattice_3D& lat, const GP
                                       std::lround(kp.k.z*N.z-kShift.z)), kp.weight});
         return blocks;
     }
-    // IBZ: fold the MP grid under the (pre-computed) τ=0 reciprocal ops.  Every k-resolved BAND quantity obeys
+    // IBZ: fold the MP grid under the imposition's fold group and time reversal.  Every k-resolved BAND quantity obeys
     // f(Uk)=f(k) so the star weight is exact for the eigenvalue/occupation sum; the DENSITY needs the star
     // symmetrization (the composite ctor-injects the SAME ops, so a folded run is symmetrized automatically).
-    SL::IBZMesh ibz = SL::ReduceToIBZ(N, kShift, ops);
+    const Symmetry::Lattice_3D::IBZMesh ibz = cops.kFold->IrreducibleKPoints(N, kShift);
     std::cout << "[IBZ] " << ibz.FullSize() << " k-points -> " << ibz.points.size()
-              << " irreducible (point group |ops|=" << ops.size() << "); Σw=" << ibz.WeightSum() << std::endl;
+              << " irreducible (point group |ops|=" << ibz.numOps << "); Σw=" << ibz.WeightSum() << std::endl;
     for (const auto& q : ibz.points) blocks.push_back({q.index, q.weight});
     return blocks;
 }
@@ -288,12 +286,8 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         {
             // S3 guard: the stream fold asserts D ITSELF symmetric under its ops PER CHANNEL, and a
             // flip op relates D_up to D_dn -- so a magnetic imposition may fold streams only under the
-            // σ=None (sublattice-preserving) subgroup.  Folding is merely reduced, never wrong.
-            namespace SL = qchem::Symmetry::Lattice_3D;
-            std::vector<SL::SymOp> streamOps;
-            if (ops.magneticDirect.empty()) streamOps = ops.directDensity;
-            else for (const auto& op : ops.magneticDirect)
-                if (op.sigma==SL::SpinAction::None) streamOps.push_back(op);
+            // σ=None (sublattice-preserving) subgroup, the density's.  Folding is merely reduced, never wrong.
+            const std::vector<Symmetry::SymOp>& streamOps = ops.directDensity;
             const Real_OIBS* orb=nullptr;
             for (auto ibs : mol->Iterate<Real_OIBS>()) { orb=ibs; break; }
             // THE NARROW FACE (ISP split 2026-09-08): building the fold is all this does, so it names the
@@ -316,7 +310,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     const Real_OIBS* molOrb=nullptr;
     for (auto ibs : mol->Iterate<Real_OIBS>()) { molOrb=ibs; break; }
     if (!molOrb) throw std::invalid_argument("GPW_BasisSet: the molecular basis has no orbital block");
-    for (const auto& kb : blocks)                                // the k-fold uses the linear reciprocal ops (+TR)
+    for (const auto& kb : blocks)                                // the irreducible k points
     {
         // Build the Bloch irrep WITH its BZ weight (star weight under IBZ) and the primary sym_t ctor -- the
         // weight carries the Sum_k w_k so the BZ-summed charge/energy are per-cell, not xNk.

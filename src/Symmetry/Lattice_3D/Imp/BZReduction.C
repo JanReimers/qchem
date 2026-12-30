@@ -30,6 +30,7 @@ IBZMesh ReduceToIBZ(const ivec3_t& N, const rvec3_t& shift,
     mesh.N = N;
     mesh.shift = shift;
     mesh.ownerOfGrid = std::move(f.owner);
+    mesh.numOps = ops.size();
 
     const size_t Ntot = size_t(N.x) * N.y * N.z;
     mesh.points.reserve(f.repRaw.size());

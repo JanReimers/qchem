@@ -2,12 +2,14 @@
 // against its DEFINITION in terms of the lattice's own detection (GetSpaceGroup / ShubnikovOps), over every op -- free, grey
 // imposed (Γ and a shifted k mesh), and magnetic (MnO AFM-II).
 #include "gtest/gtest.h"
+#include <algorithm>
 #include <vector>
 #include <cmath>
 
 import qchem.Lattice_3D.Imposition;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker / MakeMesh: the cell's maker builds under the imposition (V-MESH-FACTORY §4.1)
 import qchem.Symmetry.Lattice_3D.Fold;   // MapsMeshOntoItself (the density face's mesh restriction)
+import qchem.Symmetry.Lattice_3D.BZReduction;   // ReduceToIBZ: the k points a fold leaves
 import qchem.Types;
 
 using namespace qchem;
@@ -21,6 +23,19 @@ bool Same(const Matrix3D<double>& A, const Matrix3D<double>& B)
     return true;
 }
 bool Same(const rvec3_t& a, const rvec3_t& b) {return std::fabs(a.x-b.x)+std::fabs(a.y-b.y)+std::fabs(a.z-b.z)<1e-12;}
+//! The fold leaves the k points that the matrices \a onK leave: the same points, in the same order, with the same weights.
+void ExpectFoldsAs(const CrystalImposition& imp, const Lattice_3D& lat, const rvec3_t& shift, const std::vector<Matrix3D<double>>& onK)
+{
+    ASSERT_TRUE(imp.kFold);
+    const SL::IBZMesh have=imp.kFold->IrreducibleKPoints(lat.GetLimits(), shift), want=SL::ReduceToIBZ(lat.GetLimits(), shift, onK);
+    EXPECT_EQ(have.numOps, onK.size());
+    ASSERT_EQ(have.points.size(), want.points.size());
+    for (size_t i=0;i<want.points.size();i++)
+    {
+        EXPECT_TRUE(have.points[i].index==want.points[i].index) << "point " << i;
+        EXPECT_EQ(have.points[i].weight, want.points[i].weight) << "point " << i;
+    }
+}
 
 FCCUnitCell SiDiamond()
 {
@@ -49,15 +64,16 @@ TEST(Imposition, AFreeRunImposesNothingAndKeepsTheDetectedMeshGroup)
     const CrystalImposition imp=ResolveImposition(lat, o);
     EXPECT_FALSE(imp.Imposes());
     EXPECT_TRUE(imp.options==o);
-    EXPECT_TRUE(imp.recipFold.empty() && !imp.densityGroup && imp.directDensity.empty() && imp.magneticDirect.empty());
+    EXPECT_TRUE(!imp.kFold && !imp.densityGroup && imp.directDensity.empty() && imp.spinPairOps.empty());
+    EXPECT_FALSE(imp.AveragesDensityOverOrbits());
     const auto& direct=lat.GetSpaceGroup().Ops();
-    ASSERT_EQ(imp.meshInvariance.size(), direct.size());
+    ASSERT_EQ(imp.meshOps.size(), direct.size());
     for (size_t i=0;i<direct.size();i++)
     {
-        EXPECT_TRUE(Same(imp.meshInvariance[i].W, direct[i].W) && Same(imp.meshInvariance[i].tau, direct[i].tau));
-        EXPECT_EQ(imp.meshInvariance[i].sigma, SL::SpinAction::None);
+        EXPECT_TRUE(Same(imp.meshOps[i].W, direct[i].W) && Same(imp.meshOps[i].tau, direct[i].tau));
+        EXPECT_EQ(imp.meshOps[i].sigma, SL::SpinAction::None);
     }
-    EXPECT_TRUE(ResolveImposition(lat, {.imposeSymmetry=false, .freeMeshInvariant=false}).meshInvariance.empty())
+    EXPECT_TRUE(ResolveImposition(lat, {.imposeSymmetry=false, .freeMeshInvariant=false}).meshOps.empty())
         << "the plain mesh: no invariance group";
 }
 
@@ -71,17 +87,10 @@ TEST(Imposition, GreyImpositionIsTheDetectedGroupRestrictedToTheMesh)
         const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .kShift=shift});
         const SL::SpaceGroup& sg=lat.GetSpaceGroup();
         EXPECT_TRUE(imp.Imposes());
-        EXPECT_TRUE(imp.magneticDirect.empty() && imp.meshInvariance.empty());
-        const auto fold=sg.ReciprocalPointOps(true, true);
-        ASSERT_EQ(imp.recipFold.size(), fold.size());
-        for (size_t i=0;i<fold.size();i++) EXPECT_TRUE(Same(imp.recipFold[i], fold[i]));
-        // foldDirect: the same fold's direct parts, so (W^-1)^T of each is in the fold and the counts match up to time reversal.
-        for (const auto& w : imp.foldDirect)
-        {
-            bool found=false;
-            for (const auto& u : fold) found = found || Same(u, Transpose(Invert(w)));
-            EXPECT_TRUE(found);
-        }
+        EXPECT_TRUE(imp.spinPairOps.empty() && imp.AveragesDensityOverOrbits());
+        ExpectFoldsAs(imp, lat, shift, sg.ReciprocalPointOps(true, true));
+        size_t symmorphic=0; for (const auto& op : sg.Ops()) if (Same(op.tau, rvec3_t(0,0,0))) symmorphic++;
+        EXPECT_EQ(imp.kFold->NumOps(), symmorphic) << "the fold is not cut to the mesh";
         // The density faces: exactly the detected ops that map the mesh onto itself, in detection order; the density GROUP holds the same set.
         size_t kept=0;
         for (const auto& op : sg.Ops())
@@ -92,6 +101,8 @@ TEST(Imposition, GreyImpositionIsTheDetectedGroupRestrictedToTheMesh)
             kept++;
         }
         EXPECT_EQ(imp.directDensity.size(), kept);
+        ASSERT_EQ(imp.meshOps.size(), kept);
+        for (size_t i=0;i<kept;i++) EXPECT_TRUE(Same(imp.meshOps[i].W, imp.directDensity[i].W) && Same(imp.meshOps[i].tau, imp.directDensity[i].tau));
         ASSERT_TRUE(imp.densityGroup) << "the density is averaged under the group";
         EXPECT_EQ(imp.densityGroup->size(), kept);
         if (shift==rvec3_t(0,0,0)) EXPECT_EQ(kept, sg.Ops().size()) << "a Γ-centred mesh respects the whole group";
@@ -99,29 +110,20 @@ TEST(Imposition, GreyImpositionIsTheDetectedGroupRestrictedToTheMesh)
 }
 
 //! THE FOLD ABOUT ANOTHER ORIGIN (lane H 2026-12-11): Si with the origin at the bond centre, where the symmorphic subgroup is D3d (12 ops,
-//! inversion among them, so time reversal adds nothing).  The fold is the space group's ReciprocalPointOps, foldDirect its direct
-//! parts, and both are free of duplicates -- a dedup that once read the matrix elements with indices off by one passed on the atom-centred cell and gave
-//! 23 or 24 ops here.  The ferromagnetic decoration ({+1,+1}: every op keeps both sites' spin) folds identically.
+//! inversion among them, so time reversal adds nothing).  A dedup that once read the matrix elements with indices off by one passed on the atom-centred cell
+//! and gave 23 or 24 ops here.  The ferromagnetic decoration ({+1,+1}: every op keeps both sites' spin) folds identically.
 TEST(Imposition, TheFoldIsTheSymmorphicGroupAboutABondCentredOrigin)
 {
     FCCUnitCell cell(10.26);
     cell.AddAtom(14, {-0.125,-0.125,-0.125});
     cell.AddAtom(14, { 0.125, 0.125, 0.125});
     const Lattice_3D lat(cell, ivec3_t(2,2,2));
-    const auto fold=lat.GetSpaceGroup().ReciprocalPointOps(true, true);
     for (const std::vector<int>& spins : {std::vector<int>{}, std::vector<int>{1,1}})
     {
+        SCOPED_TRACE("decoration of size "+std::to_string(spins.size()));
         const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .siteSpins=spins});
-        ASSERT_EQ(imp.recipFold.size(), fold.size()) << "decoration of size " << spins.size();
-        for (const auto& u : fold)
-        {
-            bool found=false;
-            for (const auto& v : imp.recipFold) found = found || Same(u, v);
-            EXPECT_TRUE(found);
-        }
-        EXPECT_EQ(imp.foldDirect.size(), 12u) << "D3d about the bond centre";
-        for (size_t i=0;i<imp.foldDirect.size();i++)
-            for (size_t j=i+1;j<imp.foldDirect.size();j++) EXPECT_FALSE(Same(imp.foldDirect[i], imp.foldDirect[j])) << "no duplicate fold op";
+        ExpectFoldsAs(imp, lat, rvec3_t(0,0,0), lat.GetSpaceGroup().ReciprocalPointOps(true, true));
+        EXPECT_EQ(imp.kFold->NumOps(), 12u) << "D3d about the bond centre";
     }
 }
 
@@ -139,29 +141,30 @@ TEST(Imposition, AStatedSubgroupKeepsEveryTranslationOfItsOperations)
         const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .subgroupW=Ci, .subgroupName="Ci"});
         EXPECT_EQ(imp.directDensity.size(), size_t(2*n)) << "a cell of " << n << " primitive cells";
         for (const auto& op : imp.directDensity) EXPECT_TRUE(Same(op.W, Ci[0]) || Same(op.W, Ci[1]));
+        EXPECT_EQ(imp.kFold->NumOps(), 1u) << "the inversion of silicon is about the bond, not about the atom at the origin";
     }
     // Four-fold about z is no operation of the cell stretched along one fcc vector.
     const Lattice_3D lat(Supercell(SiDiamond(), ivec3_t(1,1,2)), ivec3_t(1,1,1));
     const std::vector<Matrix3D<double>> notHere={E, Matrix3D<double>(0,1,0, 1,0,0, 1,0,1)};
-    EXPECT_NE(WhyNotSubgroupOf(lat, notHere, {}), "");
+    EXPECT_NE(WhyNotSubgroupOf(lat, notHere, {}).find("operation #2 is not"), std::string::npos) << WhyNotSubgroupOf(lat, notHere, {});
     EXPECT_THROW(ResolveImposition(lat, {.imposeSymmetry=true, .subgroupW=notHere, .subgroupName="X"}), std::invalid_argument);
 }
 
 //! Magnetic imposition: the Shubnikov group of the decoration, closed; the density faces are its σ=None subgroup (a sublattice
 //! swap is not a symmetry of one channel); the k fold is that σ=None subgroup's τ=0 ops (each maps every spin channel onto itself),
-//! linear + time reversal, and \c foldDirect holds the same ops' direct parts.  An all-zero decoration is the grey case.
+//! linear + time reversal.  An all-zero decoration is the grey case.
 TEST(Imposition, AStaggeringImposesTheShubnikovGroupAndItsSigmaNoneDensity)
 {
     const Lattice_3D lat(MnO_AFM2(), ivec3_t(1,1,1));
     const std::vector<int> afm{+1,-1,0,0};
     const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .siteSpins=afm});
     const auto shub=lat.ShubnikovOps(afm);
-    ASSERT_EQ(imp.magneticDirect.size(), shub.size());
+    ASSERT_EQ(imp.meshOps.size(), shub.size());
     size_t nFlip=0, nNone=0;
     for (size_t i=0;i<shub.size();i++)
     {
-        EXPECT_TRUE(Same(imp.magneticDirect[i].W, shub[i].W) && Same(imp.magneticDirect[i].tau, shub[i].tau));
-        EXPECT_EQ(imp.magneticDirect[i].sigma, shub[i].sigma);
+        EXPECT_TRUE(Same(imp.meshOps[i].W, shub[i].W) && Same(imp.meshOps[i].tau, shub[i].tau));
+        EXPECT_EQ(imp.meshOps[i].sigma, shub[i].sigma);
         if (shub[i].sigma==SL::SpinAction::Flip) {nFlip++; continue;}
         ASSERT_LT(nNone, imp.directDensity.size());
         EXPECT_TRUE(Same(imp.directDensity[nNone].W, shub[i].W) && Same(imp.directDensity[nNone].tau, shub[i].tau));
@@ -171,25 +174,49 @@ TEST(Imposition, AStaggeringImposesTheShubnikovGroupAndItsSigmaNoneDensity)
     EXPECT_EQ(imp.directDensity.size(), nNone);
     ASSERT_TRUE(imp.densityGroup);
     EXPECT_EQ(imp.densityGroup->size(), nNone);
-    EXPECT_TRUE(imp.meshInvariance.empty());
-    // The fold: every σ=None, τ=0 op W in foldDirect, and (W^-1)^T and its negative in recipFold; nothing else.
+    EXPECT_EQ(imp.spinPairOps.size(), shub.size()) << "one block at the zone centre: the pair is projected under the whole group";
+    // The fold: every σ=None, τ=0 op W, as (W^-1)^T and its negative; nothing else.
     auto has=[](const std::vector<Matrix3D<double>>& v, const Matrix3D<double>& m){ for (const auto& e : v) if (Same(e,m)) return true; return false; };
     auto tau0=[](const rvec3_t& t){ return std::fabs(t.x)<1e-9 && std::fabs(t.y)<1e-9 && std::fabs(t.z)<1e-9; };
     std::vector<Matrix3D<double>> W;
     for (const auto& op : shub) if (op.sigma==SL::SpinAction::None && tau0(op.tau) && !has(W, op.W)) W.push_back(op.W);
     ASSERT_FALSE(W.empty()) << "the identity at least";
-    EXPECT_EQ(imp.foldDirect.size(), W.size());
-    for (const auto& w : W)
-    {
-        EXPECT_TRUE(has(imp.foldDirect, w));
-        EXPECT_TRUE(has(imp.recipFold, Transpose(Invert(w))) && has(imp.recipFold, -1.0*Transpose(Invert(w))));
-    }
-    for (const auto& u : imp.recipFold)
-        EXPECT_TRUE(has(W, Transpose(Invert(u))) || has(W, -1.0*Transpose(Invert(u)))) << "no fold op outside the σ=None subgroup and time reversal";
+    ASSERT_TRUE(imp.kFold);
+    EXPECT_EQ(imp.kFold->NumOps(), W.size());
+    for (const auto& w : W) EXPECT_TRUE(imp.kFold->Contains({w, rvec3_t(0,0,0)}));
+    const Lattice_3D folded(MnO_AFM2(), ivec3_t(2,2,2));
+    std::vector<Matrix3D<double>> onK;
+    for (const auto& w : W) for (const double s : {1.0,-1.0}) if (const auto u=s*Transpose(Invert(w)); !has(onK, u)) onK.push_back(u);
+    ExpectFoldsAs(ResolveImposition(folded, {.imposeSymmetry=true, .siteSpins=afm}), folded, rvec3_t(0,0,0), onK);
 
     const CrystalImposition grey=ResolveImposition(lat, {.imposeSymmetry=true, .siteSpins={0,0,0,0}});
-    EXPECT_TRUE(grey.magneticDirect.empty());
+    EXPECT_TRUE(grey.spinPairOps.empty());
     EXPECT_EQ(grey.directDensity.size(), lat.GetSpaceGroup().Ops().size()) << "no staggering: the grey group";
+}
+
+//! An inversion that exchanges the two sublattices has no translation when the origin lies between them (in MnO about a manganese atom every flip has one).  It is imposed, and it is
+//! not in the fold: +U would add one spin's occupations to the other's.
+TEST(Imposition, AFlipWithoutATranslationIsNotInTheFold)
+{
+    UnitCell cell(7.0);
+    cell.AddAtom(25, { 0.25,0,0});
+    cell.AddAtom(25, {-0.25,0,0}, true);
+    const CrystalImposition imp=ResolveImposition(Lattice_3D(cell, ivec3_t(2,2,2)), {.imposeSymmetry=true, .siteSpins={+1,-1}});
+    const Matrix3D<double> E(1,0,0, 0,1,0, 0,0,1);
+    const auto isInversion=[&](const Symmetry::SymOp& op) {return op.sigma==SL::SpinAction::Flip && Same(op.W, -1.0*E) && Same(op.tau, rvec3_t(0,0,0));};
+    EXPECT_EQ(std::ranges::count_if(imp.meshOps, isInversion), 1);
+    EXPECT_TRUE(imp.kFold->Contains({E, rvec3_t(0,0,0)}));
+    EXPECT_FALSE(imp.kFold->Contains({-1.0*E, rvec3_t(0,0,0), SL::SpinAction::Flip}));
+    EXPECT_EQ(imp.kFold->SpinPreserving()->NumOps(), imp.kFold->NumOps());
+
+    // The pair of spins is projected in one block at the zone centre only; the inversion keeps the zone corner too, but other operations have a phase there.
+    const Lattice_3D one(cell, ivec3_t(1,1,1));
+    EXPECT_FALSE(ResolveImposition(one, {.imposeSymmetry=true, .siteSpins={+1,-1}}).spinPairOps.empty());
+    EXPECT_TRUE (ResolveImposition(one, {.imposeSymmetry=true, .siteSpins={+1,-1}, .kShift=rvec3_t(0.5,0.5,0.5)}).spinPairOps.empty());
+    // One moment, pointing down: the inversion would take it to the site without one.
+    const CrystalImposition down=ResolveImposition(one, {.imposeSymmetry=true, .siteSpins={-1,0}});
+    EXPECT_FALSE(down.spinPairOps.empty());
+    EXPECT_FALSE(std::ranges::any_of(down.meshOps, [&](const auto& op) {return Same(op.W, -1.0*E) && Same(op.tau, rvec3_t(0,0,0));}));
 }
 
 //! THE INTERSECTION RULE ON THE MAGNETIC BRANCH (R1.0r, user ruling 2026-10-29): the imposed Shubnikov group is intersected with the
@@ -210,17 +237,21 @@ TEST(Imposition, AShubnikovImpositionIsRestrictedToTheMeshToo)
         for (const auto& op : shub)
         {
             if (!SL::MapsMeshOntoItself(Transpose(op.W), m.N, m.shift)) continue;
-            ASSERT_LT(kept, imp.magneticDirect.size());
-            EXPECT_TRUE(Same(imp.magneticDirect[kept].W, op.W) && Same(imp.magneticDirect[kept].tau, op.tau));
-            EXPECT_EQ(imp.magneticDirect[kept].sigma, op.sigma);
+            ASSERT_LT(kept, imp.meshOps.size());
+            EXPECT_TRUE(Same(imp.meshOps[kept].W, op.W) && Same(imp.meshOps[kept].tau, op.tau));
+            EXPECT_EQ(imp.meshOps[kept].sigma, op.sigma);
             kept++;
             if (op.sigma==SL::SpinAction::Flip) {nFlip++; continue;}
             ASSERT_LT(nNone, imp.directDensity.size());
             EXPECT_TRUE(Same(imp.directDensity[nNone].W, op.W) && Same(imp.directDensity[nNone].tau, op.tau));
             nNone++;
         }
-        EXPECT_EQ(imp.magneticDirect.size(), kept);
+        EXPECT_EQ(imp.meshOps.size(), kept);
         EXPECT_EQ(imp.directDensity.size(), nNone);
+        EXPECT_TRUE(imp.spinPairOps.empty()) << "several k blocks: no pair projection";
+        for (const auto& op : imp.meshOps)
+            if (op.sigma==SL::SpinAction::Flip) EXPECT_FALSE(imp.kFold->Contains({op.W, op.tau})) << "a flip takes one spin's bands to the other's";
+        EXPECT_EQ(imp.kFold->KeepingKMesh(m.N, m.shift)->NumOps(), imp.kFold->NumOps()) << "with moments the fold is cut to the mesh too";
         ASSERT_TRUE(imp.densityGroup);
         EXPECT_EQ(imp.densityGroup->size(), nNone);
         for (const auto& op : imp.directDensity)
@@ -265,6 +296,6 @@ TEST(Imposition, ItIsTheSymmetrySourceACellsMeshIsBuiltUnder)
     const CrystalImposition mag=ResolveImposition(mlat, {.imposeSymmetry=true, .siteSpins={+1,-1,0,0}});
     const qcMesh::FoldedMesh shub=MakeMeshMaker(mno)->Make(mp, mag);
     EXPECT_TRUE(shub.HasFold() && shub.IsMagnetic());
-    EXPECT_EQ(shub.NumSpinOps(), mag.magneticDirect.size()) << "one σ tag per Shubnikov op";
+    EXPECT_EQ(shub.NumSpinOps(), mag.meshOps.size()) << "one σ tag per Shubnikov op";
     EXPECT_EQ(shub.NumFlipFixed(), shub.size()) << "one flip-fixed flag per mesh point";
 }

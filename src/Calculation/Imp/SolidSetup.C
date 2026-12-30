@@ -1593,14 +1593,11 @@ Symmetry::StructureSymmetryPtr SolidSetup::KeptSymmetry(const Lattice_3D& at) co
 
 Symmetry::StructureSymmetryPtr SolidSetup::DetectedSymmetry(const Lattice_3D& at) const
 {
-    std::vector<Symmetry::SymOp> ops=spins.empty() ? at.GetSpaceGroup().Ops() : at.ShubnikovOps(spins);
-    if (!subgroupW.empty())   // a STATED subgroup: the detected ops it lists (its spin-preserving ones), as every imposition keeps
-        std::erase_if(ops, [&](const Symmetry::SymOp& op)
-        {
-            if (op.sigma!=Symmetry::SpinAction::None) return true;
-            return std::ranges::none_of(subgroupW, [&](const auto& W){ return Symmetry::SameLinearPart(W, op.W, 1e-6); });
-        });
-    return at.SymmetryUnder(ops);
+    const Symmetry::StructureSymmetryPtr detected=at.SymmetryUnder(spins.empty() ? at.GetSpaceGroup().Ops() : at.ShubnikovOps(spins));
+    if (subgroupW.empty()) return detected;
+    auto stated=detected->Only(subgroupW);   // as every imposition keeps
+    if (!stated) throw std::invalid_argument("SolidSetup::DetectedSymmetry: this geometry does not have the stated subgroup "+subgroupName+": "+stated.Error());
+    return stated.TakeValue();
 }
 
 //! The recipe with its trim cleared: the basis every what-if question starts from.

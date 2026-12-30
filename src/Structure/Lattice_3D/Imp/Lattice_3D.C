@@ -71,14 +71,11 @@ std::vector<Symmetry::Lattice_3D::SymOp> Lattice_3D::ShubnikovOps(const std::vec
 
 std::vector<rmat3_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<int>& spins, std::optional<double> tolLength) const
 {
-    namespace SL = Symmetry::Lattice_3D;
     const double tol=tolLength.value_or(itsSymmetryTol);
     const Structure& st = itsUnitCell;
     assert(atom<st.GetNumAtoms() && "SiteRotations: atom index outside the cell");
     std::vector<int> sp = spins.empty() ? std::vector<int>(st.GetNumAtoms(),0) : spins;
-    std::vector<SL::SymOp> keepSpin;
-    for (const SL::SymOp& op : ShubnikovOps(sp, tol)) if (op.sigma==Symmetry::SpinAction::None) keepSpin.push_back(op);
-    return SymmetryUnder(keepSpin, tol)->RotationsAbout(atom);
+    return SymmetryUnder(ShubnikovOps(sp, tol), tol)->SpinPreserving()->RotationsAbout(atom);
 }
 
 Symmetry::StructureSymmetryPtr Lattice_3D::SymmetryUnder(const std::vector<Symmetry::SymOp>& ops, std::optional<double> tolLength) const

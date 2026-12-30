@@ -28,8 +28,14 @@ int main()
     const StructureSymmetryPtr symmetry = *found;
     std::println("{} operations, {} different atoms, {} free parameters", symmetry->NumOps(), DifferentAtoms(*symmetry), FreeParameters(*symmetry));
 
+    // Four k points along x and two along y: the quarter turns do not keep this mesh, and a sum over it has the symmetry of the other operations.
+    const ivec3_t              N{4,2,1};
+    const StructureSymmetryPtr onMesh = symmetry->KeepingKMesh(N, {0,0,0});
+    const std::size_t          points = onMesh->IrreducibleKPoints(N, {0,0,0}).points.size();
+    std::println("{} operations keep the k mesh and leave {} of its {} points", onMesh->NumOps(), points, N.x*N.y*N.z);
+
     // Without its last operation the list is not a group.
     const auto broken = StructureSymmetry::Detect(cell, species, places, {group.begin(), group.end()-1}, 1e-6);
     std::println("seven operations: {}", broken ? "a group" : broken.Error());
-    return DifferentAtoms(*symmetry)==2 && FreeParameters(*symmetry)==3 && !broken ? 0 : 1;
+    return DifferentAtoms(*symmetry)==2 && FreeParameters(*symmetry)==3 && onMesh->NumOps()==4 && points==6 && !broken ? 0 : 1;
 }
