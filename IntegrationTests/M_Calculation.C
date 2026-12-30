@@ -203,8 +203,7 @@ TEST(DZVP_H2O, DeltaFit_LDA_HoldsEachBlocksPhiOnce)
                     else walk(it.value());
             else if (j.is_array()) for (const auto& e : j) walk(e);
         };
-        // The run's OWN document only: the CoulombFitResidual check (Gaussian Hartree) builds a δ reference in a nested run of its own,
-        // filed beside this one, and its Φ is the audit's, not the run's.
+        // The run's OWN document only: a reference's nested run is filed beside it, and its Φ is not the run's.
         for (auto it=report::GlobalReport().begin(); it!=report::GlobalReport().end(); ++it)
             if (it.key().starts_with("H2O@")) walk(it.value());
         return total;

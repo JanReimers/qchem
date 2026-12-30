@@ -26,4 +26,7 @@ private:
     FIT_SF_ABS<T>* MakeDeltaVxcFit(const FitRecipe_Vxc& recipe) const;
 };
 
+//! A family that cannot generate its Coulomb fit set refuses \c FitRecipe_CD::generated, naming itself (\a who): it never substitutes.
+void RefuseGeneratedFit(const FitRecipe_CD& recipe, std::string_view who);
+
 } //namespace

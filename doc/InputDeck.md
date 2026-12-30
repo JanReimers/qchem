@@ -137,9 +137,15 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                "lMax": 0, "nRadial": 0,   // the Delta / Multipole Hartree's grid knobs: lMax = the radial Poisson's l cut (0 = the route's own: 16 for
                                           //   Delta, the angular rule's bound degree/2 for Multipole, which refuses more); nRadial = the Hartree's own
                                           //   radial count (0 = the XC mesh's).  Exact refuses both by name.  Also keys of a coulombAudit reference
+               "generated": { "tau": 1e-6, "lMax": 4, "addedL": 1 },   // the Auxiliary fit set MADE FROM THE ORBITAL BASIS (auxBasis "generated"; stating
+                                          //   this block, even empty, implies it).  Each key is optional: tau (the Cholesky threshold, Ha) and lMax (the
+                                          //   highest fit l, 0-6) are chosen from the accuracy when left out, addedL (EXPERT: how many l are added above
+                                          //   each element's highest) is 1.  Policy row GeneratedCoulombFit says which were stated; the run report's
+                                          //   `generatedCoulombFit` lists the functions per element.  The MnD engine only, Cartesian or spherical;
+                                          //   an atom and a solid refuse it.  A coulombAudit reference states all three
                "auxBasis": "A2_coul" },   // the Auxiliary route's fit file stem (A1_coul, A2_coul); empty = A2 (A1 where A2 misses an element).  An atom
-                                          //   refuses it; so do the Delta / Multipole routes (on HF it selects RI-J HF).  Every Auxiliary run reports the fit's J error,
-                                          //   one delta J at the seed and at the converged density (policy CoulombFitResidual), WARNING over eps x N
+                                          //   refuses it; so do the Delta / Multipole routes (on HF it selects RI-J HF).  Every Auxiliary run reports the fit's energy error,
+                                          //   measured against the exact Hartree energy at the seed and at the converged density (policy CoulombFitResidual), WARNING over eps x N
   "solid": {                              // the PERIODIC-ONLY options
     "kShift": [0,0,0], "densityEcut": -1, "cutoffFactor": 2,
     "firstIterateMargin": 1.0,            // EXPERT, Ha per atom: iterate 1 below (sum of the free pseudo-atoms' energies) - margin x N_atoms is REFUSED as a collapse (kFirstIterateMargin, its record at the declaration); >= 0

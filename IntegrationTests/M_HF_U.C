@@ -107,3 +107,16 @@ TEST(DZVP_H2O, RIJ_HF_eqExactJAtFixedD)
     EXPECT_LT(fitted->Energy(), exact->Energy()) << "the fitted J is variationally low";
     EXPECT_LT(exact->Energy()-fitted->Energy(), 5e-3) << "within the fit's own error";
 }
+
+// RI-J HF on the fit set made from the orbital basis: within the run's energy target of the exact J.
+TEST(DZVP_H2O, GeneratedRIJ_HF_eqExactJ)
+{
+    const auto water=qchem::StructureData::GetMolecule("H2O");
+    RunOptions o{.model=Model::HF, .molecule={.basis="dzvp"}};
+    auto exact=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, o)).TakeValue(); (void)exact->Converge();
+    o.coulomb.auxBasis=kGeneratedCoulombFit;
+    auto fitted=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, o)).TakeValue(); (void)fitted->Converge();
+    ASSERT_TRUE(exact->Result() && fitted->Result());
+    EXPECT_LT(fitted->Energy(), exact->Energy()+1e-8) << "a fitted J lowers the energy";
+    EXPECT_NEAR(fitted->Energy(), exact->Energy(), o.accuracy.eps*water.GetNumAtoms());
+}

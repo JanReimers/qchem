@@ -12,6 +12,7 @@ import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;        // the radial (shared with PG_Cart)
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;            // a Cartesian block's functions (CartesianEFit_IBS)
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;              // NR_Evaluator: the IBS IS-A evaluator
 import qchem.BasisSet.Gaussian.Point.IBS;                                      // Gaussian::Orbital_{1E,HF}_IBS<E> mixins
@@ -44,6 +45,9 @@ class IrrepBasisSet
     public:
         IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader*, const Structure*);   //!< \c KeepEachL for an orbital basis
         IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L, const Structure*);
+        //! The functions of the Cartesian block \a cartesian as they are, each component ONE monomial instead of a harmonic.  \a cartesian's radials
+        //! are BORROWED: it must outlive this.
+        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Cart::PGData& cartesian);
         virtual ~IrrepBasisSet();
 
         virtual size_t  GetNumFunctions() const override {return SphData::size();}
@@ -113,8 +117,25 @@ public:
     virtual  rvec_t MakeCharge   () const override;
     virtual rsmat_t MakeRepulsion() const override {return MakeRepulsion2C(this);}
     virtual  rmat_t MakeRepulsion(const rFIT_CD_ABS& b) const override;
+protected:
+    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const Cart::PGData& cartesian, const std::string& name);   //!< \c CartesianEFit_IBS
 private:
     std::string itsName;
+};
+
+//! \brief A CARTESIAN Coulomb fit beside spherical orbitals: the same functions, through this family's evaluator, so the spherical three-centre
+//! integrals take it.
+//!
+//! WHY: a generated set is made of whole products (d x d holds r^2 d and r^4 s too), and pure harmonics would drop those parts.
+class CartesianEFit_IBS : public EFit_IBS
+{
+public:
+    //! \a functions are \a fit's own (borrowed from it, so this keeps \a fit).
+    CartesianEFit_IBS(const std::shared_ptr<BasisCache>& cache, const Cart::PGData& functions, std::unique_ptr<const FIT_CD_NonOrtho> fit);
+    using EFit_IBS::Repulsion;
+    virtual ReadOnly<rsmat_t> Repulsion() const override {return itsCartesian->Repulsion();}   //!< the Cartesian block's table, built by LMultiplet blocks
+private:
+    std::unique_ptr<const FIT_CD_NonOrtho> itsCartesian;
 };
 
 class BasisSet
@@ -126,9 +147,11 @@ public:
     BasisSet() {};
     BasisSet(Reader*, const Structure*);
     virtual void Insert(obs_t* bs);
-    //! The A1 Coulomb set on \a cl's sites (Z = 1-54).
+    //! With \a recipe.generated: the set generated from this basis's own orbital functions, whole Cartesian products (\c CartesianEFit_IBS); THROWS
+    //! \c FitNotGenerated with the reason when that fails.  Without: the A1 Coulomb set on \a cl's sites (Z = 1-54).
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const override;
 private:
+    const Orbital_IBS* itsReadBlock=nullptr;   //!< the block the reader built: a generated fit is made from its functions; owned by the base
     //! The A1 exchange set on \a cl's sites, projecting on \a recipe.quad (REQUIRED).
     virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
 };

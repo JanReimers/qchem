@@ -174,7 +174,8 @@ public:
     //! four-centre J).  An \c Auxiliary reference must state its \c auxBasis (no policy runs here).  Writes its fields AT THE REPORT CURSOR
     //! (the caller opens the scope); the reference's own reports go to a nested run.  THROWS before a Converge, and (invalid_argument) on a
     //! route \c AdmitCoulomb refuses.
-    CoulombAuditResult CoulombAudit(const qchem::Hamiltonian::CoulombRoute& reference) const;
+    //! A reference on a generated fit set (\c auxBasis \c kGeneratedCoulombFit) states all of \a generated.
+    CoulombAuditResult CoulombAudit(const qchem::Hamiltonian::CoulombRoute& reference, const GeneratedFitOptions& generated={}) const;
     //! \brief WHAT THIS RUN'S CLIENT CONSUMES (pin 31; the solid's rule): a run built on its own answers an \c Energy, judged on |ΔE| against
     //! eps x N_atoms; a point a \c MoleculeSession builds (a surface, forces, an optimization) answers \c MatrixElements, max|ΔH_ij| against eps.
     ClientConsumes Consumes() const override;
@@ -234,7 +235,7 @@ private:
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh) const;
     //! The same with the mesh source \a symmetry in place of the point's (the fold audit's reference).
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qcMesh::SymmetrySource& symmetry) const;
-    //! The same with the Hartree route \a coulomb and its fit slot \a fit in place of the setup's (the Coulomb-fit check's δ reference), and
+    //! The same with the Hartree route \a coulomb and its fit slot \a fit in place of the setup's (\c CoulombAudit's reference), and
     //! the mesh source \a symmetry when given (null: the point's).  \a share: the run's built XC quadrature and δ fit (\c itsXCShare), handed
     //! only to a Hamiltonian on the run's own mesh, ops and basis (the factory throws otherwise); null = it builds its own.
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qchem::Hamiltonian::CoulombRoute& coulomb,
@@ -245,10 +246,12 @@ private:
     //! (the console's) in a reference run started \a by that audit (\c report::SubRun: "meshAudit" | "foldAudit").
     GridAuditResult AuditAgainst(const qcMesh::MeshParams& reference, const qcMesh::SymmetrySource& symmetry, const std::string& referenceName,
                                  const char* title, const char* by) const;
-    //! THE COULOMB-FIT CHECK (policy CoulombFitResidual): the fit's J error, J_δ − J_fit, at \a d -- the seed's first density before the
-    //! SCF (\a when "seed"), the converged one after (\a when "converged").  WARNs over the accuracy target; skipped, saying so, when the
-    //! δ reference would not fit in memory.
+    //! THE COULOMB-FIT CHECK (policy CoulombFitResidual): the Gaussian fit's energy error at \a d, which the fitted Hartree term measures
+    //! against the exact Hartree energy (\c ErrorSource::CoulombFit) -- at the seed's first density before the SCF (\a when "seed") and the
+    //! converged one after (\a when "converged"), DFT and RI-J HF alike.  WARNs over the accuracy target, or when the basis cannot be measured.
     void CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d, const std::string& when);
+    //! The Coulomb fit basis \a route names, on this point's structure and orbital basis: read from its file, or generated as \a generated states.
+    std::shared_ptr<const BasisSet::rFIT_CD_ABS> MakeCoulombFit(const qchem::Hamiltonian::CoulombRoute& route, const GeneratedFitOptions& generated) const;
     std::string FitCaveat(double target) const;   //!< the mesh pilot's "meets" line on a Gaussian-fit Hartree: the fit's error is not the mesh's
     //! Does this run integrate on a mesh at all (a DFT model or a pseudopotential)?  HF has none: nothing to audit or climb.
     bool HasQuadratureMesh() const;
@@ -257,7 +260,7 @@ private:
     bool          itsGeometryPoint = false;   //!< built by a MoleculeSession: answers MatrixElements (\c Consumes)
     bool          itsPiloted       = false;   //!< the pilot ran (once per calculation: a later Converge keeps its mesh)
     bool          itsFitConfirmed  = false;   //!< the Coulomb-fit check ran on a converged density (once per calculation)
-    double        itsFitResidual   = -1.0;    //!< the latest Coulomb-fit check's J error (Ha); < 0 = not measured.  The mesh pilot's line cites it
+    std::optional<double> itsFitResidual;     //!< the latest Coulomb-fit check's error (Ha); empty = not measured.  The mesh pilot's line cites it
     MeshPilotCost itsPilotCost;
     //! \brief A SESSION STEP's carry -- the previous point's density, moved onto THIS basis by the model's \a rule -- filed in
     //! \c RestartedFrom: a warm start from the previous point, the atoms moved up to \a displacement bohr, with the electrons it holds here.
@@ -326,13 +329,13 @@ private:
     //! and inverse.  It owns no mesh, and this point's structure and basis never change, so it is a pure function of fixed inputs.
     qchem::Hamiltonian::CoulombFitSlot<double> itsCoulombFit;
     //! THE RUN HAMILTONIAN'S XC QUADRATURE AND δ FIT (with its Φ tables), filled when \c BuildGraph builds the run's Hamiltonian and handed
-    //! to every reference on the SAME mesh, ops and basis (the Coulomb-fit check, the Coulomb audit) so they do not rebuild them (OpenWork §4,
+    //! to every reference on the SAME mesh, ops and basis (the Coulomb audit's) so they do not rebuild them (OpenWork §4,
     //! lane S 2026-12-11: TeF6 built its (50, 17) mesh and tables 3 times).  Replaced at every \c BuildGraph, so a raised pilot rung or a
     //! session step never reads the last mesh's; a pure function of fixed inputs, never density state.
     std::shared_ptr<qchem::Hamiltonian::MolecularXCShare> itsXCShare;
     //! The point's ONE nuclear matrix (lane B 2026-12-13; user ruling Q2, "make sure that basisSet.MakeNuclear does not accidentally get
     //! called many time"): every all-electron Hamiltonian this point builds -- the run's, the seed's sibling, and the mesh
-    //! pilot's, the audits' and the Coulomb-fit check's references -- hands its Ven term this share, so V is built once per point (H2O LDA
+    //! pilot's and the audits' references -- hands its Ven term this share, so V is built once per point (H2O LDA
     //! dzvp built it 5 times before).  Made with the point: \c BasisView() and \c itsStructure never change after construction.
     std::shared_ptr<qchem::Hamiltonian::NuclearShare> itsNuclear=std::make_shared<qchem::Hamiltonian::NuclearShare>();
     //! A SALC run's UNSYMMETRIZED basis (the adapted one keeps it alive too; null without symmetry): its LMultiplets identify a saved

@@ -161,6 +161,11 @@ TEST(AtomSetup, OnlyOneAtomIsAdmitted)
 // The radial atom's Coulomb fit is its own exponent pool's (the fit-rung ladder), so a Gaussian fit FILE is refused by name, never ignored.
 TEST(AtomSetup, ACoulombFitFileIsRefused)
 {
+    {
+        RunOptions g; g.model=Model::LDA; g.generatedFit.lMax=4;
+        const auto r=AtomSetup::Admit(Atom(8,0), g);
+        ASSERT_FALSE(r); EXPECT_NE(r.Error().reason.find("coulomb.generated"),std::string::npos) << r.Error().reason;
+    }
     RunOptions o; o.model=Model::LDA; o.coulomb.auxBasis="A1_coul";
     const auto r=AtomSetup::Admit(Atom(8), o);
     ASSERT_FALSE(r);

@@ -1585,7 +1585,7 @@ TEST(HamiltonianForces, UnderAPseudopotentialEachTermsForceAtFixedDIsItsEnergysF
     }
 }
 
-TEST(HamiltonianForces, TheDunlapHartreesForceAtFixedDIsItsEnergysFiniteDifference)
+static void DunlapForceIsTheFiniteDifference(const Hamiltonian::CoulombRoute& coulomb, const GeneratedFitOptions& generated={})
 {
     // All-electron LDA water, DZVP, the default (Dunlap) Hartree: its force at the converged D frozen against the central difference of
     // its own energy entry, the fit re-solved at R ± h.  The fit is charge-constrained to the FIXED electron count N (user ruling
@@ -1593,7 +1593,7 @@ TEST(HamiltonianForces, TheDunlapHartreesForceAtFixedDIsItsEnergysFiniteDifferen
     // the gate this term could not have while the target was Tr(DS), which moved with the basis (2e-4 relative on water then).  Smooth
     // in R: at h = 1e-4 the h²/6 |E‴| is ≲ 1e-8, so 2e-6 (relative above 1).
     const Molecule h2o=GetMolecule("H2O");
-    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.model=Model::LDA, .coulomb={.auxBasis="A1_coul"}, .scf=AnyD(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();   // STATED (the δ default, user ruling 2026-11-22, would make the δ Hartree the subject)
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.model=Model::LDA, .coulomb=coulomb, .generatedFit=generated, .scf=AnyD(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();   // STATED (the δ default, user ruling 2026-11-22, would make the δ Hartree the subject)
     ASSERT_TRUE(c->IsConverged());
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
@@ -1619,6 +1619,12 @@ TEST(HamiltonianForces, TheDunlapHartreesForceAtFixedDIsItsEnergysFiniteDifferen
     }
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small (a sign would show)";
     EXPECT_LT(norm(sum), 1e-8) << "translation invariance";
+}
+TEST(HamiltonianForces, TheDunlapHartreesForceAtFixedDIsItsEnergysFiniteDifference) {DunlapForceIsTheFiniteDifference({.auxBasis="A1_coul"});}
+// The set an accuracy below 1e-5 takes: fit functions to l = 6, whose derivative reads l = 7.
+TEST(HamiltonianForces, OnAGeneratedFitTheHartreesForceAtFixedDIsItsEnergysFiniteDifference)
+{
+    DunlapForceIsTheFiniteDifference({.auxBasis=kGeneratedCoulombFit}, {.tau=1e-6, .lMax=6, .addedL=1});
 }
 
 // THE δ XC FORCE ON THE MOLECULAR BECKE MESH (lane B 2026-11-22; the molecular twin of the GPW free-Becke force, READY 4).  E_xc = Σ_g w_g

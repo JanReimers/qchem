@@ -64,6 +64,13 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rve
     SphData::Init(this->Cache().Primitives());   // the parent's primitive store (S5)
 }
 
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Cart::PGData& cartesian)
+    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
+{
+    for (const auto& [r, p] : std::views::zip(cartesian.radials, cartesian.pols)) comps.push_back({r, {{.p=p, .c=1.0}}});
+    SphData::Init(this->Cache().Primitives());   // the parent's primitive store (S5)
+}
+
 IrrepBasisSet::~IrrepBasisSet() {};
 
 // chi_i(r) = n_i * (sum_a c_a * monomial_a(r-R)) * radial(r).
@@ -111,5 +118,10 @@ EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, Reader* bsr, const 
     : Fit_IBS(), IrrepBasisSet(cache,bsr,cl), itsName(name) {};
 EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, Reader* bsr, const Structure* cl, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name)
     : Fit_IBS(std::move(projectionMesh)), IrrepBasisSet(cache,bsr,cl), itsName(name) {};
+EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const Cart::PGData& cartesian, const std::string& name)
+    : Fit_IBS(), IrrepBasisSet(cache,cartesian), itsName(name) {};
+
+CartesianEFit_IBS::CartesianEFit_IBS(const std::shared_ptr<BasisCache>& cache, const Cart::PGData& functions, std::unique_ptr<const FIT_CD_NonOrtho> fit)
+    : EFit_IBS(cache, functions, fit->Name()), itsCartesian(std::move(fit)) {};
 
 } //namespace qchem::BasisSet::Gaussian::PG_Spherical

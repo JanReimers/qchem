@@ -49,8 +49,8 @@ RunOptions AtomOptions(const RunOptions& asked)
     if (asked.exactExchange) refuse("xc.exactExchange", "a hybrid is a molecule's for now (the radial atom's XC factory builds no mixer)");
     if (asked.label!=def.label) refuse("label", "an atom names itself by its element in its own output");
     if (asked.lambdaMinColumn) refuse("lambdaMinColumn", "the per-iteration λmin column reads a molecule's orbital Hessian; the radial atom's is not built (MinimumCheckPlan M7) -- drop it");
-    if (!asked.coulomb.auxBasis.empty())
-        refuse("coulomb.auxBasis", "the radial atom's Coulomb fit is its own exponent pool's (the fit-rung ladder), not a Gaussian fit file");
+    if (!asked.coulomb.auxBasis.empty() || asked.generatedFit.AnyStated())
+        refuse("coulomb.auxBasis / coulomb.generated", "the radial atom's Coulomb fit is its own exponent pool's (the fit-rung ladder), not a Gaussian fit file");
     std::vector<policy::KindDefault> filled;
     if (!o.pp)
     {

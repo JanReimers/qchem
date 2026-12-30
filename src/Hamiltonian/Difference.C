@@ -112,7 +112,7 @@ public:
     struct ChannelAlong { std::vector<std::vector<double>> byTerm; double spectralNorm=0.0; };   //!< byTerm[k][t]
     std::vector<ChannelAlong> MakeAlong(const std::vector<mat_t<T>>& directions) const;
     std::size_t             GetNumTerms() const {return itsTerms.size();}
-    //! Only the terms that play \a r (the Coulomb-fit check's Hartree), and every term but those (a climb that leaves the Hartree out).
+    //! Only the terms that play \a r (an audit's Hartree), and every term but those (a climb that leaves the Hartree out).
     ΔH Restricted(TermRole r) const;
     ΔH Without   (TermRole r) const;
 
@@ -144,7 +144,7 @@ template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const ΔH<T>& a, const �
 
 //! \brief A HAMILTONIAN'S TERM ENERGIES AT ONE DENSITY MATRIX, AND NOTHING ELSE (user ruling 2026-12-21, option C: "For lane B: I agree with
 //! you (C)"): each term's roles, label, energy entries and own energy, no block.  Built by \c tHamiltonianAt::MakeTermEnergyValues for a
-//! client that compares ENERGIES only (the Coulomb-fit check's Hartree, the atom grid pilot, a mesh climb on |ΔE|): it pays for no Fock
+//! client that compares ENERGIES only (the atom grid pilot, a mesh climb on |ΔE|): it pays for no Fock
 //! block.  OPAQUE, as \c TermValues: a client subtracts another (\c operator-, an `Outcome<ΔE>`) and reads nothing else.
 class TermEnergyValues
 {
@@ -167,7 +167,7 @@ public:
     std::vector<TermΔE> MakeΔE() const;        //!< per term, in the first operand's term order
     double              MakeTotalΔE() const;   //!< Σ_t ΔE_t
     std::size_t         GetNumTerms() const {return itsTerms.size();}
-    //! Only the terms that play \a r (the Coulomb-fit check's Hartree), and every term but those (a climb that leaves the Hartree out).
+    //! Only the terms that play \a r (an audit's Hartree), and every term but those (a climb that leaves the Hartree out).
     ΔE Restricted(TermRole r) const;
     ΔE Without   (TermRole r) const;
 

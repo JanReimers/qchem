@@ -9,6 +9,8 @@ import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Gaussian.Point.Factory;             // BasisSet::Gaussian::Factory
 import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFileChecksum: a stated basis file's identity (report, fingerprint)
+import qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit;   // FitNotGenerated: why a set could not be made
+import qchem.GeneratedFitPolicy;      // GeneratedFitMemory: the fit's three-index RAM
 import qchem.BasisSet.CoulombMetricSolver;           // CoulombMetricNotPositive: a fit basis with no solvable metric
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // PG::SymmetryAdapt (the SALC builder)
@@ -39,7 +41,6 @@ import qchem.LASolver.Blocked;         // Blocked_LASolver, OrthoChoice: the run
 import qchem.Policy;                   // policy::Report: the pilot's decision files itself
 import qchem.ERI4MemoryPolicy;         // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
 import qchem.PartitionPolicy;          // PartitionForcesRefusal: Laqua's kink refuses forces
-import qchem.AuditFootprint;           // QueryAvailableMemory: the Coulomb-fit check's table budget
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem
@@ -255,12 +256,7 @@ void MoleculeCalculation::BuildHamiltonian()
     // run's slot is filled before the first Hamiltonian asks, so every Hamiltonian of this point reads the fit the policy named.  The
     // libcint engine has no DFT face (no fit pairs with it); its density-model run is refused where the Hamiltonian asks for one.
     if (qchem::Hamiltonian::UsesCoulombFitBasis(opts.coulomb) && !opts.coulomb.auxBasis.empty() && opts.molecule.engine==Engine::MnD)
-        (void)itsCoulombFit.GetOrFill([&]
-        {
-            namespace G=BasisSet::Gaussian;
-            return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(G::CoulombFitFromFile(opts.coulomb.auxBasis+".bsd", opts.coulomb.auxBasis,
-                itsStructure.get(), G::Engine::MnD, opts.molecule.angular==Angular::Spherical ? G::Angular::Spherical : G::Angular::Cartesian));
-        });
+        (void)itsCoulombFit.GetOrFill([&]{ return MakeCoulombFit(opts.coulomb, opts.generatedFit); });
     ham_t* ham=nullptr;   // adopted below (AdoptHamiltonian)
     {
         rpt::Scope hamiltonian("hamiltonian");
@@ -802,7 +798,39 @@ std::string RouteName(const qchem::Hamiltonian::CoulombRoute& c)
 }
 } //anon
 
-MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const qchem::Hamiltonian::CoulombRoute& stated) const
+std::shared_ptr<const BasisSet::rFIT_CD_ABS> MoleculeCalculation::MakeCoulombFit(const qchem::Hamiltonian::CoulombRoute& route,
+                                                                                 const GeneratedFitOptions& generated) const
+{
+    namespace G=BasisSet::Gaussian;
+    namespace rpt=qchem::report;
+    const auto& m=itsSetup->opts.molecule;
+    const G::Angular angular=m.angular==Angular::Spherical ? G::Angular::Spherical : G::Angular::Cartesian;
+    if (route.auxBasis!=kGeneratedCoulombFit)
+        return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(G::CoulombFitFromFile(route.auxBasis+".bsd", route.auxBasis, itsStructure.get(), G::Engine::MnD, angular));
+    rpt::Section made("generatedCoulombFit");
+    try
+    {
+        const auto t0=std::chrono::steady_clock::now();
+        std::shared_ptr<const BasisSet::rFIT_CD_ABS> fit(BasisSet::RequireDFT(BasisView(), "MoleculeCalculation::MakeCoulombFit")
+                                                             .CreateCDFitBasisSet(itsStructure.get(), {.generated=generated.Recipe()}));
+        const size_t nFit=fit->GetNumFunctions(), nOrbital=BasisView()->GetNumFunctions();
+        rpt::Set("tau", *generated.tau); rpt::Set("lMax", *generated.lMax); rpt::Set("addedL", *generated.addedL);
+        rpt::Set("nFunctions",  nFit);
+        rpt::Set("wallSeconds", std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count());
+        std::vector<size_t> blocks;
+        for (auto b : BasisView()->Iterate<BasisSet::Real_IBS>()) blocks.push_back(b->GetNumFunctions());
+        policy::GeneratedFitMemory(nFit, nOrbital, blocks, QueryResourceRoom());
+        return fit;
+    }
+    catch (const G::PG_Cart::FitNotGenerated& e)
+    {
+        policy::Refuse("GeneratedCoulombFit", "coulomb.auxBasis \"generated\"", std::string(e.what())+" -- To fix this, please change the named setting "
+                       "under coulomb.generated, or state a fit file");
+    }
+}
+
+MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const qchem::Hamiltonian::CoulombRoute& stated,
+                                                                          const GeneratedFitOptions& generated) const
 {
     namespace rpt=qchem::report;
     namespace H=qchem::Hamiltonian;
@@ -821,9 +849,13 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
         throw std::invalid_argument("qchem::MoleculeCalculation::CoulombAudit: the reference route is refused -- "+a.Error());
     if (H::UsesCoulombFitBasis(reference) && reference.auxBasis.empty())
         throw std::invalid_argument("qchem::MoleculeCalculation::CoulombAudit: a Gaussian-fit reference must state its auxBasis (no policy names it here)");
+    const bool referenceIsGenerated = H::UsesCoulombFitBasis(reference) && reference.auxBasis==kGeneratedCoulombFit;
+    if (referenceIsGenerated && !generated.AllStated())
+        throw std::invalid_argument("qchem::MoleculeCalculation::CoulombAudit: a generated reference states tau, lMax and addedL (no policy chooses them here)");
     const qchem::ChargeDensity::rDM_CD* d=StageDensity();
     CoulombAuditResult R;
     R.reference=RouteName(reference);
+    if (referenceIsGenerated) R.reference+=std::format(" (tau {:g}, lMax {}, addedL {})", *generated.tau, *generated.lMax, *generated.addedL);
     const auto t0=std::chrono::steady_clock::now();
     {
         // A REFERENCE RUN, as MeshAudit's: its mesh, fit and policy rows go to a nested run, under its own `hamiltonian` (B1).  RAII: an
@@ -832,13 +864,7 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
         rpt::Scope hamiltonian("hamiltonian");
         H::CoulombFitSlot<double> slot;   // the reference's own fit, if it has one; never the run's
         if (H::UsesCoulombFitBasis(reference))
-            (void)slot.GetOrFill([&]
-            {
-                namespace G=BasisSet::Gaussian;
-                const auto& m=itsSetup->opts.molecule;
-                return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(G::CoulombFitFromFile(reference.auxBasis+".bsd", reference.auxBasis, itsStructure.get(),
-                    G::Engine::MnD, m.angular==Angular::Spherical ? G::Angular::Spherical : G::Angular::Cartesian));
-            });
+            (void)slot.GetOrFill([&]{ return MakeCoulombFit(reference, generated); });
         const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, reference, slot, itsMeshSymmetry.get(), itsXCShare));
         Ham()->RefreshForDensity(BasisView(), d);
         ref->RefreshForDensity(BasisView(), d);
@@ -908,13 +934,10 @@ catch (const BasisSet::CoulombMetricNotPositive& e) {policy::RefuseCoulombFitMet
 
 // THE COULOMB-FIT CHECK (policy CoulombFitResidual; OpenWork "The Coulomb-fit default is a hidden policy", lane S 2026-11-21; the
 // controller's ruling the same day: warn BEFORE the SCF on the seed, confirm on the converged density).  A Dunlap (robust) fit's energy
-// error is the self-energy of its residual r = rho - rho~: J_fit = J - (r|r)/2, second order and one-signed, so J_delta - J_fit >= 0 up
-// to the delta route's own error.  The delta route (rho on the XC mesh, radial Poisson, lMax 16) is mesh-converged to uHa on the molecules
-// measured (water LDA dzvp 150/47: 2 uHa, Hamiltonian/Types.C ResolvedLMax), three orders below the mHa a mismatched fit costs (OH- /
-// H2O on DZVP-MOLOPT-GTH: 1.9 / 4.4 mHa).  So ONE delta J at the same D estimates the fit's error; it WARNs over the run's energy target.
-// COST: one reference Hamiltonian on the run's mesh (its delta basis tabulates every function at every point) and one refresh -- about
-// one SCF iteration of the default (delta) XC route.  The table is the one silly cost: skipped, saying so, when it would not fit in
-// a quarter of the memory available.
+// error is the self-energy of its residual: E_fit = E_H - (r|r)/2, one-signed.  The fitted Hartree term measures it exactly (Fitting::ExactHartree,
+// the iteration log's fit/eps), so this asks the run's own Hamiltonian for its energy at d.  Until lane H 2026-12-29 it compared with a delta-route J,
+// whose mesh error (up to 1.3 mHa, GeneratedFitBasis.md section 6) is larger than a generated fit's own.
+// COST: one refresh and one energy pass, about one SCF iteration's.
 // The mesh pilot sizes the MESH: a Gaussian fit's Hartree does not move with the mesh, so "both axes meet the target" says nothing about it
 // (controller 2026-11-22: TeF6 / SF6 settled at (80, 29) while the energy was 4-11 mHa low).  On a fit route the pilot's line says so,
 // with the CoulombFitResidual check's latest number when there is one.
@@ -924,74 +947,47 @@ std::string MoleculeCalculation::FitCaveat(double target) const
     if (!HasQuadratureMesh() || !qchem::Hamiltonian::UsesCoulombFitBasis(c)) return "";
     std::ostringstream os;
     os<<" on the MESH's error; the "<<c.auxBasis<<" Coulomb fit's own J error is not on the mesh";
-    if (itsFitResidual>=0.0)
-        os<<std::scientific<<std::setprecision(3)<<" ("<<itsFitResidual<<" Ha"<<(itsFitResidual>target ? ", OVER the target: the energy does NOT meet it" : ", within the target")<<")";
+    if (itsFitResidual)
+        os<<std::scientific<<std::setprecision(3)<<" ("<<*itsFitResidual<<" Ha"<<(!(*itsFitResidual<=target) ? ", OVER the target: the energy does NOT meet it" : ", within the target")<<")";
     else os<<" (unmeasured: see CoulombFitResidual)";
     return os.str();
 }
 
 void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d, const std::string& when)
 {
-    namespace rpt=qchem::report;
-    namespace H=qchem::Hamiltonian;
     const RunOptions& opts=itsSetup->opts;
-    if (!d || !HasQuadratureMesh() || !H::UsesCoulombFitBasis(opts.coulomb)) return;
-    const size_t nAtoms=itsStructure->GetNumAtoms(), nFun=BasisView()->GetNumFunctions();
-    // The predicted delta table: points ~ atoms x radial x the angular rule's (L+1)^2/3 (Lebedev), x functions x 8 bytes.
-    const double L=itsSetup->quadratureMesh.angularDegree;
-    const double points=double(nAtoms)*itsSetup->quadratureMesh.nRadial*(L+1.0)*(L+1.0)/3.0;
-    const double bytes=points*double(nFun)*sizeof(double);
-    const double target=opts.accuracy.Target(ClientConsumes::Energy, nAtoms);
-    const std::string tag="[coulomb fit] ";
-    const AvailableMemory avail=QueryAvailableMemory();
-    if (bytes>0.25*avail.bytes)
+    if (!d || !qchem::Hamiltonian::UsesCoulombFitBasis(opts.coulomb)) return;
+    const std::string fit="the "+opts.coulomb.auxBasis+" Coulomb fit";
+    const auto t0=std::chrono::steady_clock::now();
+    const std::optional<double> error=Ham()->RefreshFor(BasisView(), d).GetTotalEnergy().ErrorEstimate(ErrorSource::CoulombFit);   // the basis: HF's exchange builds over all blocks
+    const double wall=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+    itsFitResidual=error;
+    if (!error)
     {
-        std::cout<<tag<<when<<": the delta-J check is SKIPPED -- its table ("<<bytes/1e9<<" GB) exceeds a quarter of the memory available ("
-                 <<avail.bytes/1e9<<" GB); the "<<opts.coulomb.auxBasis<<" fit's error is unmeasured"<<std::endl;
-        policy::Report("CoulombFitResidual", "the "+when+" check of the "+opts.coulomb.auxBasis+" Coulomb fit is skipped", policy::Verdict::Warn,
-                       "one delta J needs a table of every function at every mesh point, predicted "+std::to_string(bytes/1e9)+" GB against "
-                       +std::to_string(avail.bytes/1e9)+" GB available ("+avail.source+"); the fit's J error is unmeasured -- state coulomb.fit "
-                       "Delta to run on the mesh route itself", policy::Cost{.memoryBytes=bytes});
+        std::cout<<"[coulomb fit] "<<when<<" density: "<<fit<<"'s error is UNMEASURED (orbitals above l = 4)"<<std::endl;
+        policy::Report("CoulombFitResidual", fit+"'s error at the "+when+" density is unmeasured", policy::Verdict::Warn,
+                       "the exact Hartree energy's tables stop at orbital l = 4, and this basis goes higher -- the postSCF action coulombAudit "
+                       "{\"route\":\"Exact\"} measures it against the four-centre J");
         return;
     }
-    const auto t0=std::chrono::steady_clock::now();
-    double Jfit=0.0, Jdelta=0.0, residual=0.0;   // residual = J_delta − J_fit, the Hartree terms' ΔE as the pairing reads it
-    {
-        // A REFERENCE RUN: the delta reference's mesh and term reports go to a nested run, under its own `hamiltonian` (B1), so this
-        // run's `hamiltonian` keeps describing what it USED.
-        rpt::SubRun run("coulomb fit check "+when, "coulombFitCheck", {{"when", when}, {"reference", "delta"}});
-        rpt::Scope hamiltonian("hamiltonian");
-        H::CoulombRoute deltaRoute=opts.coulomb; deltaRoute.fit=H::CoulombFit::Delta; deltaRoute.auxBasis.clear();
-        deltaRoute.metric=H::CoulombMetric::Auto; deltaRoute.constraint=H::ChargeConstraint::Auto;   // the Gaussian fit's axes (V-FIT-AXES) are not the δ route's
-        const H::CoulombFitSlot<double> none;   // the delta route reads no fit basis
-        const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, deltaRoute, none, nullptr, itsXCShare));   // the run's mesh + Φ
-        const H::TermEnergyValues eDelta=ref->RefreshFor(BasisView(), d).MakeTermEnergyValues();
-        // a read of the run's own Hartree at d (every iteration refreshes it again); energies only (user ruling 2026-12-21)
-        const auto diff=eDelta-Ham()->RefreshFor(BasisView(), d).MakeTermEnergyValues();
-        if (!diff) throw std::logic_error("MoleculeCalculation::CheckCoulombFit: the delta route's Hamiltonian does not pair with the run's: "+diff.Error().details);
-        const H::ΔE dJ=diff->Restricted(H::TermRole::Hartree);
-        if (dJ.GetNumTerms()==0) throw std::logic_error("MoleculeCalculation::CheckCoulombFit: a density model's Hamiltonian has no Hartree term");
-        for (const auto& t : dJ.MakeΔE()) Jdelta+=t.E;
-        residual=dJ.MakeTotalΔE();
-        Jfit=Jdelta-residual;
-    }
-    const double wall=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
-    itsFitResidual=std::fabs(residual);
-    const bool over=std::fabs(residual)>target;
+    const double target=opts.accuracy.Target(ClientConsumes::Energy, itsStructure->GetNumAtoms());
+    const bool hasTarget=target>0.0, over=hasTarget && !(*error<=target);   // accuracy 0 states no target; a NaN is over
+    std::ostringstream E; E<<std::scientific<<std::setprecision(3)<<*error<<" Ha";
+    std::ostringstream T; T<<std::scientific<<std::setprecision(3)<<target<<" Ha";
     qchem::FormatGuard keep(std::cout);
-    std::cout<<tag<<when<<" density: J("<<opts.coulomb.auxBasis<<" fit) "<<std::setprecision(10)<<Jfit<<"  J(delta) "<<Jdelta
-             <<"  residual self-energy "<<std::scientific<<std::setprecision(3)<<residual<<" Ha against the target "<<target
-             <<(over ? "  WARNING: over the target" : "  meets")<<"  ("<<std::fixed<<std::setprecision(2)<<wall<<" s)"<<std::endl;
-    const rpt::json detail={{"when",when},{"auxBasis",opts.coulomb.auxBasis},{"Jfit",Jfit},{"Jdelta",Jdelta},{"residual",residual},{"target",target},
-                            {"predictedTableBytes",bytes}};
-    policy::Report("CoulombFitResidual",
-                   "the "+opts.coulomb.auxBasis+" Coulomb fit at the "+when+" density: J error "+std::to_string(residual)+" Ha"+(over ? ", over the target" : ""),
+    std::cout<<"[coulomb fit] "<<when<<" density: "<<fit<<" is "<<E.str()<<" below the exact Hartree energy";
+    if (hasTarget) std::cout<<", against the target "<<T.str()<<(over ? "  WARNING: over the target" : "  meets");
+    std::cout<<"  ("<<std::fixed<<std::setprecision(2)<<wall<<" s)"<<std::endl;
+    const std::string remedy = opts.coulomb.auxBasis==kGeneratedCoulombFit
+        ? "state a larger coulomb.generated.lMax or a smaller coulomb.generated.tau (an addedL of 2 may help), or coulomb.fit Delta"
+        : "state coulomb.auxBasis \"generated\" (a fit set made from the orbital basis), or coulomb.fit Delta (rho on the XC mesh)";
+    policy::Report("CoulombFitResidual", fit+" at the "+when+" density: error "+E.str()+(over ? ", over the target" : ""),
                    over ? policy::Verdict::Warn : policy::Verdict::Choose,
-                   over ? "the fit's residual self-energy (J_delta - J_fit) exceeds the energy target "+std::to_string(target)+" Ha, so the energy "
-                          "is that far LOW whatever the mesh does; the run goes on -- state coulomb.fit Delta (rho on the XC mesh) or a larger "
-                          "coulomb.auxBasis for an answer within the target"
-                        : "one delta-route J at the same density: the fit's residual self-energy is within the energy target",
-                   policy::Cost{.wallSeconds=wall, .memoryBytes=bytes}, detail);
+                   over ? "the exact Hartree energy less the fitted one exceeds the energy target "+T.str()+", so the energy is that far LOW whatever "
+                          "the mesh does; the run goes on -- "+remedy
+                        : hasTarget ? "the exact Hartree energy less the fitted one at the same density is within the energy target"
+                                    : "the exact Hartree energy less the fitted one at the same density (accuracy 0: no target)",
+                   policy::Cost{.wallSeconds=wall}, {{"when",when},{"auxBasis",opts.coulomb.auxBasis},{"error",*error},{"target",target}});
 }
 
 //! A pseudopotential run has a mesh exactly when its model does: an HF+PP run's PP terms are closed form on a Gaussian block (policy

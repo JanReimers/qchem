@@ -610,7 +610,7 @@ RunOptions SolidOptions(const RunOptions& asked)
     if (!(asked.atom==def.atom))         refuse("the `atom` block", "it holds the radial atom's options -- drop it");
     if (asked.xalpha!=def.xalpha)        refuse("xalpha", "a periodic run is LDA or PADE; Xalpha is the molecular facade's");
     if (asked.exactExchange)             refuse("xc.exactExchange", "a hybrid's exact exchange is a molecule's (no periodic exact exchange)");
-    if (!(asked.coulomb==def.coulomb))   refuse("coulomb", "a periodic run's Hartree route is its density ball, not a stated route");
+    if (!(asked.coulomb==def.coulomb) || asked.generatedFit.AnyStated()) refuse("coulomb", "a periodic run's Hartree route is its density ball, not a stated route");
     if (asked.lambdaMinColumn)           refuse("lambdaMinColumn", "the per-iteration λmin column reads a molecule's orbital Hessian; a periodic run's is not built (MinimumCheckPlan M6) -- drop it");
     if (!(asked.symmetryTol>0.0)) policy::RefuseAs("SymmetryTol", "symmetryTol must be > 0 (bohr) -- To fix this, please state a positive tolerance");
     std::vector<policy::KindDefault> filled;

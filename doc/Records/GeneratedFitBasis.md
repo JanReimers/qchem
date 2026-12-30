@@ -281,7 +281,7 @@ Our own ladder cut to l ≤ 3 and l ≤ 4, at r5:
 ## 5a. The generator in the library
 
 `qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit` (`src/BasisSet/Gaussian/PG_Cart/AtomicCholeskyFit.C`), 2026-12-26.  Input: one element's
-orbital LMultiplets, τ and the l cap.  Output: fit LMultiplets, in the convention of a basis file.  It knows no molecule, density, SCF or deck, and nothing calls it yet.
+orbital LMultiplets, τ and the l cap.  Output: fit LMultiplets, in the convention of a basis file.  It knows no molecule, density, SCF or deck; a run reaches it through the fit factory (section 12).
 
 - **The integrals.**  The product of two contracted functions on one centre is itself a Cartesian contracted function, so the four-centre
   (μν|λσ) of one atom IS our two-centre fit metric over the candidate products.  No four-centre code is involved.
@@ -363,7 +363,7 @@ Data and scripts: `~/Code/qchem6-runs/Q2/fitbasis/metric/` (`dump.py`, `judge.py
 - **Short tier against land168**: no energy moved by 1e-10 Ha; five iteration counts moved (40→39, 20→19, 22→21, 13→15, 26→25), all molecules with a Coulomb fit, four of them O₂.
   Judged roundoff: random nudges of 1e-15 (relative) on the new metric's elements, four seeds, move the same five counts by as much or more, at the same energies to 1e-10 Ha.
 - **Still on the store**: the overlap metric of the same block (`MakeOverlap2C`), which a Coulomb fit builds when a field is projected (`InvOverlap` in `ConstrainedFF::ProjectField`):
-  0.44 GB and 22 s on this set.  The spherical fit block keeps no store but rebuilds its tables per element; not measured.
+  0.44 GB and 22 s on this set.  A spherical FILE set still builds its metric element by element, once; a generated one uses the Cartesian block's (section 12).
 
 ## 6. How to certify a rung
 
@@ -433,7 +433,7 @@ Candidate / exact; below 1 it reads LOW, the dangerous side:
 | the next rung's gain | E_RI(tighter τ) − E_RI: a lower bound | 0 | 0.19 | 1.0 | always |
 | the largest set's gain | E_RI(+2, l ≤ 6, τ 1e-7) − E_RI: a lower bound | 0 | 0.94 | 1.0 | always |
 
-- **Why `CoulombFitResidual` fails**: it solves the mesh Poisson for the WHOLE ρ and subtracts the fit, so it carries the mesh's error on the whole ρ.  On the generated sets that
+- **Why the old `CoulombFitResidual` failed** (replaced 2026-12-29, section 12): it solved the mesh Poisson for the WHOLE ρ and subtracted the fit, so it carried the mesh's error on the whole ρ.  On the generated sets that
   error is all it shows: −1e-3 (H₂O AE) to −0.46 Ha (TeF₆ AE) on (50, 194), −1.8e-4 to −7.1e-2 on (80, 434), whatever the set, and mostly of the wrong sign.
   These are this script's meshes; our own δ mesh does better (the Q2 table below) but fails the same way.
 - **The repair is to feed the same solver Δρ instead of ρ.**  Then the mesh error is a few per cent of δE, not a fixed amount of E_H.  It costs one more sampling of the fitted density.
@@ -466,8 +466,7 @@ fixed-D error in the Q2 logs, that measure is off by more than the target:
 | `CoulombFitResidual`, ε 1e-5 runs | 1.26e-4 | 1.37e-4 | 3.66e-4 | 4.25e-3 | 1.77e-3 | 1.01e-2 |
 | same, ε 1e-6 runs | 1.26e-4 | 1.37e-4 | 3.66e-4 | 2.89e-3 | 1.40e-3 | 1.01e-2 |
 
-It mostly over-reads (by 3e-6 to 1.3e-3), so the pilot would keep climbing past the target; on SF₆ at 1e-6 it reads slightly LOW.  It is fine for its present job, a warning
-about millihartree misses.  The step between two rungs is not a safe substitute: on SF₆ r3 → r4 moves 1.8e-6 while 1.2e-5 is still missing,
+It mostly over-read (by 3e-6 to 1.3e-3), so the pilot would have kept climbing past the target; on SF₆ at 1e-6 it read slightly LOW.  The step between two rungs is not a safe substitute: on SF₆ r3 → r4 moves 1.8e-6 while 1.2e-5 is still missing,
 because S needs l > 4.
 
 ## 7. Limits of this record, and flags
@@ -650,3 +649,22 @@ The charge missed is between atoms, and nearly all of it is p × p (P₄ 6.9e-6 
 - **Copying the outermost p exponent as well** is still "copy the exponents we know", with no table.  Tried on six (`scripts/fit_parent_probe.py`, l ≤ 6, to d): H₂O 7.3e-7 → 5.2e-7 (+40 % functions),
   SF₆ 1.4e-7 → 4.7e-8 (+15 %), C₅H₁₂ 3.5e-6 → 9.9e-7 (+50 %), TeF₆ AE 1.1e-7 → 8.6e-8 (+11 %).  To d and f, TeF₆ AE gets worse (4.4e-7) and C₅H₁₂'s metric fails the Cholesky.
   **Not adopted: it changes the ruled rule, so it is the user's call**, and it matters only at ε = 1e-6.
+
+## 12. In a run (step 4c, landing 1; lane H 2026-12-29)
+
+- **How to ask for it**: `coulomb.auxBasis "generated"`, or the block `coulomb.generated {tau, lMax, addedL}` (`doc/InputDeck.md`).  It is not the default of anything: an unnamed Auxiliary fit is
+  still the A2 file (a later question for the user).
+- **Who decides what**: the policy `GeneratedCoulombFit` (`src/Calculation/GeneratedFitPolicy.C`) turns the accuracy into τ and the l cap by section 8's two lines, and a stated value wins; the added l
+  is 1 unless stated.  The numbers reach the basis as `FitRecipe_CD::generated`, and the Cartesian Gaussian set makes the fit from its own functions, after any trim.  A second policy,
+  `GeneratedCoulombFitMemory`, compares the size of the three-index integrals with the machine's memory.
+- **Refused by name**: libcint, atoms, solids.
+- **Spherical orbitals** (landing 3, lane H 2026-12-29) take the SAME set, whole Cartesian products: a pure harmonic would drop the r²d and r⁴s parts of a d×d product.  The spherical family holds each
+  function as one monomial instead of a harmonic (`PG_Spherical::CartesianEFit_IBS`), so its three-centre integrals take the set unchanged, and the metric is the Cartesian block's own table.  H₂O DZVP
+  all-electron LDA at ε 1e-5: error 2.63e-6 Ha (Cartesian orbitals 2.64e-6); GTH-MOLOPT at τ 1e-6 on the exact-J density 6.4e-7 Ha (Cartesian 6.4e-7).  The imposed-symmetry run gives the free run's energy
+  to 1e-10 Ha in both forms.  No Hartree force yet, as for every spherical fit.
+- **Checked** (H₂O, DZVP all-electron, LDA, ε 1e-5): at the exact-J run's own D the fit is below the exact E_H by under 4e-6 Ha (with GTH-MOLOPT 6.4e-7), and a tighter τ only lowers the error; its own SCF
+  agrees with the exact-J one within the 3e-5 target, for LDA and for HF.  The Hartree force at fixed D is the finite difference of the fitted energy at l ≤ 6.
+- **The run checks its fit exactly** (landing 2, lane H 2026-12-29): `CoulombFitResidual` now reads the fitted Hartree term's own error (section 6) at the seed and the converged density, in place of the
+  delta-route J.  That check called this H₂O run 3.4e-5 Ha "over the target", its own mesh error; the exact one reads 2.6e-6, as `coulombAudit` against the four-centre J does.
+  It costs 0.02 to 0.05 s there instead of 0.5 s, builds no reference Hamiltonian, and covers RI-J HF, which had no check.  Orbitals above l = 4 (no shipped basis has any) are reported as unmeasured.
+- **Known cost**: a geometry run makes the set again at every point, though it depends on the elements only.

@@ -1030,6 +1030,9 @@ std::shared_ptr<const StreamFold> Orbital_IBS::MakeStreamFold(const std::vector<
 //
 //  Fit PG basis set.
 //
+EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets, const std::string& name)
+: Fit_IBS(), IrrepBasisSet(cache,lMultiplets), itsName(name)
+{};
 EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, Reader* bsr, const Structure* cl, const std::string& name)
 : Fit_IBS(), IrrepBasisSet(cache,bsr,cl), itsName(name)
 {};

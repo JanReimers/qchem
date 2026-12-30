@@ -154,7 +154,7 @@ template <class Calc, class SetupT> static void ConvergeNonPeriodic(const std::f
             {
                 if (a.kind!=RunSpec::PostAction::Kind::CoulombAudit) throw std::logic_error("deck: a molecule's postSCF reached "+pr.action);
                 MoleculeCalculation::CoulombAuditResult A;
-                { qchem::report::Section sec("coulombAudit"); A=calc->CoulombAudit(a.coulombReference); }
+                { qchem::report::Section sec("coulombAudit"); A=calc->CoulombAudit(a.coulombReference, a.coulombReferenceFit); }
                 rj["reference"]=A.reference; rj["EH_run"]=A.EH_run; rj["EH_ref"]=A.EH_ref; rj["dE_H"]=A.ΔE_H; rj["maxAbsDJ"]=A.maxAbsΔJ;
                 rj["wallSeconds"]=A.wallSeconds;
                 std::ostringstream os; os<<std::scientific<<std::setprecision(4)<<"vs "<<A.reference<<": dE_H "<<A.ΔE_H<<" Ha, max|dJ_ij| "<<A.maxAbsΔJ

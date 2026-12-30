@@ -138,6 +138,13 @@ bool ProvidesDFTIntegrals(Engine engine)
         return new PG_Cart::BasisSet(&reader, cl);
     }
 
+    int CoulombIntegralLMax(Engine engine)
+    {
+        if (engine==Engine::LibCint)
+            throw std::invalid_argument("CoulombIntegralLMax: the libcint orbital blocks have no DFT face, so no Coulomb fit pairs with them");
+        return PG_Cart::BasisSet::CoulombIntegralLMax();
+    }
+
     rFIT_CD_ABS* CoulombFitFromFile(const std::string& bsdFile, const std::string& name, const Structure* cl, Engine engine, Angular angular)
     {
         if (engine==Engine::LibCint)

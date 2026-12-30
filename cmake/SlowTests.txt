@@ -12,6 +12,7 @@
 ACBN0Occupancy.GPW_Si_k222_Matrix_IsAFunctionOfTheDensity | twin not checked
 AtomOrbitals.PartnersAreOrthonormal | twin not checked
 AtomicCholeskyFit.EveryElementsSetIsTheReferences | twin not checked
+AtomicCholeskyFit.TheFactoryMakesTheGeneratorsSetOnEveryAtom | twin: AtomicCholeskyFit.ATrimmedBasisMakesTheFitOfWhatIsLeft
 AtomicCholeskyFit.TheFixedDensityErrorsAreTheReferencesOnWaterPP | twin not checked
 AuditFootprint.APostSCFAuditThatCannotFitIsRefusedAndTheRunStands | twin not checked
 AuditFootprint.ASavedStateThatNoLongerFitsIsRefusedAtTheRestartAndViewDoors | twin not checked
@@ -213,6 +214,7 @@ HamiltonianForces.OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDiffer
 HamiltonianForces.OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDifference_DMultiplet | twin not checked
 HamiltonianForces.OnAGPWBasisTheUForceAtFixedDIsItsEnergysFiniteDifference_Pol | twin not checked
 HamiltonianForces.OnAGPWBlockEveryTermWithoutAPullbackNamesItself | twin not checked
+HamiltonianForces.OnAGeneratedFitTheHartreesForceAtFixedDIsItsEnergysFiniteDifference | no twin
 HamiltonianForces.OnPlaneWavesTheWholeForceIsTheFiniteDifferenceOfTheReconvergedEnergy | twin not checked
 HamiltonianForces.OnRealTRIMBlocksAtK222EachTermsForceAndVirialAtFixedDAreItsEnergysFiniteDifference | twin not checked
 HamiltonianForces.OneSitesMultipoleHartreeHIsItsEnergysDGradient | twin not checked
@@ -240,6 +242,8 @@ LatticeMesh.BeckeSiteIntegralsSumToTheTotal | twin not checked
 LatticeSeries.TheLocalGaussianBuildsOneHermite3PerExponentSetTriple | twin not checked
 LatticeSeries.TheRResolvedRouteEqualsThePerKRoute_MnO | twin: LatticeSeries.TheRResolvedRouteEqualsThePerKRoute_Si
 LatticeSeries.TheSetBlockedLocalGaussianEqualsThePerFunctionKernel_WaterMolopt | twin not checked
+MOLOPT_H2O.Sph_GeneratedRIJ_LDA_eqExactJAtFixedD | twin: CoulombFitCheck.IsTheErrorAgainstTheFourCentreJ
+MOLOPT_H2O.GeneratedRIJ_LDA_eqExactJAtFixedD | twin: DZVP_H2O.GeneratedRIJ_LDA_eqExactJ
 MOLOPT_H2O.HF_MatchesPySCF | twin not checked
 MOLOPT_H2O.Sph_HF_MatchesPySCF | twin not checked
 MOLOPT_Hydroxide.Sph_DeltaFit_LDA_KeepsItsChargeVsPySCF | twin not checked

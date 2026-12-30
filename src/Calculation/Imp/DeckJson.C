@@ -91,6 +91,29 @@ void CoulombGridFromJson(Fields& f, Hamiltonian::CoulombRoute& c, const std::str
                                  +" -- To fix this, please state a count >= 0 (0 = the route's own)");
 }
 
+//! `coulomb.generated`, and a coulombAudit reference's: how a Coulomb fit set is made from the orbital basis.  A setting left out (or null) is
+//! the accuracy's to choose.
+GeneratedFitOptions GeneratedFitFromJson(const json& j, const std::string& path)
+{
+    Fields f(j,path);
+    GeneratedFitOptions g;
+    auto read=[&]<class T>(const char* key, std::optional<T>& to)
+    {
+        if (j.contains(key) && !j.at(key).is_null()) { T x{}; f.Get(key,x); to=x; } else f.At(key);
+    };
+    read("tau",g.tau); read("lMax",g.lMax); read("addedL",g.addedL);
+    f.Done();
+    return g;
+}
+json GeneratedFitJson(const GeneratedFitOptions& g)
+{
+    json j=json::object();
+    if (g.tau)    j["tau"]   =*g.tau;
+    if (g.lMax)   j["lMax"]  =*g.lMax;
+    if (g.addedL) j["addedL"]=*g.addedL;
+    return j;
+}
+
 using BasisSet::Gaussian::CellImages;
 using ChargeDensity::SeedStrategy;
 using AccType = SCFAccelerators::Type;
@@ -931,6 +954,15 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     {
         Fields cf(f.At("coulomb"),"coulomb"); cf.GetEnum("route",o.coulomb.route,kHartreeRoute); cf.GetEnum("fit",o.coulomb.fit,kCoulFit); cf.Get("auxBasis",o.coulomb.auxBasis); cf.GetEnum("solver",o.coulomb.solver,kCoulSolver);
         cf.GetEnum("metric",o.coulomb.metric,kCoulMetric); cf.GetEnum("constraint",o.coulomb.constraint,kCoulConstraint);   // V-FIT-AXES
+        if (j.at("coulomb").contains("generated"))
+        {
+            o.generatedFit=GeneratedFitFromJson(cf.At("generated"), "coulomb.generated");
+            if (o.coulomb.auxBasis.empty()) o.coulomb.auxBasis=kGeneratedCoulombFit;   // the block names its set, `{}` included
+            else if (o.coulomb.auxBasis!=kGeneratedCoulombFit)
+                throw std::runtime_error("deck: 'coulomb.generated' beside coulomb.auxBasis \""+o.coulomb.auxBasis+"\" -- that file is read as it is; "
+                                         "To fix this, please drop one of the two");
+        }
+        else cf.At("generated");
         CoulombGridFromJson(cf, o.coulomb, "coulomb"); cf.Done();
     }
     else f.At("coulomb");
@@ -1045,6 +1077,7 @@ json PostJson(const PostAction& a)
     case PostAction::Kind::CoulombAudit:
         p={{"route",NameOf(a.coulombReference.route,kHartreeRoute)},{"fit",NameOf(a.coulombReference.fit,kCoulFit)},{"auxBasis",a.coulombReference.auxBasis},
            {"lMax",a.coulombReference.lMax},{"nRadial",a.coulombReference.nRadial}};
+        if (a.coulombReferenceFit.AnyStated()) p["generated"]=GeneratedFitJson(a.coulombReferenceFit);   // only when stated
         break;
     }
     return json::object({{PostName(a.kind),p}});
@@ -1127,6 +1160,12 @@ PostAction PostFromJson(const json& j, const std::string& path)
         a.kind=PostAction::Kind::CoulombAudit;
         f.GetEnum("route",a.coulombReference.route,kHartreeRoute); f.GetEnum("fit",a.coulombReference.fit,kCoulFit); f.Get("auxBasis",a.coulombReference.auxBasis);
         CoulombGridFromJson(f, a.coulombReference, path+".coulombAudit");
+        if (body.contains("generated")) a.coulombReferenceFit=GeneratedFitFromJson(f.At("generated"), path+".coulombAudit.generated");
+        else f.At("generated");
+        const bool referenceIsGenerated = a.coulombReference.auxBasis==kGeneratedCoulombFit;
+        if (referenceIsGenerated ? !a.coulombReferenceFit.AllStated() : a.coulombReferenceFit.AnyStated())
+            throw std::runtime_error("deck: '"+path+".coulombAudit' -- a generated reference states auxBasis \"generated\" and all of generated.tau, "
+                                     "generated.lMax and generated.addedL (no policy chooses in an audit)");
         if (a.coulombReference.route==Hamiltonian::HartreeRoute::Auto)
             throw std::runtime_error("deck: '"+path+".coulombAudit.route' Auto -- an audit's reference is STATED (no policy runs in an audit): Exact (the "
                                      "four-centre J, the default) or Fit with its fit (and auxBasis)");
@@ -1273,6 +1312,7 @@ static json NonPeriodicJson(const RunOptions& o, RunKind kind)
         j["coulomb"]={{"route",NameOf(o.coulomb.route,kHartreeRoute)},{"fit",NameOf(o.coulomb.fit,kCoulFit)},{"auxBasis",o.coulomb.auxBasis},{"solver",NameOf(o.coulomb.solver,kCoulSolver)},
                      {"metric",NameOf(o.coulomb.metric,kCoulMetric)},{"constraint",NameOf(o.coulomb.constraint,kCoulConstraint)},
                      {"lMax",o.coulomb.lMax},{"nRadial",o.coulomb.nRadial}};
+        if (o.generatedFit.AnyStated()) j["coulomb"]["generated"]=GeneratedFitJson(o.generatedFit);   // only what is stated: the rest is the accuracy's
         j.update({{"multiplicity",o.multiplicity},
                   {"imposeSymmetry",o.imposeSymmetry},{"symmetryTol",o.symmetryTol},{"label",o.label},{"saveStateTo",o.saveStateTo}});
     }

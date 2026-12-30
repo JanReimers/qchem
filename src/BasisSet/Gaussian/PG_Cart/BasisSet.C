@@ -279,6 +279,9 @@ public:
     EFit_IBS(const std::shared_ptr<BasisCache>& cache, Reader *, const Structure *, const std::string& name);                            //!< the Coulomb fit: no mesh
     EFit_IBS(const std::shared_ptr<BasisCache>& cache, Reader *, const Structure *, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name); //!< the Vxc fit: the run's quadrature mesh
 
+    //! The Coulomb fit from LMultiplets made in code (a generated set): no file and no mesh.
+    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>&, const std::string& name);
+
     //! The run report's name for this fit.  Not the cache identity: \c BasisSetID stays the LMultiplets' own.
     virtual std::string Name() const override {return itsName;}
     //! Atom-centred Gaussians of every l on the structure's sites: no group of their own ({e}, doc/Pins.md pin 30).
@@ -297,6 +300,12 @@ public:
 private:
     std::string itsName;
 };
+//! One orbital LMultiplet as a fit generator reads it: its radial function (borrowed) and its l.
+struct OrbitalRadial { const GaussianRF* radial; int l; };
+//! \brief The Coulomb fit set generated from \a orbitals (\c AtomicCholeskyFits), element by element, on \a cl's sites: whole Cartesian LMultiplets,
+//! whatever the angular form of the orbitals.  Writes what it made (`elements` rows) at the report cursor.  THROWS \c FitNotGenerated with the reason.
+std::unique_ptr<EFit_IBS> MakeGeneratedCoulombFit(const Structure& cl, const std::vector<OrbitalRadial>& orbitals, const AtomicCholeskyRecipe& recipe);
+
 class BasisSet 
     : public virtual ::qchem::BasisSet::tBasisSet<double>
     , public ::qchem::BasisSet::BasisSetImp<double>
@@ -307,11 +316,16 @@ public:
     BasisSet() {};
     BasisSet( Reader*, const Structure*);
     virtual void Insert(obs_t* bs);
-    //! The A1 Coulomb set on \a cl's sites (Z = 1-54).
+    //! With \a recipe.generated: the set generated from this basis's OWN orbital functions (after any trim), element by element, on \a cl's sites;
+    //! THROWS \c FitNotGenerated with the reason when that fails.  Writes what it made (`elements` rows) at the report cursor.  Without: the A1
+    //! Coulomb set (Z = 1-54).
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const override;
     virtual void BindTolerances(const GPWTolerances& t) override;   //!< each block that can take them
     virtual void BindImageScreen(const CellGeometry& cell, double tau) override;   //!< each block that can take it
+    //! The highest l of this engine's Coulomb integrals: what a fit used with this basis may hold.
+    static int CoulombIntegralLMax();
 private:
+    const Orbital_IBS* itsReadBlock=nullptr;   //!< the block the reader built: a generated fit is made from its functions; owned by the base
     //! The A1 exchange set on \a cl's sites, projecting on \a recipe.quad (REQUIRED).
     virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
 };
