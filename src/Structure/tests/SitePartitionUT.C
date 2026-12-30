@@ -364,6 +364,25 @@ TEST(SitePartition, TheOrbitRouteEqualsEveryVoxelOnDiamondsCommensurateRaster)
     EXPECT_LT(t.withOps.MaxDeviationFrom(t.full), qcMesh::BeckeXCParams().beckeEps) << "measured 3.7e-8";
 }
 
+// The two cells above have a symmetric cell matrix, which hides a transposed one.  A hexagonal cell does not.
+TEST(SitePartition, TheOrbitRouteEqualsEveryVoxelInAHexagonalCell)
+{
+    const double a=6.0;
+    Matrix3D<double> A;   // columns
+    A(0,0)=a;     A(0,1)=-a/2;               A(0,2)=0.0;
+    A(1,0)=0.0;   A(1,1)=a*std::sqrt(3.0)/2; A(1,2)=0.0;
+    A(2,0)=0.0;   A(2,1)=0.0;                A(2,2)=9.0;
+    UnitCell c(A);
+    c.AddAtom(12, {1.0/3,2.0/3,0.25});
+    c.AddAtom(12, {2.0/3,1.0/3,0.75});
+    const std::vector<Symmetry::SymOp> ops=OpsOf(c);
+    ASSERT_EQ(ops.size(), 24u);
+    const rvec3vec_t pts=OnNucleiRaster(c, 12);
+    const TwoRoutes t=BothRoutes(c, pts, ops);
+    EXPECT_LT(size_t(t.computed)*8, pts.size()) << t.route;
+    EXPECT_LT(t.withOps.MaxDeviationFrom(t.full), qcMesh::BeckeXCParams().beckeEps);
+}
+
 TEST(SitePartition, ARasterTheOpsDoNotMapOntoItselfTakesEveryVoxel)
 {
     const UnitCell c=SiPrimitive();
