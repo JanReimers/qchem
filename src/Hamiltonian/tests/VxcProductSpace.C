@@ -58,6 +58,7 @@ import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform: the pair
 import qchem.Symmetry.Factory;                    // BlochFactory (the Γ irrep of the δ basis)
 import qchem.ChargeDensity.DensitySampler;        // MakeDensitySampler: the strategy chosen by capability
 import qchem.Symmetry.Group;                       // Forces / TranslationGroup (Group face step 3a)
+import qchem.Symmetry.Internal.Generator;   // Generator: one operation or a family, to ask a group about
 import qchem.ChargeDensity.Imp.IrrepCD;           // PeriodicIrrepCD
 import qchem.Blocked_CD;                         // tBlocked_CD<dcmplx>
 import qchem.Types;

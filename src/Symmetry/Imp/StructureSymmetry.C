@@ -5,6 +5,7 @@ import qchem.Vector3D;   // norm
 import qchem.Blaze;      // eigen
 import qchem.NanMax;     // a NaN miss must not read as zero
 import qchem.Symmetry.Lattice_3D.Fold;   // FoldPoints, MapsMeshOntoItself
+import qchem.Symmetry.Lattice_3D.Internal.BZReduction;   // ReduceToIBZ
 
 namespace qchem::Symmetry
 {

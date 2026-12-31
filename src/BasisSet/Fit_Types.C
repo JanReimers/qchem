@@ -17,7 +17,6 @@ export module qchem.BasisSet.Fit_Types;
 import std.compat;
 export import qchem.Mesh;                       // qcMesh::Mesh / MeshParams
 export import qchem.Mesh.Folded;                // qcMesh::FoldedMesh -- WHAT FitQuadrature now IS
-export import qchem.Symmetry.Lattice_3D.Fold;   // Fold -- re-exported: callers still build one to hand over
 import qchem.Symmetry.Group;                    // Frame / GroupPtr: what a fit family FORCES (Forces, Group face step 3b)
 export import qchem.BasisSet.PointImages;       // PhiTableInputs -- the δ fit's tables, a member of FitRecipe_Vxc
 import qchem.Mesh.RasterGrid;                   // qcMesh::RasterRecipe -- the raster part of both fit recipes (S4a)

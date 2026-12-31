@@ -20,7 +20,7 @@ import qchem.BasisSet.CoulombDeltaFit_IBS;      // the δ Coulomb fit basis (the
 import qchem.Fitting.CoulombOperator;           // MakeDeltaProjectionDensityFitter / MakeDeltaDensityFitter
 import qchem.Mesh;                              // qcMesh::MeshParams
 import qchem.Mesh.CoulombOperator;              // MakeDirectSumCoulomb (the comparison route)
-import qchem.Symmetry.Unit;                     // UnitQN
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 import qchem.Structure;
 import qchem.Types;
 import qchem.Blaze;
@@ -110,7 +110,7 @@ TEST(DeltaProjectionHartree, ItsChargeIsTheMeshsAndItsEnergyIsTheDirectSumRoutes
     // the operator route on the same δ points (same charges q_g; its potential the direct sum over the other points, no self term): a
     // sanity bound only, the direct sum's own error on this coarse mesh is the larger one
     const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(s.delta, "the test"),
-                                  qcMesh::MakeDirectSumCoulomb(*s.quad.GetMesh()), sym_t(new UnitQN));
+                                  qcMesh::MakeDirectSumCoulomb(*s.quad.GetMesh()), Symmetry::UnitFactory());
     auto p=Fitting::MakeDeltaDensityFitter(qchem::BasisSet::RequireDFT(&*s.bs, "test"), cdelta, s.quad);
     const double Ep=Fit(*p, *s.block, D).first;
     EXPECT_NEAR(f->Integral(), p->Integral(), 1e-12*std::fabs(p->Integral())) << "the same δ charges";

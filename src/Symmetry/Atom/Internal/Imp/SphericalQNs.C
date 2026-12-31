@@ -12,7 +12,7 @@ module;
 #include <cassert>
 module qchem.Symmetry.Atom.Internal.SphericalQNs;
 import std.compat;
-import qchem.Symmetry.Labels;   // LLabel / JLabel
+import qchem.Symmetry.Internal.Labels;   // LLabel / JLabel
 import qchem.Blaze;             // iterating an ivec_t / rvec_t
 
 namespace qchem::Symmetry::Atom::Internal

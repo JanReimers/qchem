@@ -8,7 +8,7 @@
 
 import qchem.Lattice_3D.Imposition;
 import qchem.Symmetry.Lattice_3D.Fold;   // MapsMeshOntoItself (the density face's mesh restriction)
-import qchem.Symmetry.Lattice_3D.BZReduction;   // ReduceToIBZ: the k points a fold leaves
+import qchem.Symmetry.Lattice_3D.Internal.BZReduction;   // ReduceToIBZ: the k points a fold leaves
 import qchem.Types;
 
 using namespace qchem;

@@ -44,7 +44,7 @@ import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
 import qchem.Symmetry.Molecule.SALC;                            // BuildAbelianGroup, BuildSALCs
 import qchem.BasisSet.DeltaFit_IBS;                             // the folded Φ tables' gate: a hand-built UNFOLDED δ basis beside the factory's
 import qchem.MeshFactory;                             // MakeMeshMaker: that gate's quadrature
-import qchem.Symmetry.Unit;                                      // UnitQN: the hand-built δ basis's trivial irrep
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 import qchem.Structure;
 import qchem.Types;
 import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
@@ -1071,7 +1071,7 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
 
         // (2) the factory's δ basis (folded) against a hand-built unfolded one on the same quadrature
         std::unique_ptr<BasisSet::rFIT_SF_ABS> folded(sab.CreateVxcFitBasisSet(mol.get(), BasisSet::VxcFit::Delta, {.quad=&quad}));
-        BasisSet::DeltaFit_IBS<double> alone(std::make_shared<BasisSet::BasisCache>(), quad, sym_t(new UnitQN));
+        BasisSet::DeltaFit_IBS<double> alone(std::make_shared<BasisSet::BasisCache>(), quad, Symmetry::UnitFactory());
         const auto& f3 =dynamic_cast<const BasisSet::PointFitTables<double>&>(*folded);
         const auto& fg3=dynamic_cast<const BasisSet::PointFitTables<double>&>(*folded);
         std::mt19937 rng(17); std::uniform_real_distribution<double> U(-0.5,0.5);

@@ -15,7 +15,7 @@ import qchem.Symmetry.Factory;
 
 import qchem.ElectronConfiguration.AtomNR;
 import qchem.ElectronConfiguration.Molecule;   // Molecule_EC (spin-native molecular occupation, OpenWork B3)
-import qchem.Symmetry.Labels;   // LLabel, Superscript
+import qchem.Symmetry.Internal.Labels;   // LLabel, Superscript
 using namespace qchem;
 
 using std::cout;

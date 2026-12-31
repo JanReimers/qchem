@@ -1,4 +1,4 @@
-module qchem.Symmetry.Unit;
+module qchem.Symmetry.Internal.Unit;
 import std.compat;
 
 namespace qchem {

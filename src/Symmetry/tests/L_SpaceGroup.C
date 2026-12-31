@@ -3,7 +3,7 @@
 #include <vector>
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.Symmetry.Lattice_3D.Fold;
-import qchem.Symmetry.Lattice_3D.BZReduction;
+import qchem.Symmetry.Lattice_3D.Internal.BZReduction;
 import qchem.Constants;   // π
 import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // spglib: the independent count of the operations
 using namespace qchem;
