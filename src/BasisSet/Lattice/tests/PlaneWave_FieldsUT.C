@@ -274,7 +274,10 @@ TEST(PlaneWaveFields, TheRasterAndGMapImagesOfAnOpAgree)
     ASSERT_EQ(cubic.size(), 48u);
     double worst=0.0, scale=0.0;
     for (const auto& [m,v] : rho) scale=qchem::NanMax(scale, std::abs(v));
-    for (const rvec3_t tau : {rvec3_t(0,0,0), rvec3_t(0.25,0.5,0.0)})
+    // The last translation is a whole number of voxels: the raster shifts it by an FFT here too, because one operation alone is no group and gets no table.
+    const long n=std::lround(std::cbrt(double(rt.RasterSize())));
+    ASSERT_EQ(size_t(n)*n*n, rt.RasterSize()) << "the cell is a cube";
+    for (const rvec3_t tau : {rvec3_t(0,0,0), rvec3_t(0.25,0.5,0.0), rvec3_t(1.0/double(n),0.0,2.0/double(n))})
         for (const auto& op : cubic)
         {
             const qchem::Symmetry::StarGroup one({qchem::Symmetry::SymOp{op.W, tau}});   // a one-op "group": average == image
