@@ -510,7 +510,7 @@ mended.
 
 ## Three designs for the user, one page each (2026-12-30)
 
-**Decided 2026-12-31.**  Design 1 is not adopted.  Design 2 is approved and grew by two questions.  Design 3's end state is approved; its page is rewritten for it, and three questions are open.
+**Decided 2026-12-31.**  Design 1 is not adopted.  Design 2 is approved and grew by two questions.  Design 3's end state is approved; its page is rewritten for it, and two questions are open.
 
 Each page: what is wrong, who uses it, the face, the cost, and whether R1 or R2 replaces it anyway.  They do not depend on each other.  In short:
 
@@ -710,9 +710,11 @@ The check that a grid or a fit has no more symmetry than the structure then comp
 
 **What is left to decide**, one at a time, before any code.
 1. Decided, above.
-2. May the functions without a caller in production go: `SiteStabilizer`, `LittleGroup`, `ReciprocalPointOps`, `CommonOps`, `SpaceGroup::ShubnikovOps`?  The tests that use two of them as an independent check would keep them as helpers of their own.
-3. Three readers still need a list of operations: the stream fold (case 12), the images of the orbitals (case 14), the snap onto the exact geometry.  Do they get it from one function in a module of its own, `OperationsOf(const StructureSymmetry&)`, whose importers an
-   audit holds to three, or do they wait for their own cases?  A getter on `StructureSymmetry` is shorter, but 37 files import that class and any of them could start to use it.
+2. Decided, 2026-12-31: *"Yes, delete them"*.  `SiteStabilizer`, `LittleGroup`, `ReciprocalPointOps`, `CommonOps` and `SpaceGroup::ShubnikovOps` have no caller in production and go.  The tests that use two of them as an independent check keep them as helpers of
+   their own.
+3. Which readers still get a list of operations?  Two, not three: the stream fold (case 12) and the images of the orbitals (case 14).  The snap onto the exact geometry (`SymmetrySnap.C`) needs only questions that `StructureSymmetry` answers already: `Rotations()`,
+   made whole numbers along the lattice vectors, and `At` for the corrected cell.  Do the two get their list from one function in a module of its own, `OperationsOf(const StructureSymmetry&)`, whose importers an audit holds to two, or are their cases done first?
+   `SpaceGroup` cannot go before one or the other.  A getter on `StructureSymmetry` is shorter, but 37 files import that class and any of them could start to use it.
 4. The tolerance of the check of a CIF file: a length, as everywhere else?  It is 0.002 of each cell edge today.
 
 **Order**: this design, then R2.
