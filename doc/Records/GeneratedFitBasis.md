@@ -852,17 +852,46 @@ Peak memory in MB, at ε = 1e-4: H₂O 127 / 174 / 153 / 143 / 131 (same columns
   molecular run that ε makes cheaper**.
 - Every generated run meets its target on the converged density.  A2 misses at ε = 1e-4 on TeF₆ (1.2e-3 Ha against 7e-4).
 
-### Proposal, for the user: let ε choose the added l above 1e-5
+### After grouping each atom's functions by l
 
-Not built: the added l is the user's knob, 1 unless stated (ruled 2026-12-29).  **The times below will be measured again** once the three-index integrals of a generated set are cheaper (grouping its functions by l), so the question goes to the user with those.
+`MakeGeneratedCoulombFit` places each atom's functions in order of l (c927ef2f1, landed as land191), so the three-centre kernel does the primitives of one l once for all its functions.
+Measured in a window with nothing else running, 4 threads, wall s: best of two runs for H₂O and CH₄, one run for TeF₆.  Every energy equals the ungrouped run's to all printed digits, in the same number of iterations.
 
-| ε | the row now | proposed, added l 0 | molecules met | worst per atom | functions, fifteen molecules summed | wall s, H₂O / CH₄ / TeF₆ PP |
-|---|---|---|---|---|---|---|
-| 1e-4 | τ 1e-5, l ≤ 3 | τ 1e-5, **l ≤ 4** | 14 → **15** | 1.1e-4 → **2.0e-5** | 7662 → 6734 | 3.2 / 7.9 / 29.9 → 2.7 / 6.2 / 31.1 |
-| 1e-3 | τ 1e-3, l ≤ 3 | τ 1e-3, l ≤ 3 | 15 → 15 | 5.2e-4 → 5.2e-4 | 6693 → 4589 | 3.1 / 7.4 / 28.9 → 2.4 / 5.8 / 25.7 |
+| case | ε | A2 | added l 1, l ≤ 3: before → grouped | added l 0, l ≤ 4 | added l 0, l ≤ 3 |
+|---|---|---|---|---|---|
+| H₂O | 1e-4 | 1.6 | 3.2 → **2.7** | 2.7 → 2.5 | 2.5 → 2.3 |
+| | 1e-3 | 1.6 | 3.1 → **2.7** | | 2.4 → 2.2 |
+| CH₄ | 1e-4 | 3.6 | 7.9 → **6.8** | 6.2 → 5.6 | 5.8 → 5.5 |
+| | 1e-3 | 3.6 | 7.4 → **6.7** | | 5.8 → 5.1 |
+| TeF₆ | 1e-4 | 17.8 | 29.9 → **23.8** | 31.1 → 27.5 | 26.3 → 22.8 |
+| | 1e-3 | 17.3 | 28.9 → **22.6** | | 25.7 → 21.8 |
 
-- **At 1e-4 the proposal is more accurate as well as smaller**: without the added l there is room for the cap of 4, which is what UF₆ needs, and the worst error falls to a fifth of the target.
-- **At 1e-3** it takes a third off the function count, and the worst error is the same.
-- Keeping l ≤ 3 without the added l at 1e-4 is NOT proposed: UF₆ misses (1.3e-4) and four more come within 20 % of the target.
+- **The table's rows now take 1.3 to 1.9 times A2's wall time** (1.7 to 2.1 before).  A2 on the new binary and the ungrouped set on the old one both repeat their earlier times to 5 %, so the gain is the grouping's.
+- **⟨ab|c⟩ itself** (ε = 1e-4, added l 1): H₂O 0.77 → 0.35 s, CH₄ 2.0 → 1.1 s, TeF₆ 9.3 → 3.1 s.
+- **What is left over A2** at that setting, in s:
 
-Data: `~/Code/qchem6-runs/Q2/fitbasis/*.loose.json`, `loose.log`, `loose.1.log`, `loose.2.log`; `~/Code/qchem6-runs/Q2/loosefit/` (decks, `rows.jsonl`, logs).
+| part | H₂O | CH₄ | TeF₆ |
+|---|---|---|---|
+| ⟨ab\|c⟩ | 0.3 | 1.1 | 2.8 |
+| the density refreshes, nearly all of it the first | 0.4 | 1.5 | 2.1 |
+| building the molecule's basis and Hamiltonian, outside the named timers | 0.35 | 0.6 | 0.9 |
+| the whole run | 1.1 | 3.2 | 6.0 |
+
+- **The first refresh is the seed's projection on the fit** (profile of CH₄): the seed's field is integrated on a mesh against every fit function, on ONE thread, and each function evaluates the exponentials of all its
+  primitives itself although an atom's functions share them.  OpenWork carries it.
+
+### For the user: should ε choose the added l above 1e-5?
+
+Not built: the added l is the user's knob, 1 unless stated (ruled 2026-12-29).  With the grouped times:
+
+| ε | the row now | with added l 0 | molecules met | worst per atom | wall s, H₂O / CH₄ / TeF₆ PP |
+|---|---|---|---|---|---|
+| 1e-4 | τ 1e-5, l ≤ 3 | τ 1e-5, l ≤ 4 | 14 → 15 | 1.1e-4 → 2.0e-5 | 2.7 / 6.8 / 23.8 → 2.5 / 5.6 / 27.5 |
+| 1e-3 | τ 1e-3, l ≤ 3 | τ 1e-3, l ≤ 3 | 15 → 15 | 5.2e-4 → 5.2e-4 | 2.7 / 6.7 / 22.6 → 2.2 / 5.1 / 21.8 |
+
+- **At 1e-4 added l 0 no longer saves time everywhere**: it needs the cap of 4 (with l ≤ 3 UF₆ misses at 1.3e-4), and the g functions make TeF₆ 16 % slower.  H₂O and CH₄ gain 7 and 17 %.  What it buys is UF₆.
+- **At 1e-3 it saves 17, 23 and 3 %** at the same worst error.
+- **Recommended: leave the added l at 1 and take up the seed projection first.**  That cost grows with the functions and their primitives, so making it cheap shrinks the difference between the two further, and a user who wants the
+  last bit can state added l 0.
+
+Data: `~/Code/qchem6-runs/Q2/fitbasis/*.loose.json`, `loose.log`, `loose.1.log`, `loose.2.log`; `~/Code/qchem6-runs/Q2/loosefit/` (decks, `rows.jsonl`, logs; the grouped runs: `retime.py`, `rows_byl.jsonl`).

@@ -20,11 +20,13 @@ export module qchem.Mesh.CoulombOperator;
 import std.compat;
 export import qchem.Mesh;                     // qcMesh::Mesh (the points a direct sum runs over)
 export import qchem.Mesh.SiteMultipoles;      // what a radial solve runs over
-import qchem.Mesh.Folded;                     // FoldedMesh: the orbits a folded operator scatters over
 export import qchem.Types;
 
 export namespace qchem::qcMesh
 {
+
+//! \brief Replaces the channels of every site by their mean over a symmetry group.
+typedef std::function<void(SiteMultipoles::channels_t&)> ChannelAverage;
 
 //! \c CoulombOperator::PotentialAndLTail's answer: the potential's coefficients, and the estimated energy (Ha) of the \f$l\f$ past the cut
 //! (nullopt: an operator with no cut in \f$l\f$, or one too low to extrapolate from).
@@ -62,11 +64,10 @@ public:
     virtual bool       CanPullbackSelfRepulsion() const {return false;}
     virtual rvec3vec_t MakeSelfRepulsionPullback(const rvec_t& q) const;
     //!@}
-    //! \brief A faster \c Potential on the REPRESENTATIVES of \a folded (whose mesh this operator runs over), for an INVARIANT charge: one
-    //! charge per orbit in, \f$Q_o=\sum_{g\in o}q_g\f$, the potential at each representative out.  Null (the default) when this operator has
-    //! no route cheaper than scattering the charge, solving on every point and reading the representatives back, which is what
-    //! \c MakeFoldedCoulomb then does.  CLIENT: \c MakeFoldedCoulomb (lane H 2026-11-25, phase B of the δ-fit Hartree fold).
-    virtual std::unique_ptr<CoulombOperator> MakeOnRepresentatives(const FoldedMesh& /*folded*/) const {return nullptr;}
+    //! \brief A faster \c Potential on \a representatives, for a charge that is the same at related points (\c MakeCoulombOnRepresentatives has the argument): one charge per
+    //! representative in, the sum over its set; the potential at each representative out.  Null (the default) when this operator has no route cheaper than spreading the
+    //! charge over every point and solving there, which is what \c MakeCoulombOnRepresentatives then does.
+    virtual std::unique_ptr<CoulombOperator> MakeOnRepresentatives(const std::vector<size_t>& /*representatives*/, const ChannelAverage& /*average*/) const {return nullptr;}
 };
 
 //! \brief The direct sum over \a mesh's points: \f$v(r_g)=\sum_{h\ne g}q_h/|r_g-r_h|\f$ plus a self term.  \f$O(N^2)\f$,
@@ -81,19 +82,22 @@ std::unique_ptr<CoulombOperator> MakeRadialPoissonCoulomb(std::shared_ptr<const 
 //! charges at the points: an operator on the \f$\delta\f$ fit, as the others are.  Its potential is \f$Kq\f$ (not symmetrized: see the class).
 std::unique_ptr<CoulombOperator> MakeMultipoleCoulomb(std::shared_ptr<const qcMesh::SiteMultipoles> sites);
 
-//! \brief A point operator on the REPRESENTATIVES of a folded mesh: \a full runs over every point of \a folded's mesh, and this one answers
-//! for one point per orbit (lane H 2026-11-24, the δ-fit Hartree on the representatives; OpenWork §3).
+//! \brief A point operator on one point of each set of related points: \a full runs over every point of \a mesh, and this one answers for the representatives.
 //!
-//! WHY IT IS EXACT.  On an invariant mesh an operator built from it commutes with the group's action (the radial Poisson solve: its moments,
-//! solve and synthesis, and their transposes, are covariant, complete in m), so an INVARIANT charge has an invariant potential.  The charge
-//! at the representatives, \f$Q_o=W_o\rho_o\f$, then fixes the charge everywhere, \f$q_g=w_g\rho_o\f$ for each member g of orbit o, and the
-//! potential is read back at the representative.  The energy \f$\tfrac12\sum_gq_gv_g=\tfrac12\sum_oQ_ov_o\f$ follows, as does the
-//! self-repulsion pullback (taken on the full charges).  The CALLER owns the invariance of the charge: a SALC-imposed density on the mesh's
-//! own group.  The cost is the full operator's: only the points the CLIENTS sample (collocation, contraction) fold.
+//! \a representativeOf gives, for every point of \a mesh, the point that represents its set; a representative stands for itself.  The new operator numbers the
+//! representatives in ascending order.  \a average replaces the channels of the sites by their mean over the symmetry group that relates the points; empty when the caller has none.
 //!
-//! The orbit bookkeeping lives HERE, in the operator's wiring, so a fitter on the representatives sees an ordinary point basis whose
-//! multiplicity is in its weights (the contract with lane S's analytic (ij|δ) fitter, 2026-11-24).  THROWS when \a folded has no fold, or
-//! \a full is null.  \a full must be built on \a folded's mesh.
-std::unique_ptr<CoulombOperator> MakeFoldedCoulomb(std::unique_ptr<CoulombOperator> full, const FoldedMesh& folded);
+//! WHY IT IS EXACT.  On an invariant mesh an operator built from it commutes with the group's action (the radial Poisson solve: its moments, solve and synthesis, and their
+//! transposes, are covariant, complete in m), so an INVARIANT charge has an invariant potential.  The charge at the representatives, \f$Q_o=W_o\rho_o\f$, then fixes the
+//! charge everywhere, \f$q_g=w_g\rho_o\f$ for each member g of set o, and the potential is read back at the representative.  The energy
+//! \f$\tfrac12\sum_gq_gv_g=\tfrac12\sum_oQ_ov_o\f$ follows, as does the self-repulsion pullback (taken on the full charges).  The CALLER owns the invariance of the charge.
+//!
+//! WHY AN AVERAGE.  A point's contribution to the channels is the representative's, carried by the operation that takes one to the other.  So on an invariant charge the sum over
+//! every point is the mean over the group of the representatives' sum, \f$\sum_{g\in o}c(r_g)=\tfrac{|o|}{|G|}\sum_kT_k\,c(r_o)\f$, and no vector over the full mesh is
+//! needed.  Without \a average the charge is spread over every point and \a full solves there.
+//!
+//! THROWS \c std::logic_error when \a full is null, and \c std::invalid_argument when \a representativeOf does not fit \a mesh.  \a full must be built on \a mesh.
+std::unique_ptr<CoulombOperator> MakeCoulombOnRepresentatives(std::unique_ptr<CoulombOperator> full, const Mesh& mesh, std::vector<size_t> representativeOf,
+                                                              const ChannelAverage& average);
 
 } //namespace
