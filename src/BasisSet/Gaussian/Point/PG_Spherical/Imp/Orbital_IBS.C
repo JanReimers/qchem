@@ -38,19 +38,11 @@ rsmat_t MakeRepulsion2C(const Sph::NR_Evaluator* ab)
 
 bool Orbital_IBS::CanExpandHartree() const
 {
-    return std::ranges::all_of(itsLMultiplets, [&](const auto& m) {return m.cart.front().GetTotalL()<=Cart::HermiteDensity::MaxL;});
+    return Cart::HermiteDensity::Holds(Functions());
 }
 std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> Orbital_IBS::MakeHartreeExpansion() const
 {
-    std::vector<Cart::HermiteDensity::Functions> f;
-    for (const auto& m : itsLMultiplets)
-    {
-        Cart::HermiteDensity::Functions x{m.begin, m.end, m.radial, m.cart, m.S};
-        const size_t nc=m.cart.size();
-        for (size_t i=0;i<m.end-m.begin;i++) for (size_t c=0;c<nc;c++) x.S[i*nc+c]*=ns[m.begin+i];
-        f.push_back(std::move(x));
-    }
-    return std::make_shared<const Cart::HermiteDensity>(f);
+    return std::make_shared<const Cart::HermiteDensity>(Functions());
 }
 
 } //namespace

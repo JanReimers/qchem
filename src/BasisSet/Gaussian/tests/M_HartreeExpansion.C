@@ -6,6 +6,7 @@
 #include "gtest/gtest.h"
 #include <cmath>
 #include <memory>
+#include <algorithm>
 #include <random>
 #include <vector>
 import qchem.StructureData;
@@ -27,9 +28,9 @@ using namespace qchem;
 namespace
 {
 std::unique_ptr<Molecule> Water() {return std::make_unique<Molecule>(StructureData::GetMolecule("H2O"));}
-template <class IBS> std::unique_ptr<IBS> Dzvp(const Structure* st)
+template <class IBS> std::unique_ptr<IBS> Dzvp(const Structure* st, const char* file="dzvp.bsd")
 {
-    BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile("dzvp.bsd"));
+    BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile(file));
     return std::make_unique<IBS>(std::make_shared<BasisSet::BasisCache>(), &reader, st);
 }
 rsmat_t Zero(size_t n) {rsmat_t D(n); for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=0.0; return D;}
@@ -67,6 +68,17 @@ template <class IBS> void AgainstFourCentreJ(const IBS& b)
 
 TEST(HartreeExpansion, CartesianIsTheFourCentreHartreeEnergy) {const auto w=Water(); AgainstFourCentreJ(*Dzvp<BasisSet::Gaussian::PG_Cart     ::Orbital_IBS>(w.get()));}
 TEST(HartreeExpansion, SphericalIsTheFourCentreHartreeEnergy) {const auto w=Water(); AgainstFourCentreJ(*Dzvp<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(w.get()));}
+
+// One radial with s, p and d functions on it (a file's SP or SPD contraction): the block's degree is its highest, not its first function's.
+TEST(HartreeExpansion, AContractionOfSeveralLIsTheFourCentreHartreeEnergy)
+{
+    const auto w=Water();
+    const auto c=Dzvp<BasisSet::Gaussian::PG_Cart::Orbital_IBS>(w.get(), "A2_coul.bsd");
+    ASSERT_TRUE(std::ranges::any_of(c->Functions().LMultiplets(), [](const auto& m) {return m.monomials.front().n+m.monomials.front().l+m.monomials.front().m<m.MaxDegree();}))
+        << "no contraction of several l: the case shows nothing";
+    AgainstFourCentreJ(*c);
+    AgainstFourCentreJ(*Dzvp<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(w.get(), "A2_coul.bsd"));
+}
 
 // The tables stop at l = 4.  A block above that says so, so the probe is absent there instead of stopping a run that works without it.
 TEST(HartreeExpansion, ABlockAboveTheTablesSaysItCannot)

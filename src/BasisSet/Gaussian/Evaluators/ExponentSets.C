@@ -53,6 +53,7 @@ public:
     const std::vector<std::vector<size_t>>& Members() const [[clang::lifetimebound]] {return itsMembers;}
     size_t        SetOf    (size_t contraction) const {return itsSetOf.at(contraction);}
     const rvec_t& Exponents(size_t set        ) const [[clang::lifetimebound]] {return itsExponents.at(set);}
+    const rvec3_t& Centre  (size_t set        ) const [[clang::lifetimebound]] {return itsCentres.at(set);}
     //! \brief THE L-CONTRACTION GROUPS (lane H 2026-11-11; name: user ruling 2026-12-08): maximal runs of CONSECUTIVE contractions of one
     //! set with the same components (so the same l) -- Raffenetti's general contraction, k coefficient vectors on one exponent list.
     //! Half-open ranges of contraction indices.  Consecutive only: a group-ordered loop visits the contractions in order (the ERI4
@@ -63,6 +64,7 @@ private:
     std::vector<size_t>                   itsSetOf;
     std::vector<std::vector<size_t>>      itsMembers;
     std::vector<rvec_t>                   itsExponents;
+    std::vector<rvec3_t>                  itsCentres;
     std::vector<std::pair<size_t,size_t>> itsGroups;
 };
 

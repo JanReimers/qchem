@@ -29,17 +29,19 @@ namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
         ns[i]=radials[i]->Overlap2C(Primitives(), *radials[i],pols[i],pols[i]);
     ns=1.0/blazem::sqrt(ns);
     BuildReaches();          // eager: the pointwise screen must be ready before any threaded sweep
-    // The ExponentSet partition (eager, as the reaches): one contraction per run of consecutive functions on one radial.
-    std::vector<ContractionInput> in;
-    for (size_t i=0;i<N;i++)
+    // The function list (eager, as the reaches): one contraction per run of consecutive functions on one radial, each function its own monomial.
+    std::vector<FunctionList::Input> in;
+    for (size_t i=0;i<N;)
     {
-        if (i==0 || radials[i]!=radials[i-1])
-            in.push_back({radials[i]->GetCenter(), radials[i]->GetExponents(), i, i, {}});
-        ContractionInput& c=in.back();
-        c.end=i+1;
-        c.components.push_back(pols[i].n); c.components.push_back(pols[i].l); c.components.push_back(pols[i].m);
+        const GaussianRF& rf=*radials[i];
+        FunctionList::Input x{rf.GetCenter(), rf.GetExponents(), rf.GetCoeffs(), rf.GetL(), {}, {}, {}};
+        const size_t begin=i;
+        for (; i<N && radials[i]==&rf; i++) x.monomials.push_back(pols[i]);
+        x.norms.resize(i-begin);
+        for (size_t f=begin;f<i;f++) x.norms[f-begin]=ns[f];
+        in.push_back(std::move(x));
     }
-    itsSets=ExponentSetTable(std::move(in));
+    itsFunctions=FunctionList(std::move(in));
 }
 
 // The per-function magnitude-screen radius (see the interface doc).  Scanned, not solved: a CONTRACTED

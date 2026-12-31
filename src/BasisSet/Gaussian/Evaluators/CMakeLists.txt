@@ -7,6 +7,7 @@ target_sources(qcGaussian_BS PRIVATE
     Internal/MnD/Imp/RNLM.C
     # PG_Cart_MnD Cartesian glue (Imp)
     Imp/ExponentSets.C                   # the ExponentSet partition (engine-free)
+    Imp/FunctionList.C                   # a basis as plain data: what a block hands to an engine (engine-free)
     PG_Cart_MnD/Imp/PGData.C
     PG_Cart_MnD/Internal/Imp/HermiteDensity.C
     PG_Cart_MnD/Imp/Polarization.C
@@ -24,6 +25,7 @@ target_sources(qcGaussian_BS PRIVATE
 target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Evaluator.C
     ExponentSets.C
+    FunctionList.C
     PG_Cart_MnD/Evaluator.C
 
     Internal/Boys/AuxillaryFJ.C

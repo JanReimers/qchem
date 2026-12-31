@@ -30,7 +30,6 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.HermiteDensity;
 import qchem.Structure;
 import qchem.Types;
 import qchem.Math.SolidHarmonics;   // Math::CartGaussian
@@ -751,35 +750,42 @@ rmat_t NR_Evaluator::RepulsionTwoC_Matrix(const NR_Evaluator& other) const
     return M;
 }
 
-std::vector<PG_Cart_MnD::HermiteDensity::Functions> NR_Evaluator::CartesianForm() const
+FunctionList NR_Evaluator::DeliveredFunctions() const
 {
     const Imp& m=*itsImp;
-    std::vector<PG_Cart_MnD::HermiteDensity::Functions> out;
+    std::vector<FunctionList::Input> in;
     for (const LMultipletDesc& sh:m.multiplets)
     {
         const size_t n=(size_t)m.dim(sh.l), nc=(size_t)ncart(sh.l), begin=std::ranges::min(sh.lc2pg);
-        PG_Cart_MnD::HermiteDensity::Functions f{begin, begin+n, sh.radial, LibcintCartOrder(sh.l), std::vector<double>(n*nc,0.0)};
+        const auto order=LibcintCartOrder(sh.l);
+        FunctionList::Input x{sh.radial->GetCenter(), sh.radial->GetExponents(), sh.radial->GetCoeffs(), sh.radial->GetL(), {order.begin(), order.end()},
+                              std::vector<double>(n*nc,0.0), rvec_t(n)};
         for (size_t p=0;p<n;++p)
         {
-            const size_t g=sh.lc2pg[p];
-            const double norm=m.scale[g]*CINTcommon_fac_sp(sh.l);
+            const size_t g=sh.lc2pg[p], row=g-begin;
+            x.norms[row]=m.scale[g];
             for (size_t c=0;c<nc;++c)
             {
                 const double map = m.spherical ? sh.c2s[p*nc+c] : (p==c ? 1.0 : 0.0);
-                f.S[(g-begin)*nc+c]=norm*map;
+                x.S[row*nc+c]=CINTcommon_fac_sp(sh.l)*map;
             }
         }
-        out.push_back(std::move(f));
+        in.push_back(std::move(x));
     }
-    return out;
+    return FunctionList(std::move(in));
 }
 
 rvec_t NR_Evaluator::Charges() const
 {
+    const FunctionList list=DeliveredFunctions();
     rvec_t q(itsImp->N, 0.0);
-    for (const auto& f:CartesianForm())
+    for (const auto& [f, sh] : std::views::zip(list.LMultiplets(), itsImp->multiplets))
         for (size_t g=f.begin;g<f.end;++g)
-            for (size_t c=0;c<f.cart.size();++c) q[g]+=f.S[(g-f.begin)*f.cart.size()+c]*f.radial->GetCharge(f.cart[c]);
+            for (size_t c=0;c<f.monomials.size();++c)
+            {
+                const double s = f.IsIdentity() ? (g-f.begin==c ? 1.0 : 0.0) : f.S[(g-f.begin)*f.monomials.size()+c];
+                q[g]+=list.Norms()[g]*s*sh.radial->GetCharge(f.monomials[c]);
+            }
     return q;
 }
 

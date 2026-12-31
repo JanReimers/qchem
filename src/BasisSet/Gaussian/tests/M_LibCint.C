@@ -382,15 +382,18 @@ namespace
 rmat_t SphericalFromCartesian(const LibCintEval& sph, const LibCintEval& cart)
 {
     rmat_t T(sph.size(), cart.size(), 0.0);
-    const auto s=sph.CartesianForm(), c=cart.CartesianForm();
-    EXPECT_EQ(s.size(), c.size());
-    for (size_t m=0;m<s.size();m++)
+    const auto s=sph.DeliveredFunctions(), c=cart.DeliveredFunctions();
+    const auto &sm=s.LMultiplets(), &cm=c.LMultiplets();
+    EXPECT_EQ(sm.size(), cm.size());
+    //! Function g over monomial k of its LMultiplet, the norm included.
+    auto entry=[](const auto& list, const auto& m, size_t g, size_t k)
+        {return list.Norms()[g]*(m.IsIdentity() ? (g-m.begin==k ? 1.0 : 0.0) : m.S[(g-m.begin)*m.monomials.size()+k]);};
+    for (size_t m=0;m<sm.size();m++)
     {
-        const size_t nc=s[m].cart.size();
-        for (size_t p=s[m].begin;p<s[m].end;p++)
-            for (size_t q=c[m].begin;q<c[m].end;q++)
-                for (size_t k=0;k<nc;k++)
-                    if (const double norm=c[m].S[(q-c[m].begin)*nc+k]; norm!=0.0) T(p,q)=s[m].S[(p-s[m].begin)*nc+k]/norm;
+        for (size_t p=sm[m].begin;p<sm[m].end;p++)
+            for (size_t q=cm[m].begin;q<cm[m].end;q++)
+                for (size_t k=0;k<sm[m].monomials.size();k++)
+                    if (const double norm=entry(c,cm[m],q,k); norm!=0.0) T(p,q)=entry(s,sm[m],p,k)/norm;
     }
     return T;
 }

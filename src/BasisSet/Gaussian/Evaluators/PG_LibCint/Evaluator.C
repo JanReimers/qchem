@@ -31,7 +31,7 @@ export module qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators;                       // Evaluator + the isM_* concepts
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;    // PGData (component layout + ordering)
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.HermiteDensity;   // HermiteDensity::Functions: the functions over monomials
+import qchem.BasisSet.Gaussian.FunctionList;
 import qchem.BasisSet.PairProjection;                       // PairProjection<double>
 import qchem.BasisSet.Internal.ERI4;                             // ERI4
 import qchem.Structure;
@@ -92,9 +92,9 @@ public:
     rmat_t               RepulsionTwoC_Matrix    (const NR_Evaluator& other) const;
     rvec_t               Charges                 () const;   //!< the integral of each function over space
 
-    //! Each LMultiplet's functions over Cartesian monomials times its radial, norms included, in the delivered order.
-    //! CLIENT: the exact Hartree energy of a density on this basis (HermiteDensity).
-    std::vector<PG_Cart_MnD::HermiteDensity::Functions> CartesianForm() const;
+    //! The functions this evaluator DELIVERS (its form, order and norms) as plain data.  In spherical mode \c PGData::Functions() is not
+    //! that: it lists the Cartesian functions the evaluator was packed from.  CLIENTS: \c Charges, and the tests' map between the two forms.
+    FunctionList DeliveredFunctions() const;
 
     // --- the closed-form PP pieces of the force, CONTRACTED (lane B 2026-11-08; GeometryOptimizationPlan §13.2).  A species field's
     // Gaussian g = Σ_t c_t x^a y^b z^c e^{-α|r-C|²} is homogeneous of one degree L about C, i.e. ONE libcint Cartesian LMultiplet (one
