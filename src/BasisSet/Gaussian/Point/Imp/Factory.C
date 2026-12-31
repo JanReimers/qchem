@@ -7,6 +7,7 @@ import qchem.BasisSet.Gaussian.Point.BasisFiles;
 import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet.Gaussian.Point.PG_Spherical;
 import qchem.BasisSet.Gaussian.Point.PG_LibCint;
+import qchem.BasisSet.Gaussian.MnD_Engine;
 
 
 namespace qchem::BasisSet::Gaussian
@@ -134,15 +135,16 @@ bool ProvidesDFTIntegrals(Engine engine)
         case Engine::MnD:     break;
         }
         // MnD: one IBS tree per angular kind.
-        if (spherical) return new PG_Spherical::BasisSet(&reader, cl);
-        return new PG_Cart::BasisSet(&reader, cl);
+        const EngineHandle mnd=MakeMnD_Engine();
+        if (spherical) return new PG_Spherical::BasisSet(mnd, &reader, cl);
+        return new PG_Cart::BasisSet(mnd, &reader, cl);
     }
 
     int CoulombIntegralLMax(Engine engine)
     {
         if (engine==Engine::LibCint)
             throw std::invalid_argument("CoulombIntegralLMax: the libcint orbital blocks have no DFT face, so no Coulomb fit pairs with them");
-        return PG_Cart::BasisSet::CoulombIntegralLMax();
+        return MnD_Engine().MaxCoulombL();
     }
 
     rFIT_CD_ABS* CoulombFitFromFile(const std::string& bsdFile, const std::string& name, const Structure* cl, Engine engine, Angular angular)
@@ -150,8 +152,9 @@ bool ProvidesDFTIntegrals(Engine engine)
         if (engine==Engine::LibCint)
             throw std::invalid_argument("CoulombFitFromFile: the libcint orbital blocks have no DFT face, so no Coulomb fit pairs with them");
         Gaussian94Reader reader(BasisFile(bsdFile));
-        if (angular==Angular::Spherical) return new PG_Spherical::EFit_IBS(std::make_shared<BasisCache>(), &reader, cl, name);
-        return new PG_Cart::EFit_IBS(std::make_shared<BasisCache>(), &reader, cl, name);   // a fit basis gets its OWN cache (S3a)
+        const EngineHandle mnd=MakeMnD_Engine();
+        if (angular==Angular::Spherical) return new PG_Spherical::EFit_IBS(std::make_shared<BasisCache>(), mnd, &reader, cl, name);
+        return new PG_Cart::EFit_IBS(std::make_shared<BasisCache>(), mnd, &reader, cl, name);   // a fit basis gets its OWN cache (S3a)
     }
 
 }

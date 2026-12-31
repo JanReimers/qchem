@@ -21,6 +21,9 @@ struct PGData
     //! Flatten \a blocks and take \a store, the PrimitiveStore this evaluator's own-primitive lookups land in (S5): the host block's
     //! PARENT's (its BasisCache's), so the blocks of one basis set share their Ω.  Demanded, never defaulted by a host.
     void Init(std::vector<const Block*>&, std::shared_ptr<const PrimitiveStore> store);
+    //! The same from a Cartesian \a list, whose radials this then owns, at the list's centres.  For integrals only: it has no \c Reaches.  THROWS on a list
+    //! that needs a transform.
+    void Init(const FunctionList& list, std::shared_ptr<const PrimitiveStore> store);
     //! The store this evaluator's lookups over its OWN (and its parent's other blocks') primitives land in.  A fill whose keys reach
     //! another owner (a lattice image, a fit basis's primitive) passes a scratch store of its own instead.
     const PrimitiveStore& Primitives() const [[clang::lifetimebound]] {return *itsStore;}
@@ -77,6 +80,7 @@ private:
     rvec_t itsReach;
     double itsScreenTau=0.0;
     FunctionList itsFunctions;
+    std::vector<std::shared_ptr<const GaussianRF>> itsOwnRadials;   //!< empty when a host's blocks own them
     std::shared_ptr<const PrimitiveStore> itsStore=std::make_shared<PrimitiveStore>();   //!< the host's parent's, once Init binds it
 
 };

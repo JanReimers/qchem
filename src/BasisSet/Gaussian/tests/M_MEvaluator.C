@@ -12,6 +12,7 @@
 #include <vector>
 
 import qchem.StructureData;
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.Evaluators;                    // Evaluator + the is*_/isM_* concepts
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;        // NR_Evaluator (a scalar 1E+DFT+HF evaluator)
 import qchem.BasisSet.Gaussian.Point.Factory;   // the whole set a fit comes from
@@ -28,6 +29,7 @@ import qchem.Types;
 import qchem.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
 import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.BasisSet.Fit_Types;   // FitQuadrature: the Vxc fit factory's quadrature argument (V-MESH-FACTORY §5)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 
 namespace
 {
@@ -138,7 +140,7 @@ TEST(M_MEvaluator, matrix_1E_matches_scalar)
 {
     Molecule* h2o = MakeWater();
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, h2o);                           // scalar PG evaluator (s + p, 2 exponents)
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, h2o);                           // scalar PG evaluator (s + p, 2 exponents)
     Matrix_Adapter<NRE> mev(static_cast<const NRE&>(ibs));   // its matrix-delivery view
     ASSERT_EQ(mev.size(), ibs.GetNumFunctions());
 
@@ -158,7 +160,7 @@ TEST(M_MEvaluator, matrix_3C_4C_match_scalar)
 {
     Molecule* h2o = MakeWater();
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, h2o);
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, h2o);
     Matrix_Adapter<NRE> mev(static_cast<const NRE&>(ibs));
 
     // 4-centre (HF): partner = self.  Reference = the public, energy-validated scalar Direct/Exchange.

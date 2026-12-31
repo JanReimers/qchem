@@ -38,7 +38,7 @@ import qchem.Mesh.Angular;    // MakeAngular -- the shared directions of the FRE
 import qchem.Mesh.XCPolicy;   // BeckeXCParams: ask for the RECIPE, never for cellKind alone
 import qchem.Types;
 import qchem.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
-import qchem.MeshFactory.Internal.SiteAngularSets;   // SiteAngularSetMemo
+import qchem.MeshFactory.Internal.PartitionWeightMemo;   // CellMeshMemo, PartitionRule
 import qchem.Mesh.BeckePartition;     // PeriodicBeckeWeight / BeckeCellFunction: the relative screen against the full products
 import qchem.StructureData;           // the real cells the screen is gated on (Si_diamond, NaF_rocksalt, MnO_AFM2)
 import qchem.Matrix3D;                // Invert / Transpose: the cell's interplanar floor, as the build computes it
@@ -270,11 +270,11 @@ TEST(BeckeMesh, TheDegreeProbeAndTheBuildShareOneSetOfSiteAngularSets)
     const qcMesh::MeshParams mp=Recipe();
     const Symmetry::StructureSymmetryPtr group=GroupOf(cell);
     const Mesh plain=MakeMesh(cell, mp, *group, qcMesh::MeshInvariance::ImposedSymmetry);   // no memo
-    const auto memo=std::make_shared<SiteAngularSetMemo>();
+    const auto memo=std::make_shared<CellMeshMemo>();
     size_t builds=0;
     {
         report::TimingWindow window("angular-set memo gate", /*driver*/false);
-        ASSERT_TRUE(SiteAdaptedAngularRule(cell, mp.angularDegree, *group, memo.get()));                     // the probe builds them
+        ASSERT_TRUE(SiteAdaptedAngularRule(cell, mp.angularDegree, *group, &memo->angularSets));              // the probe builds them
         const Mesh shared=MakeMesh(cell, mp, *group, qcMesh::MeshInvariance::ImposedSymmetry, memo.get());     // the build reads them
         const report::json ledger=window.Breakdown();
         const std::string W2b="setup: site-adapted angular sets (W2b)";
@@ -299,7 +299,7 @@ TEST(BeckeMesh, TheMemoOfSiteAngularSetsKeepsOneSetPerGroup)
     const Symmetry::StructureSymmetryPtr whole=GroupOf(cell), one=Lattice_3D(cell, ivec3_t(1,1,1)).SymmetryUnder({{Matrix3D<double>(1,0,0,0,1,0,0,0,1), rvec3_t(0,0,0)}});
     ASSERT_GT(whole->NumOps(), one->NumOps());
     const Mesh plain=MakeMesh(cell, mp, *one, qcMesh::MeshInvariance::ImposedSymmetry);
-    const auto memo=std::make_shared<SiteAngularSetMemo>();
+    const auto memo=std::make_shared<CellMeshMemo>();
     const Mesh first =MakeMesh(cell, mp, *whole, qcMesh::MeshInvariance::ImposedSymmetry, memo.get());
     const Mesh second=MakeMesh(cell, mp, *one,   qcMesh::MeshInvariance::ImposedSymmetry, memo.get());
     ASSERT_EQ(second.size(), plain.size());
@@ -311,6 +311,146 @@ TEST(BeckeMesh, TheMemoOfSiteAngularSetsKeepsOneSetPerGroup)
         if (first.size()==plain.size() && norm(first.Points()[i]-plain.Points()[i])>1e-6) ++moved;
     }
     EXPECT_TRUE(first.size()!=plain.size() || moved>0) << "the two groups build the same mesh -- the fixture tests nothing";
+}
+
+// A kept maker's memo is right only at its own geometry, so the maker is kept by an EXACT comparison: one double's last bit is another geometry.
+TEST(BeckeMesh, AMeshMakerIsKeptOnlyWhileTheGeometryIsExactlyTheSame)
+{
+    const UnitCell cell=SiPrimitive();
+    const auto held=MakeMeshMaker(cell);
+    EXPECT_NE(KeepMeshMaker(nullptr, cell), nullptr);
+    EXPECT_EQ(KeepMeshMaker(held, SiPrimitive()), held) << "an equal cell keeps the maker";
+    const auto next=[](double x){return std::nextafter(x, std::numeric_limits<double>::infinity());};
+    std::vector<rvec3_t> R0; for (const Site& a : cell.Sites()) R0.push_back(a.R);
+    for (size_t a=0; a<R0.size(); a++) for (int x=0; x<3; x++)
+    {
+        std::vector<rvec3_t> R=R0;
+        double& c = x==0 ? R[a].x : x==1 ? R[a].y : R[a].z;
+        c=next(c);
+        UnitCell moved=cell; moved.MoveSites(R);
+        const auto maker=KeepMeshMaker(held, moved);
+        EXPECT_NE(maker, held) << "atom "<<a<<" moved by the smallest double along axis "<<x;
+        EXPECT_FALSE(maker->Geometry()==held->Geometry());
+    }
+    for (int i=0; i<3; i++) for (int j=0; j<3; j++)
+    {
+        Matrix3D<double> A=cell.GetCellMatrix();
+        A(i,j)=next(A(i,j));
+        UnitCell strained(A);   // the same Cartesian places in a cell one bit away
+        for (const Site& a : cell.Sites()) strained.AddAtom(a.Z, rvec3_t(0,0,0));
+        strained.MoveSites(R0);
+        EXPECT_NE(KeepMeshMaker(held, strained), held) << "cell entry "<<i<<","<<j;
+    }
+    UnitCell sized=cell;   // the same atoms and lattice: a uniform mesh counts its divisions on the sizing box
+    Matrix3D<double> B=cell.GetCellMatrix(); B(0,0)=next(B(0,0));
+    sized.SetSizingCell(B);
+    EXPECT_NE(KeepMeshMaker(held, sized), held) << "the sizing box";
+    sized.SetSizingCell(cell.GetCellMatrix());
+    EXPECT_EQ(KeepMeshMaker(held, sized), held) << "a stated sizing box equal to the cell is no difference";
+}
+
+namespace {
+void ExpectTheSameBits(const Mesh& a, const Mesh& b, const std::string& which)
+{
+    ASSERT_EQ(a.size(), b.size()) << which;
+    ASSERT_EQ(a.NSites(), b.NSites()) << which;
+    for (size_t s=0; s<a.NSites(); s++) ASSERT_EQ(a.SiteBegin(s), b.SiteBegin(s)) << which;
+    for (size_t i=0; i<a.size(); i++)
+        ASSERT_TRUE(a.Points()[i].x==b.Points()[i].x && a.Points()[i].y==b.Points()[i].y && a.Points()[i].z==b.Points()[i].z
+                    && a.Weights()[i]==b.Weights()[i]) << which << ", point " << i;
+}
+//! The weights a build computed and took from the memo, as it reports them.
+std::pair<long,long> ComputedAndReused(const std::function<Mesh()>& build, Mesh& out)
+{
+    report::Begin("kept weights gate");
+    {report::Section here("mesh"); out=build();}
+    const report::json m=report::CurrentRunReport().at("mesh");
+    report::End();
+    return {m.at("weightsComputed").get<long>(), m.at("weightsReused").get<long>()};
+}
+} //anon
+
+// THE KEPT PARTITION WEIGHTS (lane S 2026-12-31): a climb over one maker takes a repeated node's weight from the memo.  Every mesh is the one a
+// maker that keeps nothing builds, bit for bit, whatever was built before it; and the reuse really happens (a repeated mesh computes nothing).
+TEST(BeckeMesh, AClimbThatKeepsItsWeightsBuildsTheSameMeshes)
+{
+    const UnitCell cell=SiPrimitive();
+    const Symmetry::StructureSymmetryPtr group=GroupOf(cell), one=Lattice_3D(cell, ivec3_t(1,1,1)).SymmetryUnder({{Matrix3D<double>(1,0,0,0,1,0,0,0,1), rvec3_t(0,0,0)}});
+    std::vector<std::pair<std::string, qcMesh::MeshParams>> rungs;
+    const auto rung=[&](std::string name, int nR, int L, const std::function<void(qcMesh::MeshParams&)>& edit={})
+    {
+        qcMesh::MeshParams mp=qcMesh::BeckeXCParams(nR, 2.0, L);
+        if (edit) edit(mp);
+        rungs.push_back({std::move(name), mp});
+    };
+    rung("4/7", 4, 7);   rung("4/9", 4, 9);   rung("8/7", 8, 7);   rung("6/7", 6, 7);   rung("8/7 again", 8, 7);
+    // the same nodes and directions under another partition: a key missing one part would hand these the rung before's weights
+    rung("order 4",    8, 7, [](qcMesh::MeshParams& m){m.beckeOrder=4;});
+    rung("eps 1e-4",   8, 7, [](qcMesh::MeshParams& m){m.beckeEps=1e-4;});
+    rung("SSF",        8, 7, [](qcMesh::MeshParams& m){m.partition.cell=qcMesh::PartitionCell::SSF;});
+    rung("Laqua",      8, 7, [](qcMesh::MeshParams& m){m.partition.normalisation=qcMesh::PartitionNormalisation::Laqua;});
+    rung("rotated",    8, 7, [](qcMesh::MeshParams& m){m.angRot+=0.3;});
+    for (const Symmetry::StructureSymmetryPtr& g : {Symmetry::StructureSymmetryPtr{}, group, one})
+    {
+        const std::string kind = !g ? "plain " : g==group ? "imposed " : "identity ";
+        const auto keeps=MakeMeshMaker(cell);
+        if (g) (void)keeps->Make(rungs[2].second, qcMesh::MeshSymmetry{.mesh=group});   // another group's sets and weights are already there
+        keeps->KeepPartitionWeights(true);
+        if (g) (void)keeps->Make(rungs[2].second, qcMesh::MeshSymmetry{.mesh= g==group ? one : group});
+        const qcMesh::MeshSymmetry sym{.mesh=g};
+        for (size_t i=0; i<rungs.size(); i++)
+        {
+            Mesh kept, fresh;
+            const auto [computed, reused]=ComputedAndReused([&]{return Mesh(*keeps->Make(rungs[i].second, sym).GetMesh());}, kept);
+            const auto [all, none]=ComputedAndReused([&]{return Mesh(*MakeMeshMaker(cell)->Make(rungs[i].second, sym).GetMesh());}, fresh);
+            ExpectTheSameBits(kept, fresh, kind+rungs[i].first);
+            EXPECT_EQ(computed+reused, all) << kind << rungs[i].first;
+            EXPECT_EQ(none, 0) << "a maker that was not asked keeps nothing";
+            if (i==0 || i==1) {EXPECT_EQ(reused, 0) << kind << rungs[i].first;}
+            if (i==2)         {EXPECT_EQ(2*reused, all) << kind << "8 radial points hold all 4 of the first rung";}
+            if (i==4)         {EXPECT_EQ(computed, 0) << kind << "a whole mesh again";}
+            if (i> 4 && (!g || rungs[i].first!="rotated")) {EXPECT_EQ(reused, 0) << kind << rungs[i].first << " is another partition";}
+        }
+        keeps->KeepPartitionWeights(false);   // the climbs are over: nothing is held, and nothing more is kept
+        for (int again=0; again<2; again++)
+        {
+            Mesh m;
+            EXPECT_EQ(ComputedAndReused([&]{return Mesh(*keeps->Make(rungs[2].second, sym).GetMesh());}, m).second, 0) << kind << "after the release";
+        }
+    }
+}
+
+// The memo's key, part by part: a rule that differs in ONE part finds nothing, the equal rule finds its row, and a radius is the exact double.
+TEST(BeckeMesh, AKeptWeightIsFoundOnlyUnderEveryPartOfItsRule)
+{
+    const qcMesh::MeshParams mp=Recipe();
+    const rvec3vec_t dirs=qcMesh::MakeAngular(mp).Dirs();
+    std::vector<size_t> rep(dirs.size()); std::iota(rep.begin(), rep.end(), size_t(0));
+    const PartitionRule rule(mp, 0, dirs, rep);
+    PartitionWeightMemo memo;
+    const rvec_t at{0.7}, next{std::nextafter(0.7, 1.0)};
+    const auto found=[&](const PartitionRule& r, const rvec_t& radius){return !memo.Find(r, radius)[0].empty();};
+    memo.Add(rule, 0.7, std::vector<double>(dirs.size(), 0.5));
+    EXPECT_FALSE(found(rule, at)) << "nothing is kept before it is asked for";
+    memo.Keep(true);
+    memo.Add(rule, 0.7, std::vector<double>(dirs.size(), 0.5));
+    EXPECT_TRUE (found(PartitionRule(mp, 0, dirs, rep), at));
+    EXPECT_FALSE(found(rule, next)) << "a radius one bit away is another node";
+    std::vector<std::pair<std::string, PartitionRule>> other;
+    {auto m=mp; m.partition.cell=qcMesh::PartitionCell::SSF;                            other.push_back({"cell", PartitionRule(m,0,dirs,rep)});}
+    {auto m=mp; m.partition.normalisation=qcMesh::PartitionNormalisation::Laqua;        other.push_back({"normalisation", PartitionRule(m,0,dirs,rep)});}
+    {auto m=mp; m.partition.shift=qcMesh::PartitionShift::BraggSlater;                  other.push_back({"shift", PartitionRule(m,0,dirs,rep)});}
+    {auto m=mp; m.partition.laquaRCut=std::nextafter(m.partition.laquaRCut, 1e9);       other.push_back({"cut", PartitionRule(m,0,dirs,rep)});}
+    {auto m=mp; m.beckeOrder++;                                                         other.push_back({"order", PartitionRule(m,0,dirs,rep)});}
+    {auto m=mp; m.beckeEps=std::nextafter(m.beckeEps, 1.0);                             other.push_back({"eps", PartitionRule(m,0,dirs,rep)});}
+    {                                                                                   other.push_back({"site", PartitionRule(mp,1,dirs,rep)});}
+    {auto d=dirs; d[3].y=std::nextafter(d[3].y, 2.0);                                   other.push_back({"directions", PartitionRule(mp,0,d,rep)});}
+    {auto r=rep; r[5]=4;                                                                other.push_back({"representative", PartitionRule(mp,0,dirs,r)});}
+    for (const auto& [part, r] : other) EXPECT_FALSE(found(r, at)) << part;
+    EXPECT_GT(memo.Bytes(), 0.0);
+    memo.Keep(false);
+    EXPECT_FALSE(found(rule, at));
+    EXPECT_EQ(memo.Bytes(), 0.0);
 }
 
 TEST(BeckeMesh, ImposedSiteBlockDecomposesOntoTheRadialNodesOfItsOwnAtom)

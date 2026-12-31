@@ -62,6 +62,8 @@ public:
     // an empty PGData; the host IBS fills it via PGData::Init.  The structure is NOT evaluator state -- it is
     // passed per call to the Nuclear kernel.
     NR_Evaluator() = default;
+    //! Over a Cartesian list, for an integral engine: PGData::Init(list, store).
+    NR_Evaluator(const FunctionList& list, std::shared_ptr<const PrimitiveStore> store) {PGData::Init(list, std::move(store));}
 
     // --- cold-path Evaluator interface ---
     virtual size_t        size    () const {return PGData::size();}
@@ -5098,7 +5100,7 @@ public:
 
     // <ab|c> 3-centre integrals (M&D, evaluated on the C radial) -- one named function per kind.
     // \a eC is the FIT (another owner), so its primitives never enter the parent's store: a whole fill passes ONE scratch store to the
-    // overloads taking \a ps (Make3C), and the bare forms (the concept's, the gates' reference) make one per call (S5).
+    // overloads taking \a ps, and the bare forms (the concept's, the gates' reference) make one per call (S5).
     double OverlapThreeC(const PrimitiveStore& ps, size_t iA, const NR_Evaluator& eB, size_t iB, const NR_Evaluator& eC, size_t iC) const
     {
         return eC.radials[iC]->Overlap3C(ps, *radials[iA], *eB.radials[iB], pols[iA], eB.pols[iB], eC.pols[iC])

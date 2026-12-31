@@ -198,6 +198,14 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
    - `HermiteDensity` is its first client.  Until then it took a contraction's l from its first function, so an SP or SPD contraction in a Cartesian basis lost its p and d parts
      (H2O on `A2_coul`: 53.4 instead of 81.3 for a random D).  What that touched: `OpenWork_History5.md`, last section.
 2. The base, the first two faces and the MnD engine for them; the blocks hold the engine.
+   **BUILT 2026-12-31** (branch `lane-h-engine-step2`): `qchem.BasisSet.Gaussian.IntegralEngine` (the faces), `qchem.BasisSet.Gaussian.MnD_Engine`, tests `M_IntegralEngine.C`.
+   - The engine makes a light evaluator from each list, once per call, and runs the old loops on it.  All lists Cartesian: the Cartesian kernels.  Any list spherical: the
+     transforming kernels for all of them.  So any mix of the two kinds is taken, and a shifted list is integrated where it sits.
+   - A block shows its functions, its engine and its parent's pair table through one small face, `EngineBlock`.  That face is all a fit needs to be paired with an orbital block.
+   - `CartesianEFit_IBS` is gone: spherical orbitals get the generated Cartesian fit itself.  Its `Repulsion()` had to be routed around the spherical loops by hand; now the lists decide.
+   - The geometry pullbacks and the 4-centre integrals still use the evaluator (step 3), the libcint blocks still deliver their own matrices (step 4).
+   - User instructions, one thread, against the commit before: H2O, CH4 and TeF6 with the generated fit 0.0, 0.0, -0.1 %; H2O spherical -0.2 %; CH4 and H2O Hartree-Fock 0.0 %; the force test 0.0 %.
+     Energies the same in every printed digit; no fast-tier test moved by more than 1e-10 Ha.
 3. The other faces.  The templates and casts go.
    **3a.** Measure what part of a whole run nuclear attraction, the 2-centre Coulomb integrals and the pseudopotential fields each take, on the decks of section 6.  The numbers go to the
    controller; the ones that matter get the one-l sharing of section 2a, the 2-centre integrals first.  That re-orders sums, so numbers may move by roundoff.

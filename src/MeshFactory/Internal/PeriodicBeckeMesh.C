@@ -8,6 +8,7 @@ import qchem.Mesh.Product;   // Mesh, AngularMesh
 import qchem.Mesh.Recipe;    // MeshParams
 import qchem.UnitCell;
 import qchem.Matrix3D;
+import qchem.MeshFactory.Internal.PartitionWeightMemo;
 
 export namespace qchem
 {
@@ -28,9 +29,11 @@ double MinInterplanarSpacing(const UnitCell& cell);
 //! drops used to be bit-different per member, so the caller post-filtered orbit-incomplete points) and ~|orbit| x cheaper.
 //! \a stabOf (optional, with \a repOf): per atom, its stabilizer's Cartesian rotations about it (filled on representatives): the drop
 //! is then computed once per stabilizer orbit and copied (StabilizerOrbitReps), so the representative's own points stay invariant.
+//! \a kept (optional): the weights of radial nodes an earlier mesh over the same cell computed; read, and added to.
 qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp,
                                    const std::vector<qcMesh::AngularMesh>* angPerAtom = nullptr,
                                    const std::vector<size_t>* repOf = nullptr,
-                                   const std::vector<std::vector<Matrix3D<double>>>* stabOf = nullptr);
+                                   const std::vector<std::vector<Matrix3D<double>>>* stabOf = nullptr,
+                                   PartitionWeightMemo* kept = nullptr);
 
 } //namespace qchem
