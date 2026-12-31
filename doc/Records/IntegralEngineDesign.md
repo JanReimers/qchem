@@ -75,7 +75,8 @@ libcint's interface shares several contractions of ONE l on one exponent list, o
 - the libcint engine does this from its first version: one entry per one-l group, not one per contraction;
 - MnD loses nothing it shares today;
 - sharing across l is not in this job.  The table still travels with the list: the groups come from it, and the later step stays possible.
-Three rows of the MnD column below are under that level: nuclear, 2-centre Coulomb, and the pseudopotential fields.  Raising them is not in steps 1-6 as approved.
+Three rows of the MnD column below are under that level: nuclear, 2-centre Coulomb, and the pseudopotential fields.  The target covers both engines (the controller's reading,
+2026-12-30), so they are in scope, but only where they cost something: steps 2 and 3 move them unchanged, then step 3a measures them and the ones that matter are raised.
 
 **The list carries the sets.**  The function list holds the basis's `ExponentSetTable` (`qchem.BasisSet.Gaussian.ExponentSets`, which imports no engine).  Each contraction names its set and
 brings its own coefficients, monomials and S; the exponents and the centre are the SET's.  The table is built once, from the basis as flattened, orbital and fit alike, and no engine looks for
@@ -85,7 +86,7 @@ sharing itself.  Two gaps to close in step 1:
 
 **What is shared, in a molecule** (read from the code; "one l" = between consecutive contractions of one l on one set):
 
-| methods | MnD today, and after steps 1-5 | libcint today | libcint after step 4 |
+| methods | MnD today, and until step 3a | libcint today | libcint after step 4 |
 |---|---|---|---|
 | overlap, kinetic | one l: the primitive pair's data, by a store lookup per component pair | nothing | one l |
 | nuclear | one l: the pair's data only.  The R table is rebuilt for every component pair, on every nucleus | nothing | one l |
@@ -102,7 +103,7 @@ sharing itself.  Two gaps to close in step 1:
 - Whole sets across l are used today only outside this list: values at points, and the solids' kernels (the GPW pair walk, the short-range local field `Overlap3CSetBlock`).
 - "Consecutive" matters.  The generated fit is therefore placed in order of l; in the Cholesky's own order the 3-centre kernel took 1.6 to 3.1 times the instructions
   (lane S, `ThreeCentreFitCost.md`, on its branch).
-- Steps 1-5 move MnD's loops unchanged, so its column does not improve by itself.  They must not make it worse.
+- The steps move MnD's loops unchanged, so its column improves only through step 3a.  They must not make it worse.
 
 **The fit side.**  Where an atom's orbitals sit on one exponent list (every MOLOPT element lane S counted), all functions of its generated fit, of every l, do too: one set per atom.
 So the fit is where sharing across l has the most to share.  The table says so to the engine.
@@ -187,11 +188,13 @@ Lane S (2026-12-30) confirms that one call with both whole lists is enough for i
 
 ## 7. Steps
 
-Each lands alone, green, with MnD numbers unchanged (the loops keep their order, so I expect bit-identical energies; `anchordiff` decides).
+Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep their order, so I expect bit-identical energies; `anchordiff` decides).
 
 1. The neutral function list with its `ExponentSetTable`, filled by both families.  No integral changes hands.
 2. The base, the first two faces and the MnD engine for them; the blocks hold the engine.
 3. The other faces.  The templates and casts go.
+   **3a.** Measure what part of a whole run nuclear attraction, the 2-centre Coulomb integrals and the pseudopotential fields each take, on the decks of section 6.  The numbers go to the
+   controller; the ones that matter get the one-l sharing of section 2a, the 2-centre integrals first.  That re-orders sums, so numbers may move by roundoff.
 4. The libcint engine, from the evaluator whose new integrals step 1 of the libcint job is testing now.  Element-by-element tests of both engines, one test body for both.  One libcint entry
    per one-l group (section 2a).  The `PG_LibCint` classes go; Hartree-Fock on libcint runs through the engine.
 5. The Calculation level makes the engine once; the set makes every fit; the recipe of section 4.  Density-functional runs on libcint open, each with a run on both
