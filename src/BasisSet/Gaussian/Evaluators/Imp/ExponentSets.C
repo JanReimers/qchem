@@ -14,7 +14,6 @@ ExponentSetTable::ExponentSetTable(std::vector<ContractionInput> in)
         for (size_t k=0;k<a.size();k++) if (a[k]!=b[k]) return false;
         return true;
     };
-    std::vector<rvec3_t> centres;
     itsSetOf.resize(in.size());
     for (size_t c=0;c<in.size();c++)
     {
@@ -24,12 +23,12 @@ ExponentSetTable::ExponentSetTable(std::vector<ContractionInput> in)
             throw std::logic_error("ExponentSetTable: contraction "+std::to_string(c)+" has no exponents");
         size_t s=0;
         for (; s<itsMembers.size(); s++)
-            if (sameCentre(centres[s], in[c].centre) && sameList(itsExponents[s], in[c].exponents)) break;
+            if (sameCentre(itsCentres[s], in[c].centre) && sameList(itsExponents[s], in[c].exponents)) break;
         if (s==itsMembers.size())
         {
             itsMembers.emplace_back();
             itsExponents.push_back(in[c].exponents);
-            centres.push_back(in[c].centre);
+            itsCentres.push_back(in[c].centre);
         }
         itsMembers[s].push_back(c);
         itsSetOf[c]=s;

@@ -5,7 +5,7 @@
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.HermiteDensity;
 import std.compat;
 import qchem.BasisSet.HartreeExpansion;
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
+import qchem.BasisSet.Gaussian.FunctionList;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Types;
 
@@ -22,18 +22,10 @@ export namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
 class HermiteDensity : public virtual HartreeExpansion<double>
 {
 public:
-    //! One LMultiplet of the basis: functions \a begin .. \a end on one radial, function f = Σ_c S[(f-begin)*cart.size()+c] cart[c] times the radial
-    //! (the norm folded into S; Cartesian: diagonal).  The radial is copied from, not kept.
-    struct Functions
-    {
-        size_t begin=0, end=0;
-        const GaussianRF* radial=nullptr;
-        std::vector<Polarization> cart;
-        std::vector<double>       S;
-    };
-    //! The highest orbital l the fixed tables hold.  A block above it says so in \c CanExpandHartree; the constructor throws.
-    static constexpr int MaxL=4;
-    explicit HermiteDensity(const std::vector<Functions>& basis);
+    static constexpr int MaxL=4;   //!< the highest orbital l the fixed tables hold
+    //! Is every function within \c MaxL?  CLIENT: the blocks' \c CanExpandHartree.  The constructor throws otherwise.
+    static bool Holds(const FunctionList& basis);
+    explicit HermiteDensity(const FunctionList& basis);
 
     size_t     size() const override {return itsSize;}
     rvec_t     Expand(const hmat_t<double>& D) const override;
@@ -43,7 +35,7 @@ public:
     SelfEnergy SelfRepulsion(const rvec_t& h, double tolerance) const override;
 
 private:
-    struct Contraction    //!< a \c Functions with its radial's numbers
+    struct Contraction    //!< one \c LMultiplet with its centre and exponents, the norms folded into S (dense)
     {
         size_t begin, end; int l; rvec3_t R; rvec_t a, c;
         std::vector<Polarization> cart; std::vector<double> S;
