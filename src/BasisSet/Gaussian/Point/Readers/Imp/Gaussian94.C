@@ -141,8 +141,8 @@ double NextNumber(std::istream& in, const char* what, int Z)
                              "-- the basis file entry is corrupt");
 }
 //! A Gaussian exponent must also be POSITIVE: refused here, before a primitive is built on it.  A zero exponent made 1/(2a) = inf
-//! and then 0*inf = NaN inside Hermite1 before anything refused the element (the NaN trap, doc/Records/FPTrap.md site 9; the known
-//! dzvp2.bsd sulfur P block, OpenWork §3, carries 0.0 and -0.2794 from misaligned columns).
+//! and then 0*inf = NaN inside Hermite1 before anything refused the element (the NaN trap, doc/Records/FPTrap.md site 9: dzvp2.bsd's
+//! sulfur P block held 0.0 and -0.2794 from shifted columns until aad7197e6).
 double NextExponent(std::istream& in, int Z)
 {
     const double exponent=NextNumber(in, "exponent", Z);
