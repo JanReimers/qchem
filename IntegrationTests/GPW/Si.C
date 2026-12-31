@@ -1916,7 +1916,8 @@ TEST(GPW_Si, Γ_U_LMult_LinearResponseAdoptsTheRealGroundState)
         std::ifstream in(out.revision);
         const nlohmann::json rec=nlohmann::json::parse(in);
         fs::remove_all(dir);
-        Ran r; r.E=out.energy.value_or(std::numeric_limits<double>::quiet_NaN());
+        EXPECT_TRUE(out.energy) << tag << ": the run has no energy";
+        Ran r; r.E=out.energy.value_or(0.0);
         std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& j)
         {
             if (j.is_object())

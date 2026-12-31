@@ -142,6 +142,14 @@ public:
     //! THE STOP MEASURE [F,D]_occ (\c OccupiedNorm, OpenWork row 386): every block's share of its last \c UseFD, folded.  0 exactly when
     //! \c GetError() is 0 (a seed row, a zero-density start, a fresh rung with no error yet: "not measured", as the worst block reads).
     double GetErrorPerOccupied() const {return GetOccupiedNorm().Value();}
+    //! \brief This row's [F,D] in both measures, or nothing when no block was computed: a rung that has no error of its own yet (the fresh DIIS
+    //! rung a Ladder retreats onto, a seed row, a zero-density start) reads exactly 0, a dead value that looks like a perfect one.  (An
+    //! empty irrep's exact 0 is not this: WorstIrrep takes the occupied blocks' max, so the whole reading is 0 only when none was computed.)
+    std::optional<FDReading> Reading() const
+    {
+        const double worst=GetError();
+        return worst==0.0 ? std::nullopt : std::optional<FDReading>({GetErrorPerOccupied(), worst});
+    }
     //! The block sum behind it (empty where \c GetError() is 0).
     virtual OccupiedNorm GetOccupiedNorm() const=0;
     //! Compact self-identifier for the per-iteration \c accel column (doc/GPWPlan1.md item 2): a short tag
@@ -172,7 +180,7 @@ public:
     //! so B ~ 3e-6) therefore never prunes and keeps solving a possibly ill-conditioned system in silence.
     //! Read this beside the [F,D] column: MinSV ≪ [F,D]² means a DEPENDENT history that the absolute
     //! tolerance failed to catch.  (User's observation, 2026-08-10: "Nproj never drops for MnO".)
-    virtual double      MinSV() const {return std::numeric_limits<double>::quiet_NaN();}
+    virtual std::optional<double> MinSV() const {return std::nullopt;}
     // Has this accelerator run out of steam (ladder hand-off signal)?  Default: never.
     virtual bool Exhausted() const {return false;}
     // The SCF iterator reports the current total energy each macro-iteration.  The ladder

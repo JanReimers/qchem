@@ -25,12 +25,13 @@
 //   - Spherical (spherical=true): int*_sph, 2l+1 components in libcint's OWN order/convention (no attempt to
 //     match PG_Spherical's harmonics).  An HF oracle: the HF energy is basis-ordering invariant, so it
 //     cross-checks PG_Spherical without convention-matching.  Grid-eval (SphericalValues/Gradient) uses
-//     libcint's own cart->sph coefficients, so it follows the same convention by construction; the 3-centre
-//     (DFT fit) integrals stay Cartesian-only.
+//     libcint's own cart->sph coefficients, so it follows the same convention by construction.  The Coulomb-fit integrals
+//     exist in both forms, and with a Cartesian fit on spherical orbitals (a generated fit set's case).
 export module qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators;                       // Evaluator + the isM_* concepts
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;    // PGData (component layout + ordering)
+import qchem.BasisSet.Gaussian.FunctionList;
 import qchem.BasisSet.PairProjection;                       // PairProjection<double>
 import qchem.BasisSet.Internal.ERI4;                             // ERI4
 import qchem.Structure;
@@ -52,9 +53,8 @@ public:
     ~NR_Evaluator();
     // Build the libcint LMultiplet/atom tables from this (populated) PGData.  spherical=false delivers Cartesian
     // components (int*_cart, permuted to PG order); spherical=true delivers libcint-native real-spherical
-    // (2l+1) components via int*_sph -- an HF-only oracle, since the spherical order is libcint's own (the
-    // HF energy is basis-ordering invariant, so it still cross-checks PG_Spherical without matching its
-    // harmonic convention).
+    // (2l+1) components via int*_sph.  The spherical order is libcint's own; an energy is basis-ordering invariant, so it
+    // still cross-checks PG_Spherical without matching its harmonic convention.
     void Init(const Structure* cl, bool spherical=false);
 
     // --- cold-path Evaluator interface (size / per-component Norm come from the built libcint tables) ---
@@ -87,7 +87,14 @@ public:
     std::vector<rvec3_t> RepulsionThreeC_Gradient(const NR_Evaluator& fit, const rmat_t& D, const rvec_t& c) const;
     std::vector<rvec3_t> RepulsionTwoC_Gradient  (const rvec_t& c) const;
     std::vector<rvec3_t> RepulsionTwoC_Gradient  (const rsmat_t& A) const;
-    rsmat_t              RepulsionTwoC_Matrix    () const;   //!< the Coulomb metric (k|l) of this (fit) basis: int2c2e, the gradient's gate
+    rsmat_t              RepulsionTwoC_Matrix    () const;   //!< the Coulomb metric (k|l) of this (fit) basis: int2c2e
+    //! (k|l') with \a other's functions, on the same atoms.  THROWS when one is spherical and the other Cartesian.
+    rmat_t               RepulsionTwoC_Matrix    (const NR_Evaluator& other) const;
+    rvec_t               Charges                 () const;   //!< the integral of each function over space
+
+    //! The functions this evaluator DELIVERS (its form, order and norms) as plain data.  In spherical mode \c PGData::Functions() is not
+    //! that: it lists the Cartesian functions the evaluator was packed from.  CLIENTS: \c Charges, and the tests' map between the two forms.
+    FunctionList DeliveredFunctions() const;
 
     // --- the closed-form PP pieces of the force, CONTRACTED (lane B 2026-11-08; GeometryOptimizationPlan §13.2).  A species field's
     // Gaussian g = Σ_t c_t x^a y^b z^c e^{-α|r-C|²} is homogeneous of one degree L about C, i.e. ONE libcint Cartesian LMultiplet (one
@@ -121,6 +128,7 @@ public:
     rmat_t                     LMultipletPairImageValue(int which, size_t si, size_t sj, const rvec3_t& R) const;
 
     // --- isM_DFT (3-centre <ab|c>, one symmetric (ia,ib) block per fit component ic) ---
+    // The fit has this evaluator's angular form; the Coulomb one also takes a Cartesian fit on spherical orbitals.  Any other mix THROWS.
     PairProjection<double> OverlapThreeC_Matrix  (const NR_Evaluator& fit) const;   // int3c1e (overlap)
     PairProjection<double> RepulsionThreeC_Matrix(const NR_Evaluator& fit) const;   // int3c2e (Coulomb)
 

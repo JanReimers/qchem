@@ -40,6 +40,22 @@ class NaNTrap(unittest.TestCase):
             traps = json.loads(subprocess.run([sys.executable, SYMBOLIZE, "--json", f.name], capture_output=True, text=True, check=True).stdout)
         self.assertRegex(traps[0]["stack"][0]["where"], r"pybind/qchem_bridge\.cpp:\d+", traps)
 
+    def test_a_nan_argument_is_refused_by_name(self):
+        nan = float("nan")
+        for args, name in ((dict(positions=[0, 0, nan, 0, 0, 1.4]), r"positions\[2\]"), (dict(smearing_kT=nan), "smearing_kT"),
+                           (dict(net_charges=[0.0, nan]), r"net_charges\[1\]")):
+            with self.assertRaisesRegex(ValueError, name + " is NaN"):
+                qchem_py.Calculator(**{**dict(numbers=[1, 1], positions=[0, 0, 0, 0, 0, 1.4]), **args})
+        with self.assertRaisesRegex(ValueError, "tol is NaN"):
+            qchem_py.point_group([1, 1], [0, 0, 0, 0, 0, 1.4], nan)
+
+    def test_a_cell_without_a_number_is_none_never_a_nan(self):
+        rows = []
+        helium().run_scf(lambda iteration, energy, cells: rows.append(cells), 50)
+        values = [c[1] for cells in rows for c in cells]
+        self.assertTrue(any(v is None for v in values), "helium's rows have cells with no number (a \"----\")")
+        self.assertFalse(any(v is not None and v != v for v in values), "a NaN reached Python")
+
     def test_a_nan_in_an_scf_ends_the_run_saves_no_state_and_the_session_goes_on(self):
         calc, seen = helium(), []
 

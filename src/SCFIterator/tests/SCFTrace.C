@@ -199,14 +199,13 @@ TEST(SCFTrace, R2_7_ADeadGateThrows)
     EXPECT_THROW(RequireLiveGates(0.0, 1e-5, 12), std::logic_error);   // G3
 }
 
-// An unmeasured [F,D] (the iterator turns the accelerator's exact 0 into NaN, lane B 2026-12-20) is a live gate with NO verdict: the
+// An unmeasured [F,D] (SCFAccelerator::Reading has none, lane B 2026-12-20) is a live gate with NO verdict: the
 // last-iterate text says "not measured", never "met", and an off gate still prints nothing.
 TEST(SCFTrace, AnUnmeasuredFDGateSaysNotMeasuredNeverMet)
 {
     using qchem::SCFIterator::IterationRow;
     using qchem::SCFIterator::IterationCell;
-    const double nan=std::numeric_limits<double>::quiet_NaN();
-    IterationRow row{1, {IterationCell{"[F,D]", 1e-6, nan, "unmeas.", IterationCell::Scale::Log, true},
+    IterationRow row{1, {IterationCell{"[F,D]", 1e-6, std::nullopt, "unmeas.", IterationCell::Scale::Log, true},
                          IterationCell{"Δρ", 1e-5, 2e-6, "2.00e-06", IterationCell::Scale::Log, true},
                          IterationCell{"ΔE/E", std::nullopt, 1e-9, "1.00e-09", IterationCell::Scale::Log, true}}, {}, {}};
     const std::string t=row.GatesText();
@@ -478,7 +477,7 @@ TEST(SCFTrace, TheErrorColumnsFlagACoarseMeshAndOnlyShowWhatTheRunApproximates)
     {
         EXPECT_EQ(coarse.find(title), std::string::npos) << title << " is not on the console's row";
         EXPECT_EQ(rows.back().at(title).get<double>(), rowCoarse.ValueOf(title)) << title;
-        worst=std::max(worst, rowCoarse.ValueOf(title));
+        worst=std::max(worst, rowCoarse.ValueOf(title).value());
     }
     EXPECT_EQ(rowCoarse.ValueOf("err/ε"), worst);
     EXPECT_EQ(rowCoarse.ValueOf(rows.back().at("worst").get<std::string>()+"/ε"), worst);
@@ -550,7 +549,7 @@ TEST(SCFTrace, ADegenerateFullLevelAcrossIrrepsNeverFlagsCfg)
     ch4.Insert(Site{1, Vector3D<double>(-a, a,-a)});
     ch4.Insert(Site{1, Vector3D<double>( a,-a,-a)});
     std::vector<double> cfg;
-    auto sink=[&cfg](const SCFIterator::IterationRow& r){ cfg.push_back(r.ValueOf("cfg")); };
+    auto sink=[&cfg](const SCFIterator::IterationRow& r){ cfg.push_back(r.ValueOf("cfg").value()); };
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(ch4, {.model=Model::HF, .imposeSymmetry=true, .scf={.NMaxIter = 80, .Verbose = false}, .molecule={.basis="dzvp"}}), sink).TakeValue(); (void)calc->Converge();
     (void)calc->Result();
     ASSERT_GT(cfg.size(), 3u);
@@ -567,7 +566,7 @@ TEST(SCFTrace, AnElectronMovingBetweenIrrepsFlagsCfg)
     no.Insert(Site{8, Vector3D<double>(0, 0, -1.0865)});
     qchem::BoundedSCF bounded("six iterations of NO: the π* electron's move between irreps is the subject");
     std::vector<double> cfg;
-    auto sink=[&cfg](const SCFIterator::IterationRow& r){ cfg.push_back(r.ValueOf("cfg")); };
+    auto sink=[&cfg](const SCFIterator::IterationRow& r){ cfg.push_back(r.ValueOf("cfg").value()); };
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(no, {.multiplicity=2, .model=Model::HF, .imposeSymmetry=true, .scf={.NMaxIter = 6, .Verbose = false}, .molecule={.basis="dzvp"}}), sink).TakeValue(); (void)calc->Converge();
     (void)calc->Result();
     ASSERT_EQ(cfg.size(), 6u);
@@ -657,7 +656,7 @@ TEST(SCFTrace, AMolecularLadderHandsOffToGDMBelowTheEnergyTail)
     size_t below=rows.size(), gdm=rows.size();
     for (size_t i=0; i<rows.size(); i++)
     {
-        if (below==rows.size() && std::abs(rows[i].ValueOf("ΔE/E"))<1e-6) below=i;
+        if (below==rows.size() && std::abs(rows[i].ValueOf("ΔE/E").value())<1e-6) below=i;
         if (gdm==rows.size() && accel(rows[i]).rfind("GDM",0)==0) gdm=i;
     }
     ASSERT_LT(below, rows.size()) << "the run never reached |ΔE/E| < 1e-6";
@@ -737,16 +736,18 @@ static size_t CheckEachGeodesicStepsT(const qchem::AcceleratorOptions& acc)
     for (size_t i=0; i<rows.size(); i++)
     {
         EXPECT_NE(text(rows[i],"t_ls"), "<no column>") << "a Ladder may line-search, so its rows carry t_ls";
-        const double t=rows[i].ValueOf("t_ls");
+        const std::optional<double> t=rows[i].ValueOf("t_ls");
         if (text(rows[i],"accel").rfind("GDM",0)==0)
         {
             ++geodesic;
-            EXPECT_GT(t, 0.0) << "row " << i+1;
+            EXPECT_TRUE(t) << "row " << i+1;
+            if (!t) continue;
+            EXPECT_GT(*t, 0.0) << "row " << i+1;
             const bool onFloor = text(rows[i],"t_ls").ends_with("f");
             if (onFloor) ++floorRows;
-            EXPECT_LE(t, onFloor ? SCFIterator::GDMMaxFloorT : 1.0) << "row " << i+1 << (onFloor ? " ([F,D] judged it: the floor path)" : " (E judged it)");
+            EXPECT_LE(*t, onFloor ? SCFIterator::GDMMaxFloorT : 1.0) << "row " << i+1 << (onFloor ? " ([F,D] judged it: the floor path)" : " (E judged it)");
         }
-        else EXPECT_TRUE(std::isnan(t)) << "row " << i+1 << " took no geodesic but shows t " << t;
+        else EXPECT_FALSE(t) << "row " << i+1 << " took no geodesic but shows t " << t.value_or(0.0);
     }
     EXPECT_GT(geodesic, 0u) << "the Ladder never took a geodesic step";
     return floorRows;
@@ -801,7 +802,7 @@ TEST(SCFTrace, AMolecularLadderEngagesGDMOnASymmetryBlockedMolecule)
     // geodesic (a t_ls).  The empty a2 block reads D' = 0 beside occupied blocks that do not, so it must not hold the rung back (lane B's
     // review 2026-12-07: a per-block "no density" verdict cost row 10 a mixed step -- this assertion failed there).
     for (size_t i=gdm+1; i<ladder.size(); i++)
-        EXPECT_FALSE(std::isnan(ladder[i].ValueOf("t_ls"))) << "row " << i+1 << " (the hand-off is row " << gdm+1 << "): the GDM rung took no geodesic";
+        EXPECT_TRUE(ladder[i].ValueOf("t_ls")) << "row " << i+1 << " (the hand-off is row " << gdm+1 << "): the GDM rung took no geodesic";
     for (size_t i=gdm+1; i<ladder.size(); i++)
         EXPECT_LE(ladder[i].eb.GetTotalEnergy(), ladder[i-1].eb.GetTotalEnergy()+1e-12) << "row " << i+1 << ": GDM must descend";
     EXPECT_NEAR(El, Ed, 1e-8) << "GDM and DIIS reach the same fixed point";
@@ -837,8 +838,8 @@ TEST(SCFTrace, TheObserverReceivesTheConsoleRow)
         at=p+c.title.size();
     }
     EXPECT_EQ(rows.front().cells.front().title, "Etotal");
-    EXPECT_FALSE(std::isnan(rows.front().ValueOf("[F,D]")));
-    EXPECT_TRUE (std::isnan(rows.front().ValueOf("ρ_lost/N"))) << "a molecular layout has no grid column";
+    EXPECT_TRUE (rows.front().ValueOf("[F,D]"));
+    EXPECT_FALSE(rows.front().ValueOf("ρ_lost/N")) << "a molecular layout has no grid column";
     // every row's cell texts, in order, in that iteration's console line
     for (const auto& r : rows)
     {
@@ -853,7 +854,7 @@ TEST(SCFTrace, TheObserverReceivesTheConsoleRow)
             ASSERT_NE(p, std::string::npos) << "iteration " << r.iteration << ": cell " << c.title << " '" << c.text << "' not in: " << *line;
             pos=p+c.text.size();
         }
-        EXPECT_NEAR(r.ValueOf("Etotal"), r.eb.GetTotalEnergy(), 0.0);
+        EXPECT_NEAR(r.ValueOf("Etotal").value(), r.eb.GetTotalEnergy(), 0.0);
         // the row's kind is the console's letter: this O2 run mixes D (Lin), so every row is the first-order E_T
         EXPECT_TRUE(r.energyIsTaylor) << "iteration " << r.iteration;
         EXPECT_NE(r.cells.front().text.find(r.energyIsTaylor ? " T" : " K"), std::string::npos) << r.cells.front().text;

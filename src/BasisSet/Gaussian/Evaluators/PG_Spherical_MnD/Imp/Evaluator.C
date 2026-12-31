@@ -25,10 +25,10 @@ void SphData::Init(std::shared_ptr<const PrimitiveStore> store)
 }
 
 // The LMultiplets (runs of components on one radial), each with the degree-l monomial list in the Cartesian evaluator's order and the
-// solid-harmonic matrix from the components' own expansions; then the groups (consecutive LMultiplets of one l on the same primitives).
+// solid-harmonic matrix from the components' own expansions; then the function list, one entry per LMultiplet.
 void SphData::BuildLMultiplets()
 {
-    itsLMultiplets.clear(); itsGroups.clear();
+    itsLMultiplets.clear();
     // A new LMultiplet at every change of radial OR degree: one radial may carry several l (a contraction read with an Ls list, e.g. SP).
     auto degree=[this](size_t i)
     {
@@ -57,17 +57,15 @@ void SphData::BuildLMultiplets()
                 L.S[(x-L.begin)*nc+a]+=t.c;
             }
     }
-    for (size_t s=0;s<itsLMultiplets.size();s++)
+    std::vector<FunctionList::Input> in;
+    for (const LMultipletData& L : itsLMultiplets)
     {
-        const LMultipletData& L=itsLMultiplets[s];
-        if (!itsGroups.empty())
-        {
-            const LMultipletData& F=itsLMultiplets[itsGroups.back().first];
-            if (itsGroups.back().second==s && F.cart.size()==L.cart.size() && F.end-F.begin==L.end-L.begin && F.radial->SharesPrimitivesWith(*L.radial))
-            { itsGroups.back().second=s+1; continue; }
-        }
-        itsGroups.push_back({s,s+1});
+        const Cart::GaussianRF& rf=*L.radial;
+        FunctionList::Input x{rf.GetCenter(), rf.GetExponents(), rf.GetCoeffs(), rf.GetL(), {L.cart.begin(), L.cart.end()}, L.S, rvec_t(L.end-L.begin)};
+        for (size_t i=L.begin;i<L.end;i++) x.norms[i-L.begin]=ns[i];
+        in.push_back(std::move(x));
     }
+    itsFunctions=FunctionList(std::move(in));
 }
 
 std::vector<std::pair<size_t,size_t>> NR_Evaluator::LMultipletRanges() const
@@ -88,9 +86,9 @@ int NR_Evaluator::GroupBlockThreads()
 
 auto NR_Evaluator::MakeGroupPairΩ() const -> GroupPairΩ
 {
-    GroupPairΩ t(itsGroups.size()*(itsGroups.size()+1)/2);
-    for (size_t gb=0;gb<itsGroups.size();gb++) for (size_t ga=0;ga<=gb;ga++)
-        t[gb*(gb+1)/2+ga]=Cart::GaussianRF::PairTable(Primitives(), *itsLMultiplets[itsGroups[ga].first].radial, *itsLMultiplets[itsGroups[gb].first].radial);
+    GroupPairΩ t(LContractionGroups().size()*(LContractionGroups().size()+1)/2);
+    for (size_t gb=0;gb<LContractionGroups().size();gb++) for (size_t ga=0;ga<=gb;ga++)
+        t[gb*(gb+1)/2+ga]=Cart::GaussianRF::PairTable(Primitives(), *itsLMultiplets[LContractionGroups()[ga].first].radial, *itsLMultiplets[LContractionGroups()[gb].first].radial);
     return t;
 }
 
@@ -101,7 +99,7 @@ template <class Raw> void NR_Evaluator::SphGroupTriple(size_t gA,const NR_Evalua
     auto members=[](const NR_Evaluator& e, size_t g)
     {
         std::vector<const LMultipletData*> m;
-        for (size_t s=e.itsGroups.at(g).first;s<e.itsGroups.at(g).second;s++) m.push_back(&e.itsLMultiplets[s]);
+        for (size_t s=e.LContractionGroups().at(g).first;s<e.LContractionGroups().at(g).second;s++) m.push_back(&e.itsLMultiplets[s]);
         return m;
     };
     const auto MA=members(*this,gA), MB=members(eB,gB), MC=members(eC,gC);
@@ -152,10 +150,10 @@ void NR_Evaluator::OverlapThreeCGroupBlock(size_t gA,const NR_Evaluator& eB,size
 
 auto NR_Evaluator::GroupMembers(const NR_Evaluator& e, size_t g) -> std::vector<const LMultipletData*>
 {
-    if (g>=e.itsGroups.size())
-        throw std::out_of_range("PG_Spherical_MnD group block: group "+std::to_string(g)+" of "+std::to_string(e.itsGroups.size()));
+    if (g>=e.LContractionGroups().size())
+        throw std::out_of_range("PG_Spherical_MnD group block: group "+std::to_string(g)+" of "+std::to_string(e.LContractionGroups().size()));
     std::vector<const LMultipletData*> m;
-    for (size_t s=e.itsGroups[g].first;s<e.itsGroups[g].second;s++) m.push_back(&e.itsLMultiplets[s]);
+    for (size_t s=e.LContractionGroups()[g].first;s<e.LContractionGroups()[g].second;s++) m.push_back(&e.itsLMultiplets[s]);
     return m;
 }
 
@@ -224,11 +222,11 @@ void NR_Evaluator::FourCGroupBlock(const GroupPairΩ& t,size_t gA,size_t gB,size
 }
 auto NR_Evaluator::MakeGroupPairΩ(const NR_Evaluator& eA,const NR_Evaluator& eB) const -> GroupPairΩ
 {
-    const size_t nA=eA.itsGroups.size(), nB=eB.itsGroups.size();
+    const size_t nA=eA.LContractionGroups().size(), nB=eB.LContractionGroups().size();
     GroupPairΩ t(nA*nB);
     for (size_t ga=0;ga<nA;ga++) for (size_t gb=0;gb<nB;gb++)
-        t[ga*nB+gb]=Cart::GaussianRF::PairTable(Primitives(), *eA.itsLMultiplets[eA.itsGroups[ga].first].radial,
-                                                              *eB.itsLMultiplets[eB.itsGroups[gb].first].radial);
+        t[ga*nB+gb]=Cart::GaussianRF::PairTable(Primitives(), *eA.itsLMultiplets[eA.LContractionGroups()[ga].first].radial,
+                                                              *eB.itsLMultiplets[eB.LContractionGroups()[gb].first].radial);
     return t;
 }
 void NR_Evaluator::FourCGroupBlock(const Cart::PrimitivePairTable& ab,size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,

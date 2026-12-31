@@ -8,7 +8,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.Types;
-export import qchem.BasisSet.Gaussian.ExponentSets;   // the partition PGData builds (engine-free, so re-exported to the engines)
+export import qchem.BasisSet.Gaussian.FunctionList;   // the list PGData builds (engine-free, so re-exported to the engines)
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
 
 export namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
@@ -65,16 +65,18 @@ struct PGData
     double MaxReach() const;
     //! The lattice screen's tau (0 = the pointwise floor).
     double ScreenTau() const {return itsScreenTau;}
+    //! These functions as plain data, for an integral engine.  Built by \c Init (geometry-fixed, read from threaded fills).
+    const FunctionList& Functions() const [[clang::lifetimebound]] {return itsFunctions;}
     //! \brief The basis's EXPONENTSET partition (ExponentSet note step S1, lane S 2026-12-08), built by \c Init from the radials: one
     //! contraction per run of consecutive functions on one radial (the MnD evaluator's \c LMultiplets), grouped by centre and exponents.
     //! Built EAGERLY (geometry-fixed, read from threaded fills).  CLIENT: every set-blocked kernel, through the evaluator.
-    const ExponentSetTable& SetTable() const [[clang::lifetimebound]] {return itsSets;}
+    const ExponentSetTable& SetTable() const [[clang::lifetimebound]] {return itsFunctions.Sets();}
 
 private:
     void   BuildReaches();
     rvec_t itsReach;
     double itsScreenTau=0.0;
-    ExponentSetTable itsSets;
+    FunctionList itsFunctions;
     std::shared_ptr<const PrimitiveStore> itsStore=std::make_shared<PrimitiveStore>();   //!< the host's parent's, once Init binds it
 
 };

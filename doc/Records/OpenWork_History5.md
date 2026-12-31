@@ -6274,3 +6274,27 @@ The row, verbatim: · **An exact-J or HF run is refused for an element A1 does n
 
 Closed as the row proposed: `SeedSibling` states `CoulombFit::Delta`, so no fit file is read.  Gate: `MoleculeSetup.AnExactJRunSeedsAnElementNoFitFileCovers` (a tungsten molecule, exact-J LDA and HF; both fail without the fix).
 Exact J from the cold start then converges on I₂, WF₆ and UF₆ (`doc/Records/GeneratedFitBasis.md` §14).
+
+## The Coulomb fit's measured error on a basis with a contraction of several l (✅ 2026-12-31, lane H, 515f22a9d)
+
+**What was wrong.**  `HermiteDensity` (the exact Hartree energy of a density, since 2026-12-29) took the l of a contraction from its first function.  A Cartesian contraction with several l on one
+radial (SP, SPD) was then treated as s, and its p and d parts were lost.  Found by reading, while moving it to the function list of the engine design.
+
+**What it touched.**  Only the MEASURED error of a Gaussian Coulomb fit: the log's fit/eps, the `CoulombFitResidual` warning and the error table.  The run's energy does not use it.
+Spherical functions were right: there each l is its own entry.
+
+**Who could meet it.**
+- No shipped orbital basis: a scan of all 37 `.bsd` files in the repo (every contraction's label) finds several l only in the fit files A1, A2, `cd` and `x`.  `valgen` and the Exchange import write one l per contraction.
+- A user's own `.bsd`, in Cartesian functions, whose SP contractions are single primitives or have equal s and p coefficients: yes.  An SP contraction with different coefficients (the Pople sets)
+  is refused by the reader.
+- Seen in a run: H2O LDA, the same exponents written as SP and as separate S and P.  Both give -75.7241443901 Ha in 7 iterations.  The reported fit error was 30.4 Ha for SP and 1.86e-4 Ha for the
+  separate form; with the fix both give 1.86e-4 Ha.  Decks and logs: `~/Code/qchem6-runs/Q2/engine/` (`H2O_o_sp`, `H2O_o_split`).
+
+**The fix and the gate.**  The degree is the highest of the contraction's monomials.  `HartreeExpansion.AContractionOfSeveralLIsTheFourCentreHartreeEnergy` compares with the four-centre J on
+`A2_coul` used as an orbital basis; with the old line put back it fails, 53.37 against 81.26.
+## The seed's projection on a generated Coulomb fit (✅ 2026-12-31, lane H, landed as land193)
+
+The row, verbatim: | [G2] **The seed's projection on a generated Coulomb fit runs on one thread and repeats its exponentials** (lane H 2026-12-30) | the first density refresh of CH₄ PP at ε = 1e-4 takes 1.6 s of a 6.8 s run (A2's refreshes: 0.15 s in all); TeF₆'s refreshes take 2.1 s more than A2's.  Profile of CH₄: `NumericCD::CoulombWith` → `ConstrainedFF::ProjectField` → a mesh integral of the seed's field times every fit function, point by point, serial; each contracted function evaluates all its primitives' exponentials, although an atom's generated functions share one exponent list | thread the point loop (the same bits at any thread count), and evaluate each shared exponential once per atom and point.  Gate: the projection against today's to roundoff; then re-time the three molecules (`~/Code/qchem6-runs/Q2/loosefit/retime.py`, 6 min).  Record: §15 |
+
+Done as the row proposed: one exponential per primitive of an atom, and the points in blocks over the threads.  First density refresh at ε = 1e-4, 4 threads: H₂O 0.46 → 0.05 s, CH₄ 1.35 → 0.07 s, TeF₆ 2.24 → 0.19 s.
+Whole runs, together with lane S's parity skip in ⟨ab|c⟩: `doc/Records/GeneratedFitBasis.md` §15, "Measured (lane H 2026-12-31 ...)".

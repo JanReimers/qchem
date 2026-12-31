@@ -22,6 +22,7 @@ import std.compat;
 // worth carrying either way: each names the subject and what was expected, not just where it stopped.
 
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
+import qchem.ParseNumber;
 import qchem.PeriodicTable;
 import qchem.Structure;
 import qchem.Types;
@@ -128,6 +129,30 @@ void Gaussian94Reader::FindAtom(const Site& theAtom)
 }
 
 
+namespace {
+//! The next token as a FINITE number, or a refusal naming the element, the field and the text: \c operator>> would read "nan" as a number,
+//! and leave a 0 behind an unreadable one.
+double NextNumber(std::istream& in, const char* what, int Z)
+{
+    std::string token;
+    in >> token;
+    if (const auto x=qchem::ParseNumber(token)) return *x;
+    throw std::runtime_error("Gaussian94Reader: element Z="+std::to_string(Z)+" lists the "+what+" '"+token+"', which is not a number "
+                             "-- the basis file entry is corrupt");
+}
+//! A Gaussian exponent must also be POSITIVE: refused here, before a primitive is built on it.  A zero exponent made 1/(2a) = inf
+//! and then 0*inf = NaN inside Hermite1 before anything refused the element (the NaN trap, doc/Records/FPTrap.md site 9: dzvp2.bsd's
+//! sulfur P block held 0.0 and -0.2794 from shifted columns until aad7197e6).
+double NextExponent(std::istream& in, int Z)
+{
+    const double exponent=NextNumber(in, "exponent", Z);
+    if (!(exponent>0.0))
+        throw std::runtime_error("Gaussian94Reader: element Z="+std::to_string(Z)+" lists the exponent "+std::to_string(exponent)
+                                 +"; a Gaussian exponent must be a positive number -- the basis file entry is corrupt");
+    return exponent;
+}
+} // namespace
+
 //------------------------------------------------------------------------------
 //
 //  Returns a 0 pointer if there is nothing more to read.
@@ -140,15 +165,14 @@ GaussianRF* Gaussian94Reader::ReadNext(const Site& atom)
 
     if ((MaxL=ReadLs()) >= 0)              //if ReadLs<0 then we have reached the end of the atom.
     {
-        double dummy;
         itsStream >> nCont;                   //Number of primatives in contraction.
-        itsStream >> dummy;
         if (nCont<=0)
         {
             throw std::runtime_error("Gaussian94Reader::ReadNext: the number of primitives in a "
                 "contraction is "+std::to_string(nCont)+"; it must be positive.  The file is malformed at "
                 "this ExponentSet, or the previous one consumed too many lines.");
         }
+        (void)NextNumber(itsStream, "scale factor", atom.Z);
         if (nCont == 1)                //Read in a primative.
             ret = ReadPrimative(MaxL, atom);
         else                           //Read in a contraction.  Contraction coeff may be different for each L.
@@ -157,26 +181,11 @@ GaussianRF* Gaussian94Reader::ReadNext(const Site& atom)
     return ret;
 }
 
-namespace {
-//! A Gaussian exponent must PARSE and be POSITIVE: refuse it here, before a primitive is built on it.  A zero exponent made 1/(2a) = inf
-//! and then 0*inf = NaN inside Hermite1 before anything refused the element (the NaN trap, doc/Records/FPTrap.md site 9; the known
-//! dzvp2.bsd sulfur P block, OpenWork §3, carries 0.0 and -0.2794 from misaligned columns).
-void RequirePositiveExponent(const std::istream& in, double exponent, int Z)
-{
-    const bool parsedPositive=bool(in) && exponent>0.0;
-    if (!parsedPositive)
-        throw std::runtime_error("Gaussian94Reader: element Z="+std::to_string(Z)+" lists the exponent "+std::to_string(exponent)
-                                 +(in ? "" : " (unparsed)")+"; a Gaussian exponent must be a positive number -- the basis file entry is corrupt");
-}
-} // namespace
-
 GaussianRF* Gaussian94Reader::ReadPrimative(int maxL, const Site& atom)
 {
     assert(maxL>=0);
-    double exponent=0,c;
-    itsStream >> exponent;
-    RequirePositiveExponent(itsStream, exponent, atom.Z);
-    for (unsigned int l=0; l<itsLs.size(); l++) itsStream >> c; //These coeeficients should all be 1.0, and therefore ignored.
+    const double exponent=NextExponent(itsStream, atom.Z);
+    for (unsigned int l=0; l<itsLs.size(); l++) (void)NextNumber(itsStream, "contraction coefficient", atom.Z); //These coeeficients should all be 1.0, and therefore ignored.
     return new GaussianRF(exponent,atom.R,maxL);
 }
 
@@ -189,10 +198,8 @@ GaussianRF* Gaussian94Reader::ReadContracted(int nCont, int maxL, const Site& at
 
     for (int i=1; i<=nCont; i++)
     {
-        double exponent=0;
-        itsStream >> exponent;
-        RequirePositiveExponent(itsStream, exponent, atom.Z);
-        for (unsigned int l=1; l<=itsLs.size(); l++) itsStream >> coeff(i-1,l-1);
+        const double exponent=NextExponent(itsStream, atom.Z);
+        for (unsigned int l=1; l<=itsLs.size(); l++) coeff(i-1,l-1)=NextNumber(itsStream, "contraction coefficient", atom.Z);
         exponents[i-1]=exponent;
     }
     if (itsLs.size()>1 && blazem::column(coeff,0) != blazem::column(coeff,1))

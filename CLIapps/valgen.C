@@ -32,6 +32,7 @@
 #include <algorithm>
 #include "nlohmann/json.hpp"      // read the recorded basis.exponents / scf.basisUsage.usage back out of the report
 
+import qchem.ParseNumber;
 import qchem.ValenceBasisGen;   // ValenceBasisRecipe, GenerateValenceBasis/GenerateSeedDensity/AssembleBasisFile
 import qchem.PeriodicTable;     // thePeriodicTable(): symbol <-> Z (for the recipe report)
 import qchem.Reporting.Render;  // report::SetConsole / Begin / Section / Set, and RenderConsole for the grouped table
@@ -58,8 +59,8 @@ static std::vector<std::pair<int,std::vector<double>>> ParseExponentSet(const st
         exit(1);
     }
     const int    N    = std::stoi(f[1]);
-    const double emin = std::stod(f[2]);
-    const double emax = std::stod(f[3]);
+    const double emin = qchem::StatedNumber(f[2], "emin");
+    const double emax = qchem::StatedNumber(f[3], "emax");
     const std::vector<double> window=EvenTemperedWindow(N, emin, emax);
     std::vector<std::pair<int,std::vector<double>>> out;
     std::stringstream ls(f[0]);
@@ -278,8 +279,8 @@ int main(int argc, char** argv)
         else if (a=="--seed")       seed       = true;
         else if (a=="--spin")     { spin       = true; seed = true; }
         else if (a=="--ngrid")      ngrid      = std::stoi(need(i));
-        else if (a=="--rmin")       rmin       = std::stod(need(i));
-        else if (a=="--rmax")       rmax       = std::stod(need(i));
+        else if (a=="--rmin")       rmin       = qchem::StatedNumber(need(i), "--rmin");
+        else if (a=="--rmax")       rmax       = qchem::StatedNumber(need(i), "--rmax");
         else if (a=="--out")        out        = need(i);
         else if (a=="--seed-out") { seedOut    = need(i); seed = true; }
         else if (a=="--seed-into"){ seedInto   = need(i); seed = true; }
@@ -382,7 +383,7 @@ int main(int argc, char** argv)
             rpt::Begin("valgen " + element + " result");
             struct RunScope { ~RunScope() { rpt::End(); } } runScope;
             // The floor SCF runs first, as its own nested run: the result section then holds only what this run decided.
-            double ef=0.0;
+            std::optional<double> ef;   // absent: not asked for, or the pool reference failed
             if (floor)   // the complete-basis (accuracy-pool) reference
             {
                 rpt::Log("valgen: computing the complete-basis energy floor (pool reference)...");
@@ -396,8 +397,8 @@ int main(int argc, char** argv)
                 rpt::Set("nExponents", nExp);
                 if (floor)
                 {
-                    rpt::Set("Efloor",  ef);                           // ~complete-basis PP energy
-                    rpt::Set("gap_mHa", 1000.0 * (g.energy - ef));     // this window's incompleteness (positive = above floor)
+                    rpt::Set("Efloor",  ef ? rpt::json(*ef) : rpt::json(nullptr));                           // ~complete-basis PP energy
+                    rpt::Set("gap_mHa", ef ? rpt::json(1000.0 * (g.energy - *ef)) : rpt::json(nullptr));     // this window's incompleteness (positive = above floor)
                 }
             }
 

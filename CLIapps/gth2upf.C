@@ -26,6 +26,7 @@
 #include <string>
 #include <vector>
 
+import qchem.ParseNumber;
 import qchem.AtomCalculation;                  // the pseudo-atom (PP_CHI, PP_RHOATOM)
 import qchem.SCFParams;
 import qchem.Pseudopotential.GTH_Potentials;   // GetGTH -> HGH_LocalPotential / HGH_SeparablePotential
@@ -69,8 +70,8 @@ int main(int argc, char** argv)
         else if (a=="--functional") functional=val();
         else if (a=="--out")        out=val();
         else if (a=="--npool")      npool=std::stoi(val());
-        else if (a=="--emin")       emin=std::stod(val());
-        else if (a=="--emax")       emax=std::stod(val());
+        else if (a=="--emin")       emin=qchem::StatedNumber(val(), "--emin");
+        else if (a=="--emax")       emax=qchem::StatedNumber(val(), "--emax");
         else if (a=="--lmax")       lmaxPool=std::stoi(val());
         else { std::cerr<<"usage: gth2upf --element <sym> [--q n] [--functional LDA] [--out file] [--npool 16 --emin 0.05 --emax 200 --lmax l]\n"; return a=="-h"||a=="--help" ? 0 : 1; }
     }

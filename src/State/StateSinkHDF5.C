@@ -78,6 +78,7 @@ public:
     bool         HasAttr     (const std::string& name) const override;
     bool         AttrIsString(const std::string& name) const override;
     double       AttrReal    (const std::string& name) const override;
+    std::optional<double> AttrMeasured(const std::string& name) const override;
     std::int64_t AttrInt     (const std::string& name) const override;
     std::string  AttrString  (const std::string& name) const override;
     std::vector<std::string> AttrNames() const override;

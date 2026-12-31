@@ -279,7 +279,7 @@ template <class T> const EnergyLevels& tIrrepWF<T>::FillOrbitals(OccupationPolic
         // pinned no better than the channel's HOMO-LUMO gap.
         if (pol.SmearingkT()>0.0 && qchem::Diagnostics::Enabled("metal_trace"))
             std::cout<<"[fill]   block="<<itsIrrep.Label()<<" ne="<<ne<<" kT="<<pol.SmearingkT()
-                     <<" OWN μ="<<itsOrbitals->GetChemicalPotential()<<std::endl;
+                     <<" OWN μ="<<itsOrbitals->GetChemicalPotential().value()<<std::endl;
     }
 
     // List of energy levels.  Degenerate levels should get merged.
