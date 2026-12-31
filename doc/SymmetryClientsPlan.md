@@ -1,6 +1,6 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 5 are built, and steps 1 and 2 of the design below (one object that holds the operations, and its subgroups), and landing 3a of step 3, the mesh, at the end.  The others are open.
+LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 5 are built, and steps 1 and 2 of the design below (one object that holds the operations, and its subgroups), landings 3a and 3b of step 3, the mesh, and two rounds of clean-ups (at the end).  The others are open.
 
 **The plan's end point** (order decided 2026-12-30, [SymmetryGroupTheory.md](SymmetryGroupTheory.md) "Decisions"): the qcSymmetry review CLOSES after its last rounds, R1 and R2, which rewrite the molecular half of the library.  Before them come
 the chart, the moves M1 to M3 (M2 is landing 3b in its new form) and the rounds on the other classes.  What is left then, 3c and the cases that call back into a basis, goes on as feature work with rows of its own, and this file
@@ -52,7 +52,7 @@ The dependency stays qcMesh, qcStructure, qcBasisSet -> qcSymmetry, never back.
 | 8 | holds a list only to hand it on, or to print its length | `SymmetrySource::MeshOps` and its 11 files, `XCQuadrature`, `DeckRun`, `DeckRelax` | nothing | hold the group instead |
 | 9 ✅ | folds mesh points; averages values, spin densities and gradients over the stars | `MeshFactory::FoldOrbits`, `FoldedMesh` | points, values | ASK for the fold; the averages follow it: `SymmetryRelatedPoints` |
 | 10 | makes a mesh or a set of directions invariant | `SymmetrizeMesh.C` | points, weights | ASK for a point's images; the quadrature stays |
-| 11 | averages a density on the FFT grid | `PlaneWaveFit_IBS` | grid size; the FFT for a fractional glide | CALL BACK, built; the voxel map can MOVE beside `GIndexSpace` |
+| 11 | averages a density on the FFT grid | `PlaneWaveFit_IBS` | grid size; the FFT for a fractional glide | CALL BACK, built; the voxel map MOVED, built (`GridIndexSpace`) |
 | 12 | sorts products of basis functions into stars | `MakeStreamFold` (MnD evaluator, handed through three layers) | centres, exponents, polarizations | CALL BACK; the hardest (OpenWork §3, "The stream fold's ops list") |
 | 13 | sorts q points into stars with the response channels | `QStars` | channels | case 1, then ASK as for k points |
 | 14 | measures which operations the orbitals keep | `Response.C`, `Response/LittleGroup` | orbitals, energies | CALL BACK, built (`OrbitalImageSource`); its last look inside is the spin flip |
@@ -135,7 +135,7 @@ imp.kFold        = (magnetic ? perChannel : stated)->WithoutTranslation();
 - **One object for the k fold and for +U.**  `kFold` replaces `recipFold` and `foldDirect`, two lists of bare matrices.  The +U completion no longer builds operations from the matrices and searches the
   atoms again; `SolidCalculation.C` does not look inside an operation there any more.
 - **Three lists are left of the six on `CrystalImposition`**, for the readers that still take one: `meshOps` (was three lists, one for each kind of run), `directDensity` for the stream fold, and
-  `spinPairOps`.  They leave with steps 3 and 4.
+  `spinPairOps`.  They leave with steps 3 and 4.  (`directDensity` alone is left since the second review round.)
 - **`Contains(op)`**, not in the draft: those lists are the detected operations that the object has, so each rule is written once, inside qcSymmetry, and the object still gives no operations out.
 - **`KeepingKMesh`, not `Keeping`**: it takes the divisions and the shift, because the class `KMesh` is qcStructure's.
 - **The stated subgroup was picked in three places** (`ResolveImposition` twice, `SolidSetup`) by two rules: one of the three refused a listed operation that the crystal lacks, two dropped it in silence.
@@ -285,7 +285,7 @@ concrete for now."*  First the count with the old code: 131 imposed meshes, in t
 - **`FoldByImages` went.**  The molecular mesh was checked by one search over all points and folded from its result.  Now the sorting is the check.
 - **The check that the weights agree** compares each point with the representative of its set, not with all its images.  So `orbitWeightSpread` in the report may differ in size (by at most a factor 2).
 - **The site partition's message** for a raster that does not have the symmetry says "operation 3 (translation ...) takes 210 of the 3375 points to a place where there is none".
-- `UnmatchedCounts`, `Symmetrize` and `FoldMesh` stay for 3c: now only tests call all three.
+- `UnmatchedCounts`, `Symmetrize` and `FoldMesh` stayed for 3c.  Only tests called them, and they left with the second review round.
 
 ### What the mesh asks of symmetry today (written before 3a)
 
@@ -493,6 +493,19 @@ mended.
   caller outside asks about another group: "all rotations about this nucleus" is `PointRotationGroup(nucleus, tol)`.  The sample of `Group` shows it.
 - **`BZReduction`** is split: `qchem.Symmetry.Lattice_3D.IBZMesh` holds the result, `qchem.Symmetry.Lattice_3D.Internal.BZReduction` makes it.  `StructureSymmetry::IrreducibleKPoints` is the only way to it from outside.
 
+**Built** (the second review round, five steps, 2026-12-31).  Order of the controller, 2026-12-31: *"Go: all five steps, one landing"*.
+- **Mesh points.**  `SymmetryRelatedPoints` is a module of its own.  Its interface holds no `Fold` and has no friend: the constructor takes the sets that a search found and throws when no group makes such sets.  `Fold`
+  is Internal, and so is everything that only it needs.  `SymmetrizeMesh.C` lost six functions that only tests called; the check that a list is a group stands with `Group`.
+- **One search for the nearest point.**  There were three (`PointIndex`, a second one for a cell that repeats, a third for a set that grows), written for three uses with one rule.  Now `PointIndex` does all three.  It is as fast as the
+  first on an atom's mesh, and on a uniform mesh in a cell three times as fast as the second (91125 points, 48 operations: 1.0 s against 3.2 s; a shared machine, so to a tenth or two).
+  With it went the separate search for the points that a flip leaves in place: the sets already say it.
+- **The two spins.**  `SymmetryImposition` gave its two readers a list of operations; it gives them a `SpinPairGroup`, which averages the two density matrices, as `StarGroup` averages a field.  Matrices of different sizes are refused by
+  name; that was an `assert`, dead in the builds we run.
+- **A grid** (case 11).  How an operation moves the points of a uniform grid was written out in `Fold` for k points and in the plane-wave fit for voxels.  It is one function now, and `GridIndexSpace` stands beside `GIndexSpace`.
+  The plane-wave raster names no matrix any more.
+- **Tidying.**  How a `Group` is stored is out of its public part.  The bodies of `Stabiliser` and `MonomialRepresentation` are in `Imp/`.  `SameSpatial` stays in the interface of the hub: it is declared `inline` there, and to change that is
+  a change of the hub.
+
 **Not decided**: `SphericalSpinor`, the two rotation classes, and `SpaceGroup`.  One page each, next section.
 
 ## Three designs for the user, one page each (2026-12-30, no code)
@@ -503,7 +516,7 @@ Each page: what is wrong, who uses it, the face, the cost, and whether R1 or R2 
 |---|---|---|---|---|
 | 1. `SphericalSpinor` | j and l of a κ are plain functions; the class is out of sight | 7 | no | do not touch it |
 | 2. The two rotation classes | three functions make one; the classes are out of sight | 4 | no | R2 uses them as they are |
-| 3. `SpaceGroup` | a crystal gives its symmetry in one step; the class is out of sight | 12 | not for an exact cell; see the page | do not touch it |
+| 3. `SpaceGroup` | a crystal gives its symmetry in one step; the class is out of sight | 10 | not for an exact cell; see the page | do not touch it |
 
 ### 1. `SphericalSpinor`
 
@@ -590,7 +603,7 @@ in the same order, so none should move.
    differ by the length of the cell edge, and unevenly in a skewed cell.
 3. **The rule that makes the list a group is not in the library.**  Near a symmetric geometry the operations found one by one need not form a group.  `UnitCell.C` halves the tolerance until they do.  `CrystalFiles.C`, `CrystalIdentifier` and the GUI
    call the class directly and do not have that rule.
-4. **Half of it has no caller in production**: `SiteStabilizer`, `LittleGroup`, `ReciprocalPointOps`, `CommonOps`, and the three functions of `SymmetrizeMesh.C` that take a `SpaceGroup`.  Only tests and samples call them; `isSymmorphic` has the GUI.
+4. **Half of it has no caller in production**: `SiteStabilizer`, `LittleGroup`, `ReciprocalPointOps`, `CommonOps`.  Only tests and samples call them; `isSymmorphic` has the GUI.
 5. 416 files recompile when its interface changes.
 
 **Who uses it**, outside qcSymmetry:
@@ -602,7 +615,7 @@ in the same order, so none should move.
 | `SolidSetup.C` (2 texts), `SymmetrySnap.C` | how many operations | `NumOps()` |
 | `CrystalFiles.C` | compare a CIF file's operations with those found | ask `CrystalIdentifier`, which exists and gives a list as its answer |
 | `MakeStandardBandPath` | only `AtomSite`, to call `CrystalIdentifier` | `AtomSite` moves to `CrystalIdentifier` |
-| `Imposition.C` (stream fold, spin pair), `SolidCalculation.C` (images of the orbitals), `SymmetrySnap.C` | really read a list | see "What is left" |
+| `Imposition.C` (stream fold), `SolidCalculation.C` (images of the orbitals), `SymmetrySnap.C` | really read a list | see "What is left" |
 
 The binding (`qcb_space_group`) uses `Detect` and `isSymmorphic`; it can ask `CrystalIdentifier` too.  Tests: 31 files, most to get operations for a cell.  Samples: `SpaceGroup.C`, `CrystalIdentifier.C`.
 
@@ -621,14 +634,14 @@ const Symmetry::StructureSymmetryPtr& GetSymmetry(const std::vector<int>& moment
 - `SpaceGroup` becomes Internal.  The functions of point 4 go; the tests that use two of them as an independent check keep them as helpers of their own.
 - Finding and moving the atoms happen in one step, as ruled for `Detect`.
 
-**What is left.**  Three readers need a list until their own case is decided: the stream fold with the spin pair (case 12), the images of the orbitals (case 14), the snap onto the exact geometry.  They get it from one function in a module of its
+**What is left.**  Three readers need a list until their own case is decided: the stream fold (case 12), the images of the orbitals (case 14), the snap onto the exact geometry.  They get it from one function in a module of its
 own, `OperationsOf(const StructureSymmetry&)`.  The importers of that module are then the list of what is still open, and an audit can hold it to three.  The other way, a getter on `StructureSymmetry` itself, is shorter, but 37 files import that class
 and any of them could start to use it.
 
 **What could move a number.**  For a cell that is exactly symmetric, nothing: the same operations in the same order, and the tests on the vendored structures would show it.  Two cases can change, both near a symmetric geometry: a magnetic cell, whose
 search goes from a fraction to a length (done, edbe6abfa); and the warning on a CIF file, whose tolerance today is 0.002 of each component.  A run is snapped onto the exact geometry first, by default, so the first shows only with `snapToSymmetry` off.
 
-**Cost.**  Twelve production files (eight in qcStructure, two in qcCalculation, `SymmetrizeMesh.C` and its `Imp`), none in qcBasisSet, no hub.  31 test files, most by a changed import or call.  Two landings: first `Detect` and its callers, then the class out of sight and the unused
+**Cost.**  Ten production files (eight in qcStructure, two in qcCalculation), none in qcBasisSet, no hub.  31 test files, most by a changed import or call.  Two landings: first `Detect` and its callers, then the class out of sight and the unused
 functions out.  An edit of `SpaceGroup` then recompiles a few files of qcSymmetry in place of 416.  The full tests, because the setup of every solid goes through it.
 
 **R1, R2**: not replaced.  R1 is about molecules; "a crystal has its operations", and this is where they are found.  R2's builder will ask the same object for them when it is used for a crystal.
