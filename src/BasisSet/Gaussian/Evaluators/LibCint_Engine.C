@@ -1,0 +1,55 @@
+// File: BasisSet/Gaussian/Evaluators/LibCint_Engine.C  The integral engine that asks the libcint library.
+
+//! \brief qchem.BasisSet.Gaussian.LibCint_Engine: the libcint library's integrals, behind the engine faces.
+//! \ingroup qcGaussian_BS
+//!
+//! \anchor LibCint_Engine_usage
+//! \par Usage
+//! \include BasisSet/Gaussian/Evaluators/examples/LibCint_Engine.C
+export module qchem.BasisSet.Gaussian.LibCint_Engine;
+import std.compat;
+export import qchem.BasisSet.Gaussian.IntegralEngine;
+import qchem.BasisSet.Internal.ERI4;
+import qchem.BasisSet.Gaussian.Internal.UniqueQuartets;
+import qchem.BasisSet.BareCoulombSource;   // ERI4Block
+import qchem.Structure;
+import qchem.Types;
+
+export namespace qchem::BasisSet::Gaussian
+{
+//! \brief The libcint engine: one-electron, two-, three- and four-centre integrals.  It has no pseudopotential, no point-charge and no gradient integrals.
+//!
+//! What it returns is the list's own functions, in their order, sign and norm, so its matrices equal another engine's element by element.  It uses libcint's
+//! spherical integrals where the list's harmonics are libcint's up to order and scale; other functions are made from libcint's Cartesian integrals.
+//! Consecutive contractions of one l on one exponent list go to libcint together, which then computes each primitive integral once for all of them.
+//!
+//! THROWS on a function that mixes monomials of several degrees, on more than 64 primitives in one contraction and on l above 15: libcint's own limits.
+class LibCint_Engine
+    : public virtual OneElectronIntegrals
+    , public virtual TwoCentreIntegrals
+    , public virtual ThreeCentreIntegrals
+    , public virtual FourCentreIntegrals
+{
+public:
+    virtual std::string Name() const override {return "libcint";}
+
+    virtual rsmat_t Overlap(const FunctionList& a, const PairTable& pairs) const override;
+    virtual rsmat_t Kinetic(const FunctionList& a, const PairTable& pairs) const override;
+    virtual rsmat_t Nuclear(const FunctionList& a, const PairTable& pairs, const Structure* nuclei) const override;
+
+    virtual rsmat_t Coulomb2C(const FunctionList& f) const override;
+    virtual rmat_t  Coulomb2C(const FunctionList& f, const FunctionList& g) const override;
+    virtual PairProjection<double> Overlap3C(const FunctionList& a, const PairTable& pairs, const FunctionList& f) const override;
+    virtual PairProjection<double> Coulomb3C(const FunctionList& a, const PairTable& pairs, const FunctionList& f) const override;
+    //! 6, of a two-centre and of a three-centre function alike.  libcint itself goes to 15; up to 6 its integrals are tested against our own.
+    virtual int MaxL() const override {return 6;}
+
+    virtual std::shared_ptr<const UniqueQuartets> Quartets(const FunctionList& a, const PairTable& pairs) const override;
+    virtual ERI4      Direct   (const FunctionList& a, const FunctionList& b, const PairTable& pairs) const override;
+    virtual ERI4      Exchange (const FunctionList& a, const FunctionList& b, const PairTable& pairs) const override;
+    virtual ERI4Block Coulomb4C(const FunctionList& a, const PairTable& pairs, const std::vector<size_t>& columns) const override;
+};
+//! One, as a basis set takes it: a handle for each group it has, the others null.
+IntegralHandles MakeLibCint_Engine();
+
+} // namespace qchem::BasisSet::Gaussian

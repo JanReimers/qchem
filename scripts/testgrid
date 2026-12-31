@@ -48,7 +48,7 @@ class KMesh(dict):
         return f"{a}x{b}x{c}" + (" shifted" if s else "")
     def __iter__(self): return iter(["Γ", "k<n1><n2><n3>[s]"])
 K      = ("k",        KMesh(),                                                                "Γ")
-ENGINE = ("engine",   {"LibCint":"libcint integrals"},                                        "M&D")
+ENGINE = ("engine",   {"LibCint":"libcint integrals", "MixedEngines":"some integrals from each engine, as stated"},                                        "M&D")
 ANG    = ("angular",  {"Sph":"spherical"},                                                    "Cartesian")
 GRID   = ("grid",     {"Uni":"uniform", "Becke":"Becke"},                                     "Auto")
 FIT    = ("fit",      {"PWFit":"PW fit", "DeltaFit":"delta fit", "RIJ":"Gaussian Coulomb fit (RI-J)", "GeneratedRIJ":"Gaussian Coulomb fit made from the orbital basis",

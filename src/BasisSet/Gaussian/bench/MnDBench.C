@@ -18,7 +18,7 @@
 
 import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.PG_Cart;          // M&D Orbital_IBS
-import qchem.BasisSet.Gaussian.Point.PG_LibCint;       // libcint Orbital_IBS
+import qchem.BasisSet.Gaussian.LibCint_Engine;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;
 import qchem.BasisSet.Orbital_1E_IBS;            // Overlap()/Kinetic(), MakeNuclear()
@@ -27,7 +27,7 @@ import qchem.Structure;
 import qchem.Types;
 using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 
-using namespace qchem::BasisSet::Gaussian;              // Gaussian94Reader, BasisFile, PG_Cart::, PG_LibCint::
+using namespace qchem::BasisSet::Gaussian;              // Gaussian94Reader, BasisFile, PG_Cart::
 
 using clk = std::chrono::steady_clock;
 static double ms(clk::time_point a, clk::time_point b)
@@ -85,7 +85,7 @@ int main(int argc, char** argv)
     if (engine=="libcint" || engine=="both")
     {
         Gaussian94Reader reader(BasisFile(file));
-        qchem::BasisSet::Gaussian::PG_LibCint::Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), &reader, mol, false);
+        qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeLibCint_Engine(), &reader, mol);
         printf("  N = %zu functions\n", ibs.GetNumFunctions());
         tl = TimeIntegrals("libcint", ibs, mol);
     }

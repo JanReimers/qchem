@@ -87,6 +87,15 @@ static SCFIter::seed_sibling_t SeedSibling(std::shared_ptr<const Structure> st, 
 }
 
 
+//! The basis section's engine: "mnd" or "libcint", and the groups stated for the other one.
+static std::string EngineName(const BasisSet::Gaussian::EngineChoice& e)
+{
+    auto name=[](Engine x) {return std::string(x==Engine::LibCint ? "libcint" : "mnd");};
+    std::string r=name(e.everything);
+    for (const auto& [group, engine] : e.groups) r+=", "+BasisSet::Gaussian::GroupName(group)+": "+name(engine);
+    return r;
+}
+
 // Build the molecular orbital basis, optionally SALC point-group-blocked.  When symmetry is off the
 // caller owns the raw basis directly; when on, the raw basis is handed to PG::SymmetryAdapt as a
 // shared_ptr that the returned SymmetryAdaptedBasisSet keep-alives -- so the facade owns (and deletes)
@@ -99,19 +108,10 @@ static BasisSet::Real_BS* BuildBasis(const RunOptions& opts, bool imposed, const
 {
     ao.reset();
     const bool spherical = (opts.molecule.angular == Angular::Spherical);
-    // SALC now supports the Cartesian PGData basis AND the in-house MnD-spherical basis (SphData;
-    // doc/OldPlans/SphericalSALCPlan.md S3a/S4).  Only libcint-spherical is unwired (S3b) -- and it presents as a
-    // PGData with spherical components, which the Cartesian extractor would silently misread, so reject that
-    // one combination clearly here rather than let SymmetryAdapt take the wrong path.
-    if (imposed && spherical && opts.molecule.engine == Engine::LibCint)
-        throw std::runtime_error("qchem::MoleculeCalculation: {.symmetry=true} with angular=Spherical requires "
-                                 "engine=MnD (libcint-spherical SALC is not yet supported)");
-
     // A NAMED basis is its file stem's file (any .bsd in the data directory); a stated file (RunOptions::basisFile) is read as given.
     const std::string file = opts.molecule.basisFile.empty() ? BasisSet::Gaussian::BasisFileOfName(opts.molecule.basis) : opts.molecule.basisFile;
     BasisSet::Real_BS* raw = BasisSet::Gaussian::FactoryFromFile(file, st.get(),
-              opts.molecule.engine==Engine::LibCint ? BasisSet::Gaussian::Engine::LibCint : BasisSet::Gaussian::Engine::MnD,
-              spherical ? BasisSet::Gaussian::Angular::Spherical : BasisSet::Gaussian::Angular::Cartesian);
+              opts.molecule.engine, spherical ? BasisSet::Gaussian::Angular::Spherical : BasisSet::Gaussian::Angular::Cartesian);
     if (!imposed) return raw;
     std::shared_ptr<const BasisSet::Real_BS> rawShared(raw);
     ao=rawShared;
@@ -253,9 +253,8 @@ void MoleculeCalculation::BuildHamiltonian()
         policy::ExactCoulomb(blocks, opts.molecule.basis);
     }
     // THE COULOMB FIT, built HERE from the setup's choice (policy CoulombFit, MoleculeSetup::Resolve), never by an orbital family: the
-    // run's slot is filled before the first Hamiltonian asks, so every Hamiltonian of this point reads the fit the policy named.  The
-    // libcint engine has no DFT face (no fit pairs with it); its density-model run is refused where the Hamiltonian asks for one.
-    if (qchem::Hamiltonian::UsesCoulombFitBasis(opts.coulomb) && !opts.coulomb.auxBasis.empty() && opts.molecule.engine==Engine::MnD)
+    // run's slot is filled before the first Hamiltonian asks, so every Hamiltonian of this point reads the fit the policy named.
+    if (qchem::Hamiltonian::UsesCoulombFitBasis(opts.coulomb) && !opts.coulomb.auxBasis.empty())
         (void)itsCoulombFit.GetOrFill([&]{ return MakeCoulombFit(opts.coulomb, opts.generatedFit); });
     ham_t* ham=nullptr;   // adopted below (AdoptHamiltonian)
     {
@@ -273,7 +272,7 @@ void MoleculeCalculation::BuildHamiltonian()
             rpt::Set("file",     opts.molecule.basisFile);
             rpt::Set("checksum", BasisSet::Gaussian::BasisFileChecksum(opts.molecule.basisFile));
         }
-        rpt::Set("engine",     opts.molecule.engine  == Engine::LibCint  ? "libcint"   : "mnd");
+        rpt::Set("engine",     EngineName(opts.molecule.engine));
         rpt::Set("angular",    opts.molecule.angular == Angular::Spherical ? "spherical" : "cartesian");
         rpt::Set("nFunctions", (long)BasisView()->GetNumFunctions());
         qchem::BasisSet::ReportConditioning(*BasisView(), policy::UniformOrthoFloor(FramesOrthoFloor()));
@@ -792,7 +791,7 @@ std::shared_ptr<const BasisSet::rFIT_CD_ABS> MoleculeCalculation::MakeCoulombFit
     const auto& m=itsSetup->opts.molecule;
     const G::Angular angular=m.angular==Angular::Spherical ? G::Angular::Spherical : G::Angular::Cartesian;
     if (route.auxBasis!=kGeneratedCoulombFit)
-        return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(G::CoulombFitFromFile(route.auxBasis+".bsd", route.auxBasis, itsStructure.get(), G::Engine::MnD, angular));
+        return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(G::CoulombFitFromFile(route.auxBasis+".bsd", route.auxBasis, itsStructure.get(), m.engine, angular));
     rpt::Section made("generatedCoulombFit");
     try
     {
@@ -1221,10 +1220,9 @@ void MoleculeCalculation::RecordState(StateRecord& r, std::optional<Smearing> sm
     // that classify REPRESENTATION").
     fp.recordStr["basis.name"]=o.molecule.basis;
     if (!o.molecule.basisFile.empty()) fp.recordStr["basis.fileChecksum"]=BasisSet::Gaussian::BasisFileChecksum(o.molecule.basisFile);
-    // What D is a matrix over is the functions' ORDER and convention, not the code evaluating them: libcint's Cartesian components are
-    // permuted into PG's own order (PG_LibCint/Imp/Evaluator.C), so a Cartesian basis is the same under either engine; libcint's
-    // spherical LMultiplets keep libcint's own order and convention (ruled 2026-12-03; was basis.engine).
-    fp.refuseStr["basis.componentConvention"]=ComponentConvention(o.molecule.engine==Engine::LibCint, o.molecule.angular==Angular::Spherical);
+    // What D is a matrix over is the functions' ORDER and convention, not the code integrating them (ruled 2026-12-03), and every engine integrates the
+    // block's own functions.
+    fp.refuseStr["basis.componentConvention"]=ComponentConvention(o.molecule.angular==Angular::Spherical);
     fp.refuseStr["basis.angular"]=o.molecule.angular==Angular::Spherical ? "spherical" : "cartesian";
     fp.refuseStr["basis.blocks"] =itsSetup->imposed ? "SALC" : "AO";
     fp.refuseStr["pp.set"]       =itsSetup->pp ? itsSetup->pp->Name() : std::string();

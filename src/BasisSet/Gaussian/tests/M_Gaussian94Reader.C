@@ -224,6 +224,7 @@ TEST(Gaussian94Reader, AnOrbitalBasisLoadsEveryContractionOfASharedExponent)
     EXPECT_EQ(count(Engine::MnD,     Angular::Cartesian), 4u) << "1 s + 3 p";
     EXPECT_EQ(count(Engine::MnD,     Angular::Spherical), 4u);
     EXPECT_EQ(count(Engine::LibCint, Angular::Cartesian), 4u);
+    EXPECT_EQ(count(Engine::LibCint, Angular::Spherical), 4u);
 }
 
 // C4 step 4 (D-BASIS-PP): a file's PP-PROVENANCE preamble line is checked against the run's {element, q}.  A q3 run on a q1

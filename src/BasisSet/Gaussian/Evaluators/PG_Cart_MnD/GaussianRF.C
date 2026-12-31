@@ -641,7 +641,7 @@ public:
     //! \f$\nabla_r[\,p(r-C)\,g(r)\,]\f$, one Cartesian component of this LMultiplet: Enzyme's reverse-mode derivative of exactly the
     //! value operator()(r) and Polarization::operator() compute (GeometryOptimizationPlan, "DERIVATIVES ARE ENZYME'S"; registered in
     //! Imp/GaussianRF_AD.C, gated against the central difference of the values in tests/M_GeometryDerivatives.C).  Every Cartesian
-    //! evaluator (PG_Cart, PG_LibCint, PG_Spherical) takes its basis gradient from here; there is no hand derivative.
+    //! evaluator (PG_Cart, PG_Spherical) takes its basis gradient from here; there is no hand derivative.
     rvec3_t         Gradient  (const Polarization& p, const rvec3_t& r) const;
     //! \brief THE HESSIAN-VECTOR PRODUCT \f$(\nabla_r\nabla_r\chi)\,\mathbf v\f$, \f$\chi=p(r-C)\,g(r)\f$ (GGA stage 5a, lane S 2026-11-27).
     //! It is \f$\nabla_r(\mathbf v\cdot\nabla_r\chi)\f$, the directional derivative of \c Gradient along \a v: Enzyme's FORWARD mode over the

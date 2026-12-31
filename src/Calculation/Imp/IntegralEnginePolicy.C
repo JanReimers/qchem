@@ -14,8 +14,8 @@ void RequireIntegrals(const std::vector<IntegralNeed>& needs, const std::map<Bas
     for (const IntegralNeed& need : needs)
         if (!provided.contains(need.group))
             Refuse("IntegralEngines", need.neededBy+" on an integral engine without "+GroupName(need.group)+" integrals",
-                   need.neededBy+" needs the "+GroupName(need.group)+" integrals, and this run's engine provides only: "+(has.empty() ? "nothing" : has)
-                   +" -- To fix this, please state basis.engine MnD");
+                   need.neededBy+" needs the "+GroupName(need.group)+" integrals, and this run's engines provide only: "+(has.empty() ? "nothing" : has)
+                   +" -- To fix this, please state basis.engine MnD, for every group or for this one");
 
     std::map<std::string,std::set<BasisSet::Gaussian::IntegralGroup>> groupsOf;   // per engine
     for (const IntegralNeed& need : needs) groupsOf[provided.at(need.group)].insert(need.group);
