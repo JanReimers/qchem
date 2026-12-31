@@ -928,6 +928,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
                 policy::Report(d.rule, d.decided, policy::Verdict::Choose, d.reason, std::nullopt, facts);
             }
         itsImp->meshMaker =KeepMeshMaker(itsImp->meshMaker, lat.GetUnitCell());   // a raised round keeps the point's maker, and what it remembers
+        if (!S.rastersResolved && !itsImp->rastersSettled) itsImp->meshMaker->KeepPartitionWeights(true);   // a pilot follows: its rungs repeat nodes
         itsImp->symmetry  ={.mesh=p.imposition->meshGroup, .density=p.imposition->averagedGroup};
         // THE POINT'S BLOCKS (GridOwnershipDesign S4c step 4): one per k-block, built for the run and shared by every basis that keeps the
         // run's molecular basis here (raised rounds, CompareAtFixedD's references, the band path): each is a per-recipe view, never new blocks.
@@ -3067,6 +3068,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     const SCFIterationShares stage=IterationShares();   // the stage the pilot started from (a stopped stage's share included)
     const size_t pilotBefore=itsImp->pilotCost.reconvergeIterations;
     RunRasterPilot(params);
+    if (itsImp->meshMaker) itsImp->meshMaker->KeepPartitionWeights(false);   // the climbs are over: free the weights they repeated
     RestoreIterationShares(stage);   // each round's IterateStage recorded its own count: put the stage's back, then add the rounds'
     CountPilotIterations(itsImp->pilotCost.reconvergeIterations-pilotBefore);   // ReportRunSCF spells the sum out where the run ends
 }

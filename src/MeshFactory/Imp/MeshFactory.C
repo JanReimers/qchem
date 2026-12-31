@@ -47,7 +47,7 @@ Outcome<int, qcMesh::AngularRuleMissing> SiteAdaptedAngularRule(const UnitCell& 
 // partition computed on the final point set (a geometric function of the atom distances, so the weights
 // inherit the invariance).
 qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group, qcMesh::MeshInvariance why,
-                      SiteAngularSetMemo* memo)
+                      CellMeshMemo* memo)
 {
     (void)CellMeshForces(cell, mp);   // refuse what cannot exist on a cell, before any point is built
     namespace SL = Symmetry::Lattice_3D;
@@ -77,7 +77,7 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
 
     // The sets: the maker's memo when the degree probe built them already (the bucket "setup: site-adapted angular sets (W2b)" is charged
     // inside the build itself).
-    auto sets=SiteAngularSetsAt(cell, L, group, why, memo);
+    auto sets=SiteAngularSetsAt(cell, L, group, why, memo ? &memo->angularSets : nullptr);
     if (!sets) throw std::runtime_error(sets.Error().why);   // this caller DEMANDS the rule (the stated or climbed degree): nothing here can act on its absence
     const SiteAngularSets& built=*sets.Value();
     const std::vector<qcMesh::AngularMesh>& ang=built.ang;
@@ -86,7 +86,7 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
     // (the builder's per-point tail drops were bit-different across an orbit) with a SECOND full orbit fold over ~97k points.
     std::vector<size_t> repOf(built.atoms->NumAtoms());
     for (size_t a = 0; a < repOf.size(); ++a) repOf[a] = built.atoms->RepresentativeOf(a);
-    qcMesh::Mesh mb = MakePeriodicBeckeMesh(cell, mp, &ang, &repOf, &built.stab);
+    qcMesh::Mesh mb = MakePeriodicBeckeMesh(cell, mp, &ang, &repOf, &built.stab, memo ? &memo->weights : nullptr);
     RequireSiteBlocks(mb, "MakeMesh(UnitCell, imposed, Becke)");
     ReportMeshPlaneWaveOrtho(cell, mb);   // the BECKE arm: built for cusps, asked about plane waves
     return mb;
@@ -101,12 +101,12 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
 // integrates in G-space on the basis's own grid, so it never asks for this.)
 // Becke -- the atom-centred periodic fuzzy-Voronoi quadrature above (dense radial near each nucleus,
 // cheap diffuse tails): the XC quadrature for pointwise-nonlinear, sharp-at-the-core fields.
-qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp)
+qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, CellMeshMemo* memo)
 {
     (void)CellMeshForces(cell, mp);   // refuse what cannot exist on a cell, before any point is built
     if (mp.cellKind==qcMesh::UnitCellKind::Becke)
     {
-        qcMesh::Mesh mB=MakePeriodicBeckeMesh(cell,mp);
+        qcMesh::Mesh mB=MakePeriodicBeckeMesh(cell, mp, nullptr, nullptr, nullptr, memo ? &memo->weights : nullptr);
         RequireSiteBlocks(mB, "MakeMesh(UnitCell, free, Becke)");
         ReportMeshPlaneWaveOrtho(cell, mB);   // the FREE (non-imposed) Becke arm
         return mB;
@@ -201,7 +201,7 @@ qcMesh::Mesh MakeMesh(const Atom& atom, const qcMesh::MeshParams& mp, const Symm
                                     "state the radial-only set (mesh angular None), whose angular part is analytic");
     return MakeMesh(atom, mp);
 }
-qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group, const Symmetry::StructureSymmetry& density, SiteAngularSetMemo* memo)
+qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group, const Symmetry::StructureSymmetry& density, CellMeshMemo* memo)
 {
     return FoldOrbits(cell, MakeMesh(cell, mp, group, qcMesh::MeshInvariance::ImposedSymmetry, memo), density);   // folded: the run averages over the orbits
 }

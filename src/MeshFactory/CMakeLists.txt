@@ -9,6 +9,7 @@ target_sources(qcMeshFactory PRIVATE
     Internal/Imp/InvariantMolecularMesh.C
     Internal/Imp/MeshPlaneWaveOrtho.C
     Internal/Imp/MolecularMesh.C
+    Internal/Imp/PartitionWeightMemo.C
     Internal/Imp/PeriodicBeckeMesh.C
     Internal/Imp/SiteAngularSets.C
     )
@@ -20,6 +21,7 @@ target_sources(qcMeshFactory PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     Internal/InvariantMolecularMesh.C
     Internal/MeshPlaneWaveOrtho.C
     Internal/MolecularMesh.C
+    Internal/PartitionWeightMemo.C
     Internal/PeriodicBeckeMesh.C
     Internal/SiteAngularSets.C
     )
