@@ -5290,7 +5290,55 @@ public:
         GaussianRF::Overlap3CGroupBlock(A.r.data(),A.m, B.r.data(),B.m, C.r.data(),C.m, A.p,A.n, B.p,B.n, C.p,C.n, out);
         NormThreeC(A, eB, B, eC, C, out);
     }
+    //! A GROUP PAIR of the Coulomb metric (this is the A slot): \a out[m*n+q], m=ia*mb+ib over member LMultiplets and q=a*nb+b over their
+    //! components, is (a|b) with both norms.  No store is touched, so a worker may call it.
+    void RepulsionTwoCGroupBlock(size_t gA, const NR_Evaluator& eB, size_t gB, double* out) const
+    {
+        const GroupSlot A(*this,gA), B(eB,gB);
+        GaussianRF::Repulsion2CGroupBlock(A.r.data(),A.m, B.r.data(),B.m, A.p,A.n, B.p,B.n, out);
+        double* o=out;
+        for (size_t ia=0;ia<A.m;ia++) for (size_t ib=0;ib<B.m;ib++)
+            for (size_t a=0;a<A.n;a++) for (size_t b=0;b<B.n;b++) *o++ *= ns[A.f0[ia]+a]*eB.ns[B.f0[ib]+b];
+    }
+    //! \brief The species field's 3-centre matrix by group pair: \a sink(i, j, v) for every j >= i with v = \c OperatorThreeC(i, j, g) to
+    //! roundoff.  One Hermite3 per primitive triple serves every member pair, component pair and term of \a g.
+    template <class Sink> void ForOperatorThreeC(const Math::CartGaussian& g, Sink&& sink) const
+    {
+        const GaussianRF gr(g.alpha, g.center, GaussDegree(g));
+        std::vector<Polarization> pg; std::vector<double> wg;
+        for (const auto& t : g.terms) { pg.push_back(Polarization(t.p)); wg.push_back(t.c); }
+        std::vector<double> T;
+        for (size_t gb=0;gb<LContractionGroups().size();gb++) for (size_t ga=0;ga<=gb;ga++)
+        {
+            const GroupSlot A(*this,ga), B(*this,gb);
+            const std::vector<const Polarization*> pa(A.m,A.p), pb(B.m,B.p);
+            const std::vector<size_t> na(A.m,A.n), nb(B.m,B.n);
+            T.assign(A.m*A.n*B.m*B.n, 0.0);
+            GaussianRF::Overlap3CSetBlock(A.r.data(),pa.data(),na.data(),A.m, B.r.data(),pb.data(),nb.data(),B.m, gr, pg.data(),wg.data(),pg.size(), T.data());
+            for (size_t ia=0;ia<A.m;ia++) for (size_t a=0;a<A.n;a++) for (size_t ib=0;ib<B.m;ib++) for (size_t b=0;b<B.n;b++)
+                SinkPair(A.f0[ia]+a, B.f0[ib]+b, T[(ia*A.n+a)*B.m*B.n+ib*B.n+b], sink);
+        }
+    }
+    //! The same for \c RepulsionThreeC(i, j, c, alpha), the field's long range.  \a t = \c MakeGroupPairΩ(), so one table serves every charge.
+    template <class Sink> void ForRepulsionThreeC(const GroupPairΩ& t, const rvec3_t& c, double alpha, Sink&& sink) const
+    {
+        const GaussianRF gr(alpha, c, 0);
+        const GaussianRF* rc=&gr;
+        const Polarization s0(Math::Monomial{0,0,0});
+        std::vector<double> T;
+        for (size_t gb=0;gb<LContractionGroups().size();gb++) for (size_t ga=0;ga<=gb;ga++)
+        {
+            const GroupSlot A(*this,ga), B(*this,gb);
+            T.resize(A.m*A.n*B.m*B.n);
+            GaussianRF::Repulsion3CGroupBlock(A.r.data(),A.m, B.r.data(),B.m, &rc,1, A.p,A.n, B.p,B.n, &s0,1, t.at(gb*(gb+1)/2+ga), T.data());
+            const double* o=T.data();
+            for (size_t ia=0;ia<A.m;ia++) for (size_t ib=0;ib<B.m;ib++) for (size_t a=0;a<A.n;a++) for (size_t b=0;b<B.n;b++)
+                SinkPair(A.f0[ia]+a, B.f0[ib]+b, *o++, sink);
+        }
+    }
 private:
+    //! A raw matrix element of a group pair ga <= gb, normed, if it is the pair's j >= i one (the other is visited too, in the same group).
+    template <class Sink> void SinkPair(size_t i, size_t j, double raw, Sink& sink) const {if (j>=i) sink(i, j, raw*ns[i]*ns[j]);}
     //! One slot of a group block: the group's member radials, their first functions, and the shared component list.
     struct GroupSlot
     {

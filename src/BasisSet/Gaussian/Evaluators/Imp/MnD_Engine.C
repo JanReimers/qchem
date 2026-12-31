@@ -118,50 +118,37 @@ template <Evaluators::isLMultipletBlock_DFT_Evaluator E, class Block> PairProjec
     return s3;
 }
 
-//! Contraction q of a Coulomb metric against contraction p of \a ea: \a row(a, b, value) for every function pair.
-template <class Put> void CoulombBlock(const Cartesian& ea, std::pair<size_t,size_t> p, const Cartesian& eb, std::pair<size_t,size_t> q, std::vector<double>& block, Put put)
+//! Every (a|b) of group \a ga of \a ea against group \a gb of \a eb: \a put(a, b, value).
+template <Evaluators::isLMultipletBlock_DFT_Evaluator E, class Put> void CoulombBlock(const E& ea, size_t ga, const E& eb, size_t gb, Put put)
 {
-    const auto [a0,a1]=p;
-    const auto [b0,b1]=q;
-    block.resize((a1-a0)*(b1-b0));
-    ea.radials[a0]->Repulsion2CBlock(*eb.radials[b0], &ea.pols[a0], a1-a0, &eb.pols[b0], b1-b0, block.data());
-    for (size_t a=a0;a<a1;a++) for (size_t b=b0;b<b1;b++) put(a, b, block[(a-a0)*(b1-b0)+b-b0]*ea.ns[a]*eb.ns[b]);
+    const auto SA=ea.LMultipletRanges(), SB=eb.LMultipletRanges();
+    const auto [a0,a1]=ea.LContractionGroups()[ga];
+    const auto [b0,b1]=eb.LContractionGroups()[gb];
+    std::vector<double> block((SA[a1-1].second-SA[a0].first)*(SB[b1-1].second-SB[b0].first));
+    ea.RepulsionTwoCGroupBlock(ga, eb, gb, block.data());
+    const double* v=block.data();
+    for (size_t p=a0;p<a1;p++) for (size_t q=b0;q<b1;q++)
+        for (size_t a=SA[p].first;a<SA[p].second;a++) for (size_t b=SB[q].first;b<SB[q].second;b++) put(a, b, *v++);
 }
 
-// The Cartesian metrics go by contraction pairs and keep NO table of primitive pairs: a store keeps one entry per pair, half a gigabyte on TeF6 with a
-// generated set (doc/Records/GeneratedFitBasis.md §5c).  Each row writes only its own elements: the same bits at any thread count.
-rsmat_t Metric(const Cartesian& e)
+// The metrics go by pairs of L-contraction groups and keep NO table of primitive pairs: a store keeps one entry per pair, half a gigabyte on TeF6 with a
+// generated set (doc/Records/GeneratedFitBasis.md §5c).  Each group pair writes only its own elements: the same bits at any thread count.
+template <class E> rsmat_t Metric(const E& e)
 {
     rsmat_t s(e.size());
-    const auto ls=e.LMultipletRanges();
-    qchem::OuterFor(ls.size(), [&](size_t p)
+    std::vector<std::pair<size_t,size_t>> pairs;
+    for (size_t p=0;p<e.LContractionGroups().size();p++) for (size_t q=p;q<e.LContractionGroups().size();q++) pairs.push_back({p,q});
+    qchem::OuterFor(pairs.size(), [&](size_t k)
     {
-        std::vector<double> block;
-        for (size_t q=p;q<ls.size();q++) CoulombBlock(e, ls[p], e, ls[q], block, [&s](size_t a, size_t b, double v) {if (b>=a) s(a,b)=v;});
+        CoulombBlock(e, pairs[k].first, e, pairs[k].second, [&s](size_t a, size_t b, double v) {if (b>=a) s(a,b)=v;});
     });
     return s;
 }
-rmat_t Metric(const Cartesian& ea, const Cartesian& eb)
+template <class E> rmat_t Metric(const E& ea, const E& eb)
 {
     rmat_t s(ea.size(),eb.size());
-    const auto la=ea.LMultipletRanges(), lb=eb.LMultipletRanges();
-    qchem::OuterFor(la.size(), [&](size_t p)
-    {
-        std::vector<double> block;
-        for (const auto& q : lb) CoulombBlock(ea, la[p], eb, q, block, [&s](size_t a, size_t b, double v) {s(a,b)=v;});
-    });
-    return s;
-}
-rsmat_t Metric(const Spherical& e)
-{
-    rsmat_t s(e.size());
-    for (auto i:e.indices()) for (auto j:e.indices(i)) s(i,j)=e.Repulsion2C(i,j);
-    return s;
-}
-rmat_t Metric(const Spherical& ea, const Spherical& eb)
-{
-    rmat_t s(ea.size(),eb.size());
-    for (auto i:ea.indices()) for (auto j:eb.indices()) s(i,j)=ea.Repulsion2C(i,eb,j);
+    const size_t na=ea.LContractionGroups().size(), nb=eb.LContractionGroups().size();
+    qchem::OuterFor(na*nb, [&](size_t k) {CoulombBlock(ea, k/nb, eb, k%nb, [&s](size_t a, size_t b, double v) {s(a,b)=v;});});
     return s;
 }
 
@@ -252,11 +239,16 @@ template <Evaluators::isLMultipletBlock_HF_Evaluator E> ERI4 ExchangeTable(const
     return K;
 }
 
-//! add(i, j, <i|g|j>) and add(i, j, (ij|e^{-alpha|r-c|^2})) for every i <= j.
-template <class Add> void ForField (const Cartesian& e, const Math::CartGaussian& g, Add add) {for (auto i:e.indices()) for (auto j:e.indices(i)) add(i,j,e.OperatorThreeC(i,j,g));}
-template <class Add> void ForField (const Spherical& e, const Math::CartGaussian& g, Add add) {e.ForOperatorThreeC(g, add);}
-template <class Add> void ForCharge(const Cartesian& e, const rvec3_t& c, double alpha, Add add) {for (auto i:e.indices()) for (auto j:e.indices(i)) add(i,j,e.RepulsionThreeC(i,j,c,alpha));}
-template <class Add> void ForCharge(const Spherical& e, const rvec3_t& c, double alpha, Add add) {e.ForRepulsionThreeC(c, alpha, add);}
+//! add(i, j, (ij|e^{-alpha|r-c|^2})) for every i <= j and every charge.  The Cartesian route reads one table of primitive pairs for all of them.
+template <class Add> void ForCharges(const Cartesian& e, const std::vector<CentredCharge>& qs, Add add)
+{
+    const auto pairs=e.MakeGroupPairΩ();
+    for (const auto& q : qs) e.ForRepulsionThreeC(pairs, q.center, q.alpha, [&](size_t i, size_t j, double v) {add(i,j,q.weight*v);});
+}
+template <class Add> void ForCharges(const Spherical& e, const std::vector<CentredCharge>& qs, Add add)
+{
+    for (const auto& q : qs) e.ForRepulsionThreeC(q.center, q.alpha, [&](size_t i, size_t j, double v) {add(i,j,q.weight*v);});
+}
 
 //! \brief The point charges' integrals, computed when they are applied.  The points go in fixed chunks, whatever the number of threads, and the chunks' partial
 //! sums are added in order: the same bits at any thread count.
@@ -419,7 +411,7 @@ rsmat_t MnD_Engine::GaussianField(const FunctionList& a, const std::vector<Math:
     {
         const E e(a, MakePairTable());
         rsmat_t V(e.size());
-        for (const auto& g : gs) ForField(e, g, [&V](size_t i, size_t j, double v) {V(i,j)+=v;});
+        for (const auto& g : gs) e.ForOperatorThreeC(g, [&V](size_t i, size_t j, double v) {V(i,j)+=v;});
         return V;
     }, a);
 }
@@ -429,7 +421,7 @@ rsmat_t MnD_Engine::GaussianCharges(const FunctionList& a, const std::vector<Cen
     {
         const E e(a, MakePairTable());
         rsmat_t V(e.size());
-        for (const auto& q : qs) ForCharge(e, q.center, q.alpha, [&V,w=q.weight](size_t i, size_t j, double v) {V(i,j)+=w*v;});
+        ForCharges(e, qs, [&V](size_t i, size_t j, double v) {V(i,j)+=v;});
         return V;
     }, a);
 }

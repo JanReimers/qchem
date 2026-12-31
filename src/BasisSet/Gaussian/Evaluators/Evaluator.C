@@ -118,6 +118,7 @@ template <class E> concept isLMultipletBlock_DFT_Evaluator = isDFT_Evaluator<E> 
     {e.LContractionGroups()} -> std::same_as<const std::vector<std::pair<size_t,size_t>>&>;
     {e.RepulsionThreeCGroupBlock(i, e, i, e, i, out)} -> std::same_as<void>;
     {e.OverlapThreeCGroupBlock  (i, e, i, e, i, out)} -> std::same_as<void>;
+    {e.RepulsionTwoCGroupBlock  (i, e, i, out)} -> std::same_as<void>;   // a fit's metric, worker-safe
     // the THREADED fill (OpenWork §3): the orbital group pairs' Ω built serially, a worker-safe repulsion block on them, the worker count
     {e.RepulsionThreeCGroupBlock(e.MakeGroupPairΩ(), i, i, e, i, out)} -> std::same_as<void>;
     {E::GroupBlockThreads()} -> std::same_as<int>;

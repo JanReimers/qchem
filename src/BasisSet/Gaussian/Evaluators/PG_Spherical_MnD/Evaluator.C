@@ -200,6 +200,9 @@ public:
     void RepulsionThreeCGroupBlock(size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,double* out) const;
     void RepulsionThreeCGroupBlock(const GroupPairΩ& t,size_t gA,size_t gB,const NR_Evaluator& eC,size_t gC,double* out) const;
     void OverlapThreeCGroupBlock  (size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,double* out) const;
+    //! A GROUP PAIR of the Coulomb metric (this is the A slot): \a out[m*n+q], m=ia*mb+ib over member LMultiplets and q=a*nb+b over their
+    //! harmonics, is \c Repulsion2C of those functions to roundoff.  No store is touched, so a worker may call it.
+    void RepulsionTwoCGroupBlock  (size_t gA,const NR_Evaluator& eB,size_t gB,double* out) const;
     static int GroupBlockThreads();
 
     // --- THE 4-CENTRE BLOCK ROUTES (lane G 2026-12-12, OpenWork §4 "The spherical ERI4 build costs 10-600× the Cartesian one"): the

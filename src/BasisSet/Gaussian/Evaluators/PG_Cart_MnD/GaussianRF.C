@@ -503,11 +503,15 @@ public:
     double Overlap2C  (const PrimitiveStore& s, rf_t& rb, po_t& pa, po_t& pb                ) const;
     double Repulsion2C(const PrimitiveStore& s, rf_t& rb, po_t& pa, po_t& pb                ) const;
     //! \brief A whole component block of \c Repulsion2C, STORE-FREE: \a out[a*nb+b] = (this pa[a] | rb pb[b]), radial coefficients applied, norms
-    //! not.  One scratch RNLM per primitive pair serves every component pair, and nothing is kept, so its memory does not grow with the
-    //! number of primitive pairs (a store keeps one Ω each).  \c PairRepulsion2C's formula, equal to it to roundoff.  On ONE
-    //! centre a component pair of unlike parity along any axis is zero by symmetry and is not evaluated.  Worker-safe.
-    //! CLIENTS: the Coulomb-fit metric (\c MnD_Engine::Coulomb2C) and the atomic Cholesky fit generator, whose sets carry many primitives.
+    //! not.  \c Repulsion2CGroupBlock with one member on each side.  CLIENT: the atomic Cholesky fit generator.
     void   Repulsion2CBlock(rf_t& rb, const Polarization* pa, size_t na, const Polarization* pb, size_t nb, double* out) const;
+    //! \brief The same for two GROUPS whose members share their primitives (\c SharesPrimitivesWith): \a out[m*n+q], m=ia*mb+ib the member pair
+    //! and q=a*nb+b the component pair (n=na*nb).  Each primitive pair's integrals are computed ONCE for every member pair.  Nothing is
+    //! kept, so its memory does not grow with the number of primitive pairs (a store keeps one Ω each).  \c PairRepulsion2C's formula, equal to
+    //! it to roundoff.  On ONE centre a component pair of unlike parity along any axis is zero by symmetry and is not evaluated.  Worker-safe.
+    //! CLIENTS: the evaluators' two-centre group blocks (the Coulomb-fit metric, \c MnD_Engine::Coulomb2C).
+    static void Repulsion2CGroupBlock(const GaussianRF* const* ra, size_t ma, const GaussianRF* const* rb, size_t mb,
+                                      const Polarization* pa, size_t na, const Polarization* pb, size_t nb, double* out);
     double Grad2      (const PrimitiveStore& s, rf_t& rb, po_t& pa, po_t& pb                ) const;   // <p^2> block, no 1/2
     //! The three 2-centre kernels \c KetGradient differentiates: Overlap2C, Grad2 and Repulsion2C.
     enum class TwoCentre {Overlap, Grad2, Repulsion};

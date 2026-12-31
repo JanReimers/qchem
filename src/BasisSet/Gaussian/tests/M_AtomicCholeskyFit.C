@@ -126,14 +126,16 @@ TEST(AtomicCholeskyFit, TheTwoCentreBlockIsTheElementwiseIntegral)
 }
 
 // The Coulomb metric of a fit block, built by LMultiplet blocks with no primitive-pair store, against the element-wise kernel through a
-// store (the route it replaced): contracted LMultiplets s..g on two centres, within the block and between two blocks, serial and threaded.
+// store (the route it replaced): contracted LMultiplets s..g on two centres, two to a group, within the block and between two blocks, serial and threaded.
 TEST(CoulombMetric, TheBlockBuildIsTheStoreRoute)
 {
     std::vector<ContractedLMultiplet> sa, sb;
     for (int l=0;l<=4;l++) for (const rvec3_t& R : {rvec3_t(0,0,0), rvec3_t(0.3,-0.8,1.5)})
     {
         sa.push_back({R, l, rvec_t{9.0/(l+1),1.1,0.3}, rvec_t{0.5,-0.4,0.7}});
+        sa.push_back({R, l, rvec_t{9.0/(l+1),1.1,0.3}, rvec_t{-0.2,0.9,0.1}});   // the same exponents: one group with the one above
         sb.push_back({R, l, rvec_t{0.8},               rvec_t{1.0}});
+        sb.push_back({R, l, rvec_t{0.8},               rvec_t{2.0}});
     }
     const Orbital_IBS A(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), sa), B(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), sb);
     const auto& a=dynamic_cast<const MnDEval&>(A); const auto& b=dynamic_cast<const MnDEval&>(B);   // a test may cheat
