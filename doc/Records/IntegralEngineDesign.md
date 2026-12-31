@@ -196,7 +196,7 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
    - A Cartesian SP contraction stays ONE entry with monomials of two degrees; the spherical form of it is two entries.  libcint wants one l per entry, so its engine cuts the first kind.
    - The coefficients include the primitives' norms, as `GaussianRF::GetCoeffs` gives them.  To make a radial from them, step 2 needs a constructor that does not normalize again.
    - `HermiteDensity` is its first client.  Until then it took a contraction's l from its first function, so an SP or SPD contraction in a Cartesian basis lost its p and d parts
-     (H2O on `A2_coul`: 53.4 instead of 81.3 for a random D).  No orbital basis file of ours has such a contraction.
+     (H2O on `A2_coul`: 53.4 instead of 81.3 for a random D).  What that touched: `OpenWork_History5.md`, last section.
 2. The base, the first two faces and the MnD engine for them; the blocks hold the engine.
 3. The other faces.  The templates and casts go.
    **3a.** Measure what part of a whole run nuclear attraction, the 2-centre Coulomb integrals and the pseudopotential fields each take, on the decks of section 6.  The numbers go to the
