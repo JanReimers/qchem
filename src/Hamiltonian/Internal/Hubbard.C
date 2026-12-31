@@ -144,11 +144,17 @@ using Slot      = SlotTable::Branch;
 //! The slot table as the term prints it: "[k] dim d (site irrep i dim di) < grey irrep p dim dp  U=... eV".
 std::ostream& WriteSlots(std::ostream&, const SlotTable&, double U, const std::vector<double>& Uirrep);
 
-//! \brief Dudarev in the occupation eigenbasis with ONE U PER SLOT (Macke et al. 2024 eq 6):
-//! \f$E_U=\sum_i\tfrac{U_i}2\lambda_i(1-\lambda_i)\f$, \f$W=\sum_iU_i(\tfrac12-\lambda_i)v_iv_i^T\f$
-//! rotated back to the manifold's own basis.  \f$U_i\f$ is \a Uirrep[slot[i]] when \a Uirrep is filled
-//! (and \a slot names the eigenvector), else \a U -- the manifold-averaged special case.  Returns \f$E_U\f$.
-double DudarevInEigenbasis(const rvec_t& lam, const rmat_t& v, const std::vector<size_t>& slot,
+//! \brief Dudarev with ONE U PER SLOT (Macke et al. 2024 eq 6), on the occupation matrix \a n itself: with \f$A=\sum_iU_iv_iv_i^T\f$,
+//! \f$E_U=\tfrac12\mathrm{Tr}[A(n-n^2)]\f$ and \f$W=\tfrac12A-\tfrac12(An+nA)\f$, in the manifold's own basis.
+//!
+//! On exact eigenvectors that is eq 6, \f$E_U=\sum_i\tfrac{U_i}2\lambda_i(1-\lambda_i)\f$, \f$W=\sum_iU_i(\tfrac12-\lambda_i)v_iv_i^T\f$.  But the
+//! slots' named vectors (\c IsotypicDecomposition::Label) are eigenvectors only to their cluster's spread, 1e-7, and which ones they are is
+//! the eigensolver's choice: eq 6 on them put 5e-8 of the CPU's choice into the Fock matrix (2026-12-30).  \a v enters only through
+//! \f$A\f$, which no rotation among the vectors of one U changes; one U everywhere gives \f$W=U(\tfrac12-n)\f$.
+//!
+//! \f$U_i\f$ is \a Uirrep[slot[i]] when \a Uirrep is filled (and \a slot names the vector), else \a U.  \a v's columns are orthonormal and
+//! complete.  Returns \f$E_U\f$.
+double DudarevInSlots(const rsmat_t& n, const rmat_t& v, const std::vector<size_t>& slot,
                            const std::vector<double>& Uirrep, double U, rmat_t& W);
 
 //! \brief WHAT A U-ESTIMATOR CONSUMES FROM THE +U TERM (increment 3, ACBN0): the manifolds, their

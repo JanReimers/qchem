@@ -2463,11 +2463,10 @@ TEST(MinimumCheck, Ni_HF_TheHessiansEnergiesBelongToTheStatesOwnFock)
 //=====================================================================================================
 namespace
 {
-//! Ni HF (triplet, one block per spin) on the Ladder at the default gate, its NMaxIter stated.
-std::unique_ptr<MoleculeCalculation> NickelLadder(size_t cap)
+//! Ni HF (triplet, one block per spin) on the Ladder, its cap and gates stated.
+std::unique_ptr<MoleculeCalculation> NickelLadder(const SCFParams& p)
 {
     Molecule atom; atom.Insert(Site{28, rvec3_t(0,0,0)});
-    SCFParams p; p.NMaxIter=cap;
     return MoleculeCalculation::Prepare(MoleculeSetup::Resolve(atom, {.multiplicity=3, .model=Hamiltonian::Model::HF,
                  .accelerator=SCFAccelerators::Type::Ladder, .scf=p, .molecule={.basis="dzvp"}})).TakeValue();
 }
@@ -2483,7 +2482,7 @@ double ReturnedFD(MoleculeCalculation& calc, double N)
 
 TEST(ReturnedStateGate, Ni_HF_Ladder_AConvergedStateMeetsItsOwnGate)
 {
-    const auto calc=NickelLadder(100);
+    const auto calc=NickelLadder({.NMaxIter=100});
     const auto r=calc->Converge();
     ASSERT_TRUE(r) << r.Error().details;
     const double gate=SCFParams{}.MinFD.value(), fd=ReturnedFD(*calc, 28.0);
@@ -2492,37 +2491,25 @@ TEST(ReturnedStateGate, Ni_HF_Ladder_AConvergedStateMeetsItsOwnGate)
     EXPECT_LT(fd, gate) << "the run says converged: the state it returns must meet the gate";
 }
 
-//! The same miss with no iteration left: the run is NOT converged and says why.  The row to stop on is read from the run report's own list of
-//! misses, so the case follows the trajectory if it ever moves.
+//! The miss BUILT BY HAND, with no iteration left: the run is NOT converged and says why.  From the SAD seed the first row reads
+//! [F,D] 0.519 and the state its undamped step makes has more, 0.766.  A gate stated between the two is met by the row and missed by the state, a
+//! 20 % margin either way.  (Until 2026-12-30 the case looked for a miss at the default gate, 2e-6, along the way to convergence: that path is
+//! the CPU's as much as the code's, and one CPU's had none.)
 TEST(ReturnedStateGate, Ni_HF_Ladder_AMissOnTheLastIterationIsNotConverged)
 {
-    auto filed=[](const std::string& id)
-    {
-        qchem::report::json misses;
-        std::function<void(const qchem::report::json&)> find=[&](const qchem::report::json& x)
-        {
-            if (!x.is_object()) return;
-            for (auto it=x.begin(); it!=x.end(); ++it) { if (it.key()=="fdReturnedMisses") misses=it.value(); find(it.value()); }
-        };
-        for (auto it=qchem::report::GlobalReport().begin(); it!=qchem::report::GlobalReport().end(); ++it)
-            if (it.key().starts_with(id)) find(it.value());
-        return misses;
-    };
-    {
-        qchem::report::Run run("Ni returned state");
-        ASSERT_TRUE(NickelLadder(100)->Converge());
-    }
-    const auto misses=filed("Ni returned state@");
-    ASSERT_FALSE(misses.empty()) << "the case needs a row that meets the gate and makes a state that does not";
-    const auto& m=misses.front();
-    EXPECT_LT(m.at("fdRow").get<double>(), m.at("gate").get<double>());
-    EXPECT_GT(m.at("fdReturned").get<double>(), m.at("gate").get<double>());
-
+    const double gate=0.63;   // the one gate: the density's is off (Δρ is 0.12 on row 1)
     qchem::BoundedSCF bounded("the cap is the subject: the last iteration's row meets the gate and the state it makes does not");
-    const auto calc=NickelLadder(m.at("iteration").get<size_t>());
+    const auto calc=NickelLadder({.NMaxIter=1,   .MinΔρPerElectron=std::nullopt, .MinFD=gate});
     const auto r=calc->Converge();
     ASSERT_FALSE(r) << "a state that misses its gate is not converged";
     std::cout << r.Error().details << std::endl;
     EXPECT_NE(r.Error().details.find("(missed at the returned state; the last row read"), std::string::npos) << r.Error().details;
-    EXPECT_GT(ReturnedFD(*calc, 28.0), SCFParams{}.MinFD.value());
+    EXPECT_GT(ReturnedFD(*calc, 28.0), 1.1*gate) << "the case needs a first step that makes [F,D] worse";
+
+    // With an iteration left the run goes on past the same miss, to a state that meets the gate.
+    const auto more=NickelLadder({.NMaxIter=100, .MinΔρPerElectron=std::nullopt, .MinFD=gate});
+    const auto r2=more->Converge();
+    ASSERT_TRUE(r2) << r2.Error().details;
+    EXPECT_GT(r2.Value().IterationCount(), 1u);
+    EXPECT_LT(ReturnedFD(*more, 28.0), gate);
 }

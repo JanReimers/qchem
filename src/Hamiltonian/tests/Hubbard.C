@@ -283,16 +283,80 @@ TEST(SlotTable, AnOhSymmetricOccupationGetsATwoSlotUirrepEnergyAndPotentialByHan
     // Hand values: E_U = 2 U_eg/2 b(1-b) + 3 U_t2g/2 a(1-a);  W = U_eg(1/2-b) P_eg + U_t2g(1/2-a) P_t2g.
     const double Ueg=0.10, Ut2g=0.20;
     rmat_t W;
-    const double EU=DudarevInEigenbasis(lam, v, L.branch, {Ueg, Ut2g}, 0.0, W);
+    const double EU=DudarevInSlots(n, v, L.branch, {Ueg, Ut2g}, 0.0, W);
     EXPECT_NEAR(EU, Ueg*b*(1-b) + 1.5*Ut2g*a*(1-a), 1e-13);
     const rmat_t Whand=Ueg*(0.5-b)*sym.Projector(0)+Ut2g*(0.5-a)*sym.Projector(1);
     EXPECT_NEAR(MaxAbs(W-Whand), 0.0, 1e-12);
     // Equal Uirrep IS the manifold-averaged U, bit for bit.
     rmat_t W1, W2;
-    const double E1=DudarevInEigenbasis(lam, v, L.branch, {0.147, 0.147}, 0.0, W1);
-    const double E2=DudarevInEigenbasis(lam, v, {},     {},             0.147, W2);
+    const double E1=DudarevInSlots(n, v, L.branch, {0.147, 0.147}, 0.0, W1);
+    const double E2=DudarevInSlots(n, v, {},     {},             0.147, W2);
     EXPECT_EQ(E1, E2);
     EXPECT_EQ(MaxAbs(W1-W2), 0.0);
+}
+
+//! Label n, then the functional on it: what Hubbard_U::Analyse does for one manifold.
+double LabelledDudarev(const SlotTable& sym, const rsmat_t& n, const std::vector<double>& Uirrep, double U, rmat_t& W)
+{
+    rvec_t lam; rmat_t v;
+    const auto L=sym.Label(n, lam, v);
+    return DudarevInSlots(n, v, L.branch, Uirrep, U, W);
+}
+
+//! OCCUPATIONS THAT ARE CLOSE BUT NOT EQUAL (2026-12-30, FixedDCanary.MnO_raster_U on another CPU): the labelling treats eigenvalues within 1e-7 as
+//! one cluster and rotates their vectors, which are then n's eigenvectors only to 1e-7.  Neither the energy nor the potential may notice.  Three
+//! d multiplets (one slot then holds several copies, which the eigensolver may mix at will), near-empty, eigenvalues ~1e-8 apart.
+//!   one U    W = U(1/2 - n), E_U = U/2 Tr(n - n^2), whatever the vectors are;
+//!   two U's  n commutes with the slots' projectors P_k: W = Sum_k U_k(1/2 - n) P_k, E_U = Sum_k U_k/2 Tr[P_k(n - n^2)];
+//!   both     W = dE_U/dn by central differences.  E_U is quadratic in n at fixed slots, so the difference is exact but for roundoff, u/h ~ 1e-14.
+//!            Two U's differentiate along site-symmetric directions, which keep the slots; one U along any.
+TEST(SlotTable, NearlyDegenerateOccupationsGiveThePotentialOfNItself)
+{
+    const std::vector<rmat_t> D=Symmetry::Molecule::BuildOnSiteRep({DMultiplet(0), DMultiplet(5), DMultiplet(10)}, Oh());
+    const SlotTable sym(D, D);
+    const size_t m=sym.Size();
+    ASSERT_EQ(m, 15u);
+    auto copies=[m](const double (&c)[3][3])   // c (x) 1_5: mixes the three copies, commutes with every operation
+    {
+        rmat_t x(m,m,0.0);
+        for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) if (i%5==j%5) x(i,j)=c[i/5][j/5];
+        return x;
+    };
+    auto symmetric=[m](const rmat_t& x) { rsmat_t s(m); for (size_t i=0;i<m;i++) for (size_t j=i;j<m;j++) s(i,j)=0.5*(x(i,j)+x(j,i)); return s; };
+    auto trace=[m](const rmat_t& x) { double t=0.0; for (size_t i=0;i<m;i++) t+=x(i,i); return t; };
+    const rmat_t n=copies({{3e-8, 1e-8, -2e-8}, {1e-8, 5e-8, 1.5e-8}, {-2e-8, 1.5e-8, 4e-8}});
+
+    rvec_t lam; rmat_t v;
+    const auto L=sym.Label(symmetric(n), lam, v);
+    EXPECT_NEAR(L.purity, 1.0, 1e-10);
+    const rmat_t N=blazem::trans(v)*n*v;
+    for (size_t i=0;i<m;i++) EXPECT_NEAR(lam[i], N(i,i), 1e-15) << "each named vector carries its own occupation";
+
+    rmat_t half(m,m,0.0); for (size_t a=0;a<m;a++) half(a,a)=0.5;
+    const rmat_t Peg=sym.Projector(0), Pt2g=sym.Projector(1), nn=n-n*n;
+    const double U=0.147, Ueg=0.10, Ut2g=0.20;
+    rmat_t W1, W2;
+    const double E1=LabelledDudarev(sym, symmetric(n), {},          U,   W1);
+    const double E2=LabelledDudarev(sym, symmetric(n), {Ueg, Ut2g}, 0.0, W2);
+    EXPECT_NEAR(E1, 0.5*U*trace(nn), 1e-15);
+    EXPECT_NEAR(E2, 0.5*(Ueg*trace(Peg*nn)+Ut2g*trace(Pt2g*nn)), 1e-15);
+    EXPECT_LT(MaxAbs(W1-U*(half-n)), 1e-14);
+    EXPECT_LT(MaxAbs(W2-(half-n)*(Ueg*Peg+Ut2g*Pt2g)), 1e-14);
+
+    auto differs=[&](const rmat_t& dn, const std::vector<double>& Uirrep, double Uone, const rmat_t& W)
+    {
+        const double h=1e-2;
+        rmat_t unused;
+        const double slope=(LabelledDudarev(sym, symmetric(n+h*dn), Uirrep, Uone, unused)-LabelledDudarev(sym, symmetric(n-h*dn), Uirrep, Uone, unused))/(2*h);
+        return std::abs(slope-trace(W*dn));
+    };
+    const rmat_t mix=copies({{1.0, -0.6, 0.3}, {-0.6, -0.8, 0.9}, {0.3, 0.9, 0.5}});
+    rmat_t any(m,m,0.0);
+    for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) any(i,j)=std::cos(double(1+i+j+i*j));
+    EXPECT_LT(differs(any, {}, U, W1), 1e-12) << "one U: W is dE/dn along any direction";
+    EXPECT_LT(differs(mix, {}, U, W1), 1e-12);
+    EXPECT_LT(differs(mix, {Ueg, Ut2g}, 0.0, W2), 1e-12) << "two U's: W is dE/dn along a site-symmetric direction";
+    EXPECT_LT(differs(rmat_t(mix*Peg), {Ueg, Ut2g}, 0.0, W2), 1e-12);
 }
 
 
