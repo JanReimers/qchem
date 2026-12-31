@@ -178,6 +178,27 @@ auto NR_Evaluator::GroupMembers(const NR_Evaluator& e, size_t g) -> std::vector<
     return m;
 }
 
+void NR_Evaluator::RepulsionTwoCGroupBlock(size_t gA,const NR_Evaluator& eB,size_t gB,double* out) const
+{
+    const auto MA=GroupMembers(*this,gA), MB=GroupMembers(eB,gB);
+    std::vector<const Cart::GaussianRF*> ra, rb;
+    for (auto* x : MA) ra.push_back(x->radial);
+    for (auto* x : MB) rb.push_back(x->radial);
+    const LMultipletData &A=*MA[0], &B=*MB[0];
+    const size_t ca=A.cart.size(), cb=B.cart.size(), ha=A.end-A.begin, hb=B.end-B.begin;
+    std::vector<double> T(ra.size()*rb.size()*ca*cb), U(ca*hb);
+    Cart::GaussianRF::Repulsion2CGroupBlock(ra.data(),ra.size(), rb.data(),rb.size(), A.cart.data(),ca, B.cart.data(),cb, T.data());
+    const double* t=T.data();
+    for (const LMultipletData* a : MA) for (const LMultipletData* b : MB)
+    {
+        for (size_t u=0;u<ca;u++) for (size_t y=0;y<hb;y++)
+        {   double s=0.0; for (size_t v=0;v<cb;v++) s+=B.S[y*cb+v]*t[u*cb+v]; U[u*hb+y]=s; }
+        for (size_t x=0;x<ha;x++) for (size_t y=0;y<hb;y++)
+        {   double s=0.0; for (size_t u=0;u<ca;u++) s+=A.S[x*ca+u]*U[u*hb+y]; *out++=s*ns[a->begin+x]*eB.ns[b->begin+y]; }
+        t+=ca*cb;
+    }
+}
+
 // The Cartesian group quartet over the members' full monomial lists, then per member quartet the four solid-harmonic contractions (d, c,
 // b, then a) and the four norms in FourC's order.
 template <class Raw> void NR_Evaluator::SphQuartet(const std::vector<const LMultipletData*>& MA,const NR_Evaluator& eB,const std::vector<const LMultipletData*>& MB,

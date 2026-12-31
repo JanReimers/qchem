@@ -481,47 +481,8 @@ double GaussianRF::Repulsion2C(const PrimitiveStore& store, rf_t& rb, po_t& pa, 
 }
 void GaussianRF::Repulsion2CBlock(rf_t& rb, const Polarization* pa, size_t na, const Polarization* pb, size_t nb, double* out) const
 {
-    const rvec3_t AB=itsCenter-rb.itsCenter;
-    const bool oneCentre = AB.x==0.0 && AB.y==0.0 && AB.z==0.0;
-    const auto unlikeParity=[](const Polarization& a, const Polarization& b) {return (a.n+b.n)%2 || (a.l+b.l)%2 || (a.m+b.m)%2;};
-    for (size_t q=0;q<na*nb;++q) out[q]=0.0;
-    const std::vector<Polarization>& NLMs=Ω::GetNMLs(itsL);
-    RNLM R;   // scratch, rebuilt per primitive pair
-    std::vector<double> RR(NLMs.size());
-    for (size_t i=0;i<itsPrims.size();++i)
-        for (size_t j=0;j<rb.itsPrims.size();++j)
-        {
-            const Hermite1& Ha=itsPrims[i]->GetH1();
-            const Hermite1& Hb=rb.itsPrims[j]->GetH1();
-            const GaussProduct ab(itsPrims[i]->GetExponent(), itsCenter, rb.itsPrims[j]->GetExponent(), rb.itsCenter);
-            R.Build(itsL+rb.itsL, ab.ab/ab.p, AB);                       // as Ω::SelfRNLM
-            // PairRepulsion2C's two sums, the ket's done once for every bra component.  A Hermite1 coefficient of unlike parity is zero, so
-            // each axis steps by 2.
-            for (size_t b=0;b<nb;++b)
-            {
-                const Polarization& q=pb[b];
-                // the sign is the COMPONENT's: an SP block's radial (L = 1) carries an s component too
-                const double cc=itsCoeff[i]*rb.itsCoeff[j]*PairRepulsion2CFactor(ab.ab, ab.p, q.GetTotalL());
-                for (size_t k=0;k<NLMs.size();++k)
-                {
-                    RR[k]=0.0;
-                    if (oneCentre && unlikeParity(NLMs[k],q)) continue;   // R of an odd order at AB=0
-                    for (int n=q.n%2; n<=q.n; n+=2) for (int l=q.l%2; l<=q.l; l+=2) for (int m=q.m%2; m<=q.m; m+=2)
-                    {
-                        const Polarization N(n,l,m);
-                        RR[k]+=Hb(N,q)*R(NLMs[k]+N);
-                    }
-                }
-                for (size_t a=0;a<na;++a)
-                {
-                    if (oneCentre && unlikeParity(pa[a],q)) continue;
-                    double s=0.0;
-                    for (size_t k=0;k<NLMs.size();++k)
-                        if (!(NLMs[k]>pa[a]) && !unlikeParity(NLMs[k],pa[a])) s+=Ha(NLMs[k],pa[a])*RR[k];
-                    out[a*nb+b]+=cc*s;
-                }
-            }
-        }
+    const GaussianRF *A=this, *B=&rb;
+    Repulsion2CGroupBlock(&A,1, &B,1, pa,na, pb,nb, out);
 }
 double GaussianRF::Grad2(const PrimitiveStore& store, rf_t& rb, po_t& pa, po_t& pb) const
 {
@@ -775,6 +736,70 @@ void GaussianRF::Repulsion4CGroupBlock(const GaussianRF* const* ra, size_t ma, c
                     }
                 }
         }
+}
+
+void GaussianRF::Repulsion2CGroupBlock(const GaussianRF* const* ra, size_t ma, const GaussianRF* const* rb, size_t mb,
+                                       const Polarization* pa, size_t na, const Polarization* pb, size_t nb, double* out)
+{
+    RequireSharedPrimitives(ra,ma,"a"); RequireSharedPrimitives(rb,mb,"b");
+    const GaussianRF &A=*ra[0], &B=*rb[0];   // the primitives, shared by every member of the slot
+    const rvec3_t AB=A.itsCenter-B.itsCenter;
+    const bool oneCentre = AB.x==0.0 && AB.y==0.0 && AB.z==0.0;
+    const auto unlikeParity=[](const Polarization& a, const Polarization& b) {return (a.n+b.n)%2 || (a.l+b.l)%2 || (a.m+b.m)%2;};
+    const size_t n=na*nb;
+    for (size_t q=0;q<ma*mb*n;++q) out[q]=0.0;
+    const std::vector<Polarization>& NLMs=Ω::GetNMLs(A.itsL);
+    RNLM R;   // scratch, rebuilt per primitive pair
+    std::vector<double> RR(NLMs.size());
+    std::vector<double> t(n);          // one primitive pair's integrals, every component pair: computed ONCE for all members
+    std::vector<double> half(mb*n);    // one primitive of a against every contracted member of b
+    for (size_t i=0;i<A.itsPrims.size();++i)
+    {
+        std::ranges::fill(half,0.0);
+        for (size_t j=0;j<B.itsPrims.size();++j)
+        {
+            const Hermite1& Ha=A.itsPrims[i]->GetH1();
+            const Hermite1& Hb=B.itsPrims[j]->GetH1();
+            const GaussProduct ab(A.itsPrims[i]->GetExponent(), A.itsCenter, B.itsPrims[j]->GetExponent(), B.itsCenter);
+            R.Build(A.itsL+B.itsL, ab.ab/ab.p, AB);                       // as Ω::SelfRNLM
+            // PairRepulsion2C's two sums, the ket's done once for every bra component.  A Hermite1 coefficient of unlike parity is zero, so
+            // each axis steps by 2.
+            for (size_t b=0;b<nb;++b)
+            {
+                const Polarization& q=pb[b];
+                // the sign is the COMPONENT's: an SP block's radial (L = 1) carries an s component too
+                const double factor=PairRepulsion2CFactor(ab.ab, ab.p, q.GetTotalL());
+                for (size_t k=0;k<NLMs.size();++k)
+                {
+                    RR[k]=0.0;
+                    if (oneCentre && unlikeParity(NLMs[k],q)) continue;   // R of an odd order at AB=0
+                    for (int nn=q.n%2; nn<=q.n; nn+=2) for (int l=q.l%2; l<=q.l; l+=2) for (int m=q.m%2; m<=q.m; m+=2)
+                    {
+                        const Polarization N(nn,l,m);
+                        RR[k]+=Hb(N,q)*R(NLMs[k]+N);
+                    }
+                }
+                for (size_t a=0;a<na;++a)
+                {
+                    double s=0.0;
+                    if (!(oneCentre && unlikeParity(pa[a],q)))
+                        for (size_t k=0;k<NLMs.size();++k)
+                            if (!(NLMs[k]>pa[a]) && !unlikeParity(NLMs[k],pa[a])) s+=Ha(NLMs[k],pa[a])*RR[k];
+                    t[a*nb+b]=factor*s;
+                }
+            }
+            for (size_t ib=0;ib<mb;ib++)
+            {
+                const double cb=rb[ib]->itsCoeff[j];
+                for (size_t q=0;q<n;q++) half[ib*n+q]+=cb*t[q];
+            }
+        }
+        for (size_t ia=0;ia<ma;ia++)
+        {
+            const double ca=ra[ia]->itsCoeff[i];
+            for (size_t q=0;q<mb*n;q++) out[ia*mb*n+q]+=ca*half[q];
+        }
+    }
 }
 
 // --- 3-centre group blocks: per primitive triple the lookups and the component integrals ONCE, contracted into every member ---------
