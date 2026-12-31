@@ -202,29 +202,30 @@ inline double PairOverlap(double p, double Eij, const Hermite2& H2, const Polari
 //  later, at the boundary where the word "Kinetic" is introduced: \f$T = \tfrac12\,\texttt{Grad2}\f$.
 //
 //  Per Cartesian axis (x shown; y,z analogous) with \f$l_a=\f$ p1.n, \f$l_b=\f$ p2.n,
-//  \f$\alpha=\f$ a, \f$\beta=\f$ b, and \f$S(\cdot,\cdot)=\f$ H2(0,\f$\cdot,\cdot\f$) the
+//  \f$\alpha=\f$ a, \f$\beta=\f$ b, and \f$S(\cdot,\cdot)=\f$ H2.OverlapOrZero(\f$\cdot,\cdot\f$) the
 //  overlap building block:
 //  \f[ t_{xx} = l_a l_b\,S(l_a\!-\!1,l_b\!-\!1) - 2\beta l_a\,S(l_a\!-\!1,l_b\!+\!1)
 //             - 2\alpha l_b\,S(l_a\!+\!1,l_b\!-\!1) + 4\alpha\beta\,S(l_a\!+\!1,l_b\!+\!1) , \f]
 //  and \f$\texttt{Grad2}=t_{xx}+t_{yy}+t_{zz}\f$.  \a ab = a*b, passed as the caller holds it.
 inline double PairGrad2(double p, double Eij, double a, double b, double ab, const Hermite2& H2, const Polarization& P1, const Polarization& P2)
 {
-    const Polarization p0(0,0,0), x(1,0,0), y(0,1,0), z(0,0,1);
+    const Polarization x(1,0,0), y(0,1,0), z(0,0,1);
 
-    double txx =   P1.n * P2.n * H2(p0,P1-x,P2-x)
-                 - 2*P1.n * b * H2(p0,P1-x,P2+x)
-                 - 2*P2.n * a * H2(p0,P1+x,P2-x)
-                 + 4*ab        * H2(p0,P1+x,P2+x);
+    // OverlapOrZero, not H2(...): an index lowered from 0 names no coefficient.
+    double txx =   P1.n * P2.n * H2.OverlapOrZero(P1-x,P2-x)
+                 - 2*P1.n * b * H2.OverlapOrZero(P1-x,P2+x)
+                 - 2*P2.n * a * H2.OverlapOrZero(P1+x,P2-x)
+                 + 4*ab        * H2.OverlapOrZero(P1+x,P2+x);
 
-    double tyy =   P1.l * P2.l * H2(p0,P1-y,P2-y)
-                 - 2*P1.l * b * H2(p0,P1-y,P2+y)
-                 - 2*P2.l * a * H2(p0,P1+y,P2-y)
-                 + 4*ab        * H2(p0,P1+y,P2+y);
+    double tyy =   P1.l * P2.l * H2.OverlapOrZero(P1-y,P2-y)
+                 - 2*P1.l * b * H2.OverlapOrZero(P1-y,P2+y)
+                 - 2*P2.l * a * H2.OverlapOrZero(P1+y,P2-y)
+                 + 4*ab        * H2.OverlapOrZero(P1+y,P2+y);
 
-    double tzz =   P1.m * P2.m * H2(p0,P1-z,P2-z)
-                 - 2*P1.m * b * H2(p0,P1-z,P2+z)
-                 - 2*P2.m * a * H2(p0,P1+z,P2-z)
-                 + 4*ab        * H2(p0,P1+z,P2+z);
+    double tzz =   P1.m * P2.m * H2.OverlapOrZero(P1-z,P2-z)
+                 - 2*P1.m * b * H2.OverlapOrZero(P1-z,P2+z)
+                 - 2*P2.m * a * H2.OverlapOrZero(P1+z,P2-z)
+                 + 4*ab        * H2.OverlapOrZero(P1+z,P2+z);
 
     // NO "h != 0 ? ... : 0" here (the cached kernel had one): the derivative of a branch is the branch's, so where the value vanishes by
     // symmetry (an image on an axis through the bra) AD read a zero derivative that is not zero -- the 2026-11-13 lattice-virial failure.

@@ -894,18 +894,33 @@ mesh can move in its last bits, with or without a fit.
 - What decides the stop there is the recipe's gate |Δ[F,D]| < 1e-9, a difference of two noise values.  With that gate off, both builds stop at 9 and 12.
 - The OLD build does the same when one atom is moved by 1e-13 to 1e-11 bohr: 11, 12 or 14 iterations from the default seed, 13 or 16 from the core guess.  So it is roundoff, not a defect.
 
+**Measured (lane H 2026-12-31, main at land194: the shared exponentials and lane S's parity skip in ⟨ab|c⟩).**  45 runs, 4 threads, no other program running, wall s: best of two for H₂O and CH₄, one run for TeF₆.
+The old binary, run again in the same window, repeats its times to 5 %.  Every energy and iteration count is unchanged.
+
+| case | ε | A2 | added l 1, l ≤ 3: grouped → now | added l 0, l ≤ 4 | added l 0, l ≤ 3 |
+|---|---|---|---|---|---|
+| H₂O | 1e-4 | 1.6 | 2.7 → **2.2** | 2.5 → 2.0 | 2.3 → 1.9 |
+| | 1e-3 | 1.6 | 2.7 → **2.2** | | 2.2 → 1.9 |
+| CH₄ | 1e-4 | 3.5 | 6.8 → **4.9** | 5.6 → 4.5 | 5.5 → 4.2 |
+| | 1e-3 | 3.5 | 6.7 → **4.9** | | 5.1 → 4.2 |
+| TeF₆ | 1e-4 | 17.2 | 23.8 → **20.5** | 27.5 → 21.6 | 22.8 → 19.3 |
+| | 1e-3 | 16.9 | 22.6 → **19.8** | | 21.8 → 19.3 |
+
+- **The table's rows now take 1.2 (TeF₆) to 1.4 (H₂O, CH₄) times A2's wall time**; it was 1.7 to 2.1 when they were chosen.
+- **Better than expected** on all three: 2.4, 5.5 and 22.2 s were written down for ε = 1e-4 before the seed's change alone.  The two changes were not timed apart.
+- **The first density refresh**, where the seed is projected on the fit: H₂O 0.46 → 0.05 s, CH₄ 1.35 → 0.07 s, TeF₆ 2.24 → 0.19 s.
+
 ### For the user: should ε choose the added l above 1e-5?
 
-Not built: the added l is the user's knob, 1 unless stated (ruled 2026-12-29).  With the grouped times:
+Not built: the added l is the user's knob, 1 unless stated (ruled 2026-12-29).  With the times of 2026-12-31:
 
-| ε | the row now | with added l 0 | molecules met | worst per atom | wall s, H₂O / CH₄ / TeF₆ PP |
-|---|---|---|---|---|---|
-| 1e-4 | τ 1e-5, l ≤ 3 | τ 1e-5, l ≤ 4 | 14 → 15 | 1.1e-4 → 2.0e-5 | 2.7 / 6.8 / 23.8 → 2.5 / 5.6 / 27.5 |
-| 1e-3 | τ 1e-3, l ≤ 3 | τ 1e-3, l ≤ 3 | 15 → 15 | 5.2e-4 → 5.2e-4 | 2.7 / 6.7 / 22.6 → 2.2 / 5.1 / 21.8 |
+| ε | the row now | with added l 0 | molecules met | worst per atom | wall s, H₂O / CH₄ / TeF₆ PP | change |
+|---|---|---|---|---|---|---|
+| 1e-4 | τ 1e-5, l ≤ 3 | τ 1e-5, l ≤ 4 | 14 → 15 | 1.1e-4 → 2.0e-5 | 2.2 / 4.9 / 20.5 → 2.0 / 4.5 / 21.6 | −7 / −9 / +5 % |
+| 1e-3 | τ 1e-3, l ≤ 3 | τ 1e-3, l ≤ 3 | 15 → 15 | 5.2e-4 → 5.2e-4 | 2.2 / 4.9 / 19.8 → 1.9 / 4.2 / 19.3 | −12 / −14 / −3 % |
 
-- **At 1e-4 added l 0 no longer saves time everywhere**: it needs the cap of 4 (with l ≤ 3 UF₆ misses at 1.3e-4), and the g functions make TeF₆ 16 % slower.  H₂O and CH₄ gain 7 and 17 %.  What it buys is UF₆.
-- **At 1e-3 it saves 17, 23 and 3 %** at the same worst error.
-- **Recommended: leave the added l at 1 and take up the seed projection first.**  That cost grows with the functions and their primitives, so making it cheap shrinks the difference between the two further, and a user who wants the
-  last bit can state added l 0.
+- **At 1e-4 there is almost nothing to gain in time** (0.2 to 0.5 s on the small ones, a loss on TeF₆).  What it buys is UF₆.
+- **At 1e-3 it saves 0.3 to 0.7 s** at the same worst error.
+- **Recommended: leave the added l at 1.**  The gain is under a second per run on these three, and a user who wants it can state added l 0.
 
-Data: `~/Code/qchem6-runs/Q2/fitbasis/*.loose.json`, `loose.log`, `loose.1.log`, `loose.2.log`; `~/Code/qchem6-runs/Q2/loosefit/` (decks, `rows.jsonl`, logs; the grouped runs: `retime.py`, `rows_byl.jsonl`).
+Data: `~/Code/qchem6-runs/Q2/fitbasis/*.loose.json`, `loose.log`, `loose.1.log`, `loose.2.log`; `~/Code/qchem6-runs/Q2/loosefit/` (decks, `rows.jsonl`, logs; the grouped runs: `retime.py`, `rows_byl.jsonl`; the set of 2026-12-31: `final.py`, `rows_final.jsonl`).
