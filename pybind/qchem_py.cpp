@@ -653,8 +653,15 @@ private:
     qcb_view* h = nullptr;
 };
 
+// The crash note, for the preloaded trap (FPTrapArm.C, QCHEM_FPTRAP_PRELOAD): it cannot see this module's symbols, so they are handed over.
+// Weak: absent in a process without that library.
+extern "C" const char* qchem_crash_note_run();
+extern "C" const char* qchem_crash_note_state();
+extern "C" __attribute__((weak)) void qchem_fptrap_preload_notes(const char* (*run)(), const char* (*state)());
+
 NB_MODULE(qchem_py, mod)
 {
+    if (qchem_fptrap_preload_notes) qchem_fptrap_preload_notes(qchem_crash_note_run, qchem_crash_note_state);
     mod.doc() = "qchem -> Python bridge: a molecular SCF (qchem::MoleculeCalculation, fields sampled onto grids) and a periodic one "
                 "built from an input deck (qchem::deck::Prepare).";
 

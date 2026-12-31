@@ -41,8 +41,17 @@ add_custom_command(TARGET qchem_py POST_BUILD VERBATIM
 set_target_properties(qchem_py PROPERTIES CXX_STANDARD 23)
 target_link_libraries(qchem_py PRIVATE qchem_bridge)
 
+# -- the fatal NaN trap for a Python process of our own (the GUI's one process per calculation): preloaded, beside the module --
+add_library(qcFPTrapPreload SHARED ../src/Common/FPTrapArm/FPTrapArm.C ../src/Common/FPTrapArm/FPTrapKind.C)
+set_target_properties(qcFPTrapPreload PROPERTIES CXX_STANDARD 23 CXX_MODULE_STD OFF CXX_SCAN_FOR_MODULES OFF CXX_VISIBILITY_PRESET hidden
+    LIBRARY_OUTPUT_DIRECTORY $<TARGET_FILE_DIR:qchem_py>)
+target_compile_definitions(qcFPTrapPreload PRIVATE QCHEM_FPTRAP_PRELOAD)
+add_dependencies(qchem_py qcFPTrapPreload)
+
 # -- the binding's own tests: plain unittest, against the module this tree built (qchem_py is not in allTests: build it first) --
 add_test(NAME Pybind.CellMatrices COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cell_matrices.py)
 set_tests_properties(Pybind.CellMatrices PROPERTIES ENVIRONMENT "PYTHONPATH=$<TARGET_FILE_DIR:qchem_py>")
+add_test(NAME Pybind.FatalNaNTrap COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fatal_nan_trap.py)
+set_tests_properties(Pybind.FatalNaNTrap PROPERTIES ENVIRONMENT "PYTHONPATH=$<TARGET_FILE_DIR:qchem_py>")
 add_test(NAME Pybind.NaNTrap COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_nan_trap.py)
 set_tests_properties(Pybind.NaNTrap PROPERTIES ENVIRONMENT "PYTHONPATH=$<TARGET_FILE_DIR:qchem_py>")

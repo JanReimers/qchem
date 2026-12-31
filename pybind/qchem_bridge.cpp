@@ -261,6 +261,9 @@ template <class Body> auto recorded(qcb_trap* trap, char* err, int errlen, Body&
 {
     decltype(body()) answer{};
     if (trap) trap->hit = 0;
+    // This process has the FATAL trap (libqcFPTrapPreload.so, the GUI's process per calculation): recording would replace it.
+    const bool aTrapEndsTheProcess = qchem::FPTrapArmed();
+    if (aTrapEndsTheProcess) return body();
     try
     {
         const qchem::FPTrapRecording recording;

@@ -13,6 +13,10 @@
 // never covered; armed here, they are (UTCommon FPTrap.AnOpenBLASWorkerTraps).  A shared object may not have a .preinit_array (the linker
 // refuses it), so the Python module qchem_py is NOT armed by this file.
 //
+// THE PRELOADED FORM (QCHEM_FPTRAP_PRELOAD, pybind/: libqcFPTrapPreload.so).  The GUI runs each calculation in a Python process of its own,
+// where the trap may be fatal as in a program.  python is not our executable, so this file is built as a library the GUI puts in that
+// process's LD_PRELOAD: armed by its constructor, before Python loads numpy (hence OpenBLAS's threads) and qchem_py.
+//
 // NO qchem IMPORT: some samples link qcMath alone.  The crash note is read through a WEAK symbol, absent in a program without qcCommon.
 #include <execinfo.h>   // backtrace, backtrace_symbols_fd (glibc; async-signal-safe once warmed, see WarmBacktrace)
 #include <fenv.h>       // feenableexcept (a GNU extension)
@@ -22,8 +26,19 @@
 #include <unistd.h>
 
 extern "C" const char* qchem_fptrap_kind(int code, const unsigned char* at);   // FPTrapKind.C, beside this file: what happened, in words
+#ifdef QCHEM_FPTRAP_PRELOAD
+//! The notes live in qchem_py, loaded long after this library and never visible to it, so the module hands them over at its import.
+//! MUTABLE STATICS, justified: a signal handler takes no argument of ours; written once, by that import; null before it.
+static const char* (*volatile qchem_crash_note_run)  ()=nullptr;
+static const char* (*volatile qchem_crash_note_state)()=nullptr;
+extern "C" __attribute__((visibility("default"))) void qchem_fptrap_preload_notes(const char* (*run)(), const char* (*state)())
+{
+    qchem_crash_note_run=run; qchem_crash_note_state=state;
+}
+#else
 extern "C" __attribute__((weak)) const char* qchem_crash_note_run();     // Common/Imp/FPTrap.C: the report run in progress ("" = none)
 extern "C" __attribute__((weak)) const char* qchem_crash_note_state();   // the last state this process saved ("" = none)
+#endif
 
 namespace {
 
@@ -72,6 +87,9 @@ void OnSIGFPE(int, siginfo_t* si, void*)   // the signature sigaction demands
     ::abort();                             // never throw out of a signal handler; abort leaves a core for gdb
 }
 
+#ifdef QCHEM_FPTRAP_PRELOAD
+__attribute__((constructor(101)))
+#endif
 void Arm(int, char**, char**)
 {
     struct sigaction sa{};
@@ -82,7 +100,9 @@ void Arm(int, char**, char**)
     ::feclearexcept(FE_ALL_EXCEPT);
     ::feenableexcept(FE_INVALID);          // FE_DIVBYZERO / FE_OVERFLOW stay masked: an infinity is a legitimate value
 }
+#ifndef QCHEM_FPTRAP_PRELOAD
 __attribute__((section(".preinit_array"), used)) void (*const armBeforeEverything)(int, char**, char**)=Arm;
+#endif
 
 // backtrace's first call loads the unwinder (libgcc_s), which is not async-signal-safe: done here, in an ordinary constructor, because the
 // dynamic linker is not ready for a dlopen while .preinit_array runs.

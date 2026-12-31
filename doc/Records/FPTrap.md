@@ -47,7 +47,14 @@ goes on.  The run is then worthless and is ended:
 needs the debug names: `qchem_py….so.debug` (64 MB) beside the module (26 MB), written at each link; without it the place reads "could not be named".  Gates: UTCommon `FPTrap.ARecording*`,
 `Pybind.NaNTrap` (a NaN planted in the second iteration of a He SCF), the GUI's `tests/test_traps.py`.
 
-This is the short-term form.  The goal is each GUI calculation in its own process with the program's trap (CleanCode D-NAN-ZERO).
+This recording form serves a Python script that uses the library in its own process.
+
+**The GUI: each calculation in a process of its own** (`qviz/worker.py`), and there the trap is FATAL, as in a program.  `libqcFPTrapPreload.so`
+(FPTrapArm.C built with `QCHEM_FPTRAP_PRELOAD`, beside `qchem_py`) is in that process's `LD_PRELOAD`, so it is armed before numpy, OpenBLAS's
+threads and `qchem_py` exist.  It covers what the recording does not: OpenBLAS's threads, field sampling, bands, a reopened state.  The
+module hands it the crash note at import, and records nothing when it finds the trap already armed.  The GUI reads the `[FP trap]` lines from the
+process's stderr; a death without them (SIGKILL when memory runs out, a segfault) is reported by its signal and its last lines.
+Gates: `Pybind.FatalNaNTrap`; the GUI's `tests/test_worker.py` (a trap, a SIGKILL, a Stop and "End now" in mid-run: the session goes on).
 
 ## What proves it (every tree, no skips)
 
