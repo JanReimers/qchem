@@ -16,5 +16,8 @@ void qchem::MeasureDisplayWidth(tabulate::Table& t)
             // styled before this call keeps the table's earlier multi_byte setting unless the cell states its own.
             if (ascii) cell.format().multi_byte_characters(false);
             else       cell.format().multi_byte_characters(true);
+            // tabulate makes its cell's locale the global one while it prints the cell, several times a cell.  Unstated, that is the user's, looked up in the
+            // environment each time (0.6e9 instructions in a molecule's Hartree-Fock run).  The cell's text is finished and the probe reads no locale, so "C" prints the same.
+            cell.format().locale("C");
         }
 }
