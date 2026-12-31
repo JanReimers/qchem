@@ -4,8 +4,12 @@
 // derivatives are Enzyme's), and for translation invariance.  Without Enzyme the gradient refuses with NoGradient.
 #include "gtest/gtest.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <memory>
+#include <string>
 #include <vector>
 import qchem.Mesh.BeckePartition;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
@@ -380,6 +384,134 @@ TEST_P(PartitionFamily, ThePeriodicSharesSumToOneAndThePeriodicGradientIsItsFini
         auto at=[&](double s){ std::vector<rvec3_t> X=R; C(X[A],x)+=s; return weight(X); };
         EXPECT_NEAR(C(perAtom[A],x), (at(h)-at(-h))/(2*h), 2e-8) << part->Name() << ": atom " << A << " axis " << x;
     }
+}
+
+// THE BATCHED ROWS (lane S 2026-12-31).  The partition evaluates its factors in batches (qcMesh::kBatch); every result must have the bits of the same
+// question asked one image at a time.  OneAtATime answers the bulk questions from the face's single-image ones (PartialCellFunction over one
+// partner is one pair's factor), so it is the reference for a row, for a bound, and through the gather for a whole weight.
+namespace
+{
+class OneAtATime : public qcMesh::CellPartition
+{
+public:
+    explicit OneAtATime(std::shared_ptr<const qcMesh::CellPartition> p) : itsP(std::move(p)) {}
+    double CellFunction(const std::vector<qcMesh::BeckeImage>& im, size_t i, qcMesh::BeckePointCost& pc, bool census, double floor) const override
+    {
+        double P=1.0; unsigned taken=0;
+        for (size_t j=0; j<im.size() && P>floor; j++)
+        {
+            if (j==i) continue;
+            P*=itsP->PartialCellFunction(im, i, &j, 1);
+            if (census) {pc.final_++; taken++;}
+            if (P<1e-300) P=0.0;
+        }
+        if (census && P==0.0) {pc.dead++; pc.deadWork+=taken;}
+        return P;
+    }
+    void PartialCellFunctions(const std::vector<qcMesh::BeckeImage>& im, const std::vector<size_t>& which, const size_t* subset, size_t n,
+                              std::vector<double>& P) const override
+    {
+        P.clear();
+        for (size_t i : which) P.push_back(itsP->PartialCellFunction(im, i, subset, n));
+    }
+    void OneFactorBounds(const std::vector<qcMesh::BeckeImage>& im, size_t near, std::vector<double>& bound) const override
+    {
+        bound.clear();
+        const double dn=im[near].d;
+        for (const auto& b : im) bound.push_back(b.d+dn>0.0 ? itsP->MaxS((b.d-dn)/(b.d+dn), b.atom, im[near].atom) : 0.0);
+    }
+    double UnseenImageEffect(const std::vector<qcMesh::BeckeImage>& im, const std::vector<double>& loose, double dLow, double eps) const override
+    {
+        double worst=0.0;
+        for (size_t b=0; b<im.size(); b++) if (loose[b]>=eps) worst=std::max(worst, loose[b]*(1.0-itsP->MinS((im[b].d-dLow)/(im[b].d+dLow))));
+        return worst;
+    }
+    double Weight(const std::vector<rvec3_t>& R, size_t o, const rvec3_t& r) const override {return itsP->Weight(R,o,r);}
+    std::vector<double> Shares(const std::vector<rvec3_t>& R, const rvec3_t& r) const override {return itsP->Shares(R,r);}
+    std::vector<rvec3_t> WeightGradient(const std::vector<rvec3_t>& R, size_t o, const rvec3_t& r) const override {return itsP->WeightGradient(R,o,r);}
+    double MaxS(double x) const override {return itsP->MaxS(x);}
+    double PartialCellFunction(const std::vector<qcMesh::BeckeImage>& im, size_t i, const size_t* s, size_t n) const override {return itsP->PartialCellFunction(im,i,s,n);}
+    double MaxS(double x, size_t i, size_t j) const override {return itsP->MaxS(x,i,j);}
+    double MinS(double x) const override {return itsP->MinS(x);}
+    std::vector<rvec3_t> PeriodicWeightGradient(const std::vector<qcMesh::BeckeImage>& im, size_t t, const rvec3_t& o) const override {return itsP->PeriodicWeightGradient(im,t,o);}
+    std::string Name() const override {return itsP->Name();}
+private:
+    std::shared_ptr<const qcMesh::CellPartition> itsP;
+};
+std::uint64_t Bits(double x) {return std::bit_cast<std::uint64_t>(x);}
+const std::vector<rvec3_t> kBatchedOffsets={rvec3_t(0.3,0.1,-0.2), rvec3_t(0.9,-0.6,1.3), rvec3_t(-1.7,1.1,0.6), rvec3_t(2.2,2.0,-1.9), rvec3_t(0.05,-0.04,0.02)};
+} // namespace
+
+// Every row length from one image past three batches of 16 (each remainder, empty and full batches), every image's own row, the early stop on and off.
+TEST_P(PartitionFamily, ABatchedRowHasTheBitsOfOneImageAtATime)
+{
+    const std::vector<int> Z={14, 6};
+    for (int order : {2, 3, 4})
+    {
+        const auto part=qcMesh::MakeCellPartition(Recipe(GetParam()), order, Z);
+        const OneAtATime one(part);
+        unsigned seed=11;
+        auto rnd=[&]{ seed=seed*1103515245u+12345u; return double((seed>>8)&0xffff)/65536.0; };
+        size_t bent=0, stopped=0;
+        for (size_t n=1; n<=50; n++)
+        {
+            const rvec3_t r(0.4,-0.3,0.2);
+            std::vector<qcMesh::BeckeImage> im;
+            for (size_t j=0; j<n; j++)
+            {
+                rvec3_t R(-7.0+14.0*rnd(), -7.0+14.0*rnd(), -7.0+14.0*rnd());
+                if (n%5==0 && j==n-1) R=im[0].R;   // a coincident pair: mu = 0 by definition
+                if (n%7==0 && j==n/2) R=r;         // the point on a nucleus
+                im.push_back({R, norm(r-R), false, j%2});
+            }
+            std::vector<size_t> all(n), near;
+            for (size_t j=0; j<n; j++) all[j]=j;
+            for (size_t j=0; j<std::min<size_t>(4,n); j++) near.push_back((3*j+n/2)%n);
+            for (size_t i=0; i<n; i++) for (double floor : {0.0, 1e-15, 1e-3, 0.3})
+            {
+                qcMesh::BeckePointCost a, b;
+                const double P=part->CellFunction(im, i, a, true, floor), Q=one.CellFunction(im, i, b, true, floor);
+                EXPECT_EQ(Bits(P), Bits(Q)) << part->Name() << ": row " << i << " of " << n << ", floor " << floor;
+                EXPECT_EQ(a.final_, b.final_); EXPECT_EQ(a.dead, b.dead); EXPECT_EQ(a.deadWork, b.deadWork);
+                bent+= P>0.0 && P<1.0; stopped+= a.final_+1<n;
+            }
+            std::vector<double> P, Q;
+            part->PartialCellFunctions(im, all, near.data(), near.size(), P); one.PartialCellFunctions(im, all, near.data(), near.size(), Q);
+            ASSERT_EQ(P.size(), n);
+            for (size_t i=0; i<n; i++) EXPECT_EQ(Bits(P[i]), Bits(Q[i])) << part->Name() << ": four-factor bound " << i << " of " << n;
+            size_t iNear=0;
+            for (size_t j=1; j<n; j++) if (im[j].d<im[iNear].d) iNear=j;
+            part->OneFactorBounds(im, iNear, P); one.OneFactorBounds(im, iNear, Q);
+            ASSERT_EQ(P.size(), n);
+            for (size_t i=0; i<n; i++) EXPECT_EQ(Bits(P[i]), Bits(Q[i])) << part->Name() << ": one-factor bound " << i << " of " << n;
+            for (double dLow : {3.0, 9.0, 30.0}) for (double eps : {1e-7, 0.5})
+                EXPECT_EQ(Bits(part->UnseenImageEffect(im, Q, dLow, eps)), Bits(one.UnseenImageEffect(im, Q, dLow, eps))) << part->Name() << ": stop test, " << n;
+        }
+        EXPECT_GT(bent, 100u) << "rows of 0 and 1 only cannot show a wrong factor";
+        EXPECT_GT(stopped, 100u) << "the early stop was not reached";
+    }
+}
+
+// The whole periodic weight: the same gathered images, the same marked members, the same census, the same bits.
+TEST_P(PartitionFamily, ABatchedPeriodicWeightHasTheBitsOfOneImageAtATime)
+{
+    const TestCell cell{{{6.0,0.9,0.4},{0.3,5.5,0.7},{-0.2,0.5,6.4}}};
+    const std::vector<rvec3_t> R={cell.ToCartesian(rvec3_t(0.12,0.21,0.08)), cell.ToCartesian(rvec3_t(0.47,0.55,0.61))};
+    const auto part=qcMesh::MakeCellPartition(Recipe(GetParam()), 3, {14, 6});
+    const OneAtATime one(part);
+    size_t live=0;
+    for (double eps : {1e-5, 1e-7}) for (size_t ia=0; ia<2; ia++) for (const rvec3_t& u : kBatchedOffsets)
+    {
+        std::vector<qcMesh::BeckeImage> a, b; long ta=-1, tb=-1; qcMesh::BeckePointCost ca, cb;
+        const double w=qcMesh::PeriodicPartitionWeight(cell, R, cell.DPlane(), ia, R[ia]+u, *part, eps, a, ta, ca, true);
+        const double v=qcMesh::PeriodicPartitionWeight(cell, R, cell.DPlane(), ia, R[ia]+u, one,   eps, b, tb, cb, true);
+        EXPECT_EQ(Bits(w), Bits(v)) << part->Name() << ": " << w << " vs " << v;
+        ASSERT_EQ(a.size(), b.size()); EXPECT_EQ(ta, tb);
+        for (size_t i=0; i<a.size(); i++) EXPECT_EQ(a[i].inPSet, b[i].inPSet) << i;
+        EXPECT_EQ(ca.final_, cb.final_); EXPECT_EQ(ca.retest, cb.retest); EXPECT_EQ(ca.layers, cb.layers);
+        live+= w>1e-3 && w<1.0-1e-3;
+    }
+    EXPECT_GT(live, 3u) << "weights of 0 and 1 only cannot show a wrong factor";
 }
 
 INSTANTIATE_TEST_SUITE_P(AllTwelve, PartitionFamily, ::testing::ValuesIn(AllCombos()), ComboName);
