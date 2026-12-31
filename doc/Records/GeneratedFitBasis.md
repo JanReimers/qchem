@@ -880,6 +880,12 @@ Measured in a window with nothing else running, 4 threads, wall s: best of two r
 - **The first refresh is the seed's projection on the fit** (profile of CH₄): the seed's field is integrated on a mesh against every fit function, on ONE thread, and each function evaluates the exponentials of all its
   primitives itself although an atom's functions share them.  OpenWork carries it.
 
+### The seed's projection: shared exponentials and threads
+
+**Expected, written before the code** (added l 1, ε = 1e-4, 4 threads): one exponential per primitive of an ATOM instead of one per primitive of every function, and the points in blocks over the threads.
+CH₄'s first refresh 1.6 s → under 0.3 s; the refreshes of TeF₆ 2.4 s → under 0.8 s, of H₂O 0.5 s → under 0.2 s.  Whole runs: H₂O 2.7 → 2.4 s, CH₄ 6.8 → 5.5 s, TeF₆ 23.8 → 22.2 s.
+A2's sets gain only the threads (their functions share few exponents).  The block sums reorder the present sum, so energies of runs with a Gaussian Coulomb fit may move by roundoff; nothing else moves.
+
 ### For the user: should ε choose the added l above 1e-5?
 
 Not built: the added l is the user's knob, 1 unless stated (ruled 2026-12-29).  With the grouped times:
