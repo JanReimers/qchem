@@ -11,7 +11,9 @@ being named here.  A program that was not built FAILS.  src/Common/tests/FPTrapC
 """
 import concurrent.futures, os, re, resource, subprocess, sys
 
-def nocore(): resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+# Limit 1, not 0: a core_pattern that is a PIPE (Ubuntu's apport) ignores a limit of 0 and runs its crash reporter on every
+# deliberate abort (~3 s each); the kernel skips a piped dump only at exactly 1.  With a file core_pattern 1 writes no core either.
+def nocore(): resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
 
 def trapped(canary, mode, cmd, timeout=300):
     """None when `cmd` died by the trap, else what happened instead."""
