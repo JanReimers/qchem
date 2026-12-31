@@ -86,19 +86,8 @@ public:
     //! A crystal's group gives its lattice; an atom's gives the point it rotates about.  A molecule's gives neither: none of its atoms is special.
             Frame MakeFrame() const;
 
-    //! \brief How a group is stored.  For the code of this module only.
-    struct Form
-    {
-        enum class Kind { Finite, Crystal, Stabiliser };
-        Kind                 kind;
-        std::vector<SymOp>   ops;        //!< Finite: every element; Crystal: one rep per coset of the lattice
-        Matrix3D<double>     lattice;    //!< Crystal: columns = the FULL translation lattice
-        rvec3_t              centre;     //!< Stabiliser: a point of the fixed subspace
-        std::vector<rvec3_t> directions; //!< Stabiliser: 0 (a point) or 1 (a line) unit direction
-        GroupTolerance       tol;
-    };
-
 protected:
+    struct Form;   // how a group is stored: Imp/Group.C
     virtual Form                   GetForm   () const=0;
     //! What \c Contains(Group) asks about, one by one.
     std::vector<Generator>         Generators() const;

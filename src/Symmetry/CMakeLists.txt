@@ -15,6 +15,7 @@ target_sources(qcSymmetry PRIVATE
     Imp/SymmetryRelatedPoints.C  # the means over the points a group takes into each other
     Imp/PointIndex.C   # the nearest point of a set, through a sparse grid of buckets
     Imp/StarGroup.C    # the G-space requests (CountGStars, EvaluateOnGStars)
+    Imp/Representation.C  # the stabiliser, and the images over plane waves
     Imp/SpinPairGroup.C   # the mean of the two spins' density matrices
     Imp/IsotypicDecomposition.C   # irreps by clustering, isotypic projectors, branching (V1.40, from Hubbard's ManifoldSymmetry)
     Imp/Group.C        # the Group face: realizations, factories, the intersection table (Group-face step 1)
