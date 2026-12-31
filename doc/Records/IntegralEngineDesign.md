@@ -190,7 +190,7 @@ Lane S (2026-12-30) confirms that one call with both whole lists is enough for i
 
 Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep their order, so I expect bit-identical energies; `anchordiff` decides).
 
-1. The neutral function list with its `ExponentSetTable`, filled by both families.  No integral changes hands.
+1. The neutral function list with its `ExponentSetTable` and an offset (section 8), filled by both families.  No integral changes hands.
 2. The base, the first two faces and the MnD engine for them; the blocks hold the engine.
 3. The other faces.  The templates and casts go.
    **3a.** Measure what part of a whole run nuclear attraction, the 2-centre Coulomb integrals and the pseudopotential fields each take, on the decks of section 6.  The numbers go to the
@@ -203,12 +203,50 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
 
 Steps 1-3 touch the files lane S works in, so step 1 starts when lane S's parity skip is on main.
 
-## 8. Scope: molecules first
+## 8. Scope: molecules first, and what solids need
 
-The lattice code inherits the MnD evaluator (`PG_Cart::Orbital_IBS` is one, for `LatticeSum1E`, the collocation and the periodic gradients).  It stays so.  Solids are built with the
-MnD engine and nothing else, and the setup says so.  What solids need later:
-- overlap, kinetic and centred-Gaussian matrices between a block and its shifted copy, as LMultiplet pairs over a LIST of lattice offsets, and their pullbacks with the virial;
-- the image screens and bounds, which need only exponents and norms: they can read the function list and belong to no engine;
-- collocation and its adjoint: their own kernels on rasters.  Not an engine question.
+The user, 2026-12-30: *"Solids with DFT do use the 3 center integrals.  And 4 center integrals seem to creep (hybrid Vxc, Crystal package) into solid calculation as well."*
+
+The scope does not change: the lattice code inherits the MnD evaluator (`PG_Cart::Orbital_IBS` is one) and stays so.  Solids are built with the MnD engine and nothing else, and the setup
+says so.  But the faces built now must be able to serve solids later.
+
+**Used by solids today** (paths under `src/BasisSet/`)
+
+| centres | what | where | an engine question later? |
+|---|---|---|---|
+| 2 | overlap and kinetic; a projector or field Gaussian against an orbital | `LatticeSum1E` (`Gaussian/Lattice/LatticeSum1E.C`) | yes |
+| 3 | the short-range local pseudopotential: <a\|gaussian\|b>, summed over images of b AND of the Gaussian | `LatticeSum1E::MakeLocalGaussian`; by whole ExponentSet pairs | yes |
+| 3 | nuclear attraction, summed over images of b | `LatticeSum1E::MakeNuclear` | yes |
+| 3 | <ab\|c> with c a plane wave: the density on the rasters, and its adjoint | `LatticeCollocation` | no: its own kernels |
+| 4 | (ab\|cd) on one site, no lattice sum: the U of ACBN0 | `BareCoulombSource`, through the molecular block | it already is: `Coulomb4C(a, columns)` |
+
+**Later**
+- 3-centre Coulomb <ab|c> with atom-centred fits in a crystal (Gaussian density fitting), and the fit's 2-centre Coulomb metric between a cell and its images.
+- 4-centre integrals for periodic exact exchange, as in CRYSTAL: OpenWork "Hybrids / periodic exact exchange".  In both, up to all but one centre sit in other cells.
+
+**Can the faces of section 2 grow to that by adding?  Yes.**  No method in the table of section 2 would change.  Each solid use is a new small face, which an engine has or has not:
+- *Shifted partners are new methods.*  Today's methods take one list and return symmetric matrices.  A block against its shifted copy is not symmetric, so its result is another type
+  in any case.  The new methods take the lists and a list of image offsets.
+- *They return real blocks, one per offset.*  The caller multiplies by the Bloch phases and sums, as the lattice series does today (`LatticeSeries`).  So the engine never sees k, and never
+  needs complex numbers.
+- *The caller chooses the offsets* from an ε bound, never from a radius (`doc/Pins.md` pin 1).  For the Coulomb integrals the engine must add a method for the Schwarz bounds, (ab|ab) per
+  offset.
+- *The Coulomb sums do not converge by themselves.*  Neutralizing, Ewald, or a short-range operator is decided above the engine.  A short-range operator (HSE needs it, in molecules too) is a
+  new method: libcint takes it as a setting (`PTR_RANGE_OMEGA`), MnD needs another Boys table.
+- *The 4-centre integrals of a crystal cannot be stored.*  The new method contracts with the density as it goes and returns J or K blocks.  A direct SCF for molecules needs the same
+  (V-DIRECT-SCF), so the two should be designed together.  `Quartets(a)`, the stored form, stays for molecules.
+
+**What must be right from step 1**, because changing it later would touch everything:
+1. **A shifted copy is the same list plus an offset.**  Sets, coefficients, S and norms are shared, not copied, and set membership is the same.  Only the centres move.
+2. **So an engine reads every centre from the LIST, never from the radial.**  Today each MnD radial holds its own centre in every primitive (`GaussianRF::AtCenter` makes a moved clone).
+   An engine that read the centre there would compute a shifted copy as unshifted, silently.  In the shifted methods MnD makes the clones itself, as `LatticeSum1E` does today, for a set at a
+   time.  In a molecule the offset is zero and nothing is cloned.
+3. **The kernels keep one list per slot.**  The MnD group blocks already take a separate evaluator for each centre; the move into the engine must not narrow them to "a block against itself".
+4. **The primitive store holds only the owner's primitives.**  Images go to a scratch store that dies with the fill, as today.
+
+Points 1 and 2 are additions to step 1's list; the other two are rules for steps 2 and 3.  A test in step 1 checks that a list with an offset has the centres of the moved functions and the same
+sets.  I found nothing else in the faces that would have to change.  This comes from reading our code; I have not checked CRYSTAL's or PySCF's source.
+
+**Not engine questions:** the image screens and reaches, which need only exponents and norms and can read the list; and collocation with its adjoint.
 
 Atoms (radial sets) have their own evaluators and are outside this design.
