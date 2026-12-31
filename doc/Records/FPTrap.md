@@ -85,7 +85,8 @@ both 0 (or a sqrt's argument is negative), the dropped quotient is a NaN, and th
 3. The machine code has no jump between the guard's compare and the division: `llvm-objdump -d -C -l`, or gdb at the SIGFPE.
 If 2 fails (the guard let the 0/0 through, or there is no guard), the NaN is REAL: fix what made it.
 
-**The three shapes met so far:** a guarded division in a loop (sites 1, 6); a guard on a `std::optional`, whose unread value is whatever its bytes
+**The four shapes met so far:** a guarded division in a loop (sites 1, 6); a guarded PRODUCT of array elements, whose unread factors are whatever
+the stack holds (site 12, in an Enzyme derivative: no division anywhere near); a guard on a `std::optional`, whose unread value is whatever its bytes
 hold (site 11: it comes and goes with the stack's contents, so one machine or one test traps and the next does not); a constant divisor in an
 SLP-packed row, padded with zero (site 4).
 
@@ -98,6 +99,7 @@ SLP-packed row, padded with zero (site 4).
     hoists the sqrt (site 10).  Put the guard BEFORE the assert.
   - Constant DIVISORS packed by the SLP vectorizer get a zero padding lane (site 4: `{6,24,120,0}`).  Multiply by the reciprocal instead.
   - A `std::optional` divisor: read it once with `value_or`, then floor it (site 11).
+  - A guarded product: no branch.  Read every factor always, from a valid index when the entry is missing, and multiply by `double(exists)` (site 12).
 
 If Enzyme gains constrained-FP support, revisit maytrap: it would remove this class.
 
@@ -172,6 +174,19 @@ Release short 3214 of 3214 run (2 skipped, `Hardening`), 0 traps, 0 of 3173 comp
 - **No compiler switch turns it off:** `-mllvm -speculate-one-expensive-inst=false` leaves both the scalar and the vectorized form as they are.
 - `NanMax`'s sample and `BlockedMatrix.MaxAbsKeepsANaNElement` feed a NaN on purpose: they suspend the trap.
 - **A trap while the libraries load has no backtrace**, only its `site` line (object and offset): glibc's backtrace crashed there in all 125 programs.
+
+## Site 12: the kinetic derivative, found by the weekly thread-sanitizer run (lane H, 2026-12-31)
+
+`RealComplexTerms.ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest` trapped in the TSan tree at 3c546d0f.  0 races.
+
+- **Where:** `PairGrad2` inside `KetPairAt`'s Enzyme derivative.  <p²> reads the Hermite block at l-1; for l = 0 that entry does not exist, and `Hermite2::operator()` answered 0 through an early return.
+- **What:** the machine code multiplies d·e·f first and asks "was the index negative?" after.  For a missing entry the factors were never read, so their stack slots hold old bytes.  When those make an invalid
+  product the trap fires, and the product is thrown away.  The next run of the same binary (under gdb) passed: it depends on what the stack held.
+- **Not only TSan:** the Release build has the same defect.  Any run that takes a kinetic-energy gradient (a molecule's or a solid's force) could have stopped at random; none is known to have.
+- **No wrong number:** with the trap off and the stack filled with signalling NaNs, the unfixed derivative is bit-identical to the one on a zeroed stack, in both builds, for S, <p²> and (a|b), s to d.
+- **Fix:** `Hermite2::OverlapOrZero`, without a branch, used by `PairGrad2` alone.  Every other reader of the block only asks for indices that exist, and a branch-free `operator()` cost the three-centre kernel's runs 1.7 to 2.8 %.
+- **Gate:** `KetGradient.DoesNotDependOnWhatTheStackHeld` (30 ms, fast tier): it fills the stack with signalling NaNs before each call.  On the old code it traps every time, in Release and TSan alike.
+- **Why the faster tiers missed it:** the leftover bytes were harmless there.  A test that needs bad luck to fail is no gate; the filled stack removes the luck.
 
 ## Landing note (2026-12-20, history)
 
