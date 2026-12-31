@@ -61,6 +61,31 @@ Fold FoldPoints(const std::vector<rvec3_t>& pts, const std::vector<SymOp>& ops, 
 //! Only then is the mean over a star the mean over the group.
 std::vector<int> CountUnmapped(const std::vector<rvec3_t>& pts, const std::vector<SymOp>& ops, double tol, bool periodic=false);
 
+//! \brief How an operation numbers the points of a periodic grid anew: \f$i\to Mi+b\f$, modulo the divisions \f$N\f$.
+//!
+//! Point \f$i\f$ lies at the fractions \f$i_a/N_a\f$, so \f$M_{ab}=W_{ab}N_a/N_b\f$: the matrix itself only where the divisions are equal.
+struct GridMap
+{
+    ivec3_t                          N;
+    std::array<std::array<long,3>,3> M{};
+    std::array<long,3>               b{};
+
+    //! The number \f$(xN_y+y)N_z+z\f$ of the point that \a i goes to.
+    constexpr int operator()(const ivec3_t& i) const
+    {
+        const long p[3]={i.x, i.y, i.z}, n[3]={N.x, N.y, N.z};
+        long number=0;
+        for (int a=0; a<3; a++)
+        {
+            const long v=(M[a][0]*p[0]+M[a][1]*p[1]+M[a][2]*p[2]+b[a])%n[a];
+            number=number*n[a]+(v<0 ? v+n[a] : v);
+        }
+        return int(number);
+    }
+};
+//! \brief The map of \a W, with \f$b=0\f$.  Empty when \a W does not take the grid onto itself.  Throws \c std::invalid_argument for a division that is not positive.
+std::optional<GridMap> MapOfGrid(const Matrix3D<double>& W, const ivec3_t& N);
+
 //! \brief Sorts the k points \f$(i+s)/N\f$ of a regular mesh into stars, in whole numbers and so exactly.  \a ops act on k: \f$W\f$ is the matrix \f$U\f$ that multiplies \f$k\f$.
 //!
 //! Point \f$(x,y,z)\f$ has the number \f$(xN_y+y)N_z+z\f$.  An operation that does not map the mesh onto itself (\c MapsMeshOntoItself) is not used.

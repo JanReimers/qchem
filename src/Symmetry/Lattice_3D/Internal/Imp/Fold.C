@@ -67,11 +67,6 @@ template <class F> static Fold FoldByAction(int n, int nops, const F& apply)
 //---------------------------------------------------------------------------------------
 //  Grid path ({k},{G} grids): exact integer permutation of the periodic grid.
 //
-static int LinearIndex(const ivec3_t& i, const ivec3_t& N)
-{
-    return (i.x * N.y + i.y) * N.z + i.z;
-}
-
 //---------------------------------------------------------------------------------------
 //  THE MESH-SYMMETRY SUBGROUP -- the fix for KP-0 (2026-09-09; doc/OpenWork.md item 1).
 //
@@ -98,73 +93,50 @@ static int LinearIndex(const ivec3_t& i, const ivec3_t& N)
 //  under the mesh-symmetry SUBGROUP, which folds less but never wrong -- the same doctrine as the
 //  symmorphic-only guard in `SpaceGroup::ReciprocalPointOps`.
 //
-struct GridOp
+std::optional<GridMap> MapOfGrid(const Matrix3D<double>& W, const ivec3_t& N)
 {
-    bool valid=false;    //!< Does this op map the SHIFTED mesh onto itself?  If not, it is skipped.
-    long M[3][3]{};      //!< \f$D U D^{-1}\f$, integral and unimodular when \c valid.
-    long b[3]{};         //!< \f$(M-I)s\f$, integral when \c valid; the action is \f$i'=Mi+b \bmod N\f$.
-};
-
-static GridOp MakeGridOp(const Matrix3D<double>& U, const ivec3_t& N, const rvec3_t& shift)
-{
-    const int    n[3]={N.x,N.y,N.z};
-    const double s[3]={shift.x,shift.y,shift.z};
-    GridOp g;
+    const long n[3]={N.x,N.y,N.z};
+    if (n[0]<=0 || n[1]<=0 || n[2]<=0) throw std::invalid_argument("MapOfGrid: a grid needs a positive number of divisions on every axis");
+    GridMap g{.N=N};
     for (int a=0;a<3;++a)
     for (int c=0;c<3;++c)
     {
-        const double m =double(n[a])*U(a,c)/double(n[c]);   // (D U D^{-1})_ac
-        const long   im=lround(m);
-        if (fabs(m-double(im))>1e-6) return g;                  // U does not map this MESH onto itself
-        g.M[a][c]=im;
+        const double m=double(n[a])*W(a,c)/double(n[c]);
+        g.M[a][c]=std::lround(m);
+        if (std::fabs(m-double(g.M[a][c]))>1e-6) return {};
     }
-    for (int a=0;a<3;++a)                                       // b = (M-I)s must be integral too
-    {
-        double v=-s[a];
-        for (int c=0;c<3;++c) v+=double(g.M[a][c])*s[c];
-        const long iv=lround(v);
-        if (fabs(v-double(iv))>1e-6) return g;                  // the SHIFTED mesh is not invariant
-        g.b[a]=iv;
-    }
-    g.valid=true;
     return g;
 }
 
-bool MapsMeshOntoItself(const Matrix3D<double>& U, const ivec3_t& N, const rvec3_t& shift)
+//! The map of a mesh of k points (i+s)/N: i' = M(i+s)-s, so b = (M-1)s must be whole too.
+static std::optional<GridMap> MapOfKMesh(const Matrix3D<double>& U, const ivec3_t& N, const rvec3_t& shift)
 {
-    return MakeGridOp(U,N,shift).valid;
+    const double s[3]={shift.x,shift.y,shift.z};
+    std::optional<GridMap> g=MapOfGrid(U, N);
+    for (int a=0; g && a<3; ++a)
+    {
+        double v=-s[a];
+        for (int c=0;c<3;++c) v+=double(g->M[a][c])*s[c];
+        g->b[a]=std::lround(v);
+        if (std::fabs(v-double(g->b[a]))>1e-6) return {};
+    }
+    return g;
 }
+
+bool MapsMeshOntoItself(const Matrix3D<double>& U, const ivec3_t& N, const rvec3_t& shift) {return MapOfKMesh(U,N,shift).has_value();}
 
 Fold FoldGrid(const ivec3_t& N, const rvec3_t& shift, const std::vector<SymOp>& ops)
 {
-    const int Ntot = N.x * N.y * N.z;
     std::vector<ivec3_t> pts;
-    pts.reserve(Ntot);
+    pts.reserve(size_t(N.x)*N.y*N.z);
     for (int ix = 0; ix < N.x; ++ix)          // KMesh raw order: ix outer, iz inner
     for (int iy = 0; iy < N.y; ++iy)
     for (int iz = 0; iz < N.z; ++iz)
         pts.push_back(ivec3_t(ix, iy, iz));
 
-    std::vector<GridOp> gops;                 // ONCE per op, not once per (op,point): the test is
-    gops.reserve(ops.size());                 // point-independent, and the action is then pure integer
-    for (const auto& op : ops) gops.push_back(MakeGridOp(op.W, N, shift));
-
-    const int n[3]={N.x,N.y,N.z};
-    auto apply = [&](int o, int i) -> int
-    {
-        const GridOp& g=gops[o];
-        if (!g.valid) return -1;
-        const long p[3]={pts[i].x, pts[i].y, pts[i].z};
-        int r[3];
-        for (int a=0;a<3;++a)
-        {
-            long v=g.b[a];
-            for (int c=0;c<3;++c) v+=g.M[a][c]*p[c];
-            r[a]=int(((v % n[a]) + n[a]) % n[a]);
-        }
-        return LinearIndex(ivec3_t(r[0],r[1],r[2]), N);
-    };
-    return FoldByAction(Ntot, int(ops.size()), apply);
+    std::vector<std::optional<GridMap>> maps;  // once per op: whether it maps the mesh does not depend on the point
+    for (const auto& op : ops) maps.push_back(MapOfKMesh(op.W, N, shift));
+    return FoldByAction(int(pts.size()), int(ops.size()), [&](int o, int i) {return maps[o] ? (*maps[o])(pts[i]) : -1;});
 }
 
 //---------------------------------------------------------------------------------------

@@ -70,6 +70,55 @@ bool GIndexSpace::Images(const SymOp& g, std::span<int> img, std::span<dcmplx> p
 }
 
 //------------------------------------------------------------------------------------------------------------------------------
+//  A grid as an index space.
+//
+GridIndexSpace::GridIndexSpace(const ivec3_t& N) : itsN(N), itsKey{"grid", {N.x, N.y, N.z}}
+{
+    if (N.x<=0 || N.y<=0 || N.z<=0) throw std::invalid_argument("GridIndexSpace: a grid needs a positive number of divisions on every axis");
+}
+
+namespace
+{
+void FillImages(const Lattice_3D::GridMap& map, std::span<int> img)
+{
+    size_t i=0;
+    for (int x=0; x<map.N.x; x++) for (int y=0; y<map.N.y; y++) for (int z=0; z<map.N.z; z++) img[i++]=map(ivec3_t(x,y,z));
+}
+
+Lattice_3D::GridMap RequireMap(const rmat3_t& W, const ivec3_t& N)
+{
+    const auto map=Lattice_3D::MapOfGrid(W, N);
+    if (map) return *map;
+    std::ostringstream os;
+    os<<"GridIndexSpace: the grid "<<N.x<<"x"<<N.y<<"x"<<N.z<<" is not invariant under an operation of the run's group (its matrix, by rows:";
+    for (int a=0;a<3;a++) for (int b=0;b<3;b++) os<<" "<<W(a,b);
+    os<<"), so a field on it cannot be averaged over the group -- the grid policy must hand an imposed run an invariant grid";
+    throw std::logic_error(os.str());
+}
+}
+
+bool GridIndexSpace::Images(const SymOp& g, std::span<int> img, std::span<dcmplx> /*phase*/) const
+{
+    if (img.size()!=Size()) throw std::logic_error("GridIndexSpace::Images: "+std::to_string(img.size())+" places for the images of "+std::to_string(Size())+" points");
+    Lattice_3D::GridMap map=RequireMap(g.W, itsN);
+    const double steps[3]={g.tau.x*itsN.x, g.tau.y*itsN.y, g.tau.z*itsN.z};
+    for (int a=0;a<3;a++)
+    {
+        map.b[a]=std::lround(steps[a]);
+        if (std::fabs(steps[a]-double(map.b[a]))>1e-9) return false;
+    }
+    FillImages(map, img);
+    return true;
+}
+
+std::vector<int> GridIndexSpace::Rotated(const SymOp& g) const
+{
+    std::vector<int> img(Size());
+    FillImages(RequireMap(g.W, itsN), img);
+    return img;
+}
+
+//------------------------------------------------------------------------------------------------------------------------------
 //  The table.
 //
 void StarTable::Average(std::span<dcmplx> v) const
