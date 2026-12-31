@@ -78,10 +78,20 @@ public:
     //! \brief The cell function's factors over a SUBSET only: \f$\prod_{j\in S,\,j\ne i}s(\nu_{ij})\f$ over the gathered images \a subset
     //! (\a n of them).  Every factor is in [0, 1], so it is a rigorous UPPER bound on \f$P_i\f$ (the gather's admission screen).
     virtual double PartialCellFunction(const std::vector<BeckeImage>& im, size_t i, const size_t* subset, size_t n) const = 0;
+    //! \brief \c PartialCellFunction of every image in \a which, into \a P (resized to match): the same factors in the same order, so the
+    //! same bits, evaluated in batches.
+    virtual void PartialCellFunctions(const std::vector<BeckeImage>& im, const std::vector<size_t>& which, const size_t* subset, size_t n,
+                                      std::vector<double>& P) const = 0;
     //! \brief \c MaxS for the pair of sites \a si, \a sj (its shift known): a gathered image's one factor against the nearest image.
     virtual double MaxS(double muLow, size_t si, size_t sj) const = 0;
+    //! \brief The one-factor bound of every gathered image against the image \a near, into \a bound (resized to match): \c MaxS of the
+    //! triangle inequality's \f$(d_b-d_{near})/(d_b+d_{near})\le\mu_{b,near}\f$, and 0 for a point on both nuclei (\c GatherBeckeImages says why).
+    virtual void OneFactorBounds(const std::vector<BeckeImage>& im, size_t near, std::vector<double>& bound) const = 0;
     //! \brief A LOWER bound on any pair's s(ν(μ)) given only an UPPER bound \a muHigh on the plain μ.
     virtual double MinS(double muHigh) const = 0;
+    //! \brief How far one unseen image at distance >= \a dLow could still move any gathered image that its one-factor bound admits:
+    //! the largest \c loose[b] (1 - \c MinS of \f$(d_b-D_{low})/(d_b+D_{low})\f$) over the images with \c loose[b] >= \a eps, 0 with none.
+    virtual double UnseenImageEffect(const std::vector<BeckeImage>& im, const std::vector<double>& loose, double dLow, double eps) const = 0;
     //! \brief ∂w/∂X for every gathered image X in \a im (P-set marked, as the periodic weight left them), the point riding its own centre
     //! im[\a target] at the fixed \a offset.  The competitor set and the P-set are HELD (their eps screens are step functions of the
     //! geometry: an eps-level term, dropped as every screen's is).  Enzyme over the weight's own product-and-sum.  Sums to zero over the
@@ -109,12 +119,39 @@ namespace qchem::qcMesh
 //------------------------------------------------------------------------------------------------------------------------------------------
 // AXIS 1, THE CELL FUNCTION s(ν): 1 at ν = −1, 0 at ν = +1, non-increasing.
 //
+// THE BATCH (lane S 2026-12-31): the row loops below evaluate their factors kBatch at a time, so the compiler vectorises the square root,
+// the division and the polynomial.  Each lane is the SAME expression a single pair evaluates and the products are taken in the same order,
+// so every result has the same bits (BeckePartitionTests, the Batched cases).  Not a calibration: any size gives the same numbers.
+// 16, not 8: clang 23 unrolls an 8-lane loop completely before its vectoriser runs, and the square roots and divisions stayed scalar.  Mesh
+// build against one image at a time, Si k222 serial: 8 gave x0.80-0.85, 16 gives x0.64-0.66 (2026-12-31).
+inline constexpr size_t kBatch=16;
+using Batch = std::array<double,kBatch>;
+//! kBatch gathered images, member by member (the vectoriser loads whole registers from these; from the images it would gather lane by lane).
+struct Lanes
+{
+    Batch x, y, z, d;
+    std::array<size_t,kBatch> atom;
+    void   Load(size_t q, const BeckeImage& b) {x[q]=b.R.x; y[q]=b.R.y; z[q]=b.R.z; d[q]=b.d; atom[q]=b.atom;}
+    double Distance(size_t q, const rvec3_t& R) const {return norm(rvec3_t(x[q],y[q],z[q])-R);}
+};
+
 //! \brief Becke's iterated smoothing polynomial (A. D. Becke, J. Chem. Phys. 88, 2547 (1988)), order \a k: \c BeckeCutoff.
 class BeckeCell
 {
 public:
     explicit BeckeCell(int k) : itsK(k) {}
     double S(double nu) const {return BeckeCutoff(nu,itsK);}
+    //! S of every lane, in place.  The orders in use (2 molecules, 3 solids) are compile-time constants here: a run-time order's inner loop
+    //! would keep the lanes scalar.
+    void S(Batch& x) const
+    {
+        switch (itsK)
+        {
+        case 2:  for (double& v : x) v=BeckeCutoff(v,2);    break;
+        case 3:  for (double& v : x) v=BeckeCutoff(v,3);    break;
+        default: for (double& v : x) v=BeckeCutoff(v,itsK); break;
+        }
+    }
     std::string Name() const {return "Becke 1988 cell, order "+std::to_string(itsK);}
 private:
     int itsK;
@@ -136,6 +173,7 @@ public:
         const double x=nu/a, u=1.0-x, u2=u*u;
         return u2*u2*(16.0+x*(29.0+x*(20.0+5.0*x)))/32.0;
     }
+    void S(Batch& x) const {for (double& v : x) v=S(v);}   //!< S of every lane, in place
     std::string Name() const {return "Stratmann-Scuseria-Frisch 1996 cell (a = 0.64)";}
 };
 
@@ -171,7 +209,8 @@ public:
     double Mu(double di, double dj, double Rij) const
     {
         if (!(Rij>0.0)) return 0.0;   // coincident atoms, as Becke's
-        const double m=(di-dj)/std::min(itsRCut,Rij);
+        // floored as PlainNormalisation's: a vectorized lane divides before the select, and a coincident pair's 0/0 trips the NaN trap
+        const double m=(di-dj)/std::max(std::min(itsRCut,Rij), std::numeric_limits<double>::min());
         return m<-1.0 ? -1.0 : m>1.0 ? 1.0 : m;
     }
     //! The plain μ scaled by R_ij/min(R_cut, R_ij) >= 1, then clamped: a non-negative lower bound stays one (the admission screens' use:
@@ -336,13 +375,20 @@ public:
     {
         double P=1.0;
         unsigned jThis=0;
-        for (size_t j=0; j<im.size() && P>floor; j++)
+        auto Take=[&](size_t j, double s)
         {
-            if (j==i) continue;
-            P*=Pair(im[i].d, im[j].d, norm(im[i].R-im[j].R), im[i].atom, im[j].atom);
+            if (j==i) return;
+            P*=s;
             if (census) { pc.final_++; jThis++; }   // ONE predictable branch; nothing when off
             if (P<1e-300) P=0.0;          // underflow guard, not a screen
+        };
+        const size_t n=im.size(), nFull=n-n%kBatch;
+        for (size_t j0=0; j0<nFull && P>floor; j0+=kBatch)
+        {
+            const Batch s=RowBatch(im[i], &im[j0]);
+            for (size_t q=0; q<kBatch && P>floor; q++) Take(j0+q, s[q]);
         }
+        for (size_t j=nFull; j<n && P>floor; j++) if (j!=i) Take(j, Pair(im[i].d, im[j].d, norm(im[i].R-im[j].R), im[i].atom, im[j].atom));
         if (census && P==0.0) { pc.dead++; pc.deadWork+=jThis; }
         return P;
     }
@@ -364,10 +410,77 @@ public:
         }
         return P;
     }
-    double MinS(double muHigh) const override
+    void PartialCellFunctions(const std::vector<BeckeImage>& im, const std::vector<size_t>& which, const size_t* subset, size_t n,
+                              std::vector<double>& P) const override
+    {
+        P.resize(which.size());
+        Lanes a;
+        std::array<size_t,kBatch> ia;
+        for (size_t w0=0; w0<which.size(); w0+=kBatch)
+        {
+            const size_t nw=std::min(kBatch, which.size()-w0);
+            for (size_t q=0; q<kBatch; q++) { ia[q]=which[w0+std::min(q,nw-1)]; a.Load(q, im[ia[q]]); }   // a short last batch repeats its last image
+            Batch p, s;
+            p.fill(1.0);
+            for (size_t k=0; k<n; k++)
+            {
+                const BeckeImage& b=im[subset[k]];
+                for (size_t q=0; q<kBatch; q++) s[q]=itsNorm.Mu(a.d[q], b.d, a.Distance(q, b.R));
+                for (size_t q=0; q<kBatch; q++) s[q]=itsShift.Nu(s[q], a.atom[q], b.atom);
+                itsCell.S(s);
+                for (size_t q=0; q<kBatch; q++) if (ia[q]==subset[k]) s[q]=1.0;   // its own factor is left out
+                for (size_t q=0; q<kBatch; q++) p[q]*=s[q];
+            }
+            for (size_t q=0; q<nw; q++) P[w0+q]=p[q];
+        }
+    }
+    void OneFactorBounds(const std::vector<BeckeImage>& im, size_t near, std::vector<double>& bound) const override
+    {
+        const size_t nIm=im.size(), nFull=nIm-nIm%kBatch, aNear=im[near].atom;
+        const double dNear=im[near].d;
+        // A point ON the nearest nucleus has d = dNear = 0 for that image: (d-dNear)/(d+dNear) was 0/0, a NaN that dropped the image from the
+        // P-set and from the series' stop (doc/Records/FPTrap.md site 2).  A bound of 0 is the same decision without the NaN: the meshes and
+        // every anchor built on them are unchanged.  (The continuous limit, ratio 0, would KEEP the image and changes the meshes: an
+        // on-nucleus orbit point the fold refuses.  Open: OpenWork "Becke gather on a nucleus".)  max(.., DBL_MIN): the optimizer may divide
+        // before the select, so the quotient must stay finite in either arm.
+        auto Ratio=[dNear](double d) {return (d-dNear)/std::max(d+dNear, std::numeric_limits<double>::min());};
+        bound.resize(nIm);
+        for (size_t b0=0; b0<nFull; b0+=kBatch)
+        {
+            Batch d, s;
+            for (size_t q=0; q<kBatch; q++) d[q]=im[b0+q].d;
+            for (size_t q=0; q<kBatch; q++) s[q]=itsNorm.AtLeast(Ratio(d[q]));
+            for (size_t q=0; q<kBatch; q++) s[q]=itsShift.Nu(s[q], im[b0+q].atom, aNear);
+            itsCell.S(s);
+            for (size_t q=0; q<kBatch; q++) bound[b0+q]= d[q]+dNear>0.0 ? s[q] : 0.0;
+        }
+        for (size_t b=nFull; b<nIm; b++) bound[b]= im[b].d+dNear>0.0 ? MaxS(Ratio(im[b].d), im[b].atom, aNear) : 0.0;
+    }
+    double UnseenImageEffect(const std::vector<BeckeImage>& im, const std::vector<double>& loose, double dLow, double eps) const override
+    {
+        const size_t nIm=im.size(), nFull=nIm-nIm%kBatch;
+        double worst=0.0;
+        for (size_t b0=0; b0<nFull; b0+=kBatch)
+        {
+            Batch d, s;
+            for (size_t q=0; q<kBatch; q++) d[q]=im[b0+q].d;
+            for (size_t q=0; q<kBatch; q++) s[q]=MinNu((d[q]-dLow)/(d[q]+dLow));
+            itsCell.S(s);
+            for (size_t q=0; q<kBatch; q++)
+            {
+                const double dev= loose[b0+q]>=eps ? loose[b0+q]*(1.0-s[q]) : 0.0;
+                worst= dev>worst ? dev : worst;
+            }
+        }
+        for (size_t b=nFull; b<nIm; b++) if (loose[b]>=eps) worst=std::max(worst, loose[b]*(1.0-MinS((im[b].d-dLow)/(im[b].d+dLow))));
+        return worst;
+    }
+    double MinS(double muHigh) const override {return itsCell.S(MinNu(muHigh));}
+    //! The largest ν over every shift at a plain-μ upper bound: \c MinS's argument.
+    double MinNu(double muHigh) const
     {
         const double m=itsNorm.AtMost(muHigh), A=itsShift.MaxA();
-        return itsCell.S(A==0.0 ? m : m+A*(1.0-m*m));
+        return A==0.0 ? m : m+A*(1.0-m*m);
     }
     std::vector<rvec3_t> PeriodicWeightGradient(const std::vector<BeckeImage>& im, size_t target, const rvec3_t& offset) const override;   // below
     std::string Name() const override
@@ -377,6 +490,18 @@ public:
         return s;
     }
 private:
+    //! \c Pair of image \a a against the kBatch images from \a b on.
+    Batch RowBatch(const BeckeImage& a, const BeckeImage* b) const
+    {
+        Lanes l;
+        for (size_t q=0; q<kBatch; q++) l.Load(q, b[q]);
+        Batch s;
+        for (size_t q=0; q<kBatch; q++) s[q]=itsNorm.Mu(a.d, l.d[q], l.Distance(q, a.R));
+        for (size_t q=0; q<kBatch; q++) s[q]=itsShift.Nu(s[q], a.atom, l.atom[q]);
+        itsCell.S(s);
+        return s;
+    }
+
     Cell          itsCell;
     Normalisation itsNorm;
     Shift         itsShift;
@@ -433,6 +558,8 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
     std::vector<double> pb;     // each gathered image's bound on its cell function (the P-set's admission)
     std::vector<double> loose;  // its one-factor bound against the nearest image (the series' stop)
     std::vector<double> tight;  // its S product, cached while S is unchanged (< 0: not computed)
+    std::vector<size_t> want;   // the images whose S product this layer still needs, and
+    std::vector<double> wanted; // those products (one batched call)
     auto Nearest=[&]
     {
         std::vector<size_t> idx(im.size());
@@ -442,11 +569,14 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
         if (!std::equal(near.begin(), near.end(), idx.begin(), idx.begin()+K) || near.size()!=K) tight.clear();   // S moved: recompute
         near.assign(idx.begin(), idx.begin()+K);
     };
-    auto Tight=[&](size_t ib)
+    // The S products of every image \a asks picks, in one batched call; the ones S has already are kept.
+    auto Tighten=[&](const auto& asks)
     {
-        if (tight.size()<im.size()) tight.resize(im.size(), -1.0);
-        if (tight[ib]<0.0) tight[ib]=part.PartialCellFunction(im, ib, near.data(), near.size());
-        return tight[ib];
+        tight.resize(im.size(), -1.0);
+        want.clear();
+        for (size_t ib=0; ib<im.size(); ib++) if (tight[ib]<0.0 && asks(ib)) want.push_back(ib);
+        part.PartialCellFunctions(im, want, near.data(), near.size(), wanted);
+        for (size_t w=0; w<want.size(); w++) tight[want[w]]=wanted[w];
     };
     auto AddCellLayer=[&](int s)
     {
@@ -486,30 +616,25 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
             // Both bounds are rigorous, so their minimum is: the one-factor bound (one pair, cheap) for every image, the S product only
             // where the one factor does not already put it far below eps.
             pb.resize(im.size());
-            loose.resize(im.size());
-            const size_t aNear=im[near.front()].atom;
+            part.OneFactorBounds(im, near.front(), loose);
+            Tighten([&](size_t ib){return loose[ib]>=eps;});
             double out=0.0;
             for (size_t ib=0; ib<im.size(); ib++)
             {
-                // A point ON the nearest nucleus has d = dNear = 0 for that image: (d-dNear)/(d+dNear) was 0/0, a NaN that dropped the image
-                // from the P-set and from the series' stop (doc/Records/FPTrap.md site 2).  loose = 0 is the same decision without the NaN:
-                // the meshes and every anchor built on them are unchanged.  (The continuous limit, ratio 0, would KEEP the image and changes
-                // the meshes: an on-nucleus orbit point the fold refuses.  Open: OpenWork "Becke gather on a nucleus".)  max(.., DBL_MIN):
-                // the optimizer may divide before the select, so the quotient must stay finite in either arm.
-                const bool onTheImage=!(im[ib].d+dNear>0.0);
-                loose[ib]=onTheImage ? 0.0 : part.MaxS((im[ib].d-dNear)/std::max(im[ib].d+dNear, std::numeric_limits<double>::min()), im[ib].atom, aNear);
-                pb[ib]= loose[ib]<eps ? loose[ib] : std::min(loose[ib], Tight(ib));
+                pb[ib]= loose[ib]<eps ? loose[ib] : std::min(loose[ib], tight[ib]);
                 pc.retest++;
                 im[ib].inPSet=(pb[ib]>=eps);
                 if (!im[ib].inPSet) out+=pb[ib];
             }
             if (out>=eps)   // the left-out bounds reach eps: tighten them before admitting any (a loose one would over-admit)
             {
+                auto Loose=[&](size_t ib){return !im[ib].inPSet && pb[ib]==loose[ib] && loose[ib]>=1e-6*eps;};
+                Tighten(Loose);
                 out=0.0;
                 for (size_t ib=0; ib<im.size(); ib++)
                 {
                     if (im[ib].inPSet) continue;
-                    if (pb[ib]==loose[ib] && loose[ib]>=1e-6*eps) pb[ib]=std::min(loose[ib], Tight(ib));
+                    if (Loose(ib)) pb[ib]=std::min(loose[ib], tight[ib]);
                     out+=pb[ib];
                 }
             }
@@ -524,15 +649,8 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
             // ONE-factor bound against the nearest image admits it is tested, with that bound as the prefactor.  The tight P-set above
             // must not feed it: the series stopped too early with it (a supercell's weights read 4.8e-6 off its primitive cell's at eps
             // 1e-6, the gate 1e-6), because one image's bound is a fair stop only beside the loose prefactor it was calibrated with.
-            double facB=0;
-            for (size_t ib=0; ib<im.size(); ib++)
-            {
-                const BeckeImage& b=im[ib];
-                if (!(loose[ib]>=eps)) continue;
-                double dev=loose[ib]*(1.0-part.MinS((b.d-Dlow)/(b.d+Dlow)));
-                pc.retest++;
-                if (dev>facB) facB=dev;
-            }
+            for (size_t ib=0; ib<im.size(); ib++) if (loose[ib]>=eps) pc.retest++;
+            const double facB=part.UnseenImageEffect(im, loose, Dlow, eps);
             if (facB<eps) break;          // both tails below eps: the series is converged
         }
         AddCellLayer(s);

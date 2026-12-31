@@ -388,8 +388,11 @@ std::pair<Symmetry::Lattice_3D::SpaceGroup, Symmetry::GroupPtr> DetectClosed(con
     {
         SL::SpaceGroup sg=SL::SpaceGroup::DetectWithin(A, sites, t);
         auto G=Symmetry::DetectedCrystalGroup(sg.Ops(), A, tol);
-        if (G) return {std::move(sg), G.TakeValue()};
-        why=G.Error();
+        // The operations must also move the ATOMS as a group does, which every user of the list asks next.  DetectedCrystalGroup does not see that: it takes a translation that is
+        // nearly the lattice's for one of the lattice's.  An atom that lands within t along each lattice vector misses by at most 3t.
+        const auto moves=cell.DetectSymmetry(sg.Ops(), 4.0*tol.length);
+        if (G && moves) return {std::move(sg), G.TakeValue()};
+        why= G ? moves.Error() : G.Error();
     }
     // A detection at roundoff tolerance keeps only exact symmetries, which always form a group: this is a broken invariant.
     throw std::logic_error("UnitCell: the detected ops are not a group even at the exact tolerance: "+why);

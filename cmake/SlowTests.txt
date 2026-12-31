@@ -228,6 +228,7 @@ HamiltonianForces.UnderAPseudopotentialEachTermsForceAtFixedDIsItsEnergysFiniteD
 HamiltonianStress.OnAGPWBasisEachTermsVirialAtFixedDIsItsEnergysStrainFiniteDifference | twin not checked
 HamiltonianStress.OnPlaneWavesNaFsStressIsQEs | twin not checked
 HamiltonianStress.OnPlaneWavesSisStressIsQEs | twin not checked
+HubbardDisplaced.MnO_raster_U_OneMnOffItsPlaceKeepsTheEnergyContinuous | twin: SiteGroups.ADisplacedAtomLeavesEveryEnvironmentAGroupThatHoldsTheSitesOwn
 InvariantAngularMesh.C3vSiteAtTheGGADegreeBuildsInSeconds | twin not checked
 LOWQVB_F2.RIJ_AuxVxc_LDA_MatchesPySCF | twin not checked
 LOWQVB_O2.LDA_M3_GDM_eqDefault | twin not checked
