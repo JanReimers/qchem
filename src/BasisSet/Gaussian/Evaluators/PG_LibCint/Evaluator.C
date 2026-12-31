@@ -6,10 +6,8 @@
 //
 // A second engine for the polarized-Gaussian basis: instead of evaluating each integral natively with
 // McMurchie-Davidson (PG_Cart_MnD), this one hands the basis to the external block-oriented library libcint
-// and assembles whole matrices / ERIs.  It is therefore a MATRIX-DELIVERY evaluator (isM_1E / isM_DFT /
-// isM_HF), not a per-element one: libcint computes an LMultiplet block per call, so a scalar FourC(i,j,k,l) would
-// be absurd; the isM_ category lets such an "opaque assembler" hand the framework the finished matrices and
-// opt OUT of our Omega/RNLM cache (libcint owns its own assembly).
+// and assembles whole matrices / ERIs: libcint computes an LMultiplet block per call, so it has no per-element kernels, and it
+// uses none of our tables of primitive pairs.
 //
 // Naming: PG_LibCint, NOT PG_Cart_LibCint -- unlike the M&D engines (one tree per angular kind: PG_Cart_MnD
 // / PG_Spherical_MnD), ONE libcint evaluator serves BOTH kinds, because libcint's _cart and _sph functions
@@ -29,7 +27,7 @@
 //     exist in both forms, and with a Cartesian fit on spherical orbitals (a generated fit set's case).
 export module qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
 import std.compat;
-import qchem.BasisSet.Gaussian.Evaluators;                       // Evaluator + the isM_* concepts
+import qchem.BasisSet.Gaussian.Evaluators;                       // Evaluator
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;    // PGData (component layout + ordering)
 import qchem.BasisSet.Gaussian.FunctionList;
 import qchem.BasisSet.PairProjection;                       // PairProjection<double>
@@ -62,7 +60,7 @@ public:
     virtual rvec_t        Norm() const;
     virtual std::string   Name() const {return "PolarizedGaussian(libcint)";}
 
-    // --- isM_1E (whole 1E matrices, PG order, unit-self-overlap normalized) ---
+    // --- (whole 1E matrices, PG order, unit-self-overlap normalized) ---
     rsmat_t OverlapMatrix()                  const;
     rsmat_t KineticMatrix()                  const;   // <p^2>=<-nabla^2> block (no 1/2), like MnD Grad2
     rsmat_t NuclearMatrix(const Structure* cl) const;
@@ -127,13 +125,13 @@ public:
     //! energy engine's (MnD) one, image by image (tests/M_LatticePullback.C), so a force/energy mismatch is attributed to the right code.
     rmat_t                     LMultipletPairImageValue(int which, size_t si, size_t sj, const rvec3_t& R) const;
 
-    // --- isM_DFT (3-centre <ab|c>, one symmetric (ia,ib) block per fit component ic) ---
+    // --- (3-centre <ab|c>, one symmetric (ia,ib) block per fit component ic) ---
     // The fit has this evaluator's angular form; the Coulomb one also takes a Cartesian fit on spherical orbitals.  Any other mix THROWS.
     PairProjection<double> OverlapThreeC_Matrix  (const NR_Evaluator& fit) const;   // int3c1e (overlap)
     PairProjection<double> RepulsionThreeC_Matrix(const NR_Evaluator& fit) const;   // int3c2e (Coulomb)
 
-    // --- isM_HF (4-centre (ab|cd)).  ExchangeMatrix reproduces Orbital_ERI4_IBS::MakeExchange's packing
-    // (the documented isM_ friction: an opaque assembler must duplicate the 0.5 / ib<id branching). ---
+    // --- (4-centre (ab|cd)).  ExchangeMatrix reproduces Orbital_ERI4_IBS::MakeExchange's packing
+    // (an assembler of whole tables repeats the 0.5 / ib<id branching). ---
     ERI4 DirectMatrix  (const NR_Evaluator& partner) const;
     ERI4 ExchangeMatrix(const NR_Evaluator& partner) const;
 
@@ -155,8 +153,6 @@ private:
                                  const NR_Evaluator& D) const;            // (this B | C D), PG order
 };
 
-static_assert(isM_1E_DFT_HF_Evaluator<NR_Evaluator>,
-              "PG_LibCint::NR_Evaluator must be a full matrix-delivery evaluator (isM_1E/DFT/HF)");
 static_assert(!is1E_Evaluator<NR_Evaluator>,
               "a matrix-delivery evaluator does NOT provide scalar per-element kernels");
 

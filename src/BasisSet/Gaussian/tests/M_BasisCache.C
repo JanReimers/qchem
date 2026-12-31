@@ -83,7 +83,7 @@ TEST(M_BasisCache, ADeadFitsTablesAreFreedAndANewFitAtItsAddressMisses)
     auto makeFit=[&](void* where)
     {
         Gaussian94Reader reader(BasisFile("A1_coul.bsd"));
-        return new (where) Fit(std::make_shared<BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, &mol, "A1_coul");
+        return new (where) Fit(std::make_shared<BasisSet::BasisCache>(), MakeMnD_Engine().ForFit(), &reader, &mol, "A1_coul");
     };
     alignas(Fit) unsigned char storage[sizeof(Fit)];
 

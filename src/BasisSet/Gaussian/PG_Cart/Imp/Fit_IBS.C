@@ -31,29 +31,31 @@ rvec_t EFit_IBS::MakeCharge() const
     return c;
 }
 
-namespace
-{
-const CoulombFitIntegrals& Coulomb(const EngineBlock& b) {return RequireFace<CoulombFitIntegrals>(b.Engine(), "PG_Cart EFit_IBS", "the integral engine");}
-}
 rsmat_t EFit_IBS::MakeOverlap() const
 {
-    return RequireFace<OneElectronIntegrals>(Engine(), "PG_Cart EFit_IBS::MakeOverlap", "the integral engine").Overlap(Functions(), Pairs());
+    return Provided(itsIntegrals.oneElectron, "PG_Cart EFit_IBS::MakeOverlap").Overlap(Functions(), Pairs());
 }
-rsmat_t EFit_IBS::MakeRepulsion() const {return Coulomb(*this).Coulomb2C(Functions());}
+rsmat_t EFit_IBS::MakeRepulsion() const {return Provided(itsIntegrals.twoCentre, "PG_Cart EFit_IBS::MakeRepulsion").Coulomb2C(Functions());}
 
 rmat_t EFit_IBS::MakeRepulsion(const rFIT_CD_ABS& _b) const
 {
     if (&_b==static_cast<const rFIT_CD_ABS*>(this)) return rmat_t(Repulsion().Ref());   // against itself: the metric, already cached
-    const EngineBlock& b=RequireFace<EngineBlock>(_b, "PG_Cart EFit_IBS::MakeRepulsion", "the partner fit");
-    const rmat_t s=Coulomb(*this).Coulomb2C(Functions(), b.Functions());
+    const GaussianBlock& b=RequireFace<GaussianBlock>(_b, "PG_Cart EFit_IBS::MakeRepulsion", "the partner fit");
+    const rmat_t s=Provided(itsIntegrals.twoCentre, "PG_Cart EFit_IBS::MakeRepulsion").Coulomb2C(Functions(), b.Functions());
     assert(!blazem::isnan(s));
     return s;
 }
 
+bool EFit_IBS::CanPullbackRepulsion() const
+{
+    const auto& g=itsIntegrals.twoCentreGradients;
+    return g && g->CanDifferentiate(Functions());
+}
 Outcome<rvec3vec_t,AutoDiff::NoGradient> EFit_IBS::MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const
 {
-    const NR_Evaluator& e=*this;   // the block IS-A MnD evaluator (IrrepBasisSet's base): Enzyme over its own Repulsion2C
-    return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(e.RepulsionTwoCPullback(A, st));
+    const auto& g=itsIntegrals.twoCentreGradients;
+    if (CanPullbackRepulsion()) return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(g->Coulomb2CPullback(Functions(), A, st));
+    return NoGeometryDerivativeYet<rvec3vec_t>(g ? "the "+g->Name()+" engine on the PG_Cart fit block" : std::string("the PG_Cart fit block, given no such integrals,"), "Coulomb-metric pullback");
 }
 
 } //namespace

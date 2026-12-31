@@ -23,6 +23,7 @@ export module qchem.BasisSet.Gaussian.Point.Factory;
 import std.compat;
 export import qchem.BasisSet;
 export import qchem.Structure;
+export import qchem.BasisSet.Gaussian.IntegralEngine;         // IntegralGroup
 export import qchem.BasisSet.Gaussian.Point.LMultipletTrim;   // the vet-stage trim the data file is read through
 
 export namespace qchem::BasisSet::Gaussian
@@ -78,6 +79,10 @@ export namespace qchem::BasisSet::Gaussian
     //! Hartree-Fock only.  The policy layer asks before it builds (policy MoleculeBasisDFT), as \c Radial::ProvidesDFTIntegrals is asked for
     //! an atom.  Answered from the class \c Factory builds.
     bool ProvidesDFTIntegrals(Engine engine);
+
+    //! \brief The groups of integrals a basis on \a engine provides, each with the name of the engine that computes it.  The setup asks before anything is
+    //! computed (policy IntegralEngines).
+    std::map<IntegralGroup,std::string> IntegralsProvided(Engine engine);
 
     // Axis 3 -- the angular representation of the in-code basis functions (orthogonal to the other two).
     enum class Angular { Cartesian, Spherical };

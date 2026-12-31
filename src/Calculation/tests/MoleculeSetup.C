@@ -16,6 +16,7 @@ import qchem.SeedPolicy;           // SeedLibraryCovers: the Auto rule's coverag
 import qchem.Vector3D;             // norm(rvec3_t)
 import qchem.MeshFactory; // MakeMesh: what a point's maker must build (V-MESH-FACTORY)
 import qchem.Reporting;             // report::Run / GlobalReport: the MeshSymmetry rows
+import qchem.IntegralEnginePolicy;
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.BasisSet.Gaussian.Point.Factory;   // ProvidesDFTIntegrals(Engine)
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // ImportGaussian94: a downloaded set with ECPs for other elements
@@ -631,4 +632,38 @@ TEST(MoleculeSetup, AnEngineWithoutDFTIntegralsIsRefusedByNameForADensityRunAndA
     }
     const auto r=MoleculeSetup::Admit(OneAtom(10), hf);
     EXPECT_TRUE(r) << "HF on it, from the core guess: " << (r ? "" : r.Error().reason);
+}
+
+// Policy IntegralEngines: what a run needs and its engine cannot do is refused at setup, by name.  libcint's basis sets have no pseudopotential and no
+// fit integrals.
+TEST(MoleculeSetup, AnIntegralGroupTheEngineLacksIsRefusedByNameAndTheEnginesAreReported)
+{
+    const RunOptions hf{.model=Model::HF, .seed=ChargeDensity::SeedStrategy::CoreGuess, .molecule={.basis="dzvp", .engine=Engine::LibCint}};
+    RunOptions fitted=hf; fitted.coulomb.auxBasis="A2_coul";
+    const auto r=MoleculeSetup::Admit(Water(), fitted);
+    ASSERT_FALSE(r);
+    EXPECT_EQ(r.Error().policy, "IntegralEngines") << r.Error().reason;
+    EXPECT_NE(r.Error().reason.find("a Gaussian Coulomb fit needs the two-centre Coulomb integrals"), std::string::npos) << r.Error().reason;
+
+    auto engines=[](const std::string& run, const RunOptions& o)
+    {
+        qchem::report::Begin(run);
+        const auto s=MoleculeSetup::Admit(Water(), o);
+        const auto rows=policy::Rows(qchem::report::CurrentRunReport(), "IntegralEngines");
+        qchem::report::End();
+        EXPECT_TRUE(s) << (s ? "" : s.Error().reason);
+        return rows.size()==1 ? rows.front().at("decided").get<std::string>() : std::string("not one row");
+    };
+    EXPECT_EQ(engines("IntegralEngines libcint", hf), "libcint: one-electron, four-centre");
+    RunOptions ours=fitted; ours.molecule.engine=Engine::MnD;
+    EXPECT_EQ(engines("IntegralEngines MnD", ours), "McMurchie-Davidson: one-electron, two-centre Coulomb, three-centre, four-centre") << "the groups the run uses, no others";
+
+    // Several engines: each with its groups.
+    using enum BasisSet::Gaussian::IntegralGroup;
+    qchem::report::Begin("IntegralEngines mixed");
+    policy::RequireIntegrals({{OneElectron,"every run"}, {FourCentre,"the exchange"}}, {{OneElectron,"A"}, {FourCentre,"B"}});
+    const auto rows=policy::Rows(qchem::report::CurrentRunReport(), "IntegralEngines");
+    qchem::report::End();
+    ASSERT_FALSE(rows.empty());
+    EXPECT_EQ(rows.front().at("decided"), "A: one-electron; B: four-centre");
 }

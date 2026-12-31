@@ -23,8 +23,8 @@ template <class T> T Max(const std::vector<T>& v) {return *std::max_element(v.be
 //
 //  Orbital spherical-Gaussian basis set.
 //
-IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl)
-    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsEngine(RequireEngine(engine, "PG_Spherical"))
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* bsr, const Structure* cl)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     //
     //  Read in all the radial functions and their l-sets -- the SAME ReadContractions as PG_Cart, so the
@@ -51,8 +51,8 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Eng
     SphData::Init(this->Cache().Primitives());   // the parent's primitive store (S5)
 };
 
-IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& es, size_t LMax, const Structure* cl)
-    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsEngine(RequireEngine(engine, "PG_Spherical"))
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, size_t LMax, const Structure* cl)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     for (const Site& atom:cl->Sites())
         for (size_t L=0;L<=LMax;L++)
@@ -98,8 +98,8 @@ rvec3vec_t IrrepBasisSet::Gradient (const rvec3_t& r) const
 //
 // Orbital spherical-Gaussian basis set (1E + HF + DFT 3-centre fit).
 //
-Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl)            : IrrepBasisSet(cache,engine,bsr,cl) {};
-Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& es, size_t L, const Structure* cl) : IrrepBasisSet(cache,engine,es,L,cl) {};
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, Reader* bsr, const Structure* cl)            : EOrbital_IBS(integrals), IrrepBasisSet(cache,bsr,cl) {};
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& es, size_t L, const Structure* cl) : EOrbital_IBS(integrals), IrrepBasisSet(cache,es,L,cl) {};
 
 // Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A SphData, so it hands its own spherical data to the extractor.
 std::vector<Symmetry::Molecule::AoLMultiplet> Orbital_IBS::GetAoLMultiplets() const {return ExtractAoLMultiplets(*this);}
@@ -108,9 +108,9 @@ std::vector<Symmetry::Molecule::AoLMultiplet> Orbital_IBS::GetAoLMultiplets() co
 //
 //  Fit spherical-Gaussian basis set.
 //
-EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl, const std::string& name)
-    : Fit_IBS(), IrrepBasisSet(cache,engine,bsr,cl), itsName(name) {};
-EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name)
-    : Fit_IBS(std::move(projectionMesh)), IrrepBasisSet(cache,engine,bsr,cl), itsName(name) {};
+EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, Reader* bsr, const Structure* cl, const std::string& name)
+    : Fit_IBS(), IrrepBasisSet(cache,bsr,cl), itsName(name), itsIntegrals(integrals) {};
+EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, Reader* bsr, const Structure* cl, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name)
+    : Fit_IBS(std::move(projectionMesh)), IrrepBasisSet(cache,bsr,cl), itsName(name), itsIntegrals(integrals) {};
 
 } //namespace qchem::BasisSet::Gaussian::PG_Spherical
