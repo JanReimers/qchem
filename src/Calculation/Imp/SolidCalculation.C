@@ -1150,6 +1150,32 @@ static void FillHubbardKSumImages(std::vector<qchem::Hamiltonian::HubbardManifol
                    "source site's n onto its image's");
 }
 
+namespace
+{
+//! The group whose irreps name the levels of a +U site's manifold: the point group of the atoms around it.  A smaller one than the stated tolerance would give is a choice that changes
+//! those names, so it is reported.
+std::vector<rmat3_t> ParentGroup(const Lattice_3D& lat, size_t site)
+{
+    constexpr double tol=1e-4;   // an atom's miss over its distance from the site
+    const SiteEnvironment env=lat.SiteEnvironmentRotations(site, 3, tol);
+    if (env.sitesOwnGroup || env.tol<tol)
+    {
+        const std::string n=std::to_string(env.rotations.size());
+        std::ostringstream asked, used; asked<<tol; used<<env.tol;
+        qchem::report::json detail={{"site",site}, {"operations",env.rotations.size()}, {"statedTol",tol}, {"sitesOwnGroup",env.sitesOwnGroup}};
+        if (!env.sitesOwnGroup) detail["usedTol"]=env.tol;
+        policy::Report("HubbardParentGroup",
+                       "+U site "+std::to_string(site)+": levels named by "+(env.sitesOwnGroup ? "the site's own group, " : "the surroundings' group at tolerance "+used.str()+", ")+n+" operations",
+                       policy::Verdict::Choose,
+                       "the atoms around the site are only nearly symmetric: within the stated tolerance "+asked.str()+" their operations "
+                       +(env.sitesOwnGroup ? "never form a group that holds the site's own" : "do not form a group, within the smaller one they do")
+                       +".  Only the names and the number of the U levels depend on this group, so a U per level (Uirrep, alphaSlot) must match the printed list; one U per manifold gives the same energy",
+                       std::nullopt, detail);
+    }
+    return env.rotations;
+}
+}
+
 // THE SECOND HALF: the Hamiltonian, the seed (the caller's when given -- a restored state), the iterator.
 void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
                                 SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool adopt)
@@ -1187,7 +1213,7 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
             // cell's grey stabiliser (which on the rhombohedral AFM-II supercell is D_3d too, and would
             // name nothing -- measured 2026-09-21).  Every site op is among these, so the slots are a
             // clean refinement.
-            if (M.greyOps.empty()) M.greyOps=lat.SiteEnvironmentRotations(M.site);
+            if (M.greyOps.empty()) M.greyOps=ParentGroup(lat, M.site);
             M.eigenForm=itsImp->setup->policy.HubbardEigen();   // the FORM is the run's policy, never a manifold's own statement
         }
         FillHubbardKSumImages(hubbard, lat, itsImp->imposition.get(), opts.solid.kShift);

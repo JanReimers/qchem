@@ -3,6 +3,7 @@
 #include <cmath>
 #include <vector>
 #include <iostream>
+#include <string>
 
 import qchem.Lattice_3D.SymmetrySnap;
 import qchem.Lattice_3D;
@@ -64,6 +65,25 @@ double OrthogonalityError(const UnitCell& c, double tol)
     return e;
 }
 } // namespace
+
+// A NEARLY symmetric cell always snaps, whatever atom is off, by however little, and wherever to.  MnO AFM-II with one atom 3e-5 to 1e-4 bohr off (an imported file, a geometry step) once
+// stopped here with "the detection and the snap disagree": the list that the detection gave was a group only when a translation that is nearly the lattice's counts as one.
+TEST(SymmetrySnap, ANearlySymmetricCellAlwaysSnaps)
+{
+    UnitCell mno=BravaisCell(Bravais::CubicF, {.a=8.40}, Matrix3D<int>(0,1,1, 1,0,1, 1,1,0));
+    mno.AddAtom(25, {0,0,0}); mno.AddAtom(25, {0.5,0.5,0.5}); mno.AddAtom(8, {0.25,0.25,0.25}); mno.AddAtom(8, {0.75,0.75,0.75});
+    for (size_t atom=0; atom<4; atom++)
+        for (const rvec3_t dir : {rvec3_t(1,0,0), rvec3_t(1,1,1), rvec3_t(1,-1,0), rvec3_t(0.3,-0.7,0.648)})
+            for (double d : {1e-6, 1e-5, 2e-5, 3e-5, 4e-5, 5e-5, 7e-5, 1e-4, 1.5e-4, 2e-4, 3e-4, 1e-3})
+            {
+                SCOPED_TRACE("atom "+std::to_string(atom)+", moved by "+std::to_string(d*1e6)+"e-6 bohr along ("+std::to_string(dir.x)+","+std::to_string(dir.y)+","+std::to_string(dir.z)+")");
+                const UnitCell near=Displaced(mno, atom, d*(dir/norm(dir)));
+                EXPECT_TRUE(near.DetectSymmetry(near.DetectSpaceGroup(kDefaultSymmetryTol).Ops(), 4.0*kDefaultSymmetryTol)) << "the detected operations move the atoms as a group";
+                SymmetrySnap s{near, 0, 0.0, 0.0};
+                ASSERT_NO_THROW(s=SnapToSpaceGroup(near, kDefaultSymmetryTol));
+                EXPECT_LT(s.maxAtomMove, 4.0*kDefaultSymmetryTol);
+            }
+}
 
 // An exactly symmetric cell does not move (roundoff aside), and keeps its group: Si diamond, Fd-3m, 48 ops in the primitive cell.
 TEST(SymmetrySnap, AnExactCellDoesNotMove)

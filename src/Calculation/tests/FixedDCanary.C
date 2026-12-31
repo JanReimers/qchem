@@ -28,6 +28,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -46,6 +47,8 @@ import qchem.Symmetry.Spin;
 import qchem.Blaze;
 import qchem.Types;
 import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
+import qchem.Reporting;
+import qchem.Policy;    // Rows: the policy rows of a filed run
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using json=nlohmann::json;
@@ -228,6 +231,49 @@ TEST(FixedDCanary, MnO_raster)      { Check("MnO_raster"); }
 //! +U on a FOLDED k mesh: n is a k-sum over the irreducible blocks that the fold group must complete (Hubbard_U::CompleteKSum).
 TEST(FixedDCanary, MnO_k222_raster_U) { Check("MnO_k222_raster_U"); }
 TEST(FixedDCanary, MnO_raster_U)    { Check("MnO_raster_U"); }
+//! THE SAME D WITH ONE Mn A LITTLE OFF ITS PLACE, as in a relaxation: 0, 1e-5 and 3e-4 bohr, no imposed symmetry.  The names and the number of the U levels follow the
+//! site's groups, which are smaller off the symmetric place; with one U per manifold no energy may.  The restore must work and E_U must be continuous.  At the symmetric place Mn is
+//! a centre of inversion of the saved density, so E_U(d) - E_U(0) = k d^2.  The largest move gives k (3e-3 Ha/bohr^2, measured) and the small ones must lie on that parabola:
+//! a jump, or a slope, of 1e-11 Ha shows.  E_U sums ~1e3 products of size below 1 Ha, so its roundoff is below 1e-14.
+TEST(HubbardDisplaced, MnO_raster_U_OneMnOffItsPlaceKeepsTheEnergyContinuous)
+{
+    namespace fs=std::filesystem;
+    json deck=qchem::deck::LoadDeck(fs::path(DECKS_DIR)/"canary"/"MnO_raster_U.json", "canary");
+    deck["imposeSymmetry"]=false; deck["snapToSymmetry"]=false;
+    deck["solid"]["cutoffFactor"]=1.0;   // coarse rasters: E_U is made of overlaps and knows no grid
+    std::vector<double> EU; std::vector<std::string> levels;
+    const std::vector<double> moves={0.0, 1e-5, 3e-4, 1e-2};
+    for (double d : moves)
+    {
+        // The cell's columns are (2,1,1)h, (1,2,1)h, (1,1,2)h: a move (x,y,z) has the fractional coordinates x_i/h - (x+y+z)/4h.
+        const double h=4.2, u[3]={0.3*d, -0.7*d, 0.648*d}, mean=(u[0]+u[1]+u[2])/4.0;
+        deck["structure"]=json{{"name","MnO_AFM2_displaced"}, {"lattice",{{"vectors_bohr",{{2*h,h,h},{h,2*h,h},{h,h,2*h}}}}}, {"pp","gth-lda-valence"},
+            {"atoms",{{{"el","Mn"},{"frac",{(u[0]-mean)/h,(u[1]-mean)/h,(u[2]-mean)/h}}}, {{"el","Mn"},{"frac",{0.5,0.5,0.5}}},
+                      {{"el","O"},{"frac",{0.25,0.25,0.25}}},                               {{"el","O"},{"frac",{0.75,0.75,0.75}}}}}};
+        qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
+        SCOPED_TRACE("moved by "+std::to_string(d*1e6)+"e-6 bohr");
+        const std::string run="MnODisplaced"+std::to_string(EU.size());
+        testing::internal::CaptureStdout();
+        qchem::report::Begin(run);
+        Reading r;
+        EXPECT_NO_THROW(r=FixedDCanaryTests::Evaluate(spec, qchem::ClientConsumes::Energy));
+        qchem::report::End();
+        std::istringstream out(testing::internal::GetCapturedStdout());
+        std::string named;
+        for (std::string line; std::getline(out,line);) if (line.starts_with("[+U] site")) named+=line+"\n";
+        ASSERT_TRUE(r.terms.contains("Hubbard_U"));
+        EU.push_back(r.terms["Hubbard_U"].E); levels.push_back(named);
+        std::printf("[displaced] d %.0e bohr: E_U %.12f Ha, moved %+.3e\n%s", d, EU.back(), EU.back()-EU.front(), named.c_str());
+        size_t rows=0;
+        for (const auto& [key,filed] : qchem::report::GlobalReport().items()) if (key.starts_with(run+"@"))
+            for (const auto& row : qchem::policy::Rows(filed, "HubbardParentGroup")) { rows++; std::printf("[displaced]   %s\n", row["decided"].get<std::string>().c_str()); }
+        if (d==0.0) EXPECT_EQ(rows, 0u) << "the symmetric place needs no smaller tolerance";
+        if (d==3e-4) EXPECT_GT(rows, 0u) << "a smaller group than the stated tolerance gives is reported";
+    }
+    const double k=(EU[3]-EU[0])/(moves[3]*moves[3]);
+    for (size_t i : {1,2}) EXPECT_NEAR(EU[i]-EU[0], k*moves[i]*moves[i], 1e-11) << "E_U jumps at " << moves[i] << " bohr";
+    EXPECT_NE(levels[0], levels[2]) << "the levels are named by other groups off the symmetric place, or this test proves nothing";
+}
 TEST(FixedDCanary, MnO_becke)       { Check("MnO_becke"); }
 TEST(FixedDCanary, MnO_becke_PBE)   { Check("MnO_becke_PBE"); }
 TEST(FixedDCanary, MnO2_becke_dD)   { Check("MnO2_becke_dD"); }

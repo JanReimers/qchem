@@ -50,6 +50,14 @@ namespace qchem {
 //! \par Cutoffs
 //! \f$E_{\max}\f$ (Hartree) bounds the plane-wave set \f$\{\,G : \tfrac12\lVert k+G\rVert^2 < E_{\max}\,\}\f$.
 //
+//! The point group of the atoms around a site (\c Lattice_3D::SiteEnvironmentRotations), and how it was found.
+export struct SiteEnvironment
+{
+    std::vector<rmat3_t> rotations;            //!< the group, Cartesian
+    double               tol=0.0;              //!< the tolerance it was found at: the caller's, or smaller when the caller's gave no group
+    bool                 sitesOwnGroup=false;  //!< no tolerance gave a group that holds the site's own rotations: \c rotations are those
+};
+
 export class Lattice_3D
 {
 public:
@@ -96,9 +104,8 @@ public:
     //! \a spins (Shubnikov S3, doc/SymmetryUpgradePlan.md §7 step 7): the same UnitCell \f$\to\f$
     //! {A, sites} adapter as \c GetSpaceGroup, with \c AtomSite::spin filled from \a spins (parallel to
     //! the cell's atom order -- assemble it with \c ChargeDensity::MagneticDecoration so it follows the
-    //! seed's own species resolution).  Forwards to \c SpaceGroup::ShubnikovOps, which re-enumerates
-    //! every \f$\tau\f$-coset (the anti-translation of a magnetically doubled cell -- the \f$m_1=-m_2\f$
-    //! mirror -- is invisible to the detected one-coset-per-\f$W\f$ group).
+    //! seed's own species resolution).  They are the operations of \c GetSpaceGroup, every translation included, that keep all the
+    //! moments or reverse them all: a group at every geometry, because the space group is one.
     //! \a tolLength: bohr, the lattice's own when unstated.
     std::vector<Symmetry::Lattice_3D::SymOp> ShubnikovOps(const std::vector<int>& spins,
                                                           std::optional<double> tolLength={}) const;
@@ -133,9 +140,10 @@ public:
     //! PARENTAGE labels (\c HubbardManifold::greyOps): which chemical irrep a site-group level descends
     //! from.  Enumeration: every op maps a fixed non-coplanar triple of first-CoordinationSphere neighbours onto some
     //! same-species triple, so the candidates are \f$R=BA^{-1}\f$ over those triples, kept when
-    //! orthogonal and a symmetry of the whole environment.  Always contains the identity; every
-    //! \c SiteRotations op is among them (a crystal symmetry fixing the site maps its environment onto itself).
-    std::vector<rmat3_t> SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres=3, double tol=1e-4) const;
+    //! orthogonal and a symmetry of the whole environment.  ALWAYS A GROUP that holds every \c SiteRotations op (a crystal symmetry
+    //! fixing the site maps its environment onto itself), near a symmetric geometry too: there the tolerance halves until the
+    //! operations found are one, and the site's own group is the answer when no tolerance gives one.  The answer says which.
+    SiteEnvironment SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres=3, double tol=1e-4) const;
 
     size_t    GetNumSites     () const;
     size_t    GetNumBasisSites() const;
