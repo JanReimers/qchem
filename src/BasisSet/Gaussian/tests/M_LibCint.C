@@ -15,6 +15,8 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <numbers>
+#include <string>
 #include <random>
 #include <utility>
 #include <vector>
@@ -33,6 +35,8 @@ import qchem.BasisSet.PairProjection;
 import qchem.BasisSet.Internal.ERI4;
 import qchem.Structure;
 import qchem.Types;
+import qchem.Blaze;
+import qchem.VectorFunction;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
 import qchem.BasisSet.Fit_Types;   // FitQuadrature: the Vxc fit factory's quadrature argument (V-MESH-FACTORY §5)
 import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
@@ -368,4 +372,125 @@ TEST(M_LibCint, coulomb_fit_pullbacks_match_through_l6)
         EXPECT_LE(d3, 1e-10*s3) << "Σ D c ∂(ij|k)/∂R, fit l=" << L;
         EXPECT_LE(d2, 1e-10*s2) << "Σ c c ∂(k|l)/∂R, fit l=" << L;
     }
+}
+
+// THE SPHERICAL FIT INTEGRALS.  The two engines order the harmonics differently, so the reference is the Cartesian matrices (gated against MnD above)
+// carried through the map from the Cartesian to the spherical functions.  The map is checked first, against the functions' values at points.
+namespace
+{
+//! T: spherical function p = Σ_c T(p,c) (normalized Cartesian function c).
+rmat_t SphericalFromCartesian(const LibCintEval& sph, const LibCintEval& cart)
+{
+    rmat_t T(sph.size(), cart.size(), 0.0);
+    const auto s=sph.CartesianForm(), c=cart.CartesianForm();
+    EXPECT_EQ(s.size(), c.size());
+    for (size_t m=0;m<s.size();m++)
+    {
+        const size_t nc=s[m].cart.size();
+        for (size_t p=s[m].begin;p<s[m].end;p++)
+            for (size_t q=c[m].begin;q<c[m].end;q++)
+                for (size_t k=0;k<nc;k++)
+                    if (const double norm=c[m].S[(q-c[m].begin)*nc+k]; norm!=0.0) T(p,q)=s[m].S[(p-s[m].begin)*nc+k]/norm;
+    }
+    return T;
+}
+struct Forms
+{
+    Orbital_IBS mnd;
+    LibCintEval cart, sph;
+    rmat_t      T;
+    Forms(const rvec_t& exponents, size_t L, const Structure* st)
+        : mnd(std::make_shared<::qchem::BasisSet::BasisCache>(), exponents, L, st)
+        , cart(dynamic_cast<const PGData&>(mnd), st), sph(dynamic_cast<const PGData&>(mnd), st)
+    {
+        sph.Init(st, true);
+        T=SphericalFromCartesian(sph, cart);
+    }
+};
+template <class A, class B> double Worst(const A& a, const B& b)
+{
+    EXPECT_EQ(a.rows(), b.rows()); EXPECT_EQ(a.columns(), b.columns());
+    double w=0.0;
+    for (size_t i=0;i<a.rows();i++) for (size_t j=0;j<a.columns();j++) w=qchem::NanMax(w, std::fabs(a(i,j)-b(i,j)));
+    return w;
+}
+template <class A> double Largest(const A& a) {double w=0.0; for (size_t i=0;i<a.rows();i++) for (size_t j=0;j<a.columns();j++) w=qchem::NanMax(w, std::fabs(a(i,j))); return w;}
+rmat_t Mapped(const rmat_t& A, const rmat_t& M, const rmat_t& B) {const rmat_t AM=A*M; return rmat_t(AM*blazem::trans(B));}
+} //namespace
+
+TEST(M_LibCint, the_cartesian_form_is_the_function_at_every_point)
+{
+    const Molecule oh=OffAxisOH();
+    const Forms f(theFitExponents, kTopFitL, &oh);
+    std::mt19937 rng(3); std::uniform_real_distribution<double> u(-2.0, 2.0);
+    for (int n=0;n<20;n++)
+    {
+        const rvec3_t r(u(rng),u(rng),u(rng));
+        const rvec_t mapped=f.T*f.mnd(r), direct=f.sph.SphericalValues(r);
+        // 1e-9: MnD's values are screened to zero below 1e-10 a function.
+        for (size_t i=0;i<direct.size();i++) EXPECT_NEAR(mapped[i], direct[i], 1e-9) << "function " << i << ", point " << n;
+    }
+}
+
+TEST(M_LibCint, spherical_fit_integrals_are_the_mapped_cartesian_ones_through_l6)
+{
+    const Molecule oh=OffAxisOH();
+    const Forms orb(theOrbitalExponents, 3, &oh), fit(theFitExponents, kTopFitL, &oh), other(rvec_t{0.5}, 3, &oh);
+    auto close=[](const auto& a, const auto& b, const char* what){ EXPECT_GT(Largest(b), 1e-2) << what; EXPECT_LE(Worst(a,b), 1e-12*Largest(b)) << what; };
+
+    const rmat_t M(fit.cart.RepulsionTwoC_Matrix());
+    close(rmat_t(fit.sph.RepulsionTwoC_Matrix()), Mapped(fit.T,M,fit.T), "(k|l)");
+    const rmat_t X=fit.cart.RepulsionTwoC_Matrix(other.cart);
+    close(X, BasisSet::Gaussian::PG_Cart::MakeRepulsion2C(dynamic_cast<const MnDEval&>(fit.mnd), dynamic_cast<const MnDEval&>(other.mnd)), "(k|l') against MnD");
+    close(fit.sph.RepulsionTwoC_Matrix(other.sph), Mapped(fit.T,X,other.T), "(k|l')");
+
+    const auto Cc=orb.cart.RepulsionThreeC_Matrix(fit.cart), Oc=orb.cart.OverlapThreeC_Matrix(fit.cart);
+    const auto Ss=orb.sph .RepulsionThreeC_Matrix(fit.sph),  Os=orb.sph .OverlapThreeC_Matrix(fit.sph), Sc=orb.sph.RepulsionThreeC_Matrix(fit.cart);
+    ASSERT_EQ(Ss.dense.size(), fit.sph.size()); ASSERT_EQ(Sc.dense.size(), fit.cart.size());
+    std::vector<rmat_t> CoulombOf, OverlapOf;   // the orbitals mapped, the fit function still Cartesian
+    double top=0.0, topO=0.0, worstSc=0.0, worstSs=0.0, worstOs=0.0;
+    for (size_t c=0;c<fit.cart.size();c++)
+    {
+        CoulombOf.push_back(Mapped(orb.T,rmat_t(Cc.dense[c]),orb.T)); OverlapOf.push_back(Mapped(orb.T,rmat_t(Oc.dense[c]),orb.T));
+        top=qchem::NanMax(top, Largest(CoulombOf[c])); topO=qchem::NanMax(topO, Largest(OverlapOf[c]));
+        worstSc=qchem::NanMax(worstSc, Worst(Sc.dense[c],CoulombOf[c]));
+    }
+    for (size_t p=0;p<fit.sph.size();p++)
+    {
+        rmat_t C(orb.sph.size(),orb.sph.size(),0.0), O(C);
+        for (size_t c=0;c<fit.cart.size();c++) if (fit.T(p,c)!=0.0) { C+=fit.T(p,c)*CoulombOf[c]; O+=fit.T(p,c)*OverlapOf[c]; }
+        worstSs=qchem::NanMax(worstSs, Worst(Ss.dense[p],C)); worstOs=qchem::NanMax(worstOs, Worst(Os.dense[p],O));
+    }
+    EXPECT_GT(top, 1e-1); EXPECT_GT(topO, 1e-2);
+    EXPECT_LE(worstSc, 1e-12*top)  << "<ab|k>, spherical orbitals, a Cartesian fit";
+    EXPECT_LE(worstSs, 1e-12*top)  << "<ab|k>, all spherical";
+    EXPECT_LE(worstOs, 1e-12*topO) << "<abk>, all spherical";
+
+    EXPECT_THROW((void)orb.cart.RepulsionThreeC_Matrix(fit.sph),  std::logic_error);
+    EXPECT_THROW((void)orb.sph .OverlapThreeC_Matrix  (fit.cart), std::logic_error);
+    EXPECT_THROW((void)fit.sph .RepulsionTwoC_Matrix  (fit.cart), std::logic_error);
+    const Molecule water=qchem::StructureData::GetMolecule("H2O");
+    const Forms elsewhere(theFitExponents, 1, &water);
+    EXPECT_THROW((void)orb.cart.RepulsionThreeC_Matrix(elsewhere.cart), std::invalid_argument) << "the two evaluators must share their atoms";
+    EXPECT_THROW((void)LibCintEval(dynamic_cast<const PGData&>(orb.mnd), &water), std::invalid_argument) << "a function off every atom";
+}
+
+// Each function's integral over space: the overlap with an s function so diffuse it is constant, which is libcint's own answer.
+TEST(M_LibCint, charges_are_the_overlaps_with_a_constant)
+{
+    const Molecule oh=OffAxisOH();
+    const double tiny=1e-14;   // e^{-tiny r²} is 1 to roundoff over the functions
+    const Forms f(theFitExponents, kTopFitL, &oh);
+    Orbital_IBS both(std::make_shared<::qchem::BasisSet::BasisCache>(), std::vector<BasisSet::Gaussian::PG_Cart::ContractedLMultiplet>{
+        {rvec3_t(0.1,-0.2,0.3), 0, rvec_t{tiny}, rvec_t{1.0}}, {rvec3_t(0.7,1.1,-0.9), 2, rvec_t{1.4}, rvec_t{1.0}}, {rvec3_t(0.7,1.1,-0.9), 6, rvec_t{1.4}, rvec_t{1.0}}});
+    const LibCintEval lc(dynamic_cast<const PGData&>(both), &oh);
+    const rsmat_t S=lc.OverlapMatrix();
+    const rvec_t  q=lc.Charges();
+    const double  norm=std::pow(2.0*tiny/std::numbers::pi, 0.75);   // of the s function
+    double largest=0.0;
+    for (size_t i=1;i<lc.size();i++) { EXPECT_NEAR(q[i], S(0,i)/norm, 1e-10) << "function " << i; largest=std::max(largest, std::fabs(q[i])); }
+    EXPECT_GT(largest, 0.1);
+
+    const rvec_t cart=f.cart.Charges(), sph=f.sph.Charges(), mapped=f.T*cart;
+    for (size_t i=0;i<sph.size();i++) EXPECT_NEAR(sph[i], mapped[i], 1e-12) << "spherical function " << i;
 }

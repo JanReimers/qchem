@@ -18,6 +18,10 @@ extern "C" {
 CINTIntegralFunction int3c1e_cart;   // 3-centre overlap  <ab|c>
 CINTIntegralFunction int3c2e_cart;   // 3-centre Coulomb  (ab|c)
 CINTIntegralFunction int2c2e_cart;   // 2-centre Coulomb  (a|b)
+CINTIntegralFunction int3c1e_sph;    // the same three, every function spherical
+CINTIntegralFunction int3c2e_sph;
+CINTIntegralFunction int2c2e_sph;
+CINTIntegralFunction int3c2e_sph_ssc;   // (ab|c) with a, b spherical and c Cartesian
 CINTIntegralFunction int3c1e_ip1_cart;   // <∇a b|c>: the local PP's short-part gradient
 double CINTcommon_fac_sp(FINT l);      // the s/p factor libcint folds into every integral (g1e.h, not in the public header)
 }
@@ -26,6 +30,7 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.HermiteDensity;
 import qchem.Structure;
 import qchem.Types;
 import qchem.Math.SolidHarmonics;   // Math::CartGaussian
@@ -46,6 +51,7 @@ struct LMultipletDesc
 {
     int                 atom;   // index into the (shared) atom table
     int                 l;
+    const GaussianRF*   radial=nullptr;   // borrowed from the PGData; null for a species field's Gaussian
     std::vector<double> exp;    // primitive exponents
     std::vector<double> coef;   // PG normalization-folded contraction coefficients
     std::vector<size_t> lc2pg;  // libcint component -> global output index (Cartesian: PG order; spherical:
@@ -124,7 +130,8 @@ void NR_Evaluator::Init(const Structure* cl, bool spherical)
         for (size_t i=0;i<m.atoms.size();++i)
             if (std::fabs(m.atoms[i].x-R.x)+std::fabs(m.atoms[i].y-R.y)+std::fabs(m.atoms[i].z-R.z) < 1e-8)
                 return (int)i;
-        assert(false && "LMultiplet centre does not match a nucleus"); return 0;
+        throw std::invalid_argument("PG_LibCint::NR_Evaluator: a function is centred at ("+std::to_string(R.x)+", "+std::to_string(R.y)+", "
+                                    +std::to_string(R.z)+"), where the structure has no atom");
     };
 
     // Regroup the flattened Cartesian components into LMultiplets: a new LMultiplet begins when the radial pointer OR
@@ -144,6 +151,7 @@ void NR_Evaluator::Init(const Structure* cl, bool spherical)
         LMultipletDesc sh;
         sh.atom = findAtom(r->GetCenter());
         sh.l    = L;
+        sh.radial = r;
         { rvec_t es=r->GetExponents(); const rvec_t& cs=r->GetCoeffs();
           for (size_t k=0;k<es.size();++k){ sh.exp.push_back(es[k]); sh.coef.push_back(cs[k]); } }
         if (spherical)
@@ -398,15 +406,28 @@ rsmat_t NR_Evaluator::KineticMatrix()             const {return Build1(1);}
 rsmat_t NR_Evaluator::NuclearMatrix(const Structure*) const {return Build1(2);} // atm already carries the nuclei
 
 // --- 3-centre <ab|c>: one symmetric (ia,ib) block per fit component ic ----------------------------
+// Both sides index one atom table, so two evaluators in one integral must sit on the same atoms in the same order.
+static void RequireSameAtoms(const std::vector<AtomRec>& a, const std::vector<AtomRec>& b, const char* what)
+{
+    const bool same=std::ranges::equal(a, b, [](const AtomRec& p, const AtomRec& q){return p.x==q.x && p.y==q.y && p.z==q.z;});
+    if (!same) throw std::invalid_argument(std::string("PG_LibCint::NR_Evaluator: ")+what+" between evaluators built on different atoms");
+}
 PairProjection<double> NR_Evaluator::Build3(const NR_Evaluator& fit, int which) const
 {
     const Imp& a=*itsImp; const Imp& c=*fit.itsImp;
-    assert(!a.spherical && "3-centre (DFT) is Cartesian-only for the libcint evaluator");
+    RequireSameAtoms(a.atoms, c.atoms, "a 3-centre integral");
+    const bool SphericalOrbitalsCartesianFit = a.spherical && !c.spherical;
+    if (!a.spherical && c.spherical)
+        throw std::logic_error("PG_LibCint::NR_Evaluator: libcint has no 3-centre integral of Cartesian orbitals with a spherical fit function");
+    if (SphericalOrbitalsCartesianFit && which==0)
+        throw std::logic_error("PG_LibCint::NR_Evaluator: libcint has no 3-centre overlap of spherical orbitals with a Cartesian fit function");
     std::vector<const LMultipletDesc*> sh; for (auto& s:a.multiplets) sh.push_back(&s);
     size_t cOff=sh.size();           for (auto& s:c.multiplets) sh.push_back(&s);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(a.atoms, sh, atm,bas,env);
     int natm=(int)a.atoms.size(), nbas=(int)sh.size();
-    IntFn fn = which==0 ? int3c1e_cart : int3c2e_cart;   // overlap : Coulomb
+    IntFn fn = SphericalOrbitalsCartesianFit ? int3c2e_sph_ssc
+             : which==0 ? (a.spherical ? int3c1e_sph : int3c1e_cart)    // overlap
+                        : (a.spherical ? int3c2e_sph : int3c2e_cart);   // Coulomb
 
     PairProjection<double> s3; s3.dense.reserve(c.N); for (size_t i=0;i<c.N;++i) s3.dense.push_back(rsmat_t(a.N));
     std::vector<double> buf;
@@ -685,7 +706,6 @@ std::vector<rvec3_t> NR_Evaluator::ERI4Gradient(const NR_Evaluator& other, const
 rsmat_t NR_Evaluator::RepulsionTwoC_Matrix() const
 {
     const Imp& c=*itsImp;
-    if (c.spherical) throw std::logic_error("PG_LibCint::NR_Evaluator: the 2-centre Coulomb metric is Cartesian-only");
     std::vector<const LMultipletDesc*> sh; for (auto& s:c.multiplets) sh.push_back(&s);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(c.atoms, sh, atm,bas,env);
     const int natm=(int)c.atoms.size(), nbas=(int)sh.size();
@@ -697,12 +717,70 @@ rsmat_t NR_Evaluator::RepulsionTwoC_Matrix() const
             const int dk=c.dim(c.multiplets[sk].l), dl=c.dim(c.multiplets[sl].l);
             buf.assign((size_t)dk*dl, 0.0);
             int shls[2]={(int)sk,(int)sl};
-            int2c2e_cart(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
+            (c.spherical ? int2c2e_sph : int2c2e_cart)(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
             for (int p=0;p<dk;++p){ const size_t gk=c.multiplets[sk].lc2pg[p];
                 for (int q=0;q<dl;++q){ const size_t gl=c.multiplets[sl].lc2pg[q];
                     M(gk,gl)=buf[p+dk*q]*c.scale[gk]*c.scale[gl]; } }
         }
     return M;
+}
+
+rmat_t NR_Evaluator::RepulsionTwoC_Matrix(const NR_Evaluator& other) const
+{
+    const Imp& a=*itsImp; const Imp& b=*other.itsImp;
+    RequireSameAtoms(a.atoms, b.atoms, "the Coulomb metric");
+    if (a.spherical!=b.spherical) throw std::logic_error("PG_LibCint::NR_Evaluator: the Coulomb metric of a spherical and a Cartesian fit");
+    std::vector<const LMultipletDesc*> sh; for (auto& s:a.multiplets) sh.push_back(&s);
+    const size_t bOff=sh.size();           for (auto& s:b.multiplets) sh.push_back(&s);
+    std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(a.atoms, sh, atm,bas,env);
+    const int natm=(int)a.atoms.size(), nbas=(int)sh.size();
+    const IntFn fn=a.spherical ? int2c2e_sph : int2c2e_cart;
+    rmat_t M(a.N, b.N);
+    std::vector<double> buf;
+    for (size_t sk=0;sk<a.multiplets.size();++sk)
+        for (size_t sl=0;sl<b.multiplets.size();++sl)
+        {
+            const LMultipletDesc &K=a.multiplets[sk], &L=b.multiplets[sl];
+            const int dk=a.dim(K.l), dl=b.dim(L.l);
+            buf.assign((size_t)dk*dl, 0.0);
+            int shls[2]={(int)sk,(int)(bOff+sl)};
+            fn(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
+            for (int p=0;p<dk;++p) for (int q=0;q<dl;++q)
+                M(K.lc2pg[p],L.lc2pg[q])=buf[p+dk*q]*a.scale[K.lc2pg[p]]*b.scale[L.lc2pg[q]];
+        }
+    return M;
+}
+
+std::vector<PG_Cart_MnD::HermiteDensity::Functions> NR_Evaluator::CartesianForm() const
+{
+    const Imp& m=*itsImp;
+    std::vector<PG_Cart_MnD::HermiteDensity::Functions> out;
+    for (const LMultipletDesc& sh:m.multiplets)
+    {
+        const size_t n=(size_t)m.dim(sh.l), nc=(size_t)ncart(sh.l), begin=std::ranges::min(sh.lc2pg);
+        PG_Cart_MnD::HermiteDensity::Functions f{begin, begin+n, sh.radial, LibcintCartOrder(sh.l), std::vector<double>(n*nc,0.0)};
+        for (size_t p=0;p<n;++p)
+        {
+            const size_t g=sh.lc2pg[p];
+            const double norm=m.scale[g]*CINTcommon_fac_sp(sh.l);
+            for (size_t c=0;c<nc;++c)
+            {
+                const double map = m.spherical ? sh.c2s[p*nc+c] : (p==c ? 1.0 : 0.0);
+                f.S[(g-begin)*nc+c]=norm*map;
+            }
+        }
+        out.push_back(std::move(f));
+    }
+    return out;
+}
+
+rvec_t NR_Evaluator::Charges() const
+{
+    rvec_t q(itsImp->N, 0.0);
+    for (const auto& f:CartesianForm())
+        for (size_t g=f.begin;g<f.end;++g)
+            for (size_t c=0;c<f.cart.size();++c) q[g]+=f.S[(g-f.begin)*f.cart.size()+c]*f.radial->GetCharge(f.cart[c]);
+    return q;
 }
 
 PairProjection<double> NR_Evaluator::OverlapThreeC_Matrix  (const NR_Evaluator& fit) const {return Build3(fit,0);}
