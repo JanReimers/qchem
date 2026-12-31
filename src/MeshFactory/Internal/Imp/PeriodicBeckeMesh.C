@@ -163,7 +163,8 @@ double MinInterplanarSpacing(const UnitCell& cell)
 qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp,
                                    const std::vector<qcMesh::AngularMesh>* angPerAtom,
                                    const std::vector<size_t>* repOf,
-                                   const std::vector<std::vector<Matrix3D<double>>>* stabOf)
+                                   const std::vector<std::vector<Matrix3D<double>>>* stabOf,
+                                   PartitionWeightMemo* kept)
 {
     qchem::report::Timed timed("setup: becke mesh build");
         const int    k  =mp.beckeOrder;
@@ -213,6 +214,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     assert(!repOf || (angPerAtom && repOf->size()==natom));
     std::vector<std::vector<char>> keepOf(natom);     // per REPRESENTATIVE: its keep decisions and kept weights (V1.22)
     std::vector<rvec_t>            kwtOf (natom);
+    size_t computed=0, reused=0;                      // partition weights this build computed, and took from kept
     for (size_t ia=0; ia<natom; ia++)
     {
         // SITE BLOCK: this atom's surviving points, whose weights already carry ITS partition function
@@ -269,8 +271,28 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
         // other share one partition weight (qchem::StabilizerOrbitReps says why), so only each (RadialSphere, orbit)'s representative point is
         // computed and the rest copy it -- the weights and the keep decisions are orbit-consistent by construction, and the build is
         // |orbit| x cheaper (NaF's O_h site: 15168 points in 446 orbits; the partition was 63% of GPW_NaF.Γ_Imp_Anchor, serial).
-        const std::vector<size_t> rep =SiteDirectionReps((angPerAtom ? (*angPerAtom)[ia] : ang).Dirs(), stabOf ? &(*stabOf)[ia] : nullptr);
-        const std::vector<size_t> todo=OrbitRepresentativePoints(rep, rad.size());
+        const rvec3vec_t&         dirs=(angPerAtom ? (*angPerAtom)[ia] : ang).Dirs();
+        const std::vector<size_t> rep =SiteDirectionReps(dirs, stabOf ? &(*stabOf)[ia] : nullptr);
+        std::vector<size_t>       todo=OrbitRepresentativePoints(rep, rad.size());
+        // THE NODES AN EARLIER RUNG COMPUTED (lane S 2026-12-31): a weight depends on the point and the partition, never on the rung, so a
+        // radius met before at the same rule takes its row.  Rows are whole: every computed direction of a radius, or none.
+        const size_t                             nA=rep.size(), nRow=rad.size()>0 ? todo.size()/rad.size() : 0;
+        std::optional<PartitionRule>             rule;
+        std::vector<std::vector<double>>         rows;
+        if (kept)
+        {
+            rule.emplace(mp, ia, dirs, rep);
+            rows=kept->Find(*rule, rad.R());
+            for (size_t t=0; t<todo.size(); t++)
+                if (const auto& row=rows[todo[t]/nA]; !row.empty())
+                {
+                    pw  [todo[t]]=row[t%nRow];
+                    keep[todo[t]]= row[t%nRow]>=kNegligiblePartitionWeight;
+                }
+            std::erase_if(todo, [&](size_t q){return !rows[q/nA].empty();});
+            reused+=nRow*rad.size()-todo.size();
+        }
+        computed+=todo.size();
 #ifdef QCHEM_OPENMP
         const int nthreads=qchem::InnerThreads();     // THE one thread count (qchem.Parallel; 1 inside an outer-loop item)
         if (nthreads>1)
@@ -283,6 +305,13 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
 #else
         for (size_t q : todo) partition(q);
 #endif
+        if (kept)
+            for (size_t t=0; t<todo.size(); t+=nRow)
+            {
+                std::vector<double> row(nRow);
+                for (size_t j=0; j<nRow; j++) row[j]=pw[todo[t+j]];
+                kept->Add(*rule, rad.R()[todo[t]/nA], std::move(row));
+            }
         CopyFromOrbitRepresentatives(rep, rad.size(), pw, keep);
         for (size_t q=0; q<nq; q++)
         {
@@ -332,14 +361,14 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     size_t total=0;
     if (angPerAtom) for (const auto& a : *angPerAtom) total+=size_t(rad.size())*a.size();
     else            total=natom*size_t(rad.size())*ang.size();
-    const size_t kept=mesh.size();
+    const size_t nKept=mesh.size();
     const double angRot=angPerAtom ? 0.0 : mp.angRot;   // a site-adapted rule is the site's own: the rotation applies to the plain factory grid only
     std::cout<<"[Becke grid] natom="<<natom<<" radial="<<RadialName(mp.radial)<<" nR="<<mp.nRadial
              <<" alpha="<<(mp.radial==qcMesh::RadialKind::DE2 ? mp.de2_alpha : mp.mhl_alpha)<<" angular="<<(angPerAtom?"SITE-ADAPTED":AngularName(mp.angular))
              <<" L="<<mp.angularDegree<<" ("<<nDirs<<" dirs"<<(angPerAtom?" max/atom":"")<<")";
     if (angRot!=0.0) std::cout<<" angRot="<<angRot;
     std::cout<<" beckeOrder="<<k
-             <<" points="<<kept<<" (dropped "<<total-kept<<" tail pts)"<<std::endl;
+             <<" points="<<nKept<<" (dropped "<<total-nKept<<" tail pts)"<<std::endl;
     if (census)
     {
         const double perPt=tot.live>0 ? double(tot.live) : 1.0;   // per LIVE point: the tail drops do no work
@@ -366,8 +395,9 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     rpt::Set("kind", "Becke"); rpt::Set("natom", (long)natom); rpt::Set("radial", RadialName(mp.radial));
     rpt::Set("nRadial", mp.nRadial); if (mp.radial==qcMesh::RadialKind::DE2) { rpt::Set("de2_alpha", mp.de2_alpha); rpt::Set("de2_rMax", mp.de2_rMax); } else rpt::Set("mhl_alpha", mp.mhl_alpha);
     rpt::Set("angular", angPerAtom ? "SiteAdapted" : AngularName(mp.angular)); rpt::Set("L", mp.angularDegree); rpt::Set("angRot", angRot);
-    rpt::Set("nDirs", (long)nDirs); rpt::Set("beckeOrder", k); rpt::Set("partition", part->Name()); rpt::Set("points", (long)kept);
-    rpt::Set("dropped", (long)(total-kept)); rpt::Set("eps", eps);
+    rpt::Set("nDirs", (long)nDirs); rpt::Set("beckeOrder", k); rpt::Set("partition", part->Name()); rpt::Set("points", (long)nKept);
+    rpt::Set("dropped", (long)(total-nKept)); rpt::Set("eps", eps);
+    rpt::Set("weightsComputed", (long)computed); rpt::Set("weightsReused", (long)reused); rpt::Set("keptWeightsMB", kept ? kept->Bytes()/1048576.0 : 0.0);
     return mesh;
 }
 

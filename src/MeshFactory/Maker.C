@@ -78,6 +78,7 @@ struct MeshGeometry
 {
     std::vector<int>    Z;
     std::vector<double> coordinates;
+    std::vector<double> sizing;       //!< a cell's sizing box, column-major (\c CellGeometry::SizingGeometry: a uniform mesh's divisions are counted on it)
     bool operator==(const MeshGeometry&) const = default;
 };
 
@@ -101,6 +102,10 @@ public:
     virtual std::shared_ptr<const SitePartition> MakeSitePartition(const MeshParams& mp, const MeshSymmetry& sym) const=0;
     //! The geometry this maker builds over (\c MeshGeometry): what a mesh it built is checked against before it is reused.
     virtual MeshGeometry Geometry() const=0;
+    //! \brief Keep the partition weights of the meshes built from here on, or (false) stop and free them.  CLIENT: a grid pilot, whose rungs
+    //! repeat radial nodes and whole meshes over one geometry; it stops when its rounds end.  Off until asked.  The meshes are the same
+    //! either way, bit for bit.  A structure whose weights are cheap (an atom's, a molecule's) may ignore it.
+    virtual void KeepPartitionWeights(bool on) const=0;
     //! The mesh at \a mp that \a sym asks for: plain without a group; invariant under \c sym.mesh, unfolded, when the run does not average
     //! the density; invariant AND sorted into the orbits of \c sym.density when it does.  THROWS for a \c density without a \c mesh.
     FoldedMesh Make(const MeshParams& mp, const MeshSymmetry& sym) const
