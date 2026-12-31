@@ -18,6 +18,7 @@ digraph qcCommon {
   "qchem.Timing" [URL="\ref Timing_usage", label="Timing", tooltip="qchem.Timing"];
   "qchem.Iterators" -> "qchem.FaceMissing";
   "qchem.PeriodicTable" -> "qchem.Json" [style=dashed];
+  "qchem.Reporting" -> "qchem.FPTrap" [style=dashed];
   "qchem.Reporting" -> "qchem.Json";
   "qchem.Reporting" -> "qchem.Parallel" [style=dashed];
   "qchem.Reporting" -> "qchem.Reporting.Render" [style=dashed];

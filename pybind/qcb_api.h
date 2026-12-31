@@ -99,6 +99,19 @@ typedef struct qcb_request
     const char*   options;
 } qcb_request;
 
+//! AN INVALID FLOATING-POINT OPERATION TRAPPED IN A CALL (qchem::FPTrapRecording): the first one a build or an SCF met.  The library's
+//! programs die there; a Python session survives, so the run ends at its next iteration, saves no state, and the call FAILS with
+//! hit = 1.  Not proof that a printed number was wrong: the operation may be one the optimizer computed and discarded.
+typedef struct qcb_trap
+{
+    int  hit;            //!< 1 when the call failed for this reason; the fields below are then set
+    char what[256];      //!< in words: a NaN was made, a number did not fit an integer, or a comparison met a NaN
+    char run[1024];      //!< the report run in progress ("" = none)
+    char log[32768];     //!< the trap's `[FP trap]` lines, backtrace included: scripts/fptrap-symbolize names the function, file and line
+} qcb_trap;
+//! Make a NaN inside a recording, on this thread: 1 when it was trapped, else 0.  The check that a session's runs are covered.
+int qcb_trap_canary(qcb_trap* trap, char* err, int errlen);
+
 //! Admit + converge.  `step`/`sink` may be null; when given, the trace streams live.  Null on failure (`err`).
 qcb_calc* qcb_make(const qcb_request* req, qcb_row_fn step, qcb_sink* sink, char* err, int errlen);
 //! qcb_make's general form.  `path` (null or "" = a fresh start): the SCF starts from that saved state
@@ -107,9 +120,9 @@ qcb_calc* qcb_make(const qcb_request* req, qcb_row_fn step, qcb_sink* sink, char
 //! (MoleculeCalculation::Prepare / PrepareRestart), filed as the report run "<ID> build" (basis.perIrrep with the overlap's
 //! conditioning, every mesh); the first qcb_converge then runs the SCF on that graph.  Null on failure; a REFUSAL of the state
 //! (its kind, basis, electrons or blocks differ, or the file is unreadable) also sets *refused = 1, so the caller can tell it
-//! from a failure and decide on a fresh run; a refusal of the SETUP (MoleculeSetup::Admit: the options themselves) sets 2.
+//! from a failure (`trap`, which may be null, says when that was a trapped invalid operation) and decide on a fresh run; a refusal of the SETUP (MoleculeSetup::Admit: the options themselves) sets 2.
 qcb_calc* qcb_start(const qcb_request* req, const char* path, int buildOnly, qcb_row_fn step, qcb_sink* sink, int* refused,
-                    char* err, int errlen);
+                    qcb_trap* trap, char* err, int errlen);
 //! THE RADIAL ATOM (qchem::AtomCalculation: spherical, radial bases), as qcb_start in every other respect: the lone atom of nuclear
 //! charge `Z` and net charge `charge` (electrons Z - charge) at the origin, and its options as JSON in the INPUT DECK's spelling
 //! (doc/InputDeck.md, schema 2: "schema": 2 and the top-level keys -- model, spin, accelerator, scf, xc, seed, saveStateTo, ... --
@@ -118,7 +131,7 @@ qcb_calc* qcb_start(const qcb_request* req, const char* path, int buildOnly, qcb
 //! as an option) is the setup's refusal, *refused = 2.  The handle answers every qcb_calc call; qcb_iterate_density refuses (the atom
 //! has no iterate field) and qcb_orbital returns 0 (its orbital is radial: qcb_atom_orbital draws it per m partner).
 qcb_calc* qcb_start_atom(int Z, int charge, const char* optionsJson, const char* path, int buildOnly, qcb_row_fn step, qcb_sink* sink,
-                         int* refused, char* err, int errlen);
+                         int* refused, qcb_trap* trap, char* err, int errlen);
 void      qcb_free(qcb_calc* h);
 //! WHAT A RESTART OF THIS RUN FROM `path` WOULD DO, without doing it (Calculation::JudgeState), as JSON text:
 //! {"exact": B, "warm": [line, ...]} or {"refused": {"why": unreadable|format|kind|mismatch|realness, "details": S}}.
@@ -131,7 +144,7 @@ int       qcb_restarted_from(const qcb_calc* h, char* out, int outlen);
 //! On 0 the SCFFailure's reason is written to `err` (as qcb_failure does).  `saveTo` (null or "" = no save): then SAVE the run's state
 //! there (HDF5 "qchem-state 2.0", converged or not: a restart says which), INSIDE the SCF's own report run, as rundeck's save files
 //! (its `stateSave` one level in); a failed save is a failure (-1, `err` says why).
-int       qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, qcb_sink* sink, char* err, int errlen);
+int       qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, qcb_sink* sink, qcb_trap* trap, char* err, int errlen);
 //! Why the last SCF did not converge (SCFFailure: why, iterations, details) written to `out`; returns 0 and
 //! leaves `out` empty when it converged.
 int       qcb_failure(const qcb_calc* h, char* out, int outlen);
@@ -181,11 +194,11 @@ int  qcb_iterate_density(const qcb_calc* h, int spin, int n, double pad, double*
 //! Parse `deckJson` (schema 1, src/Calculation/Deck.C) and BUILD its calculation, stopping before the SCF (deck::Prepare:
 //! resolve, lattice, basis, SolidSetup).  Null on a refusal -- a bad deck, an unknown key, a setup the library refuses --
 //! with the library's own text in `err`.
-qcb_solid* qcb_solid_make(const char* deckJson, char* err, int errlen);
+qcb_solid* qcb_solid_make(const char* deckJson, qcb_trap* trap, char* err, int errlen);
 void       qcb_solid_free(qcb_solid* h);
 //! Converge the deck's schedule (deck::ScheduleToRun), streaming each iteration to `step`.  Returns converged (1) / not
 //! (0, the SCFFailure's reason in `err`) / failed (-1, the exception's text in `err`).
-int        qcb_solid_converge(qcb_solid* h, qcb_row_fn step, qcb_sink* sink, char* err, int errlen);
+int        qcb_solid_converge(qcb_solid* h, qcb_row_fn step, qcb_sink* sink, qcb_trap* trap, char* err, int errlen);
 //! As qcb_post, for a crystal's running qcb_solid_converge (`path` null or "": the deck's state.save, else no state is saved).
 int        qcb_solid_post(qcb_solid* h, int kind, const char* path, char* err, int errlen);
 //! As qcb_failure, for the last qcb_solid_converge (before any: "not converged yet").

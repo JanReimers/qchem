@@ -5,7 +5,7 @@ module;
 module qchem.ChargeDensity.NumericCD;
 import std.compat;
 import qchem.Blaze;                        // rvec3_t vector arithmetic (Gradient accumulation) + rvec_t
-import qchem.Mesh.Quadrature;                   // qcMesh::Overlap (CoulombWith)
+import qchem.Parallel;                      // OuterFor
 
 namespace qchem::ChargeDensity
 {
@@ -39,7 +39,23 @@ private:
 
 rvec_t NumericCD::CoulombWith(const VectorFunction<double>& g) const
 {
-    return qcMesh::Overlap(*itsQuadrature, g, static_cast<const ScalarFunction<double>&>(AtomPotentials(itsDensities, itsScale)));
+    // Fixed blocks of points, concurrently, their sums added in block order: the same bits at any thread count.
+    constexpr size_t      blockSize=256;
+    const AtomPotentials  V(itsDensities, itsScale);
+    const rvec3vec_t&     R=itsQuadrature->Points();
+    const rvec_t&         W=itsQuadrature->Weights();
+    std::vector<rvec_t>   sums((R.size()+blockSize-1)/blockSize);
+    qchem::OuterFor(sums.size(), [&](size_t b)
+    {
+        const size_t first=b*blockSize, n=std::min(blockSize, R.size()-first);
+        rvec3vec_t points(n);
+        rvec_t     wV(n);
+        for (size_t k=0; k<n; k++) {points[k]=R[first+k]; wV[k]=W[first+k]*V(points[k]);}
+        sums[b]=blazem::trans(g(points))*wV;
+    });
+    rvec_t total(g.GetVectorSize(), 0.0);
+    for (const rvec_t& s : sums) total+=s;
+    return total;
 }
 
 void NumericCD::Insert(std::shared_ptr<const DensityWithPotential> d)

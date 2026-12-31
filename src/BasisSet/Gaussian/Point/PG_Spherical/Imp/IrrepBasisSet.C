@@ -6,6 +6,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Math.SolidHarmonics;                                                   // SphericalLMultiplet, CartTerm
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.Structure;
+import qchem.FaceMissing;   // RequireFace
 import qchem.BasisSet.Gaussian.Point.PG_Spherical.Symmetry;   // ExtractAoLMultiplets(const SphData&) -- for GetAoLMultiplets()
 import qchem.Blaze;
 import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
@@ -122,6 +123,7 @@ EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const Cart::PGData&
     : Fit_IBS(), IrrepBasisSet(cache,cartesian), itsName(name) {};
 
 CartesianEFit_IBS::CartesianEFit_IBS(const std::shared_ptr<BasisCache>& cache, const Cart::PGData& functions, std::unique_ptr<const FIT_CD_NonOrtho> fit)
-    : EFit_IBS(cache, functions, fit->Name()), itsCartesian(std::move(fit)) {};
+    : EFit_IBS(cache, functions, fit->Name()), itsCartesian(std::move(fit))
+    , itsValues(RequireFace<Evaluatable_IBS<double>>(*itsCartesian, "PG_Spherical::CartesianEFit_IBS", "the Cartesian fit")) {};
 
 } //namespace qchem::BasisSet::Gaussian::PG_Spherical

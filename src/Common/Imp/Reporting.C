@@ -10,6 +10,7 @@ module qchem.Reporting;
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.Reporting.Render;   // RenderConsole: a completed section renders on the attached console
+import qchem.FPTrap;             // NoteRunForCrash: the NaN trap's message names the run in progress
 import qchem.Parallel;           // InParallelRegion: the run's own thread writes the cursor and the console (RequireRunThread)
 
 namespace qchem::report {
@@ -215,6 +216,7 @@ void Begin(const std::string& name, const std::string& startTime)
     ctx.savedCursor = std::move(g_cursor);        // a nested run must not corrupt the outer cursor
     ctx.t0ns        = nowNs();                    // the run's own zero -- every item is stamped against it
     g_cursor.clear();                             // ...it starts at its own run root
+    NoteRunForCrash(ctx.key);                     // a crash (the NaN trap) names the run it happened in
     g_stack.push_back(std::move(ctx));
 }
 
@@ -257,6 +259,7 @@ void End()
     }
     RunContext ctx = std::move(g_stack.back());
     g_stack.pop_back();
+    NoteRunForCrash(g_stack.empty() ? std::string_view() : std::string_view(g_stack.back().key));
     g_cursor = std::move(ctx.savedCursor);        // restore the outer run's cursor
     g_global[ctx.key] = std::move(ctx.doc);       // every run kept (parent + nested + sequential)
 }
