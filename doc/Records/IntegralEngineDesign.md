@@ -89,7 +89,7 @@ libcint's interface shares several contractions of ONE l on one exponent list, o
 - the libcint engine does this from its first version: one entry per one-l group, not one per contraction;
 - MnD loses nothing it shares today;
 - sharing across l is not in this job.  The table still travels with the list: the groups come from it, and the later step stays possible.
-Three rows of the MnD column below are under that level: nuclear, 2-centre Coulomb, and the pseudopotential fields.  The target covers both engines (the controller's reading,
+Three rows of the MnD column below were under that level: nuclear, 2-centre Coulomb, and the pseudopotential fields.  The target covers both engines (the controller's reading,
 2026-12-30), so they are in scope, but only where they cost something: steps 2 and 3 move them unchanged, then step 3a measures them and the ones that matter are raised.
 
 **The list carries the sets.**  The function list holds the basis's `ExponentSetTable` (`qchem.BasisSet.Gaussian.ExponentSets`, which imports no engine).  Each contraction names its set and
@@ -100,7 +100,7 @@ sharing itself.  Two gaps to close in step 1:
 
 **What is shared, in a molecule** (read from the code; "one l" = between consecutive contractions of one l on one set):
 
-| methods | MnD today, and until step 3a | libcint today | libcint after step 4 |
+| methods | MnD before step 3a | libcint today | libcint after step 4 |
 |---|---|---|---|
 | overlap, kinetic | one l: the primitive pair's data, by a store lookup per component pair | nothing | one l |
 | nuclear | one l: the pair's data only.  The R table is rebuilt for every component pair, on every nucleus | nothing | one l |
@@ -242,6 +242,14 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
    | CH4 Hartree-Fock, all electrons | - | - | - | - | 0.4 % | 57.3 % |
 
    So the 2-centre integrals and the Cartesian pseudopotential field matter; nuclear attraction does not.
+   **Raised 2026-12-31** (branch `lane-h-one-l-sharing`):
+   - 2-centre Coulomb, Cartesian and spherical: a pair of one-l groups at a time.  Each pair of primitives is integrated once for all contraction pairs, then contracted on one side at a time.
+     Threads share out pairs of groups, not rows.
+   - The pseudopotential's Gaussians and charges, Cartesian: the same, by pairs of groups, with one table of primitive pairs for all charges.
+   - Left as they were: nuclear attraction; the spherical pseudopotential field, by contraction pair (0.6 % of the H2O run); the set generator's own integrals, one contraction pair at a time (below
+     1 % on TeF6 and 10 % of what is left on H2O, where it is a constant per element).
+   - User instructions, one thread, against step 2b: H2O **-31 %**, CH4 **-27 %**, TeF6 **-35 %**, H2O spherical **-25 %**, H2O with the delta fit -0.4 %.  The metric is now 13 % of the H2O run and 3 % of
+     TeF6's.
    **2b, the record of handles. BUILT 2026-12-31** (branch `lane-h-engine-handles`), after step 3, so it covers every face at once.
    - New: `IntegralHandles`, `FitIntegrals`, the enum `IntegralGroup` that names the groups, and the policy `IntegralEngines` (`src/Calculation/IntegralEnginePolicy.C`).
    - Gone: the plain engine handle, every cast on an engine, `EngineBlock::Engine()`.  What is left of that face is `GaussianBlock`: a block's functions and its pair table.  A partner block or a
