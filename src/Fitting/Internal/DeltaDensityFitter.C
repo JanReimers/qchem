@@ -58,7 +58,7 @@ public:
     //! response, which the basis keeps private.
     //!
     //! ON THE REPRESENTATIVES OF A FOLDED MESH (lane H 2026-11-24, OpenWork §3).  The basis is then one δ per orbit at the orbit's weight
-    //! \f$W_o=|o|w_o\f$, and its operator scatters over the orbits (\c qcMesh::MakeFoldedCoulomb), so the energy, the fit and the Fock are
+    //! \f$W_o=|o|w_o\f$, and its operator scatters over the orbits (\c qcMesh::MakeCoulombOnRepresentatives), so the energy, the fit and the Fock are
     //! the full mesh's exactly and nothing here changes.  Only the force does: legs 1 and 2 are the representatives' contributions taken
     //! at \f$W_o\f$, \f$\tilde g=\sum_o|o|c(r_o)\f$, and the full mesh's gradient is their A1 projection \f$P\tilde g\f$ through the parent's
     //! related atoms (as the XC route's, \c DensitySampler_Singles.C); leg 1 contracts the PARENT's weight response.

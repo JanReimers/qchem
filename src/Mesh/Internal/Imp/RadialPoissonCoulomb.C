@@ -5,7 +5,6 @@ import std.compat;
 import qchem.Parallel;   // OuterFor: every item writes only its own slots
 import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Types;
-import qchem.Mesh.Folded;
 
 namespace qchem::qcMesh
 {
@@ -237,14 +236,14 @@ rvec3vec_t RadialPoissonCoulomb::MakeSelfRepulsionPullback(const rvec_t& q) cons
 
 namespace
 {
-//! \brief \c RadialPoissonCoulomb's \f$\bar K\f$ on the representatives of a folded mesh, for an invariant charge (see
+//! \brief \c RadialPoissonCoulomb's \f$\bar K\f$ on one point of each set of related points, for an invariant charge (see
 //! \c RadialPoissonCoulomb::MakeOnRepresentatives).  \a Q is one charge per representative, the orbit's total.
 class RadialPoissonOnRepresentatives : public virtual CoulombOperator
 {
 public:
     RadialPoissonOnRepresentatives(std::shared_ptr<const qcMesh::SiteMultipoles> sites, std::vector<size_t> reps,
-                                   qcMesh::SiteMultipoles::ChannelAction action)
-        : itsSites(sites), itsSolver(sites), itsReps(std::move(reps)), itsAction(std::move(action)) {}
+                                   ChannelAverage average)
+        : itsSites(sites), itsSolver(sites), itsReps(std::move(reps)), itsAverage(std::move(average)) {}
     rvec_t Potential(const rvec_t& Q) const override {return PotentialAndLTail(Q).v;}
     PotentialLTail PotentialAndLTail(const rvec_t& Q) const override
     {
@@ -254,11 +253,11 @@ public:
                                         +std::to_string(itsReps.size())+" representatives");
         typedef qcMesh::SiteMultipoles::channels_t channels_t;
         channels_t M=itsSites->MomentsAt(itsReps,Q);             // the representatives' moments at the orbit totals...
-        itsSites->SymmetrizeChannels(M,itsAction);               // ...group-averaged: the full mesh's moments, exactly
+        itsAverage(M);                                          // ...group-averaged: the full mesh's moments, exactly
         const channels_t V=itsSolver.Solve(M);
         const auto [Kq,lTail]=SynthesizeWithLTail(*itsSites,V,itsReps,Q);
         channels_t S=itsSites->SynthesizeAdjointAt(itsReps,Q);   // the same for the transposed synthesis
-        itsSites->SymmetrizeChannels(S,itsAction);
+        itsAverage(S);
         const rvec_t KTq=itsSites->MomentsAdjointAt(itsSolver.SolveAdjoint(S),itsReps);
         rvec_t v(Kq.size());
         for (size_t o=0; o<v.size(); o++) v[o]=itsSites->OnRadialSphere(itsReps[o]) ? 0.5*(Kq[o]+KTq[o]) : Kq[o];
@@ -268,17 +267,18 @@ private:
     std::shared_ptr<const qcMesh::SiteMultipoles> itsSites;
     RadialPoissonSolver itsSolver;
     std::vector<size_t> itsReps;                     //!< the representatives' full-mesh indices
-    qcMesh::SiteMultipoles::ChannelAction itsAction;   //!< the fold's group on the channels
+    ChannelAverage itsAverage;                       //!< the mean over the symmetry group
 };
 } //anonymous namespace
 
-std::unique_ptr<CoulombOperator> RadialPoissonCoulomb::MakeOnRepresentatives(const FoldedMesh& folded) const
+std::unique_ptr<CoulombOperator> RadialPoissonCoulomb::MakeOnRepresentatives(const std::vector<size_t>& representatives, const ChannelAverage& average) const
 {
-    if (!folded.HasFold() || !folded.RelatedAtoms()) return nullptr;
-    if (folded.size()!=itsSites->NumPoints())
-        throw std::logic_error("qcMesh::RadialPoissonCoulomb::MakeOnRepresentatives: the folded mesh has "+std::to_string(folded.size())
-                               +" points, this operator's sites "+std::to_string(itsSites->NumPoints()));
-    return std::make_unique<RadialPoissonOnRepresentatives>(itsSites,folded.RepresentativeIndices(),itsSites->MakeChannelAction(*folded.RelatedAtoms()));
+    if (!average) return nullptr;
+    for (size_t g : representatives)
+        if (g>=itsSites->NumPoints())
+            throw std::logic_error("qcMesh::RadialPoissonCoulomb::MakeOnRepresentatives: point "+std::to_string(g)+" of the "+std::to_string(itsSites->NumPoints())
+                                   +" points of this operator's sites");
+    return std::make_unique<RadialPoissonOnRepresentatives>(itsSites, representatives, average);
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------

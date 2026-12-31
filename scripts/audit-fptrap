@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""audit-fptrap -- the NaN trap is armed in EVERY program (qchem.FPTrap, doc/Records/FPTrap.md; user 2026-12-30: "All we need to do
+verify that the trap is always and everywhere active").
+
+    scripts/audit-fptrap programs LIST CANARY.so                 # each program in LIST makes a NaN and must die by the trap
+    scripts/audit-fptrap after CANARY.so PROGRAM [ARG ...]       # PROGRAM runs its own main, THEN makes a NaN: still armed at its end
+    scripts/audit-fptrap source REPO                             # no source outside FPTrap touches the FP mask; no suspension in src
+
+Three NaNs per program: while its libraries load, on its main thread, and on a new thread.  LIST holds one path per line: every executable target configure found, written by the root CMakeLists, so a new program is in it without
+being named here.  A program that was not built FAILS.  src/Common/tests/FPTrapCanary.C is the probe; it needs nothing from the program.
+"""
+import concurrent.futures, os, re, resource, subprocess, sys
+
+# Limit 1, not 0: a core_pattern that is a PIPE (Ubuntu's apport) ignores a limit of 0 and runs its crash reporter on every
+# deliberate abort (~3 s each); the kernel skips a piped dump only at exactly 1.  With a file core_pattern 1 writes no core either.
+def nocore(): resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
+
+def trapped(canary, mode, cmd, timeout=300):
+    """None when `cmd` died by the trap, else what happened instead."""
+    env = dict(os.environ, LD_PRELOAD=canary, FPTRAP_CANARY=mode)
+    try:
+        p = subprocess.run(cmd, env=env, capture_output=True, text=True, errors="replace", timeout=timeout, preexec_fn=nocore)
+    except subprocess.TimeoutExpired:
+        return f"no answer in {timeout} s"
+    if p.returncode == -6 and "[FP trap] SIGFPE, FE_INVALID" in p.stderr and "[FP trap] site " in p.stderr and "[FP trap] end" in p.stderr:
+        if mode != "exit" or "FPTrapCanary: the program's main returned" in p.stderr:
+            return None
+        return "trapped INSIDE its own main, before the canary's NaN:\n" + p.stderr[-3000:]
+    what = "a NaN was made and NOTHING happened: the trap is not armed" if p.returncode == 86 else f"exit status {p.returncode}"
+    return what + (("\n" + p.stderr[-1500:]) if p.returncode != 86 else "")
+
+def programs(listFile, canary):
+    exes = [l.strip() for l in open(listFile) if l.strip()]
+    names = {os.path.basename(e) for e in exes}
+    bad = [f"{n}: not in {listFile}: the list of programs is wrong" for n in ("ITMain", "rundeck", "UTCommon") if n not in names]
+    jobs = []
+    for e in exes:
+        if os.path.exists(e): jobs += [(e, m) for m in ("load", "main", "thread")]
+        else: bad.append(f"{os.path.basename(e)}: not built ({e})")
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        for (e, m), why in zip(jobs, pool.map(lambda j: trapped(canary, j[1], [j[0]]), jobs)):
+            if why: bad.append(f"{os.path.basename(e)} [{m}]: {why}")
+    print(f"audit-fptrap: {len(exes)} programs, {len(jobs)} NaNs made, {len(bad)} problems")
+    return bad
+
+MASK = re.compile(r"\b(feenableexcept|fedisableexcept|fesetenv|feholdexcept|feupdateenv|fesetmode|_mm_setcsr|_MM_SET_EXCEPTION_MASK)\b|\bSIGFPE\b")
+SUSPEND = re.compile(r"\bFPTrapSuspended\b")
+MAY_TOUCH_THE_MASK = ("src/Common/FPTrap.C", "src/Common/Imp/FPTrap.C", "src/Common/FPTrapArm/FPTrapArm.C")
+# A PRODUCTION suspension, by file, with its reason: a third-party call that makes and cleans NaNs of its own.  None so far.
+SUSPENSIONS = {}
+
+def source(repo):
+    bad = []
+    for top in ("src", "CLIapps", "IntegrationTests", "pybind"):
+        for d, _, fs in os.walk(os.path.join(repo, top)):
+            for f in fs:
+                if not f.endswith((".C", ".H", ".h", ".c", ".cpp")): continue
+                rel = os.path.relpath(os.path.join(d, f), repo)
+                if rel in MAY_TOUCH_THE_MASK: continue
+                isTest = "/tests/" in rel or "/examples/" in rel or rel.startswith("IntegrationTests/")
+                for i, line in enumerate(open(os.path.join(repo, rel), errors="replace"), 1):
+                    code = re.sub(r'"[^"]*"', '""', line).split("//")[0]
+                    if MASK.search(code): bad.append(f"{rel}:{i}: changes the FP exception mask: {line.strip()}")
+                    if not isTest and SUSPEND.search(code) and rel not in SUSPENSIONS:
+                        bad.append(f"{rel}:{i}: suspends the NaN trap in production code; name the third-party call and its reason in "
+                                   f"scripts/audit-fptrap SUSPENSIONS: {line.strip()}")
+    return bad
+
+def main():
+    a = sys.argv[1:]
+    if   len(a) == 3 and a[0] == "programs": bad = programs(a[1], a[2])
+    elif len(a) >= 3 and a[0] == "after":
+        why = trapped(a[1], "exit", a[2:]); bad = [f"{' '.join(a[2:])}: {why}"] if why else []
+    elif len(a) == 2 and a[0] == "source":   bad = source(a[1])
+    else: sys.exit(__doc__)
+    for b in bad: print("audit-fptrap: " + b)
+    sys.exit(1 if bad else 0)
+
+main()
