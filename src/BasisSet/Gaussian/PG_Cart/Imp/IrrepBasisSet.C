@@ -355,8 +355,8 @@ size_t MaxOutputs(const std::vector<ExponentSetPoints>& sets) {size_t m=0; for (
 size_t MaxPrims  (const std::vector<ExponentSetPoints>& sets) {size_t m=0; for (const ExponentSetPoints& S : sets) m=std::max(m,S.in.np); return m;}
 }
 
-// operator()(r) over many points: its products in its order and its per-function screen, the exponentials once per set.  Serial, as
-// MakePointImages: the caller threads over blocks of points.
+// operator()(r) over many points: its per-function screen, the exponentials once per set.  The same formula in another loop, so the last bits
+// may differ from operator()(r)'s.  Serial, as MakePointImages: the caller threads over blocks of points.
 mat_t<double> IrrepBasisSet::operator() (const rvec3vec_t& rs) const
 {
     mat_t<double> values(rs.size(), GetNumFunctions(), 0.0);   // zero-filled: a screened-out function stays 0
