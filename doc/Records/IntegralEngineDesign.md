@@ -28,7 +28,7 @@ classes, and a block that meets a partner casts it to its own evaluator class.
           IntegralEngine   <- abstract
             MnD, libcint   the only code that knows how an integral is computed
 
-**The function list** is what a block hands to the engine: for each LMultiplet its range of functions, its contracted radial (centre, exponents, coefficients), its
+**The function list** is what a block hands to the engine: the basis's `ExponentSetTable` (section 2a), and for each LMultiplet its range of functions, its set, its contracted radial, its
 Cartesian monomials, a matrix S from monomials to functions, and the norms (kept beside S, so that MnD multiplies in its present order).  A Cartesian block's S is
 MARKED as the identity, never multiplied (lane S: a dense unit matrix would cost time and could move bits); a spherical one's holds the harmonics.  Almost this record exists already (`HermiteDensity::Functions`); it moves to a neutral module.  The engine reads both partners as lists, so nothing is cast to an engine's class.
 
@@ -64,6 +64,77 @@ Consequences: the two engines' matrices can be compared element by element; a Ca
 **Not in the engine**, because they are not two-way choices: values of functions at points; charges of fit functions; norms (a closed form; today they come from an MnD overlap
 at construction, `PGData.C:29`, and keep that value); and the exact Hartree energy
 through Hermite Gaussians, a separate algorithm that already takes the function list.
+
+## 2a. Shared exponents (added 2026-12-30)
+
+The user, 2026-12-30: *"If I recall the hard part was taking advantage of shared exponents between contractions or various angular momenta."*  An ExponentSet is one exponent list on one
+centre, shared by several contractions of any l.  Whatever depends only on exponents and centres need be computed once per set.
+
+**The list carries the sets.**  The function list holds the basis's `ExponentSetTable` (`qchem.BasisSet.Gaussian.ExponentSets`, which imports no engine).  Each contraction names its set and
+brings its own coefficients, monomials and S; the exponents and the centre are the SET's.  The table is built once, from the basis as flattened, orbital and fit alike, and no engine looks for
+sharing itself.  Two gaps to close in step 1:
+- the table must also answer a set's centre (today it uses it while building and drops it);
+- the spherical family has no table: it finds its groups by comparing primitives (`SphData::BuildLMultiplets`).  It gets one, and that comparison goes.
+
+**What is shared, in a molecule** (read from the code; "one l" = between consecutive contractions of one l on one set):
+
+| methods | MnD today, and after steps 1-5 | libcint today | libcint after step 4 |
+|---|---|---|---|
+| overlap, kinetic | one l: the primitive pair's data, by a store lookup per component pair | nothing | one l |
+| nuclear | one l: the pair's data only.  The R table is rebuilt for every component pair, on every nucleus | nothing | one l |
+| 2-centre Coulomb | nothing: one contraction pair at a time | nothing | one l |
+| 3-centre Coulomb | one l: everything up to the contraction, on all three slots | nothing | one l |
+| 3-centre overlap | one l, the same | nothing | one l |
+| 4-centre | one l, the same, on all four slots | nothing | one l |
+| pseudopotential fields | nothing: spherical works by contraction pair, Cartesian by component pair | not there | step 6 |
+| point Coulomb | one l | not there | not planned |
+| gradients | nothing: one contraction pair, triple or quartet at a time | nothing (used by tests only) | step 6 |
+
+- **Between different l nothing is shared, in any row.**  Not in the primitive caches either: their key contains l, because an R table built to a higher order differs in its last bits
+  (`PrimitiveStore::KeyOf`).  One exception: an SP block read as one contraction (one coefficient list for s and p) is computed at once by MnD.
+- Whole sets across l are used today only outside this list: values at points, and the solids' kernels (the GPW pair walk, the short-range local field `Overlap3CSetBlock`).
+- "Consecutive" matters.  The generated fit is therefore placed in order of l; in the Cholesky's own order the 3-centre kernel took 1.6 to 3.1 times the instructions
+  (lane S, `ThreeCentreFitCost.md`, on its branch).
+- Steps 1-5 move MnD's loops unchanged, so its column does not improve by itself.  They must not make it worse.
+
+**The fit side.**  Where an atom's orbitals sit on one exponent list (every MOLOPT element lane S counted), all functions of its generated fit, of every l, do too: one set per atom.
+So the fit is where sharing across l has the most to share.  The table says so to the engine.
+
+**Room for blocks across l later, with no change of signature.**  Such a block takes a whole set pair and writes functions that are not neighbours.  The faces allow it because:
+- a call gets both whole lists and their tables, so the engine cuts its own tasks: by contraction, by one-l group, or by set;
+- a call returns a whole matrix, or a table indexed by function, so the order of the work never shows;
+- the one place where the order shows today is the quartet store, whose layout is one-l group by group.  Its layout becomes private to the record that `Quartets` returns, and clients read it
+  only by function indices.
+The sums are then done in another order, so numbers would move by roundoff; that later job needs its own `anchordiff`, not bit identity.
+
+**libcint** (read from its source, c72d30662):
+- *One l:* a libcint basis entry holds up to 64 contractions on up to 64 shared primitives (`NCTR_OF`, `NCTR_MAX`, `NPRIM_MAX`; coefficients as a matrix).  The primitive integral is computed
+  once and contracted slot by slot (`CINT3c2e_loop_nopt`).  Our evaluator always passes 1 contraction, so it shares nothing today.  Step 4 makes one entry per one-l group; a longer group is split.
+- *Across l:* nothing.  An entry has ONE angular momentum (`ANG_OF`), and a call computes one l per slot from the start.  Its optimizer precomputes the primitive pairs' data, but per
+  pair of ENTRIES (`CINTOpt_setij`), so two entries of different l on the same exponents get two copies.
+- *The optimizer* is an optional argument that we do not pass today.  It keeps no pair data when the entries hold more than 2048 primitives in total (`MAX_PGTO_FOR_PAIRDATA`).  Repeating a list for every contraction reaches that
+  sooner; one entry per group reaches it later.
+
+**Is sharing across l worth a later job?**  Probably, for the ORBITAL slots of the 3-centre Coulomb kernel.  Lane S's estimate (2026-12-30, operation counts times measured cycles per operation; nothing
+was built or run), MOLOPT orbitals with the generated ε 1e-5 fit, cost of the kernel relative to the one that already has lane S's parity skip:
+
+| whole sets on | H2O | CH4 | TeF6 |
+|---|---|---|---|
+| the fit slot only | 0.84 | 0.83 | 0.87 |
+| the two orbital slots only | 0.60 | 0.59 | 0.58 |
+| all three slots | 0.55 | 0.52 | 0.55 |
+
+- Why the orbital slots: the R table and the fit side's sum are then done once per primitive triple, not once per pair of orbital l.  The fit slot shares widely but saves little on its own.
+- How far to trust it: read "all three" as 0.45-0.65.  The method came within 7% on these molecules for the parity skip, and was 23% off on one looser fit set.  It leaves out the summing
+  into contractions and extra memory traffic.
+- The whole run: roughly 17-21% fewer instructions with that fit, less with a looser or hand-made one.
+- It needs s, p and d on ONE list, as MOLOPT has.  A basis with separate lists per l gains nothing on the orbital slots.
+- 4-centre: not estimated; there are no operation counts for that kernel.
+- Before such a job: lane S's parity skip measured in cycles (running), a throw-away kernel for one centre triple timed both ways, and for the 4-centre kernel counts and a profile.
+- What it would change: an R table's low orders differ at about 1e-14 when it is built to a higher order (small arguments only), so numbers move by roundoff, and the primitive store's
+  "exact bits" promise no longer holds across l.  That needs its own test.  Lane S read this from the code; it is not tested.
+
+It is not part of steps 1-6.
 
 ## 3. Who makes it, who holds it
 
@@ -108,11 +179,11 @@ Lane S (2026-12-30) confirms that one call with both whole lists is enough for i
 
 Each lands alone, green, with MnD numbers unchanged (the loops keep their order, so I expect bit-identical energies; `anchordiff` decides).
 
-1. The neutral function list, filled by both families.  No integral changes hands.
+1. The neutral function list with its `ExponentSetTable`, filled by both families.  No integral changes hands.
 2. The base, the first two faces and the MnD engine for them; the blocks hold the engine.
 3. The other faces.  The templates and casts go.
-4. The libcint engine, from the evaluator whose new integrals step 1 of the libcint job is testing now.  Element-by-element tests of both engines, one test body for both.  The
-   `PG_LibCint` classes go; Hartree-Fock on libcint runs through the engine.
+4. The libcint engine, from the evaluator whose new integrals step 1 of the libcint job is testing now.  Element-by-element tests of both engines, one test body for both.  One libcint entry
+   per one-l group (section 2a).  The `PG_LibCint` classes go; Hartree-Fock on libcint runs through the engine.
 5. The Calculation level makes the engine once; the set makes every fit; the recipe of section 4.  Density-functional runs on libcint open, each with a run on both
    engines that must agree.
 6. Later: libcint's pseudopotential integrals, then its gradients, then its speed.
