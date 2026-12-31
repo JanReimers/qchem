@@ -12,8 +12,7 @@ import std.compat;
 export import qchem.Hamiltonian.Types;   // rbs_t, BasisSet::FIT_SF_ABS (the share's orbital basis and delta fits)
 export import qchem.Mesh.Recipe;         // qcMesh::MeshParams (the recipe a quadrature was built from)
 export import qchem.Mesh.Folded;         // qcMesh::FoldedMesh (the quadrature and its representatives)
-export import qchem.Mesh.Maker;          // qcMesh::MeshGeometry (the geometry a quadrature was built over)
-export import qchem.Symmetry.SymOp;      // Symmetry::SymOp (the symmetry source's mesh ops)
+export import qchem.Mesh.Maker;          // qcMesh::MeshGeometry, MeshSymmetry (what a quadrature was built from)
 export import qchem.Symmetry.BlockedMatrix;   // SpatialBlockedMatrix (the nuclear share's whole-basis V)
 export import qchem.Structure;           // Structure (the nuclear share's identity check)
 
@@ -28,8 +27,7 @@ export namespace qchem::Hamiltonian
     {
         qcMesh::FoldedMesh           quadrature;   //!< the mesh, its orbit fold and Shubnikov tags (= \c BasisSet::FitQuadrature)
         qcMesh::MeshParams           params;       //!< the recipe as the factory resolves it (the functional's relCutoff set)
-        std::vector<Symmetry::SymOp> ops;          //!< the symmetry source's mesh ops
-        bool                         averaged=false;   //!< did the source fold the mesh (density averaged over the ops' orbits)?
+        qcMesh::MeshSymmetry         symmetry;     //!< the groups the mesh was built for, and sorted by
         qcMesh::MeshGeometry         geometry;     //!< the mesh maker's geometry: Z, positions, cell
         std::string                  builtBy;      //!< who built it, for the report line of every factory handed it
     };

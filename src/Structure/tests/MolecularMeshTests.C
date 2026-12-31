@@ -17,7 +17,7 @@ import qchem.Mesh.Quadrature;          // qcMesh::Integrate (over qcMath ScalarF
 import qchem.Reporting;                 // report::Scope: the mesh files its fields one level into the caller's scope
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
 import qchem.Structure.MeshFactory;   // MakeMesh, StructureMeshMaker<S> (V-MESH-FACTORY)
-import qchem.Lattice_3D.Imposition;   // ResolveImposition: a crystal run's SymmetrySource (the strain gate)
+import qchem.Lattice_3D.Imposition;   // ResolveImposition: a crystal run's groups (the strain gate)
 import qchem.Mesh.CoulombOperator;   // the radial Poisson solve and its folded decorator (the δ-fit Hartree on the representatives)
 import qchem.Mesh.Radial;            // MakeRadial / MakeAngular: the rules a SiteMultipoles reads
 import qchem.Mesh.Angular;
@@ -508,7 +508,7 @@ TEST(MeshFactory, AMakerDemandsItsStructure)
     EXPECT_THROW(StructureMeshMaker<Molecule>(nullptr), std::invalid_argument);
 }
 
-// THE STRAIN GATE (controller 2026-11-22, the user's "Does the grid builder hold state information?"): a symmetry source supplies OPS only, and
+// THE STRAIN GATE (controller 2026-11-22, the user's "Does the grid builder hold state information?"): a group gives its operations only, and
 // the MAKER owns the geometry.  An imposition resolved at the REFERENCE cell, handed to a maker over a STRAINED cell (an isotropic strain keeps
 // the group, so the session keeps the imposition's ops), must build the strained cell's invariant mesh -- never the reference cell's.
 TEST(MeshFactory, AStrainedCellsMakerBuildsOverItsOwnCellUnderTheReferencesOps)
@@ -516,40 +516,55 @@ TEST(MeshFactory, AStrainedCellsMakerBuildsOverItsOwnCellUnderTheReferencesOps)
     const auto bcc=[](double a){ auto c=std::make_shared<UnitCell>(a); c->AddAtom(1, rvec3_t(0,0,0)); c->AddAtom(1, rvec3_t(0.5,0.5,0.5)); return c; };
     const auto ref=bcc(6.0), strained=bcc(6.3);
     const CrystalImposition imp=ResolveImposition(Lattice_3D(*ref, ivec3_t(1,1,1)), {.imposeSymmetry=true});
-    const std::vector<Symmetry::SymOp> ops=imp.MeshOps();
-    ASSERT_FALSE(ops.empty());
-    ASSERT_TRUE(imp.AveragesDensityOverOrbits());
+    ASSERT_TRUE(imp.meshGroup && imp.averagedGroup);
     qcMesh::MeshParams uni; uni.nUniform=6;
-    const qcMesh::FoldedMesh q=StructureMeshMaker<UnitCell>(strained).Make(uni, imp);
+    const qcMesh::FoldedMesh q=StructureMeshMaker<UnitCell>(strained).Make(uni, {.mesh=imp.meshGroup, .density=imp.averagedGroup});
     ASSERT_TRUE(q.GetMesh());
     EXPECT_TRUE(q.HasFold()) << "an imposed run folds its mesh";
-    ExpectSameMesh(*q.GetMesh(), MakeMesh(*strained, uni, ops, qcMesh::MeshInvariance::ImposedSymmetry));
-    const qcMesh::Mesh atRef=MakeMesh(*ref, uni, ops, qcMesh::MeshInvariance::ImposedSymmetry);
+    ExpectSameMesh(*q.GetMesh(), MakeMesh(*strained, uni, *imp.meshGroup, qcMesh::MeshInvariance::ImposedSymmetry));
+    const qcMesh::Mesh atRef=MakeMesh(*ref, uni, *imp.meshGroup, qcMesh::MeshInvariance::ImposedSymmetry);
     ASSERT_EQ(q.GetMesh()->size(), atRef.size());
     double moved=0.0;
     for (size_t i=0;i<atRef.size();i++) moved=std::max(moved, norm(q.GetMesh()->Points()[i]-atRef.Points()[i]));
     EXPECT_GT(moved, 0.1) << "the strained maker built the REFERENCE cell's mesh";
 }
 
+//! The group \a ops ({W | tau}, W about the atoms' centre) of the atoms of \a st, or why it is none.
+static Symmetry::StructureSymmetry::Detected GroupOf(const Structure& st, const std::vector<Symmetry::SymOp>& ops)
+{
+    std::vector<int>     Z;
+    std::vector<rvec3_t> R;
+    rvec3_t c(0,0,0);
+    for (const Site& s : st.Sites()) {Z.push_back(s.Z); R.push_back(s.R); c+=s.R;}
+    c=c/double(R.size());
+    std::vector<Symmetry::SymOp> placed;
+    for (const auto& op : ops) placed.push_back({op.W, op.tau+c-op.W*c, op.sigma});
+    return Symmetry::StructureSymmetry::Detect(Z, R, placed, 1e-4);
+}
+//! An imposed run's request: the mesh has the group \a ops and the density is averaged over it.
+static qcMesh::MeshSymmetry Imposed(const Structure& st, const std::vector<Symmetry::SymOp>& ops)
+{
+    const auto group=GroupOf(st, ops);
+    if (!group) throw std::invalid_argument("the test's operations are no group of its structure: "+group.Error());
+    return {.mesh=*group, .density=*group};
+}
+
 // The symmetric overload's per-structure hooks: an atom's invariant mesh is its radial-only set (an angular one refused); a molecule handed
-// the identity alone gets its plain mesh, folded trivially (V-FOLD-NEUTRAL: every point its own orbit); and with NO ops neither hook is
+// the identity alone gets its plain mesh, folded trivially (V-FOLD-NEUTRAL: every point its own orbit); and with NO group neither hook is
 // reached -- the plain mesh, unfolded.
 TEST(MeshFactory, TheSymmetricOverloadsHooksPerStructure)
 {
     auto atom=std::make_shared<const Atom>(8, rvec3_t(0,0,0));
     auto mol=std::make_shared<Molecule>();
     mol->Insert(Site{8, rvec3_t(0,0,0)}); mol->Insert(Site{1, rvec3_t(0,1.4,1.1)}); mol->Insert(Site{1, rvec3_t(0,-1.4,1.1)});
-    struct OneOp : qcMesh::SymmetrySource
-    {
-        std::vector<Symmetry::SymOp> MeshOps() const override {return {Symmetry::SymOp{Matrix3D<double>(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}};}
-        bool AveragesDensityOverOrbits() const override {return true;}
-    } oneOp;
+    const std::vector<Symmetry::SymOp> E{{Matrix3D<double>(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}};
+    const qcMesh::MeshSymmetry oneOnAtom=Imposed(*atom, E), oneOnMolecule=Imposed(*mol, E);
     qcMesh::MeshParams radial=Params(); radial.angular=qcMesh::AngularKind::None; radial.angularDegree=0;
-    const qcMesh::FoldedMesh a=StructureMeshMaker<Atom>(atom).Make(radial, oneOp);
+    const qcMesh::FoldedMesh a=StructureMeshMaker<Atom>(atom).Make(radial, oneOnAtom);
     ExpectSameMesh(*a.GetMesh(), MakeMesh(*atom, radial));
     EXPECT_FALSE(a.HasFold()) << "one direction per RadialSphere: the trivial fold";
-    EXPECT_THROW(StructureMeshMaker<Atom>(atom).Make(Params(), oneOp), std::invalid_argument) << "an angular set on an atom claims a symmetry it lacks";
-    const qcMesh::FoldedMesh e=StructureMeshMaker<Molecule>(mol).Make(Params(), oneOp);
+    EXPECT_THROW(StructureMeshMaker<Atom>(atom).Make(Params(), oneOnAtom), std::invalid_argument) << "an angular set on an atom claims a symmetry it lacks";
+    const qcMesh::FoldedMesh e=StructureMeshMaker<Molecule>(mol).Make(Params(), oneOnMolecule);
     // The identity's frame is the lab frame: the plain mesh's points and weights, less the zero-weight points a radial node at r = 0 stacks
     // on each nucleus (the symmetric build drops them: coincident points would make the fold ambiguous), and every point its own orbit.
     const qcMesh::Mesh plain=MakeMesh(*mol, Params());
@@ -601,12 +616,6 @@ std::vector<Symmetry::SymOp> PlacedOps(const std::vector<Matrix3D<double>>& W, c
     for (const auto& w : W) ops.push_back({Q*w*Transpose(Q), rvec3_t(0,0,0)});
     return ops;
 }
-struct Ops : qcMesh::SymmetrySource
-{
-    std::vector<Symmetry::SymOp> ops; bool averages=true;
-    std::vector<Symmetry::SymOp> MeshOps() const override {return ops;}
-    bool AveragesDensityOverOrbits() const override {return averages;}
-};
 const std::vector<Site> kWater={{8, rvec3_t(0,0,0.12)}, {1, rvec3_t(0,1.43,-0.98)}, {1, rvec3_t(0,-1.43,-0.98)}};       // C2v: C2 along z, yz plane
 const std::vector<Matrix3D<double>> kC2v={Diag(1,1,1), Diag(-1,-1,1), Diag(-1,1,1), Diag(1,-1,1)};
 std::vector<Matrix3D<double>> D2h()
@@ -671,7 +680,7 @@ TEST(MolecularPointGroupMesh, TheDecksOrientationDoesNotReachTheIntegral)
     auto aligned=Placed(kWater, I);
     const rvec3_t shift(0.4,-1.1,2.3);
     auto rotated=Placed(kWater, kQ, shift);
-    Ops a, r; a.ops=PlacedOps(kC2v, I); r.ops=PlacedOps(kC2v, kQ);
+    const qcMesh::MeshSymmetry a=Imposed(*aligned, PlacedOps(kC2v, I)), r=Imposed(*rotated, PlacedOps(kC2v, kQ));
     const qcMesh::FoldedMesh qa=StructureMeshMaker<Molecule>(aligned).Make(mp, a);
     const qcMesh::FoldedMesh qr=StructureMeshMaker<Molecule>(rotated).Make(mp, r);
     const double Ea=Integral(*qa.GetMesh(), *aligned, I), Er=Integral(*qr.GetMesh(), *rotated, kQ, shift);
@@ -691,7 +700,7 @@ TEST(MolecularPointGroupMesh, SF6UnderD2hInAnyOrientation)
 {
     qcMesh::MeshParams mp=Params(); mp.angularDegree=17;
     auto mol=Placed(SF6(), kQ, rvec3_t(1.0,2.0,3.0));
-    Ops s; s.ops=PlacedOps(D2h(), kQ);
+    const qcMesh::MeshSymmetry s=Imposed(*mol, PlacedOps(D2h(), kQ));
     const qcMesh::FoldedMesh q=StructureMeshMaker<Molecule>(mol).Make(mp, s);
     ExpectAnOrbitConsistentFold(q);
     EXPECT_LT(q.NumOrbits(), q.size()/5) << "D2h's 8 ops: most orbits are full (short ones lie on the planes)";
@@ -708,7 +717,7 @@ TEST(MolecularPointGroupMesh, SF6OnARaisedMeshPassesItsOrbitWeightCheck)
 {
     qcMesh::MeshParams mp=Params(); mp.nRadial=160; mp.angularDegree=47;
     auto mol=Placed(SF6(), kQ, rvec3_t(1.0,2.0,3.0));
-    Ops s; s.ops=PlacedOps(D2h(), kQ);
+    const qcMesh::MeshSymmetry s=Imposed(*mol, PlacedOps(D2h(), kQ));
     const qcMesh::FoldedMesh q=StructureMeshMaker<Molecule>(mol).Make(mp, s);   // the maker's own check (normalized by r / R_min) is the gate
     ExpectAnOrbitConsistentFold(q);
     EXPECT_LT(q.NumOrbits(), q.size()/5) << "D2h's 8 ops fold it";
@@ -722,18 +731,18 @@ TEST(MolecularPointGroupMesh, TheFoldFilesItsOrbitsIntoTheCallersScope)
     namespace rpt=qchem::report;
     rpt::Begin("FoldReport", "2026-12-10T00:00:00");
     auto mol=Placed(kWater, kQ, rvec3_t(1.0,2.0,3.0));
-    Ops s; s.ops=PlacedOps(kC2v, kQ);
+    const qcMesh::MeshSymmetry s=Imposed(*mol, PlacedOps(kC2v, kQ));
     qcMesh::MeshParams mp=Params(); mp.angularDegree=11;   // a Lebedev rule that carries C2v (degrees 7 and 8 do not)
     const qcMesh::FoldedMesh q=[&]{ rpt::Scope c("molecule"); return StructureMeshMaker<Molecule>(mol).Make(mp, s); }();
     const auto cell=std::make_shared<UnitCell>(6.0); cell->AddAtom(1, rvec3_t(0,0,0)); cell->AddAtom(1, rvec3_t(0.5,0.5,0.5));
     const CrystalImposition imp=ResolveImposition(Lattice_3D(*cell, ivec3_t(1,1,1)), {.imposeSymmetry=true});
     qcMesh::MeshParams uni; uni.nUniform=6;
-    const qcMesh::FoldedMesh c=[&]{ rpt::Scope sc("cell"); return StructureMeshMaker<UnitCell>(cell).Make(uni, imp); }();
+    const qcMesh::FoldedMesh c=[&]{ rpt::Scope sc("cell"); return StructureMeshMaker<UnitCell>(cell).Make(uni, {.mesh=imp.meshGroup, .density=imp.averagedGroup}); }();
     const auto doc=rpt::CurrentRunReport();       // COPY before End (End moves the doc out)
     rpt::End();
-    EXPECT_EQ(doc.at("molecule").at("foldOps").get<long>(), long(s.ops.size())) << doc.dump();
+    EXPECT_EQ(doc.at("molecule").at("foldOps").get<long>(), long(s.density->NumOps())) << doc.dump();
     EXPECT_EQ(doc.at("molecule").at("orbits").get<long>(), long(q.NumOrbits()));
-    EXPECT_EQ(doc.at("cell").at("foldOps").get<long>(), long(imp.MeshOps().size())) << doc.dump();
+    EXPECT_EQ(doc.at("cell").at("foldOps").get<long>(), long(imp.averagedGroup->NumOps())) << doc.dump();
     EXPECT_EQ(doc.at("cell").at("orbits").get<long>(), long(c.NumOrbits()));
     EXPECT_FALSE(doc.contains("orbits")) << "the fold chose a key of its own, or wrote at the root";
 }
@@ -743,33 +752,63 @@ TEST(MolecularPointGroupMesh, NH3UnderCsAndItsC3Refused)
 {
     const qcMesh::MeshParams mp=SymParams();
     auto mol=Placed(NH3(), kQ);
-    Ops cs; cs.ops=PlacedOps({Diag(1,1,1), Diag(-1,1,1)}, kQ);
+    const qcMesh::MeshSymmetry cs=Imposed(*mol, PlacedOps({Diag(1,1,1), Diag(-1,1,1)}, kQ));
     ExpectAnOrbitConsistentFold(StructureMeshMaker<Molecule>(mol).Make(mp, cs));
     const Matrix3D<double> C3=Rotation(rvec3_t(0,0,1), 2*M_PI/3);
-    Ops c3v; c3v.ops=PlacedOps({Diag(1,1,1), C3, C3*C3}, kQ);
+    const qcMesh::MeshSymmetry c3v=Imposed(*mol, PlacedOps({Diag(1,1,1), C3, C3*C3}, kQ));
     try { StructureMeshMaker<Molecule>(mol).Make(mp, c3v); ADD_FAILURE() << "a C3 was accepted"; }
     catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find("D2h type"), std::string::npos) << e.what(); }
 }
 
-// A free run gets the same invariant mesh, unfolded; a geometry that carries the ops only roughly, an op with a translation or a spin
-// action, and a non-closed set are refused.
+// A free run gets the same invariant mesh, unfolded; a geometry that carries the group only roughly and a group that flips spins are refused by the
+// maker, an op with a translation and a non-closed set by the group.
 TEST(MolecularPointGroupMesh, FreeRunsAndRefusals)
 {
     const qcMesh::MeshParams mp=SymParams();
     auto mol=Placed(kWater, kQ);
-    Ops fold, free; fold.ops=free.ops=PlacedOps(kC2v, kQ); free.averages=false;
+    const qcMesh::MeshSymmetry fold=Imposed(*mol, PlacedOps(kC2v, kQ)), free{.mesh=fold.mesh};
     const qcMesh::FoldedMesh qf=StructureMeshMaker<Molecule>(mol).Make(mp, fold), qn=StructureMeshMaker<Molecule>(mol).Make(mp, free);
     EXPECT_FALSE(qn.HasFold());
     ExpectSameMesh(*qn.GetMesh(), *qf.GetMesh());
 
     std::vector<Site> bent=kWater; bent[1].R.y+=1e-6;
     EXPECT_THROW(StructureMeshMaker<Molecule>(Placed(bent, kQ)).Make(mp, fold), std::invalid_argument) << "the geometry does not carry the mirror";
-    Ops shifted=fold; shifted.ops[1].tau=rvec3_t(0.1,0,0);
-    EXPECT_THROW(StructureMeshMaker<Molecule>(mol).Make(mp, shifted), std::invalid_argument) << "a point-group op has no translation";
-    Ops magnetic=fold; magnetic.ops[1].sigma=Symmetry::SpinAction::Flip;
-    EXPECT_THROW(StructureMeshMaker<Molecule>(mol).Make(mp, magnetic), std::invalid_argument) << "no molecular Shubnikov imposition";
-    Ops open; open.ops=PlacedOps({Diag(1,1,1), Diag(-1,-1,1), Diag(-1,1,1)}, kQ);
-    EXPECT_ANY_THROW(StructureMeshMaker<Molecule>(mol).Make(mp, open)) << "not a group";
+    std::vector<Symmetry::SymOp> shifted=PlacedOps(kC2v, kQ), magnetic=shifted;
+    shifted[1].tau=rvec3_t(0.1,0,0);
+    EXPECT_FALSE(GroupOf(*mol, shifted)) << "a point-group op has no translation";
+    for (size_t k : {2,3}) magnetic[k].sigma=Symmetry::SpinAction::Flip;   // both mirrors: a group
+    EXPECT_THROW(StructureMeshMaker<Molecule>(mol).Make(mp, Imposed(*mol, magnetic)), std::invalid_argument) << "no molecular Shubnikov imposition";
+    EXPECT_FALSE(GroupOf(*mol, PlacedOps({Diag(1,1,1), Diag(-1,-1,1), Diag(-1,1,1)}, kQ))) << "not a group";
+}
+
+// The mesh has one group and the density may have another, a part of it: the points are then sorted by the density's, on the same mesh.
+TEST(MolecularPointGroupMesh, TheDensitysGroupMayBeAPartOfTheMeshs)
+{
+    const qcMesh::MeshParams mp=SymParams();
+    auto mol=Placed(kWater, kQ, rvec3_t(0.4,-1.1,2.3));
+    const StructureMeshMaker<Molecule> maker(mol);
+    const Symmetry::StructureSymmetryPtr C2v=Imposed(*mol, PlacedOps(kC2v, kQ)).mesh, Cs=Imposed(*mol, PlacedOps({kC2v[0], kC2v[2]}, kQ)).mesh;
+    const qcMesh::FoldedMesh whole=maker.Make(mp, {.mesh=C2v, .density=C2v}), part=maker.Make(mp, {.mesh=C2v, .density=Cs});
+    ExpectSameMesh(*part.GetMesh(), *whole.GetMesh());
+    ExpectAnOrbitConsistentFold(part);
+    EXPECT_GT(part.NumOrbits(), whole.NumOrbits());
+    EXPECT_LT(part.NumOrbits(), part.size());
+    // The mirror across the molecule's plane alone: a function odd under the other mirror keeps its values.
+    rvec_t odd(part.size());
+    for (size_t i=0;i<odd.size();i++) odd[i]=(Transpose(kQ)*(part.GetMesh()->Points()[i]-rvec3_t(0.4,-1.1,2.3))).y;
+    const rvec_t before=odd;
+    part.Symmetrize(odd);
+    double moved=0.0, largest=0.0;
+    for (size_t i=0;i<odd.size();i++)
+    {
+        const double scale=std::max(1.0, norm(part.GetMesh()->Points()[i]));
+        moved=qchem::NanMax(moved, std::abs(odd[i]-before[i])/scale); largest=qchem::NanMax(largest, std::abs(before[i])/scale);
+    }
+    EXPECT_GT(largest, 0.5);
+    EXPECT_LT(moved, 1e-12);
+
+    EXPECT_THROW((void)maker.Make(mp, {.mesh=Cs, .density=C2v}), std::invalid_argument) << "a mesh with less symmetry than the density";
+    EXPECT_THROW((void)maker.Make(mp, {.density=C2v}),           std::invalid_argument) << "a plain mesh";
 }
 
 // Which angular rules carry the frame's reflections: every Lebedev rule from degree 9 up (the molecular entry rung is 29); the 24- and
@@ -777,7 +816,7 @@ TEST(MolecularPointGroupMesh, FreeRunsAndRefusals)
 TEST(MolecularPointGroupMesh, EveryLebedevRuleFromDegree9CarriesTheFrame)
 {
     auto mol=Placed({{8, rvec3_t(0,0,0)}}, Diag(1,1,1));
-    Ops s; s.ops=PlacedOps(D2h(), Diag(1,1,1));
+    const qcMesh::MeshSymmetry s=Imposed(*mol, PlacedOps(D2h(), Diag(1,1,1)));
     for (int d : {9,11,15,17,19,21,23,29,31,35,53,65})
     {
         qcMesh::MeshParams mp=Params(); mp.angularDegree=d;
@@ -877,18 +916,18 @@ TEST(MolecularPointGroupMesh, TheRepresentativesServeAnInvariantIntegrand)
     const rvec3_t shift(0.4,-1.1,2.3);
     {
         auto mol=Placed(kWater, kQ, shift);
-        Ops s; s.ops=PlacedOps(kC2v, kQ);
+        const qcMesh::MeshSymmetry s=Imposed(*mol, PlacedOps(kC2v, kQ));
         ExpectTheRepresentativesServeAnInvariantIntegrand(StructureMeshMaker<Molecule>(mol).Make(SymParams(), s), *mol, kQ, shift, "H2O C2v");
     }
     {
         auto mol=Placed(CH4(), kQ, shift);
-        Ops s; s.ops=PlacedOps(kD2, kQ);
+        const qcMesh::MeshSymmetry s=Imposed(*mol, PlacedOps(kD2, kQ));
         ExpectTheRepresentativesServeAnInvariantIntegrand(StructureMeshMaker<Molecule>(mol).Make(SymParams(), s), *mol, kQ, shift, "CH4 D2");
     }
     {
         qcMesh::MeshParams mp=Params(); mp.angularDegree=17;
         auto mol=Placed(SF6(), kQ, shift);
-        Ops s; s.ops=PlacedOps(D2h(), kQ);
+        const qcMesh::MeshSymmetry s=Imposed(*mol, PlacedOps(D2h(), kQ));
         ExpectTheRepresentativesServeAnInvariantIntegrand(StructureMeshMaker<Molecule>(mol).Make(mp, s), *mol, kQ, shift, "SF6 D2h");
     }
 }
@@ -1003,13 +1042,13 @@ TEST(MolecularPointGroupMesh, TheFoldedPoissonIsTheFullOneOnAnInvariantCharge)
     const rvec3_t shift(0.4,-1.1,2.3);
     {
         auto mol=Placed(kWater, kQ, shift);
-        Ops s; s.ops=PlacedOps(kC2v, kQ);
+        const qcMesh::MeshSymmetry s=Imposed(*mol, PlacedOps(kC2v, kQ));
         ExpectTheFoldedPoissonIsTheFullOne(StructureMeshMaker<Molecule>(mol).Make(SymParams(), s), SymParams(), *mol, kQ, shift, "H2O C2v");
     }
     {
         qcMesh::MeshParams mp=Params(); mp.angularDegree=17;
         auto mol=Placed(SF6(), kQ, shift);
-        Ops s; s.ops=PlacedOps(D2h(), kQ);
+        const qcMesh::MeshSymmetry s=Imposed(*mol, PlacedOps(D2h(), kQ));
         ExpectTheFoldedPoissonIsTheFullOne(StructureMeshMaker<Molecule>(mol).Make(mp, s), mp, *mol, kQ, shift, "SF6 D2h");
     }
     {
@@ -1071,7 +1110,7 @@ TEST(MolecularPointGroupMesh, AnSSFPartitionBuildsTheInvariantN2MeshUnderD2h)
             qcMesh::MeshParams mp=Params(); mp.nRadial=80; mp.mhl_m=3; mp.angularDegree=29;
             mp.partition.cell=cell; mp.partition.normalisation=norm;
             auto mol=Placed({Site{7, rvec3_t(-1.035,0,0)}, Site{7, rvec3_t(1.035,0,0)}}, kQ, rvec3_t(1.0,2.0,3.0));
-            Ops s; s.ops=PlacedOps(D2h(), kQ);
+            const qcMesh::MeshSymmetry s=Imposed(*mol, PlacedOps(D2h(), kQ));
             qcMesh::FoldedMesh q;
             ASSERT_NO_THROW(q=StructureMeshMaker<Molecule>(mol).Make(mp, s)) << "cell " << int(cell) << ", normalisation " << int(norm);
             ExpectAnOrbitConsistentFold(q);
@@ -1090,7 +1129,7 @@ TEST(MolecularPointGroupMesh, AnInvariantMeshWhoseOuterRadialSphereIsAt5e7BohrBu
     double rMax=0.0; for (size_t i=0; i<rad.size(); i++) rMax=std::max(rMax, rad.R()[i]);
     ASSERT_GT(rMax, 1e7) << "the recipe no longer reaches the regime the gate is about";
     auto mol=Placed({Site{7, rvec3_t(-1.035,0,0)}, Site{7, rvec3_t(1.035,0,0)}}, kQ, rvec3_t(1.0,2.0,3.0));
-    Ops s; s.ops=PlacedOps(D2h(), kQ);   // imposed: the fold is built from the matched images too
+    const qcMesh::MeshSymmetry s=Imposed(*mol, PlacedOps(D2h(), kQ));   // imposed: the fold is built from the matched images too
     qcMesh::FoldedMesh q;
     ASSERT_NO_THROW(q=StructureMeshMaker<Molecule>(mol).Make(mp, s));
     ExpectAnOrbitConsistentFold(q);

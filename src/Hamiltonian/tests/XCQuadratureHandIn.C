@@ -44,7 +44,7 @@ void BuildOn(const UnitCell& cell, const qcMesh::MeshParams& mesh, const Hamilto
     const auto maker=MakeMeshMaker(lat.GetUnitCell());
     std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::GPWFactory(lat, mol, maker, {.densityEcut=8.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()}));
     Hamiltonian::CoulombFitSlot<dcmplx> coulombFit;
-    const qcMesh::NoSymmetry none;
+    const qcMesh::MeshSymmetry none;
     std::unique_ptr<Hamiltonian::cHamiltonian> ham(Hamiltonian::Factory(SpinGroup::UnPolarized, lat.GetStructure(), bs.get(), coulombFit, 4.0,
         Pseudopotential::PseudopotentialSet::Get("gth-lda-valence"), mesh, *maker, none, Hamiltonian::XCRoute(Hamiltonian::VxcFit::Delta), {}, {}, {}, given).hamiltonian);
 }
@@ -90,6 +90,26 @@ TEST(XCQuadratureHandIn, AnotherMeshRecipeThrows)
     ASSERT_TRUE(q);
     try {BuildOn(cell, Becke(21), {.xcQuadrature=q}); ADD_FAILURE() << "another recipe was accepted";}
     catch (const std::logic_error& e) {EXPECT_NE(std::string(e.what()).find("recipe"), std::string::npos) << e.what();}
+}
+
+// Another symmetry is another quadrature, and each of its two groups counts on its own: the points are those of the mesh's group, and the
+// density is averaged over the other.  A run that keeps its quadrature asks the same question (\c XCQuadratureDiffers).
+TEST(XCQuadratureHandIn, AnotherSymmetryDiffersInTheMeshOrInTheAverage)
+{
+    const UnitCell cell=Si();
+    const Lattice_3D lat(cell, ivec3_t(1,1,1));
+    const auto maker=MakeMeshMaker(cell);
+    const Hamiltonian::XCRoute delta(Hamiltonian::VxcFit::Delta);
+    const auto whole=lat.SymmetryUnder(lat.GetSpaceGroup().Ops()), again=lat.SymmetryUnder(lat.GetSpaceGroup().Ops()), one=lat.SymmetryUnder({{Matrix3D<double>(1,0,0,0,1,0,0,0,1), rvec3_t(0,0,0)}});
+    ASSERT_GT(whole->NumOps(), one->NumOps());
+    const auto q=Hamiltonian::MakeXCQuadrature(Becke(), delta, {}, *maker, {.mesh=whole, .density=whole}, "the test");
+    ASSERT_TRUE(q);
+    const auto differs=[&](const qcMesh::MeshSymmetry& s) {return Hamiltonian::XCQuadratureDiffers(*q, Becke(), delta, {}, *maker, s);};
+    EXPECT_EQ(differs({.mesh=again, .density=again}), "") << "the same operations in another object are the same group";
+    EXPECT_NE(differs({.mesh=one,   .density=whole}).find("the symmetry ops differ"),       std::string::npos);
+    EXPECT_NE(differs({.mesh=whole, .density=one  }).find("the density averaging differs"), std::string::npos);
+    EXPECT_NE(differs({.mesh=whole}).find("the density averaging differs"),                 std::string::npos) << "averaged against not averaged";
+    EXPECT_NE(differs(qcMesh::NoSymmetry()).find("the symmetry ops differ"),                std::string::npos);
 }
 
 // The raster route builds no quadrature, so there is nothing to hand in.

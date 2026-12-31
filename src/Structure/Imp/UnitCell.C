@@ -406,12 +406,22 @@ Symmetry::Lattice_3D::SpaceGroup UnitCell::DetectSpaceGroup(double tolLength) co
     const double angle=tolLength/std::max(1.0, GetMaximumCellEdge());
     return DetectClosed(*this, Symmetry::GroupTolerance{.length=tolLength, .angle=angle}).first;
 }
+//! The atoms as the symmetry library takes them: a species each, and the places along the lattice vectors.
+static std::pair<std::vector<int>, std::vector<rvec3_t>> FractionalAtoms(const UnitCell& cell)
+{
+    std::pair<std::vector<int>, std::vector<rvec3_t>> atoms;
+    for (const Site& a : static_cast<const Structure&>(cell).Sites()) {atoms.first.push_back(a.Z); atoms.second.push_back(cell.ToFractional(a.R));}
+    return atoms;
+}
 Symmetry::StructureSymmetry::Detected UnitCell::DetectSymmetry(const std::vector<Symmetry::SymOp>& ops, double tolLength) const
 {
-    std::vector<int>     Z;
-    std::vector<rvec3_t> f;
-    for (const Site& a : static_cast<const Structure&>(*this).Sites()) {Z.push_back(a.Z); f.push_back(ToFractional(a.R));}
+    const auto [Z, f]=FractionalAtoms(*this);
     return Symmetry::StructureSymmetry::Detect(GetCellMatrix(), Z, f, ops, tolLength);
+}
+Symmetry::StructureSymmetry::Detected UnitCell::DetectSymmetry(const Symmetry::StructureSymmetry& group, double tolLength) const
+{
+    const auto [Z, f]=FractionalAtoms(*this);
+    return group.At(GetCellMatrix(), Z, f, tolLength);
 }
 
 void UnitCell::Save(StateSink& s) const

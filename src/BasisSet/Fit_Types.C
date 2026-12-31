@@ -29,7 +29,7 @@ export namespace qchem::BasisSet
 //! \c fold when the run imposes symmetry (empty = free run).  This is what the DELTA-fit XC route consumes
 //! -- a pure quadrature, deliberately NOT a fit basis.
 //! Produced by the run point's \c qcMesh::MeshMaker (V-MESH-FACTORY §4.1): the low-level mesh work (grid build, invariance under the
-//! imposed ops, fold preparation) is the maker's, over the geometry it owns, with the ops from the run's \c qcMesh::SymmetrySource -- not the basis's, and not
+//! imposed ops, fold preparation) is the maker's, over the geometry it owns, under the groups of the run's \c qcMesh::MeshSymmetry -- not the basis's, and not
 //! the Hamiltonian assembly's, which only hands the result to the δ basis and the XC term.
 //!
 //! ★ **IT IS NOW `qcMesh::FoldedMesh` (2026-09-08), and the alias is the point.**  This was four loose

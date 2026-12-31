@@ -32,6 +32,8 @@ public:
     std::vector<rmat3_t> Strains() const override;
     double LargestMiss(const std::vector<rvec3_t>& positions) const override;
 
+    Detected             At                (const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol) const override;
+    bool                 SameOperations    (const StructureSymmetry& other) const override;
     StructureSymmetryPtr SpinPreserving    () const override;
     StructureSymmetryPtr WithoutTranslation() const override;
     StructureSymmetryPtr KeepingKMesh      (const ivec3_t& N, const rvec3_t& shift) const override;
@@ -40,6 +42,8 @@ public:
     std::shared_ptr<const StarGroup> MakeStarGroup() const override {return std::make_shared<const StarGroup>(itsOps);}
     Lattice_3D::IBZMesh  IrreducibleKPoints(const ivec3_t& N, const rvec3_t& shift) const override;
     Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> RelatedPoints(const std::vector<rvec3_t>& points, double tol) const override;
+    WeightedPoints WithAllImages(const std::vector<rvec3_t>& points, const std::vector<double>& weights, double tol) const override;
+    std::string    WhyChanged   (const Representation<double>& functions, const rsmat_t& M, double tol) const override;
 
 private:
     //! For each operation, how many of \a points it takes to a place where there is none.
@@ -161,6 +165,19 @@ bool StructureSymmetryImp::IsClosed() const
             if (std::ranges::none_of(candidates, [&](size_t k) {return itsOps[k].sigma==s && same(R, itsRotations[k]);})) return false;
         }
     return true;
+}
+
+//------------------------------------------------------------------------------------------------------------------------------------
+StructureSymmetry::Detected StructureSymmetryImp::At(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol) const
+{
+    return itsPeriodic ? Detect(A, species, positions, itsOps, tol) : Detect(species, positions, itsOps, tol);
+}
+
+bool StructureSymmetryImp::SameOperations(const StructureSymmetry& other) const
+{
+    const auto* o=dynamic_cast<const StructureSymmetryImp*>(&other);
+    if (!o) throw std::logic_error("StructureSymmetry::SameOperations: a group that qcSymmetry did not make");
+    return o==this || std::ranges::equal(itsOps, o->itsOps, [](const SymOp& a, const SymOp& b) {return a.sigma==b.sigma && SameSpatial(a, b);});
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------
@@ -303,6 +320,93 @@ std::vector<int> StructureSymmetryImp::CountMissed(const std::vector<rvec3_t>& p
     std::vector<int> missed(NumOps(), 0);
     for (size_t k=0; k<NumOps(); k++) for (const rvec3_t& p : points) if (index.Find(itsOps[k].W*p+itsOps[k].tau)<0) missed[k]++;
     return missed;
+}
+
+namespace
+{
+
+double Wrap01(double x) {const double r=x-std::floor(x); return r<1.0 ? r : 0.0;}
+
+//! The points of a set that grows, found by their place: buckets of 1/64 or more, wider than twice the tolerance, so a search visits the 27 around a place.  In a crystal the
+//! buckets wrap.  In a molecule two buckets may share a key, which costs a comparison and no more: the distance decides.
+class GrowingPoints
+{
+public:
+    GrowingPoints(double tol, bool periodic) : itsTol(tol), itsPeriodic(periodic) {while (itsNb>1 && 1.0/double(itsNb)<=2.0*tol) itsNb/=2;}
+    int Find(const std::vector<rvec3_t>& pts, const rvec3_t& q) const
+    {
+        const long long bx=Bucket(q.x), by=Bucket(q.y), bz=Bucket(q.z);
+        for (int dx=-1; dx<=1; ++dx)
+        for (int dy=-1; dy<=1; ++dy)
+        for (int dz=-1; dz<=1; ++dz)
+        {
+            const auto it=itsBuckets.find(Key(Beside(bx,dx), Beside(by,dy), Beside(bz,dz)));
+            if (it==itsBuckets.end()) continue;
+            for (int i : it->second)
+            {
+                const double ex=Apart(pts[i].x, q.x), ey=Apart(pts[i].y, q.y), ez=Apart(pts[i].z, q.z);
+                if (ex*ex+ey*ey+ez*ez<=itsTol*itsTol) return i;
+            }
+        }
+        return -1;
+    }
+    void Insert(const rvec3_t& p, int index) {itsBuckets[Key(Bucket(p.x), Bucket(p.y), Bucket(p.z))].push_back(index);}
+private:
+    double    Apart (double a, double b) const {const double d=std::fabs(a-b); return !itsPeriodic || d<=0.5 ? d : 1.0-d;}
+    long long Bucket(double x) const {return itsPeriodic ? (long long)(x*double(itsNb))%itsNb : (long long)std::floor(x*double(itsNb));}
+    long long Beside(long long b, int d) const {return itsPeriodic ? (b+d+itsNb)%itsNb : b+d;}
+    long long Key(long long bx, long long by, long long bz) const {return (bx*itsNb+by)*itsNb+bz;}
+
+    double    itsTol;
+    bool      itsPeriodic;
+    long long itsNb=64;
+    std::unordered_map<long long, std::vector<int>> itsBuckets;
+};
+
+} //anon
+
+WeightedPoints StructureSymmetryImp::WithAllImages(const std::vector<rvec3_t>& points, const std::vector<double>& weights, double tol) const
+{
+    if (points.size()!=weights.size())
+        throw std::invalid_argument("StructureSymmetry::WithAllImages: "+std::to_string(weights.size())+" weights for "+std::to_string(points.size())+" points");
+    if (!(tol>0.0)) throw std::invalid_argument("StructureSymmetry::WithAllImages: the tolerance must be positive");
+    auto home=[&](const rvec3_t& f) {return itsPeriodic ? rvec3_t(Wrap01(f.x), Wrap01(f.y), Wrap01(f.z)) : f;};
+    const double share=1.0/double(NumOps());
+    WeightedPoints all;
+    GrowingPoints  index(tol, itsPeriodic);
+    for (size_t i=0; i<points.size(); i++)
+    {
+        const rvec3_t p=home(points[i]);
+        for (const SymOp& op : itsOps)
+        {
+            const rvec3_t image=home(op.W*p+op.tau);
+            if (const int j=index.Find(all.points, image); j>=0) {all.weights[size_t(j)]+=share*weights[i]; continue;}
+            index.Insert(image, int(all.points.size()));
+            all.points .push_back(image);
+            all.weights.push_back(share*weights[i]);
+        }
+    }
+    return all;
+}
+
+//------------------------------------------------------------------------------------------------------------------------------------
+// The functions of a molecule are written about the centre of its atoms, and so are the operations that they know.
+std::string StructureSymmetryImp::WhyChanged(const Representation<double>& functions, const rsmat_t& M, double tol) const
+{
+    for (size_t k=0; k<NumOps(); k++)
+    {
+        const std::string which="operation "+std::to_string(k)+": ";
+        const SymOp op= itsPeriodic ? itsOps[k] : SymOp{itsOps[k].W, rvec3_t(0,0,0), itsOps[k].sigma};
+        try
+        {
+            const rmat_t image=functions.Image(op, M);
+            double largest=0.0;
+            for (size_t i=0; i<M.rows(); i++) for (size_t j=0; j<M.rows(); j++) largest=NanMax(largest, std::fabs(image(i,j)-M(i,j)));
+            if (!(largest<=tol)) {std::ostringstream os; os<<which<<"it changes an element by "<<largest; return os.str();}
+        }
+        catch (const std::logic_error& e) {return which+"the functions do not know it ("+e.what()+")";}
+    }
+    return {};
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------

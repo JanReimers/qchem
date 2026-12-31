@@ -21,7 +21,7 @@ import qchem.Mesh.SitePartition;
 import qchem.Matrix3D;        // Invert / Transpose (the cell's interplanar floor, as the build computes it)
 import qchem.Types;
 import qchem.Structure.MeshFactory;
-import qchem.Symmetry.SymOp;   // the orbit route's ops
+import qchem.Symmetry.StructureSymmetry;   // the orbit route's group
 import qchem.Reporting;        // the orbit route's report keys (sitePartitionComputed / sitePartitionRoute)
 import qchem.Json;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
@@ -74,13 +74,11 @@ double DPlane(const UnitCell& c)
     Matrix3D<double> Minv=Invert(Transpose(A)*A);
     return 1.0/std::sqrt(std::max(Minv(0,0),std::max(Minv(1,1),Minv(2,2))));
 }
-//! The structure's own space-group ops, fractional.
-std::vector<Symmetry::SymOp> OpsOf(const UnitCell& c)
+//! The structure's own space group.
+Symmetry::StructureSymmetryPtr GroupOf(const UnitCell& c)
 {
-    Lattice_3D lat(c, ivec3_t(1,1,1));
-    std::vector<Symmetry::SymOp> ops;
-    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
-    return ops;
+    const Lattice_3D lat(c, ivec3_t(1,1,1));
+    return lat.SymmetryUnder(lat.GetSpaceGroup().Ops());
 }
 //! The shares as a dense (point, site) table, from the CSR record: integrate an indicator field per point.
 std::vector<std::vector<double>> Dense(const qcMesh::SiteShares& sh)
@@ -238,7 +236,7 @@ TEST(SitePartition, AOneAtomCellsShareIsOneWithNoGather)
         EXPECT_LT(worst, mp.beckeEps);
 
         const report::Run run("SitePartitionOneAtom");
-        const auto part=MakeSitePartition(c, mp, OpsOf(c));
+        const auto part=MakeSitePartition(c, mp, GroupOf(c));
         EXPECT_NE(part->Describe().find("one atom in the cell"), std::string::npos) << part->Describe();
         const qcMesh::SiteShares sh=part->Shares(pts);
         EXPECT_EQ(sh.NSites(), 1u);
@@ -304,12 +302,12 @@ UnitCell MnOAFM2()
 }
 //! The partition's shares at \a pts with and without \a ops, and how many points the ops-route computed (its report key).
 struct TwoRoutes {qcMesh::SiteShares full, withOps; long computed=0; std::string route;};
-TwoRoutes BothRoutes(const UnitCell& c, const rvec3vec_t& pts, const std::vector<Symmetry::SymOp>& ops)
+TwoRoutes BothRoutes(const UnitCell& c, const rvec3vec_t& pts, const Symmetry::StructureSymmetryPtr& group)
 {
     TwoRoutes t;
     t.full=MakeSitePartition(c, qcMesh::BeckeXCParams())->Shares(pts);
     const report::Run run("SitePartitionOrbitRoute");
-    t.withOps=MakeSitePartition(c, qcMesh::BeckeXCParams(), ops)->Shares(pts);
+    t.withOps=MakeSitePartition(c, qcMesh::BeckeXCParams(), group)->Shares(pts);
     t.computed=report::CurrentRunReport()["sitePartitionComputed"].get<long>();
     t.route   =report::CurrentRunReport()["sitePartitionRoute"].get<std::string>();
     return t;
@@ -326,12 +324,12 @@ TwoRoutes BothRoutes(const UnitCell& c, const rvec3vec_t& pts, const std::vector
 TEST(SitePartition, TheOrbitRouteEqualsEveryVoxelOnTheMnOAFM2Raster)
 {
     const UnitCell c=MnOAFM2();
-    const std::vector<Symmetry::SymOp> ops=OpsOf(c);
-    ASSERT_GT(ops.size(), 1u);
+    const Symmetry::StructureSymmetryPtr group=GroupOf(c);
+    ASSERT_GT(group->NumOps(), 1u);
     const int N=20;   // the production raster is 60^3 (MnO Γ, eps 1e-5); the identity is the same claim on fewer voxels
     const rvec3vec_t pts=OnNucleiRaster(c, N);
-    const TwoRoutes t=BothRoutes(c, pts, ops);
-    std::cout << "[orbit route] MnO AFM-II " << N << "^3: " << pts.size() << " voxels, " << t.computed << " computed, " << ops.size() << " ops" << std::endl;
+    const TwoRoutes t=BothRoutes(c, pts, group);
+    std::cout << "[orbit route] MnO AFM-II " << N << "^3: " << pts.size() << " voxels, " << t.computed << " computed, " << group->NumOps() << " ops" << std::endl;
     EXPECT_LT(size_t(t.computed)*4, pts.size()) << "the orbit route computes a fraction of the voxels (measured 396 of 8000)";
     EXPECT_LT(t.withOps.MaxDeviationFrom(t.full), qcMesh::BeckeXCParams().beckeEps) << "the routes agree to the full route's image eps (measured 1.3e-8)";
     EXPECT_LT(t.withOps.MaxUnitDeviation(), 1e-12);
@@ -340,12 +338,12 @@ TEST(SitePartition, TheOrbitRouteEqualsEveryVoxelOnTheMnOAFM2Raster)
 TEST(SitePartition, TheOrbitAndFullRoutesConvergeTogetherAsTheImageEpsTightens)
 {
     const UnitCell c=MnOAFM2();
-    const std::vector<Symmetry::SymOp> ops=OpsOf(c);
+    const Symmetry::StructureSymmetryPtr group=GroupOf(c);
     const rvec3vec_t pts=OnNucleiRaster(c, 12);
     auto dev=[&](double eps)
     {
         qcMesh::MeshParams mp=qcMesh::BeckeXCParams(); mp.beckeEps=eps;
-        return MakeSitePartition(c, mp, ops)->Shares(pts).MaxDeviationFrom(MakeSitePartition(c, mp)->Shares(pts));
+        return MakeSitePartition(c, mp, group)->Shares(pts).MaxDeviationFrom(MakeSitePartition(c, mp)->Shares(pts));
     };
     const double loose=dev(1e-7), tight=dev(1e-9);
     std::cout << "[orbit route] MnO AFM-II 12^3: orbit - full " << loose << " at eps 1e-7, " << tight << " at 1e-9" << std::endl;
@@ -356,10 +354,10 @@ TEST(SitePartition, TheOrbitAndFullRoutesConvergeTogetherAsTheImageEpsTightens)
 TEST(SitePartition, TheOrbitRouteEqualsEveryVoxelOnDiamondsCommensurateRaster)
 {
     const UnitCell c=SiPrimitive();
-    const std::vector<Symmetry::SymOp> ops=OpsOf(c);
-    ASSERT_EQ(ops.size(), 48u);
+    const Symmetry::StructureSymmetryPtr group=GroupOf(c);
+    ASSERT_EQ(group->NumOps(), 48u);
     const rvec3vec_t pts=OnNucleiRaster(c, 16);   // the glide 1/4 is 4 voxels
-    const TwoRoutes t=BothRoutes(c, pts, ops);
+    const TwoRoutes t=BothRoutes(c, pts, group);
     EXPECT_LT(size_t(t.computed)*8, pts.size()) << "48 ops: the orbit route computes a small fraction (measured 127 of 4096)";
     EXPECT_LT(t.withOps.MaxDeviationFrom(t.full), qcMesh::BeckeXCParams().beckeEps) << "measured 3.7e-8";
 }
@@ -375,10 +373,10 @@ TEST(SitePartition, TheOrbitRouteEqualsEveryVoxelInAHexagonalCell)
     UnitCell c(A);
     c.AddAtom(12, {1.0/3,2.0/3,0.25});
     c.AddAtom(12, {2.0/3,1.0/3,0.75});
-    const std::vector<Symmetry::SymOp> ops=OpsOf(c);
-    ASSERT_EQ(ops.size(), 24u);
+    const Symmetry::StructureSymmetryPtr group=GroupOf(c);
+    ASSERT_EQ(group->NumOps(), 24u);
     const rvec3vec_t pts=OnNucleiRaster(c, 12);
-    const TwoRoutes t=BothRoutes(c, pts, ops);
+    const TwoRoutes t=BothRoutes(c, pts, group);
     EXPECT_LT(size_t(t.computed)*8, pts.size()) << t.route;
     EXPECT_LT(t.withOps.MaxDeviationFrom(t.full), qcMesh::BeckeXCParams().beckeEps);
 }
@@ -386,9 +384,9 @@ TEST(SitePartition, TheOrbitRouteEqualsEveryVoxelInAHexagonalCell)
 TEST(SitePartition, ARasterTheOpsDoNotMapOntoItselfTakesEveryVoxel)
 {
     const UnitCell c=SiPrimitive();
-    const std::vector<Symmetry::SymOp> ops=OpsOf(c);
+    const Symmetry::StructureSymmetryPtr group=GroupOf(c);
     const rvec3vec_t pts=OnNucleiRaster(c, 15);   // diamond's glide 1/4 is 3.75 voxels: the raster is not invariant
-    const TwoRoutes t=BothRoutes(c, pts, ops);
+    const TwoRoutes t=BothRoutes(c, pts, group);
     EXPECT_EQ(size_t(t.computed), pts.size()) << "the fallback computes every voxel";
     EXPECT_EQ(t.withOps.MaxDeviationFrom(t.full), 0.0) << "the fallback IS the full route";
     EXPECT_EQ(t.route.rfind("every point: operation ", 0), 0u) << "the report names the fallback and the op that broke the raster: " << t.route;

@@ -18,7 +18,7 @@ import std.compat;
 export import qchem.Mesh.Maker;        // qcMesh::MeshMaker, Mesh, MeshParams
 export import qchem.Structure;         // Atom, Molecule
 export import qchem.UnitCell;          // UnitCell
-export import qchem.Symmetry.SymOp;    // Symmetry::SymOp (the imposed overload's op set)
+export import qchem.Symmetry.StructureSymmetry;   // the group of the invariant overloads
 import qchem.Mesh.XCPolicy;             // AngularRuleMissing: SiteAdaptedAngularRule's legitimate failure
 
 export namespace qchem
@@ -31,25 +31,25 @@ qcMesh::Mesh MakeMesh(const Molecule&, const qcMesh::MeshParams&);
 //! A periodic cell's mesh; \c mp.cellKind selects it: \c Uniform, the midpoint raster (\c mp.eCut or \c mp.nUniform per axis); \c Becke,
 //! the atom-centred periodic fuzzy-Voronoi quadrature (image series converged by magnitude screening, no radius anywhere: pin 1).
 qcMesh::Mesh MakeMesh(const UnitCell&, const qcMesh::MeshParams&);
-//! The same cell mesh made INVARIANT under \a ops (§6a imposed symmetry): site-adapted by construction for \c Becke (W2b), the generic
-//! raster group-averaged onto the op orbits for \c Uniform.  \a ops non-empty.
+//! The same cell mesh made INVARIANT under \a group (§6a imposed symmetry): site-adapted by construction for \c Becke (W2b), the generic
+//! raster given every missing image for \c Uniform.
 //! \a why is the CAUSE of the invariance, which a replaced angular recipe's warning names (imposed symmetry, or a free run's symmetric numerics).
-//! \brief The site-adapted angular sets a cell's mesh maker has built, by (degree, op set): a pure function of the maker's fixed cell, built
+//! \brief The site-adapted angular sets a cell's mesh maker has built, by (degree, group): a pure function of the maker's fixed cell, built
 //! ONCE and read by both the degree probe (\c SiteAdaptedAngularRule, the Becke climb's question) and the mesh build (lane S 2026-12-21, the
 //! LiCoO2 census: each degree's sets, an NNLS per atom orbit, were built by the probe and again by the build).  Owned by the maker, so it
 //! lives and dies with that one geometry; thread-safe (a lock around the lookup and the build).  Opaque: its contents are this module's.
 class SiteAngularSetMemo;
 std::shared_ptr<SiteAngularSetMemo> MakeSiteAngularSetMemo();
-qcMesh::Mesh MakeMesh(const UnitCell&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why,
+qcMesh::Mesh MakeMesh(const UnitCell&, const qcMesh::MeshParams&, const Symmetry::StructureSymmetry& group, qcMesh::MeshInvariance why,
                       SiteAngularSetMemo* memo=nullptr);
-//! \brief Does every site of \a cell have a positive exact invariant angular rule of degree \a L under \a ops (each site's stabilizer)?  The
+//! \brief Does every site of \a cell have a positive exact invariant angular rule of degree \a L under \a group (each site's stabilizer)?  The
 //! site-adapted Becke mesh's own construction, asked without building the mesh: a site that has none is a legitimate answer (an Outcome
 //! naming the site and the degree), which a Becke climb ends its angular axis on.  \c MakeMesh above DEMANDS the rule and throws it.
-Outcome<int, qcMesh::AngularRuleMissing> SiteAdaptedAngularRule(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops,
+Outcome<int, qcMesh::AngularRuleMissing> SiteAdaptedAngularRule(const UnitCell& cell, int L, const Symmetry::StructureSymmetry& group,
                                                                  SiteAngularSetMemo* memo=nullptr);
-//! An atom's mesh invariant under \a ops: the radial-only set (\c AngularKind::None), whose angular part is analytic, so ANY rotation about
+//! An atom's mesh invariant under \a group: the radial-only set (\c AngularKind::None), whose angular part is analytic, so ANY rotation about
 //! the atom leaves it invariant.  An angular recipe THROWS: its finite direction set would claim a symmetry it does not carry.
-qcMesh::Mesh MakeMesh(const Atom&,     const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why);
+qcMesh::Mesh MakeMesh(const Atom&,     const qcMesh::MeshParams&, const Symmetry::StructureSymmetry& group, qcMesh::MeshInvariance why);
 //! How exactly a geometry must carry its group's ops for an INVARIANT mesh (bohr), molecule or solid.  A molecule: each atom-orbit member's
 //! grid is its representative's carried by the op and centred on the member's own nucleus, so a member displaced by d from the op's image
 //! puts its points d off the images the fold matches (within kMeshMatchTol = 1e-8).  A tenth of that.  A solid: the same fold, and the
@@ -58,11 +58,11 @@ qcMesh::Mesh MakeMesh(const Atom&,     const qcMesh::MeshParams&, const std::vec
 //! NOT snapped can have an invariant mesh at all.
 inline constexpr double kMeshGeometryTol = 1e-9;
 //! A molecule's mesh invariant under its point group's ops of D2h TYPE (OOD-SOLID V-FOLD-NEUTRAL; the abelian subgroup the SALC blocking
-//! uses): \a ops Cartesian, tau = 0, acting about the molecule's centroid.  The one shared angular set is rotated into the group's frame
+//! uses), taken again from the molecule's own atoms.  The one shared angular set is rotated into the group's frame
 //! (Lebedev is octahedrally invariant there), and each atom-orbit member carries its representative's points and weights.  THROWS by name
 //! for an op outside D2h type (a C3), an angular rule the frame's reflections do not map onto itself, or a geometry that does not carry
 //! the ops to the mesh match tolerance.
-qcMesh::Mesh MakeMesh(const Molecule&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why);
+qcMesh::Mesh MakeMesh(const Molecule&, const qcMesh::MeshParams&, const Symmetry::StructureSymmetry& group, qcMesh::MeshInvariance why);
 
 //! \brief THE SITE PARTITION of a structure at \a mp's partition parameters (\c beckeOrder, \c beckeEps; \c qcMesh::MeshMaker::MakeSitePartition):
 //! the shares an atom-centred mesh at \a mp builds into its site blocks, at ANY point.  A cell: the periodic Becke partition summed over each
@@ -70,20 +70,20 @@ qcMesh::Mesh MakeMesh(const Molecule&, const qcMesh::MeshParams&, const std::vec
 //! site.  CLIENT: a quadrature with no site blocks (the uniform raster's integrated site moments, controller ruling 2026-11-28).
 std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const Atom&,     const qcMesh::MeshParams&);
 std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const Molecule&, const qcMesh::MeshParams&);
-//! A cell with \a ops (fractional \f$\{W|\tau\}\f$, the structure's own symmetry): a point set they map onto itself is computed one
+//! A cell with \a group (the structure's own symmetry; null for none): a point set it maps onto itself is computed one
 //! point per orbit and expanded through each op's site permutation (the shares are equivariant); any other point set takes every point,
 //! and the console and the caller's report scope say which route ran and why.
 std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell&, const qcMesh::MeshParams&,
-                                                              const std::vector<Symmetry::SymOp>& ops={});
+                                                              const Symmetry::StructureSymmetryPtr& group={});
 
-//! The mesh \c MakeMesh(cell, mp, ops) builds, ORBIT-FOLDED: the orbit partition (fractional, torus-metric point matching), and on a
+//! The mesh \c MakeMesh(cell, mp, group) builds, ORBIT-FOLDED: the orbit partition under \a density, \a group or a part of it (fractional, torus-metric point matching), and on a
 //! Shubnikov op set the per-op spin actions and the flip-fixed points (m = 0 there exactly).
-qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops, SiteAngularSetMemo* memo=nullptr);
+qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell&, const qcMesh::MeshParams&, const Symmetry::StructureSymmetry& group, const Symmetry::StructureSymmetry& density, SiteAngularSetMemo* memo=nullptr);
 //! An atom's radial-only mesh: one direction per RadialSphere, so every orbit is a single point -- the trivial fold.
-qcMesh::FoldedMesh MakeFoldedMesh(const Atom&,     const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops);
-//! A molecule's: the orbit partition under \a ops about its centroid; no Shubnikov tags (a spin action throws).  The partition is the one
-//! that \c MakeMesh(Molecule, ops) makes to verify the mesh, so every point is matched under every op once, not twice.
-qcMesh::FoldedMesh MakeFoldedMesh(const Molecule&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops);
+qcMesh::FoldedMesh MakeFoldedMesh(const Atom&,     const qcMesh::MeshParams&, const Symmetry::StructureSymmetry& group, const Symmetry::StructureSymmetry& density);
+//! A molecule's: the orbit partition under \a density; no Shubnikov tags (a spin action throws).  The partition is the one
+//! that \c MakeMesh(Molecule, group) makes to verify the mesh when the two groups are the same, so every point is matched under every op once, not twice.
+qcMesh::FoldedMesh MakeFoldedMesh(const Molecule&, const qcMesh::MeshParams&, const Symmetry::StructureSymmetry& group, const Symmetry::StructureSymmetry& density);
 
 //! \brief THE concrete \c qcMesh::MeshMaker: closes over one structure of concrete type \a S and builds through \c MakeMesh(const S&, mp).
 //! One class template instead of a hand-written hierarchy parallel to the structures (§2 (ii)).  The structure is DEMANDED: no null.
@@ -96,9 +96,9 @@ public:
     }
     using qcMesh::MeshMaker::Make;   // the symmetric overload, the face's template method
     qcMesh::Mesh Make(const qcMesh::MeshParams& mp) const override {return MakeMesh(*itsStructure, mp);}
-    std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const qcMesh::MeshParams& mp, const qcMesh::SymmetrySource& sym) const override
+    std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const qcMesh::MeshParams& mp, const qcMesh::MeshSymmetry& sym) const override
     {
-        if constexpr (std::is_base_of_v<UnitCell,S>) return ::qchem::MakeSitePartition(*itsStructure, mp, sym.MeshOps());
+        if constexpr (std::is_base_of_v<UnitCell,S>) return ::qchem::MakeSitePartition(*itsStructure, mp, sym.mesh);
         else                                         return ::qchem::MakeSitePartition(*itsStructure, mp);
     }
     qcMesh::MeshGeometry Geometry() const override
@@ -118,25 +118,25 @@ public:
         return g;
     }
 protected:
-    qcMesh::Mesh MakeInvariant(const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops) const override
+    qcMesh::Mesh MakeInvariant(const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group) const override
     {
-        if constexpr (std::is_base_of_v<UnitCell,S>) return MakeMesh(*itsStructure, mp, ops, qcMesh::MeshInvariance::FreeSymmetricNumerics, itsAngularSets.get());
-        else return MakeMesh(*itsStructure, mp, ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);   // the template method reaches this hook on a FREE run only
+        if constexpr (std::is_base_of_v<UnitCell,S>) return MakeMesh(*itsStructure, mp, group, qcMesh::MeshInvariance::FreeSymmetricNumerics, itsAngularSets.get());
+        else return MakeMesh(*itsStructure, mp, group, qcMesh::MeshInvariance::FreeSymmetricNumerics);   // the template method reaches this hook on a FREE run only
     }
-    qcMesh::FoldedMesh MakeFolded(const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops) const override
+    qcMesh::FoldedMesh MakeFolded(const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& mesh, const Symmetry::StructureSymmetry& density) const override
     {
-        if constexpr (std::is_base_of_v<UnitCell,S>) return MakeFoldedMesh(*itsStructure, mp, ops, itsAngularSets.get());
-        else return MakeFoldedMesh(*itsStructure, mp, ops);
+        if constexpr (std::is_base_of_v<UnitCell,S>) return MakeFoldedMesh(*itsStructure, mp, mesh, density, itsAngularSets.get());
+        else return MakeFoldedMesh(*itsStructure, mp, mesh, density);
     }
     //! Only a cell's Becke mesh is site-adapted; an atom's is radial-only, a molecule's keeps its stated rule and verifies its images.
-    Outcome<int, qcMesh::AngularRuleMissing> InvariantAngularRule(int degree, const std::vector<Symmetry::SymOp>& ops) const override
+    Outcome<int, qcMesh::AngularRuleMissing> InvariantAngularRule(int degree, const Symmetry::StructureSymmetry& group) const override
     {
-        if constexpr (std::is_base_of_v<UnitCell,S>) return SiteAdaptedAngularRule(*itsStructure, degree, ops, itsAngularSets.get());
+        if constexpr (std::is_base_of_v<UnitCell,S>) return SiteAdaptedAngularRule(*itsStructure, degree, group, itsAngularSets.get());
         else return Outcome<int, qcMesh::AngularRuleMissing>::Ok(degree);
     }
 private:
     std::shared_ptr<const S> itsStructure;
-    //! The cell's site-adapted angular sets, built once per (degree, op set) for the probe and the build alike (a cell maker only).
+    //! The cell's site-adapted angular sets, built once per (degree, group) for the probe and the build alike (a cell maker only).
     std::shared_ptr<SiteAngularSetMemo> itsAngularSets=MakeSiteAngularSetMemo();
 };
 

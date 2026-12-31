@@ -64,13 +64,11 @@ UnitCell SiPrimitive()
     return c;
 }
 
-// The imposed op set of a cell: what the site-adapted (W2b) MakeMesh(cell, mp, ops) takes.
-std::vector<SL::SymOp> Ops(const UnitCell& cell)
+// The group imposed on a cell: what the site-adapted (W2b) MakeMesh(cell, mp, group) takes.
+Symmetry::StructureSymmetryPtr GroupOf(const UnitCell& cell)
 {
-    Lattice_3D lat(cell, ivec3_t(1,1,1));
-    std::vector<SL::SymOp> ops;
-    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
-    return ops;
+    const Lattice_3D lat(cell, ivec3_t(1,1,1));
+    return lat.SymmetryUnder(lat.GetSpaceGroup().Ops());
 }
 
 //! \brief The offset of a WRAPPED mesh point from a centre, recovered modulo the lattice.
@@ -254,12 +252,12 @@ TEST(BeckeMesh, TheSiteAdaptedBuilderRefusesAnUnresolvedAngularDegree)
 {
     const UnitCell cell=SiPrimitive();
     qcMesh::MeshParams mp=Recipe(); mp.angularDegree=0;
-    EXPECT_THROW((void)MakeMesh(cell, mp, Ops(cell), qcMesh::MeshInvariance::ImposedSymmetry), std::logic_error);
+    EXPECT_THROW((void)MakeMesh(cell, mp, *GroupOf(cell), qcMesh::MeshInvariance::ImposedSymmetry), std::logic_error);
 }
 
 //---------------------------------------------------------------------------------------------------
 // The same, on the IMPOSED (site-adapted, W2b) build.  Its angular sets are built per orbit inside
-// MakeMesh(cell, mp, ops) and are not reproducible from outside, so only the RADIAL axis is asserted --
+// MakeMesh(cell, mp, group) and are not reproducible from outside, so only the RADIAL axis is asserted --
 // which is enough: the radii are what the wrapped coordinate destroyed.
 // THE ANGULAR-SET MEMO (lane S 2026-12-21, the LiCoO2 census): a cell's mesh maker builds each degree's site angular sets ONCE for the degree
 // probe (AngularRuleOn, the Becke climb's question) and the mesh build alike.  Gate: probe then build is ONE build in the W2b bucket (two
@@ -268,14 +266,14 @@ TEST(BeckeMesh, TheDegreeProbeAndTheBuildShareOneSetOfSiteAngularSets)
 {
     const UnitCell cell=SiPrimitive();
     const qcMesh::MeshParams mp=Recipe();
-    const std::vector<SL::SymOp> ops=Ops(cell);
-    const Mesh plain=MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry);   // no memo
+    const Symmetry::StructureSymmetryPtr group=GroupOf(cell);
+    const Mesh plain=MakeMesh(cell, mp, *group, qcMesh::MeshInvariance::ImposedSymmetry);   // no memo
     const auto memo=MakeSiteAngularSetMemo();
     size_t builds=0;
     {
         report::TimingWindow window("angular-set memo gate", /*driver*/false);
-        ASSERT_TRUE(SiteAdaptedAngularRule(cell, mp.angularDegree, ops, memo.get()));                     // the probe builds them
-        const Mesh shared=MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry, memo.get());     // the build reads them
+        ASSERT_TRUE(SiteAdaptedAngularRule(cell, mp.angularDegree, *group, memo.get()));                     // the probe builds them
+        const Mesh shared=MakeMesh(cell, mp, *group, qcMesh::MeshInvariance::ImposedSymmetry, memo.get());     // the build reads them
         const report::json ledger=window.Breakdown();
         const std::string W2b="setup: site-adapted angular sets (W2b)";
         builds = ledger.contains(W2b) ? ledger.at(W2b).at("calls").get<size_t>() : size_t(0);
@@ -291,11 +289,33 @@ TEST(BeckeMesh, TheDegreeProbeAndTheBuildShareOneSetOfSiteAngularSets)
     EXPECT_EQ(builds, 1u) << "the degree probe and the mesh build must share one build of the site angular sets";
 }
 
+// One memo asked for one degree under TWO groups holds two sets: the second mesh is the one its own group builds, never the first group's.
+TEST(BeckeMesh, TheMemoOfSiteAngularSetsKeepsOneSetPerGroup)
+{
+    const UnitCell cell=SiPrimitive();
+    const qcMesh::MeshParams mp=Recipe();
+    const Symmetry::StructureSymmetryPtr whole=GroupOf(cell), one=Lattice_3D(cell, ivec3_t(1,1,1)).SymmetryUnder({{Matrix3D<double>(1,0,0,0,1,0,0,0,1), rvec3_t(0,0,0)}});
+    ASSERT_GT(whole->NumOps(), one->NumOps());
+    const Mesh plain=MakeMesh(cell, mp, *one, qcMesh::MeshInvariance::ImposedSymmetry);
+    const auto memo=MakeSiteAngularSetMemo();
+    const Mesh first =MakeMesh(cell, mp, *whole, qcMesh::MeshInvariance::ImposedSymmetry, memo.get());
+    const Mesh second=MakeMesh(cell, mp, *one,   qcMesh::MeshInvariance::ImposedSymmetry, memo.get());
+    ASSERT_EQ(second.size(), plain.size());
+    size_t moved=0;
+    for (size_t i=0;i<plain.size();i++)
+    {
+        ASSERT_EQ(norm(second.Points()[i]-plain.Points()[i]), 0.0) << "point " << i;
+        ASSERT_EQ(second.Weights()[i], plain.Weights()[i]) << "weight " << i;
+        if (first.size()==plain.size() && norm(first.Points()[i]-plain.Points()[i])>1e-6) ++moved;
+    }
+    EXPECT_TRUE(first.size()!=plain.size() || moved>0) << "the two groups build the same mesh -- the fixture tests nothing";
+}
+
 TEST(BeckeMesh, ImposedSiteBlockDecomposesOntoTheRadialNodesOfItsOwnAtom)
 {
     const UnitCell cell=SiPrimitive();
     const qcMesh::MeshParams mp=Recipe();
-    const Mesh m=MakeMesh(cell, mp, Ops(cell), qcMesh::MeshInvariance::ImposedSymmetry);
+    const Mesh m=MakeMesh(cell, mp, *GroupOf(cell), qcMesh::MeshInvariance::ImposedSymmetry);
     const rvec_t nodes=qcMesh::MakeRadial(mp).R();
     const std::vector<rvec3_t> L=LatticeBox(cell);
     std::vector<rvec3_t> R; for (const Site& a : cell.Sites()) R.push_back(a.R);
@@ -435,8 +455,8 @@ TEST(BeckeMesh, ImposedSupercellMeshIsThePrimitiveMeshReplicated)
     const UnitCell sup =Supercell(prim, ivec3_t(2,2,2));
     const qcMesh::MeshParams mp=Recipe();
 
-    const Mesh mP=MakeMesh(prim, mp, Ops(prim), qcMesh::MeshInvariance::ImposedSymmetry);
-    const Mesh mS=MakeMesh(sup, mp, Ops(sup), qcMesh::MeshInvariance::ImposedSymmetry);
+    const Mesh mP=MakeMesh(prim, mp, *GroupOf(prim), qcMesh::MeshInvariance::ImposedSymmetry);
+    const Mesh mS=MakeMesh(sup, mp, *GroupOf(sup), qcMesh::MeshInvariance::ImposedSymmetry);
     EXPECT_EQ(mS.size(), 8*mP.size()) << "the supercell grid is not the primitive grid replicated";
 
     const CellCompare c=CompareSupercell(prim, sup, mP, mS);
@@ -461,7 +481,7 @@ TEST(BeckeMesh, SupercellSiteBlocksCarryTheRightAtom)
     const UnitCell prim=SiPrimitive();
     const UnitCell sup =Supercell(prim, ivec3_t(2,2,2));
     const qcMesh::MeshParams mp=Recipe();
-    const Mesh m=MakeMesh(sup, mp, Ops(sup), qcMesh::MeshInvariance::ImposedSymmetry);
+    const Mesh m=MakeMesh(sup, mp, *GroupOf(sup), qcMesh::MeshInvariance::ImposedSymmetry);
     const rvec_t nodes=qcMesh::MakeRadial(mp).R();
     // N=5 over the SUPERCELL lattice reaches ~59 a.u., past any surviving offset (10.9) plus the cell
     // diameter -- the own-atom assertion below is what proves the reach is enough.

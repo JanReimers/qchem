@@ -554,10 +554,10 @@ static qcMesh::MeshParams AsUniform(qcMesh::MeshParams mp) {mp.cellKind=qcMesh::
 struct SiteAngularSets
 {
     std::vector<qcMesh::AngularMesh> ang;
-    std::shared_ptr<const Symmetry::SymmetryRelatedAtoms> atoms;   // which atoms are equivalent, and the rotations between them
+    Symmetry::StructureSymmetryPtr   atoms;            // the group on this cell: which atoms are equivalent, and the rotations between them
     std::vector<std::vector<Matrix3D<double>>> stab;   // per REPRESENTATIVE, its site group's Cartesian rotations (one partition per stabilizer orbit)
 };
-static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops,
+static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets(const UnitCell& cell, int L, const Symmetry::StructureSymmetry& group,
                                                                                 std::optional<qcMesh::MeshInvariance> why)
 {
     namespace SL = Symmetry::Lattice_3D;
@@ -565,7 +565,7 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
     qchem::report::Timed timed("setup: site-adapted angular sets (W2b)");
     std::vector<rvec3_t> F;                         // fractional atom sites
     for (const Site& a : cell.Sites()) F.push_back(cell.ToFractional(a.R));
-    const auto found=cell.DetectSymmetry(ops, 1e-6*cell.GetMaximumCellEdge());
+    const auto found=cell.DetectSymmetry(group, 1e-6*cell.GetMaximumCellEdge());   // on THIS cell's atoms
     if (!found) throw std::logic_error("the site-adapted Becke mesh: the imposed group does not fit the cell's atoms: "+found.Error());
     const Symmetry::SymmetryRelatedAtoms& atoms=**found;
 
@@ -636,38 +636,28 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
     return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Ok({std::move(ang), *found, std::move(stab)});
 }
 
-//! The maker's memo of BUILT site angular sets (SiteAngularSetMemo's doc in the interface).  The key is (L, the ops' W and tau, exactly):
-//! the sets are a pure function of them and of the maker's fixed cell (the spin action does not enter).  Only successes are kept: a failure's
-//! message names the caller's way out (\a why), and a failed degree ends the climb's angular axis, so it is not asked twice.
+//! The maker's memo of BUILT site angular sets (SiteAngularSetMemo's doc in the interface).  The key is (L, the group's operations, exactly):
+//! the sets are a pure function of them and of the maker's fixed cell.  (They do not depend on the spin action, so two groups that differ in it alone are
+//! built twice; a run has one.)  Only successes are kept: a failure's message names the caller's way out (\a why), and a failed degree ends the climb's
+//! angular axis, so it is not asked twice.
 class SiteAngularSetMemo
 {
 public:
-    std::shared_ptr<const SiteAngularSets> Find(int L, const std::vector<Symmetry::SymOp>& ops) const
+    std::shared_ptr<const SiteAngularSets> Find(int L, const Symmetry::StructureSymmetry& group) const
     {
-        for (const Entry& e : itsEntries) if (e.L==L && SameOps(e.ops, ops)) return e.sets;
+        for (const auto& [degree, sets] : itsEntries) if (degree==L && sets->atoms->SameOperations(group)) return sets;
         return nullptr;
     }
-    void Keep(int L, const std::vector<Symmetry::SymOp>& ops, std::shared_ptr<const SiteAngularSets> sets) {itsEntries.push_back({L, ops, std::move(sets)});}
+    void Keep(int L, std::shared_ptr<const SiteAngularSets> sets) {itsEntries.push_back({L, std::move(sets)});}
     std::mutex lock;   //!< held across a lookup and its build, so two threads asking one degree build it once
 private:
-    static bool SameOps(const std::vector<Symmetry::SymOp>& a, const std::vector<Symmetry::SymOp>& b)
-    {
-        if (a.size()!=b.size()) return false;
-        for (size_t o=0;o<a.size();o++)
-        {
-            if (!(a[o].tau.x==b[o].tau.x && a[o].tau.y==b[o].tau.y && a[o].tau.z==b[o].tau.z)) return false;
-            for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (!(a[o].W(i,j)==b[o].W(i,j))) return false;
-        }
-        return true;
-    }
-    struct Entry { int L; std::vector<Symmetry::SymOp> ops; std::shared_ptr<const SiteAngularSets> sets; };
-    std::vector<Entry> itsEntries;
+    std::vector<std::pair<int, std::shared_ptr<const SiteAngularSets>>> itsEntries;   //!< the degree, and the sets with their group
 };
 std::shared_ptr<SiteAngularSetMemo> MakeSiteAngularSetMemo() {return std::make_shared<SiteAngularSetMemo>();}
 
-//! The sets at (L, ops): from \a memo when it holds them, else built (and kept there on success).  No memo: built every time.
+//! The sets at (L, group): from \a memo when it holds them, else built (and kept there on success).  No memo: built every time.
 static Outcome<std::shared_ptr<const SiteAngularSets>, qcMesh::AngularRuleMissing> SiteAngularSetsAt(const UnitCell& cell, int L,
-                                                                                                     const std::vector<Symmetry::SymOp>& ops,
+                                                                                                     const Symmetry::StructureSymmetry& group,
                                                                                                      std::optional<qcMesh::MeshInvariance> why,
                                                                                                      SiteAngularSetMemo* memo)
 {
@@ -676,38 +666,36 @@ static Outcome<std::shared_ptr<const SiteAngularSets>, qcMesh::AngularRuleMissin
     if (memo)
     {
         held=std::unique_lock<std::mutex>(memo->lock);
-        if (auto found=memo->Find(L, ops)) return O::Ok(std::move(found));
+        if (auto found=memo->Find(L, group)) return O::Ok(std::move(found));
     }
-    auto built=BuildSiteAngularSets(cell, L, ops, why);
+    auto built=BuildSiteAngularSets(cell, L, group, why);
     if (!built) return O::Fail(built.Error());
     auto sets=std::make_shared<const SiteAngularSets>(built.TakeValue());
-    if (memo) memo->Keep(L, ops, sets);
+    if (memo) memo->Keep(L, sets);
     return O::Ok(std::move(sets));
 }
 
-Outcome<int, qcMesh::AngularRuleMissing> SiteAdaptedAngularRule(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops,
+Outcome<int, qcMesh::AngularRuleMissing> SiteAdaptedAngularRule(const UnitCell& cell, int L, const Symmetry::StructureSymmetry& group,
                                                                  SiteAngularSetMemo* memo)
 {
-    if (ops.empty()) return Outcome<int, qcMesh::AngularRuleMissing>::Ok(L);
-    auto sets=SiteAngularSetsAt(cell, L, ops, std::nullopt, memo);
+    auto sets=SiteAngularSetsAt(cell, L, group, std::nullopt, memo);
     if (!sets) return Outcome<int, qcMesh::AngularRuleMissing>::Fail(sets.Error());
     return Outcome<int, qcMesh::AngularRuleMissing>::Ok(L);
 }
 
-qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why,
+qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group, qcMesh::MeshInvariance why,
                       SiteAngularSetMemo* memo)
 {
     (void)CellMeshForces(cell, mp);   // refuse what cannot exist on a cell, before any point is built
     namespace SL = Symmetry::Lattice_3D;
-    assert(!ops.empty());
 
-    // UNIFORM kind: there is no site-adapted construction to do -- build the generic mesh and group-average
-    // it onto the op orbits (W1; a no-op dedup when the grid is already commensurate).  This branch used to
+    // UNIFORM kind: there is no site-adapted construction to do -- build the generic mesh and give it every
+    // image it lacks (W1; a no-op dedup when the grid is already commensurate).  This branch used to
     // sit in the CALLER (GPW_IBS's XC-quadrature factory), which meant a BASIS was switching on cellKind to
     // decide how a STRUCTURE builds its own mesh.  The structure owns the mesh; it owns the strategy.
     if (mp.cellKind!=qcMesh::UnitCellKind::Becke)
     {
-        qcMesh::Mesh m=MakeInvariant(MakeMesh(cell, mp), cell.GetCellMatrix(), ops, kMeshMatchTol);
+        qcMesh::Mesh m=MakeInvariant(MakeMesh(cell, mp), cell.GetCellMatrix(), group, kMeshMatchTol);
         m.InstallForces(CellMeshForces(cell, AsUniform(mp)));   // the orbit-averaged raster is still this cell's lattice of points
         ReportMeshPlaneWaveOrtho(cell, m);
         return m;
@@ -721,12 +709,12 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
     // there too, so one reaching here is a caller that skipped the policy: a broken invariant.
     const int L = mp.angularDegree;
     if (L<=0)
-        throw std::logic_error("MakeMesh(cell, ops): the site-adapted Becke mesh needs a resolved angular degree, got "+std::to_string(L)+
+        throw std::logic_error("MakeMesh(cell, group): the site-adapted Becke mesh needs a resolved angular degree, got "+std::to_string(L)+
                                " (the policy layer resolves an unset one: policy InvariantAngularRule)");
 
     // The sets: the maker's memo when the degree probe built them already (the bucket "setup: site-adapted angular sets (W2b)" is charged
     // inside the build itself).
-    auto sets=SiteAngularSetsAt(cell, L, ops, why, memo);
+    auto sets=SiteAngularSetsAt(cell, L, group, why, memo);
     if (!sets) throw std::runtime_error(sets.Error().why);   // this caller DEMANDS the rule (the stated or climbed degree): nothing here can act on its absence
     const SiteAngularSets& built=*sets.Value();
     const std::vector<qcMesh::AngularMesh>& ang=built.ang;
@@ -1013,10 +1001,10 @@ qcMesh::Mesh MakeMesh(const Molecule& mol, const qcMesh::MeshParams& mp)
 
 // The orbit fold, moved from CrystalImposition::MakeXCMesh (controller + user rulings 2026-11-22): the geometry it needs -- the cell
 // matrix, the points' fractional coordinates -- is the cell's, so it is the maker's, never the source's.
-static qcMesh::FoldedMesh FoldOrbits(const UnitCell& cell, qcMesh::Mesh mesh, const std::vector<Symmetry::SymOp>& ops)
+static qcMesh::FoldedMesh FoldOrbits(const UnitCell& cell, qcMesh::Mesh mesh, const Symmetry::StructureSymmetry& group)
 {
     // The atoms take no part here, so how far they are from the symmetry is no question of the fold's: the choice of the group judged it, and an atom-centred mesh has.
-    const auto symmetry=cell.DetectSymmetry(ops, std::numeric_limits<double>::infinity());
+    const auto symmetry=cell.DetectSymmetry(group, std::numeric_limits<double>::infinity());
     if (!symmetry) throw std::logic_error("the imposed group does not fit the cell's atoms: "+symmetry.Error());
     const Matrix3D<double> Ainv=Invert(cell.GetCellMatrix());
     std::vector<rvec3_t> fractional;
@@ -1026,10 +1014,10 @@ static qcMesh::FoldedMesh FoldOrbits(const UnitCell& cell, qcMesh::Mesh mesh, co
                      return (*symmetry)->RelatedPoints(fractional, qchem::kMeshMatchTol); }();   // the ONE mesh-point coincidence tolerance (R2.12)
     if (!points) throw std::logic_error("the mesh does not have the imposed symmetry: "+points.Error().message);   // the builder made it invariant
     const Symmetry::SymmetryRelatedPoints& fold=**points;
-    std::cout << "[Becke grid] imposed symmetry (" << ops.size() << " ops): invariant mesh "
+    std::cout << "[Becke grid] imposed symmetry (" << group.NumOps() << " ops): invariant mesh "
               << mesh.size() << " points in " << fold.NumSets()
               << " orbits; rho star-averaged each iteration (doc/SymmetryUpgradePlan.md 6a)" << std::endl;
-    qchem::report::Set("foldOps", (long)ops.size()); qchem::report::Set("orbits", (long)fold.NumSets());   // the same, in the caller's scope
+    qchem::report::Set("foldOps", (long)group.NumOps()); qchem::report::Set("orbits", (long)fold.NumSets());   // the same, in the caller's scope
     if (fold.FlipsSpin())
     {
         size_t nFixed=0; for (size_t i=0; i<fold.NumPoints(); ++i) if (fold.IsFixedByAFlip(i)) nFixed++;
@@ -1040,27 +1028,27 @@ static qcMesh::FoldedMesh FoldOrbits(const UnitCell& cell, qcMesh::Mesh mesh, co
     return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), points.TakeValue()};
 }
 
-qcMesh::Mesh MakeMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance)   // radial-only: nothing replaced
+qcMesh::Mesh MakeMesh(const Atom& atom, const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group, qcMesh::MeshInvariance)   // radial-only: nothing replaced
 {
     if (mp.angular!=qcMesh::AngularKind::None)
-        throw std::invalid_argument("MakeMesh(Atom, "+std::to_string(ops.size())+" ops): an angular mesh on an atom is not invariant under "
+        throw std::invalid_argument("MakeMesh(Atom, "+std::to_string(group.NumOps())+" ops): an angular mesh on an atom is not invariant under "
                                     "the atom's rotations (a finite direction set claims a symmetry it does not carry) -- To fix this, please "
                                     "state the radial-only set (mesh angular None), whose angular part is analytic");
     return MakeMesh(atom, mp);
 }
-qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, SiteAngularSetMemo* memo)
+qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group, const Symmetry::StructureSymmetry& density, SiteAngularSetMemo* memo)
 {
-    return FoldOrbits(cell, MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry, memo), ops);   // folded: the run averages over the orbits
+    return FoldOrbits(cell, MakeMesh(cell, mp, group, qcMesh::MeshInvariance::ImposedSymmetry, memo), density);   // folded: the run averages over the orbits
 }
-qcMesh::FoldedMesh MakeFoldedMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
+qcMesh::FoldedMesh MakeFoldedMesh(const Atom& atom, const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group, const Symmetry::StructureSymmetry&)
 {
-    return {std::make_shared<const qcMesh::Mesh>(MakeMesh(atom, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry)), {}};   // one direction per RadialSphere: every orbit is one point
+    return {std::make_shared<const qcMesh::Mesh>(MakeMesh(atom, mp, group, qcMesh::MeshInvariance::ImposedSymmetry)), {}};   // one direction per RadialSphere: every orbit is one point
 }
 
 // ---- The molecular point-group hooks (OOD-SOLID V-FOLD-NEUTRAL step 1; user ruling 2026-11-23, D1-D3 of lane H's design note) ----------
-// A molecule's ops are CARTESIAN with tau = 0 (the SymOp convention for a point group, Symmetry/SymOp.C): they act about the molecule's own
-// CENTROID, the unweighted mean of its sites, which the MAKER supplies -- so a source resolved at one geometry never places the ops of
-// another (V-MESH-FACTORY's rule: the source gives ops, the maker owns the geometry).  The group handled is of D2H TYPE: every op an
+// A molecule's group is taken again from the MAKER's own atoms (Symmetry::Molecule::SymmetryAxes): its rotations act about their
+// CENTROID, the unweighted mean of the sites -- so a group resolved at one geometry never places the ops of
+// another (V-MESH-FACTORY's rule: the maker owns the geometry).  The group handled is of D2H TYPE: every op an
 // orthogonal involution diagonal in one common frame (the abelian subgroup the SALC blocking uses, Symmetry::Molecule::BuildAbelianGroup).
 // In that frame the one shared Lebedev set is invariant under every such op (a Lebedev rule is octahedrally invariant in its own frame),
 // so the mesh is invariant with NO new rule and no site adaptation; a group beyond D2h type (a C3, a C6) is refused by name -- the full
@@ -1085,23 +1073,23 @@ private:
 struct InvariantMolecularBuild
 {
     qcMesh::Mesh                   mesh;
-    std::shared_ptr<const Symmetry::SymmetryRelatedPoints> points;   //!< its points under the ops it was built with
+    std::shared_ptr<const Symmetry::SymmetryRelatedPoints> points;   //!< its points under the density's group
     std::shared_ptr<const Symmetry::SymmetryRelatedAtoms>  atoms;    //!< the atoms (one site block each) under them
 };
-static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
+//! \a density: the group its points are sorted by in the answer, \a group or a part of it.
+static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group, const Symmetry::StructureSymmetry& density)
 {
     // The molecular cost census (2026-12-05): a fifth of an H2O LDA pilot run (each candidate rung's mesh), and no bucket named it.
     qchem::report::Timed timed("setup: molecular XC mesh build (invariant points + the image check)");
-    assert(!ops.empty());
     if (mp.angular==qcMesh::AngularKind::None)
-        throw std::invalid_argument("MakeMesh(Molecule, ops): the radial-only set exists only on an atom (doc/Pins.md pin 30)");
+        throw std::invalid_argument("MakeMesh(Molecule, group): the radial-only set exists only on an atom (doc/Pins.md pin 30)");
 
-    // THE GEOMETRY IS THE MAKER'S (V-MESH-FACTORY): the source's ops are exact only to its search, and are taken again from these atoms.
+    // THE GEOMETRY IS THE MAKER'S (V-MESH-FACTORY): the group's operations are exact only to its search, and are taken again from these atoms.
     std::vector<Symmetry::Molecule::SymPoint> pts;
     for (const Site& s : mol.Sites()) pts.push_back({s.Z, s.R});
-    const auto found=Symmetry::Molecule::SymmetryAxes::Detect(pts, ops);
+    const auto found=Symmetry::Molecule::SymmetryAxes::Detect(pts, group);
     if (!found)
-        throw std::invalid_argument("MakeMesh(Molecule, "+std::to_string(ops.size())+" ops): a mesh invariant under this group is not built: "+found.Error()
+        throw std::invalid_argument("MakeMesh(Molecule, "+std::to_string(group.NumOps())+" ops): a mesh invariant under this group is not built: "+found.Error()
                                     +".  The molecular mesh is built for groups of D2h type, the abelian subgroup the SALC blocking uses "
                                     "(OOD-SOLID V-FOLD-NEUTRAL; the full point group is its follow-up)");
     const Symmetry::Molecule::SymmetryAxes&      axes =*found;
@@ -1111,7 +1099,7 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
     sym.frame=axes.Axes();
 
     if (mp.angRot!=0.0)
-        throw std::invalid_argument("MakeMesh(Molecule, ops): the angular rule is stated ROTATED (angRot "+std::to_string(mp.angRot)+" rad), an "
+        throw std::invalid_argument("MakeMesh(Molecule, group): the angular rule is stated ROTATED (angRot "+std::to_string(mp.angRot)+" rad), an "
                                     "orientation of its own that the group's frame would undo -- an invariant mesh is built from an unrotated "
                                     "rule (the molecule's setup keeps a rotated one in the lab frame, policy row MeshSymmetry)");
     // The angular set, oriented, must carry every op (as the frame's sign matrix).  Lebedev always does; a GaussLegendre product set
@@ -1119,13 +1107,13 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
     {
         const qcMesh::AngularMesh a=qcMesh::MakeAngular(mp);
         EuclideanIndex index(a.Dirs(), 1e-10);
-        for (size_t k=0; k<ops.size(); k++)
+        for (size_t k=0; k<group.NumOps(); k++)
         {
             for (size_t i=0; i<a.size(); i++)
             {
                 const long j=index.Find(axes.Signs(k)*a.Dirs()[i]);
                 if (j<0 || std::abs(a.W()[size_t(j)]-a.W()[i])>1e-12*std::abs(a.W()[i]))
-                    throw std::invalid_argument(std::string("MakeMesh(Molecule, ops): the ")+AngularName(mp.angular)+" angular rule of degree "
+                    throw std::invalid_argument(std::string("MakeMesh(Molecule, group): the ")+AngularName(mp.angular)+" angular rule of degree "
                                                 +std::to_string(mp.angularDegree)+" ("+std::to_string(a.size())+" directions) does not carry the "
                                                 "molecule's point group (op "+std::to_string(k)+": a reflection of the group's frame) -- To fix "
                                                 "this, please state a Lebedev rule of degree 9 or more, each of which carries every op of D2h type "
@@ -1140,7 +1128,7 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
     if (!(axes.LargestMiss()<=kMeshGeometryTol))
     {
         std::ostringstream o; o << std::scientific << std::setprecision(1) << axes.LargestMiss() << " bohr, and it needs " << kMeshGeometryTol;
-        throw std::invalid_argument("MakeMesh(Molecule, ops): the geometry does not carry this point group to the precision an invariant mesh needs: "
+        throw std::invalid_argument("MakeMesh(Molecule, group): the geometry does not carry this point group to the precision an invariant mesh needs: "
                                     "an atom misses its image by "+o.str());
     }
     std::vector<rvec3_t> Rv; std::vector<int> Z;
@@ -1154,7 +1142,7 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
     }
 
     qcMesh::Mesh m=AtomCentredMesh(mol, mp, &sym);
-    RequireSiteBlocks(m, "MakeMesh(Molecule, ops)");
+    RequireSiteBlocks(m, "MakeMesh(Molecule, group)");
 
     // VERIFIED, not assumed: every op maps the mesh onto itself, weight for weight.  The members are carried copies (bit-equal); what this
     // checks is each representative's own stabilizer (an atom on a mirror, at the centre), whose image points carry INDEPENDENTLY computed
@@ -1190,7 +1178,7 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
     for (size_t i=0; i<m.size(); i++) compressed[i]=compress(m.Points()[i]);
     auto points=[&]{ qchem::report::Timed foldTimed("setup: XC mesh orbit fold (FoldMesh)");
                      return axes.Symmetry()->RelatedPoints(compressed, kMeshMatchTol); }();
-    if (!points) throw std::logic_error("MakeMesh(Molecule, ops): the built mesh is not invariant: "+points.Error().message);
+    if (!points) throw std::logic_error("MakeMesh(Molecule, group): the built mesh is not invariant: "+points.Error().message);
     double spread=0.0;
     {
         const rvec_t& w=m.Weights();
@@ -1208,7 +1196,7 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
     if (!(spread<=1e-10))
     {
         std::ostringstream o; o << std::scientific << spread;
-        throw std::logic_error("MakeMesh(Molecule, ops): the weights differ across an orbit by "+o.str()+" relative (per unit of r / R_min) "
+        throw std::logic_error("MakeMesh(Molecule, group): the weights differ across an orbit by "+o.str()+" relative (per unit of r / R_min) "
                                "-- not roundoff");
     }
     qchem::report::Set("orbitWeightSpread", spread);
@@ -1216,23 +1204,28 @@ static InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const
         std::ostringstream fs;
         fs << std::setprecision(6);
         for (size_t i=0; i<3; i++) fs << (i>0 ? "; " : "") << sym.frame(i,0) << ' ' << sym.frame(i,1) << ' ' << sym.frame(i,2);
-        qchem::report::Set("pointGroupOps", (long)ops.size());
+        qchem::report::Set("pointGroupOps", (long)group.NumOps());
         qchem::report::Set("frame", fs.str());   // rows of the matrix whose columns are the frame axes
     }
-    return {std::move(m), points.TakeValue(), axes.Symmetry()};
+    if (density.SameOperations(group)) return {std::move(m), points.TakeValue(), axes.Symmetry()};
+    const auto part=Symmetry::Molecule::SymmetryAxes::Detect(pts, density);
+    if (!part) throw std::invalid_argument("MakeFoldedMesh(Molecule): the density's group: "+part.Error());
+    auto sorted=part->Symmetry()->RelatedPoints(compressed, kMeshMatchTol);
+    if (!sorted) throw std::invalid_argument("MakeFoldedMesh(Molecule): the density's group is no part of the mesh's: "+sorted.Error().message);
+    return {std::move(m), sorted.TakeValue(), part->Symmetry()};
 }
 
-qcMesh::Mesh MakeMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance)   // replaces no recipe: the one Lebedev set is rotated into the frame
+qcMesh::Mesh MakeMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group, qcMesh::MeshInvariance)   // replaces no recipe: the one Lebedev set is rotated into the frame
 {
-    return InvariantMolecularMesh(mol, mp, ops).mesh;
+    return InvariantMolecularMesh(mol, mp, group, group).mesh;
 }
 
-qcMesh::FoldedMesh MakeFoldedMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
+qcMesh::FoldedMesh MakeFoldedMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group, const Symmetry::StructureSymmetry& density)
 {
-    auto [mesh, points, atoms]=InvariantMolecularMesh(mol, mp, ops);   // one site block per atom, in the same order (RequireSiteBlocks)
-    std::cout << "[Becke grid] molecular point group (" << ops.size() << " ops): invariant mesh " << mesh.size() << " points in "
+    auto [mesh, points, atoms]=InvariantMolecularMesh(mol, mp, group, density);   // one site block per atom, in the same order (RequireSiteBlocks)
+    std::cout << "[Becke grid] molecular point group (" << density.NumOps() << " ops): invariant mesh " << mesh.size() << " points in "
               << points->NumSets() << " orbits; rho star-averaged each iteration" << std::endl;
-    qchem::report::Set("foldOps", (long)ops.size()); qchem::report::Set("orbits", (long)points->NumSets());   // the same, in the caller's scope
+    qchem::report::Set("foldOps", (long)density.NumOps()); qchem::report::Set("orbits", (long)points->NumSets());   // the same, in the caller's scope
     return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(points), std::move(atoms)};
 }
 
@@ -1414,7 +1407,7 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const Molecule& m
 }
 
 std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& cell, const qcMesh::MeshParams& mp,
-                                                              const std::vector<Symmetry::SymOp>& ops)
+                                                              const Symmetry::StructureSymmetryPtr& group)
 {
     const std::vector<rvec3_t> R=SitePositions(cell);
     const int k=mp.beckeOrder;
@@ -1437,7 +1430,7 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& c
         qcMesh::PeriodicPartitionShares(cell, R, dPlane, r, *part, eps, im, out);
         return im.size();
     };
-    if (ops.empty()) return MakePointwise(R.size(), what.str(), sharesAt);
+    if (!group) return MakePointwise(R.size(), what.str(), sharesAt);
     // THE ORBIT RULE (lane A 2026-12-19; OpenWork §4 "the uniform route's site partition", lever (1)).  The partition is a function of the
     // geometry only (where the sites are, their species, the lattice), so an op that maps the structure onto itself maps shares onto shares:
     // s_{sigma(A)}(g r) = s_A(r), sigma(A) the site W f_A + tau lands on (modulo the lattice).  A point set the ops map onto itself is then
@@ -1446,12 +1439,12 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& c
     // under a glide that is not a whole number of voxels does not: diamond's 1/4 on an odd N).  The spin action of a Shubnikov op is
     // irrelevant: a share is geometry, not magnetisation.
     const Matrix3D<double> Ainv=Invert(cell.GetCellMatrix());
-    auto orbits=[ops,found=cell.DetectSymmetry(ops, 1e-6*cell.GetMaximumCellEdge()),Ainv](const rvec3vec_t& pts) -> SiteOrbitRoute
+    auto orbits=[found=cell.DetectSymmetry(*group, 1e-6*cell.GetMaximumCellEdge()),Ainv](const rvec3vec_t& pts) -> SiteOrbitRoute
     {
         SiteOrbitPlan plan;
         if (!found) return {std::nullopt, "the ops are not this structure's: "+found.Error()};
         const Symmetry::SymmetryRelatedAtoms& atoms=**found;
-        for (size_t k=0; k<ops.size(); k++)
+        for (size_t k=0; k<atoms.NumOps(); k++)
         {
             std::vector<uint32_t> sigma(atoms.NumAtoms());
             for (size_t a=0; a<sigma.size(); a++) sigma[a]=uint32_t(atoms.ImageOf(k,a));
@@ -1478,7 +1471,7 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& c
             plan.rep.push_back(int(points.RepresentativeOf(g)));
             plan.op .push_back(int(points.OpFromRepresentative(g)));
         }
-        const std::string why=std::to_string(ops.size())+" ops, "+std::to_string(plan.reps.size())+" orbits";
+        const std::string why=std::to_string(atoms.NumOps())+" ops, "+std::to_string(plan.reps.size())+" orbits";
         return {std::move(plan), why};
     };
     return MakePointwise(R.size(), what.str(), sharesAt, orbits);

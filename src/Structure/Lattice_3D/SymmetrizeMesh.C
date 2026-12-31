@@ -37,6 +37,7 @@ export import qchem.Mesh;                            // qcMesh::Mesh
 export import qchem.Outcome;                         // TryInvariantAngularMesh: no rule at a degree is a legitimate answer
 export import qchem.Symmetry.Lattice_3D.Fold;        // Fold, SymOp, FoldPointsPeriodic, SymmetrizeValues
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;  // SpaceGroup (the ops-encapsulated overloads)
+export import qchem.Symmetry.StructureSymmetry;      // MakeInvariant's group
 
 export namespace qchem
 {
@@ -68,19 +69,15 @@ qcMesh::Mesh Symmetrize(const qcMesh::Mesh& m, const Matrix3D<double>& A,
 std::vector<int> UnmatchedCounts(const qcMesh::Mesh& m, const Matrix3D<double>& A,
                                         const std::vector<SL::SymOp>& ops, double tol);
 
-//! Group-average \a m into an op-invariant mesh: the union of all op images, each carrying weight
-//! \f$w/|\mathrm{ops}|\f$, coincident points (torus metric, \a tol) merged.  Pass the FULL op set
-//! including the identity -- the average is a projector only over a group.  Preserves \f$\sum w\f$
-//! and the quadrature's polynomial exactness; the point count grows toward \f$|\mathrm{ops}|\times\f$
-//! for a generic mesh (\c Symmetrize folds it back to ~the original count).
-qcMesh::Mesh MakeInvariant(const qcMesh::Mesh& m, const Matrix3D<double>& A,
-                                  const std::vector<SL::SymOp>& ops, double tol);
+//! \a m with every image that \a group gives its points, each weight shared out over the images (\c StructureSymmetry::WithAllImages): a mesh
+//! with the symmetry.  Preserves \f$\sum w\f$ and the quadrature's polynomial exactness; the point count grows toward the group's order times
+//! that of a generic mesh (\c Symmetrize folds it back to ~the original count).  \a group is one of the cell with the vectors \a A.
+qcMesh::Mesh MakeInvariant(const qcMesh::Mesh& m, const Matrix3D<double>& A, const Symmetry::StructureSymmetry& group, double tol=kMeshMatchTol);
 
 // ---- The ops-encapsulated overloads (§2c): the SpaceGroup supplies its own {W|τ} set + cell. ----
 SL::Fold         FoldMesh       (const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol=kMeshMatchTol);
 qcMesh::Mesh     Symmetrize     (const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol=kMeshMatchTol);
 std::vector<int> UnmatchedCounts(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol=kMeshMatchTol);
-qcMesh::Mesh     MakeInvariant  (const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol=kMeshMatchTol);
 
 //! \brief SITE-GROUP-INVARIANT angular quadrature of polynomial degree \a L (doc/SymmetryUpgradePlan.md
 //! §6a W2 -- "the site group fixes both how many and which directions").  Directions = unions of

@@ -117,11 +117,11 @@ PW_BasisSet::PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, std::share
     // family imposes ONLY the spin pair so far: its density faces are cleared, so the composite density is not star-averaged
     // (exactly the behaviour before S3; the pair projection already makes each channel symmetric under the σ=None subgroup).
     // Its XC quadrature is the cell's plain mesh too (no Shubnikov fold: the δ route's (ρ,m) star-average is GPW's), so the
-    // mesh's ops are cleared with them and the imposition builds the plain mesh (V-BS-SYMMETRY S2).
+    // mesh's groups are cleared with them and the imposition builds the plain mesh (V-BS-SYMMETRY S2).
     auto imp=std::make_shared<CrystalImposition>(ResolveImposition(lat, {.imposeSymmetry=true, .siteSpins=siteSpins}));
     imp->densityGroup=nullptr;
     imp->directDensity.clear();
-    imp->meshOps.clear();
+    imp->meshGroup=imp->averagedGroup=nullptr;
     SetImposition(std::move(imp));
     std::cout << "[symmetry] the plane-wave block imposes it by the (D_up, D_dn) pair projection" << std::endl;
 }

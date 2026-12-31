@@ -97,10 +97,9 @@ TEST(SymmetrySnap, TheDecksEightDigitLiCoO2CellSnapsOntoR3mAndBuildsItsSiteAdapt
     EXPECT_LT(OrthogonalityError(s.cell, 1e-9), 1e-14) << "the snapped group is a group of rotations to roundoff";
 
     Lattice_3D lat(s.cell, ivec3_t(1,1,1));
-    std::vector<SL::SymOp> ops;
-    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
-    ASSERT_EQ(ops.size(), 12u);
-    const qcMesh::Mesh m=MakeMesh(s.cell, qcMesh::BeckeXCParams(6, 2.0, 29), ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);
+    const auto group=lat.SymmetryUnder(lat.GetSpaceGroup().Ops());
+    ASSERT_EQ(group->NumOps(), 12u);
+    const qcMesh::Mesh m=MakeMesh(s.cell, qcMesh::BeckeXCParams(6, 2.0, 29), *group, qcMesh::MeshInvariance::FreeSymmetricNumerics);
     EXPECT_EQ(m.NSites(), 4u);
 }
 

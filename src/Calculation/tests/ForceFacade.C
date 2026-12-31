@@ -24,7 +24,7 @@ import qchem.UnitCell;
 import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSetData::SIPP_SR
 import qchem.Mesh;                     // qcMesh::UnitCellKind
 import qchem.Mesh.XCPolicy;            // qcMesh::BeckeXCParams
-import qchem.Mesh.Maker;               // qcMesh::SymmetrySource (the fold-flipped force gate)
+import qchem.Mesh.Maker;               // qcMesh::MeshSymmetry (the fold-flipped force gate)
 import qchem.StructureData;
 import qchem.Structure;
 import qchem.SCFParams;
@@ -120,14 +120,8 @@ public:
     //! OpenWork §3): folded <-> unfolded, the same ops.  Also checks that Hamiltonian misses no gradient.
     static rvec3vec_t ForcesWithTheFoldFlipped(const MoleculeCalculation& c)
     {
-        struct Flipped : qcMesh::SymmetrySource
-        {
-            std::vector<Symmetry::SymOp> ops; bool averages=false;
-            std::vector<Symmetry::SymOp> MeshOps() const override {return ops;}
-            bool AveragesDensityOverOrbits() const override {return averages;}
-        } f;
-        f.ops=c.itsMeshSymmetry->MeshOps();
-        f.averages=!c.itsMeshSymmetry->AveragesDensityOverOrbits();
+        qcMesh::MeshSymmetry f=c.itsMeshSymmetry;
+        f.density=f.density ? nullptr : f.mesh;
         const std::unique_ptr<Hamiltonian::rHamiltonian> h(c.MakeHamiltonianOn(c.itsSetup->quadratureMesh, f));
         const auto missing=h->MissingdE_dR(c.BasisView(), c.itsStructure.get());
         EXPECT_TRUE(missing.empty()) << (missing.empty() ? std::string() : missing.front().why);

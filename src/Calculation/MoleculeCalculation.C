@@ -234,17 +234,17 @@ private:
     //! The point's Hamiltonian on \a mesh (the setup's model or pseudopotential, this basis): the graph's, and every audit reference's.
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh) const;
     //! The same with the mesh source \a symmetry in place of the point's (the fold audit's reference).
-    qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qcMesh::SymmetrySource& symmetry) const;
+    qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qcMesh::MeshSymmetry& symmetry) const;
     //! The same with the Hartree route \a coulomb and its fit slot \a fit in place of the setup's (\c CoulombAudit's reference), and
     //! the mesh source \a symmetry when given (null: the point's).  \a share: the run's built XC quadrature and δ fit (\c itsXCShare), handed
     //! only to a Hamiltonian on the run's own mesh, ops and basis (the factory throws otherwise); null = it builds its own.
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qchem::Hamiltonian::CoulombRoute& coulomb,
                                                         const qchem::Hamiltonian::CoulombFitSlot<double>& fit,
-                                                        const qcMesh::SymmetrySource* symmetry=nullptr,
+                                                        const qcMesh::MeshSymmetry* symmetry=nullptr,
                                                         std::shared_ptr<qchem::Hamiltonian::MolecularXCShare> share=nullptr) const;
     //! The audit body: the run against the Hamiltonian on \a reference built under \a symmetry, named \a referenceName, under \a title
     //! (the console's) in a reference run started \a by that audit (\c report::SubRun: "meshAudit" | "foldAudit").
-    GridAuditResult AuditAgainst(const qcMesh::MeshParams& reference, const qcMesh::SymmetrySource& symmetry, const std::string& referenceName,
+    GridAuditResult AuditAgainst(const qcMesh::MeshParams& reference, const qcMesh::MeshSymmetry& symmetry, const std::string& referenceName,
                                  const char* title, const char* by) const;
     //! THE COULOMB-FIT CHECK (policy CoulombFitResidual): the Gaussian fit's energy error at \a d, which the fitted Hartree term measures
     //! against the exact Hartree energy (\c ErrorSource::CoulombFit) -- at the seed's first density before the SCF (\a when "seed") and the
@@ -322,7 +322,7 @@ private:
     std::shared_ptr<const MoleculeSetup> itsSetup;
     std::shared_ptr<const Structure>     itsStructure;  //!< the point's structure (valence-charged under a PP); the Hamiltonian shares it
     std::shared_ptr<const qcMesh::MeshMaker> itsMeshMaker;  //!< builds meshes over \c itsStructure (StructureMeshMaker of its concrete type)
-    std::shared_ptr<const qcMesh::SymmetrySource> itsMeshSymmetry;  //!< what \c itsStructure's meshes respect (the point's, policy MeshSymmetry)
+    qcMesh::MeshSymmetry itsMeshSymmetry;  //!< what \c itsStructure's meshes respect (the point's, policy MeshSymmetry)
     ElectronConfiguration*               itsEC    = nullptr;  //!< owned
     //! The run's ONE Coulomb (Dunlap) fit on \c BasisView() (doc/IntegralCacheOwnershipPlan.md S2b): the Hartree term of the first Hamiltonian
     //! fills it and every later one (the pilot ladder's rungs, the final build, an audit reference) reads it, so they share its metric
