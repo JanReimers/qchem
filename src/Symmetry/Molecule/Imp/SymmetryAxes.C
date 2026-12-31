@@ -155,8 +155,9 @@ std::vector<SymOp> AboutCentre(const std::vector<SymOp>& ops, const rvec3_t& c)
 }
 }
 
-SymmetryAxes::SymmetryAxes(const Matrix3D<double>& axes, std::vector<Matrix3D<double>> signs, std::vector<SymOp> ops, StructureSymmetryPtr symmetry, double miss)
-    : itsAxes(axes), itsSigns(std::move(signs)), itsOps(std::move(ops)), itsSymmetry(std::move(symmetry)), itsMiss(miss) {}
+SymmetryAxes::SymmetryAxes(const Matrix3D<double>& axes, std::vector<Matrix3D<double>> signs, std::vector<SymOp> ops, StructureSymmetryPtr symmetry,
+                           StructureSymmetryPtr given, double miss)
+    : itsAxes(axes), itsSigns(std::move(signs)), itsOps(std::move(ops)), itsSymmetry(std::move(symmetry)), itsGiven(std::move(given)), itsMiss(miss) {}
 
 SymmetryAxes::Detected SymmetryAxes::Detect(const std::vector<SymPoint>& pts, const std::vector<SymOp>& ops)
 {
@@ -187,7 +188,15 @@ SymmetryAxes::Detected SymmetryAxes::Detect(const std::vector<SymPoint>& pts, co
     auto symmetry=StructureSymmetry::Detect(species, places, sharp, any);
     if (!symmetry) return Detected::Fail(symmetry.Error());
     const double miss=(*symmetry)->LargestMiss(places);
-    return Detected::Ok(SymmetryAxes(*axes, std::move(signs), std::move(sharp), symmetry.TakeValue(), miss));
+    return Detected::Ok(SymmetryAxes(*axes, std::move(signs), std::move(sharp), symmetry.TakeValue(), roughSymmetry.Value(), miss));
+}
+
+SymmetryAxes::Detected SymmetryAxes::Detect(const std::vector<SymPoint>& pts, const StructureSymmetry& group)
+{
+    if (group.SpinPreserving()->NumOps()!=group.NumOps()) return Detected::Fail("an operation acts on the spin, which is not built for a molecule");
+    std::vector<SymOp> ops;
+    for (const Matrix3D<double>& W : group.Rotations()) ops.push_back({W, rvec3_t(0,0,0)});
+    return Detect(pts, ops);
 }
 
 } // namespace qchem::Symmetry::Molecule

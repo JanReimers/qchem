@@ -7,6 +7,7 @@ import qchem.Symmetry.StructureSymmetry;
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.Blaze;
 import qchem.Vector3D;
+import qchem.FPTrap;   // numbers that are none are the subject of two checks
 
 using namespace qchem;
 using Symmetry::StructureSymmetry;
@@ -289,4 +290,152 @@ TEST(StructureSymmetry, AMoleculesSubgroups)
     EXPECT_EQ((*found)->WithoutTranslation()->NumOps(), 1u);
     EXPECT_THROW((void)(*found)->KeepingKMesh(ivec3_t(1,1,1), rvec3_t(0,0,0)), std::logic_error);
     EXPECT_THROW((void)(*found)->IrreducibleKPoints(ivec3_t(1,1,1), rvec3_t(0,0,0)), std::logic_error);
+}
+
+//! Every number of every operation counts, and their order: a table made for one group is then right for the other.
+TEST(StructureSymmetry, TheSameOperations)
+{
+    const Altermagnet c;
+    const auto whole=c.Whole();
+    EXPECT_TRUE(whole->SameOperations(*whole));
+    EXPECT_TRUE(whole->SameOperations(*c.Whole())) << "made twice";
+    const auto spin=whole->SpinPreserving();
+    EXPECT_FALSE(whole->SameOperations(*spin));
+    EXPECT_FALSE(spin->SameOperations(*whole));
+    auto with=[&](auto change)
+    {
+        Altermagnet d;
+        change(d.ops);
+        return whole->SameOperations(*d.Whole());
+    };
+    EXPECT_FALSE(with([](auto& ops) {std::swap(ops[1], ops[3]);})) << "another order";
+    EXPECT_FALSE(with([](auto& ops) {for (SymOp& op : ops) op.sigma=Symmetry::SpinAction::None;})) << "another action on the spin";
+    EXPECT_FALSE(with([](auto& ops) {ops[4].tau.z+=1.0;})) << "another translation, although the crystal cannot tell them apart";
+    EXPECT_FALSE(with([](auto& ops) {ops[1].W(0,0)+=1e-13;})) << "another matrix";
+}
+
+//! The group is handed to the structure after a move: it must still be one of that structure.
+TEST(StructureSymmetry, TheSameGroupOnMovedAtoms)
+{
+    const Altermagnet c;
+    const auto whole=c.Whole();
+    const auto strained=whole->At(rmat3_t(6.3,0,0, 0,6.3,0, 0,0,8.0), c.Z, c.f, 1e-6);
+    ASSERT_TRUE(strained) << strained.Error();
+    EXPECT_TRUE((*strained)->SameOperations(*whole));
+    EXPECT_EQ((*strained)->RepresentativeOf(3), whole->RepresentativeOf(3));
+    auto moved=c.f; moved[0].z+=0.01;
+    EXPECT_FALSE(whole->At(c.A, c.Z, moved, 1e-6)) << "one atom moved off its place";
+    EXPECT_FALSE(whole->At(c.A, {25,25,25,26}, c.f, 1e-6)) << "another element";
+
+    const std::vector<SymOp> ops{TurnZ(0), TurnZ(180, rvec3_t(4,0,0))};
+    const auto pair=StructureSymmetry::Detect({7,7}, {{1,0,0}, {3,0,0}}, ops, 1e-6);
+    ASSERT_TRUE(pair) << pair.Error();
+    const auto longer=(*pair)->At(kE, {7,7}, {{0.5,0,0}, {3.5,0,0}}, 1e-6);
+    ASSERT_TRUE(longer) << longer.Error();
+    EXPECT_THROW((void)(*longer)->KeepingKMesh(ivec3_t(1,1,1), rvec3_t(0,0,0)), std::logic_error) << "still a molecule";
+    EXPECT_FALSE((*pair)->At(kE, {7,7}, {{1.5,0,0}, {3.5,0,0}}, 1e-6)) << "the axis stays where it was";
+}
+
+TEST(StructureSymmetry, PointsWithAllTheirImages)
+{
+    const rmat3_t A(6,0,0, 0,6,0, 0,0,9);
+    const auto turns=StructureSymmetry::Detect(A, {14}, {{0,0,0}}, {TurnZ(0), TurnZ(90), TurnZ(180), TurnZ(270)}, 1e-6);
+    ASSERT_TRUE(turns) << turns.Error();
+    // A point off the axis, one on it, and one that is an image of the first: the first and the last share four places.
+    const auto all=(*turns)->WithAllImages({{0.3,0.1,0.25}, {0,0,0.4}, {-0.3,-0.1,0.25}}, {2.0, 1.0, 6.0}, 1e-6);
+    ASSERT_EQ(all.points.size(), 5u);
+    ASSERT_EQ(all.weights.size(), 5u);
+    double sum=0;
+    for (size_t i=0;i<5;i++)
+    {
+        const rvec3_t& p=all.points[i];
+        EXPECT_NEAR(all.weights[i], std::fabs(p.z-0.4)<1e-12 ? 1.0 : 2.0, 1e-14) << i;
+        EXPECT_TRUE(p.x>=0 && p.x<1 && p.y>=0 && p.y<1 && p.z>=0 && p.z<1) << i;
+        sum+=all.weights[i];
+    }
+    EXPECT_NEAR(sum, 9.0, 1e-13);
+    EXPECT_TRUE((*turns)->RelatedPoints(all.points, 1e-6));
+    // Asked again, nothing changes.
+    const auto again=(*turns)->WithAllImages(all.points, all.weights, 1e-6);
+    ASSERT_EQ(again.points.size(), 5u);
+    for (double w : again.weights) sum-=w;
+    EXPECT_NEAR(sum, 0.0, 1e-13);
+    // Two places on either side of the cell's face are one, and so are two on either side of a bucket's edge.
+    EXPECT_EQ((*turns)->WithAllImages({{0,0,1e-9}, {0,0,1-1e-9}}, {1,1}, 1e-6).points.size(), 1u);
+    EXPECT_EQ((*turns)->WithAllImages({{0,0,0.25}, {0,0,0.25-1e-9}}, {1,1}, 1e-6).points.size(), 1u);
+    EXPECT_EQ((*turns)->WithAllImages({{0,0,0.25}, {0,0,0.25-1e-5}}, {1,1}, 1e-6).points.size(), 2u);
+
+    EXPECT_THROW((void)(*turns)->WithAllImages({{0,0,0}}, {1,1}, 1e-6), std::invalid_argument);
+    EXPECT_THROW((void)(*turns)->WithAllImages({{0,0,0}}, {1}, 0.0), std::invalid_argument);
+    const FPTrapSuspended nanIsTheSubject("a tolerance that is not a number is refused");
+    EXPECT_THROW((void)(*turns)->WithAllImages({{0,0,0}}, {1}, std::nan("")), std::invalid_argument);
+}
+
+//! A molecule has no lattice: a place outside the unit cube is itself, on either side of the origin.
+TEST(StructureSymmetry, PointsAroundAMoleculeWithAllTheirImages)
+{
+    const auto pair=StructureSymmetry::Detect({7,7}, {{1,0,0}, {3,0,0}}, {TurnZ(0), TurnZ(180, rvec3_t(4,0,0))}, 1e-6);
+    ASSERT_TRUE(pair) << pair.Error();
+    const auto all=(*pair)->WithAllImages({{12.5,1,-3}, {12.5-1e-9,1,-3}, {2,0,7}, {1,0,0}, {2,0,0}}, {1,3,5,8,2}, 1e-6);
+    ASSERT_EQ(all.points.size(), 6u) << "two and its image, two on the axis, one and its image";
+    double sum=0;
+    for (size_t i=0;i<6;i++)
+    {
+        const rvec3_t& p=all.points[i];
+        const double want= std::fabs(p.z+3)<1e-6 ? 2 : std::fabs(p.z-7)<1e-6 ? 5 : std::fabs(p.x-2)<1e-6 ? 2 : 4;
+        EXPECT_NEAR(all.weights[i], want, 1e-14) << i;
+        if (std::fabs(p.z+3)<1e-6) EXPECT_NEAR(std::fabs(p.x-2), 10.5, 1e-6) << i;
+        sum+=all.weights[i];
+    }
+    EXPECT_NEAR(sum, 19.0, 1e-13);
+}
+
+namespace
+{
+//! Three functions x, y, z on one place.  They know the operations \a known and no other, each number exactly.
+struct Three : public Symmetry::DenseRepresentation<double>
+{
+    std::vector<SymOp> known;
+    explicit Three(std::vector<SymOp> ops) : known(std::move(ops)) {}
+protected:
+    rmat_t MakeRepMatrix(const SymOp& g) const override
+    {
+        for (const SymOp& op : known)
+            if (SameSpatial(op, g))
+            {
+                rmat_t M(3,3);
+                for (int i=0;i<3;i++) for (int j=0;j<3;j++) M(i,j)=g.W(i,j);
+                return M;
+            }
+        throw std::logic_error("another operation");
+    }
+};
+rsmat_t Matrix(double xx, double yy, double zz, double xz)
+{
+    rsmat_t M(3);
+    M(0,0)=xx; M(1,1)=yy; M(2,2)=zz; M(0,1)=0; M(1,2)=0; M(0,2)=xz;
+    return M;
+}
+}
+
+//! The functions of a molecule know its operations about the centre of the atoms; those of a crystal know them with the translation.
+TEST(StructureSymmetry, WhichOperationChangesAMatrix)
+{
+    const auto pair=StructureSymmetry::Detect({7,7}, {{1,0,0}, {3,0,0}}, {TurnZ(0), TurnZ(180, rvec3_t(4,0,0))}, 1e-6);
+    ASSERT_TRUE(pair) << pair.Error();
+    const Three about({TurnZ(0), TurnZ(180)});
+    EXPECT_EQ((*pair)->WhyChanged(about, Matrix(1,2,3,0), 1e-12), "");
+    const std::string why=(*pair)->WhyChanged(about, Matrix(1,2,3,0.25), 1e-12);
+    EXPECT_NE(why.find("operation 1: it changes an element by 0.5"), std::string::npos) << why;
+    EXPECT_EQ((*pair)->WhyChanged(about, Matrix(1,2,3,0.25), 0.6), "") << "the tolerance";
+    EXPECT_NE((*pair)->WhyChanged(Three({TurnZ(0)}), Matrix(1,2,3,0), 1e-12).find("operation 1: the functions do not know it"), std::string::npos);
+
+    const rmat3_t A(6,0,0, 0,6,0, 0,0,9);
+    const std::vector<SymOp> screw{TurnZ(0), TurnZ(180, rvec3_t(0,0,0.5))};
+    const auto crystal=StructureSymmetry::Detect(A, {14,14}, {{0.2,0,0}, {0.8,0,0.5}}, screw, 1e-6);
+    ASSERT_TRUE(crystal) << crystal.Error();
+    EXPECT_EQ((*crystal)->WhyChanged(Three(screw), Matrix(1,2,3,0), 1e-12), "");
+    EXPECT_NE((*crystal)->WhyChanged(about, Matrix(1,2,3,0), 1e-12), "");
+    const FPTrapSuspended nanIsTheSubject("a matrix element that is not a number is a change");
+    EXPECT_NE((*pair)->WhyChanged(about, Matrix(1,2,std::nan(""),0), 1e-12), "");
 }

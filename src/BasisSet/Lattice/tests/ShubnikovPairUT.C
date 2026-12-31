@@ -15,6 +15,7 @@
 #include <variant>
 import qchem.UnitCell;
 import qchem.Lattice_3D;
+import qchem.Lattice_3D.Imposition;                 // CrystalImposition: the two groups it states for a mesh
 import qchem.BasisSet;
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.Gaussian.Point.Factory;
@@ -176,6 +177,19 @@ TEST(ShubnikovPair, PlaneWaveTheProjectedPairObeysTheFlipAndTheRotationInRealSpa
         EXPECT_NEAR(Rho(b,Dd,r), Rho(b,Du,r+half), 1e-10);
         EXPECT_NEAR(Rho(b,Du,r), Rho(b,Du,rvec3_t(-r.y,r.x,r.z)), 1e-10);
     }
+}
+
+// The plane-wave family imposes the pair of spins and nothing else: its cell's mesh is plain, and no density on it is averaged.  GPW's has both.
+TEST(ShubnikovPair, ThePlaneWaveImpositionAsksNoSymmetryOfAMesh)
+{
+    Fixture f;
+    auto pw=PWBasis(f, {1,-1});
+    const auto* plane=dynamic_cast<const CrystalImposition*>(pw->GetImposition());
+    const auto* gauss=dynamic_cast<const CrystalImposition*>(f.bs->GetImposition());
+    ASSERT_TRUE(plane && gauss);
+    EXPECT_FALSE(plane->meshGroup);
+    EXPECT_FALSE(plane->averagedGroup);
+    EXPECT_TRUE(gauss->meshGroup && gauss->averagedGroup);
 }
 
 TEST(ShubnikovPair, PlaneWaveItIsAProjectorThatConservesChargeAndAFreeRunIsLeftAlone)

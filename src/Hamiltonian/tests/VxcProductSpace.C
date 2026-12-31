@@ -39,6 +39,7 @@
 import qchem.Tests.PW_Fields;                       // LooseBlocks: the orbital set of a hand-built block
 import qchem.Structure;
 import qchem.Lattice_3D;
+import qchem.Lattice_3D.Imposition;   // CrystalImposition: the groups of the run's mesh and density
 import qchem.BasisSet;
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.BasisSet.Radial.Factory;
@@ -359,11 +360,11 @@ TEST(VxcProductSpace, TheProductionsBuildTheOneTerm)
             ? BasisSet::Lattice::GPWFactory(lat, mol, MakeMeshMaker(lat.GetUnitCell()), {.densityEcut=8.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()})
             : BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
         Hamiltonian::CoulombFitSlot<dcmplx> coulombFit;
-        // What the solid facade hands: the cell's maker, and the GPW basis's imposition as the source (none on plane waves).
-        const qcMesh::NoSymmetry none;
-        const auto* imposed=dynamic_cast<const qcMesh::SymmetrySource*>(bs->GetImposition());
+        // What the solid facade hands: the cell's maker, and the groups of the GPW basis's imposition (none on plane waves).
+        const auto* imposition=dynamic_cast<const CrystalImposition*>(bs->GetImposition());
+        const qcMesh::MeshSymmetry symmetry=imposition ? qcMesh::MeshSymmetry{.mesh=imposition->meshGroup, .density=imposition->averagedGroup} : qcMesh::NoSymmetry();
         std::unique_ptr<Hamiltonian::cHamiltonian> ham(Hamiltonian::Factory(SpinGroup::UnPolarized, lat.GetStructure(), bs.get(), coulombFit, 4.0,
-            Pseudopotential::PseudopotentialSet::Get("gth-lda-valence"), mesh, *MakeMeshMaker(lat.GetUnitCell()), imposed ? *imposed : static_cast<const qcMesh::SymmetrySource&>(none), Hamiltonian::XCRoute(fit), {}, {}, {}).hamiltonian);
+            Pseudopotential::PseudopotentialSet::Get("gth-lda-valence"), mesh, *MakeMeshMaker(lat.GetUnitCell()), symmetry, Hamiltonian::XCRoute(fit), {}, {}, {}).hamiltonian);
         EXPECT_TRUE(HoldsTheOneTerm(*ham)) << name;
     }
 }

@@ -24,12 +24,20 @@ export import qchem.Symmetry.SymmetryRelatedAtoms;
 export import qchem.Symmetry.SymmetricMoves;
 export import :RelatedPoints;                           // SymmetryRelatedPoints, PointsMissed
 export import qchem.Symmetry.StarGroup;                 // StarGroup (MakeStarGroup)
+export import qchem.Symmetry.Representation;            // Representation (WhyChanged)
 export import qchem.Symmetry.Lattice_3D.BZReduction;    // IBZMesh (IrreducibleKPoints)
 export import qchem.Outcome;
 import qchem.Types;
 
 export namespace qchem::Symmetry
 {
+
+//! Points in space, each with a weight.
+struct WeightedPoints
+{
+    std::vector<rvec3_t> points;
+    std::vector<double>  weights;
+};
 
 class StructureSymmetry;
 using StructureSymmetryPtr=std::shared_ptr<const StructureSymmetry>;
@@ -55,6 +63,13 @@ public:
     static Detected Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional, const std::vector<SymOp>& ops, double tol);
     //! \brief The same for a molecule: the positions (in bohr) and the operations are Cartesian, and there are no lattice translations.
     static Detected Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, const std::vector<SymOp>& ops, double tol);
+
+    //! \brief The same operations on other atoms: the structure after a move or a strain.
+    //!
+    //! For a molecule \a A is not used.  Fails, and throws, as \c Detect does.
+    virtual Detected At(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol) const=0;
+    //! \brief Does \a other have the same operations, in the same order, with the same action on the spin?  Every number must be equal.
+    virtual bool SameOperations(const StructureSymmetry& other) const=0;
 
     //! \name Subgroups
     //! The operations keep their order.  Each subgroup is checked to be a group where it is made.
@@ -85,6 +100,17 @@ public:
     //! It fails when an operation takes a point to a place where the set has none: the mean over the points that are there is not the mean over the group.  Throws
     //! \c std::invalid_argument for a tolerance that is not positive, and \c std::logic_error when points lie so close together that their images are mistaken for each other.
     virtual Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> RelatedPoints(const std::vector<rvec3_t>& points, double tol) const=0;
+
+    //! \brief The points and all their images, the weight of each point shared out equally over its images.
+    //!
+    //! Images that meet, within \a tol, become one point, and their weights add up.  So the weights keep their sum, and points that already have all their images stay as they
+    //! are.  The points are given as for \c RelatedPoints; those of a crystal come back between 0 and 1.
+    virtual WeightedPoints WithAllImages(const std::vector<rvec3_t>& points, const std::vector<double>& weights, double tol) const=0;
+
+    //! \brief Empty when every operation leaves the matrix \a M over \a functions as it is, to \a tol in each element.  Else which operation does not, and why.
+    //!
+    //! For a molecule, \a functions must know the operations without a translation, about the centre of the atoms.
+    virtual std::string WhyChanged(const Representation<double>& functions, const rsmat_t& M, double tol) const=0;
 
     //! \brief The group that averages a density over these operations.
     virtual std::shared_ptr<const StarGroup> MakeStarGroup() const=0;

@@ -82,6 +82,7 @@ digraph qcSymmetry {
   "qchem.Symmetry.StarGroup" -> "qchem.Symmetry.SymOp";
   "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.Lattice_3D.BZReduction";
   "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.Lattice_3D.Fold" [style=dashed];
+  "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.Representation";
   "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.StarGroup";
   "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.SymOp";
   "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.SymmetricMoves";

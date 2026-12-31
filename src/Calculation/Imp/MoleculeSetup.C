@@ -341,21 +341,6 @@ MoleculeSetup::Point MoleculeSetup::MakePoint(const std::vector<rvec3_t>& R) con
     return p;
 }
 
-namespace {
-//! A molecule's point-group mesh source: the ops of its D2h-type subgroup H, {W | 0} about the centroid (the SymOp point-group
-//! convention; the maker supplies the centre), copied from the SALC group's ops -- the adapter V-SYM-ONE-SYMOP will retire.
-class MolecularPointGroupSource : public qcMesh::SymmetrySource
-{
-public:
-    MolecularPointGroupSource(std::vector<Symmetry::SymOp> ops, bool averages) : itsOps(std::move(ops)), itsAverages(averages) {}
-    std::vector<Symmetry::SymOp> MeshOps() const override {return itsOps;}
-    bool AveragesDensityOverOrbits() const override {return itsAverages;}
-private:
-    std::vector<Symmetry::SymOp> itsOps;
-    bool                         itsAverages;
-};
-} //anon
-
 //! The run's STATED abelian subgroup as the symmetry library takes it (none when unstated).
 static std::optional<Symmetry::Molecule::AbelianChoice> StatedAbelianChoice(const RunOptions& o)
 {
@@ -392,9 +377,9 @@ static void ImposedGroupPolicy(const RunOptions& opts, const std::vector<Symmetr
 // removes the deck's orientation from the answer -- and folded when the run imposes symmetry.  Three cases keep the lab frame, each a
 // reported choice: an angular rule that cannot carry H (Lebedev below degree 9, GaussLegendre), and a geometry that carries H only to
 // the detection tolerance (the oriented mesh needs kMeshGeometryTol: its members' grids sit on their own nuclei).
-std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(const Structure& point, bool report) const
+qcMesh::MeshSymmetry MoleculeSetup::MeshSymmetryAt(const Structure& point, bool report) const
 {
-    auto none=std::make_shared<const qcMesh::NoSymmetry>();
+    const qcMesh::MeshSymmetry none;
     const bool dft=Hamiltonian::IsDFT(*opts.model);   // a pseudopotential run is LDA, PADE or HF (PseudopotentialModel, Resolve)
     if (!dft) return none;   // no XC mesh: HF, all-electron or under a PP (its SAD seed Fock's mesh stays plain)
     namespace SM=Symmetry::Molecule;
@@ -476,7 +461,9 @@ std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(cons
                                 "Vxc fit (the default) for the per-orbit XC");
     }
     row(what, why);
-    return std::make_shared<const MolecularPointGroupSource>(std::move(ops), /*averages*/fold);
+    // The group AS THE SEARCH FOUND IT, not as made exact on these atoms: a SALC block knows the operations it was built with, and by their very numbers.
+    const Symmetry::StructureSymmetryPtr& found=axes->AsGiven();
+    return {.mesh=found, .density=fold ? found : nullptr};
 }
 
 std::shared_ptr<const MoleculeSetup> MoleculeSetup::Resolve(const Molecule& st, const RunOptions& asked, const AcceleratorOptions& acc)
@@ -643,7 +630,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         ResolveGeneratedCoulombFit(s->opts);
     }
 
-    // THE MESHES' SYMMETRY SOURCE (policy MeshSymmetry): decided per geometry point by MakePoint; the reference's files its row here, and
+    // THE MESHES' SYMMETRY (policy MeshSymmetry): decided per geometry point by MakePoint; the reference's files its row here, and
     // its group is kept so a later point reports only a CHANGE of group.
     {
         std::vector<Symmetry::Molecule::SymPoint> pts;

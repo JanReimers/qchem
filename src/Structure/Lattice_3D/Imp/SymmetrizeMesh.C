@@ -57,74 +57,14 @@ std::vector<int> UnmatchedCounts(const qcMesh::Mesh& m, const Matrix3D<double>& 
     return SL::CountUnmappedPeriodic(Fractional(m, A), ops, tol);
 }
 
-//  MakeInvariant's growing point set needs a torus-metric merge with sublinear lookup: a uniform
-//  bucket hash on the wrapped fractional cube (buckets wrap, edge > 2*tol so a query only visits
-//  the 3x3x3 neighbourhood).
-class MergeIndex
+qcMesh::Mesh MakeInvariant(const qcMesh::Mesh& m, const Matrix3D<double>& A, const Symmetry::StructureSymmetry& group, double tol)
 {
-public:
-    MergeIndex(double tol) : itsTol(tol)
-    {
-        itsNb = 64;
-        while (itsNb > 1 && 1.0/itsNb <= 2.0*tol) itsNb /= 2;
-    }
-    int Find(const std::vector<rvec3_t>& pts, const rvec3_t& q) const
-    {
-        int bx = Bucket(q.x), by = Bucket(q.y), bz = Bucket(q.z);
-        for (int dx = -1; dx <= 1; ++dx)
-        for (int dy = -1; dy <= 1; ++dy)
-        for (int dz = -1; dz <= 1; ++dz)
-        {
-            auto it = itsBuckets.find(Key((bx+dx+itsNb)%itsNb, (by+dy+itsNb)%itsNb, (bz+dz+itsNb)%itsNb));
-            if (it == itsBuckets.end()) continue;
-            for (int i : it->second)
-            {
-                double ex = Delta(pts[i].x, q.x), ey = Delta(pts[i].y, q.y), ez = Delta(pts[i].z, q.z);
-                if (ex*ex + ey*ey + ez*ez <= itsTol*itsTol) return i;
-            }
-        }
-        return -1;
-    }
-    void Insert(const rvec3_t& p, int idx) {itsBuckets[Key(Bucket(p.x), Bucket(p.y), Bucket(p.z))].push_back(idx);}
-
-private:
-    static double Delta(double a, double b) {double d = fabs(a - b); return d <= 0.5 ? d : 1.0 - d;}
-    int       Bucket(double x) const {return int(Wrap01(x)*itsNb) % itsNb;}
-    long long Key(int bx, int by, int bz) const {return (static_cast<long long>(bx)*itsNb + by)*itsNb + bz;}
-
-    double itsTol;
-    int    itsNb;
-    std::unordered_map<long long, std::vector<int>> itsBuckets;
-};
-
-qcMesh::Mesh MakeInvariant(const qcMesh::Mesh& m, const Matrix3D<double>& A,
-                                  const std::vector<SL::SymOp>& ops, double tol)
-{
-    const double wScale = 1.0/double(ops.size());
-
-    std::vector<rvec3_t> outF;      // wrapped fractional points of the growing invariant mesh
-    std::vector<double>  outW;
-    MergeIndex           index(tol);
-
-    std::vector<rvec3_t> f = Fractional(m, A);
-    for (size_t i = 0; i < f.size(); ++i)
-        for (const auto& op : ops)
-        {
-            rvec3_t img = op.W * f[i] + op.tau;
-            img = rvec3_t(Wrap01(img.x), Wrap01(img.y), Wrap01(img.z));
-            int j = index.Find(outF, img);
-            if (j >= 0) outW[j] += wScale*m.Weights()[i];
-            else
-            {
-                index.Insert(img, int(outF.size()));
-                outF.push_back(img);
-                outW.push_back(wScale*m.Weights()[i]);
-            }
-        }
-
-    rvec3vec_t pts(outF.size());
-    rvec_t     w(outW.size());
-    for (size_t i = 0; i < outF.size(); ++i) { pts[i] = A * outF[i]; w[i] = outW[i]; }
+    std::vector<double> weights(m.size());
+    for (size_t i=0; i<m.size(); i++) weights[i]=m.Weights()[i];
+    const Symmetry::WeightedPoints all=group.WithAllImages(Fractional(m, A), weights, tol);
+    rvec3vec_t pts(all.points.size());
+    rvec_t     w(all.points.size());
+    for (size_t i=0; i<all.points.size(); ++i) {pts[i]=A*all.points[i]; w[i]=all.weights[i];}
     return qcMesh::Mesh(std::move(pts), std::move(w));
 }
 
@@ -134,8 +74,6 @@ qcMesh::Mesh Symmetrize(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double 
     {return Symmetrize(m, sg.CellMatrix(), sg.Ops(), tol);}
 std::vector<int> UnmatchedCounts(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol)
     {return UnmatchedCounts(m, sg.CellMatrix(), sg.Ops(), tol);}
-qcMesh::Mesh MakeInvariant(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol)
-    {return MakeInvariant(m, sg.CellMatrix(), sg.Ops(), tol);}
 
 //-----------------------------------------------------------------------------------------------
 //  MakeInvariantAngularMesh (§6a W2): generic-orbit invariant angular quadrature.

@@ -42,6 +42,11 @@ public:
     //! gets exactly them.
     static Detected Detect(const std::vector<SymPoint>& pts, const std::vector<SymOp>& ops);
 
+    //! \brief The axes of \a group on the atoms \a pts, which may have moved since the group was detected.
+    //!
+    //! Fails as above, and when an operation acts on the spin.
+    static Detected Detect(const std::vector<SymPoint>& pts, const StructureSymmetry& group);
+
     //! The axes, as the columns of an orthogonal matrix.  They may be left-handed.
     const Matrix3D<double>& Axes() const [[clang::lifetimebound]] {return itsAxes;}
     //! Operation \a op on the coordinates along the axes: a diagonal matrix of 1 and -1.
@@ -50,16 +55,20 @@ public:
     const std::vector<SymOp>& Ops() const [[clang::lifetimebound]] {return itsOps;}
     //! The group of these operations, with the atoms.
     const StructureSymmetryPtr& Symmetry() const [[clang::lifetimebound]] {return itsSymmetry;}
+    //! The group before its operations were made exact: with the very matrices that \c Detect received.
+    const StructureSymmetryPtr& AsGiven() const [[clang::lifetimebound]] {return itsGiven;}
     //! The largest distance, in bohr, between the image of an atom and the atom it should land on.
     double LargestMiss() const {return itsMiss;}
 
 private:
-    SymmetryAxes(const Matrix3D<double>& axes, std::vector<Matrix3D<double>> signs, std::vector<SymOp> ops, StructureSymmetryPtr symmetry, double miss);
+    SymmetryAxes(const Matrix3D<double>& axes, std::vector<Matrix3D<double>> signs, std::vector<SymOp> ops, StructureSymmetryPtr symmetry, StructureSymmetryPtr given,
+                 double miss);
 
     Matrix3D<double>              itsAxes;
     std::vector<Matrix3D<double>> itsSigns;
     std::vector<SymOp>            itsOps;
     StructureSymmetryPtr          itsSymmetry;
+    StructureSymmetryPtr          itsGiven;
     double                        itsMiss;
 };
 

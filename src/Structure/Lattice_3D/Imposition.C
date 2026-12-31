@@ -14,8 +14,7 @@ import std.compat;
 export import qchem.Lattice_3D;
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SymOp, AtomSite
 export import qchem.Symmetry.Imposition;              // SymmetryImposition: the face its consumers ask (S3)
-export import qchem.Symmetry.StructureSymmetry;       // StructureSymmetryPtr (kFold)
-export import qchem.Mesh.Maker;                       // qcMesh::SymmetrySource: the face a mesh maker asks for the ops
+export import qchem.Symmetry.StructureSymmetry;       // StructureSymmetryPtr (kFold, meshGroup, averagedGroup)
 import qchem.Types;
 
 export namespace qchem
@@ -49,22 +48,18 @@ struct ImpositionOptions
 //!    (\c StarGroup::CountGStars).
 //!  - \c directDensity {W|τ}: the same ops as a list, read only by the collocation stream fold (a representation of the group
 //!    on AO pairs; it waits on the S3 \c Representation<T> design -- the remainder of V-SYM-SEQUESTER-OPS).
-//!  - \c meshOps: what \c MeshOps answers.  An imposed run: the whole imposed group {W|τ,σ}, spin flips included (the XC engine's (ρ,m)
-//!    star-average reads them).  A FREE run: the detected spatial group the XC mesh is built invariant under (no density average), if asked.
+//!  - \c meshGroup: the group the run's meshes are built to have.  An imposed run: the whole imposed group {W|τ,σ}, spin flips included.
+//!    A FREE run: the detected spatial group, if asked (symmetric numerics, no density average).
+//!  - \c averagedGroup: the group the two spins' densities on a mesh are averaged over, as a pair (the XC engine's (ρ,m) star-average reads the
+//!    flips): the whole imposed group again, null in a free run.  The two make a mesh maker's \c qcMesh::MeshSymmetry.
 //!  - \c spinPairOps: the Shubnikov group again, but only where every op maps every orbital block onto ITSELF -- a magnetic
 //!    imposition of a single Γ block with no k shift -- so the (D↑, D↓) pair projection is defined; {} otherwise.
 //! For a SYMMORPHIC crystal every τ=0 and the density's ops are the W-only ones.
-//! It REALIZES \c Symmetry::SymmetryImposition, the face the composite density and wave function ask (V-BS-SYMMETRY S3), and
-//! \c qcMesh::SymmetrySource, the ops a mesh maker builds the run's meshes invariant under (V-MESH-FACTORY §4.1 as built): the imposition
-//! supplies OPS only, never geometry -- the maker owns the cell (step 4 retired \c XCMeshSource, which built the mesh over a cell copy held
-//! here).  Both faces are public; a non-public base would go BEFORE them (CLAUDE.md, the cross-cast trap).
-class CrystalImposition : public virtual Symmetry::SymmetryImposition, public virtual qcMesh::SymmetrySource
+//! It REALIZES \c Symmetry::SymmetryImposition, the face the composite density and wave function ask (V-BS-SYMMETRY S3).  It supplies groups only,
+//! never a mesh: the mesh maker owns the cell, and applies them to its own atoms (V-MESH-FACTORY §4.1).
+class CrystalImposition : public virtual Symmetry::SymmetryImposition
 {
 public:
-    //! THE OPS A CRYSTAL RUN'S MESH MUST RESPECT (controller + user rulings 2026-11-22).  The mesh, its invariance under them (site-adapted by construction for Becke, W2b;
-    //! group-averaged for uniform) and the orbit fold are the MAKER's: the geometry is its.
-    std::vector<Symmetry::SymOp> MeshOps() const override {return meshOps;}
-    bool AveragesDensityOverOrbits() const override {return densityGroup!=nullptr;}
     const std::vector<Symmetry::SymOp>&               SpinPairOps   () const override {return spinPairOps;}
     std::shared_ptr<const Symmetry::StarGroup> DensityGroup() const override {return densityGroup;}
 
@@ -74,7 +69,8 @@ public:
     Symmetry::StructureSymmetryPtr             kFold;          //!< the group of the k fold and of the +U completion (null unless imposed)
     std::shared_ptr<const Symmetry::StarGroup> densityGroup;   //!< the density's star-average group (null = {E}: not imposed)
     std::vector<Symmetry::SymOp>               directDensity;  //!< the density group's ops as a list, for the stream fold only ({} unless imposed)
-    std::vector<Symmetry::SymOp>               meshOps;        //!< the ops the XC mesh is invariant under ({} = none asked)
+    Symmetry::StructureSymmetryPtr             meshGroup;      //!< the group the run's meshes are built to have (null = none asked)
+    Symmetry::StructureSymmetryPtr             averagedGroup;  //!< the group (rho, m) on a mesh is averaged over (null = a free run)
     std::vector<Symmetry::SymOp>               spinPairOps;    //!< the magnetic group on a single unshifted Γ block, else {}
 };
 
