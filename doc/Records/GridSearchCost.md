@@ -155,3 +155,103 @@ These replay today's differences on another rung order; nobody has run the chang
 
 **Suggested order for the user's decision:** B first (no rule changes, only which directions a degree uses), then A, tested on the banked ladders
 (NaF, LiF, Si, MnO), and radial-first last.  Data, all under `~/Code/qchem6-runs/Q2/stageC/`: batchB (section 5), counts (section 5b: counts.sh, meshinstr.py), climb/MnO_free_becke.{log,data}, climb/where_MnO_free.txt, plainox.sh.
+
+## 7. For the user's decision: tabulated Lebedev rules at degrees 41 and 47 (measured 2026-12-31, NOT on main)
+Lane A's tables (590 and 770 directions; the unit test measures them exact to degree 41 and 47) in place of Gauss-Legendre (882 and 1152).  A
+measurement patch, never committed: `~/Code/qchem6-runs/Q2/stageC/leb/measurement.patch`, with decks, logs, `table.py`.
+
+**Accuracy at one converged D**, |dE_xc| in Ha against Lebedev 65 at the same radial count, at rotations 0.5 / 1.1 rad (a SOLID's ladder uses 0.5):
+
+| system | target | Lebedev 41 | GL 41 (today) | Lebedev 47 | GL 47 (today) |
+|---|---|---|---|---|---|
+| NiO k222, plain mesh | 4e-5 | 3.7e-6 / 1.2e-5 | **5.5e-5** / 2.9e-5 | 1.8e-6 / 1.8e-5 | 4.8e-6 / 1.4e-5 |
+| MnO free, Gamma | 4e-5 | 1.6e-6 / 5.7e-6 | 1.9e-5 / 1.6e-5 | 4.9e-7 / 7.8e-6 | 2.9e-6 / 6.1e-6 |
+| Si k222 | 2e-5 | 4.0e-6 / 4.7e-7 | 2.4e-7 / 7.2e-6 | 9.2e-7 / 6.9e-7 | 5.6e-7 / 1.2e-6 |
+| LiF, Gamma | 2e-5 | 1.3e-7 / 3.9e-7 | 1.4e-6 / 1.3e-6 | 7.1e-8 / 8.0e-7 | 1.7e-7 / 5.4e-7 |
+| NaF, Gamma | 2e-5 | 3.1e-7 / 1.7e-7 | 2.2e-7 / 4.5e-7 | 4.7e-8 / 4.3e-7 | 3.4e-8 / 2.4e-7 |
+
+**Molecules climb UNROTATED rules** (`MoleculeCalculation.C`, angRot 0), so theirs are measured unrotated.  (CORRECTED the same day: the first
+version of this table had molecules at 0.5 / 1.1 rad, which no molecule run uses.  These runs reproduce the climbs' own differences.)
+
+| molecule, nR | target | Lebedev 41 | GL 41 (today) | Lebedev 47 | GL 47 (today) |
+|---|---|---|---|---|---|
+| I2, 100 | 2e-5 | 5.7e-8 | **6.3e-5** | 2.4e-7 | **2.1e-5** |
+| I2, 120 | 2e-5 | 9.1e-7 | **4.2e-5** | 1.4e-6 | 9.4e-6 |
+| C10H22, 100 | 3.2e-5 | 7.4e-6 | **4.0e-5** | 1.8e-6 | 1.3e-5 |
+| C5H12, 100 | 1.7e-5 | 2.9e-6 | 1.4e-5 | 6.9e-7 | 4.6e-6 |
+| P4, 80 | 4e-5 | 8.6e-6 | 5.5e-6 | 1.1e-6 | 1.6e-6 |
+| TeF6, 120 | 7e-5 | 1.4e-7 | 2.6e-6 | 2.5e-7 | 6.2e-7 |
+| TiCl4, 100 | 5e-5 | 1.7e-6 | 9.7e-7 | 1.4e-7 | 4.0e-7 |
+
+SF6, WF6, UF6, H2O and CH4: every rule under 1e-6.  Bold: over the target.
+
+**Cost, real runs of the default climb** (both on the kept-weights code):
+
+| | today | tabulated |
+|---|---|---|
+| MnO free: points over all meshes | 1,719,392 | 976,832 (x0.57) |
+| MnO free: settles on | 80/47, 218,544 points | 80/41, 112,128 (x0.51) |
+| MnO free: peak RAM | 2364 MB | 1552 MB |
+| MnO free: energy | -61.3031456 | -61.3031500 (-4.4e-6) |
+| Si k222: points over all meshes | 582,968 | 597,048 (x1.02) |
+| Si k222: settles on | 80/35, 42,950 points | 80/41, 58,404 (x1.36) |
+| Si k222: energy | -7.7784799 | -7.7784894 (-9.6e-6) |
+
+So the x0.78 of sections 4 and 6 (today's decisions, cheaper meshes) was wrong both ways: the decisions change.
+
+**Which runs change.**  Free solids and MOLECULES that climb past degree 35 or look past it, and any run that STATES Lebedev 36-52 (it gets 53
+today).  Not imposed solids: their angular sets are the site's own.  Tests: 9 of 3251 short ones move (7 by under 5e-8 Ha, all stating 41 or 47),
+2 of the 14 nightly ones that build such a mesh.  Two climbs settle elsewhere: H2O multipole J +1.34e-5 (now 5.5e-6 from PySCF, was 7.9e-6;
+its 1e-6 anchor fails), O2 triplet +1.3e-5 (120/47 -> 100/35, target 2e-5).  One table test (degree 36 resolves to 53) must be restated.
+CORRECTION: an earlier count ("6 short and 4 long tests, none settles there") had left out the molecules; 48 banked molecule climbs ended on GL 41 or 47.
+
+## 8. For the user's decision: the radial tail estimate (measured 2026-12-31): do NOT take the own-axis ratio alone
+The candidate: at a radial reading, take the ratio from the last reading at another RADIAL count, and today's estimate where there is none.
+(The raw difference there would be unsafe: I2 at 80/35 reads 1.7e-5 with at least 1.0e-4 left.)  444 climbs, 212 from run records and the rest from test logs:
+
+- As an estimate it is good: 47 readings, never below 0.98 of the radial error measured further up.
+- It stops earlier on 4 systems: free MnO, imposed MnO at Gamma (U 0 and 4 eV) and at k222, TeF6.
+- **On imposed MnO it stops too early.**  True error at one D against 100/53, target 4e-5:
+
+| mesh | Gamma | k222 | |
+|---|---|---|---|
+| 60/35 | **-5.2e-5** | **-5.9e-5** | where the candidate would stop |
+| 80/35 | -3.0e-5 | -3.3e-5 | where k222 stops today |
+| 80/47 | +2.1e-6 | +3.9e-6 | where Gamma stops today |
+
+  Each axis meets the target there; their errors add (radial about 2.2e-5).
+- **The angular error is the real defect; the needless radial raise hides it.**  At nR 60, degree 35 to 47 moves E by 3.2e-5 (Gamma) and 3.7e-5
+  (k222), where the climb's angular estimate at 60/35 read 1.7e-5 and 1.6e-5, half of it.  It took its ratio from the difference below (29->35 against
+  35->41, a drop of 8-11x), but 41->47 does not drop at all.  Only after the radial raise did the climb look one rung past and see that.
+  Of 202 banked climbs whose last angular reading met, 25 rest on such a ratio from below, with no look past.
+- Looking one rung past there does not cure it: replayed in section 9.
+- Judging the SUM of the two estimates as well would catch all three imposed MnO climbs and TeF6; then only free MnO still gains (last mesh x0.75).
+  The same sum test would raise 15 of the 390 climbs that settle today (9 systems), so it costs more than it saves -- but one of the 9, I2, is truly over target (section 9).
+- With tabulated rules free MnO already costs x0.57, so little is left for this change.
+
+**Found on the way:** the two axes are judged one at a time, so a settled mesh may deliver up to twice the target.  Section 9 has one that is over.
+
+## 9. The angular look-past, replayed (2026-12-31): it does not cure imposed MnO, and the settled mesh that IS over target is a sum of two axes
+The candidate: where an angular estimate would meet through the ratio from the rung BELOW, look one rung past (unless the early bound already holds).
+Replayed on 446 climbs (records and test logs) from one D per system, `~/Code/qchem6-runs/Q2/stageC/leb/replay25.py`, `census25.py`, `cost25.py`; three
+test climbs by running a throwaway build of the change.  Today's rules:
+
+- **Really over target: none of the 25 on the angular axis alone** (24 measured; Kr2 judged from its own climb, 40x inside).  The estimate from below was
+  never below the measured angular error on the 11 that would look past (I2 1.4e-5 read, 9.4e-6 true; TiCl4 2.8e-5, 2.0e-5; C10H22 2.5e-5, 1.3e-5).
+- **On BOTH axes together 4 of the 25 are over:** I2 at 120/47 (three records) is 2.4e-5 off 180/65 against 2e-5, angular 9.4e-6 plus radial; each axis
+  met alone.  I2 at the tight target, 140/53, is 3.8e-6 against 2e-6: the radial ladder ends there and the run said so (UNAUDITED).
+- **Settle elsewhere: none of the 25.**  14 are covered by the early bound at no cost, 11 look past and still meet.  Of the test climbs one moves:
+  `MeshPilot.AGeometryRunRaisesAMeshThatMissesEpsOnMatrixElements` 100/35 -> 120/47 (whether 100/35 was over there is not measured); it still passes.
+- **Cost:** one or two extra meshes: x1.1 of the climb's points for I2, x1.3 C5H12 and C10H22, x1.4 TiCl4 and UF6.
+- **Imposed MnO at 60/35 is NOT reliably caught** (target 4e-5; the radial raise left out):
+
+| | angular estimate today | with the look-past | radial, own axis | both added | true error |
+|---|---|---|---|---|---|
+| Gamma | 1.7e-5 | 3.5e-5, **meets** | 2.4e-5 | 5.9e-5 | 5.2e-5 |
+| k222 | 1.6e-5 | 4.2e-5, over by 4% | 2.9e-5 | 7.1e-5 | 5.9e-5 |
+
+  At k222 the raise would go to 60/41, itself 4.5e-5 off.  With today's radial rule nothing changes: the radial raise is the larger and goes first.
+- **What catches both is judging the SUM of the two axes' estimates**: MnO at Gamma and k222, and I2 (1.1e-5 + 1.9e-5).  It flags 15 of the 390
+  climbs that settle today (9 systems; I2 over, imposed MnO k222 at 0.83 of target, the others not measured).
+- **With the tabulated rules:** I2, C5H12 and C10H22 need no look past (the early bound covers them) and I2 at 120/47 is 1.6e-5 off, inside its target;
+  TiCl4 and UF6 still take one mesh; imposed solids do not change (their angular sets are the site's own).
