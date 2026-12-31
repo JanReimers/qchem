@@ -429,7 +429,8 @@ FunctionList ReorderedList(const std::vector<Contraction>& cs)
     {
         const size_t nm=m.monomials.size(), n=m.size();
         std::vector<double> S(n*nm);
-        for (size_t i=0;i<n;i++) for (size_t k=0;k<nm;k++) S[i*nm+k]=(i%2 ? -1.0 : 1.0)*m.S[(n-1-i)*nm+k];
+        auto old=[&](size_t i, size_t k) {return m.S.empty() ? (i==k ? 1.0 : 0.0) : m.S[i*nm+k];};   // empty = the identity (an s function)
+        for (size_t i=0;i<n;i++) for (size_t k=0;k<nm;k++) S[i*nm+k]=(i%2 ? -1.0 : 1.0)*old(n-1-i,k);
         in.push_back({c.R, c.a, c.c, c.l, m.monomials, S, rvec_t(n,1.0)});
     }
     return FunctionList(in);
