@@ -207,8 +207,28 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
    - User instructions, one thread, against the commit before: H2O, CH4 and TeF6 with the generated fit 0.0, 0.0, -0.1 %; H2O spherical -0.2 %; CH4 and H2O Hartree-Fock 0.0 %; the force test 0.0 %.
      Energies the same in every printed digit; no fast-tier test moved by more than 1e-10 Ha.
 3. The other faces.  The templates and casts go.
+   **BUILT 2026-12-31** (branch `lane-h-engine-step3`): the faces for 4 centres, pseudopotentials and point charges, and a `...Gradients` face beside each of the first four groups.
+   - `UniqueQuartets` is a class of its own, with a private layout.  A block asks for it once and makes both tables from it, as before.
+   - A gradient face answers `CanDifferentiate(list)`.  Ours says yes to Cartesian lists only, so spherical forces are refused as before.  Methods return plain vectors; the block makes the `Outcome`.
+   - The blocks' shared classes have no template argument and no cast to an evaluator; their bodies are in `Point/Imp/IrrepBasisSet.C`.
+   - The pseudopotential's field goes over in two calls, Gaussians and then charges, so its sum is ordered differently: roundoff.
+   - The libcint blocks forward to their own evaluator until step 4.
+   - Solids reach these faces in one place: `Coulomb4C`, for the U of ACBN0.  Their pseudopotentials go through `LatticeSum1E` (section 8).
+   - User instructions, one thread, against step 2 (generated fit unless named): H2O +0.2 %, CH4 -1.4 %, TeF6 -0.4 %, H2O spherical -0.4 %, H2O with the delta fit 0.0 %; Hartree-Fock CH4 -0.5 %, H2O
+     -0.1 %; the force test 0.0 %.  The first version cost CH4 Hartree-Fock +2.7 %: it looked a stored block up once per number.  Now it does so once per four contractions.
    **3a.** Measure what part of a whole run nuclear attraction, the 2-centre Coulomb integrals and the pseudopotential fields each take, on the decks of section 6.  The numbers go to the
    controller; the ones that matter get the one-l sharing of section 2a, the 2-centre integrals first.  That re-orders sums, so numbers may move by roundoff.
+   **Measured 2026-12-31**, inclusive share of a whole run's user instructions, one thread (`perf`, a sample every 2e7 instructions):
+
+   | run | 3-centre Coulomb | 2-centre Coulomb | field: Gaussians | field: charges | nuclear | 4-centre |
+   |---|---|---|---|---|---|---|
+   | H2O, generated fit | 37.6 % | **32.7 %** | 4.0 % | 2.1 % | - | - |
+   | CH4, generated fit | 45.2 % | **30.5 %** | 4.7 % | 2.4 % | - | - |
+   | TeF6, generated fit | 40.7 % | **21.8 %** | **9.4 %** | **5.7 %** | - | - |
+   | H2O spherical, generated fit | 37.2 % | **32.4 %** | 0.3 % | 0.3 % | - | - |
+   | CH4 Hartree-Fock, all electrons | - | - | - | - | 0.4 % | 57.3 % |
+
+   So the 2-centre integrals and the Cartesian pseudopotential field matter; nuclear attraction does not.
 4. The libcint engine, from the evaluator whose new integrals step 1 of the libcint job is testing now.  Element-by-element tests of both engines, one test body for both.  One libcint entry
    per one-l group (section 2a).  The `PG_LibCint` classes go; Hartree-Fock on libcint runs through the engine.
 5. The Calculation level makes the engine once; the set makes every fit; the recipe of section 4.  Density-functional runs on libcint open, each with a run on both
