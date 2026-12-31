@@ -510,7 +510,7 @@ mended.
 
 ## Three designs for the user, one page each (2026-12-30)
 
-**Decided 2026-12-31.**  Design 1 is not adopted.  Design 2 is approved and grew by two questions.  Design 3's end state is approved; its page is rewritten for it, and one question is open.
+**Decided 2026-12-31.**  Design 1 is not adopted.  Design 2 is approved and grew by two questions.  Design 3's end state is approved; its page is rewritten for it, and its four questions are decided.
 
 Each page: what is wrong, who uses it, the face, the cost, and whether R1 or R2 replaces it anyway.  They do not depend on each other.  In short:
 
@@ -619,7 +619,7 @@ in the same order, so none should move.
 
 **Decided by the user, 2026-12-31**, for crystals and molecules in one step: *"Your StructureSymmetry plan looks good.  Regarding Infinite groups, those are defined by generators instead of trying to list sym ops."*
 Before that: *"let's try and use the word "detect" rather than "find" in the code"*, *"if SpaceGroup group goes internal, then so should the corresponding classes for molecules and atoms"*, and *"Yes let's do molecules at the same time.  But I want get
-a clear picture of where we are going."*  This page is the design.  Nothing is built.
+a clear picture of where we are going."*  This page is the design.
 
 **The end state.**
 
@@ -708,14 +708,15 @@ The check that a grid or a fit has no more symmetry than the structure then comp
 - New work, not only moved: the list of a molecule's operations, and D∞h in `Group`.  Proof: the number of operations is the group's order, and the list is closed, for water, NH₃, CH₄, SF₆, benzene, staggered ethane and an icosahedron; CO and CO₂ against their generators.
 - An edit of the crystal search then recompiles a few files of qcSymmetry in place of 416.
 
-**What is left to decide**, one at a time, before any code.
+**What was left to decide**, one at a time.
 1. Decided, above.
 2. Decided, 2026-12-31: *"Yes, delete them"*.  `SiteStabilizer`, `LittleGroup`, `ReciprocalPointOps`, `CommonOps` and `SpaceGroup::ShubnikovOps` have no caller in production and go.  The tests that use two of them as an independent check keep them as helpers of
    their own.
 3. Decided, 2026-12-31: *"Small audited module"*.  Two readers still get a list, the stream fold (case 12) and the images of the orbitals (case 14), from one function in a module of its own, `OperationsOf(const StructureSymmetry&)`.  An audit fails when any other
    production file imports it.  Each reader is redesigned when its case comes, and the module goes with the last one.  The third reader, the snap onto the exact geometry (`SymmetrySnap.C`), needs only questions that `StructureSymmetry` answers already:
    `Rotations()`, made whole numbers along the lattice vectors, and `At` for the corrected cell.
-4. The tolerance of the check of a CIF file: a length, as everywhere else?  It is 0.002 of each cell edge today.  Proposed: 0.01 Å, the length by which the same import already takes two sites for one (`kSameSiteAngstrom`).  The two are equal at an edge of 5 Å.  Shorter
-   cells are checked a little more loosely, longer ones more strictly.  A long cell whose file gives only three decimals can then warn where it did not; such a file already has trouble in the expansion, which uses the 0.01 Å.  Only the warning can change.
+4. Decided, 2026-12-31: *"0.01A default is fine.  But it should also be exposed as an advanced user knob."*  The check of a CIF file allows a length, 0.01 Å unless the caller of the import states another.  That is the length by which the same import already takes two
+   sites for one (`kSameSiteAngstrom`), and equals today's 0.002 of the cell edge at 5 Å.  Shorter cells are checked a little more loosely, longer ones more strictly.  Only the warning and the detected symmetry in the entry's record can change.  The one program that
+   imports files is the GUI, so its owner adds the field.
 
 **Order**: this design, then R2.
