@@ -208,7 +208,12 @@ The candidate: at a radial reading, take the ratio from the last reading at anot
 | 80/35 | -3.0e-5 | -3.3e-5 | where k222 stops today |
 | 80/47 | +2.1e-6 | +3.9e-6 | where Gamma stops today |
 
-  Each axis meets the target there; their errors add (radial about 2.2e-5, angular about 3e-5, and the angular one was read as 1.5e-5).
+  Each axis meets the target there; their errors add (radial about 2.2e-5).
+- **The angular error is the real defect; the needless radial raise hides it.**  At nR 60, degree 35 to 47 moves E by 3.2e-5 (Gamma) and 3.7e-5
+  (k222), where the climb's angular estimate at 60/35 read 1.7e-5 and 1.6e-5, half of it.  It took its ratio from the difference below (29->35 against
+  35->41, a drop of 8-11x), but 41->47 does not drop at all.  Only after the radial raise did the climb look one rung past and see that.
+  Of 202 banked climbs whose last angular reading met, 25 rest on such a ratio from below, with no look past.
+- To fix first: make the angular axis look one rung past there too (one more mesh in those climbs).  Not built or replayed.
 - Judging the SUM of the two estimates as well would catch all three imposed MnO climbs and TeF6; then only free MnO still gains (last mesh x0.75).
   The same sum test would raise 15 of the 390 climbs that settle today (9 systems), so it costs more than it saves.
 - With tabulated rules free MnO already costs x0.57, so little is left for this change.
