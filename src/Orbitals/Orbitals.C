@@ -178,7 +178,7 @@ public:
     virtual void  UpdateOrbitals(const mat_t<T>& U, const mat_t<T>& UPrime, const rvec_t& e)=0;
     //! \brief The chemical potential of the LAST Fermi fill -- this block's own μ (one per constrained
     //! channel) or a shared reservoir's, whichever the last \c Fill's rule used.
-    //! NaN before any Fermi fill has run.
+    //! Absent before any Fermi fill has run.
     //!
     //! It is REPORTED, not just used, because Δμ between channels is the diagnostic that says whether a
     //! fixed-(nUp,nDn) fill is doing work: two μ ARE the Lagrange multipliers of the two count constraints,
@@ -187,7 +187,7 @@ public:
     //! off a trace instead of inverted by hand out of an eigen table -- user, 2026-08-10.)
     //! \note Only sharp where the occupations are FRACTIONAL.  With integer fills μ is pinned no better than
     //! the channel's HOMO-LUMO gap, so compare gaps, not digits.
-    virtual double GetChemicalPotential() const=0;
+    virtual std::optional<double> GetChemicalPotential() const=0;
     //! \brief BUILDS this orbital set's density matrix -- it ALLOCATES, hence the owning return (V1.25).
     //! It was a raw `tDM_CD<T>*` from a `Get*`, which reads as an accessor handing back a member; every
     //! caller had to know otherwise, and AtomCalculation::TotalCharge did not, leaking a whole composite

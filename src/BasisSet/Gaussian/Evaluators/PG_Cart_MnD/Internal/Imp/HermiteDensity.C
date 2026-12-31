@@ -141,17 +141,22 @@ struct HermiteE
 };
 } //anon namespace
 
-HermiteDensity::HermiteDensity(const std::vector<Functions>& basis)
+bool HermiteDensity::Holds(const FunctionList& basis)
 {
-    for (const Functions& f : basis)
+    return std::ranges::all_of(basis.LMultiplets(), [](const LMultiplet& m) {return m.MaxDegree()<=MaxL;});
+}
+
+HermiteDensity::HermiteDensity(const FunctionList& basis) : itsFunctions(basis.size())
+{
+    for (auto&& [i, m] : std::views::enumerate(basis.LMultiplets()))
     {
-        if (!f.radial || f.cart.empty()) throw std::invalid_argument("HermiteDensity: an LMultiplet with no radial or no monomials");
-        const int l=f.cart.front().GetTotalL();   // not the radial's: one radial may carry several l (an SP contraction)
-        if (2*l>LPairMax)
-            throw std::out_of_range("HermiteDensity: an orbital of l="+std::to_string(l)+" (the table holds l <= "+std::to_string(LPairMax/2)+")");
-        if (f.S.size()!=(f.end-f.begin)*f.cart.size()) throw std::invalid_argument("HermiteDensity: a transform that is not functions x monomials");
-        itsBasis.push_back({f.begin, f.end, l, f.radial->GetCenter(), f.radial->GetExponents(), f.radial->GetCoeffs(), f.cart, f.S});
-        itsFunctions=std::max(itsFunctions,f.end);
+        const int l=m.MaxDegree();   // not the radial's: a spherical SP contraction is two entries on one radial
+        if (l>MaxL) throw std::out_of_range("HermiteDensity: an orbital of l="+std::to_string(l)+" (the table holds l <= "+std::to_string(MaxL)+")");
+        const size_t nc=m.monomials.size();
+        std::vector<double> S=m.S;
+        if (m.IsIdentity()) {S.assign(nc*nc,0.0); for (size_t c=0;c<nc;c++) S[c*nc+c]=1.0;}
+        for (size_t f=0;f<m.size();f++) for (size_t c=0;c<nc;c++) S[f*nc+c]*=basis.Norms()[m.begin+f];
+        itsBasis.push_back({m.begin, m.end, l, basis.Centre(size_t(i)), basis.Exponents(size_t(i)), m.coefficients, {m.monomials.begin(), m.monomials.end()}, std::move(S)});
     }
     // One distribution per (exponent, centre).  The key is rounded far below what the energy sees and far above a sum's roundoff: two pairs a
     // rounding edge keeps apart are two distributions, a longer sum with the same value.

@@ -474,9 +474,9 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
         f.SetAttr("iterations", std::int64_t(sum.iterations));
         f.SetAttr("energy",     sum.energy);
         f.SetAttr("charge",     sum.charge);
-        f.SetAttr("commutator", sum.commutator);
+        if (sum.commutator) f.SetAttr("commutator", *sum.commutator);   // absent = not measured, as a reader finds it
         f.SetAttr("recipe",     sum.recipe);
-        f.SetAttr("densityChange", sum.densityChange);
+        if (sum.densityChange) f.SetAttr("densityChange", *sum.densityChange);
         {
             const auto g=f.Open("fingerprint");
             WriteMaps(*g->Open("refuse"), fp.refuseNum, fp.refuseStr);
@@ -568,9 +568,9 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
     st.summary.iterations =size_t(f.AttrInt("iterations"));
     st.summary.energy     =f.AttrReal("energy");
     st.summary.charge     =f.AttrReal("charge");
-    st.summary.commutator =f.AttrReal("commutator");
+    st.summary.commutator =f.AttrMeasured("commutator");
     st.summary.recipe     =f.AttrString("recipe");
-    if (f.HasAttr("densityChange")) st.summary.densityChange=f.AttrReal("densityChange");   // solid 1.1 on
+    st.summary.densityChange=f.AttrMeasured("densityChange");   // solid 1.1 on
     {
         const auto g=f.Open("fingerprint");
         ReadMaps(*g->Open("refuse"), st.fingerprint.refuseNum, st.fingerprint.refuseStr);

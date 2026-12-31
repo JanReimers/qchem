@@ -116,6 +116,17 @@ template <class T> std::vector<T> ReadDataset(hid_t g, const std::string& path, 
     return out;
 }
 
+//! A NaN read from a file would pass silently through every sum (the NaN trap sees one MADE or compared, not one loaded): refused here by name.
+bool IsNaN(double x) {return std::isnan(x);}
+bool IsNaN(const std::complex<double>& x) {return std::isnan(x.real()) || std::isnan(x.imag());}
+template <class T> std::vector<T> WithoutNaN(std::vector<T> v, const std::string& path, const std::string& name)
+{
+    if (const auto bad=std::find_if(v.begin(), v.end(), [](const T& x){return IsNaN(x);}); bad!=v.end())
+        Fail(path, "dataset '"+name+"' holds a NaN (element "+std::to_string(bad-v.begin())+" of "+std::to_string(v.size())
+                   +"): the file is damaged, or the run that wrote it was");
+    return v;
+}
+
 void WriteAttr(hid_t g, const std::string& path, const std::string& name, hid_t type, const void* value)
 {
     if (H5Aexists(g, name.c_str())>0) H5Adelete(g, name.c_str());   // an attribute is a SETTING: last write wins
@@ -214,7 +225,7 @@ std::vector<double> Group::ReadReal(const std::string& name) const
 {
     const QuietErrors quiet;
     if (IsComplex(name)) Fail(itsPath, "dataset '"+name+"' is COMPLEX; read it with ReadComplex");
-    return ReadDataset<double>(itsId, itsPath, name, H5T_NATIVE_DOUBLE);
+    return WithoutNaN(ReadDataset<double>(itsId, itsPath, name, H5T_NATIVE_DOUBLE), itsPath, name);
 }
 std::vector<std::complex<double>> Group::ReadComplex(const std::string& name) const
 {
@@ -225,7 +236,7 @@ std::vector<std::complex<double>> Group::ReadComplex(const std::string& name) co
         return std::vector<std::complex<double>>(r.begin(), r.end());
     }
     Handle t(ComplexType(), H5Tclose);
-    return ReadDataset<std::complex<double>>(itsId, itsPath, name, t);
+    return WithoutNaN(ReadDataset<std::complex<double>>(itsId, itsPath, name, t), itsPath, name);
 }
 std::vector<std::int64_t> Group::ReadInt(const std::string& name) const
 {
@@ -262,11 +273,20 @@ std::vector<std::string> Group::AttrNames() const
     Check(H5Aiterate2(itsId, H5_INDEX_NAME, H5_ITER_INC, nullptr, CollectAttr, &out), itsPath, "listing the attributes", 0);
     return out;
 }
+std::optional<double> Group::AttrMeasured(const std::string& name) const
+{
+    const QuietErrors quiet;
+    if (!HasAttr(name)) return std::nullopt;
+    double v=0.0;
+    ReadAttr(itsId, itsPath, name, H5T_NATIVE_DOUBLE, &v);
+    return std::isnan(v) ? std::nullopt : std::optional<double>(v);
+}
 double Group::AttrReal(const std::string& name) const
 {
     const QuietErrors quiet;
     double v=0.0;
     ReadAttr(itsId, itsPath, name, H5T_NATIVE_DOUBLE, &v);
+    if (std::isnan(v)) Fail(itsPath, "attribute '"+name+"' is NaN: the file is damaged, or the run that wrote it was");
     return v;
 }
 std::int64_t Group::AttrInt(const std::string& name) const

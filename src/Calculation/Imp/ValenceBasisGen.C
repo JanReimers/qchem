@@ -107,7 +107,7 @@ GeneratedBasis GenerateValenceBasis(const ValenceBasisRecipe& r, bool showIterat
     return { atom->Energy(), atom->IsConverged(), os.str() };
 }
 
-double GenerateFloorEnergy(const ValenceBasisRecipe& r)
+std::optional<double> GenerateFloorEnergy(const ValenceBasisRecipe& r)
 {
     const int Z    = int(thePeriodicTable().GetZ(r.element));
     const int Zion = r.Zion > 0 ? r.Zion : Pseudopotential::GetGTH(r.element, r.functional).zion;
@@ -126,7 +126,7 @@ double GenerateFloorEnergy(const ValenceBasisRecipe& r)
     GateOnEnergy(p);
     if (r.nMaxIter>0) p.NMaxIter=size_t(r.nMaxIter);
     try   { o.scf=p; auto atom=SolvedAtom(AtomSetup::Resolve(Z, charge, o)); return atom->Energy(); }
-    catch (...) { return NAN; }               // pool conditioning can fail for some elements -> "floor unavailable"
+    catch (...) { return std::nullopt; }      // pool conditioning can fail for some elements -> "floor unavailable"
 }
 
 GeneratedSeedDensity GenerateSeedDensity(const ValenceBasisRecipe& r, int Ngrid, double rmin, double rmax)

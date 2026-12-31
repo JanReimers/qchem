@@ -14,6 +14,7 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators;                                  // Evaluator + concepts
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;           // Cartesian kernels (reused)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
+export import qchem.BasisSet.Gaussian.FunctionList;                          // the list SphData builds (engine-free)
 import qchem.Math.SolidHarmonics;                                           // CartGaussian
 import qchem.Structure;
 import qchem.Types;
@@ -52,11 +53,13 @@ struct SphData
         std::vector<double>             S;
     };
     std::vector<LMultipletData>           itsLMultiplets;
-    //! Maximal runs of consecutive LMultiplets of one l on the same primitives (Cart::GaussianRF::SharesPrimitivesWith): the
-    //! Cartesian evaluator's LContractionGroups, so the Cartesian group blocks serve them.
-    std::vector<std::pair<size_t,size_t>> itsGroups;
+    //! These functions as plain data, for an integral engine: one entry per \c itsLMultiplets.  Built by \c Init.
+    const FunctionList& Functions() const [[clang::lifetimebound]] {return itsFunctions;}
+    //! Maximal runs of consecutive LMultiplets of one l on one ExponentSet, so the Cartesian group blocks serve them.
+    const std::vector<std::pair<size_t,size_t>>& LContractionGroups() const [[clang::lifetimebound]] {return itsFunctions.Sets().LContractionGroups();}
 private:
     void BuildLMultiplets();
+    FunctionList itsFunctions;
 };
 
 class NR_Evaluator : public virtual Evaluator, public SphData
@@ -182,7 +185,7 @@ public:
     // kernel once per LMultiplet tuple over the full monomial lists, then transforms with the solid-harmonic matrices and the norms.  The
     // same integrals summed in another order: every element is the per-element kernel's to roundoff (tests/M_Spherical.C).
     std::vector<std::pair<size_t,size_t>>        LMultipletRanges  () const;
-    const std::vector<std::pair<size_t,size_t>>& LContractionGroups() const [[clang::lifetimebound]] {return itsGroups;}
+    using SphData::LContractionGroups;
     using GroupPairΩ=std::vector<Cart::PrimitivePairTable>;
     //! Every group pair (gA <= gB) of this block against itself, its primitive pairs' Ω through this block's store: SERIAL ONLY (the
     //! store is single-thread), then read by the table overload of \c RepulsionThreeCGroupBlock on workers.

@@ -96,11 +96,11 @@ struct Probe
 {
     std::vector<std::string> warm;         //!< the restore's WARM differences, as \c RestartSummary names them (empty: an exact resume)
     std::optional<Routes> routes;          //!< the two routes at the restored D (empty when the probe was asked for the pins only)
-    double E1=std::numeric_limits<double>::quiet_NaN();    //!< the SCF's first iterate at the restored D: total energy
+    double E1=0.0;                         //!< the SCF's first iterate at the restored D: total energy
     //! ... and its WORST BLOCK's [F,D] (the trace's "[F,D]max"): the operator pin at the vendored D.  The anchors were set in this measure,
     //! which OpenWork row 386 left as the accelerators' own; the stop measure moved to [F,D]_occ (\c FD1occ), an operator pin just the same.
-    double FD1=std::numeric_limits<double>::quiet_NaN();
-    double FD1occ=std::numeric_limits<double>::quiet_NaN();   //!< ... and its [F,D]_occ (the stop measure; printed)
+    double FD1=0.0;
+    double FD1occ=0.0;                     //!< ... and its [F,D]_occ (the stop measure; printed)
     double savedE=0.0;                     //!< what the PRODUCER banked in the file (its last iterate): printed, never gated
     double seconds=0.0;                    //!< the probe's wall time (the routes, if asked, and the one step), setup excluded
 };
@@ -137,8 +137,8 @@ Probe Measure(SolidCalculation& c, const std::vector<SCFStage>& schedule, const 
         if (!first) return;
         first=false;
         p.E1 =row.eb.GetTotalEnergy();
-        p.FD1=row.ValueOf("[F,D]max");
-        p.FD1occ=row.ValueOf("[F,D]");
+        p.FD1=row.ValueOf("[F,D]max").value();   // a row that measured none throws: the probe is about it
+        p.FD1occ=row.ValueOf("[F,D]").value();
     });
     {
         BoundedSCF bounded("the fixed-D probe: one step at a restored state reads its first iterate's E and [F,D]; it converges nothing");

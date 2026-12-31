@@ -49,7 +49,7 @@ TEST(CalculationFacade, ThePreparedObserverSeesTheSCFFromTheFirstIteration)
     ASSERT_FALSE(steps.empty()) << "the observer handed to Prepare must see the first Converge";
     EXPECT_EQ(steps.front().iteration, 1u) << "iteration 1: the SCF from its start";
     EXPECT_EQ(steps.size(), calc->IterationCount()) << "every iteration, none skipped";
-    EXPECT_NEAR(steps.back().ValueOf("Etotal"), calc->Energy(), 1e-10);
+    EXPECT_NEAR(steps.back().ValueOf("Etotal").value(), calc->Energy(), 1e-10);
 }
 
 //! A molecular DFT run's report holds its XC mesh BEFORE the SCF iterates, at hamiltonian.nonlinearMesh -- the path a solid files:
@@ -1380,7 +1380,7 @@ TEST(BlockedSCFStep, ASymmetryBlockedPolarizedRunIsBitIdenticalAtOneAndFourThrea
         Trace t;
         auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"),
                       {.spin=SpinGroup::Polarized, .model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}}),
-                      [&t](const SCFIterator::IterationRow& r){ t.E.push_back(r.ValueOf("Etotal")); t.FD.push_back(r.ValueOf("[F,D]")); }).TakeValue();
+                      [&t](const SCFIterator::IterationRow& r){ t.E.push_back(r.ValueOf("Etotal").value()); t.FD.push_back(r.ValueOf("[F,D]").value()); }).TakeValue();
         (void)calc->Converge();
         EXPECT_TRUE(calc->IsConverged()) << threads << " threads";
         t.Etot=calc->Energy();
@@ -1937,7 +1937,7 @@ TEST(CalculationFacade, AMoleculeWithANearNullOverlapDirectionShowsTheNnWColumn)
     for (const auto& r : near)
     {
         ASSERT_TRUE(hasNnW(r)) << "iteration " << r.iteration << ": a basis with a near-null direction shows the nnW column";
-        const double w=r.ValueOf("nnW");
+        const double w=r.ValueOf("nnW").value();
         EXPECT_TRUE(w>=0.0 && w<=1.0+1e-12) << "iteration " << r.iteration << ": nnW " << w << " is a weight";
     }
     const auto plain=rowsOf({.model=Model::HF, .molecule={.basis="dzvp"}});

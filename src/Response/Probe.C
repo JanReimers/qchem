@@ -88,7 +88,7 @@ struct ChannelResponse
     std::vector<MeshShift>   q;       //!< the q-mesh, in CommensurateShifts order
     std::vector<cmat_t>      chi;     //!< per q, \f$n_{\rm ch}\times n_{\rm ch}\f$
     double                   gap=0;   //!< the smallest response gap over every q (inf when ungated)
-    double                   noise=0; //!< the reference's eigenvalue noise that gap was gated against
+    std::optional<double>    noise;   //!< the reference's eigenvalue noise that gap was gated against (absent: unmeasured)
 
     //! \brief The REAL-SPACE response over the q-mesh's supercell: row/column \f$(I,\mathbf R)\f$ at index
     //! \f$r\,n_{\rm ch}+I\f$ for image \f$\mathbf R=(r_x,r_y,r_z)\in[0,N_q)\f$ (r = (r_x N_y + r_y)N_z + r_z),

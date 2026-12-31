@@ -5,7 +5,9 @@
 // cancel in a gradient and show only in the virial.
 #include "gtest/gtest.h"
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;     // GaussianRF (a test may cheat: the kernel itself)
@@ -81,6 +83,41 @@ TEST(KetGradient, IsTheFiniteDifferenceOfTheCachedKernelForEveryLMultipletPairTh
                 }
             }
     std::printf("  [ket gradient] worst |AD - FD| over S, <p^2> and (a|b), La,Lb <= 2, contracted and not, generic, on-axis, on-plane and coincident ket: %.2e\n", worst);
+}
+
+namespace {
+//! Leaves \a pattern in every 8 bytes of the 64 kB of stack below the caller, where the next call's frame goes.
+[[gnu::noinline]] void FillStackBelow(std::uint64_t pattern)
+{
+    volatile std::uint64_t below[8192];
+    for (volatile std::uint64_t& b : below) b=pattern;
+}
+} // namespace
+
+//! The derivative must not touch bytes nobody wrote.  <p^2> reads the Hermite block at l-1, which does not exist for l = 0; the block used to
+//! answer 0 through a branch, and the optimizer multiplied the unread factors before it asked the branch: a trap that came and went with
+//! what the stack held.  A signalling NaN there makes any use of such a slot trap, and two fillings must give one answer.
+TEST(KetGradient, DoesNotDependOnWhatTheStackHeld)
+{
+    const rvec3_t A(0.13,-0.21,0.34), B(1.07,0.52,-0.61);
+    constexpr std::uint64_t signallingNaN=0x7FF4000000000000ull;
+    for (int La=0;La<=2;La++)
+        for (int Lb=0;Lb<=2;Lb++)
+        {
+            const GaussianRF ra(rvec_t{0.6,0.4}, rvec_t{1.9,0.45}, A, La), rb(rvec_t{0.3,0.7}, rvec_t{2.6,0.38}, B, Lb);
+            const std::vector<Polarization> pa=LMultipletComponents(La), pb=LMultipletComponents(Lb);
+            const std::vector<double> W(pa.size()*pb.size(), 1.0);
+            for (auto K : {GaussianRF::TwoCentre::Overlap, GaussianRF::TwoCentre::Grad2, GaussianRF::TwoCentre::Repulsion})
+            {
+                auto after=[&](std::uint64_t pattern)
+                {
+                    FillStackBelow(pattern);
+                    return ra.KetGradient(K, rb, B, pa.data(), pa.size(), pb.data(), pb.size(), W.data());
+                };
+                const rvec3_t clean=after(0), dirty=after(signallingNaN);
+                EXPECT_EQ(std::memcmp(&clean, &dirty, sizeof clean), 0) << KernelName(K) << " La=" << La << " Lb=" << Lb;
+            }
+        }
 }
 
 // THE NUCLEAR TWIN (GaussianRF::NuclearGradient), every centre moving, against the central difference of the CACHED Nuclear: the bra, the

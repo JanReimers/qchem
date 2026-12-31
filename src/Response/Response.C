@@ -41,7 +41,7 @@ struct Reservoirs
 //! \a folded: \c FoldedBlocks::SelfPaired for a caller whose blocks fold copies into their capacity (an atom's Yl), under perturbations
 //! that keep every block.
 template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>& wf, const OccupationConfig& occ,
-                                           Reservoirs res, double eigenNoise, FoldedBlocks folded=FoldedBlocks::Refuse);
+                                           Reservoirs res, std::optional<double> eigenNoise, FoldedBlocks folded=FoldedBlocks::Refuse);
 
 //! \brief A converged state's orbitals made canonical in ITS OWN Fock, F[D] at its own density D: what an orbital Hessian linearises about.
 //!

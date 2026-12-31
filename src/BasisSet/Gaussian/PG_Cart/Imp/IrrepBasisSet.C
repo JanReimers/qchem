@@ -821,19 +821,11 @@ Orbital_IBS::PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rv
 
 bool Orbital_IBS::CanExpandHartree() const
 {
-    return std::ranges::all_of(LMultiplets(), [&](const auto& m) {return pols[m.begin].GetTotalL()<=HermiteDensity::MaxL;});
+    return HermiteDensity::Holds(Functions());
 }
 std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> Orbital_IBS::MakeHartreeExpansion() const
 {
-    std::vector<HermiteDensity::Functions> f;
-    for (const auto& m : LMultiplets())   // a Cartesian component is its own monomial, times its norm
-    {
-        const size_t n=m.end-m.begin;
-        HermiteDensity::Functions x{m.begin, m.end, radials[m.begin], {pols.begin()+m.begin, pols.begin()+m.end}, std::vector<double>(n*n,0.0)};
-        for (size_t i=0;i<n;i++) x.S[i*n+i]=ns[m.begin+i];
-        f.push_back(std::move(x));
-    }
-    return std::make_shared<const HermiteDensity>(f);
+    return std::make_shared<const HermiteDensity>(Functions());
 }
 
 // THE POINT-CHARGE COULOMB INTEGRALS (BasisSet::PointCoulomb, lane S 2026-11-25): (ij|δ_g) by the M&D kernel, matrix-free.  The Ω table is

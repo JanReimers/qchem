@@ -63,7 +63,7 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
             for (const auto& g : lastRow->Gates())
                 gates.push_back({{"name",      g.title},
                                  {"threshold", g.threshold ? rpt::json(*g.threshold) : rpt::json(nullptr)},
-                                 {"last",      std::isfinite(g.last) ? rpt::json(g.last) : rpt::json(nullptr)},
+                                 {"last",      g.last ? rpt::json(*g.last) : rpt::json(nullptr)},
                                  {"met",       g.met ? rpt::json(*g.met) : rpt::json(nullptr)}});
             rpt::Set("gates", std::move(gates));
             // THE ITERATE'S OWN FIELDS: each row carries them, the record keeps the last (CleanCode D-EMITAT-LOOP).
@@ -560,10 +560,10 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& sa
     // fixed point.  A density-MIXED run (no [F,D] measured) stops with D a mixture, one undamped Fock away from self-consistency, so
     // its first iteration re-opens that residual (amplified on a soft system).
     const StateSummary& ss=saved.summary;
-    if (std::isfinite(ss.densityChange))
+    if (ss.densityChange)
     {
-        os<<"\n"<<tag<<"  saved at Δρ "<<std::setprecision(3)<<ss.densityChange;
-        if (std::isfinite(ss.commutator)) os<<", [F,D] "<<ss.commutator;
+        os<<"\n"<<tag<<"  saved at Δρ "<<std::setprecision(3)<<*ss.densityChange;
+        if (ss.commutator) os<<", [F,D] "<<*ss.commutator;
         else os<<" by a density-MIXED run (no [F,D]): D is a mixture, so the first Fock re-opens a residual of about that size -- "
                  "amplified on a soft system (β-MnO₂ r015: 40x), where even an exact resume iterates";
     }
@@ -1322,7 +1322,7 @@ void CalculationImp::ReportStageSymmetryHealth()
     if (!it) return;
     policy::ReportDegenerateIntegerFill(it->DegenerateIntegerFills(), StateKind(), Options());   // a degenerate level split by integers: warn + advise
     policy::ReportFlatDirection(it->DegenerateIntegerFills(), it->Converged(),   // ...and a stage that then stopped unconverged: its health
-                                itsLastRow ? std::optional<double>(itsLastRow->ValueOf("[F,D]")) : std::nullopt);
+                                itsLastRow ? itsLastRow->ValueOf("[F,D]") : std::nullopt);
 }
 
 std::optional<SCFFailure> CalculationImp::IteratorFailure(size_t iterations) const
@@ -1341,7 +1341,7 @@ std::optional<SCFFailure> CalculationImp::IteratorFailure(size_t iterations) con
     if (!refused && !noDescent) f.details += LastIterateGates();
     // THE TRUE ENERGY BESIDE THE ROW'S (user 2026-12-18): the last row may be the first-order E_T, which was misread as the answer.
     f.details += "; "+SCFIterator::StopEnergyText(f.lastEnergy, itsLastRow && itsLastRow->energyIsTaylor
-                                                                ? std::optional<double>(itsLastRow->ValueOf("Etotal")) : std::nullopt);
+                                                                ? itsLastRow->ValueOf("Etotal") : std::nullopt);
     return f;
 }
 

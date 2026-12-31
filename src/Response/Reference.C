@@ -50,9 +50,9 @@ struct ReferenceBlock
     rvec_t e;              //!< EVERY orbital's eigenvalue (Hartree), occupied and virtual, in stored order
     rvec_t f;              //!< the matching FRACTIONAL occupations, occupation/g (in [0,1] except under MP / cold smearing)
     int    reservoir=0;    //!< blocks sharing one chemical potential share an id -- the q=0 Fermi shift δμ
-    //! The chemical potential the block was filled at (Hartree; NaN for an integer fill).  The occupancy rule's degenerate weight
+    //! The chemical potential the block was filled at (Hartree; absent for an integer fill).  The occupancy rule's degenerate weight
     //! \f$f'(\varepsilon)\f$ reads it for MP and cold smearing, whose \f$f\f$ does not determine \f$\varepsilon-\mu\f$ (OccupancyRule::ResponseWeight).
-    double mu=std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> mu;
 };
 
 //! Matrices on the block pairs ONE selection rule couples, in the orbital basis: \c m[b] is
@@ -78,9 +78,9 @@ struct ResponseFailure
 struct ResponseGap
 {
     double gap  =std::numeric_limits<double>::infinity();   //!< min Δ over the gated coupled pairs (Hartree); inf when none is gated
-    double noise=0.0;                                         //!< the reference's eigenvalue noise δε (Hartree); NaN = unmeasured
+    std::optional<double> noise;                              //!< the reference's eigenvalue noise δε (Hartree); absent = unmeasured
     //! The relative bound on χ0 it implies, \f$\delta\chi_0/\chi_0\lesssim\delta\varepsilon/\Delta_{\min}\f$.
-    double Bound() const {return noise/gap;}
+    std::optional<double> Bound() const {return noise ? std::optional<double>(*noise/gap) : std::nullopt;}
 };
 
 //! \brief What a block that stands for UNSTORED copies (\c Symmetry::GetDegeneracy > 1) may do.
@@ -108,18 +108,18 @@ public:
     //! \a rule: the run's own occupancy rule (\c MakeOccupancyRule of the run's configuration).
     //! \a eigenNoise: how well the reference's eigenvalues are converged (Hartree) -- MEASURED by the
     //! caller (the SCF's final [F,D] commutator), never a tunable: it is the threshold below which a gap
-    //! is not resolved.  NaN = UNMEASURED (a recipe that computes no commutator): the gate then checks the
+    //! is not resolved.  Absent = UNMEASURED (a recipe that computes no commutator): the gate then checks the
     //! gap's SIGN only, and every report says "unmeasured" rather than printing a false 0.
     //! THROWS if a block is not a star-1 Bloch block (D5).
     //! \a folded: what a block with copies may do (above).
-    Reference(std::vector<ReferenceBlock> blocks, std::unique_ptr<OccupancyRule> rule, double eigenNoise,
+    Reference(std::vector<ReferenceBlock> blocks, std::unique_ptr<OccupancyRule> rule, std::optional<double> eigenNoise,
               FoldedBlocks folded=FoldedBlocks::Refuse);
 
     size_t       NumBlocks  ()         const {return itsBlocks.size();}
     size_t       NumOrbitals(size_t b) const {return itsBlocks[b].e.size();}
     double       Weight     (size_t b) const {return itsBlocks[b].w;}
     const Irrep& BlockIrrep (size_t b) const {return itsBlocks[b].irrep;}
-    double       EigenNoise ()         const {return itsNoise;}
+    std::optional<double> EigenNoise() const {return itsNoise;}
 
     //! The q-mesh of \a Nq divisions on this reference's k-mesh -- FAILS if incommensurate.
     Outcome<std::vector<MeshShift>,ResponseFailure> QMesh(ivec3_t Nq) const;
@@ -167,7 +167,7 @@ public:
 private:
     std::vector<ReferenceBlock>    itsBlocks;
     std::unique_ptr<OccupancyRule> itsRule;
-    double                         itsNoise;
+    std::optional<double>          itsNoise;
     FoldedBlocks                   itsFolded;
 };
 

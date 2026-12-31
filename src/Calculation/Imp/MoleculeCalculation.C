@@ -546,7 +546,7 @@ qchem::SCFIterator::TraceColumns::LambdaMinCell LowestRitz(const LinearOperator<
         for (size_t i=0; i<n; ++i) { r[i]=u(g); nr+=r[i]*r[i]; }
         v+=(kLambdaColumnRandom/std::sqrt(nr))*r;
     }
-    double last=std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> last;
     DavidsonParams dp;
     dp.nRoots=1; dp.tol=kLambdaColumnTol; dp.maxIter=kLambdaColumnMaxApps; dp.stop=DavidsonParams::Stop::Converged;
     dp.observer=[&last](const DavidsonStep& s){ last=s.lowest; };
@@ -581,8 +581,7 @@ void MoleculeCalculation::InstallLambdaMinColumn()
         const auto* wf=Iterator()->GetWaveFunction();
         const std::unique_ptr<ChargeDensity::ρ> D=wf->MakeChargeDensity();   // the iterate's D_out
         const std::unique_ptr<Hamiltonian::ResponseKernel<double>> kernel=Ham()->MakeResponseKernel(BasisView(), D.get());
-        const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
-                                                              std::numeric_limits<double>::quiet_NaN());
+        const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false}, std::nullopt);
         const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap());
         const Response::OrbitalHessian<double> H(ref, frame, *kernel);
         return LowestRitz(H, H.GetDiagonal(), *warm);
@@ -599,8 +598,7 @@ bool MoleculeCalculation::StepOffSaddle(const policy::MinimumCheckReading& r, co
     const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
     if (!wf || r.lowest.size()==0) return false;
     qchem::report::Timed timed("scf: step off a saddle (line search along the soft rotation)");   // the cost census
-    const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
-                                                          std::numeric_limits<double>::quiet_NaN());
+    const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false}, std::nullopt);
     auto energyAt=[&](double t)
     {
         auto cd=Response::MakeRotatedDensity(ref, *wf, BasisView()->GetOverlap(), itsSetup->densityMaker, r.lowest, t);
@@ -625,9 +623,8 @@ Outcome<rmat_t,Response::ResponseFailure> MoleculeCalculation::StaticPolarizabil
     const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
     if (!wf) throw std::logic_error("MoleculeCalculation::StaticPolarizability: no converged wave function");
     // Integer occupations (the molecular aufbau fills across irreps, per spin channel).  The eigenvalue noise is
-    // not measured by this facade yet: NaN says so, and E1 then gates on the gap's sign only.
-    const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
-                                                          std::numeric_limits<double>::quiet_NaN());
+    // not measured by this facade yet: absent says so, and E1 then gates on the gap's sign only.
+    const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false}, std::nullopt);
     const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap());
     const auto kernel=Ham()->MakeResponseKernel(BasisView(), StageDensity());
     const qcMesh::Mesh probeMesh=[&]{ qchem::report::Scope here("dipoleProbe");   // the mesh builder reports one level in

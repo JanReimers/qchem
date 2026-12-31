@@ -22,6 +22,8 @@ export inline constexpr double DefaultMinFD = 2e-6;
 export using Gate = std::optional<double>;
 //! Does \a value pass \a gate?  An off gate passes everything.
 export inline bool Meets(const Gate& gate, double value) {return !gate || value<*gate;}
+//! A number that may not have been MEASURED: absent, it meets no live gate (an off gate passes, as always).
+export inline bool Meets(const Gate& gate, const std::optional<double>& value) {return !gate || (value && *value<*gate);}
 
 //! \brief THE LOWER SIDE OF A PERIODIC RUN'S FIRST-ITERATE REFUSAL (OpenWork "The periodic first-iterate refusal is a SCALE", lane H
 //! 2026-11-25): a first iterate whose energy lies below \c energy is refused as a COLLAPSE.  The iterator only compares; how the floor

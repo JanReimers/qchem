@@ -1298,7 +1298,7 @@ TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel)
     // WHICH state the run stopped on (A vs B, 7.5 mHa and 0.4 e apart), a basin property.
     EXPECT_GT(h.dRhoPerElectron, 100*1e-6)          << "known: the density still moving, far above its gate 1e-6";
     std::cout << "[known red] GPW_MnOBox.Γ_M6_GDM_Converges_Panel: cap " << h.nMaxIter << ", Mn " << muMn << ", E "
-              << std::setprecision(10) << h.energy << std::setprecision(3) << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd << std::endl;
+              << std::setprecision(10) << h.energy << std::setprecision(3) << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd.value() << std::endl;
 }
 
 // THE PILOT FILES ITS RE-CONVERGENCE UNDER ITSELF (D-REPORT-TREE-REVIEW A1, lane G's review, controller 2026-12-03): the unpolarized Na2 box on

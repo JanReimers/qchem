@@ -348,7 +348,7 @@ rmat_t FD_Polarizability(MoleculeCalculation& calc, double h)
 {
     const auto& wf=ResponseFacadeTests::WF(calc);
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
-                                                          std::numeric_limits<double>::quiet_NaN());
+                                                          std::nullopt);
     const auto frame=Response::MakeOrbitalFrame(ref, wf, ResponseFacadeTests::Basis(calc)->GetOverlap());
     const auto probe=Response::MakeDipoleProbe(ref, frame, wf, MakeMesh(dynamic_cast<const Molecule&>(ResponseFacadeTests::St(calc)), dipoleMesh));
     FD_ResponseKernel<double> fd(ResponseFacadeTests::Ham(calc), ResponseFacadeTests::Basis(calc), GroundDensity(wf), h);
@@ -554,7 +554,7 @@ HessianParts MakeHessianParts(MoleculeCalculation& calc)
     const auto* bs=ResponseFacadeTests::Basis(calc);
     HessianParts parts;
     parts.ref=std::make_unique<Response::Reference>(Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
-                                                                            std::numeric_limits<double>::quiet_NaN()));
+                                                                            std::nullopt));
     parts.frame.emplace(Response::MakeOrbitalFrame(*parts.ref, wf, bs->GetOverlap()));
     parts.D0=wf.MakeChargeDensity();
     parts.K=ResponseFacadeTests::Ham(calc).MakeResponseKernel(bs, parts.D0.get());
@@ -826,7 +826,7 @@ TEST(OrbitalHessian, H2O_HF_TheRotatedDensityIsTheExactRotationsDensity)
     const auto& wf=ResponseFacadeTests::WF(*calc);
     auto& H=ResponseFacadeTests::Ham(*calc);
     const auto* bs=ResponseFacadeTests::Basis(*calc);
-    const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false}, std::numeric_limits<double>::quiet_NaN());
+    const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false}, std::nullopt);
     const auto rot=ref.OrbitalRotations();
     std::mt19937 g(20261221);
     std::uniform_real_distribution<double> u(-1.0, 1.0);
@@ -1132,7 +1132,7 @@ void CheckComplexOrbitalHessian(const SolidCalculation& calc, const char* name)
 {
     const auto& wf=ResponseFacadeTests::WF(calc);
     auto& Ham=ResponseFacadeTests::Ham(calc);
-    const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false}, std::numeric_limits<double>::quiet_NaN());
+    const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false}, std::nullopt);
     const auto frame=Response::MakeOrbitalFrame(ref, wf, calc.Basis().GetOverlap());
     const auto D0=wf.MakeChargeDensity();
     const auto K=Ham.MakeResponseKernel(&calc.Basis(), D0.get());
@@ -1340,7 +1340,7 @@ TEST(ResponseKernel, GPW_Si_k211_KernelIsLinear_AtEveryScale)
     // (b) THE OPERATOR GMRES USES (InducedFockMO: rescaled to unit max-norm in, scaled back out) -- exactly
     // homogeneous by construction, at every scale a Krylov vector can have.
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
-                                                          std::numeric_limits<double>::quiet_NaN());
+                                                          std::nullopt);
     const auto frame=Response::MakeOrbitalFrame(ref, wf, calc->Basis().GetOverlap());
     const auto rule=std::make_shared<Symmetry::Invariant>();
     Response::BlockPairs x;
@@ -1461,7 +1461,7 @@ TEST(ResponsePolarizability, GPW_Si_dManifold_SlotChannelsSpanTheManifold)
     // (1) what the slots ARE: e_g = {z2, x2-y2}, t2g = {xy, yz, xz} on the cubic axes, each fully inside its channel.
     const auto& wf=ResponseFacadeTests::WF(*calc);
     const auto* hub=ResponseFacadeTests::Hub(*calc).channels.get();
-    const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {}, std::numeric_limits<double>::quiet_NaN());
+    const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {}, std::nullopt);
     const auto hp=Response::MakeHubbardProbe(ref, wf, *hub, Response::HubbardResolution::Slot);
     ASSERT_EQ(hp.composition.size(), 2u);
     std::vector<std::string> comp=hp.composition;
@@ -1492,7 +1492,7 @@ double ManifoldOccupation(const SolidCalculation& calc)
 {
     const auto& wf=ResponseFacadeTests::WF(calc);
     const auto* hub=ResponseFacadeTests::Hub(calc).channels.get();
-    const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {}, std::numeric_limits<double>::quiet_NaN());
+    const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {}, std::nullopt);
     const auto probe=Response::MakeHubbardProbe(ref, wf, *hub);
     Response::BlockPairs D;                                    // the ground state in its own MO basis: diag(occupation)
     for (const auto& [ir, blk] : wf.OrbitalBlocks())
@@ -1733,7 +1733,7 @@ void KernelIsHermitianAtNonTrimQ(qcMesh::UnitCellKind xc, SpinGroup g, bool pbe=
     const auto D0cd=wf.MakeChargeDensity();
     auto K=H.MakeResponseKernel(&calc->Basis(), D0cd.get());
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
-                                                          std::numeric_limits<double>::quiet_NaN());
+                                                          std::nullopt);
     auto qs=ref.QMesh(ivec3_t(3,1,1));
     ASSERT_TRUE(qs.IsOk()) << qs.Error().detail;
     std::shared_ptr<const Symmetry::Lattice_3D::MeshShift> rule;
@@ -1804,7 +1804,7 @@ void KernelIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
     const auto D0cd=wf.MakeChargeDensity();
     auto K=H.MakeResponseKernel(&calc->Basis(), D0cd.get());
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
-                                                          std::numeric_limits<double>::quiet_NaN());
+                                                          std::nullopt);
     auto qs=ref.QMesh(ivec3_t(3,1,1));
     ASSERT_TRUE(qs.IsOk()) << qs.Error().detail;
     std::shared_ptr<const Symmetry::Lattice_3D::MeshShift> rule;
@@ -2432,7 +2432,7 @@ TEST(MinimumCheck, Ni_HF_TheHessiansEnergiesBelongToTheStatesOwnFock)
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, all, own);
     const auto frame=Response::MakeOrbitalFrame(ref, wf, bs->GetOverlap(), own);
     const auto [w, U]=spectrum(ref, frame);
-    const Response::Reference stale=Response::MakeReference(wf, OccupationConfig{}, all, std::numeric_limits<double>::quiet_NaN());
+    const Response::Reference stale=Response::MakeReference(wf, OccupationConfig{}, all, std::nullopt);
     const auto staleFrame=Response::MakeOrbitalFrame(stale, wf, bs->GetOverlap());
     const auto [ws, Us]=spectrum(stale, staleFrame);
     std::cout << std::scientific << std::setprecision(4) << "[own Fock] margin " << own.fdAllBlocks << "  lowest, own energies " << w[0] << " " << w[1] << " " << w[2]

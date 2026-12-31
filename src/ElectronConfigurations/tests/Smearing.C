@@ -124,7 +124,8 @@ TEST(Smearing, AnIntegerFillIsNotASmearing)
 // ~1e-6 relative), and a degenerate MP / cold weight with no chemical potential (NaN) is a broken invariant: it throws.
 TEST(Smearing, EveryFlavoursDegenerateResponseWeightIsItsDerivative)
 {
-    const double sigma=0.01, mu=0.03, kNoMu=std::numeric_limits<double>::quiet_NaN();
+    const double sigma=0.01, mu=0.03;
+    constexpr std::optional<double> kNoMu;
     for (const Smearing& s : AllFlavours(sigma))
     {
         SmearedOccupancy r(s);
