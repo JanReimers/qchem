@@ -465,7 +465,7 @@ mended.
 | `Symmetry` (148, 0) | the face of a label.  Half its functions have a default | stay: the defaults hold for most families | |
 | `UnitQN` (6, 1) | the label of no symmetry; six places in the basis sets and the Hamiltonian's factory write `new UnitQN` | **Internal**: `UnitFactory()` makes the same label already | |
 | `Molecule::Irrep` (1, 1) | a molecule's label; one basis set | leave alone now | R1, R2 |
-| `CartesianLMultipletRep` (2, 1), `SphericalLMultipletRep` (3, 2) | how the functions of one l mix under a rotation; the Gaussian bases, +U | **behind a face**: `LMultipletRep` is the face, and callers name these two only to make one.  Two factory functions; then Internal | |
+| `CartesianLMultipletRep`, `SphericalLMultipletRep` | how the functions of one l mix under a rotation | **Internal** since 2026-12-31: `CartesianRepFactory` and `SphericalRepFactory` make them behind the face `LMultipletRep` | |
 | `SphericalSpinor` (6, 1) | the face of a relativistic label.  Outside the library most use only its arithmetic, j and l from κ | **split**: the arithmetic becomes free functions, the face stays | |
 | `IdentityRepresentation` (11, 2) | for sets that the operations leave unchanged; most basis sets | stay.  With partners it is no longer true of every molecular block | R3, R4 |
 | `Invariant` (4, 2) | the rule "each block with itself"; the response | stay: it is named only where it is made | |
@@ -603,10 +603,15 @@ operations."*  There were three callers:
 
 The view keeps passing s and p functions through as they are: a basis has x, y, z, the harmonics come in the order y, z, x.
 
-**The smaller choice**: keep the classes public and only add the checks to their constructors.  It mends 2 and 3 with four fewer edits; the callers still name the classes.
-
-**Cost.**  Five production files; four are in qcBasisSet, three of them in Gaussian, where lane H works.  No hub.  The test files import the Internal module.  Numbers: the inverse is the same arithmetic
+**Cost.**  Five production files; four are in qcBasisSet, three of them in Gaussian, where lane H works.  No hub.  Numbers: the inverse is the same arithmetic
 in the same order, so none should move.
+
+**Built 2026-12-31.**
+- The inverse kept from the construction gives the same bits: old and new matrices agree in 2400 comparisons, l = 0 to 5, both kinds.
+- The report names a spherical d function "z2" where it said "Y2".  The +U table is unchanged up to l = 3; above it a name reads "m_l=-2", not "m-2".
+- `MakeSphericalLatticeView` no longer refuses a basis that is spherical already: such a set answers `Harmonics()` too.
+- The check found a fault on its first day: an SP contraction was handed out as one set of l = 0 (`OpenWork_History5.md`, "The multiplets of an SP contraction").
+- Tests: `LMultipletRep.*` (5), `FunctionLabels.AFunctionIsNamedForWhatItIs`, `Hubbard_U.ACartesianDSetIsNoManifold`, and two for SP.
 
 **R1, R2**: not replaced.  R2's builder takes the matrices that these classes make, through `BuildOperationRep`.  R2 will ask for them for more operations than eight, so the check and the kept inverse are worth having before it.
 
@@ -662,6 +667,9 @@ today and would allow a length.
 
 **Cost.**  Ten production files (eight in qcStructure, two in qcCalculation), none in qcBasisSet, no hub.  31 test files, most by a changed import or call.  Two landings: first `Detect` and its callers, then the class out of sight and the unused
 functions out.  An edit of `SpaceGroup` then recompiles a few files of qcSymmetry in place of 416.  The full tests, because the setup of every solid goes through it.
+
+**The user, 2026-12-31**: *"let's try and use the word "detect" rather than "find" in the code"*, and *"if SpaceGroup group goes internal, then so should the corresponding classes for molecules and atoms."*  For a molecule those are
+`PointGroup` with its `Detect` and `Find` functions, and `AbelianGroup`.  An atom has none: `Atom::MakeSymmetry` gets a `Group` from a factory, its class is out of sight, and `Spherical` and `SphericalSpinor` are labels.
 
 **What is left to decide.**
 1. The main one: does `StructureSymmetry` find the operations itself, with `SpaceGroup` Internal?
