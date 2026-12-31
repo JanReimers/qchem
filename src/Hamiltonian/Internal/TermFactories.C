@@ -27,13 +27,12 @@ import qchem.Hamiltonian.Internal.ExFunctional;    // XCChoice: the LDA parts
 import qchem.Hamiltonian.Internal.GGAFunctional;   // XCChoice: a GGA
 import qchem.BasisSet.Orbital_PP_IBS;              // SpeciesRadialField / SpeciesProjectorSet_R (the PP terms' views)
 import qchem.Pseudopotential.LocalPotential;       // the molecular PP's local model
-import qchem.Mesh.Maker;                           // MeshParams, MeshMaker, SymmetrySource
+import qchem.MeshFactory.Maker;                           // MeshParams, MeshMaker, MeshSymmetry
 import qchem.Mesh;                                 // qcMesh::Mesh
 import qchem.Mesh.SiteMultipoles;                  // MakeSiteMultipoles
 import qchem.ChargeDensity.DensitySampler;         // the samplers the nonlinear meshes are
 import qchem.Reporting;                            // BuildTermFit's scope and row
 import qchem.Symmetry.Group;                       // RequireForcedWithinG: G->Contains
-import qchem.Symmetry.SymOp;                       // InvariantOnly::MeshOps
 import qchem.Structure;
 
 export namespace qchem::Hamiltonian
@@ -107,20 +106,7 @@ std::shared_ptr<const qcMesh::SiteMultipoles> MakeSiteMultipoles(const st_t& st,
 void ReportMeshClients(bool ppQuadrature, const char* xcClient="Vxc_DFT", const char* siteMoments="mesh",
                        const std::string& siteMomentsWhat="the XC mesh's site blocks");
 //! The run's nonlinear-integral quadrature at \a mp, under the "nonlinearMesh" scope.
-BasisSet::FitQuadrature BuildMeshQuadrature(const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const qcMesh::MeshParams& mp);
-
-//! \brief \a s's ops WITHOUT the density averaging: a mesh that must be invariant (no deck orientation in the answer) but that no density is
-//! averaged on (the PP quadrature).  The factory's wiring, so it lives here.
-class InvariantOnly : public qcMesh::SymmetrySource
-{
-public:
-    explicit InvariantOnly(const qcMesh::SymmetrySource& s);
-    std::vector<Symmetry::SymOp> MeshOps() const override;
-    bool AveragesDensityOverOrbits() const override;
-private:
-    const qcMesh::SymmetrySource& itsS;
-};
-
+BasisSet::FitQuadrature BuildMeshQuadrature(const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const qcMesh::MeshParams& mp);
 
 //! \brief THE XC QUADRATURE AND THE δ FIT BASIS ON IT, ONE PER HAMILTONIAN (lane H 2026-11-15, the basis-on-grid survey P2,
 //! controller ruling).  A molecular run whose Hartree term is a δ-fit route (\c CoulombFit::Delta / \c Multipole) on the XC mesh's own
@@ -134,7 +120,7 @@ public:
     //! \a share: the run point's built quadrature and δ fits (\c MolecularXCShare), read when filled and filled when not; null = this
     //! context keeps its own.  The FACTORY checks a filled share against these inputs before it hands it here.
     //! \a nuclear: the run point's one nuclear matrix (\c NuclearShare), handed to the \c Ven term; null = the term keeps its own.
-    MolecularTermContext(const st_t& st, const rbs_t* bs, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
+    MolecularTermContext(const st_t& st, const rbs_t* bs, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry,
                          std::shared_ptr<MolecularXCShare> share={}, std::shared_ptr<NuclearShare> nuclear={});
     //! A run with NO nonlinear mesh (Hartree-Fock): only the mesh-free factories may ask it (the Auxiliary Coulomb fit); a mesh ask THROWS.
     MolecularTermContext(const st_t& st, const rbs_t* bs, std::shared_ptr<NuclearShare> nuclear={});
@@ -145,7 +131,7 @@ public:
     bool HasMesh() const {return itsMeshMaker!=nullptr;}
     qcMesh::MeshParams      Params   () const;
     const qcMesh::MeshMaker&      MeshMaker() const [[clang::lifetimebound]];
-    const qcMesh::SymmetrySource& Symmetry () const [[clang::lifetimebound]];
+    const qcMesh::MeshSymmetry& Symmetry () const [[clang::lifetimebound]];
     const BasisSet::FitQuadrature& Quadrature() [[clang::lifetimebound]];
     //! \brief The molecular PP terms' ONE quadrature (both terms share it), built on the first ask under the "ppQuadrature" scope -- in the
     //! Hamiltonian's own build phase -- or null when every block assembles the PP terms in closed form (no mesh enters them).
@@ -182,7 +168,7 @@ private:
     const rbs_t*                                 itsBs;
     qcMesh::MeshParams                           itsMp;
     const qcMesh::MeshMaker*                     itsMeshMaker=nullptr;   //!< the factory's caller's, alive for the Hamiltonian's construction; null = no mesh
-    const qcMesh::SymmetrySource*                itsSymmetry=nullptr;    //!< likewise
+    qcMesh::MeshSymmetry                         itsSymmetry;            //!< what every mesh of this Hamiltonian is built to have
     std::shared_ptr<const qcMesh::Mesh>          itsPPMesh;
     bool                                         itsPPAsked=false;
     //! The quadrature, the δ fit on it, and a folded run's representatives with theirs (\c MolecularXCShare's members): never null on a

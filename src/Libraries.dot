@@ -16,6 +16,7 @@ digraph libraries {
   "qcLattice_BS" [URL="\ref qcLattice_BS"];
   "qcMath" [URL="\ref qcMath"];
   "qcMesh" [URL="\ref qcMesh"];
+  "qcMeshFactory" [URL="\ref qcMeshFactory"];
   "qcOptimize" [URL="\ref qcOptimize"];
   "qcOrbitals" [URL="\ref qcOrbitals"];
   "qcPlaneWave_BS" [URL="\ref qcPlaneWave_BS"];
@@ -32,7 +33,7 @@ digraph libraries {
   "qcAutoDiff" -> "qcMath";
   "qcBasisSet" -> "qcElConfig";
   "qcBasisSet" -> "qcLASolver";
-  "qcBasisSet" -> "qcStructure";
+  "qcBasisSet" -> "qcMeshFactory";
   "qcChargeDensity" -> "qcFitting";
   "qcDensityMixing" -> "qcChargeDensity";
   "qcDensityMixing" -> "qcSCFAccelerator";
@@ -47,6 +48,8 @@ digraph libraries {
   "qcLattice_BS" -> "qcGaussian_BS";
   "qcMesh" -> "qcAutoDiff";
   "qcMesh" -> "qcSymmetry";
+  "qcMeshFactory" -> "qcMesh";
+  "qcMeshFactory" -> "qcStructure";
   "qcOptimize" -> "qcCommon";
   "qcOptimize" -> "qcMath";
   "qcOrbitals" -> "qcChargeDensity";
@@ -58,8 +61,8 @@ digraph libraries {
   "qcSCFAccelerator" -> "qcStructure";
   "qcState" -> "qcCommon";
   "qcState" -> "qcMath";
-  "qcStructure" -> "qcMesh";
   "qcStructure" -> "qcState";
+  "qcStructure" -> "qcSymmetry";
   "qcSymmetry" -> "qcCommon";
   "qcSymmetry" -> "qcMath";
   "qcSymmetry" -> "qchem_spglib";

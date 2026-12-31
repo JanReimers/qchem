@@ -5,7 +5,7 @@ import std.compat;
 import qchem.Hamiltonian.Internal.Terms;
 import qchem.Hamiltonian.Internal.Mixed;            // the hybrid: 1*V_xc^DFT + a*V_xc^HF (V-HAM-COMPOSE step 3)
 import qchem.Types;                               // rsmat_t / rmat_t (RequireInvariantPairProducts)
-import qchem.Symmetry.Unit;                       // UnitQN: the molecular fit lineage's trivial irrep
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 import qchem.Hamiltonian.Types;
 import qchem.Fitting.ExactHartree;               // the Gaussian fit's own error, measured
 import qchem.Fitting.CoulombOperator;            // the δ-fit Hartree route: the fitter (the operators are qcMesh's, re-exported)
@@ -23,13 +23,9 @@ import qchem.Mesh.Recipe;                         // ExactAngularDegree (the XC 
 
 namespace qchem::Hamiltonian
 {
-InvariantOnly::InvariantOnly(const qcMesh::SymmetrySource& s) : itsS(s) {}
-std::vector<Symmetry::SymOp> InvariantOnly::MeshOps() const {return itsS.MeshOps();}
-bool InvariantOnly::AveragesDensityOverOrbits() const {return false;}
-
-MolecularTermContext::MolecularTermContext(const st_t& st, const rbs_t* bs, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
+MolecularTermContext::MolecularTermContext(const st_t& st, const rbs_t* bs, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry,
                                            std::shared_ptr<MolecularXCShare> share, std::shared_ptr<NuclearShare> nuclear)
-    : itsSt(st), itsBs(bs), itsMp(mp), itsMeshMaker(&meshMaker), itsSymmetry(&symmetry), itsShare(share ? std::move(share) : std::make_shared<MolecularXCShare>())
+    : itsSt(st), itsBs(bs), itsMp(mp), itsMeshMaker(&meshMaker), itsSymmetry(symmetry), itsShare(share ? std::move(share) : std::make_shared<MolecularXCShare>())
     , itsNuclear(std::move(nuclear))
 {
     if (itsShare->basis && itsShare->basis!=bs)
@@ -46,7 +42,7 @@ void MolecularTermContext::RequireMesh(const char* what) const
 }
 qcMesh::MeshParams      MolecularTermContext::Params   () const {RequireMesh("Params");    return itsMp;}
 const qcMesh::MeshMaker&      MolecularTermContext::MeshMaker() const {RequireMesh("MeshMaker"); return *itsMeshMaker;}
-const qcMesh::SymmetrySource& MolecularTermContext::Symmetry () const {RequireMesh("Symmetry");  return *itsSymmetry;}
+const qcMesh::MeshSymmetry& MolecularTermContext::Symmetry () const {RequireMesh("Symmetry");  return itsSymmetry;}
 
 const BasisSet::FitQuadrature& MolecularTermContext::Quadrature()
 {
@@ -54,10 +50,9 @@ const BasisSet::FitQuadrature& MolecularTermContext::Quadrature()
     if (!itsShare->quadrature)
     {
         auto q=std::make_shared<qchem::Hamiltonian::XCQuadrature>();   // qualified: the member XCQuadrature() hides the struct here
-        q->quadrature=BuildMeshQuadrature(*itsMeshMaker, *itsSymmetry, itsMp);
+        q->quadrature=BuildMeshQuadrature(*itsMeshMaker, itsSymmetry, itsMp);
         q->params    =itsMp;
-        q->ops       =itsSymmetry->MeshOps();
-        q->averaged  =itsSymmetry->AveragesDensityOverOrbits();
+        q->symmetry  =itsSymmetry;
         q->geometry  =itsMeshMaker->Geometry();
         q->builtBy   =itsShare->owner.empty() ? std::string("the first Hamiltonian on this share") : itsShare->owner;
         itsShare->quadrature=std::move(q);
@@ -101,9 +96,9 @@ std::shared_ptr<const qcMesh::Mesh> MolecularTermContext::PPQuadrature(const Bas
     if (!NeedsPPQuadrature(itsBs, vloc, sep)) return nullptr;
     RequireMesh("PPQuadrature");
     qchem::report::Scope here("ppQuadrature");
-    // INVARIANT under the run's ops, never folded: the PP terms' integrands are linear in the density, nothing averages on this mesh --
+    // INVARIANT under the run's group, never folded: the PP terms' integrands are linear in the density, nothing averages on this mesh --
     // but a molecule's mesh must not carry the deck's orientation into the answer (policy MeshSymmetry, V-FOLD-NEUTRAL).
-    itsPPMesh=itsMeshMaker->Make(itsMp, InvariantOnly(*itsSymmetry)).GetMesh();
+    itsPPMesh=itsMeshMaker->Make(itsMp, {.mesh=itsSymmetry.mesh}).GetMesh();
     return itsPPMesh;
 }
 
@@ -157,28 +152,18 @@ std::shared_ptr<const BasisSet::rFIT_SF_ABS> MolecularTermContext::XCDelta(bool&
 
 void MolecularTermContext::RequireInvariantPairProducts() const
 {
-    const std::vector<Symmetry::SymOp> ops=Symmetry().MeshOps();
+    const Symmetry::StructureSymmetryPtr group=Symmetry().density;
+    if (!group) throw std::logic_error("MolecularTermContext::RequireInvariantPairProducts: the density is averaged over no group");
     size_t b=0;
     for (auto ibs : itsBs->Iterate<BasisSet::Real_OIBS>())
     {
         const size_t n=ibs->GetNumFunctions();
         rsmat_t M(n);
         for (size_t i=0;i<n;i++) for (size_t j=0;j<=i;j++) M(i,j)=1.0/double(1+i+2*j)+0.01*double(i==j);
-        for (size_t k=0;k<ops.size();k++)
-        {
-            std::string why;
-            try
-            {
-                const rmat_t I=ibs->Image(ops[k], M);
-                for (size_t i=0;i<n && why.empty();i++) for (size_t j=0;j<n;j++)
-                    if (std::abs(I(i,j)-M(i,j))>1e-12) {why="its image under the op is not the identity"; break;}
-            }
-            catch (const std::logic_error& e) {why=std::string("it does not know the op (")+e.what()+")";}
-            if (!why.empty())
-                throw std::logic_error("MolecularTermContext: the folded XC mesh samples one point per orbit, which is exact only when every orbital "
-                                       "block is a 1-D irrep of the fold's group, and block "+std::to_string(b)+" is not under op "
-                                       +std::to_string(k)+": "+why+".  Only a SALC-imposed run folds (policy MeshSymmetry).");
-        }
+        if (const std::string why=group->WhyChanged(*ibs, M, 1e-12); !why.empty())
+            throw std::logic_error("MolecularTermContext: the folded XC mesh samples one point per orbit, which is exact only when every orbital "
+                                   "block is a 1-D irrep of the fold's group, and block "+std::to_string(b)+" is not: "+why
+                                   +".  Only a SALC-imposed run folds (policy MeshSymmetry).");
         ++b;
     }
 }
@@ -218,7 +203,7 @@ void ReportMeshClients(bool ppQuadrature, const char* xcClient, const char* site
 //! route still decides whether and at which recipe a quadrature is built), under the "nonlinearMesh" scope.
 //! The accuracy a Fourier series sampled on THIS quadrature must meet (\c MeshParams::sampling) is NOT recorded here: it seeds the XC
 //! sampler's own slot (\c MakeDensitySampler's \a accuracy), so the mesh stays an immutable, shareable geometry value (2026-11-30).
-BasisSet::FitQuadrature BuildMeshQuadrature(const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const qcMesh::MeshParams& mp)
+BasisSet::FitQuadrature BuildMeshQuadrature(const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const qcMesh::MeshParams& mp)
 {
     qchem::report::Scope here("nonlinearMesh");   // the mesh builder reports one level in (V-NONLINEAR-MESH 3(a): was "xcQuadrature")
     return meshMaker.Make(mp, symmetry);
@@ -403,7 +388,7 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
     // The δ basis carries its Coulomb integrals (V-ONE-OF-N 3b-ii, ruling (f)): the operator is the BASIS's physics, chosen here.
     auto withCoulomb=[&](std::unique_ptr<qcMesh::CoulombOperator> op)
         {return std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(),
-                                                                    BasisSet::RequireDiagonalMetric(fb, "the δ-fit Hartree"), std::move(op), sym_t(new UnitQN));};
+                                                                    BasisSet::RequireDiagonalMetric(fb, "the δ-fit Hartree"), std::move(op), Symmetry::UnitFactory());};
     // On the representatives the full-mesh operator is wrapped: the orbits' charges scattered to every point, v read back per orbit.
     auto onFitPoints=[&](std::unique_ptr<qcMesh::CoulombOperator> op, const qcMesh::ChannelAverage& average)
         {return fitQuad.IsRepresentatives() ? qcMesh::MakeCoulombOnRepresentatives(std::move(op), mesh, quad.RepresentativeOfEach(), average) : std::move(op);};

@@ -678,36 +678,25 @@ void MoleculeCalculation::RecordCarry(double displacement, CarryRule rule)
 
 GridAuditResult MoleculeCalculation::MeshAudit(const qcMesh::MeshParams& reference) const
 {
-    return AuditAgainst(reference, *itsMeshSymmetry,
+    return AuditAgainst(reference, itsMeshSymmetry,
                         "Becke mesh ("+std::to_string(reference.nRadial)+", "+std::to_string(reference.angularDegree)+")", "[mesh audit]", "meshAudit");
 }
-
-namespace {
-//! The run's mesh source with the FOLD CHOICE flipped: the same ops, the other answer to "average over orbits?" (the fold audit's reference).
-class FlippedFold : public qcMesh::SymmetrySource
-{
-public:
-    explicit FlippedFold(const qcMesh::SymmetrySource& s) : itsSource(s) {}
-    std::vector<Symmetry::SymOp> MeshOps() const override {return itsSource.MeshOps();}
-    bool AveragesDensityOverOrbits() const override {return !itsSource.AveragesDensityOverOrbits();}
-private:
-    const qcMesh::SymmetrySource& itsSource;
-};
-} //anon
 
 GridAuditResult MoleculeCalculation::FoldAudit() const
 {
     if (!itsSetup->imposed)
         throw std::invalid_argument("qchem::MoleculeCalculation::FoldAudit: a FREE run's density is not invariant under the mesh's ops, so a folded "
                                     "mesh would compute a different (wrong) answer, not the same one cheaper -- the fold audit needs an imposed run");
-    if (itsMeshSymmetry->MeshOps().size()<2)
+    if (!itsMeshSymmetry.mesh || itsMeshSymmetry.mesh->NumOps()<2)
         throw std::invalid_argument("qchem::MoleculeCalculation::FoldAudit: this run's mesh has no point group to fold under (C1, or the lab frame kept)");
-    const bool folded=itsMeshSymmetry->AveragesDensityOverOrbits();
-    return AuditAgainst(itsSetup->quadratureMesh, FlippedFold(*itsMeshSymmetry),
+    // The run's mesh with the FOLD CHOICE flipped: the same group, the other answer to "average the density over it?".
+    const bool folded=itsMeshSymmetry.density!=nullptr;
+    const qcMesh::MeshSymmetry flipped{.mesh=itsMeshSymmetry.mesh, .density=folded ? nullptr : itsMeshSymmetry.mesh};
+    return AuditAgainst(itsSetup->quadratureMesh, flipped,
                         std::string("the same mesh ")+(folded ? "unfolded" : "folded"), "[fold audit]", "foldAudit");
 }
 
-GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& reference, const qcMesh::SymmetrySource& symmetry,
+GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& reference, const qcMesh::MeshSymmetry& symmetry,
                                                   const std::string& referenceName, const char* title, const char* by) const
 {
     namespace rpt = qchem::report;
@@ -862,7 +851,7 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
         H::CoulombFitSlot<double> slot;   // the reference's own fit, if it has one; never the run's
         if (H::UsesCoulombFitBasis(reference))
             (void)slot.GetOrFill([&]{ return MakeCoulombFit(reference, generated); });
-        const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, reference, slot, itsMeshSymmetry.get(), itsXCShare));
+        const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, reference, slot, &itsMeshSymmetry, itsXCShare));
         Ham()->RefreshForDensity(BasisView(), d);
         ref->RefreshForDensity(BasisView(), d);
         const EnergyBreakdown eRun=Ham()->GetTotalEnergy(d), eRef=ref->GetTotalEnergy(d);
@@ -893,18 +882,18 @@ qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const q
     // Every Hamiltonian of this point shares ONE Coulomb fit (S2b): BuildGraph fills the slot from the setup's choice (policy CoulombFit).
     return MakeHamiltonianOn(mesh, itsSetup->opts.coulomb, itsCoulombFit);
 }
-qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qcMesh::SymmetrySource& symmetry) const
+qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qcMesh::MeshSymmetry& symmetry) const
 {
     return MakeHamiltonianOn(mesh, itsSetup->opts.coulomb, itsCoulombFit, &symmetry);
 }
 qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qchem::Hamiltonian::CoulombRoute& coulomb,
                                                                          const qchem::Hamiltonian::CoulombFitSlot<double>& fit,
-                                                                         const qcMesh::SymmetrySource* symmetry,
+                                                                         const qcMesh::MeshSymmetry* symmetry,
                                                                          std::shared_ptr<qchem::Hamiltonian::MolecularXCShare> share) const
 try
 {
     const RunOptions& opts=itsSetup->opts;
-    const qcMesh::SymmetrySource& sym = symmetry ? *symmetry : *itsMeshSymmetry;
+    const qcMesh::MeshSymmetry& sym = symmetry ? *symmetry : itsMeshSymmetry;
     if (itsSetup->pp)   // the pseudopotential doors, the same three cases as the all-electron ones below
     {
         if (opts.exactExchange)   // a hybrid (policy Hybrid admitted it)

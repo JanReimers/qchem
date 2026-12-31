@@ -12,6 +12,7 @@ import std.compat;
 export import qchem.BasisSet;                          // Complex_BS (= tBasisSet<dcmplx>)
 export import qchem.Lattice_3D;                        // Lattice_3D (the crystal structure + BZ grid)
 export import qchem.Lattice_3D.Imposition;             // CrystalImposition (GPWParams::imposition, V-BS-SYMMETRY)
+export import qchem.MeshFactory.Maker;                 // qcMesh::MeshMaker (the maker over the cell, an argument below)
 export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // GPWParams::tol (D-ENV step 5)
 export import qchem.BasisSet.Gaussian.Lattice.CellImages;    // Gaussian::CellImages (the GPWFactory mode argument).  NOT GPW_IBS: the concrete
                                                               // basis stays behind the factory (D-BUILD-BLAST: it put GPW_IBS in 132 TUs' rebuild)

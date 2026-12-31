@@ -303,13 +303,18 @@ inline ThreeCentreProduct MakeThreeCentreProduct(double a, const rvec3_t& A, dou
 //! \a pc and \a nlm -- never on the pair's components (pa, pb) -- so a block caller computes it ONCE per (triple, pc) and reuses it for
 //! every (pa, pb) (lane S L3, 2026-12-10: 36x fewer contractions on a d-d pair).  ONE definition, for \c PairRepulsion3C (lazily, per
 //! call) and the block kernels (hoisted).
+//!
+//! EACH AXIS STEPS BY 2, from \a pc's parity: \a Hc is c's \c Hermite1, the expansion of ONE function about its OWN centre, and its
+//! coefficient \f$E^{i}_{t}\f$ is identically zero when \f$i-t\f$ is odd, for every exponent (M_ThreeCParity).  The skip is by INDEX, so it is safe
+//! under AD: a skipped coefficient holds no position, its derivative is zero too.  \warning Never hand this a TWO-centre expansion
+//! (\c Hermite2): off its product centre the unlike-parity coefficients are not zero.
 template <class Hc_t, class R_t>
 inline double Repulsion3CContractR(const Polarization& nlm, const Polarization& pc, Hc_t&& Hc, R_t&& R)
 {
     double Rs = 0.0;
-    for (int n=0; n<=pc.n; n++)
-        for (int l=0; l<=pc.l; l++)
-            for (int m=0; m<=pc.m; m++)
+    for (int n=pc.n&1; n<=pc.n; n+=2)
+        for (int l=pc.l&1; l<=pc.l; l+=2)
+            for (int m=pc.m&1; m<=pc.m; m+=2)
             {
                 const Polarization NLMp(n,l,m);
                 Rs += Hc(NLMp)*R(nlm+NLMp);
@@ -344,8 +349,8 @@ inline double PairRepulsion3CDot(const Hermite2& H2, double Eij, double factor, 
 //! \brief THE 3-CENTRE COULOMB (ab|c) OF ONE PRIMITIVE TRIPLE, from the pair's Hermite block \a H2 (product exponent \a p, prefactor
 //! \a Eij), c's exponent \a c, its Hermite1 coefficients through \a Hc(NLM'), and the Hermite-Coulomb table through \a R(NLM): ONE
 //! definition, for the cached PrimGaussian::Repulsion3C and the cache-free twin Enzyme differentiates -- \c PairRepulsion3CDot over
-//! \c Repulsion3CContractR, allocation-free.  NO zero-value skips on \a H2 or on the R sum (the cached kernel
-//! had them): a value zero by symmetry has a derivative that is not.
+//! \c Repulsion3CContractR, allocation-free.  NO zero-VALUE skips on \a H2 or on the R sum (the cached kernel
+//! had them): a value zero by symmetry has a derivative that is not.  (Repulsion3CContractR's parity step is an INDEX skip of constants.)
 template <class Hc_t, class R_t>
 inline double PairRepulsion3C(const Hermite2& H2, double p, double Eij, double c, const Polarization& pa, const Polarization& pb,
                               const Polarization& pc, const std::vector<Polarization>& NLMs, Hc_t&& Hc, R_t&& R)

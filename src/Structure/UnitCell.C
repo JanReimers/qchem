@@ -136,6 +136,8 @@ public:
     //!
     //! The operations are fractional; every atom must land within \a tolLength bohr of one of its kind.  The atoms are numbered as \c Sites() has them.
     Symmetry::StructureSymmetry::Detected DetectSymmetry(const std::vector<Symmetry::SymOp>& ops, double tolLength) const;
+    //! The same for the operations of \a group, which may have been detected on another cell.
+    Symmetry::StructureSymmetry::Detected DetectSymmetry(const Symmetry::StructureSymmetry& group, double tolLength) const;
 
     //! \brief Add an atom of nuclear charge \a Z at FRACTIONAL cell coordinates \a f (\f$r=Af\f$).
     //! Convenience over Insert(Site{Z, ToCartesian(f)}) so a crystal basis can be specified in

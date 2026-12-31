@@ -1,21 +1,14 @@
-// File: Symmetry/Lattice_3D/Imp/BZReduction.C  IBZ reduction implementation.
+// File: Symmetry/Lattice_3D/Internal/Imp/BZReduction.C  IBZ reduction implementation.
 //
 // Re-expressed on the shared orbit-fold primitive (doc/SymmetryUpgradePlan.md §7 step 2):
 // FoldGrid scans in the same KMesh order with the same orbit closure, so the resulting
 // IBZMesh is bit-identical to the original standalone reduction.
-module qchem.Symmetry.Lattice_3D.BZReduction;
+module qchem.Symmetry.Lattice_3D.Internal.BZReduction;
 import std.compat;
 import qchem.Symmetry.Lattice_3D.Fold;
 
 namespace qchem::Symmetry::Lattice_3D
 {
-
-double IBZMesh::WeightSum() const
-{
-    double s = 0.0;
-    for (const auto& p : points) s += p.weight;
-    return s;
-}
 
 //---------------------------------------------------------------------------------------
 IBZMesh ReduceToIBZ(const ivec3_t& N, const rvec3_t& shift,

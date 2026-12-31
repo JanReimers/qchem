@@ -28,7 +28,7 @@ import qchem.LatticePoints;
 import qchem.UnitCell;
 import qchem.Types;
 import qchem.Blaze;
-import qchem.Structure.MeshFactory;
+import qchem.MeshFactory;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;

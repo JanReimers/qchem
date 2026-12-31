@@ -21,14 +21,14 @@ export import qchem.Hamiltonian.Internal.Hamiltonian;   // cTerm: what every fac
 export import qchem.Hamiltonian.Internal.TermFactories; // XCChoice: the XC axis's one-of-two choice (shared with the molecular factories)
 import qchem.Hamiltonian.Internal.ExFunctional;          // OrDefaultLDA: the LDA parts
 import qchem.ChargeDensity.DensitySampler;              // LatticeSummedSet: the periodic A1 Vxc fit's real Gamma set
-import qchem.Mesh.Maker;                                // MeshParams, MeshMaker, SymmetrySource
+import qchem.MeshFactory.Maker;                                // MeshParams, MeshMaker, MeshSymmetry
 import qchem.Pseudopotential.LocalPotential;
 import qchem.Pseudopotential.SeparablePotential;
 
 export namespace qchem::Hamiltonian
 {
 //! \brief WHAT EVERY PLANE-WAVE TERM FACTORY READS: the structure, the composite plane-wave (or GPW) basis, the run's fixed electron count,
-//! and the point's mesh maker + symmetry source with the stated XC mesh recipe.  It holds REFERENCES: it lives for one constructor call,
+//! and the point's mesh maker + symmetry with the stated XC mesh recipe.  It holds REFERENCES: it lives for one constructor call,
 //! inside which the caller's objects are alive.  Unlike \c MolecularTermContext it builds nothing: the solid has one mesh client (the XC
 //! term), so the quadrature is that factory's own business.
 class PWTermContext
@@ -36,21 +36,21 @@ class PWTermContext
 public:
     //! \a numElectrons: the run's FIXED valence count (the facade's resolved Nelec), what the local PP's G = 0 alignment and the Hartree
     //! charge diagnostic read; \a quadratureMesh: the stated XC GRID (\c UnitCellKind::Uniform = the fit basis's raster).
-    PWTermContext(const st_t& st, const cbs_t* bs, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
+    PWTermContext(const st_t& st, const cbs_t* bs, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry,
                   const qcMesh::MeshParams& quadratureMesh)
         : itsSt(st), itsBs(bs), itsNumElectrons(numElectrons), itsMeshMaker(meshMaker), itsSymmetry(symmetry), itsQuadratureMesh(quadratureMesh) {}
     const st_t&                   St            () const [[clang::lifetimebound]] {return itsSt;}
     const cbs_t*                  Basis         () const {return itsBs;}
     double                        NumElectrons  () const {return itsNumElectrons;}
     const qcMesh::MeshMaker&      MeshMaker     () const [[clang::lifetimebound]] {return itsMeshMaker;}
-    const qcMesh::SymmetrySource& Symmetry      () const [[clang::lifetimebound]] {return itsSymmetry;}
+    const qcMesh::MeshSymmetry&   Symmetry      () const [[clang::lifetimebound]] {return itsSymmetry;}
     const qcMesh::MeshParams&     QuadratureMesh() const [[clang::lifetimebound]] {return itsQuadratureMesh;}
 private:
     const st_t&                   itsSt;
     const cbs_t*                  itsBs;
     double                        itsNumElectrons;
     const qcMesh::MeshMaker&      itsMeshMaker;
-    const qcMesh::SymmetrySource& itsSymmetry;
+    const qcMesh::MeshSymmetry&   itsSymmetry;
     const qcMesh::MeshParams&     itsQuadratureMesh;
 };
 

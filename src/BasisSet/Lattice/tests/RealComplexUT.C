@@ -19,7 +19,7 @@ import qchem.BasisSet.Internal.BasisSetImp;   // BasisSetImp<dcmplx> + ibs_child
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;     // tGPW_IBS<T> (both alternatives)
 import qchem.BasisSet.Gaussian.Point.Factory;       // the molecular Gaussian basis over the cell's atoms
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 
 using namespace qchem;
 using namespace qchem::BasisSet;

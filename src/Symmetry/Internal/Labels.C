@@ -1,14 +1,9 @@
-// File: Symmetry/Labels.C
-
-//! \brief qchem.Symmetry.Labels: quantum numbers as text: \f$l\f$ as a letter, \f$j\f$ as a fraction, an occupation as a superscript.
+// File: Symmetry/Internal/Labels.C  Quantum numbers as text, for the labels of an atom's symmetry.
+//! \brief qchem.Symmetry.Internal.Labels: quantum numbers as text: \f$l\f$ as a letter, \f$j\f$ as a fraction, an occupation as a superscript.
 //! \ingroup qcSymmetry
 //!
 //! A value that the text cannot spell throws.  The arrow of a spin is \c SpinLabel, beside \c Spin itself (\ref SymmetrySpin_usage "qchem.Symmetry.Spin").
-//!
-//! \anchor SymmetryLabels_usage
-//! \par Usage
-//! \include Symmetry/examples/Labels.C
-export module qchem.Symmetry.Labels;
+export module qchem.Symmetry.Internal.Labels;
 import std.compat;
 
 export namespace qchem

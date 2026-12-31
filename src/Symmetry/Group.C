@@ -2,7 +2,7 @@
 //
 // Design: lane H's Group-face note (side-session notes, 2026-11-19), ruled by the user 2026-11-19 ("1-7) Agree with all of your
 // recommendations"; face comments: ONE name `Contains` for a generator and for a group; no public generator list).  Here are
-// the face, its Generator record, three realizations (finite, crystal, affine stabiliser) built by factories from operation lists, and
+// the face, three realizations (finite, crystal, affine stabiliser) built by factories from operation lists, and
 // the exact intersection table.
 //
 // Frame: EVERY operation a Group speaks is CARTESIAN (a.u.): r -> R r + t, R orthogonal.  The native kinds keep their own frames
@@ -16,7 +16,7 @@
 //! \ingroup qcSymmetry
 //!
 //! An atom's group has every rotation, a crystal's has the translations of its lattice, a molecule's is a short list.  \c Group answers for all three, without a
-//! list of the operations: a \c Generator may be one operation or a whole family, such as all rotations about a point.
+//! list of the operations.  To ask whether a group holds a whole family, such as all rotations about a point, ask about the group of that family.
 //!
 //! Every operation given to a \c Group or received from one is Cartesian (bohr); only \c CrystalGroup and \c DetectedCrystalGroup read fractional ones.
 //!
@@ -25,6 +25,7 @@
 //! \include Symmetry/examples/Group.C
 export module qchem.Symmetry.Group;
 import std.compat;
+import qchem.Symmetry.Internal.Generator;         // what Contains and Generators speak
 export import qchem.Symmetry.SymOp;               // SymOp {W|tau, sigma}, read here in the CARTESIAN frame
 export import qchem.Outcome;
 
@@ -43,52 +44,6 @@ struct GroupTolerance
     double angle;    //!< dimensionless: entries of R, and parallelism of axes (|n x n'|)
 };
 
-//! \brief The rotations of the spin: all of them (\c SU2, one channel), or those about one axis (\c U1, two channels).
-struct SpinRotationGroup
-{
-    enum class Kind { SU2, U1 };
-    Kind    kind;
-    rvec3_t axis;    //!< the quantization axis (U1 only)
-};
-
-//! \brief Something a group may contain: one operation, or a whole family such as all rotations about a point.
-//!
-//! A family is exact: it is stored as what it is, never as a sample of its operations.  Exactly one kind is held, and reading another throws.  Most code only makes a
-//! generator and hands it to \c Group::Contains.
-class Generator
-{
-public:
-    enum class Kind { Op, Translations, FullRotations, AxialRotations, SpinRotations };
-
-    //! A discrete Cartesian op {R|t, σ}: r -> R r + t, R orthogonal.
-    static Generator Op            (const SymOp& g);
-    //! T(L): every lattice translation; \a A's COLUMNS are the lattice vectors (a.u.), full rank.
-    static Generator Translations  (const Matrix3D<double>& A);
-    //! O(3)_c: every orthogonal op (proper AND improper) that fixes the point \a c.
-    static Generator FullRotations (const rvec3_t& c);
-    //! SO(2) about the line through \a c along \a n: every proper rotation about that axis.  \a n need not be normalized.
-    static Generator AxialRotations(const rvec3_t& c, const rvec3_t& n);
-    //! Rotations of the spin.
-    static Generator SpinRotations (const SpinRotationGroup& s);
-
-    Kind GetKind() const {return itsKind;}
-    // Typed accessors (the realizations' reads): each THROWS unless its realization is the populated one.
-    SymOp                    GetOp          () const;
-    Matrix3D<double>         GetLattice     () const;   //!< Translations
-    rvec3_t                  GetCentre      () const;   //!< FullRotations, AxialRotations
-    rvec3_t                  GetAxis        () const;   //!< AxialRotations (unit)
-    const SpinRotationGroup& GetSpinGroup   () const;   //!< SpinRotations
-
-private:
-    explicit Generator(Kind k) : itsKind(k) {}
-    Kind                             itsKind;
-    std::optional<SymOp>             itsOp;
-    std::optional<Matrix3D<double>>  itsLattice;
-    std::optional<rvec3_t>           itsCentre;
-    std::optional<rvec3_t>           itsAxis;
-    std::optional<SpinRotationGroup> itsSpin;
-};
-
 class Group;
 using GroupPtr=std::shared_ptr<const Group>;
 
@@ -105,8 +60,7 @@ struct Frame
 
 //! \brief A group, asked rather than listed.
 //!
-//! - \c Contains with a \c Generator: does the group hold this operation, or this whole family?
-//! - \c Contains with a \c Group: is it a subgroup?
+//! - \c Contains: is the other group a subgroup?
 //! - \c Intersect: the largest group inside both.  It fails, with the reason, for two lattices that have no common multiple.
 //!
 //! The answers are exact within the tolerance: nothing is sampled.
@@ -120,7 +74,7 @@ class Group
 public:
     virtual ~Group()=default;
 
-    virtual bool  Contains(const Generator& g) const=0;          //!< a discrete op OR a whole family
+    virtual bool  Contains(const Generator& g) const=0;          //!< a discrete op OR a whole family.  For this library: \c Generator is Internal
             bool  Contains(const Group&     h) const;            //!< H ⊆ G (every generator of H is contained)
     Outcome<GroupPtr,std::string> Intersect(const Group& o) const;  //!< G ∩ O; fails only for incommensurate lattices
     virtual Space ActsOn() const=0;

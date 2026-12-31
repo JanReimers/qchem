@@ -10,7 +10,7 @@ import qchem.BasisSet;               // tBasisSet<T>, and (re-exported) Structur
 import qchem.ElectronConfiguration;
 import qchem.UnitCell;               // UnitCell (the plane-wave seeds' cell)
 export import qchem.ChargeDensity.Factory;   // DensityMaker: the run's rho route (the uniform seed's block density); its callers name one
-import qchem.Mesh.Maker;             // qcMesh::MeshParams + MeshMaker (the molecular SAD seed's own quadrature, built over the run's point)
+import qchem.MeshFactory.Maker;             // qcMesh::MeshParams + MeshMaker (the molecular SAD seed's own quadrature, built over the run's point)
 
 export namespace qchem::ChargeDensity
 {

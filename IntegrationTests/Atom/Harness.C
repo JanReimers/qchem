@@ -23,7 +23,7 @@ export import qchem.Types;                  // Vector3D, rvec_t
 export import qchem.ChargeDensity.Seed;     // SeedStrategy
 export import qchem.Orbitals;               // Orbital, TOrbital
 export import qchem.Mesh;                   // qcMesh::Mesh / MeshParams
-export import qchem.Structure.MeshFactory;  // MakeMesh
+export import qchem.MeshFactory;  // MakeMesh
 export import qchem.Constants;              // c_light, π12, Fourπ
 export import qchem.Symmetry.Spin;          // Spin
 import qchem.Policy;                        // policy::Rows (the heavy atoms' MinimumCheck verdict)

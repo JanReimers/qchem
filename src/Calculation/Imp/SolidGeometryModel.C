@@ -5,7 +5,7 @@ import qchem.Lattice_3D;
 import qchem.Structure;
 import qchem.BasisSet;
 import qchem.BasisSet.Lattice.BasisSet;   // VetStageTrim / VetTrimResult (the re-vet at R), LMultipletTrim
-import qchem.Structure.MeshFactory;       // MakeMeshMaker (the re-vet's mesh maker at the point's cell)
+import qchem.MeshFactory;       // MakeMeshMaker (the re-vet's mesh maker at the point's cell)
 import qchem.Symmetry.StructureSymmetry;  // KeptSymmetry's answer (the imposed group's check)
 import qchem.Reporting;                   // report::Scope (the re-vet files its verdict one level in)
 import qchem.Blaze;                       // blazem::eigen (the largest principal stretch)

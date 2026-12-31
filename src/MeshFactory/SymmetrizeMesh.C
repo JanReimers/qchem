@@ -1,14 +1,13 @@
-// File: Structure/Lattice_3D/SymmetrizeMesh.C  Symmetry folding of quadrature meshes (T2 groundwork).
-//! \file Structure/Lattice_3D/SymmetrizeMesh.C
+// File: MeshFactory/SymmetrizeMesh.C  Symmetry folding of quadrature meshes (T2 groundwork).
+//! \file MeshFactory/SymmetrizeMesh.C
 //! \brief Symmetry folding of quadrature meshes (T2 groundwork).
-//! \ingroup qcStructure
+//! \ingroup qcMeshFactory
 //
 // doc/SymmetryUpgradePlan.md §2a: qcSymmetry owns the FOLD (a pure partition over primitive vectors);
-// the Mesh-typed convenience lives CLIENT-side.  It sits HERE, in qcStructure, where Mesh and Symmetry
-// MEET WITHOUT DEPENDING ON EACH OTHER (user decision 2026-08-01): qcMesh stays a pure quadrature leaf,
-// qcSymmetry stays the pure group-theory leaf, and qcStructure -- which links both, builds the periodic
-// Becke mesh (UnitCell), and owns the crystal's detected SpaceGroup (Lattice_3D) -- is where quadrature
-// meets group action.  (The G-space sibling SymmetrizeGMap lives with the G-currency in qcBasisSet.)
+// the Mesh-typed convenience lives CLIENT-side.  It sits HERE, in qcMeshFactory, where Mesh, Symmetry
+// and Structure meet without depending on a mesh themselves (user 2026-12-30: "give lane B the four-library
+// arrangement as the target"): qcMesh is the quadrature, qcSymmetry the group theory, qcStructure the
+// geometry, and the factory above the three is where quadrature meets group action.  (The G-space sibling SymmetrizeGMap lives with the G-currency in qcBasisSet.)
 //
 // The {r}-quadrature toolkit for the T2 site-adapted Becke grid, BEFORE any XC wiring:
 //   - FoldMesh       : the partition itself (consumers needing per-member data, e.g. SymmetrizeValues);
@@ -31,12 +30,13 @@
 // The interface holds declarations only; every body (and the module-private helpers they call) is in Imp/SymmetrizeMesh.C (CLAUDE.md:
 // bodies in Imp/).  They were inline here, calling `static` helpers: an exported inline exposing an internal-linkage entity is
 // ill-formed ([basic.link] exposure), and clang 23 is the first to say so (lane G, 2026-11-23).
-export module qchem.SymmetrizeMesh;
+export module qchem.MeshFactory.SymmetrizeMesh;
 import std.compat;
 export import qchem.Mesh;                            // qcMesh::Mesh
 export import qchem.Outcome;                         // TryInvariantAngularMesh: no rule at a degree is a legitimate answer
 export import qchem.Symmetry.Lattice_3D.Fold;        // Fold, SymOp, FoldPointsPeriodic, SymmetrizeValues
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;  // SpaceGroup (the ops-encapsulated overloads)
+export import qchem.Symmetry.StructureSymmetry;      // MakeInvariant's group
 
 export namespace qchem
 {
@@ -68,19 +68,15 @@ qcMesh::Mesh Symmetrize(const qcMesh::Mesh& m, const Matrix3D<double>& A,
 std::vector<int> UnmatchedCounts(const qcMesh::Mesh& m, const Matrix3D<double>& A,
                                         const std::vector<SL::SymOp>& ops, double tol);
 
-//! Group-average \a m into an op-invariant mesh: the union of all op images, each carrying weight
-//! \f$w/|\mathrm{ops}|\f$, coincident points (torus metric, \a tol) merged.  Pass the FULL op set
-//! including the identity -- the average is a projector only over a group.  Preserves \f$\sum w\f$
-//! and the quadrature's polynomial exactness; the point count grows toward \f$|\mathrm{ops}|\times\f$
-//! for a generic mesh (\c Symmetrize folds it back to ~the original count).
-qcMesh::Mesh MakeInvariant(const qcMesh::Mesh& m, const Matrix3D<double>& A,
-                                  const std::vector<SL::SymOp>& ops, double tol);
+//! \a m with every image that \a group gives its points, each weight shared out over the images (\c StructureSymmetry::WithAllImages): a mesh
+//! with the symmetry.  Preserves \f$\sum w\f$ and the quadrature's polynomial exactness; the point count grows toward the group's order times
+//! that of a generic mesh (\c Symmetrize folds it back to ~the original count).  \a group is one of the cell with the vectors \a A.
+qcMesh::Mesh MakeInvariant(const qcMesh::Mesh& m, const Matrix3D<double>& A, const Symmetry::StructureSymmetry& group, double tol=kMeshMatchTol);
 
 // ---- The ops-encapsulated overloads (§2c): the SpaceGroup supplies its own {W|τ} set + cell. ----
 SL::Fold         FoldMesh       (const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol=kMeshMatchTol);
 qcMesh::Mesh     Symmetrize     (const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol=kMeshMatchTol);
 std::vector<int> UnmatchedCounts(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol=kMeshMatchTol);
-qcMesh::Mesh     MakeInvariant  (const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol=kMeshMatchTol);
 
 //! \brief SITE-GROUP-INVARIANT angular quadrature of polynomial degree \a L (doc/SymmetryUpgradePlan.md
 //! §6a W2 -- "the site group fixes both how many and which directions").  Directions = unions of

@@ -14,7 +14,7 @@ import qchem.Types;
 import qchem.ChargeDensity.Seed;   // SeedStrategy, SeedLibrary (via AtomicDensity)
 import qchem.SeedPolicy;           // SeedLibraryCovers: the Auto rule's coverage
 import qchem.Vector3D;             // norm(rvec3_t)
-import qchem.Structure.MeshFactory; // MakeMesh: what a point's maker must build (V-MESH-FACTORY)
+import qchem.MeshFactory; // MakeMesh: what a point's maker must build (V-MESH-FACTORY)
 import qchem.Reporting;             // report::Run / GlobalReport: the MeshSymmetry rows
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.BasisSet.Gaussian.Point.Factory;   // ProvidesDFTIntegrals(Engine)
@@ -379,32 +379,32 @@ TEST(MoleculeSetup, AMoleculesMeshIsInvariantUnderItsD2hTypeSubgroupAndSaysSo)
     { report::Run run("MeshSymmetry imposed"); imposed=MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .imposeSymmetry=true, .molecule={.basis="dzvp"}}); }
     { report::Run run("MeshSymmetry HF");      hf     =MoleculeSetup::Resolve(Water(), {.model=Model::HF,  .molecule={.basis="dzvp"}}); }
     const MoleculeSetup::Point p=lda->MakePoint(), q=imposed->MakePoint();
-    ASSERT_TRUE(p.meshSymmetry && q.meshSymmetry && hf->MakePoint().meshSymmetry);
-    EXPECT_EQ(p.meshSymmetry->MeshOps().size(), size_t(4)) << "C2v";
-    EXPECT_FALSE(p.meshSymmetry->AveragesDensityOverOrbits()) << "a free run: invariant, not folded (D2)";
-    EXPECT_EQ(q.meshSymmetry->MeshOps().size(), size_t(4)) << "an imposed run: the same invariant mesh";
-    for (const auto& op : p.meshSymmetry->MeshOps()) EXPECT_EQ(norm(op.tau), 0.0) << "point-group ops act about the centroid the maker supplies";
+    ASSERT_TRUE(p.meshSymmetry.mesh && q.meshSymmetry.mesh);
+    EXPECT_EQ(p.meshSymmetry.mesh->NumOps(), size_t(4)) << "C2v";
+    EXPECT_FALSE(p.meshSymmetry.density) << "a free run: invariant, not folded (D2)";
+    EXPECT_EQ(q.meshSymmetry.mesh->NumOps(), size_t(4)) << "an imposed run: the same invariant mesh";
+    EXPECT_TRUE(q.meshSymmetry.mesh->SameOperations(*p.meshSymmetry.mesh));
     const auto r=PolicyRows("MeshSymmetry LDA", "MeshSymmetry");
     ASSERT_EQ(r.size(), size_t(1));
     EXPECT_NE(r[0].dump().find("C2v"), std::string::npos) << r[0].dump();
     EXPECT_NE(r[0].dump().find("not folded"), std::string::npos) << r[0].dump();
     EXPECT_NE(PolicyRows("MeshSymmetry imposed", "MeshSymmetry")[0].dump().find("FOLDED"), std::string::npos)
         << "an imposed δ-fit DFT run samples XC once per orbit (OpenWork §3, the per-orbit consumer)";
-    EXPECT_TRUE(imposed->MakePoint().meshSymmetry->AveragesDensityOverOrbits());
+    EXPECT_TRUE(imposed->MakePoint().meshSymmetry.density);
     std::shared_ptr<const MoleculeSetup> a1;
     { report::Run run("MeshSymmetry imposed A1"); a1=MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Auxiliary,
                                                                                        .imposeSymmetry=true, .molecule={.basis="dzvp"}}); }
-    EXPECT_FALSE(a1->MakePoint().meshSymmetry->AveragesDensityOverOrbits()) << "a Gaussian Vxc fit's functions are not invariant: not folded";
+    EXPECT_FALSE(a1->MakePoint().meshSymmetry.density) << "a Gaussian Vxc fit's functions are not invariant: not folded";
     EXPECT_NE(PolicyRows("MeshSymmetry imposed A1", "MeshSymmetry")[0].dump().find("NOT folded"), std::string::npos);
     EXPECT_TRUE(PolicyRows("MeshSymmetry HF", "MeshSymmetry").empty()) << "an all-electron HF run builds no XC mesh";
-    EXPECT_TRUE(hf->MakePoint().meshSymmetry->MeshOps().empty());
+    EXPECT_FALSE(hf->MakePoint().meshSymmetry.mesh);
 }
 
 TEST(MoleculeSetup, AMoleculesMeshKeepsTheLabFrameWhereItMustAndSaysWhy)
 {
     std::shared_ptr<const MoleculeSetup> rough, coarse;
     { report::Run run("MeshSymmetry rough"); rough=MoleculeSetup::Resolve(Water(1e-6), {.model=Model::LDA, .molecule={.basis="dzvp"}}); }
-    EXPECT_TRUE(rough->MakePoint().meshSymmetry->MeshOps().empty()) << "symmetric to the detection tolerance only";
+    EXPECT_FALSE(rough->MakePoint().meshSymmetry.mesh) << "symmetric to the detection tolerance only";
     const auto r=PolicyRows("MeshSymmetry rough", "MeshSymmetry");
     ASSERT_EQ(r.size(), size_t(1));
     EXPECT_NE(r[0].dump().find("lab frame"), std::string::npos) << r[0].dump();
@@ -413,7 +413,7 @@ TEST(MoleculeSetup, AMoleculesMeshKeepsTheLabFrameWhereItMustAndSaysWhy)
     RunOptions o{.model=Model::LDA, .molecule={.basis="dzvp"}};
     o.quadratureMesh=qcMesh::MeshParams{}; o.quadratureMesh->nRadial=40; o.quadratureMesh->angular=qcMesh::AngularKind::Lebedev; o.quadratureMesh->angularDegree=7;
     { report::Run run("MeshSymmetry coarse"); coarse=MoleculeSetup::Resolve(Water(), o); }
-    EXPECT_TRUE(coarse->MakePoint().meshSymmetry->MeshOps().empty()) << "the 24-direction rule cannot carry the frame";
+    EXPECT_FALSE(coarse->MakePoint().meshSymmetry.mesh) << "the 24-direction rule cannot carry the frame";
     EXPECT_NE(PolicyRows("MeshSymmetry coarse", "MeshSymmetry")[0].dump().find("degree 9"), std::string::npos);
 
     // A ROTATED rule (BeckeXCParams() carries the cubic-site calibration's angRot) is a stated orientation: kept, in the lab frame.
@@ -421,14 +421,14 @@ TEST(MoleculeSetup, AMoleculesMeshKeepsTheLabFrameWhereItMustAndSaysWhy)
     o.quadratureMesh=qcMesh::BeckeXCParams(); o.quadratureMesh->angularDegree=41;
     ASSERT_NE(o.quadratureMesh->angRot, 0.0) << "this case needs the calibrated rotation";
     { report::Run run("MeshSymmetry rotated"); rotated=MoleculeSetup::Resolve(Water(), o); }
-    EXPECT_TRUE(rotated->MakePoint().meshSymmetry->MeshOps().empty()) << "a rotated rule cannot carry the frame";
+    EXPECT_FALSE(rotated->MakePoint().meshSymmetry.mesh) << "a rotated rule cannot carry the frame";
     EXPECT_NE(PolicyRows("MeshSymmetry rotated", "MeshSymmetry")[0].dump().find("angRot"), std::string::npos);
 
     // A geometry step that breaks C2v's mirrors (one H moved off) keeps only the molecular plane: Cs, reported as a change of group.
     std::shared_ptr<const MoleculeSetup> lda;
     { report::Run run("MeshSymmetry step"); lda=MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .molecule={.basis="dzvp"}});
       const MoleculeSetup::Point moved=lda->MakePoint({rvec3_t(0,0,0), rvec3_t(0,1.60,1.11), rvec3_t(0,-1.43,1.11)});
-      EXPECT_EQ(moved.meshSymmetry->MeshOps().size(), size_t(2)) << "Cs"; }
+      EXPECT_EQ(moved.meshSymmetry.mesh->NumOps(), size_t(2)) << "Cs"; }
     const auto s=PolicyRows("MeshSymmetry step", "MeshSymmetry");
     ASSERT_EQ(s.size(), size_t(2)) << "the reference's row, and the step's change of group";
     EXPECT_NE(s[1].dump().find("this geometry point"), std::string::npos) << s[1].dump();

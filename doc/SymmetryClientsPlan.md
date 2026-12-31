@@ -310,7 +310,7 @@ A list of operations goes from setup through the Hamiltonian factories to the me
 
 ### The classes
 
-The group theory under this step, and what it asks for after it, is in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (reviewed by the user, 2026-12-30).  It keeps 3a as drafted here.  3b becomes M2 there: `WhyChanged` goes and `MeshSymmetry` gets a second group.  3c comes after the new library of M3.
+The group theory under this step, and what it asks for after it, is in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (reviewed by the user, 2026-12-30).  It keeps 3a as drafted here.  3b becomes M2 there (built): `MeshSymmetry` holds two groups, the mesh's and the density's, in place of one and a flag; `WithAllImages` came with it from 3c; `WhyChanged` goes only in R5.  3c comes after the new library of M3.
 
 ![from the choice of the group to the folded mesh](diagrams/mesh_symmetry_design.svg)
 
@@ -485,4 +485,12 @@ mended.
 **Decided** (user, 2026-12-30: *"Yes, all of them"*, to: *"Shall lane B do the small qcSymmetry clean-ups as the first review round"*).  After M1 to M3: the three imports go; `Labels`, `UnitQN` and `Generator` become Internal;
 `BZReduction` is split.
 
-**Not decided**: `SphericalSpinor` and the two rotation classes, proposed next; then `SpaceGroup`, which needs a design and the user's reading.  The imports and `UnitQN` touch qcBasisSet, qcHamiltonian and qcChargeDensity: agree the files with lane S first.
+**Built** (the first review round):
+- **The imports.**  `PWTerms.C` and `DensitySampler.C` no longer import `Fold`, and `Fit_Types.C` no longer hands it on.  This tidies the names; it does not yet save recompiling: an edit of
+  `Fold` still reaches 573 files (`scripts/import-blast`), 564 of them through `SymmetryRelatedPoints`, which holds a `Fold` in its interface.  3c changes that class, and is the place to end it.
+- **`Labels` and `UnitQN`** are `qchem.Symmetry.Internal.Labels` and `qchem.Symmetry.Internal.Unit`.  Everything outside the library, tests included, asks `UnitFactory()` for the label of no symmetry.
+- **`Generator`** has a module of its own, `qchem.Symmetry.Internal.Generator`; it was part of `qchem.Symmetry.Group`.  `Group::Contains(const Generator&)` stays public, because the kinds of group implement it, but a
+  caller outside asks about another group: "all rotations about this nucleus" is `PointRotationGroup(nucleus, tol)`.  The sample of `Group` shows it.
+- **`BZReduction`** is split: `qchem.Symmetry.Lattice_3D.IBZMesh` holds the result, `qchem.Symmetry.Lattice_3D.Internal.BZReduction` makes it.  `StructureSymmetry::IrreducibleKPoints` is the only way to it from outside.
+
+**Not decided**: `SphericalSpinor` and the two rotation classes, proposed next; then `SpaceGroup`, which needs a design and the user's reading.

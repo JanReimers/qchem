@@ -158,5 +158,32 @@ TEST(SymmetryAxes, ItSaysWhyThereAreNoAxes)
     ops=Turned(kC2v, kE); ops[3].W(0,1)=1e-6;
     EXPECT_NE(why(ops).find("operation 3 is no rotation"), std::string::npos) << why(ops);
     EXPECT_NE(why(Turned({kE, Diag(-1,1,1)}, kE), {{1,{0,0,0}}, {1,{1,0,0}}, {1,{1.2,0,0}}}), "") << "two atoms land on one";
-    EXPECT_THROW((void)SymmetryAxes::Detect(kWater, {}), std::invalid_argument);
+    EXPECT_THROW((void)SymmetryAxes::Detect(kWater, std::vector<SymOp>{}), std::invalid_argument);
+}
+
+//! A group that was detected before is put on the atoms where they are now, and is handed on with the matrices as they came as well.
+TEST(SymmetryAxes, AGroupOnAtomsThatMoved)
+{
+    const auto rough=Turned(kC2v, Turn(rvec3_t(1,2,-1), 1e-5)*kQ);
+    const SymmetryAxes before=Axes(Placed(kWater, kQ, kShift), rough);
+    ASSERT_EQ(before.AsGiven()->NumOps(), rough.size());
+    for (size_t k=0; k<rough.size(); k++) EXPECT_EQ(Max(before.AsGiven()->Rotations()[k], rough[k].W), 0.0) << "the very matrices, op " << k;
+    EXPECT_GT(Max(before.Symmetry()->Rotations()[1], rough[1].W), 1e-7) << "the others are exact";
+
+    auto wider=kWater; wider[1].r.y+=0.2; wider[2].r.y-=0.2;
+    const auto pts=Placed(wider, kQ, rvec3_t(-4,0,1));
+    const auto after=SymmetryAxes::Detect(pts, *before.AsGiven());
+    ASSERT_TRUE(after) << after.Error();
+    const SymmetryAxes direct=Axes(pts, rough);
+    EXPECT_EQ(Max(after->Axes(), direct.Axes()), 0.0);
+    EXPECT_TRUE(after->Symmetry()->SameOperations(*direct.Symmetry()));
+    EXPECT_TRUE(after->AsGiven ()->SameOperations(*direct.AsGiven ()));
+
+    const std::vector<int> Z{1,1};
+    auto flip=Turned({kE, Diag(-1,1,1)}, kE); flip[1].sigma=Symmetry::SpinAction::Flip;
+    const auto magnetic=Symmetry::StructureSymmetry::Detect(Z, {rvec3_t(1,0,0), rvec3_t(-1,0,0)}, flip, 1e-6);
+    ASSERT_TRUE(magnetic) << magnetic.Error();
+    const auto refused=SymmetryAxes::Detect({{1,{1,0,0}}, {1,{-1,0,0}}}, **magnetic);
+    ASSERT_FALSE(refused);
+    EXPECT_NE(refused.Error().find("acts on the spin"), std::string::npos) << refused.Error();
 }

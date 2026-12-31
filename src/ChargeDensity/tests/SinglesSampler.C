@@ -23,9 +23,9 @@ import qchem.Structure;
 import qchem.Symmetry.Irrep;
 import qchem.Types;
 import qchem.Blaze;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
-import qchem.Mesh.Maker;              // qcMesh::SymmetrySource (the imposed-GGA Fock gate)
-import qchem.Symmetry.SymOp;
+import qchem.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
+import qchem.MeshFactory.Maker;              // qcMesh::MeshSymmetry (the imposed-GGA Fock gate)
+import qchem.Symmetry.StructureSymmetry;
 import qchem.ChargeDensity.TransitionDensity;   // the molecular q = 0 transition density (the response faces' gate)
 import qchem.Symmetry.SelectionRule;            // Invariant
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
@@ -254,16 +254,24 @@ TEST(SinglesGradientSampler, ItsRhoAndItsZeroWGatherAreTheLDAStrategys)
 // energy along a Delta that does NOT respect the group, at a D that does not either (so P and Q both do real work).  H2O under C2v.
 namespace
 {
-struct C2v : qcMesh::SymmetrySource
+//! The mesh and the density of \a mol under C2v, the twofold axis along y.
+qcMesh::MeshSymmetry C2v(const Molecule& mol)
 {
-    std::vector<Symmetry::SymOp> MeshOps() const override
+    std::vector<int>     Z;
+    std::vector<rvec3_t> R;
+    rvec3_t c(0,0,0);
+    for (const Site& s : mol.Sites()) {Z.push_back(s.Z); R.push_back(s.R); c+=s.R;}
+    c=c/double(R.size());
+    std::vector<Symmetry::SymOp> ops;
+    for (const double x : {1.0,-1.0}) for (const double z : {1.0,-1.0})
     {
-        const rvec3_t o(0,0,0);
-        return {{Matrix3D<double>( 1,0,0, 0,1,0, 0,0, 1), o}, {Matrix3D<double>(-1,0,0, 0,1,0, 0,0,-1), o},
-                {Matrix3D<double>(-1,0,0, 0,1,0, 0,0, 1), o}, {Matrix3D<double>( 1,0,0, 0,1,0, 0,0,-1), o}};
+        const Matrix3D<double> W(x,0,0, 0,1,0, 0,0,z);
+        ops.push_back({W, c-W*c});
     }
-    bool AveragesDensityOverOrbits() const override {return true;}
-};
+    const auto group=Symmetry::StructureSymmetry::Detect(Z, R, ops, 1e-6);
+    if (!group) throw std::invalid_argument(group.Error());
+    return {.mesh=*group, .density=*group};
+}
 //! A smooth model GGA per channel, e = g(rho_s) + b sigma_ss/(1+sigma_ss), g(r) = -r^2/(1+r): any smooth e will do for an adjoint test.
 struct ModelGGA
 {
@@ -290,7 +298,7 @@ TEST(SinglesGradientSampler, OnAFoldedMeshTheGatherIsTheEnergysDerivativeWithout
     Rig rig;
     const BasisSet::FitQuadrature quad=MakeMeshMaker(rig.mol)->Make(
         qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=40, .mhl_m=3, .mhl_alpha=2.0,
-                           .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2}, C2v());
+                           .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2}, C2v(rig.mol));
     ASSERT_TRUE(quad.HasFold());
     ASSERT_TRUE(quad.CanSymmetrizeVectors()) << "a molecular fold carries its ops' rotations (the related atoms')";
     std::shared_ptr<const BasisSet::rFIT_SF_ABS> fb(qchem::BasisSet::RequireDFT(&*rig.bs, "test").CreateVxcFitBasisSet(&rig.mol, BasisSet::VxcFit::Delta, {.quad=&quad}));

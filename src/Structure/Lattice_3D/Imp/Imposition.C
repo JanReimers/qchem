@@ -18,7 +18,7 @@ std::vector<Symmetry::SymOp> DetectedOps(const Lattice_3D& lat, const std::vecto
     return IsMagnetic(siteSpins) ? lat.ShubnikovOps(siteSpins) : lat.GetSpaceGroup().Ops();
 }
 
-//! The operations of \a ops that \a group has, in their order: for the readers that still take a list (the mesh makers, the stream fold, the spin pair).
+//! The operations of \a ops that \a group has, in their order: for the readers that still take a list (the stream fold, the spin pair).
 std::vector<Symmetry::SymOp> InGroup(std::vector<Symmetry::SymOp> ops, const Symmetry::StructureSymmetry& group)
 {
     std::erase_if(ops, [&](const Symmetry::SymOp& op){ return !group.Contains(op); });
@@ -51,10 +51,10 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
     if (!imp.Imposes())
     {
         // KAxisPlan ruling 1 (user, 2026-10-27): a free run gets symmetric NUMERICS, not a symmetric answer.
-        if (o.freeMeshInvariant) imp.meshOps=lat.GetSpaceGroup().Ops();
+        if (o.freeMeshInvariant) imp.meshGroup=lat.SymmetryUnder(lat.GetSpaceGroup().Ops());
         // The decision reports itself one level into the caller's `symmetry` scope (D-REPORT-TREE-REVIEW D2: a free run left it `{}`).
         report::Set("imposed", "none (a free run)");
-        report::Set("meshInvariantOps", imp.meshOps.size());
+        report::Set("meshInvariantOps", imp.meshGroup ? imp.meshGroup->NumOps() : size_t(0));
         return imp;
     }
     // EVERY GROUP BELOW IS A SUBGROUP OF THE ONE ABOVE IT, each checked to be a group where it is made (qchem.Symmetry.StructureSymmetry): a star-average is a PROJECTOR only
@@ -95,13 +95,13 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
     // skips an op that takes a point off the mesh, and a consumer that completes a k-sum over it asks KeepingKMesh first (the +U factory).
     imp.kFold=(magnetic ? perChannel : stated)->WithoutTranslation();
 
-    imp.meshOps      =InGroup(detectedOps, *imposed);
+    imp.meshGroup=imp.averagedGroup=imposed;
     imp.directDensity=InGroup(detectedOps, *perChannel);
     if (magnetic)
     {
         // The PAIR projection needs every op to map the one block onto itself with no Bloch phase: a single unshifted Γ block.  A multi-k magnetic run keeps the per-channel
         // projection the density carries.
-        if (N==ivec3_t(1,1,1) && o.kShift==rvec3_t(0,0,0)) imp.spinPairOps=imp.meshOps;
+        if (N==ivec3_t(1,1,1) && o.kShift==rvec3_t(0,0,0)) imp.spinPairOps=InGroup(detectedOps, *imposed);
         std::cout << "[symmetry] IMPOSING the SHUBNIKOV group of the declared ordering: "
                   << imposed->NumOps() << " ops (" << perChannel->NumOps()
                   << " spatial + " << imposed->NumOps()-perChannel->NumOps() << " spin-flip; the grey group would erase the order)" << std::endl;

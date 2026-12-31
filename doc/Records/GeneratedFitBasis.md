@@ -880,6 +880,20 @@ Measured in a window with nothing else running, 4 threads, wall s: best of two r
 - **The first refresh is the seed's projection on the fit** (profile of CH₄): the seed's field is integrated on a mesh against every fit function, on ONE thread, and each function evaluates the exponentials of all its
   primitives itself although an atom's functions share them.  OpenWork carries it.
 
+### The seed's projection: shared exponentials and threads
+
+**Expected, written before the code** (added l 1, ε = 1e-4, 4 threads): one exponential per primitive of an ATOM instead of one per primitive of every function, and the points in blocks over the threads.
+CH₄'s first refresh 1.6 s → under 0.3 s; the refreshes of TeF₆ 2.4 s → under 0.8 s, of H₂O 0.5 s → under 0.2 s.  Whole runs: H₂O 2.7 → 2.4 s, CH₄ 6.8 → 5.5 s, TeF₆ 23.8 → 22.2 s.
+A2's sets gain only the threads (their functions share few exponents).  The block sums reorder the present sum, so energies of runs with a Gaussian Coulomb fit may move by roundoff; nothing else moves.
+
+**Correction (land193): "nothing else moves" was wrong.**  A Cartesian orbital block evaluates many points through the same new function, so every molecular run that samples Cartesian orbitals on an XC
+mesh can move in its last bits, with or without a fit.
+- O₂ in valence_lowq_vb, 47442 mesh points, 34 functions: 11 % of the values differ from the one-point values, by at most 1.1e-15 (the largest value is 6.2).  No function is screened differently.
+- `LOWQVB_O2.LDA_M3_TheSpinResolvedSeedReachesTheCoreGuessState` (exact J) went from 14 and 16 iterations to 11 and 13, at the same energies to 1e-12 Ha.  The old and new runs agree through iteration 9
+  (default seed) and 11 (core guess); there [F,D] is at 1e-8 or below and all that remains is noise.
+- What decides the stop there is the recipe's gate |Δ[F,D]| < 1e-9, a difference of two noise values.  With that gate off, both builds stop at 9 and 12.
+- The OLD build does the same when one atom is moved by 1e-13 to 1e-11 bohr: 11, 12 or 14 iterations from the default seed, 13 or 16 from the core guess.  So it is roundoff, not a defect.
+
 ### For the user: should ε choose the added l above 1e-5?
 
 Not built: the added l is the user's knob, 1 unless stated (ruled 2026-12-29).  With the grouped times:

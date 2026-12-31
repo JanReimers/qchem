@@ -3,7 +3,7 @@
 #include "gtest/gtest.h"
 #include <stdexcept>
 #include <string>
-import qchem.Symmetry.Labels;
+import qchem.Symmetry.Internal.Labels;
 import qchem.Symmetry.Spin;
 
 using namespace qchem;

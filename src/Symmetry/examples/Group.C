@@ -15,8 +15,8 @@ int main()
     std::println("the atom:    {}\nthe crystal: {}", atom->Describe(), crystal->Describe());
 
     // A calculation may use a grid that is symmetric under all rotations for the atom, but not for the crystal.
-    const auto rotations = Symmetry::Generator::FullRotations(nucleus);
-    if (!atom->Contains(rotations) || crystal->Contains(rotations)) return 1;
+    const auto grid = Symmetry::PointRotationGroup(nucleus, Symmetry::kExactTolerance);
+    if (!atom->Contains(*grid) || crystal->Contains(*grid)) return 1;
 
     const auto both = atom->Intersect(*crystal);
     if (!both) {std::println("{}", both.Error()); return 1;}

@@ -196,7 +196,7 @@ namespace qchem::Hamiltonian
     //! A handed-in molecular share, checked against this call's inputs (\c RequireBuiltFrom THROWS on any difference) and reported where the
     //! build rows would be, when a Hamiltonian before this one filled it; passed through untouched when it is empty (this one fills it) or null.
     static std::shared_ptr<MolecularXCShare> CheckedShare(std::shared_ptr<MolecularXCShare> share, const qcMesh::MeshParams& mp,
-                                                          const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry)
+                                                          const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry)
     {
         if (!share || !share->quadrature) return share;
         const XCQuadrature& q=*share->quadrature;
@@ -212,7 +212,7 @@ namespace qchem::Hamiltonian
         return share;
     }
 
-    rHamiltonian* Factory(SpinGroup p, const st_t& st, const XCFunctional& xc, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
+    rHamiltonian* Factory(SpinGroup p, const st_t& st, const XCFunctional& xc, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const rbs_t* bs,
                           const CoulombFitSlot<double>& coulombFit, XCRoute fit, const CoulombRoute& coulomb, std::shared_ptr<MolecularXCShare> share,
                           std::shared_ptr<NuclearShare> nuclear)
     {
@@ -227,7 +227,7 @@ namespace qchem::Hamiltonian
     //! fit unstated is the model's own J, exact (the pre-2026-11-27 spelling of "nothing stated").  A δ or multipole Hartree puts ρ on a mesh, so the context then carries the one \a mp names (the policy layer
     //! refuses that pairing for now: an HF run sizes no mesh; the library builds it).
     static rHamiltonian* FactoryHF(SpinGroup p, const st_t& st, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker,
-                                   const qcMesh::SymmetrySource& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, CoulombRoute coulomb,
+                                   const qcMesh::MeshSymmetry& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, CoulombRoute coulomb,
                                    std::shared_ptr<NuclearShare> nuclear)
     {
         RequireResolvedRoute(coulomb, "Hamiltonian::Factory (HF)");
@@ -246,7 +246,7 @@ namespace qchem::Hamiltonian
     // The unified one-call resolver: HF/1-e/Dirac build directly; DFT Models map to an XCFunctional and
     // delegate to the single build site above -- so the Model token never leaks past here, and the DFT
     // build logic is NOT duplicated between this and the XCFunctional resolver.
-    rHamiltonian* Factory(Model m,SpinGroup p,const st_t& st, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
+    rHamiltonian* Factory(Model m,SpinGroup p,const st_t& st, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const rbs_t* bs,
                           const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit, const CoulombRoute& coulomb, std::shared_ptr<MolecularXCShare> share,
                           std::shared_ptr<NuclearShare> nuclear)
     {
@@ -256,7 +256,7 @@ namespace qchem::Hamiltonian
     }
 
     // Convenience: the Slater-Xalpha functional by alpha alone.
-    rHamiltonian* Factory(SpinGroup p,const st_t& st,double alpha, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
+    rHamiltonian* Factory(SpinGroup p,const st_t& st,double alpha, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const rbs_t* bs,
                           const CoulombFitSlot<double>& coulombFit)
     {
         return Factory(p, st, XCFunctional{XC::SlaterXalpha, alpha}, mp, meshMaker, symmetry, bs, coulombFit);
@@ -264,7 +264,7 @@ namespace qchem::Hamiltonian
 
     // Pseudopotential front door: the all-electron nuclear attraction -> GTH local + KB nonlocal PP, LDA XC.
     rHamiltonian* Factory(SpinGroup p, const st_t& st, const std::string& element, int valence,
-                         const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, XCRoute fit,
+                         const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, XCRoute fit,
                          const CoulombRoute& coulomb, const XCFunctional& xc, std::shared_ptr<MolecularXCShare> share)
     {
         RequireAdmitted(*st,fit.fit,mp);
@@ -296,7 +296,7 @@ namespace qchem::Hamiltonian
     //! HF's own J, resolved as FactoryHF resolves it (route Fit with the fit unstated is the exact four-centre J; a δ / multipole J needs
     //! the mesh), and exact exchange.  The context carries the mesh for a PP term a block cannot assemble in closed form (a radial basis).
     static rHamiltonian* HartreeFockOnPP(SpinGroup p, const st_t& st, const MolecularPP& model, const qcMesh::MeshParams& mp,
-                                         const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
+                                         const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const rbs_t* bs,
                                          const CoulombFitSlot<double>& coulombFit, CoulombRoute coulomb)
     {
         RequireResolvedRoute(coulomb, "Hamiltonian::Factory (HF + pseudopotential)");
@@ -308,7 +308,7 @@ namespace qchem::Hamiltonian
 
     // Multi-species pseudopotential front door: per-Z router PP so each atom gets its own GTH pseudopotential.
     rHamiltonian* Factory(SpinGroup p, const st_t& st, const Pseudopotential::PseudopotentialSet& pp,
-                         const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, XCRoute fit,
+                         const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, XCRoute fit,
                          const CoulombRoute& coulomb, const XCFunctional& xc, std::shared_ptr<MolecularXCShare> share)
     {
         RequireAdmitted(*st,fit.fit,mp);
@@ -320,7 +320,7 @@ namespace qchem::Hamiltonian
 
     // The pseudopotential door for a MODEL: HF on the pseudized one-electron part, or a DFT model through the XC door above.
     rHamiltonian* Factory(Model m, SpinGroup p, const st_t& st, const Pseudopotential::PseudopotentialSet& pp,
-                         const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
+                         const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const rbs_t* bs,
                          const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit, const CoulombRoute& coulomb,
                          std::shared_ptr<MolecularXCShare> share)
     {
@@ -333,7 +333,7 @@ namespace qchem::Hamiltonian
 
     // The single-element pseudopotential door for a MODEL (the radial pseudo-atom's): HF, or a DFT model through the single-element XC door.
     rHamiltonian* Factory(Model m, SpinGroup p, const st_t& st, const std::string& element, int valence,
-                         const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
+                         const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const rbs_t* bs,
                          const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit, const CoulombRoute& coulomb,
                          std::shared_ptr<MolecularXCShare> share)
     {
@@ -349,11 +349,11 @@ namespace qchem::Hamiltonian
     // The SOLID front door (Step 4): the cHamiltonian twin of the PP factory above.
     // The solid door's term stack without the dispersion term (the body below Factory); Factory adds Edisp_D3 when asked.
     Ham_PW_DFT* SolidHamiltonian(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
-                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
+                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, XCRoute fit,
                           std::vector<HubbardManifold> hubbard, const XCFunctional& xc,
                           ChargeDensity::LatticeSummedSet vxcAux, const TermInputs& given);
     BuiltHamiltonian<dcmplx> Factory(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
-                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
+                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, XCRoute fit,
                           std::vector<HubbardManifold> hubbard, const XCFunctional& xc,
                           ChargeDensity::LatticeSummedSet vxcAux, const TermInputs& given, const DispersionTerm& dispersion)
     {
@@ -368,7 +368,7 @@ namespace qchem::Hamiltonian
         return out;
     }
     Ham_PW_DFT* SolidHamiltonian(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
-                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
+                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, XCRoute fit,
                           std::vector<HubbardManifold> hubbard, const XCFunctional& xc,
                           ChargeDensity::LatticeSummedSet vxcAux, const TermInputs& given)
     {
@@ -392,7 +392,7 @@ namespace qchem::Hamiltonian
 
     // The solid door's XC quadrature, built as the factory above would build it (the same parts, recipe and builder), for a caller to hand in.
     std::shared_ptr<const XCQuadrature> MakeXCQuadrature(const qcMesh::MeshParams& quadratureMesh, const XCRoute& route, const XCFunctional& xc,
-                                                         const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
+                                                         const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry,
                                                          std::string builtBy)
     {
         if (!BuildsXCQuadrature(quadratureMesh, route.fit)) return nullptr;
@@ -404,15 +404,14 @@ namespace qchem::Hamiltonian
             q->quadrature=BuildMeshQuadrature(meshMaker, symmetry, mp);
         }
         q->params  =mp;
-        q->ops     =symmetry.MeshOps();
-        q->averaged=symmetry.AveragesDensityOverOrbits();
+        q->symmetry=symmetry;
         q->geometry=meshMaker.Geometry();
         q->builtBy =std::move(builtBy);
         return q;
     }
 
     std::string XCQuadratureDiffers(const XCQuadrature& q, const qcMesh::MeshParams& quadratureMesh, const XCRoute& route, const XCFunctional& xc,
-                                    const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry)
+                                    const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry)
     {
         if (!BuildsXCQuadrature(quadratureMesh, route.fit)) return " the route builds no XC quadrature;";
         const qcMesh::MeshParams mp=XCQuadratureParams(quadratureMesh, xc.kind==XC::LibXCGGA ? std::vector<std::shared_ptr<ExFunctional>>{} : MakeXCParts(xc));

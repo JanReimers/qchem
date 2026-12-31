@@ -1,4 +1,4 @@
-// File: src/Structure/tests/PointSetUT.C  The point set chooses how a Fourier series is sampled on it (qchem.PointSet).
+// File: src/MeshFactory/tests/PointSetUT.C  The point set chooses how a Fourier series is sampled on it (qchem.PointSet).
 //
 // The rho-tilde sampler (doc/OpenWork.md §4, user rulings 2026-11-04): a Becke mesh takes the NUFFT default, the cell's uniform
 // midpoint raster overrides with the exact inverse FFT, and a field that is NOT a Fourier series is sampled exactly as before.
@@ -15,7 +15,7 @@ import qchem.Mesh.XCPolicy;   // BeckeXCParams
 import qchem.PointSet;
 import qchem.ScalarFunction;
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 

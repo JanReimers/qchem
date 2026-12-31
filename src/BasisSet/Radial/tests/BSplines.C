@@ -19,7 +19,7 @@ import qchem.VectorFunction;
 import qchem.Symmetry.Factory;
 import qchem.Symmetry.Atom.Spherical;
 import qchem.Blaze;
-import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
 using namespace qchem;
 
 using std::cout;

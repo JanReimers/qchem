@@ -63,7 +63,7 @@ namespace {
 //! the build rows.  SHARED, never copied: the mesh is immutable once built, and each consumer owns its sampling slot (its sampler's
 //! \c SamplingTarget, sized from this call's \c MeshParams::sampling), so two Hamiltonians on one quadrature cannot write into each other.
 BasisSet::FitQuadrature HandedInQuadrature(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker,
-                                           const qcMesh::SymmetrySource& symmetry)
+                                           const qcMesh::MeshSymmetry& symmetry)
 {
     RequireBuiltFrom(q, mp, meshMaker, symmetry);
     {
@@ -102,7 +102,7 @@ cTerm MakePWXCTerm(const PWTermContext& ctx, const XCChoice& xcChoice, const XCR
     const cbs_t* bs=ctx.Basis();
     const qcMesh::MeshParams& quadratureMesh=ctx.QuadratureMesh();
     const qcMesh::MeshMaker& meshMaker=ctx.MeshMaker();
-    const qcMesh::SymmetrySource& symmetry=ctx.Symmetry();
+    const qcMesh::MeshSymmetry& symmetry=ctx.Symmetry();
     // The functionals FIRST: their GridCutoffFactor() sets how dense the fit grid must be (the CP2K REL_CUTOFF seam).  The parts share ONE
     // Vxc fit basis, so it takes the DENSEST of them.  Default LDA: Dirac + VWN5 (a GGA's fit grid is then the default LDA's, as before).
     const std::vector<std::shared_ptr<ExFunctional>> parts=OrDefaultLDA(xcChoice.parts);
@@ -168,7 +168,7 @@ cTerm MakePWXCTerm(const PWTermContext& ctx, const XCChoice& xcChoice, const XCR
         qchem::report::Set("kind", becke ? "Becke" : delta ? "DeltaUniform" : "PlaneWave");
     }
     // ONE factory call still makes every representation decision.  On the δ route the run's XC QUADRATURE (mesh + atomic
-    // partition + orbit fold + Shubnikov tags) is built FIRST, by the point's mesh maker under the run's symmetry source
+    // partition + orbit fold + Shubnikov tags) is built FIRST, by the point's mesh maker under the run's symmetry
     // (V-MESH-FACTORY §4.1), and goes IN to the factory -- it is constitutive of a δ basis -- and then down to the terms.  The
     // Hamiltonian does not read it, does not know what is in it, and pays for no mesh on the raster route.
     BasisSet::FitQuadrature quadrature;

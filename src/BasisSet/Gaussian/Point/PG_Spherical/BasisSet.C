@@ -134,8 +134,11 @@ public:
     CartesianEFit_IBS(const std::shared_ptr<BasisCache>& cache, const Cart::PGData& functions, std::unique_ptr<const FIT_CD_NonOrtho> fit);
     using EFit_IBS::Repulsion;
     virtual ReadOnly<rsmat_t> Repulsion() const override {return itsCartesian->Repulsion();}   //!< the Cartesian block's table, built by LMultiplet blocks
+    virtual rvec_t        operator() (const rvec3_t&    r ) const override {return itsValues(r);}    //!< the Cartesian block's values
+    virtual mat_t<double> operator() (const rvec3vec_t& rs) const override {return itsValues(rs);}   //!< which share their exponentials
 private:
     std::unique_ptr<const FIT_CD_NonOrtho> itsCartesian;
+    const Evaluatable_IBS<double>&         itsValues;      //!< \c itsCartesian, as functions of position
 };
 
 class BasisSet

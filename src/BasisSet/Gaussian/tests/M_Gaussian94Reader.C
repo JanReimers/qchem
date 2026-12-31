@@ -30,7 +30,7 @@ import qchem.Types;
 import qchem.PeriodicTable;                      // the element of each header line
 import qchem.Mesh;                               // qcMesh::MeshParams (the Vxc fit's factory takes one)
 import qchem.Reporting;                          // the basis.elements rows ReadContractions files inside a "basis" section
-import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 

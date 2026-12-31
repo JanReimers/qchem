@@ -12,7 +12,7 @@ import qchem.Response;
 import qchem.LASolver.Krylov;
 import qchem.Symmetry;
 import qchem.Symmetry.Atom.Internal.SphericalQNs;   // Yl: an atom block label
-import qchem.Symmetry.Unit;   // UnitQN: a block label for a reading the policy prints
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 import qchem.Blaze;
 import qchem.Types;
 
@@ -104,7 +104,7 @@ TEST(MinimumCheck, ASaddlesDirectionIsResolvedAfterItsVerdictAndAFailedStepNames
 
     const auto reasonOfAFailedStep=[](policy::MinimumCheckReading r)
     {
-        r.soft.irrep=Irrep(Spin::None, sym_t(new UnitQN()));   // JudgeMinimum knows no blocks; CheckMinimum would name one
+        r.soft.irrep=Irrep(Spin::None, Symmetry::UnitFactory());   // JudgeMinimum knows no blocks; CheckMinimum would name one
         report::ClearGlobal();
         report::Run run("a step that finds nothing lower");
         policy::ReportSaddleStep(r, policy::SearchAlongSoftDirection([](double t){return t*t;}, 1));
@@ -202,7 +202,7 @@ TEST(MinimumCheck, ComplexStabilityByConstructionNeedsAPositiveSmallestGap)
     };
     auto pair=[](size_t block, size_t i, size_t a, double gap)
     {
-        return policy::SmallestGap{.rotation={.irrep=Irrep(Spin::None, sym_t(new UnitQN())), .a=a, .i=i, .share=1.0, .fa=0.0, .fi=1.0}, .block=block, .gap=gap};
+        return policy::SmallestGap{.rotation={.irrep=Irrep(Spin::None, Symmetry::UnitFactory()), .a=a, .i=i, .share=1.0, .fa=0.0, .fi=1.0}, .block=block, .gap=gap};
     };
     const auto stable=row(pair(1, 4, 5, 0.3));
     EXPECT_NE(stable["decided"].get<std::string>().find("mixing occupied orbital 5 with empty orbital 6)"), std::string::npos) << stable.dump();
@@ -258,7 +258,7 @@ TEST(MinimumCheck, TheFlatRowIsInformationAndSpellsOutItsRotation)
     };
     policy::MinimumCheckReading r;
     r.verdict=V::Flat; r.lambda=-6e-7; r.margin=6.2e-6; r.residual=1e-6; r.dimension=20;
-    r.soft={.irrep=Irrep(Spin::Up, sym_t(new UnitQN())), .a=2, .i=1, .share=0.93, .fa=0.0, .fi=1.0};
+    r.soft={.irrep=Irrep(Spin::Up, Symmetry::UnitFactory()), .a=2, .i=1, .share=0.93, .fa=0.0, .fi=1.0};
     const auto flat=rowOf(r);
     EXPECT_EQ(flat["verdict"], "choose");
     EXPECT_EQ(flat["detail"]["verdict"], "flat");

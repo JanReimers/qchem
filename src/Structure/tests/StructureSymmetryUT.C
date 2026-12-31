@@ -12,7 +12,8 @@ import qchem.Structure;
 import qchem.UnitCell;
 import qchem.Matrix3D;
 import qchem.Types;
-import qchem.Symmetry.Group;    // Group::Contains, Generator, CrystalGroup
+import qchem.Symmetry.Group;    // Group::Contains, CrystalGroup
+import qchem.Symmetry.Internal.Generator;   // Generator: one operation or a family, to ask a group about
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.StructureData;   // the MnO AFM-II cell (the displaced-site gate)
 using namespace qchem;

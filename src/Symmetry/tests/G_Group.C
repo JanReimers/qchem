@@ -6,6 +6,7 @@
 #include <cmath>
 #include <vector>
 import qchem.Symmetry.Group;
+import qchem.Symmetry.Internal.Generator;   // Generator: one operation or a family, to ask a group about
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.Symmetry.Molecule.PointGroup;
 using namespace qchem;

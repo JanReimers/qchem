@@ -97,19 +97,11 @@ qcMesh::MeshParams XCQuadratureParams(const qcMesh::MeshParams& quadratureMesh, 
 }
 
 namespace {
-bool SameOps(const std::vector<Symmetry::SymOp>& a, const std::vector<Symmetry::SymOp>& b)
-{
-    if (a.size()!=b.size()) return false;
-    for (size_t k=0;k<a.size();k++)
-    {
-        if (a[k].sigma!=b[k].sigma || a[k].tau.x!=b[k].tau.x || a[k].tau.y!=b[k].tau.y || a[k].tau.z!=b[k].tau.z) return false;
-        for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) if (a[k].W(i,j)!=b[k].W(i,j)) return false;
-    }
-    return true;
-}
+//! The same group, or none twice?
+bool SameGroup(const Symmetry::StructureSymmetryPtr& a, const Symmetry::StructureSymmetryPtr& b) {return a && b ? a->SameOperations(*b) : !a && !b;}
 } //anon
 
-std::string QuadratureDifferences(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry)
+std::string QuadratureDifferences(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry)
 {
     // The POINTS recipe: every field but sampling, which sizes the CONSUMER (the XC sampler's own SamplingTarget), never the points.
     qcMesh::MeshParams a=q.params, b=mp;
@@ -117,12 +109,12 @@ std::string QuadratureDifferences(const XCQuadrature& q, const qcMesh::MeshParam
     std::string why;
     if (!(q.geometry==meshMaker.Geometry())) why+=" the geometry (atoms or cell) differs;";
     if (!(a==b))                             why+=" the mesh recipe differs;";
-    if (!SameOps(q.ops, symmetry.MeshOps())) why+=" the symmetry ops differ;";
-    if (q.averaged!=symmetry.AveragesDensityOverOrbits()) why+=" the density averaging differs;";
+    if (!SameGroup(q.symmetry.mesh,    symmetry.mesh))    why+=" the symmetry ops differ;";
+    if (!SameGroup(q.symmetry.density, symmetry.density)) why+=" the density averaging differs;";
     return why;
 }
 
-void RequireBuiltFrom(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry)
+void RequireBuiltFrom(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry)
 {
     const std::string why=QuadratureDifferences(q, mp, meshMaker, symmetry);
     if (!why.empty())
@@ -131,7 +123,7 @@ void RequireBuiltFrom(const XCQuadrature& q, const qcMesh::MeshParams& mp, const
 }
 
 
-void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const Pseudopotential::LocalPotential* loc,
+void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const Pseudopotential::LocalPotential* loc,
                             const Pseudopotential::SeparablePotential* nl, const qcMesh::MeshParams& quadratureMesh,
                             XCRoute route, std::vector<HubbardManifold> hubbard, std::vector<std::shared_ptr<ExFunctional>> functional,
                             ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, TermInputs given)
@@ -153,7 +145,7 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
 }
 
 // Explicit-models ctor: the caller owns the models (itsOwnedLocal/Sep stay null).
-Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const Pseudopotential::LocalPotential* loc,
+Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const Pseudopotential::LocalPotential* loc,
                        const Pseudopotential::SeparablePotential* nl, const qcMesh::MeshParams& quadratureMesh)
     : cHamiltonianImp(SpinGroup::UnPolarized)
 {
@@ -161,7 +153,7 @@ Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcm
 }
 
 // Single-species convenience ctor: the 1-species case of the multi-species build.
-Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::string& element,
+Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const std::string& element,
                        const std::string& functional, int valence, const qcMesh::MeshParams& quadratureMesh)
     : cHamiltonianImp(SpinGroup::UnPolarized)
 {
@@ -169,7 +161,7 @@ Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcm
 }
 
 // Multi-species convenience ctor.
-Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, std::initializer_list<std::pair<std::string,int>> species,
+Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, std::initializer_list<std::pair<std::string,int>> species,
                        const std::string& functional, const qcMesh::MeshParams& quadratureMesh)
     : cHamiltonianImp(SpinGroup::UnPolarized)
 {
@@ -177,7 +169,7 @@ Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcm
 }
 
 // Multi-species, runtime vector form (LiCoO2 / f-oxides: distinct elements collected at run time).
-Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::vector<std::pair<std::string,int>>& species,
+Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const std::vector<std::pair<std::string,int>>& species,
                        const std::string& functional, const qcMesh::MeshParams& quadratureMesh, XCRoute fit, SpinGroup g,
                        std::vector<HubbardManifold> hubbard, std::vector<std::shared_ptr<ExFunctional>> xc,
                        ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, TermInputs given)
@@ -191,7 +183,7 @@ Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcm
 // MultiSpecies_Local + one MultiSpecies_Separable, keyed by atomic number so the assembly's per-atom
 // FormFactor(a->itsZ,...) dispatches to the right species).  The owned models outlive the terms (members,
 // destroyed after the cHamiltonian base that holds them), so each term's &loc/&nl stays valid for the run.
-void Ham_PW_DFT::BuildFromGTH(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::vector<std::pair<std::string,int>>& species,
+void Ham_PW_DFT::BuildFromGTH(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const std::vector<std::pair<std::string,int>>& species,
                               const std::string& functional, const qcMesh::MeshParams& quadratureMesh, XCRoute fit,
                               std::vector<HubbardManifold> hubbard, std::vector<std::shared_ptr<ExFunctional>> xc,
                               ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, TermInputs given)

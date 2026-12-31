@@ -932,7 +932,6 @@ namespace qchem::BasisSet {
 ### qchem.BasisSet.Fit_Types   (src/BasisSet/Fit_Types.C)   re-exported by qchem.BasisSet
 export import qchem.Mesh;
 export import qchem.Mesh.Folded;
-export import qchem.Symmetry.Lattice_3D.Fold;
 export import qchem.BasisSet.PointImages;
 namespace qchem::BasisSet {
     using FitQuadrature = qcMesh::FoldedMesh;

@@ -14,14 +14,14 @@
 #include <iostream>
 #include <iomanip>
 
-import qchem.SymmetrizeMesh;   // FoldMesh/Symmetrize/UnmatchedCounts/MakeInvariant/MakeInvariantAngularMesh
+import qchem.MeshFactory.SymmetrizeMesh;   // FoldMesh/Symmetrize/UnmatchedCounts/MakeInvariant/MakeInvariantAngularMesh
 import qchem.Constants;   // π
 import qchem.Factorials;   // DoubleFactorial
 import qchem.Lattice_3D;       // Lattice_3D::GetSpaceGroup + FCCUnitCell/UnitCell (the site-adapted Becke gate)
 import qchem.Mesh.Angular;
 import qchem.Mesh.XCPolicy;   // BeckeXCParams -- ask for the RECIPE, never for cellKind alone     // MakeAngular (the GL direction-count baseline for the growth measure)
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
 import qchem.Parallel;                // ScopedWorkerThreads: the serial-vs-threaded rule gate
 
 using namespace qchem;
@@ -33,6 +33,15 @@ static SL::SpaceGroup Cubic()
 {
     std::vector<SL::AtomSite> basis = {{14, rvec3_t(0,0,0)}};
     return SL::SpaceGroup::Detect(Matrix3D<double>(), basis);
+}
+// The group a cell's mesh is made invariant under.
+static Symmetry::StructureSymmetryPtr GroupOf(const Lattice_3D& lat) {return lat.SymmetryUnder(lat.GetSpaceGroup().Ops());}
+// MakeInvariant under all of sg, the group of one atom at the origin of the unit cube.
+static Mesh MakeInvariant(const Mesh& m, const SL::SpaceGroup& sg)
+{
+    const auto group=Symmetry::StructureSymmetry::Detect(Matrix3D<double>(), {14}, {rvec3_t(0,0,0)}, sg.Ops(), 1e-6);
+    if (!group) throw std::invalid_argument(group.Error());
+    return MakeInvariant(m, Matrix3D<double>(), **group);
 }
 
 // A totally symmetric (O_h-invariant, torus-periodic) test integrand.
@@ -236,7 +245,7 @@ TEST(InvariantAngularMesh, ExhaustedSeedPoolThrows)
 }
 
 //---------------------------------------------------------------------------------------
-//  the ops-taking MakeMesh(cell, mp, ops) (§6a W2b; was UnitCell::CreateIntegrationMesh, deleted step 4b): the whole periodic Becke mesh invariant BY CONSTRUCTION.
+//  the group-taking MakeMesh(cell, mp, group) (§6a W2b; was UnitCell::CreateIntegrationMesh, deleted step 4b): the whole periodic Becke mesh invariant BY CONSTRUCTION.
 //
 TEST(SiteAdaptedBeckeMesh, DiamondInvariantByConstruction)
 {
@@ -247,15 +256,14 @@ TEST(SiteAdaptedBeckeMesh, DiamondInvariantByConstruction)
     const SL::SpaceGroup& sg = lat.GetSpaceGroup();
     ASSERT_EQ(sg.Order(), 48u);
 
-    std::vector<SL::SymOp> ops;
-    for (const auto& op : sg.Ops()) ops.push_back({op.W, op.tau});
+    const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
 
     qcMesh::MeshParams mp;
     mp.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     mp.radial=qcMesh::RadialKind::MHL; mp.nRadial=6; mp.mhl_m=2; mp.mhl_alpha=2.0;
     mp.angular=qcMesh::AngularKind::GaussLegendre; mp.angularDegree=5;
 
-    Mesh adapted = MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry);
+    Mesh adapted = MakeMesh(cell, mp, *group, qcMesh::MeshInvariance::ImposedSymmetry);
     ASSERT_GT(adapted.size(), 0u);
 
     // THE gate: every op maps every mesh point onto a mesh point -- zero unmatched (the T2
@@ -286,7 +294,7 @@ TEST(InvariantAngularMesh, ProductionL29Growth)
     Lattice_3D lat(cell, ivec3_t(1,1,1));
     const SL::SpaceGroup& sg = lat.GetSpaceGroup();
 
-    // Diamond's T_d site group as Cartesian ops (A W A^-1), exactly as the ops-taking MakeMesh(cell, mp, ops) does.
+    // Diamond's T_d site group as Cartesian ops (A W A^-1), exactly as the group-taking MakeMesh(cell, mp, group) does.
     const Matrix3D<double>& A = cell.GetCellMatrix();
     const Matrix3D<double> Ainv = Invert(A);
     std::vector<Matrix3D<double>> siteOps;
@@ -452,11 +460,10 @@ TEST(SiteAdaptedBeckeMesh, LiCoO2AtTheGGADegreeBuildsInSeconds)
     cell.AddAtom(8,  {0.2396,0.2396,0.2396});
     cell.AddAtom(8,  {0.7604,0.7604,0.7604});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    std::vector<SL::SymOp> ops;
-    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
-    ASSERT_EQ(ops.size(), 12u) << "R-3m";
+    const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
+    ASSERT_EQ(group->NumOps(), 12u) << "R-3m";
     const BuildClock timer;
-    const Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 53), ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);
+    const Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 53), *group, qcMesh::MeshInvariance::FreeSymmetricNumerics);
     const double seconds=timer.CPU();
     std::cout<<"[MEASURE] LiCoO2 R-3m Becke mesh, L=53, nR=10: "<<m.size()<<" points in "<<seconds<<" s CPU ("<<timer.Wall()<<" s wall)"<<std::endl;
     EXPECT_EQ(m.NSites(), 4u);
@@ -474,12 +481,11 @@ TEST(SiteAdaptedBeckeMesh, ALatticeExactOnlyToItsStatedDigitsFailsFastAndSaysWhy
     UnitCell cell(A);
     cell.AddAtom(27, {0.5,0.5,0.5}); cell.AddAtom(3, {0.0,0.0,0.0}); cell.AddAtom(8, {0.2396,0.2396,0.2396}); cell.AddAtom(8, {0.7604,0.7604,0.7604});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    std::vector<SL::SymOp> ops;
-    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
-    ASSERT_EQ(ops.size(), 12u) << "detected R-3m at the detector's tolerance";
+    const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
+    ASSERT_EQ(group->NumOps(), 12u) << "detected R-3m at the detector's tolerance";
     const BuildClock timer;
     std::string msg;
-    try {(void)MakeMesh(cell, qcMesh::BeckeXCParams(6, 2.0, 29), ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);}
+    try {(void)MakeMesh(cell, qcMesh::BeckeXCParams(6, 2.0, 29), *group, qcMesh::MeshInvariance::FreeSymmetricNumerics);}
     catch (const std::runtime_error& e) {msg=e.what();}
     const double seconds=timer.CPU();
     ASSERT_FALSE(msg.empty()) << "no exact rule exists for ops orthogonal only to 3.6e-9";
@@ -615,7 +621,7 @@ TEST(SymmetrizeMesh, TorusFoldMatchesAcrossTheCellBoundary)
 // The invariance contract AT SCALE (production angular recipe L=29): with tens of thousands of
 // points, eps-BORDERLINE tail-drop decisions in the Becke builder flip inconsistently across orbit
 // partners (bit-different rotated distances) -- measured 212 orphaned points at nR=40/L=29 before
-// the orbit-consistency filter in the ops-taking MakeMesh(cell, mp, ops).  This gate holds the cured contract:
+// the orbit-consistency filter in the group-taking MakeMesh(cell, mp, group).  This gate holds the cured contract:
 // UnmatchedCounts identically zero at a recipe big enough to exercise the borderline channel.
 // (The full production growth measure, one-off 2026-08-02: adapted 49172 vs plain 25007 = 1.97x,
 // the dirs-ratio asymptote of the ProductionL29Growth angular gate above.)
@@ -626,15 +632,14 @@ TEST(SiteAdaptedBeckeMesh, ProductionAngularRecipeInvariantAfterTailDrop)
     cell.AddAtom(14, {0.25,0.25,0.25});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
     const SL::SpaceGroup& sg = lat.GetSpaceGroup();
-    std::vector<SL::SymOp> ops;
-    for (const auto& op : sg.Ops()) ops.push_back({op.W, op.tau});
+    const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
 
     qcMesh::MeshParams mp;
     mp.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     mp.radial=qcMesh::RadialKind::MHL; mp.nRadial=15; mp.mhl_m=2; mp.mhl_alpha=2.0;
     mp.angular=qcMesh::AngularKind::GaussLegendre; mp.angularDegree=29;
 
-    Mesh adapted = MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry);
+    Mesh adapted = MakeMesh(cell, mp, *group, qcMesh::MeshInvariance::ImposedSymmetry);
     ASSERT_GT(adapted.size(), 10000u);
     for (int bad : UnmatchedCounts(adapted, sg)) EXPECT_EQ(bad, 0);
 }
@@ -739,7 +744,7 @@ TEST(InvariantAngularMesh, StockLebedevIsAlreadyInvariantUnderSiTdSiteGroup)
 // ▶ WHAT THIS TEST OWNS is the GROUP-LEVEL bookkeeping: the site stabiliser is setting-independent, the
 // supercell space group is 8x the primitive one, and the two grids have the counts that implies.  The
 // POINT-BY-POINT comparison -- and the site-block/atom-label semantics it needs first -- lives in
-// src/Structure/tests/BeckeMeshUT.C, which settled all of it on 2026-09-08:
+// src/MeshFactory/tests/BeckeMeshUT.C, which settled all of it on 2026-09-08:
 //   * a site block IS its own atom's radial x angular product grid, WRAPPED into the home cell
 //     (`kpt = r - A*n0`), so `|point - atom|` is not the offset and must be recovered modulo the lattice;
 //   * recovered that way both Si sites -- the CORNER atom at (0,0,0) and the interior one -- decompose
@@ -755,10 +760,8 @@ TEST(InvariantAngularMesh, SupercellBeckeGridIsThePrimitiveGridReplicated)
     auto build=[](const UnitCell& cell)
     {
         Lattice_3D lat(cell, ivec3_t(1,1,1));
-        const SL::SpaceGroup& sg = lat.GetSpaceGroup();
-        std::vector<SL::SymOp> ops;
-        for (const auto& op : sg.Ops()) ops.push_back({op.W, op.tau});
-        return std::make_pair(MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11), ops, qcMesh::MeshInvariance::ImposedSymmetry), ops.size());
+        const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
+        return std::make_pair(MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11), *group, qcMesh::MeshInvariance::ImposedSymmetry), group->NumOps());
     };
 
     FCCUnitCell prim(10.26);

@@ -6,14 +6,10 @@
 
 import qchem.Lattice_3D.SymmetrySnap;
 import qchem.Lattice_3D;
-import qchem.SymmetrizeMesh;          // SymOp (the mesh's op list)
-import qchem.Structure.MeshFactory;   // MakeMesh: the site-adapted Becke mesh the snap exists for
-import qchem.Mesh.XCPolicy;           // BeckeXCParams
 import qchem.Types;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
-namespace SL=Symmetry::Lattice_3D;
 
 namespace
 {
@@ -80,9 +76,9 @@ TEST(SymmetrySnap, AnExactCellDoesNotMove)
 }
 
 // THE CASE THE SNAP EXISTS FOR (lane H's LiCoO₂, 2026-11-29): a cell R-3m only to its stated 8 digits has Cartesian ops orthogonal to
-// 3.6e-9, and no site-adapted angular rule at any degree.  Snapped, it carries R-3m exactly, it moved by about its last stated digit, and
-// its site-adapted Becke mesh builds (at L = 29, where the stated cell failed; the GGA degree's cost is SymmetrizeMeshUT's gate).
-TEST(SymmetrySnap, TheDecksEightDigitLiCoO2CellSnapsOntoR3mAndBuildsItsSiteAdaptedMesh)
+// 3.6e-9, and no site-adapted angular rule at any degree.  Snapped, it carries R-3m exactly, and it moved by about its last stated digit.
+// (Its mesh then builds: ImposedMesh.TheSnappedLiCoO2CellHasASiteAdaptedMesh, UTMeshFactory.)
+TEST(SymmetrySnap, TheDecksEightDigitLiCoO2CellSnapsOntoR3m)
 {
     const UnitCell stated=LiCoO2AsTheDeckStatedIt();
     ASSERT_GT(OrthogonalityError(stated, kDefaultSymmetryTol), 1e-9) << "the stated cell must be inexact, or this test proves nothing";
@@ -95,13 +91,6 @@ TEST(SymmetrySnap, TheDecksEightDigitLiCoO2CellSnapsOntoR3mAndBuildsItsSiteAdapt
     EXPECT_GT(s.maxCellMove, 1e-10) << "the stated cell was not exact, so something had to move";
     EXPECT_LT(s.maxAtomMove, 1e-7);
     EXPECT_LT(OrthogonalityError(s.cell, 1e-9), 1e-14) << "the snapped group is a group of rotations to roundoff";
-
-    Lattice_3D lat(s.cell, ivec3_t(1,1,1));
-    std::vector<SL::SymOp> ops;
-    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
-    ASSERT_EQ(ops.size(), 12u);
-    const qcMesh::Mesh m=MakeMesh(s.cell, qcMesh::BeckeXCParams(6, 2.0, 29), ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);
-    EXPECT_EQ(m.NSites(), 4u);
 }
 
 // A distortion ABOVE the tolerance is the model, not noise: Si with one atom moved 1e-3 bohr is detected at symmetryTol 1e-4 as the lower

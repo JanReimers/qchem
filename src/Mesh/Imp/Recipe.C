@@ -1,32 +1,12 @@
-// File: Mesh/Imp/Recipe.C  The bodies of qchem.Mesh.Recipe: the pin-30 descriptor of a stated point set and the uniform-mesh resolution bridge.
+// File: Mesh/Imp/Recipe.C  The bodies of qchem.Mesh.Recipe: the uniform-mesh resolution bridge.
 module;
 #include <cassert>
 module qchem.Mesh.Recipe;
 import std.compat;
 import qchem.Constants;   // π
-import qchem.Symmetry.Group;
 
 namespace qchem::qcMesh
 {
-
-Outcome<Symmetry::GroupPtr,std::string> Forces(const MeshParams& mp, const Symmetry::Frame& frame)
-{
-    using R=Outcome<Symmetry::GroupPtr,std::string>;
-    if (mp.cellKind==UnitCellKind::Uniform)
-    {
-        if (!frame.lattice) return R::Fail("a uniform cell mesh imposes H_R = T, and there is no lattice here to build it on -- To fix this, please state the XC "
-                                           "mesh cellKind Becke or Auto, the atom-centred mesh");
-        return R::Ok(Symmetry::TranslationGroup(*frame.lattice, Symmetry::kExactTolerance));
-    }
-    if (mp.angular==AngularKind::None)
-    {
-        if (!frame.centre) return R::Fail("the radial-only point set (angular none: one direction at 4 pi, exact only for a spherical integrand) "
-                                          "imposes H_R = O(3) about one centre, and there is no such centre here -- To fix this, please state an angular rule "
-                                          "(Lebedev or GaussLegendre)");
-        return R::Ok(Symmetry::PointRotationGroup(*frame.centre, Symmetry::kExactTolerance));
-    }
-    return R::Ok(Symmetry::TrivialGroup());
-}
 
 int UniformDivisions(double cellEdge, double eCut)
 {

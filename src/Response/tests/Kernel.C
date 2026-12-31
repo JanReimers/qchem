@@ -58,7 +58,7 @@ import qchem.BasisSet.OrbitalImageSource;               // OrbitalImage (KAxisPl
 import qchem.Symmetry.Lattice_3D.BlochOperationRep;      // ImageOfK
 import qchem.Symmetry.Lattice_3D.BlochQN;                // Getk (a block's fractional k)
 import qchem.BasisSet.Gaussian.Point.BasisFiles;           // BasisFile: the data path of sipp_sr.bsd
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the factory doors take the point's mesh maker and a symmetry source)
+import qchem.MeshFactory;   // MakeMeshMaker (the factory doors take the mesh maker and the meshes' symmetry)
 import qchem.Response.OrbitalHessian;   // the orbital Hessian (MinimumCheckPlan M2)
 import qchem.LASolver.Davidson;          // its lowest eigenpairs
 import qchem.MinimumCheckPolicy;   // the atom's step hand-off gate (M7)

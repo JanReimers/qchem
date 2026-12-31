@@ -61,7 +61,7 @@ import qchem.WaveFunction;                          // cWaveFunction (read view 
 import qchem.ElectronConfiguration;                 // ElectronConfiguration base
 import qchem.ElectronConfiguration.Crystal;         // Crystal_EC (single-k Bloch configuration)
 import qchem.SCFAccelerator.Internal.SCFAcceleratorDIIS;      // SCFAcceleratorDIIS (scalar-agnostic manager)
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the factory doors take the point's mesh maker and a symmetry source)
+import qchem.MeshFactory;   // MakeMeshMaker (the factory doors take the mesh maker and the meshes' symmetry)
 
 using namespace qchem;
 using namespace qchem::tests::pw;

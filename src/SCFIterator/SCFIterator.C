@@ -17,7 +17,7 @@ import qchem.ElectronConfiguration.OccupationPolicy;   // the iterator's occupat
 export import qchem.SCFParams;
 export import qchem.ChargeDensity.Seed;   // SeedStrategy / MakeSeedDensity
 export import qchem.UnitCell;   // UnitCell: what a SolidSCFIterator demands
-import qchem.Mesh.Maker; // qcMesh::MeshParams + MeshMaker: the mesh a SAD seed integrates itself on
+import qchem.MeshFactory.Maker; // qcMesh::MeshParams + MeshMaker: the mesh a SAD seed integrates itself on
 import qchem.LASolver.NearNullSubspace;   // NearNullSubspace: the nnW column's directions (TraceColumns::nearNull)
 import qchem.LASolver;   // qchem::Ortho (the basis-overlap orthogonalisation knob, forwarded to the WF)
 import qchem.BasisSet.Orbital_DFT_IBS;   // BasisSet::FIT_SF_ABS<T> (the G-space fit basis for Kerker rho-tilde extraction)
