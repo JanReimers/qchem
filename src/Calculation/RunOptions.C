@@ -377,10 +377,10 @@ struct RunOptions
         //! beside its solid twin.)
         std::string basisFile;
         //! Basis construction variants (threaded into BasisSet::Gaussian::Factory).  Defaults reproduce
-        //! today's behaviour (in-house MnD, Cartesian).  angular==Spherical + symmetry works with the MnD engine (the SALC builder
-        //! handles spherical LMultiplets, doc/OldPlans/SphericalSALCPlan.md S3a/S4); only engine LibCint + Spherical + symmetry is
-        //! refused (S3b: libcint's real-harmonic layout is unwired).
-        Engine      engine  = Engine::MnD;
+        //! today's behaviour (in-house MnD, Cartesian).  \c engine is one engine for every group of
+        //! integrals, or one with others stated for some groups; either gives the same numbers to roundoff.  A group the run needs and its engine has not
+        //! is refused (policy IntegralEngines), never taken from another.
+        BasisSet::Gaussian::EngineChoice engine;
         Angular     angular = Angular::Cartesian;
         bool operator==(const Molecule&) const = default;   //!< "is the block stated?" (a periodic kind refuses it)
     } molecule;

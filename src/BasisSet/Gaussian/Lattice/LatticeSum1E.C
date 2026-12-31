@@ -56,8 +56,8 @@
 // ENGINE-NEUTRAL SEAM (the integral-engine switch point).  These faces are deliberately engine-agnostic:
 // they name no integral engine, so they can be realised by ANY molecular Gaussian basis.  Today the
 // McMurchie-Davidson Cartesian basis (PG_Cart::Orbital_IBS, Engine::MnD) implements them -- its AtCenter +
-// analytic 2C kernels make the per-image sum exact and trivial.  The FASTER libCint engine (PG_LibCint)
-// can realise the same faces -- a perf follow-up.  Because GPW consumes ONLY these abstract faces (it
+// analytic 2C kernels make the per-image sum exact and trivial.  The libcint engine
+// has no lattice sums; it could realise the same faces.  Because GPW consumes ONLY these abstract faces (it
 // takes any Gaussian::Real_BS and cross-casts, throwing cleanly if unsupported), switching engines is then
 // just the Engine argument to Gaussian::Factory where the basis is built -- NO change to GPW itself.
 //

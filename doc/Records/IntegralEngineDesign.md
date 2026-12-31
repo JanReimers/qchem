@@ -134,7 +134,7 @@ The sums are then done in another order, so numbers would move by roundoff; that
   (`doc/program_ref.txt`, the `bas` slots 2, 3, 5, 6), up to 64 of each (`NPRIM_MAX`, `NCTR_MAX`, `include/cint.h.in:128`).  All the integrals we use read it for each slot: 1-electron
   `src/g1e.c:31`, 2-centre `src/g2c2e.c:31`, 3-centre overlap `src/g3c1e.c:30`, 3-centre Coulomb `src/g3c2e.c:38`, 4-centre `src/g2e.c:39`.  The primitive integral is computed once and
   contracted slot by slot (`src/cint3c2e.c:160`).
-- *Us today:* one contraction per entry (`PG_LibCint/Imp/Evaluator.C:91`), so nothing is shared.  Step 4 changes that; a group longer than 64 is split.
+- *Us:* one entry per one-l group since step 4 (`LibCint_Engine`); a group longer than 64 is split.  Before, one contraction per entry, so nothing was shared.
 - *Across l: nothing.*  An entry has ONE angular momentum (`ANG_OF`, `include/cint.h.in:60`; `src/g3c2e.c:34`).
 - *The optimizer* is an optional argument that we do not pass today.  It keeps no pair data when the entries hold more than 2048 primitives in total (`MAX_PGTO_FOR_PAIRDATA`).  Repeating a list for every contraction reaches that
   sooner; one entry per group reaches it later.  It holds that data per pair of entries (`src/optimizer.c:344`), so entries of different l on one list get their own copies.
@@ -257,16 +257,28 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
    - The setup asks for: one-electron always; 4-centre for Hartree-Fock, a hybrid or the exact Hartree; 2- and 3-centre for a Gaussian Coulomb fit; 3-centre for a Gaussian Vxc fit;
      pseudopotential and point charges when used.  It does not ask for gradients: a force run without them is refused through `CanPullback...`, as before.
    - New refusals at setup, on libcint: a pseudopotential, and Hartree-Fock with a fitted Coulomb term.
-   - libcint's basis sets still compute their own integrals, so `IntegralsProvided` states their two groups by hand until step 4.  A stated mix also waits for step 4: until then there is one engine to
-     name.  A test already runs a mixed record of two engine classes.
+   - libcint's basis sets still compute their own integrals, so `IntegralsProvided` states their two groups by hand until step 4, and a stated mix waited for step 4.  A test already runs a mixed record of two engine classes.
    - Solids: built with MnD as before; the policy row is a molecule's only.
    - User instructions, one thread, against step 3: H2O, CH4, TeF6, H2O spherical and H2O with the delta fit 0.0 to +0.1 %; the force test 0.0 %; CH4 Hartree-Fock +0.4 %, H2O Hartree-Fock
      **+1.1 %**.  That is one constant, 1.7e7 instructions: printing the new policy row.  The table library looked the user's locale up in the environment several times for every printed cell.
      The next commit states the "C" locale (`qchem::MeasureDisplayWidth`; the text is the same): H2O Hartree-Fock is then -42 % and CH4 -14 %, against step 3.
 4. The libcint engine, from the evaluator whose new integrals step 1 of the libcint job is testing now.  Element-by-element tests of both engines, one test body for both.  One libcint entry
    per one-l group (section 2a).  The `PG_LibCint` classes go; Hartree-Fock on libcint runs through the engine.
-5. The Calculation level makes the engine once; the set makes every fit; the recipe of section 4.  Density-functional runs on libcint open, each with a run on both
-   engines that must agree.
+   **BUILT 2026-12-31** (branch `lane-h-libcint-engine`): `qchem.BasisSet.Gaussian.LibCint_Engine`, tests `M_IntegralEngine.C`.
+   - It takes any function list: Cartesian, spherical (any order, signs and norms), combinations.  Where a function is one of libcint's up to a factor it asks libcint for spherical integrals;
+     otherwise it takes Cartesian ones and combines them.
+   - The tests of step 2 run on both engines.  Every group libcint has is also compared with ours element by element: DZVP blocks with p in y, z, x order; l = 6 for the one- and two-centre
+     integrals, 4 4 6 for the three-centre, 4 for the four-centre, which are our engine's highest.
+   - `EngineChoice`: one engine, or one with others stated for some groups (deck key `basis.engine`).  Nothing picks a mix.  A stated group its engine lacks is refused at setup.
+   - Taken from step 5, because nothing stood in the way once the blocks were gone: a Coulomb fit, and so density-functional runs, on libcint.  A hybrid on a fitted Hartree term, which reads all
+     four groups, gives one energy on MnD, on libcint and on a stated mix, to 3e-13 Ha (water, DZVP).
+   - Gone: the `Point/PG_LibCint` classes, `ProvidesDFTIntegrals(Engine)`, the policy `MoleculeBasisDFT`, and the refusals of libcint with a Coulomb fit, a generated fit, or spherical functions
+     under imposed symmetry.  A saved state moves between engines, spherical too.
+   - User instructions, one thread, our engine, against step 3a: H2O, CH4, TeF6, H2O spherical and CH4 Hartree-Fock 0.0 %, the force test +0.15 %.
+   - **libcint against ours**, user instructions of whole runs, one thread, no optimizer passed yet, same energy and iterations: CH4 Hartree-Fock (TZVP) 1.95e9 against 3.90e9; CH4 with the
+     generated fit, everything but the pseudopotential on libcint, 3.8e10 against 1.36e11.  Two decks, instructions and not time.
+   - Left for step 6: `Evaluators/PG_LibCint` keeps libcint's Cartesian gradients, used by tests only.  A libcint run gets forces when the gradient groups are stated for MnD (tested against the MnD run).
+5. The Calculation level makes the engine once; the set makes every fit; the recipe of section 4.  (Density-functional runs on libcint opened in step 4.)
 6. Later: libcint's pseudopotential integrals, then its gradients, then its speed.
 
 Steps 1-3 touch the files lane S works in, so step 1 starts when lane S's parity skip is on main.

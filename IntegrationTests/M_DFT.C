@@ -24,6 +24,8 @@
 
 import qchem.MoleculeCalculation;            // MoleculeCalculation, RunOptions, Model, Angular
 import qchem.SCFCap;                             // IterationBudget: the convergence PANEL's budget (doc/SCFRobustnessPlan.md §4)
+import qchem.Policy;                 // Rows
+import qchem.Reporting;
 import qchem.SCFParams;              // SCFParams (the O2 runs converge once, on their own recipe)
 import qchem.StructureData;        // GetMolecule("H2O") -- the shared water geometry (D-MAKEWATER)
 import qchem.Structure;              // Molecule, Atom
@@ -388,6 +390,39 @@ TEST(DZVP_H2O, ExactJ_LDA_MatchesPySCF)
     ASSERT_TRUE(calc->Result());
     EXPECT_NEAR(calc->Energy(), -75.8772997308, 1e-6);   // anchor (lane S 2026-11-25)
     EXPECT_NEAR(calc->Energy(), -75.87729931, 2e-6) << "ORACLE: PySCF, exact J and XC on (200, 590): -0.43 μHa, the XC mesh's alone";
+}
+
+// The integral engines are interchangeable, all of them at once: a hybrid on a fitted Hartree term reads the one-, two-, three- and four-centre integrals.
+// The same run on our engine, on libcint and on a stated mix gives one energy after one path; only the order of sums differs.
+static void ThisEngineGivesTheMnDRun(const BasisSet::Gaussian::EngineChoice& engine, const std::string& reported)
+{
+    struct Ran {double E; size_t iterations; std::string engines;};
+    auto run=[](const BasisSet::Gaussian::EngineChoice& e)
+    {
+        qchem::report::Begin("engines");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
+            {.model=Model::LDA, .exactExchange=0.25, .quadratureMesh=qcMesh::MeshParams{.nRadial=40, .angularDegree=17}, .coulomb={.auxBasis="A2_coul"},
+             .molecule={.basis="dzvp", .engine=e}})).TakeValue();
+        (void)calc->Converge();
+        EXPECT_TRUE(calc->Result());
+        const auto rows=policy::Rows(qchem::report::CurrentRunReport(), "IntegralEngines");
+        qchem::report::End();
+        return Ran{calc->Energy(), calc->IterationCount(), rows.empty() ? "no row" : rows.front().at("decided").get<std::string>()};
+    };
+    const Ran ours=run(Engine::MnD), other=run(engine);
+    std::printf("  [engines] %s: E %.12f, MnD %.12f, diff %.1e\n", other.engines.c_str(), other.E, ours.E, other.E-ours.E);
+    EXPECT_EQ(other.engines, reported);
+    EXPECT_NEAR(other.E, ours.E, 1e-10);   // a sum of terms up to 1e2 Ha to roundoff
+    EXPECT_NEAR(double(other.iterations), double(ours.iterations), 1.0);   // roundoff at the last gate can move the stop by one
+}
+TEST(DZVP_H2O, LibCint_RIJ_LDA_TheHybridIsTheMnDRun)
+{
+    ThisEngineGivesTheMnDRun(Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, four-centre");
+}
+TEST(DZVP_H2O, MixedEngines_RIJ_LDA_TheHybridIsTheMnDRun)
+{
+    using enum BasisSet::Gaussian::IntegralGroup;
+    ThisEngineGivesTheMnDRun({Engine::MnD, {{TwoCentre,Engine::LibCint}, {FourCentre,Engine::LibCint}}}, "McMurchie-Davidson: one-electron, three-centre; libcint: two-centre Coulomb, four-centre");
 }
 
 // THE LDA HYBRID (xc.exactExchange; V-HAM-COMPOSE step 3, the mixer term): a K_HF + (1-a) E_x^Slater + E_c^VWN5.  On the exact J, so the

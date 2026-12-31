@@ -6,35 +6,28 @@ import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;
 import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet.Gaussian.Point.PG_Spherical;
-import qchem.BasisSet.Gaussian.Point.PG_LibCint;
 import qchem.BasisSet.Gaussian.MnD_Engine;
-
+import qchem.BasisSet.Gaussian.LibCint_Engine;
 
 namespace qchem::BasisSet::Gaussian
 {
-// The set classes FactoryFromFile below builds for each engine.
-template <class BS> constexpr bool kDFTFace=std::derived_from<BS, ::qchem::BasisSet::BasisSet_DFT<double>>;
-bool ProvidesDFTIntegrals(Engine engine)
+static IntegralHandles HandlesOfEngine(Engine engine)
 {
     switch (engine)
     {
-        case Engine::MnD:     return kDFTFace<PG_Cart::BasisSet> && kDFTFace<PG_Spherical::BasisSet>;
-        case Engine::LibCint: return kDFTFace<PG_LibCint::BasisSet>;
+        case Engine::MnD:     return MakeMnD_Engine();
+        case Engine::LibCint: return MakeLibCint_Engine();
     }
-    throw std::invalid_argument("BasisSet::Gaussian::ProvidesDFTIntegrals: an unknown Engine");
+    throw std::invalid_argument("BasisSet::Gaussian: an unknown Engine");
 }
-
-//! The integrals the sets built below are given.  libcint's sets compute their own, so there is no record for them.
-static IntegralHandles HandlesFor(Engine engine)
+//! The integrals the sets built below are given.
+static IntegralHandles HandlesFor(const EngineChoice& choice)
 {
-    if (engine==Engine::MnD) return MakeMnD_Engine();
-    throw std::invalid_argument("BasisSet::Gaussian: the libcint basis sets take no integral handles");
+    IntegralHandles r=HandlesOfEngine(choice.everything);
+    for (const auto& [group, engine] : choice.groups) r.Take(group, HandlesOfEngine(engine));
+    return r;
 }
-std::map<IntegralGroup,std::string> IntegralsProvided(Engine engine)
-{
-    if (engine==Engine::LibCint) return {{IntegralGroup::OneElectron,"libcint"}, {IntegralGroup::FourCentre,"libcint"}};   // PG_LibCint::Orbital_IBS
-    return HandlesFor(engine).Engines();
-}
+std::map<IntegralGroup,std::string> IntegralsProvided(const EngineChoice& engine) {return HandlesFor(engine).Engines();}
 
     // The registries -- the single place each axis' names live.
     // THE ONE REGISTRATION of a C++ handle: enum -> file stem (the name everywhere else; the file is <stem>.bsd).
@@ -129,40 +122,26 @@ std::map<IntegralGroup,std::string> IntegralsProvided(Engine engine)
         return false;
     }
 
-    tBasisSet<double>* Factory(BasisSetData data, const Structure* cl, Engine engine, Angular angular,
+    tBasisSet<double>* Factory(BasisSetData data, const Structure* cl, const EngineChoice& engine, Angular angular,
                                const LMultipletTrim& trim)
     {
         return FactoryFromFile(BasisName(data)+".bsd", cl, engine, angular, trim);
     }
 
-    tBasisSet<double>* FactoryFromFile(const std::string& bsdFile, const Structure* cl, Engine engine, Angular angular,
+    tBasisSet<double>* FactoryFromFile(const std::string& bsdFile, const Structure* cl, const EngineChoice& engine, Angular angular,
                                        const LMultipletTrim& trim)
     {
         Gaussian94Reader file(BasisFile(bsdFile));
         TrimmingReader reader(file, trim);   // pin 22: the vet-stage trim applied AS the file is read
-        const bool spherical = (angular==Angular::Spherical);
-        switch (engine)
-        {
-        case Engine::LibCint: return new PG_LibCint::BasisSet(&reader, cl, spherical);
-        case Engine::MnD:     break;
-        }
-        // MnD: one IBS tree per angular kind.
         const IntegralHandles integrals=HandlesFor(engine);
-        if (spherical) return new PG_Spherical::BasisSet(integrals, &reader, cl);
+        if (angular==Angular::Spherical) return new PG_Spherical::BasisSet(integrals, &reader, cl);
         return new PG_Cart::BasisSet(integrals, &reader, cl);
     }
 
-    int CoulombIntegralLMax(Engine engine)
-    {
-        if (engine==Engine::LibCint)
-            throw std::invalid_argument("CoulombIntegralLMax: the libcint orbital blocks have no DFT face, so no Coulomb fit pairs with them");
-        return HandlesFor(engine).MaxCoulombFitL();
-    }
+    int CoulombIntegralLMax(const EngineChoice& engine) {return HandlesFor(engine).MaxCoulombFitL();}
 
-    rFIT_CD_ABS* CoulombFitFromFile(const std::string& bsdFile, const std::string& name, const Structure* cl, Engine engine, Angular angular)
+    rFIT_CD_ABS* CoulombFitFromFile(const std::string& bsdFile, const std::string& name, const Structure* cl, const EngineChoice& engine, Angular angular)
     {
-        if (engine==Engine::LibCint)
-            throw std::invalid_argument("CoulombFitFromFile: the libcint orbital blocks have no DFT face, so no Coulomb fit pairs with them");
         Gaussian94Reader reader(BasisFile(bsdFile));
         const FitIntegrals integrals=HandlesFor(engine).ForFit();
         if (angular==Angular::Spherical) return new PG_Spherical::EFit_IBS(std::make_shared<BasisCache>(), integrals, &reader, cl, name);

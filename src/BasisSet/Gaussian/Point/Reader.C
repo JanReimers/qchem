@@ -30,8 +30,8 @@ public:
 
 //! One Contraction as read (its radial function) and the Ls it carries (two or more for a shared-exponent SP block).
 struct ReadContraction { std::unique_ptr<GaussianRF> rf; std::vector<int> Ls; };
-//! Every Contraction \a bsr holds for every atom of \a cl -- the ONE copy of the loop the three Gaussian IrrepBasisSet readers
-//! (PG_Cart, PG_Spherical, PG_LibCint) each used to carry verbatim.  When two LMultiplets on one atom share a radial (same centre,
+//! Every Contraction \a bsr holds for every atom of \a cl -- the ONE copy of the loop, which PG_Cart and
+//! PG_Spherical both read through.  When two LMultiplets on one atom share a radial (same centre,
 //! same exponents within 0.1 % -- \c GaussianRF::operator==, which ignores L), a duplicate is the same radial AND the same
 //! l-set; a same-exponent LMultiplet of ANOTHER l is its own block.  For EVERY basis, orbital and fit alike:
 //!   - orbital bases since 2026-10-26 (OpenWork "Two shells of DIFFERENT l sharing one exponent ... MERGED -- silently": NiO's

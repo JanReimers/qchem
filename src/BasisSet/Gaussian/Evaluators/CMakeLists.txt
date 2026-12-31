@@ -11,6 +11,7 @@ target_sources(qcGaussian_BS PRIVATE
     Internal/Imp/UniqueQuartets.C        # the stored four-centre integrals (engine-free)
     Imp/IntegralEngine.C
     Imp/MnD_Engine.C                     # the McMurchie-Davidson engine
+    Imp/LibCint_Engine.C                 # the libcint engine
     PG_Cart_MnD/Imp/PGData.C
     PG_Cart_MnD/Internal/Imp/HermiteDensity.C
     PG_Cart_MnD/Imp/Polarization.C
@@ -22,7 +23,7 @@ target_sources(qcGaussian_BS PRIVATE
     PG_Cart_MnD/Internal/Imp/Hermite2.C
     # PG_Spherical_MnD (reuses PG_Cart_MnD + a cart->spherical transform)
     PG_Spherical_MnD/Imp/Evaluator.C
-    # PG_LibCint (matrix-delivery evaluator: same PG_Cart basis integrated by libcint)
+    # PG_LibCint: libcint's geometry gradients, the tests' check of ours
     PG_LibCint/Imp/Evaluator.C
 )
 target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
@@ -32,6 +33,7 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     Internal/UniqueQuartets.C
     IntegralEngine.C
     MnD_Engine.C
+    LibCint_Engine.C
     PG_Cart_MnD/Evaluator.C
 
     Internal/Boys/AuxillaryFJ.C
@@ -54,7 +56,7 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
 )
 target_include_directories(qcGaussian_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_include_directories(qcGaussian_BS PRIVATE ${PROJECT_SOURCE_DIR}/src)   # forward.H (the collocation-route tests' friend, E-b)
-# libcint: the PG_LibCint Imp includes cint_funcs.h (-> generated cint.h in the build tree) and links
+# libcint: the libcint engine's Imp includes cint_funcs.h (-> generated cint.h in the build tree) and links
 # the static cint target.  PUBLIC link so UTGaussian_BS resolves the libcint symbols transitively.
 target_include_directories(qcGaussian_BS PRIVATE
     ${QCHEM_LIBCINT_SOURCE}/include
