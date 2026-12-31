@@ -671,8 +671,11 @@ functions out.  An edit of `SpaceGroup` then recompiles a few files of qcSymmetr
 **The user, 2026-12-31**: *"let's try and use the word "detect" rather than "find" in the code"*, and *"if SpaceGroup group goes internal, then so should the corresponding classes for molecules and atoms."*  For a molecule those are
 `PointGroup` with its `Detect` and `Find` functions, and `AbelianGroup`.  An atom has none: `Atom::MakeSymmetry` gets a `Group` from a factory, its class is out of sight, and `Spherical` and `SphericalSpinor` are labels.
 
+**Question 1 decided, 2026-12-31**: `StructureSymmetry` detects the operations itself, for crystals and molecules in one step.  *"Yes let's do molecules at the same time.  But I want get a clear picture of where we are going."*  So the
+page gets one picture of the end state, the same call for both, before anything is built.  `SpaceGroup` has no work left then: its search becomes an Internal function and the class goes.
+
 **What is left to decide.**
-1. The main one: does `StructureSymmetry` find the operations itself, with `SpaceGroup` Internal?
+1. Decided, above.  Next: the user looks at the picture of the end state.
 2. May the functions of point 4 go, with the tests keeping what they use as a check?
 3. Do the three readers that still need a list get it from one module whose importers an audit counts, or do they wait for their own cases?
 4. The tolerance of the CIF check: a length, as everywhere else?  Only its warning can change.
