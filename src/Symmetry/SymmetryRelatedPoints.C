@@ -1,19 +1,23 @@
 // File: Symmetry/SymmetryRelatedPoints.C  Which points of a set the operations of a group take into each other, and the means over them.
-//! \file Symmetry/SymmetryRelatedPoints.C
-//! \brief Which points of a set, such as an integration mesh, a group takes into each other, and means over them.
-//! \ingroup qcSymmetry
 //
 // WHY IT IS HERE (user 2026-12-30: "Yes to both", then "let's keep it concrete for now").  doc/SymmetryClientsPlan.md, step 3.  The mesh code sorted its points in three
-// ways and averaged over them with the operations in hand.  A concrete class: there is one way to do this.  A partition of the StructureSymmetry module, because only the
-// class behind that face may make one, and a friend must be of the same module.
-export module qchem.Symmetry.StructureSymmetry:RelatedPoints;
+// ways and averaged over them with the operations in hand.  A concrete class: there is one way to do this.
+module;
+//! \brief qchem.Symmetry.SymmetryRelatedPoints: which points of a set, such as an integration mesh, a group takes into each other, and means over them.
+//! \ingroup qcSymmetry
+//!
+//! An integral over a mesh keeps a symmetry only when every operation takes the mesh onto itself.  Then the points fall into sets, and a function with the symmetry has one value on
+//! each: it can be computed at one point per set, and the mean over a set gives any function the symmetry.  \c StructureSymmetry::RelatedPoints (qchem.Symmetry.StructureSymmetry)
+//! makes it.
+//!
+//! \anchor SymmetryRelatedPoints_usage
+//! \par Usage
+//! \include Symmetry/examples/SymmetryRelatedPoints.C
+export module qchem.Symmetry.SymmetryRelatedPoints;
 import std.compat;
-import qchem.Types;
+export import qchem.Types;
+export import qchem.Symmetry.SymOp;
 import qchem.Blaze;
-import qchem.Symmetry.SymOp;
-import qchem.Symmetry.Lattice_3D.Fold;
-
-namespace qchem::Symmetry {class StructureSymmetryImp;}   // not exported: the class behind StructureSymmetry
 
 export namespace qchem::Symmetry
 {
@@ -25,23 +29,36 @@ export namespace qchem::Symmetry
 //! Points that some operation takes into each other are related.  The one with the lowest number represents them.
 //!
 //! Every operation takes every point to a point of the set, so replacing each value by the mean over its related points is the exact mean over the group.
-//!
-//! \anchor SymmetryRelatedPoints_usage
-//! \par Usage
-//! \include Symmetry/examples/SymmetryRelatedPoints.C
 class SymmetryRelatedPoints
 {
 public:
-    size_t NumPoints() const {return itsFold.owner.size();}
+    //! \brief One set of related points, as a search finds it.
+    struct Set
+    {
+        std::vector<std::pair<int,int>> points;    //!< Every point, the representative included, each with the number of an operation that takes the representative there.
+        std::vector<int>                inPlace;   //!< The operations that leave the representative in place.
+    };
+    //! \brief One operation: its Cartesian rotation, and what it does to the spin.
+    struct Op {rmat3_t rotation; SpinAction spin;};
+
+    //! \brief For the code that did the search.  Other code asks \c StructureSymmetry::RelatedPoints for one.
+    //!
+    //! The first point of each set represents it.  Throws \c std::logic_error when the sets do not hold each point once, and when a set is not one that the whole group makes.
+    //! \param sets         In ascending order of the points that represent them.
+    //! \param ops          The group.
+    //! \param fixedByAFlip For each point, does an operation that flips the spin leave it in place?  Empty when none flips it.
+    SymmetryRelatedPoints(const std::vector<Set>& sets, std::vector<Op> ops, std::vector<char> fixedByAFlip);
+
+    size_t NumPoints() const {return itsSetOf.size();}
     size_t NumOps   () const {return itsOps.size();}
-    size_t NumSets  () const {return itsFold.Reps();}                      //!< How many sets of related points there are.
+    size_t NumSets  () const {return itsRepresentatives.size();}           //!< How many sets of related points there are.
 
     //! \brief The point that represents each set, in ascending order.
     const std::vector<size_t>& Representatives() const [[clang::lifetimebound]] {return itsRepresentatives;}
     //! \brief How many points set \a set has.
-    size_t SizeOfSet(size_t set) const {return itsFold.members.at(set).size();}
+    size_t SizeOfSet(size_t set) const {return itsFirst.at(set+1)-itsFirst[set];}
     //! \brief The point that represents the ones related to \a point.
-    size_t RepresentativeOf(size_t point) const {return itsRepresentatives[size_t(itsFold.owner.at(point))];}
+    size_t RepresentativeOf(size_t point) const {return itsRepresentatives[itsSetOf.at(point)];}
     //! \brief The number of an operation that takes the representative to \a point.
     size_t OpFromRepresentative(size_t point) const {return itsOpFromRepresentative.at(point);}
 
@@ -68,15 +85,17 @@ public:
     rvec_t ToAllPoints(const rvec_t& perSet) const;
 
 private:
-    friend class StructureSymmetryImp;   // the only maker
-    SymmetryRelatedPoints(Lattice_3D::Fold fold, const std::vector<SymOp>& ops, const std::vector<rmat3_t>& rotations, std::vector<char> fixedByAFlip);
-    void AverageVectors(rvec3vec_t& g, bool odd) const;                    //!< one field; \a odd: it changes sign under a flip
+    std::span<const size_t> PointsOf(size_t set) const [[clang::lifetimebound]] {return std::span(itsPoints).subspan(itsFirst[set], itsFirst[set+1]-itsFirst[set]);}
+    double Sign(size_t point) const {return itsOps[itsOpFromRepresentative[point]].spin==SpinAction::Flip ? -1.0 : 1.0;}
+    void AverageScalars(rvec_t& f, bool odd) const;                        //!< one field; \a odd: it changes sign under a flip
+    void AverageVectors(rvec3vec_t& g, bool odd) const;
     void RequirePerPoint(size_t n, const char* who) const;
 
-    Lattice_3D::Fold     itsFold;
+    std::vector<size_t>  itsPoints;                 //!< the points, set by set
+    std::vector<size_t>  itsFirst;                  //!< per set, its first entry in itsPoints; one more at the end
     std::vector<size_t>  itsRepresentatives;        //!< per set
+    std::vector<size_t>  itsSetOf;                  //!< per point
     std::vector<size_t>  itsOpFromRepresentative;   //!< per point
-    struct Op {rmat3_t W; SpinAction spin;};        //!< the Cartesian rotation, and what it does to the spin
     std::vector<Op>      itsOps;
     bool                 itsFlipsSpin=false;
     std::vector<char>    itsFixedByAFlip;           //!< per point; empty when no operation flips the spin

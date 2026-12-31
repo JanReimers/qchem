@@ -7,7 +7,7 @@
 #include <cmath>
 
 import qchem.Lattice_3D.Imposition;
-import qchem.Symmetry.Lattice_3D.Fold;   // MapsMeshOntoItself (the density face's mesh restriction)
+import qchem.Symmetry.Lattice_3D.Internal.Fold;   // MapsMeshOntoItself (the density face's mesh restriction)
 import qchem.Symmetry.Lattice_3D.Internal.BZReduction;   // ReduceToIBZ: the k points a fold leaves
 import qchem.Types;
 
@@ -162,7 +162,7 @@ TEST(Imposition, AStaggeringImposesTheShubnikovGroupAndItsSigmaNoneDensity)
     size_t nFlip=0, nNone=0;
     for (size_t i=0;i<shub.size();i++)
     {
-        if (shub[i].sigma==SL::SpinAction::Flip) {nFlip++; continue;}
+        if (shub[i].sigma==Symmetry::SpinAction::Flip) {nFlip++; continue;}
         ASSERT_LT(nNone, imp.directDensity.size());
         EXPECT_TRUE(Same(imp.directDensity[nNone].W, shub[i].W) && Same(imp.directDensity[nNone].tau, shub[i].tau));
         nNone++;
@@ -176,7 +176,7 @@ TEST(Imposition, AStaggeringImposesTheShubnikovGroupAndItsSigmaNoneDensity)
     auto has=[](const std::vector<Matrix3D<double>>& v, const Matrix3D<double>& m){ for (const auto& e : v) if (Same(e,m)) return true; return false; };
     auto tau0=[](const rvec3_t& t){ return std::fabs(t.x)<1e-9 && std::fabs(t.y)<1e-9 && std::fabs(t.z)<1e-9; };
     std::vector<Matrix3D<double>> W;
-    for (const auto& op : shub) if (op.sigma==SL::SpinAction::None && tau0(op.tau) && !has(W, op.W)) W.push_back(op.W);
+    for (const auto& op : shub) if (op.sigma==Symmetry::SpinAction::None && tau0(op.tau) && !has(W, op.W)) W.push_back(op.W);
     ASSERT_FALSE(W.empty()) << "the identity at least";
     ASSERT_TRUE(imp.kFold);
     EXPECT_EQ(imp.kFold->NumOps(), W.size());
@@ -200,9 +200,9 @@ TEST(Imposition, AFlipWithoutATranslationIsNotInTheFold)
     cell.AddAtom(25, {-0.25,0,0}, true);
     const CrystalImposition imp=ResolveImposition(Lattice_3D(cell, ivec3_t(2,2,2)), {.imposeSymmetry=true, .siteSpins={+1,-1}});
     const Matrix3D<double> E(1,0,0, 0,1,0, 0,0,1);
-    EXPECT_TRUE(imp.meshGroup->Contains({-1.0*E, rvec3_t(0,0,0), SL::SpinAction::Flip}));
+    EXPECT_TRUE(imp.meshGroup->Contains({-1.0*E, rvec3_t(0,0,0), Symmetry::SpinAction::Flip}));
     EXPECT_TRUE(imp.kFold->Contains({E, rvec3_t(0,0,0)}));
-    EXPECT_FALSE(imp.kFold->Contains({-1.0*E, rvec3_t(0,0,0), SL::SpinAction::Flip}));
+    EXPECT_FALSE(imp.kFold->Contains({-1.0*E, rvec3_t(0,0,0), Symmetry::SpinAction::Flip}));
     EXPECT_EQ(imp.kFold->SpinPreserving()->NumOps(), imp.kFold->NumOps());
 
     // The pair of spins is projected in one block at the zone centre only; the inversion keeps the zone corner too, but other operations have a phase there.
@@ -212,7 +212,7 @@ TEST(Imposition, AFlipWithoutATranslationIsNotInTheFold)
     // One moment, pointing down: the inversion would take it to the site without one.
     const CrystalImposition down=ResolveImposition(one, {.imposeSymmetry=true, .siteSpins={-1,0}});
     EXPECT_FALSE(down.spinPairOps.empty());
-    for (const auto s : {SL::SpinAction::None, SL::SpinAction::Flip}) EXPECT_FALSE(down.meshGroup->Contains({-1.0*E, rvec3_t(0,0,0), s}));
+    for (const auto s : {Symmetry::SpinAction::None, Symmetry::SpinAction::Flip}) EXPECT_FALSE(down.meshGroup->Contains({-1.0*E, rvec3_t(0,0,0), s}));
 }
 
 //! THE INTERSECTION RULE ON THE MAGNETIC BRANCH (R1.0r, user ruling 2026-10-29): the imposed Shubnikov group is intersected with the
@@ -235,7 +235,7 @@ TEST(Imposition, AShubnikovImpositionIsRestrictedToTheMeshToo)
         {
             if (!SL::MapsMeshOntoItself(Transpose(op.W), m.N, m.shift)) continue;
             kept.push_back(op);
-            if (op.sigma==SL::SpinAction::Flip) {nFlip++; continue;}
+            if (op.sigma==Symmetry::SpinAction::Flip) {nFlip++; continue;}
             ASSERT_LT(nNone, imp.directDensity.size());
             EXPECT_TRUE(Same(imp.directDensity[nNone].W, op.W) && Same(imp.directDensity[nNone].tau, op.tau));
             nNone++;
@@ -245,7 +245,7 @@ TEST(Imposition, AShubnikovImpositionIsRestrictedToTheMeshToo)
         EXPECT_EQ(imp.directDensity.size(), nNone);
         EXPECT_TRUE(imp.spinPairOps.empty()) << "several k blocks: no pair projection";
         for (const auto& op : kept)
-            if (op.sigma==SL::SpinAction::Flip) EXPECT_FALSE(imp.kFold->Contains({op.W, op.tau})) << "a flip takes one spin's bands to the other's";
+            if (op.sigma==Symmetry::SpinAction::Flip) EXPECT_FALSE(imp.kFold->Contains({op.W, op.tau})) << "a flip takes one spin's bands to the other's";
         EXPECT_EQ(imp.kFold->KeepingKMesh(m.N, m.shift)->NumOps(), imp.kFold->NumOps()) << "with moments the fold is cut to the mesh too";
         ASSERT_TRUE(imp.densityGroup);
         EXPECT_EQ(imp.densityGroup->size(), nNone);

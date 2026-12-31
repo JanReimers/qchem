@@ -14,7 +14,9 @@
 #include <iostream>
 #include <iomanip>
 
-import qchem.MeshFactory.SymmetrizeMesh;   // FoldMesh/Symmetrize/UnmatchedCounts/MakeInvariant/MakeInvariantAngularMesh
+import qchem.MeshFactory.SymmetrizeMesh;   // MakeInvariant/MakeInvariantAngularMesh/StabilizerOrbitReps
+import qchem.Mesh.Folded;                  // FoldedMesh: a mesh with its sets of related points
+import qchem.Symmetry.Lattice_3D.Internal.Fold;   // CountUnmappedPeriodic: the misses of every operation, where RelatedPoints names the first
 import qchem.Constants;   // π
 import qchem.Factorials;   // DoubleFactorial
 import qchem.Lattice_3D;       // Lattice_3D::GetSpaceGroup + FCCUnitCell/UnitCell (the site-adapted Becke gate)
@@ -36,12 +38,28 @@ static SL::SpaceGroup Cubic()
 }
 // The group a cell's mesh is made invariant under.
 static Symmetry::StructureSymmetryPtr GroupOf(const Lattice_3D& lat) {return lat.SymmetryUnder(lat.GetSpaceGroup().Ops());}
-// MakeInvariant under all of sg, the group of one atom at the origin of the unit cube.
-static Mesh MakeInvariant(const Mesh& m, const SL::SpaceGroup& sg)
+// The group sg of one atom at the origin of the unit cube.
+static Symmetry::StructureSymmetryPtr GroupOf(const SL::SpaceGroup& sg)
 {
-    const auto group=Symmetry::StructureSymmetry::Detect(Matrix3D<double>(), {14}, {rvec3_t(0,0,0)}, sg.Ops(), 1e-6);
-    if (!group) throw std::invalid_argument(group.Error());
-    return MakeInvariant(m, Matrix3D<double>(), **group);
+    return Symmetry::StructureSymmetry::Detect(Matrix3D<double>(), {14}, {rvec3_t(0,0,0)}, sg.Ops(), 1e-6).TakeValue();
+}
+static Mesh MakeInvariant(const Mesh& m, const SL::SpaceGroup& sg) {return MakeInvariant(m, Matrix3D<double>(), *GroupOf(sg));}
+static std::vector<rvec3_t> Fractional(const Mesh& m, const Matrix3D<double>& A)
+{
+    const Matrix3D<double> Ainv=Invert(A);
+    std::vector<rvec3_t> f;
+    for (size_t i=0; i<m.size(); i++) f.push_back(Ainv*m.Points()[i]);
+    return f;
+}
+// For each operation of sg, how many of m's points it takes off the mesh.
+static std::vector<int> UnmatchedCounts(const Mesh& m, const SL::SpaceGroup& sg)
+{
+    return SL::CountUnmappedPeriodic(Fractional(m, sg.CellMatrix()), sg.Ops(), kMeshMatchTol);
+}
+// The mesh with its points in sets under all of sg (the unit cube's).
+static qcMesh::FoldedMesh Folded(const Mesh& m, const SL::SpaceGroup& sg)
+{
+    return qcMesh::FoldedMesh(std::make_shared<const Mesh>(m), GroupOf(sg)->RelatedPoints(Fractional(m, sg.CellMatrix()), kMeshMatchTol).TakeValue());
 }
 
 // A totally symmetric (O_h-invariant, torus-periodic) test integrand.
@@ -90,7 +108,7 @@ TEST(SymmetrizeMesh, FoldOfInvariantMeshIsExactForSymmetricIntegrand)
     seed.Append(rvec3_t(0.40, 0.00, 0.00), 0.5);
     Mesh inv = MakeInvariant(seed, sg);
 
-    Mesh folded = Symmetrize(inv, sg);
+    Mesh folded = Folded(inv, sg).MakeRepresentativeMesh();
     EXPECT_LT(folded.size(), inv.size()/4);     // large stars fold away (the T2 lever)
 
     // Sum w conserved; Sum w*f identical for a totally symmetric integrand (~1e-13 reordering tier).
@@ -112,7 +130,7 @@ TEST(SymmetrizeMesh, SummedWeightsFoldExactlyEvenWhenUnequalInStar)
     for (size_t i = 0; i < inv.size(); ++i)
         wobbled.Append(inv.Points()[i], inv.Weights()[i]*(i==3 ? 1.17 : 1.0));
 
-    Mesh folded = Symmetrize(wobbled, sg);
+    Mesh folded = Folded(wobbled, sg).MakeRepresentativeMesh();
     double i0=0, i1=0;
     for (size_t i = 0; i < wobbled.size(); ++i) i0 += wobbled.Weights()[i]*SymF(wobbled.Points()[i]);
     for (size_t i = 0; i < folded.size();  ++i) i1 += folded.Weights()[i] *SymF(folded.Points()[i]);
@@ -125,17 +143,17 @@ TEST(SymmetrizeMesh, PointwiseStarAverageIsTheOrbitMean)
     Mesh inv = MakeInvariant([&]{Mesh s; s.Append(rvec3_t(0.40,0.00,0.00),1.0); return s;}(), sg);
     ASSERT_EQ(inv.size(), 6u);                           // the axis star {±0.4,0,0} etc.
 
-    SL::Fold f = FoldMesh(inv, sg);
-    ASSERT_EQ(f.Reps(), 1u);
+    const qcMesh::FoldedMesh f = Folded(inv, sg);
+    ASSERT_EQ(f.NumOrbits(), 1u);
 
-    std::vector<double> rho(inv.size(), 1.0);
+    rvec_t rho(inv.size(), 1.0);
     rho[2] = 1.6;                                        // a symmetry-broken sample
-    SL::SymmetrizeValues(f, rho);
-    for (double v : rho) EXPECT_NEAR(v, 1.1, 1e-14);     // the orbit mean (5*1.0 + 1.6)/6
+    f.Symmetrize(rho);
+    for (size_t i=0; i<rho.size(); i++) EXPECT_NEAR(rho[i], 1.1, 1e-14);     // the orbit mean (5*1.0 + 1.6)/6
 
     // Idempotent (a projector on an invariant set under the full group).
-    SL::SymmetrizeValues(f, rho);
-    for (double v : rho) EXPECT_NEAR(v, 1.1, 1e-14);
+    f.Symmetrize(rho);
+    for (size_t i=0; i<rho.size(); i++) EXPECT_NEAR(rho[i], 1.1, 1e-14);
 }
 
 //---------------------------------------------------------------------------------------
@@ -549,75 +567,6 @@ TEST(InvariantAngularMesh, ProductionRulesMatchTheReformingSolver)
     }
 }
 
-// ★ THE FOLD MUST NOT DEPEND ON THE INDEX THAT COMPUTES IT (2026-09-06).
-//
-// FoldPointsPeriodic matches images through a bucket index whose resolution used to be a CONSTANT 64
-// per axis.  With the mesh tolerance (1e-8) the shrink loop in its ctor never ran, so every mesh -- of
-// any size, of any shape -- was indexed on a 64^3 grid.  Average occupancy looked ideal (97256 points
-// in 262144 buckets = 0.37) and was meaningless: an ATOM-CENTRED RADIAL mesh is clustered, the inner
-// RadialSpheres put thousands of points inside one bucket-edge of a nucleus, and every query near a nucleus
-// scanned all of them.  Measured on MnO: 9.5 s per fold, two folds per Hamiltonian, 38 s of a 121 s run.
-// The grid is now as fine as the tolerance allows.
-//
-// This gate holds the property that makes any such change safe: the ANSWER is a function of the points,
-// the ops and the tolerance -- never of the bucketing.  Folding the same clustered set at three
-// tolerances drives three different grids through the same orbits.
-TEST(SymmetrizeMesh, TorusFoldIsIndependentOfTheBucketGridOnAClusteredMesh)
-{
-    // Inversion on the torus: (x,y,z) -> (-x,-y,-z) mod 1.  Pairs +r with 1-r; fixes the origin.
-    Matrix3D<double> mI; mI(0,0)=mI(1,1)=mI(2,2)=-1.0;
-    Matrix3D<double> E;
-    const std::vector<SL::SymOp> ops = {{E, rvec3_t(0,0,0)}, {mI, rvec3_t(0,0,0)}};
-
-    // A RADIALLY CLUSTERED set spanning five decades -- the shape a Becke mesh has and a uniform grid
-    // does not.  Plus one point sitting exactly on a fine-grid bucket face (3/2^20), so the query and
-    // its image can land on opposite sides of a boundary: the 3x3x3 neighbourhood is what must catch it.
-    std::vector<rvec3_t> pts = {rvec3_t(0,0,0)};
-    for (double r : {1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.1, 0.2, 3.0/1048576.0})
-    {
-        pts.push_back(rvec3_t(r,0,0));
-        pts.push_back(rvec3_t(1.0-r,0,0));     // its inversion partner, written explicitly
-    }
-    const size_t nPairs = (pts.size()-1)/2;    // every r contributes one 2-orbit; the origin is fixed
-
-    std::vector<size_t> reps;
-    std::vector<std::vector<int>> stars;
-    for (double tol : {1e-9, 1e-8, 1e-7})      // three tolerances => three different bucket grids
-    {
-        SL::Fold f = SL::FoldPointsPeriodic(pts, ops, tol);
-        reps.push_back(f.Reps());
-        stars.push_back(std::vector<int>(f.starSize.begin(), f.starSize.end()));
-    }
-    EXPECT_EQ(reps[0], nPairs+1);              // the pairs, plus the self-inverse origin
-    EXPECT_EQ(reps[0], reps[1]);
-    EXPECT_EQ(reps[1], reps[2]);               // ...and the grid never enters the answer
-    EXPECT_EQ(stars[0], stars[1]);
-    EXPECT_EQ(stars[1], stars[2]);
-
-    // Every non-origin orbit really is a PAIR -- so the clustered points were resolved as distinct,
-    // not collapsed by a coarse bucket, and the partners were found, not orphaned.
-    SL::Fold f = SL::FoldPointsPeriodic(pts, ops, 1e-8);
-    size_t pairs=0, fixedPts=0;
-    for (size_t o=0; o<f.Reps(); ++o) (f.starSize[o]==2 ? pairs : fixedPts)++;
-    EXPECT_EQ(pairs, nPairs);
-    EXPECT_EQ(fixedPts, 1u);
-}
-
-TEST(SymmetrizeMesh, TorusFoldMatchesAcrossTheCellBoundary)
-{
-    // {E|(3/4,3/4,3/4)} maps (1/2,1/2,1/2) -> (5/4,..) == (1/4,..) mod 1: only the TORUS fold merges.
-    std::vector<rvec3_t> pts = {rvec3_t(0.50,0.50,0.50), rvec3_t(0.25,0.25,0.25)};
-    Matrix3D<double> E;
-    std::vector<SL::SymOp> ops = {{E, rvec3_t(0,0,0)}, {E, rvec3_t(0.75,0.75,0.75)}};
-
-    SL::Fold torus = SL::FoldPointsPeriodic(pts, ops, 1e-9);
-    EXPECT_EQ(torus.Reps(), 1u);
-    EXPECT_EQ(torus.starSize[0], 2);
-
-    SL::Fold plain = SL::FoldPoints(pts, ops, 1e-9);     // no wrap: no merge
-    EXPECT_EQ(plain.Reps(), 2u);
-}
-
 // The invariance contract AT SCALE (production angular recipe L=29): with tens of thousands of
 // points, eps-BORDERLINE tail-drop decisions in the Becke builder flip inconsistently across orbit
 // partners (bit-different rotated distances) -- measured 212 orphaned points at nR=40/L=29 before
@@ -665,7 +614,7 @@ TEST(SupercellSymmetry, DetectedOpSetIsAGroupOnNonPrimitiveCellsToo)
 
         auto wrap=[](double x){double r=x-floor(x); return r<1.0?r:0.0;};
         auto near0=[](double v){return fabs(v)<1e-6 || fabs(v-1.0)<1e-6;};
-        auto same=[&](const SL::SymOp& a, const SL::SymOp& b)
+        auto same=[&](const Symmetry::SymOp& a, const Symmetry::SymOp& b)
         {
             for (int r=0;r<3;r++) for (int c=0;c<3;c++) if (fabs(a.W(r,c)-b.W(r,c))>1e-6) return false;
             return near0(wrap(a.tau.x-b.tau.x)) && near0(wrap(a.tau.y-b.tau.y)) && near0(wrap(a.tau.z-b.tau.z));
@@ -674,7 +623,7 @@ TEST(SupercellSymmetry, DetectedOpSetIsAGroupOnNonPrimitiveCellsToo)
         for (const auto& p1 : sg.Ops())
         for (const auto& p2 : sg.Ops())
         {
-            SL::SymOp prod; prod.W=p1.W*p2.W;
+            Symmetry::SymOp prod; prod.W=p1.W*p2.W;
             const rvec3_t t=p1.W*p2.tau;
             prod.tau=rvec3_t(wrap(t.x+p1.tau.x), wrap(t.y+p1.tau.y), wrap(t.z+p1.tau.z));
             bool found=false;

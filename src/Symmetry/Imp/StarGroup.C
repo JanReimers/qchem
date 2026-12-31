@@ -2,7 +2,8 @@
 module qchem.Symmetry.StarGroup;
 import std.compat;
 import qchem.Constants;   // π
-import qchem.Symmetry.Lattice_3D.Fold;         // FoldGVectors (the general fold), IsClosedGroup
+import qchem.Symmetry.Group;                      // IsClosedGroup
+import qchem.Symmetry.Lattice_3D.Internal.Fold;   // FoldGVectors (the general fold)
 import qchem.Vector3D;    // KeyString (KeyFragment: exact, never a printed double)
 import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 
@@ -170,7 +171,7 @@ std::shared_ptr<const StarTable> StarGroup::StarsOf(const StarIndexSpace& s) con
     if (itsOps.empty() || !itsTables) return nullptr;
     TableCache& c=*itsTables;
     std::lock_guard<std::mutex> guard(c.lock);
-    if (c.closed<0) c.closed=Lattice_3D::IsClosedGroup(itsOps) ? 1 : 0;
+    if (c.closed<0) c.closed=IsClosedGroup(itsOps) ? 1 : 0;
     if (c.closed==0) return nullptr;   // not a projector: only the per-op protocol means what it says (an oracle's hand-made op list)
     const StarSpaceKey& key=s.Key();
     for (size_t i=0;i<c.tables.size();++i)

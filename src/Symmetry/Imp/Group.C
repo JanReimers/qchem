@@ -568,4 +568,28 @@ GroupPtr CrystalGroup(const std::vector<SymOp>& fractionalOps, const Matrix3D<do
     return std::make_shared<CrystalRealization>(A, ToCartesian(fractionalOps, A), tol);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------
+//  Closure: the property every star-average assumes
+bool IsClosedGroup(const std::vector<SymOp>& ops, double tol)
+{
+    for (const auto& p : ops)
+    for (const auto& q : ops)
+    {
+        const SymOp prod=Compose(p, q);
+        bool found=false;
+        for (const auto& r : ops) if (SameModLattice(prod, r, tol, tol)) {found=true; break;}
+        if (!found) return false;
+    }
+    return true;
+}
+
+void RequireClosedGroup(const std::vector<SymOp>& ops, const char* who, double tol)
+{
+    if (ops.empty() || IsClosedGroup(ops, tol)) return;
+    throw std::runtime_error(std::string(who)+": the op set being IMPOSED is not closed under composition "
+        "-- it is not a group, so the star-average built from it is not a projector and it will corrupt the "
+        "density silently.  Every translation of a cell that holds several primitive cells must be in the set (a set with "
+        "one per linear part does not close), and a stated subgroup must be a group.");
+}
+
 } //namespace

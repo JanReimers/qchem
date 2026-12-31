@@ -22,7 +22,7 @@ import std.compat;
 export import qchem.Symmetry.SymOp;
 export import qchem.Symmetry.SymmetryRelatedAtoms;
 export import qchem.Symmetry.SymmetricMoves;
-export import :RelatedPoints;                           // SymmetryRelatedPoints, PointsMissed
+export import qchem.Symmetry.SymmetryRelatedPoints;     // SymmetryRelatedPoints, PointsMissed
 export import qchem.Symmetry.StarGroup;                 // StarGroup (MakeStarGroup)
 export import qchem.Symmetry.Representation;            // Representation (WhyChanged)
 export import qchem.Symmetry.Lattice_3D.IBZMesh;    // what IrreducibleKPoints returns

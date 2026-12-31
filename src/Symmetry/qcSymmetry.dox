@@ -30,7 +30,7 @@ Each name leads to a page that says what the module is for and shows a small pro
 - \ref SymmetrySymOp_usage "qchem.Symmetry.SymOp": one operation
 - \ref SymmetryStructureSymmetry_usage "qchem.Symmetry.StructureSymmetry": a structure's symmetry group together with the atoms it moves
 - \ref SymmetryRelatedAtoms_usage "qchem.Symmetry.SymmetryRelatedAtoms": which atom each operation takes each atom to
-- \ref SymmetryRelatedPoints_usage "SymmetryRelatedPoints", with the group: which points of a mesh go into each other, and means over them
+- \ref SymmetryRelatedPoints_usage "qchem.Symmetry.SymmetryRelatedPoints": which points of a mesh go into each other, and means over them
 - \ref SymmetrySymmetricMoves_usage "qchem.Symmetry.SymmetricMoves": the moves of the atoms and the cell that keep the symmetry
 - \ref SymmetryGroup_usage "qchem.Symmetry.Group": any group, asked what it contains
 - \ref SymmetryPointGroup_usage "qchem.Symmetry.Molecule.PointGroup": finds a molecule's group
@@ -49,7 +49,7 @@ Each name leads to a page that says what the module is for and shows a small pro
 - \ref SymmetryIsotypicDecomposition_usage "qchem.Symmetry.IsotypicDecomposition": finds the irreps in a list of matrices
 
 <b>Stars, and imposing a symmetry</b>
-- \ref SymmetryFold_usage "qchem.Symmetry.Lattice_3D.Fold": sorts points into stars
+- \ref SymmetryPointIndex_usage "qchem.Symmetry.PointIndex": the nearest point of a set
 - \ref SymmetryIBZMesh_usage "qchem.Symmetry.Lattice_3D.IBZMesh": the k points that a crystal needs
 - \ref SymmetryStarGroup_usage "qchem.Symmetry.StarGroup": averages a field over a group
 - \ref SymmetryImposition_usage "qchem.Symmetry.Imposition": holds the density matrices of a run to a symmetry
@@ -57,7 +57,7 @@ Each name leads to a page that says what the module is for and shows a small pro
 \section qcSymmetry_frames Which axes
 | who | positions and operations |
 |---|---|
-| `SpaceGroup`, `Fold`, `StarGroup` for a crystal | fractional: \f$r=Af\f$, the columns of \f$A\f$ are the lattice vectors in bohr |
+| `SpaceGroup`, `StarGroup` for a crystal | fractional: \f$r=Af\f$, the columns of \f$A\f$ are the lattice vectors in bohr |
 | a molecule's or an atom's operations | Cartesian, bohr, about an origin that the caller holds |
 | `Group` | Cartesian, bohr, always |
 | k points | fractional reciprocal coordinates; an operation takes \f$k\f$ to \f$W^{-\mathsf T}k\f$ |

@@ -5,7 +5,7 @@
 // IBZMesh is bit-identical to the original standalone reduction.
 module qchem.Symmetry.Lattice_3D.Internal.BZReduction;
 import std.compat;
-import qchem.Symmetry.Lattice_3D.Fold;
+import qchem.Symmetry.Lattice_3D.Internal.Fold;
 
 namespace qchem::Symmetry::Lattice_3D
 {

@@ -13,6 +13,7 @@ target_sources(qcSymmetry PRIVATE
     Imp/StructureSymmetry.C      # a structure's group with its atoms: the images, the averages, the moves that keep the symmetry
     Imp/SymmetryRelatedAtoms.C   # the mean of one expansion in spherical harmonics per atom
     Imp/SymmetryRelatedPoints.C  # the means over the points a group takes into each other
+    Imp/PointIndex.C   # the nearest point of a set, through a sparse grid of buckets
     Imp/StarGroup.C    # the G-space requests (CountGStars, EvaluateOnGStars)
     Imp/IsotypicDecomposition.C   # irreps by clustering, isotypic projectors, branching (V1.40, from Hubbard's ManifoldSymmetry)
     Imp/Group.C        # the Group face: realizations, factories, the intersection table (Group-face step 1)
@@ -31,9 +32,9 @@ target_sources(qcSymmetry PRIVATE
     Molecule/Imp/SALC.C
     # --- Lattice_3D/ ---
     Lattice_3D/Imp/BlochQN.C
-    Lattice_3D/Imp/Fold.C
     Lattice_3D/Imp/SpaceGroup.C
     Lattice_3D/Imp/IBZMesh.C
+    Lattice_3D/Internal/Imp/Fold.C
     Lattice_3D/Internal/Imp/BZReduction.C
     Lattice_3D/Imp/BlochOperationRep.C
     Lattice_3D/Imp/CrystalIdentifier.C   # the identify-and-standardize face's own implementation and shared pieces
@@ -50,7 +51,8 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Group.C            # the Group face (Group-face note, step 1)
     SymmetryRelatedAtoms.C   # the face: which atom each operation takes each atom to (SymmetryClientsPlan cases 1, 2)
     SymmetricMoves.C         # the face: the displacements and strains that keep the symmetry (SymmetryClientsPlan case 3)
-    SymmetryRelatedPoints.C  # partition of StructureSymmetry: a mesh's points, sorted into sets, and the means over them
+    PointIndex.C       # the nearest point of a set
+    SymmetryRelatedPoints.C  # a mesh's points, sorted into sets, and the means over them
     StructureSymmetry.C      # a structure's group with its atoms: both faces, and its makers
     StarGroup.C        # StarGroup + StarField: the density star-average (V-SYM-SEQUESTER-OPS, first piece)
     Imposition.C       # SymmetryImposition + ProjectSpinPair (V-BS-SYMMETRY S3)
@@ -78,9 +80,9 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Molecule/SALC.C
     # --- Lattice_3D/ ---
     Lattice_3D/BlochQN.C
-    Lattice_3D/Fold.C
     Lattice_3D/SpaceGroup.C
     Lattice_3D/IBZMesh.C
+    Lattice_3D/Internal/Fold.C   # sorts points into stars
     Lattice_3D/Internal/BZReduction.C
     Lattice_3D/BlochOperationRep.C
     Lattice_3D/CrystalIdentifier.C

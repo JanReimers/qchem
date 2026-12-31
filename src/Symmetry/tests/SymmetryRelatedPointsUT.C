@@ -327,6 +327,24 @@ TEST(SymmetryRelatedPoints, TheNearestPointIsTheImage)
     EXPECT_THROW((void)s->RelatedPoints({{0.2,0.1,0}, {0.2,0.1,0}, {0.2,-0.1,0}}, kTol), std::exception);
 }
 
+//! Sets that are not a group's would give wrong means without a word.
+TEST(SymmetryRelatedPoints, SetsThatAGroupDoesNotMakeAreRefused)
+{
+    using Set=SymmetryRelatedPoints::Set;
+    const SymmetryRelatedPoints::Op E{kE, SpinAction::None}, mirror{kMirrorY.W, SpinAction::None}, flip{kMirrorY.W, SpinAction::Flip};
+    auto make=[](std::vector<Set> sets, std::vector<SymmetryRelatedPoints::Op> ops, std::vector<char> marks={}) {return SymmetryRelatedPoints(sets, std::move(ops), std::move(marks));};
+    const Set pair{{{0,0},{1,1}}, {0}}, single{{{2,0}}, {0,1}};
+    EXPECT_EQ(make({pair, single}, {E, mirror}).NumPoints(), 3u);
+    EXPECT_EQ(make({pair, single}, {E, flip}, {0,0,1}).NumSets(), 2u);
+    EXPECT_THROW(make({pair, {{{2,0}}, {0}}},     {E, mirror}), std::logic_error) << "one point and one operation in a group of two";
+    EXPECT_THROW(make({{{{0,0},{1,-1}}, {0}}},    {E, mirror}), std::logic_error) << "no single operation leads to point 1";
+    EXPECT_THROW(make({{{{0,0},{1,2}}, {0}}},     {E, mirror}), std::logic_error) << "an operation that is not there";
+    EXPECT_THROW(make({pair, {{{1,0}}, {0,1}}},   {E, mirror}), std::logic_error) << "point 1 twice, point 2 never";
+    EXPECT_THROW(make({pair, {{{3,0}}, {0,1}}},   {E, mirror}), std::logic_error) << "a point past the last";
+    EXPECT_THROW(make({pair, {{}, {}}},           {E, mirror}), std::logic_error) << "an empty set";
+    EXPECT_THROW(make({pair, single},             {E, flip}),   std::logic_error) << "no marks where a flip leaves a point in place";
+}
+
 TEST(SymmetryRelatedPoints, WhatDoesNotFitIsRefused)
 {
     const Case c=Make("C3v", false, rmat3_t(), {kTurn3z, kMirrorY}, {{1.8,0,-0.4}}, {{0.9,0,-0.6}});

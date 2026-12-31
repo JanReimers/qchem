@@ -14,7 +14,7 @@
 #include <vector>
 import qchem.Symmetry.StarGroup;
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect
-import qchem.Symmetry.Lattice_3D.Fold;         // FoldGVectors: the star count the table must agree with
+import qchem.Symmetry.Lattice_3D.Internal.Fold;         // FoldGVectors: the star count the table must agree with
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;

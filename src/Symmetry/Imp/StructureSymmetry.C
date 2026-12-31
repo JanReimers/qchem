@@ -4,13 +4,13 @@ import std.compat;
 import qchem.Vector3D;   // norm
 import qchem.Blaze;      // eigen
 import qchem.NanMax;     // a NaN miss must not read as zero
-import qchem.Symmetry.Lattice_3D.Fold;   // FoldPoints, MapsMeshOntoItself
+import qchem.Symmetry.PointIndex;
+import qchem.Symmetry.Lattice_3D.Internal.Fold;          // FoldPoints, MapsMeshOntoItself
 import qchem.Symmetry.Lattice_3D.Internal.BZReduction;   // ReduceToIBZ
 
 namespace qchem::Symmetry
 {
 
-// Not in an anonymous namespace: SymmetryRelatedPoints names it as its friend.  No other module sees it.
 class StructureSymmetryImp : public virtual StructureSymmetry
 {
 public:
@@ -311,13 +311,17 @@ Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> StructureSymm
         else for (const rvec3_t& p : points)
             fixed.push_back(std::ranges::any_of(itsOps, [&](const SymOp& op) {return op.sigma==SpinAction::Flip && norm(op.W*p+op.tau-p)<=tol;}));
     }
-    return O::Ok(std::shared_ptr<const SymmetryRelatedPoints>(new SymmetryRelatedPoints(std::move(fold), itsOps, itsRotations, std::move(fixed))));
+    std::vector<SymmetryRelatedPoints::Set> sets(fold.Reps());
+    for (size_t s=0; s<sets.size(); s++) sets[s]={std::move(fold.members[s]), std::move(fold.stab[s])};
+    std::vector<SymmetryRelatedPoints::Op> ops;
+    for (size_t k=0; k<NumOps(); k++) ops.push_back({itsRotations[k], itsOps[k].sigma});
+    return O::Ok(std::make_shared<const SymmetryRelatedPoints>(sets, std::move(ops), std::move(fixed)));
 }
 
 std::vector<int> StructureSymmetryImp::CountMissed(const std::vector<rvec3_t>& points, double tol) const
 {
     if (itsPeriodic) return Lattice_3D::CountUnmappedPeriodic(points, itsOps, tol);
-    const Lattice_3D::PointIndex index(points, tol);
+    const PointIndex index(points, tol);
     std::vector<int> missed(NumOps(), 0);
     for (size_t k=0; k<NumOps(); k++) for (const rvec3_t& p : points) if (index.Find(itsOps[k].W*p+itsOps[k].tau)<0) missed[k]++;
     return missed;

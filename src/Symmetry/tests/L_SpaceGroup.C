@@ -2,12 +2,18 @@
 #include <gtest/gtest.h>
 #include <vector>
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
-import qchem.Symmetry.Lattice_3D.Fold;
+import qchem.Symmetry.Lattice_3D.Internal.Fold;
 import qchem.Symmetry.Lattice_3D.Internal.BZReduction;
 import qchem.Constants;   // π
+import qchem.Symmetry.Group;               // IsClosedGroup
+import qchem.Symmetry.StructureSymmetry;   // a set of points under the magnetic group
 import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // spglib: the independent count of the operations
 using namespace qchem;
 using namespace qchem::Symmetry::Lattice_3D;
+using qchem::Symmetry::IsClosedGroup;
+using qchem::Symmetry::SpinAction;
+using qchem::Symmetry::StructureSymmetry;
+using qchem::Symmetry::SymOp;
 
 // FCC primitive cell (columns = half-face diagonals); scale is irrelevant to symmetry.
 static Matrix3D<double> FCC(double a=1.0)
@@ -443,47 +449,35 @@ TEST(Shubnikov, AnIncompatibleDecorationDropsOps)
 }
 
 //---------------------------------------------------------------------------------------
-//  S2: the channel-pair star-average primitives (doc/SymmetryUpgradePlan.md §7 step 7).
-//  The pair diagonalizes sigma: rho_tot is EVEN under Flip (plain SymmetrizeValues), the
-//  magnetization m = rho_up - rho_dn is ODD (SymmetrizeValuesSigned, chi = -1 on Flip edges).
+//  A density and a magnetization at the four atoms, averaged over the magnetic group and over the group that forgets the moments.
 //
-TEST(Shubnikov, SignedFoldFixesTheStaggeredPatternAndGreyErasesIt)
+TEST(Shubnikov, TheMeanKeepsTheStaggeredPatternAndTheGreyGroupErasesIt)
 {
     std::vector<AtomSite> afm = MnOBasis(+1,-1);
     SpaceGroup sg = SpaceGroup::Detect(MnOCell(), afm);
-    auto M = sg.ShubnikovOps(afm);
-    std::vector<SpinAction> sigmas; for (const auto& op : M) sigmas.push_back(op.sigma);
+    const std::vector<SymOp> M = sg.ShubnikovOps(afm);
+    std::vector<int> species; std::vector<rvec3_t> pts;
+    for (const AtomSite& a : afm) {species.push_back(a.species); pts.push_back(a.f);}
+    const auto related=[&](const std::vector<SymOp>& ops)
+        {return StructureSymmetry::Detect(sg.CellMatrix(), species, pts, ops, 1e-6).TakeValue()->RelatedPoints(pts, 1e-9).TakeValue();};
 
-    // The four sites as the (invariant) point set; m sampled AT the sites.
-    std::vector<rvec3_t> pts = { afm[0].f, afm[1].f, afm[2].f, afm[3].f };
-    Fold f = FoldPointsPeriodic(pts, M, 1e-9);
-    ASSERT_EQ(f.Reps(), 2u);                 // {Mn1,Mn2} and {O1,O2}: the flip ops JOIN the sublattices
+    const auto f = related(M);
+    ASSERT_EQ(f->NumSets(), 2u);                 // {Mn1,Mn2} and {O1,O2}: the flips JOIN the sublattices
+    // The oxygen sites are left in place by the inversion that swaps the sublattices, a flip, so m(O) is zero exactly; no flip can leave a magnetic site in place.
+    EXPECT_FALSE(f->IsFixedByAFlip(0)); EXPECT_FALSE(f->IsFixedByAFlip(1));
+    EXPECT_TRUE (f->IsFixedByAFlip(2)); EXPECT_TRUE (f->IsFixedByAFlip(3));
 
-    // The odd-field audit: the O sites are FIXED by the sublattice-swapping inversion (a Flip op),
-    // so m(O) == 0 exactly; the Mn sites are never flip-fixed (a flip op fixing a magnetic site
-    // would need s = -s).
-    auto fixed = FlipFixedPointsPeriodic(pts, M, 1e-9);
-    EXPECT_EQ(int(fixed[0]), 0); EXPECT_EQ(int(fixed[1]), 0);
-    EXPECT_EQ(int(fixed[2]), 1); EXPECT_EQ(int(fixed[3]), 1);
+    rvec_t rho{1,1,1,1}, exact{+0.7, -0.7, 0.0, 0.0}, off{+0.70, -0.65, +0.01, -0.02}, grey{+0.70, -0.65, 0.0, 0.0};
+    f->AverageSpin(rho, exact);                  // the staggered pattern stays as it is
+    EXPECT_NEAR(exact[0], +0.7, 1e-12); EXPECT_NEAR(exact[1], -0.7, 1e-12); EXPECT_EQ(exact[2], 0.0); EXPECT_EQ(exact[3], 0.0);
+    f->AverageSpin(rho, off);                    // a disturbed one goes back to it
+    EXPECT_NEAR(off[0], +0.675, 1e-12); EXPECT_NEAR(off[1], -0.675, 1e-12); EXPECT_EQ(off[2], 0.0); EXPECT_EQ(off[3], 0.0);
 
-    // The EXACT staggered pattern is a fixed point of the signed projector...
-    std::vector<double> m = {+0.7, -0.7, 0.0, 0.0};
-    SymmetrizeValuesSigned(f, sigmas, m);
-    EXPECT_NEAR(m[0], +0.7, 1e-12); EXPECT_NEAR(m[1], -0.7, 1e-12);
-    EXPECT_NEAR(m[2],  0.0, 1e-12); EXPECT_NEAR(m[3],  0.0, 1e-12);
-
-    // ...a PERTURBED pattern projects back onto the mirror (audit-flagged points zeroed first)...
-    std::vector<double> p = {+0.70, -0.65, +0.01, -0.02};
-    for (size_t i=0;i<p.size();++i) if (fixed[i]) p[i]=0.0;
-    SymmetrizeValuesSigned(f, sigmas, p);
-    EXPECT_NEAR(p[0], +0.675, 1e-12); EXPECT_NEAR(p[1], -0.675, 1e-12);
-    EXPECT_NEAR(p[2],  0.0,   1e-12); EXPECT_NEAR(p[3],  0.0,   1e-12);
-
-    // ...and the PLAIN (grey) average over the same fold ERASES the staggering -- the unit-level
-    // form of "the grey group would average the AFM away", the reason ShubnikovOps exists.
-    std::vector<double> g = {+0.70, -0.65, 0.0, 0.0};
-    SymmetrizeValues(f, g);
-    EXPECT_NEAR(g[0], 0.025, 1e-12); EXPECT_NEAR(g[1], 0.025, 1e-12);
+    // The same operations without their action on the spin erase it, which is why ShubnikovOps exists.
+    std::vector<SymOp> forgetful=M;
+    for (SymOp& op : forgetful) op.sigma=SpinAction::None;
+    related(forgetful)->AverageSpin(rho, grey);
+    EXPECT_NEAR(grey[0], 0.025, 1e-12); EXPECT_NEAR(grey[1], 0.025, 1e-12);
 }
 
 //---------------------------------------------------------------------------------------

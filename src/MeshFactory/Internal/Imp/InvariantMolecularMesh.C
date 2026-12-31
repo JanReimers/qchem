@@ -4,9 +4,9 @@ import std.compat;
 import qchem.Vector3D;       // norm(rvec3_t)
 import qchem.NanMax;         // a NaN weight must not read as no spread
 import qchem.Mesh.BeckePartition;   // BeckePartitionWeight / PeriodicBeckeWeight: the ONE partition (the build and its derivative)
-import qchem.MeshFactory.SymmetrizeMesh; // MakeInvariantAngularMesh + FoldPointsPeriodic + MakeInvariant (the §6a imposed builds)
+import qchem.MeshFactory.SymmetrizeMesh; // MakeInvariantAngularMesh, kMeshMatchTol
 import qchem.Symmetry.Molecule.SymmetryAxes;  // a molecule's group on perpendicular axes, sharpened on its atoms
-import qchem.Symmetry.Lattice_3D.Fold;   // PointIndex (an angular rule's directions under the group)
+import qchem.Symmetry.PointIndex;   // PointIndex (an angular rule's directions under the group)
 import qchem.Reporting;      // the meshes' fields, one level into the caller's report scope (inert when no run is open)
 import qchem.Timing;      // the timing ledger
 import qchem.MeshFactory.Maker;   // kMeshGeometryTol
@@ -17,7 +17,7 @@ namespace qchem
 {
 
 namespace {
-//! The nearest point of \a pts within \a tol of \a r, or -1: \c Symmetry::Lattice_3D::PointIndex (a sparse bucket grid; the fold's matcher)
+//! The nearest point of \a pts within \a tol of \a r, or -1: \c Symmetry::PointIndex (a sparse bucket grid; the fold's matcher)
 //! on a copy of the points.  It was a sorted-by-x window search, which scans the whole slab |x - x_r| <= tol: an invariant mesh's mirror
 //! planes put thousands of points at one x (SF₆: as slow as the fold itself, on every mesh-pilot round).
 class EuclideanIndex
@@ -29,7 +29,7 @@ private:
     //! An element loop: a Blaze iterator has no op== std's range constructor can see (CLAUDE.md, the Blaze exceptions).
     static std::vector<rvec3_t> Copy(const rvec3vec_t& pts) {std::vector<rvec3_t> v(pts.size()); for (size_t i=0;i<pts.size();i++) v[i]=pts[i]; return v;}
     std::vector<rvec3_t>                  itsPts;   //!< declared before the index, which holds it by reference
-    Symmetry::Lattice_3D::PointIndex      itsIndex;
+    Symmetry::PointIndex itsIndex;
 };
 
 } //anon

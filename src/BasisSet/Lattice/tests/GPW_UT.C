@@ -614,7 +614,7 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     const auto* lat=dynamic_cast<const BasisSet::Gaussian::Periodic_Gaussian_IBS*>(OrbitalBlock<Real_OIBS>(*mol));
     ASSERT_TRUE(lat) << "orbital block must realise Periodic_Gaussian_IBS";
     const SL::SpaceGroup sg=SL::SpaceGroup::Detect(cell.GetCellMatrix(), sites);
-    const std::vector<SL::SymOp> dops = kZero ? sg.Ops() : sg.LittleGroup(kFrac);
+    const std::vector<Symmetry::SymOp> dops = kZero ? sg.Ops() : sg.LittleGroup(kFrac);
     if (expectedOps) { ASSERT_EQ(dops.size(), expectedOps) << tag << ": unexpected (little-)group order"; }
     else             { ASSERT_GE(dops.size(), 4u)          << tag << ": little group too small to test"; }
 
@@ -623,7 +623,7 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     ASSERT_TRUE(N.y==n && N.z==n);
     auto at=[n](long x,long y,long z)->size_t
         { auto m=[n](long i){return size_t(((i%n)+n)%n);}; return (m(x)*n+m(y))*n+m(z); };
-    auto voxImage=[&](const SL::SymOp& op, long x,long y,long z, long t[3])->size_t
+    auto voxImage=[&](const Symmetry::SymOp& op, long x,long y,long z, long t[3])->size_t
     {
         const auto& W=op.W;
         return at(std::lround(W(0,0))*x+std::lround(W(0,1))*y+std::lround(W(0,2))*z+t[0],
@@ -1721,7 +1721,7 @@ TEST(GPW, ANonGaussianShortFieldIsIntegratedToEpsAndReportsItsRaster)
 // m-tilde(m) = mu [1 - (-1)^(h+k+l)] and rho-tilde(m) = a + b(-1)^(h+k+l) exactly.
 namespace
 {
-using SL_SymOp = qchem::Symmetry::Lattice_3D::SymOp;
+using SL_SymOp = qchem::Symmetry::SymOp;
 
 std::vector<SL_SymOp> MnOShubnikovOps()
 {
