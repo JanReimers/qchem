@@ -9,7 +9,8 @@ LIST is text.  A line `@ EXE FILE` names the unit-test target that must notice, 
     @ UTAutoDiff src/AutoDiff/Jet.C
     T(0.5)/s ==> T(0.5)*s
 
-Each error is planted, EXE built and run, and the file restored.  The verdict: CAUGHT (with the tests that failed), CRASHED (the exe died: also a catch), HUNG (over
+Each error is planted, EXE built and run, and the file restored.  The verdict: CAUGHT (with the tests that failed), TRAPPED (the error made a NaN and
+the NaN trap stopped the exe: a catch, with the test it stopped in), CRASHED (the exe died another way: also a catch), HUNG (over
 the time limit: also a catch), MISSED, or no compile (not counted).  TREE must be a detached worktree whose only changes are new tests, so that an error can never be committed."""
 import argparse, os, re, subprocess, sys
 
@@ -33,7 +34,9 @@ def run(exe):
     except subprocess.TimeoutExpired: return "HUNG", []
     failed = sorted(set(re.findall(r"^\[  FAILED  \] (\S+?)(?:,.*)?(?: \(\d+ ms\))?$", r.stdout, re.M)) - {""})
     failed = [f for f in failed if "." in f]
-    if r.returncode < 0: return "CRASHED", failed
+    if r.returncode < 0:
+        running = re.findall(r"^\[ RUN      \] (\S+)", r.stdout, re.M)[-1:]    # the test it died in never prints its FAILED line
+        return ("TRAPPED" if "[FP trap] SIGFPE" in r.stderr else "CRASHED"), failed or running
     return ("CAUGHT" if r.returncode else "MISSED"), failed
 
 exe = path = None; tally = {}; clean = set()

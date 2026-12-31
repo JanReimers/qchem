@@ -10,6 +10,7 @@ target_sources(qcSymmetry PRIVATE
     Imp/Factory.C
     Imp/Unit.C
     Imp/StructureSymmetry.C      # a structure's group with its atoms: the images, the averages, the moves that keep the symmetry
+    Imp/SymmetryRelatedAtoms.C   # the mean of one expansion in spherical harmonics per atom
     Imp/SymmetryRelatedPoints.C  # the means over the points a group takes into each other
     Imp/StarGroup.C    # the G-space requests (CountGStars, EvaluateOnGStars)
     Imp/IsotypicDecomposition.C   # irreps by clustering, isotypic projectors, branching (V1.40, from Hubbard's ManifoldSymmetry)

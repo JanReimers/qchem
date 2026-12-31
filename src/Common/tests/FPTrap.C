@@ -1,18 +1,22 @@
-// File: Common/tests/FPTrap.C  The NaN TRAP is live in a QCHEM_FPTRAP tree (RelChecked): making a NaN aborts with a backtrace.
+// File: Common/tests/FPTrap.C  The NaN TRAP is live: making a NaN aborts with a backtrace, on every thread.
 //
-// The CANARY for qchem.FPTrap (user 2026-12-20, "Is there a way to have any and all nans to just throw?").  UTCommon's main arms the trap
-// (InstallFPTrap); these cases check what it catches and what it leaves alone:
-//  - 0/0 dies by SIGABRT, after the handler's `[FP trap]` lines (the kind, the frames, the end marker);
+// The CANARY for qchem.FPTrap, in EVERY tree and with no skips (user 2026-12-30: "All we need to do verify that the trap is always and
+// everywhere active").  That every PROGRAM is armed is scripts/audit-fptrap's job (ctest FPTrapAudit); these cases check what it catches:
+//  - 0/0 dies by SIGABRT after the handler's `[FP trap]` lines, on the main thread, an OpenMP worker and an OpenBLAS worker;
 //  - quiet operations live: std::isnan, ==, !=, arithmetic on an existing NaN, and the infinities (FE_DIVBYZERO / FE_OVERFLOW stay masked).
 //    A scalar `<` on a NaN is not asserted either way: clang's default codegen makes it the quiet ucomisd, but that is codegen, not a rule;
 //  - FPTrapSuspended lets a 0/0 through for its scope, then re-arms with the INVALID flag cleared.
-// A tree without the trap (Release) skips the trap cases: there a NaN is silent, which is the point.
 #include <gtest/gtest.h>
+#include <algorithm>
+#include <cblas.h>    // openblas_set_num_threads, an OpenBLAS extension
 #include <cmath>
 #include <csignal>
+#include <cstdlib>
 #include <fenv.h>
 #include <limits>
+#include <omp.h>
 #include <stdexcept>
+#include <vector>
 import qchem.FPTrap;
 
 namespace
@@ -22,24 +26,70 @@ volatile double quietNaN=std::numeric_limits<double>::quiet_NaN();
 
 volatile double sink;                            // the 0/0 is STORED, or the optimizer drops an unused division (no side effect in its model)
 double ZeroOverZero()          {sink=zero/zero; return sink;}
-} // namespace
 
-TEST(FPTrap, ASecondInstallThrows)
+volatile long longSink;
+long   ToInteger(double x)     {longSink=static_cast<long>(x); return longSink;}
+
+// The bodies the death tests run in their own process.  Exit 86: the NaN was made and nothing happened; 87: there was no worker to make it.
+[[noreturn]] void MakeANaNOnAnOpenMPWorker()
 {
-    // main armed (or, in a tree without the trap, registered) the process once; library code calling it again is a defect.
-    EXPECT_THROW(qchem::InstallFPTrap("FPTrap.ASecondInstallThrows"), std::logic_error);
+    int team=0;
+    #pragma omp parallel num_threads(2)
+    {
+        #pragma omp single
+        team=omp_get_num_threads();
+        if (omp_get_thread_num()==1) ZeroOverZero();
+    }
+    std::_Exit(team==2 ? 86 : 87);
 }
+
+[[noreturn]] void MakeANaNOnAnOpenBLASWorker()
+{
+    // inf*0 in every element, with the trap suspended on THIS thread: only a worker of OpenBLAS's own pool can die of it.
+    const int n=512;
+    std::vector<double> A(n*n, 1.0), B(n*n, 1.0), C(n*n);
+    const auto multiply=[&]{cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, n, n, n, 1.0, A.data(), n, B.data(), n, 0.0, C.data(), n);};
+    openblas_set_num_threads(4);
+    multiply();                                                          // the pool is up, made while the trap was armed
+    std::fill(A.begin(), A.end(), std::numeric_limits<double>::infinity());
+    std::fill(B.begin(), B.end(), 0.0);
+    const qchem::FPTrapSuspended onlyHere("the workers' trap is this check's subject, so the calling thread stands aside");
+    multiply();
+    std::_Exit(86);
+}
+
+} // namespace
 
 TEST(FPTrap, MakingANaNAbortsWithABacktrace)
 {
-    if (!qchem::FPTrapArmed()) GTEST_SKIP() << "the NaN trap is not armed in this tree (only QCHEM_FPTRAP / RelChecked arms it)";
+    ASSERT_TRUE(qchem::FPTrapArmed());
     GTEST_FLAG_SET(death_test_style, "threadsafe");
-    EXPECT_EXIT(ZeroOverZero(), testing::KilledBySignal(SIGABRT), "SIGFPE, FE_INVALID.*\\[FP trap\\] frame.*\\[FP trap\\] end");
+    EXPECT_EXIT(ZeroOverZero(), testing::KilledBySignal(SIGABRT), "SIGFPE, FE_INVALID: an operation made a NaN.*\\[FP trap\\] frame.*\\[FP trap\\] end");
+}
+
+TEST(FPTrap, AnOutOfRangeIntegerConversionTrapsAndIsNotCalledANaN)
+{
+    // The same hardware exception, and as much a defect; but no NaN is involved, so the message must not send anyone looking for one.
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_EXIT(ToInteger(big),      testing::KilledBySignal(SIGABRT), "converted to an integer \\(no NaN was made\\)");
+    EXPECT_EXIT(ToInteger(one/zero), testing::KilledBySignal(SIGABRT), "converted to an integer \\(no NaN was made\\)");
+}
+
+TEST(FPTrap, AnOpenMPWorkerTraps)
+{
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_EXIT(MakeANaNOnAnOpenMPWorker(), testing::KilledBySignal(SIGABRT), "SIGFPE, FE_INVALID");
+}
+
+TEST(FPTrap, AnOpenBLASWorkerTraps)
+{
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_EXIT(MakeANaNOnAnOpenBLASWorker(), testing::KilledBySignal(SIGABRT), "SIGFPE, FE_INVALID");
 }
 
 TEST(FPTrap, QuietOperationsAndInfinitiesDoNotTrap)
 {
-    if (!qchem::FPTrapArmed()) GTEST_SKIP() << "the NaN trap is not armed in this tree (only QCHEM_FPTRAP / RelChecked arms it)";
+    ASSERT_TRUE(qchem::FPTrapArmed());
     const double n=quietNaN;
     EXPECT_TRUE(std::isnan(n));
     EXPECT_FALSE(n==n);
@@ -52,7 +102,7 @@ TEST(FPTrap, QuietOperationsAndInfinitiesDoNotTrap)
 
 TEST(FPTrap, SuspendedLetsANaNThroughThenRearms)
 {
-    if (!qchem::FPTrapArmed()) GTEST_SKIP() << "the NaN trap is not armed in this tree (only QCHEM_FPTRAP / RelChecked arms it)";
+    ASSERT_TRUE(qchem::FPTrapArmed());
     {
         qchem::FPTrapSuspended s("the canary: a deliberate 0/0 inside the suspension");
         EXPECT_FALSE(qchem::FPTrapArmed());

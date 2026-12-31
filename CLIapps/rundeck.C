@@ -29,7 +29,6 @@ import qchem.Deck;
 import qchem.RunControlOS;   // RunControlOS: runctl, the signals, the heartbeat
 import qchem.Environment;   // RetiredEnvironmentSet / WarnRetiredEnvironment (D-ENV step 6a)
 import qchem.Reporting;     // report::Run: the driver opens the run the deck is read in
-import qchem.FPTrap;        // the NaN trap: armed once, here, in a QCHEM_FPTRAP tree (doc/Records/FPTrap.md)
 
 extern char** environ;
 
@@ -58,7 +57,6 @@ int main(int argc, char** argv)
     namespace fs=std::filesystem;
     try
     {
-        qchem::InstallFPTrap("rundeck");   // QCHEM_FPTRAP (RelChecked): making a NaN aborts with a backtrace; a no-op in any other tree
         std::string deckPath, out=".", version="unversioned", controlDir; bool check=false, resolved=false;
         std::vector<std::string> sets;
         for (int i=1; i<argc; ++i)

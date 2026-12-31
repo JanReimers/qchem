@@ -403,7 +403,7 @@ factory installs such an answer on each reduced mesh when it makes it.  The mesh
 | `Mesh/Mesh.C`, `Imp/` | stays; loses `Forces` and `InstallForces` | M4 |
 | `Mesh/FoldedMesh.C`, `Internal/FoldedMesh.C` | gone: the averages to qcSymmetry, the reduced mesh to `MeshPerGroup` | averages 3a, the rest M4 |
 | `Mesh/SiteMultipoles.C`, `Imp/` | stays; the average to qcSymmetry | M1 |
-| `Mesh/CoulombOperator.C`, `Internal/RadialPoissonCoulomb.C`, `Internal/Imp/FoldedCoulomb.C` | stay; plain numbers instead of a `FoldedMesh` | M1, M4 |
+| `Mesh/CoulombOperator.C`, `Internal/RadialPoissonCoulomb.C`, `Internal/Imp/CoulombOnRepresentatives.C` (was `FoldedCoulomb.C`) | stay; plain numbers instead of a `FoldedMesh` (M1, built) | M1, M4 |
 | all other files of qcMesh, qcStructure, qcSymmetry | stay | |
 | `MolecularPointGroupSource` (`Calculation/Imp/MoleculeSetup.C`), `InvariantOnly` (`TermFactories.C`) | gone, with `SymmetrySource` | M2 |
 | Tests: `BeckeMeshUT`, `MolecularMeshTests`, `SymmetrizeMeshUT`, `SitePartitionUT`, `PointSetUT`, and the mesh parts of `ImpositionUT` and `SymmetrySnapUT` | a new `UTMeshFactory` | M3 |
@@ -413,7 +413,7 @@ factory installs such an answer on each reduced mesh when it makes it.  The mesh
 
 | | Landing | Arrow that goes | Numbers | Hub |
 |---|---|---|---|---|
-| M1 | the average of the multipoles into qcSymmetry | | last digits at most | none |
+| M1 | the average of the multipoles into qcSymmetry.  **Built** (ec547e0a1): `SymmetryRelatedAtoms::MakeExpansionAverage` and `MakeCoulombOnRepresentatives` | | last digits at most | none |
 | M2 | 3b in its new form: a record with two groups, `SymmetrySource` out.  `MeshFactory.C`'s `FoldOrbits` then sorts the points with the group it is handed; today it calls `cell.DetectSymmetry(ops, infinity)` just to have a group that can sort | | none move | none |
 | M3 | the new library.  Files move, no code changes | **qcStructure → qcMesh** | none move | none |
 | M4 | `FoldedMesh` out, `MeshPerGroup` in, `Forces` off the mesh.  This is the start of R5, or of the crystals' own groups if they come first | **qcMesh → qcSymmetry** | last digits | `Fit_Types` |

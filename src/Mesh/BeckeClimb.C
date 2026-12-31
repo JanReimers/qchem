@@ -32,6 +32,15 @@ import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY ste
 export namespace qchem::qcMesh
 {
 
+//! \brief \a num / \a den for two differences (both >= 0) as a step reports it: infinite over a zero \a den, and 0 for 0/0, two rungs that saw no
+//! change.  The floor matters although the branch excludes 0: the optimizer divides first and discards after, and a discarded 0/0 still trips
+//! the NaN trap (doc/Records/FPTrap.md).
+inline double BeckeRatio(double num, double den)
+{
+    if (den>0.0) return num/std::max(den, std::numeric_limits<double>::min());
+    return num>0.0 ? std::numeric_limits<double>::infinity() : 0.0;
+}
+
 //! \brief THE MODEL: a rung's own error from its difference to the rung above, \a d, and the axis's previous difference \a dBelow.  If the
 //! differences fall geometrically with ratio r = d/dBelow < 1, the rung's error is the whole tail d/(1 - r).  No \a dBelow (the axis's first
 //! measurement), or r >= 1 (not converging), gives d itself: the next rung measures again.  TWO KNOWN PROPERTIES (unit-tested, kept as the
@@ -43,7 +52,8 @@ export namespace qchem::qcMesh
 //! MEASURES its ratio one rung past instead (\c BeckeLookAheadEstimate).
 inline double BeckeTailEstimate(double d, std::optional<double> dBelow)
 {
-    if (dBelow && d<*dBelow) return d/(1.0-d/(*dBelow));
+    const double below=dBelow.value_or(0.0);   // read once: the unset optional's bytes used to reach the division the optimizer moved up
+    if (d<below) return d/(1.0-BeckeRatio(d, below));
     return d;
 }
 
@@ -59,7 +69,7 @@ inline double BeckeTailEstimate(double d, std::optional<double> dBelow)
 //! above is not exact.  No calibrated factor: \f$r\f$ is measured.  \c ClimbBeckeLadder reports \f$d_1\f$, \f$d_2\f$, \f$r\f$ and this.
 inline double BeckeLookAheadEstimate(double d1, double d2)
 {
-    if (d2<d1) return d1/(1.0-d2/d1);
+    if (d2<d1) return d1/(1.0-BeckeRatio(d2, d1));
     return std::numeric_limits<double>::infinity();
 }
 
@@ -78,7 +88,7 @@ inline double BeckeChainEstimate(const std::vector<double>& d)
     double measured=0.0;
     for (size_t k=0;k+1<d.size();++k)
     {
-        if (d[k+1]<d[k]) return measured+d[k]/(1.0-d[k+1]/d[k]);
+        if (d[k+1]<d[k]) return measured+d[k]/(1.0-BeckeRatio(d[k+1], d[k]));
         measured+=d[k];
     }
     return std::numeric_limits<double>::infinity();

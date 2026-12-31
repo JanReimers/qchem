@@ -482,5 +482,7 @@ mended.
 | `CharacterTable`, `AbelianGroup`, `PointGroup`, `SALC` | leave alone now | R1, R2 |
 | `SymOp`, `Spin`, `Factory`, `OperationRep`, `BlochOperationRep`, `BandPathHPKOT` | stay | |
 
-**Order I propose**: first the small ones that need no design and move no number (the three imports, `Labels`, `UnitQN`, `Generator`, `BZReduction`), as one round; then `SphericalSpinor` and the two rotation classes; then `SpaceGroup`, which needs a
-design and your reading.  Imports removed from interfaces touch qcBasisSet, qcHamiltonian and qcChargeDensity, so that round is agreed with lane S first.
+**Decided** (user, 2026-12-30: *"Yes, all of them"*, to: *"Shall lane B do the small qcSymmetry clean-ups as the first review round"*).  After M1 to M3: the three imports go; `Labels`, `UnitQN` and `Generator` become Internal;
+`BZReduction` is split.
+
+**Not decided**: `SphericalSpinor` and the two rotation classes, proposed next; then `SpaceGroup`, which needs a design and the user's reading.  The imports and `UnitQN` touch qcBasisSet, qcHamiltonian and qcChargeDensity: agree the files with lane S first.

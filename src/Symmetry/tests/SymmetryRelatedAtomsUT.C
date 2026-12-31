@@ -127,6 +127,85 @@ TEST(SymmetryRelatedAtoms, TheAverageHasTheSymmetryAndKeepsWhatHasIt)
     EXPECT_THROW(nh3->Average(wrong), std::invalid_argument);
 }
 
+namespace
+{
+//! Harmonics to l = 2 in an order, with signs and with lengths that no library here uses: the average must work in the caller's own.
+rvec_t OddHarmonics(const rvec3_t& u)
+{
+    return rvec_t{0.5,  u.x, -2.0*u.z, u.y,  u.x*u.y, -u.y*u.z, 3.0*u.z*u.z-1.0, 0.3*u.x*u.z, u.y*u.y-u.x*u.x};
+}
+//! Two rows of coefficients per atom, all different.
+Symmetry::SymmetryRelatedAtoms::expansions_t Coefficients(size_t nAtoms)
+{
+    Symmetry::SymmetryRelatedAtoms::expansions_t c(nAtoms, std::vector<double>(18));
+    for (size_t a=0;a<nAtoms;a++) for (size_t i=0;i<18;i++) c[a][i]=std::sin(1.0+3.7*a+1.3*i);
+    return c;
+}
+double ValueAt(const std::vector<double>& c, size_t row, const rvec3_t& u)
+{
+    const rvec_t y=OddHarmonics(u);
+    double f=0; for (size_t i=0;i<9;i++) f+=c[9*row+i]*y[i];
+    return f;
+}
+}
+
+//! The definition, with no matrix in it: the averaged expansion about an atom has, in the direction u, the mean of what the expansions about its images have in the rotated directions.
+TEST(SymmetryRelatedAtoms, TheAverageOfExpansionsIsTheMeanOfTheirValues)
+{
+    for (const StructureSymmetryPtr& atoms : {Find(Ammonia()), Find(Diamond()), Find(Hcp())})
+    {
+        const auto before=Coefficients(atoms->NumAtoms());
+        auto after=before;
+        const auto average=atoms->MakeExpansionAverage(2, OddHarmonics);
+        average(after);
+        double moved=0;
+        for (size_t a=0;a<atoms->NumAtoms();a++)
+            for (size_t row=0;row<2;row++)
+                for (const rvec3_t& v : {rvec3_t(1,2,3), rvec3_t(-2,0.3,1), rvec3_t(0.1,-1,0.4)})
+                {
+                    const rvec3_t u=v/norm(v);
+                    double mean=0;
+                    for (size_t k=0;k<atoms->NumOps();k++) mean+=ValueAt(before[atoms->ImageOf(k,a)], row, atoms->Rotations()[k]*u)/double(atoms->NumOps());
+                    EXPECT_NEAR(ValueAt(after[a], row, u), mean, 1e-13) << "atom " << a << " row " << row;
+                    moved=std::max(moved, std::abs(mean-ValueAt(before[a], row, u)));
+                }
+        EXPECT_GT(moved, 0.1);
+        auto twice=after;
+        average(twice);
+        for (size_t a=0;a<atoms->NumAtoms();a++) for (size_t i=0;i<18;i++) EXPECT_NEAR(twice[a][i], after[a][i], 1e-13) << "what has the symmetry stays";
+    }
+}
+
+//! The part with l = 1 is a vector, so its average is that of the forces.
+TEST(SymmetryRelatedAtoms, TheAverageOfTheLinearTermsIsThatOfVectors)
+{
+    const auto nh3=Find(Ammonia());
+    rvec3vec_t g(4);
+    Symmetry::SymmetryRelatedAtoms::expansions_t c(4, std::vector<double>(4,0.0));
+    for (size_t a=0;a<4;a++) {g[a]=rvec3_t(0.3+a, -0.7*a*a, 0.1-a); c[a]={2.0+a, g[a].x, g[a].y, g[a].z};}
+    nh3->Average(g);
+    nh3->MakeExpansionAverage(1, [](const rvec3_t& u){return rvec_t{1.0, u.x, u.y, u.z};})(c);
+    for (size_t a=0;a<4;a++) EXPECT_NEAR(norm(rvec3_t(c[a][1],c[a][2],c[a][3])-g[a]), 0.0, 1e-13) << "atom " << a;
+    EXPECT_NEAR(c[0][0], 2.0, 1e-14);
+    for (size_t a=1;a<4;a++) EXPECT_NEAR(c[a][0], 4.0, 1e-14) << "the mean of the three H atoms";
+}
+
+TEST(SymmetryRelatedAtoms, TheAverageOfExpansionsRefusesWhatDoesNotFit)
+{
+    const auto nh3=Find(Ammonia());
+    const auto average=nh3->MakeExpansionAverage(2, OddHarmonics);
+    auto three=Coefficients(3), part=Coefficients(4), uneven=Coefficients(4);
+    for (auto& c : part) c.resize(17);
+    uneven[2].resize(9);
+    EXPECT_THROW(average(three),  std::invalid_argument) << "one expansion per atom";
+    EXPECT_THROW(average(part),   std::invalid_argument) << "whole rows";
+    EXPECT_THROW(average(uneven), std::invalid_argument) << "the same rows for every atom";
+    EXPECT_THROW((void)nh3->MakeExpansionAverage(1, OddHarmonics),  std::invalid_argument) << "nine harmonics are not four";
+    EXPECT_THROW((void)nh3->MakeExpansionAverage(-1, OddHarmonics), std::invalid_argument);
+    EXPECT_THROW((void)nh3->MakeExpansionAverage(1, [](const rvec3_t& u){return rvec_t{1.0, u.x, u.y*u.y, u.z};}), std::logic_error) << "not closed under a rotation";
+    EXPECT_THROW((void)nh3->MakeExpansionAverage(1, [](const rvec3_t& u){return rvec_t{1.0, u.x, u.x, u.z};}),     std::logic_error) << "two alike";
+}
+
 //! LargestMiss measures moved atoms against the images of the unmoved ones: in bohr, and across the cell's faces.
 TEST(SymmetryRelatedAtoms, LargestMissOfMovedAtoms)
 {

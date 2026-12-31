@@ -740,15 +740,14 @@ else()
     set(CMAKE_CXX_FLAGS_RELEASE "${QCHEM_RELEASE_CODEGEN} -g -fno-omit-frame-pointer -DNDEBUG")
 endif()
 set(CMAKE_CXX_FLAGS_DEBUG   "-g -O0")
-# THE NaN TRAP (QCHEM_FPTRAP; user 2026-12-20: "Is there a way to have any and all nans to just throw?"; recipe doc/Records/FPTrap.md).
-# ON in the RelChecked tree, off elsewhere (flipped ON with the fixes that made the RelChecked short tier trap-free, controller 2026-12-20).
-# The mains arm FE_INVALID (qchem.FPTrap), so the instruction that MAKES a NaN raises SIGFPE
-# and the handler prints a backtrace.  It changes NO codegen: the tree keeps clang's default -ffp-exception-behavior=ignore.  maytrap
-# (which stops the optimizer computing a lane it then discards) was tried first and REFUSED by Enzyme: it turns every FP op into a
+# THE NaN TRAP IS ALWAYS ON, in every tree and every executable (user 2026-12-30: "we desire 0 nans anywhere, they are like poison";
+# recipe doc/Records/FPTrap.md).  There is no option: QCHEM_FPTRAP (2026-12-20, ON in RelChecked only) is retired.  FPTrapArm.C is linked
+# into every executable at the end of this file.  It changes NO codegen: the tree keeps clang's default -ffp-exception-behavior=ignore.
+# maytrap (which stops the optimizer computing a lane it then discards) was tried first and REFUSED by Enzyme: it turns every FP op into a
 # constrained intrinsic, which Enzyme at the pin cannot differentiate, and an Enzyme TU inherits it from every BMI it imports (qchem.Types'
 # Vector3D in BeckePartition), so no per-file exemption works.  So a trap in code that guards the NaN (`x>0 ? sqrt(x) : 0`, vectorized
 # with both arms computed) is a CODEGEN false positive, recognised by reading the guard at the site (doc/Records/FPTrap.md).
-option(QCHEM_FPTRAP "Arm the hardware NaN trap (FE_INVALID -> SIGFPE + backtrace) in the test mains and rundeck" ${QCHEM_RELCHECKED})
+unset(QCHEM_FPTRAP CACHE)   # an old tree's cached choice, which nothing reads now
 
 # A class that marks SOME overrides `override` and leaves others unmarked is an ERROR (user ruling 2026-11-19, lane H's
 # warning cleanup).  clang raises -Winconsistent-missing-override only then, and in a module interface it is re-reported by
@@ -967,3 +966,54 @@ if(qchem_unbuilt)
     message(FATAL_ERROR "These executables are not built by allTests, so no sweep or landing would ever compile them: ${qchem_unbuilt}.  "
         "Add each to the add_dependencies list of allApps, allBenches or allTests in the root CMakeLists.txt (the rule beside this check).")
 endif()
+
+# THE WALK ITSELF IS CHECKED: an executable target anywhere else in this source tree (a new top-level folder, pybind/) would escape both the
+# check above and the NaN trap below, so configure STOPS on one.  Third-party sources live outside the tree or under the build directory.
+function(qchem_all_targets_under dir out)
+    set(found "")
+    cmake_path(IS_PREFIX PROJECT_BINARY_DIR "${dir}" NORMALIZE isBuild)
+    cmake_path(IS_PREFIX PROJECT_SOURCE_DIR "${dir}" NORMALIZE isOurs)
+    if(isOurs AND NOT isBuild)
+        get_property(targets DIRECTORY ${dir} PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(t IN LISTS targets)
+            get_target_property(type ${t} TYPE)
+            if(type STREQUAL "EXECUTABLE")
+                list(APPEND found ${t})
+            endif()
+        endforeach()
+    endif()
+    get_property(subdirs DIRECTORY ${dir} PROPERTY SUBDIRECTORIES)
+    foreach(d IN LISTS subdirs)
+        qchem_all_targets_under(${d} sub)
+        list(APPEND found ${sub})
+    endforeach()
+    set(${out} ${found} PARENT_SCOPE)
+endfunction()
+qchem_all_targets_under(${PROJECT_SOURCE_DIR} qchem_missed)
+if(qchem_missed)
+    list(REMOVE_ITEM qchem_missed ${qchem_all_exes})
+endif()
+if(qchem_missed)
+    message(FATAL_ERROR "These executables are outside the folders the walk covers, so they would run without the NaN trap: ${qchem_missed}.  "
+        "Add their folder to the walk's list (src IntegrationTests CLIapps) in the root CMakeLists.txt.")
+endif()
+
+# THE NaN TRAP, ARMED IN EVERY EXECUTABLE THE WALK ABOVE FOUND (doc/Records/FPTrap.md): a new program gets it with no line of its own.
+# An object, not a library: the linker drops an archive member nobody names.  qchem_py is a shared module, which cannot carry it.
+set(qchem_program_files "")
+foreach(e IN LISTS qchem_all_exes)
+    target_sources(${e} PRIVATE $<TARGET_OBJECTS:qcFPTrapArm>)
+    string(APPEND qchem_program_files "$<TARGET_FILE:${e}>\n")
+endforeach()
+add_dependencies(allTests qcFPTrapCanary)
+file(GENERATE OUTPUT ${PROJECT_BINARY_DIR}/fptrap-programs.txt CONTENT "${qchem_program_files}")
+# The audits: every program makes a NaN and must die by the trap; ITMain and rundeck do it AFTER their own main too; and no source outside
+# the trap's own touches the FP mask.
+add_test(NAME FPTrapAudit.EveryProgramIsArmed COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-fptrap programs
+    ${PROJECT_BINARY_DIR}/fptrap-programs.txt $<TARGET_FILE:qcFPTrapCanary>)
+add_test(NAME FPTrapAudit.ITMainEndsArmed COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-fptrap after
+    $<TARGET_FILE:qcFPTrapCanary> $<TARGET_FILE:ITMain> --gtest_list_tests)
+add_test(NAME FPTrapAudit.RundeckEndsArmed COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-fptrap after
+    $<TARGET_FILE:qcFPTrapCanary> $<TARGET_FILE:rundeck> ${PROJECT_SOURCE_DIR}/decks/Si_diamond_inline.json
+    --out ${PROJECT_BINARY_DIR}/fptrap-rundeck)
+add_test(NAME FPTrapAudit.NoSourceTouchesTheMask COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-fptrap source ${PROJECT_SOURCE_DIR})

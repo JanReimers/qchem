@@ -5,7 +5,7 @@
     scripts/fptrap-symbolize --frames 8 LOG                                              # deeper stacks per site
     scripts/fptrap-symbolize --per-test LOG                                              # one stack per test instead
 
-A QCHEM_FPTRAP tree's handler prints `[FP trap] frame <object>(<symbol>+<offset>) [<address>]` per frame (an unexported symbol, which is
+The trap's handler prints `[FP trap] frame <object>(<symbol>+<offset>) [<address>]` per frame (an unexported symbol, which is
 every symbol of the static libqchem, prints as `(+<offset>)`).  This resolves each frame with llvm-symbolizer (function, file:line,
 inlined frames expanded), drops the handler and the kernel's signal trampoline, and groups the tests by the FIRST frame left: the
 instruction that made the NaN (or compared one).  A third-party first frame (libm, libxc, OpenBLAS) is listed with the first qchem
@@ -15,6 +15,7 @@ stderr capture (one anonymous run).
 import argparse, collections, os, re, shutil, subprocess, sys
 
 FRAME = re.compile(r"\[FP trap\] frame (?P<obj>[^(\s]+)\((?P<sym>[^)+]*)\+?(?P<off>0x[0-9a-fA-F]+)?\) \[(?P<addr>0x[0-9a-fA-F]+)\]")
+SITE = re.compile(FRAME.pattern.replace("frame", "site", 1))
 TESTING = re.compile(r"^\s*\d+/\d+ Testing: (\S+)")
 KIND = re.compile(r"\[FP trap\] SIGFPE, (\S+?):")
 
@@ -25,17 +26,21 @@ def symbolizer():
 
 def parse(path):
     """Yield (test, kind, [frame dicts]) per trap in the log."""
-    test, kind, frames, inTrap = "(run)", "?", [], False
+    test, kind, frames, inTrap, site = "(run)", "?", [], False, None
     for line in open(path, errors="replace"):
         m = TESTING.match(line)
         if m: test = m.group(1)
         m = KIND.search(line)
-        if m: kind, frames, inTrap = m.group(1), [], True; continue
+        if m: kind, frames, inTrap, site = m.group(1), [], True, None; continue
         if inTrap:
             m = FRAME.search(line)
             if m: frames.append(m.groupdict()); continue
-            if "[FP trap] end" in line: yield test, kind, frames; inTrap = False
+            m = SITE.search(line)
+            if m: site = m.groupdict(); continue
+            if "[FP trap] end" in line: yield test, kind, frames or ([TRAMPOLINE, site] if site else []); inTrap = False
 
+# a trap while the libraries load has no backtrace, only its site: stack() drops everything up to the trampoline, so it gets one
+TRAMPOLINE = {"obj": "libc.so", "sym": "", "off": None, "addr": "0x0"}
 SNAPSHOT = re.compile(r"^.*/snapshots/[^/]+/")
 
 class Resolver:

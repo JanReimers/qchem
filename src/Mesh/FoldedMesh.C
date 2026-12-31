@@ -111,6 +111,8 @@ public:
     rvec_t CopyOut(const rvec_t& repValues) const;
     //! The full-mesh index of each representative, in \c MakeRepresentativeMesh order.  Empty with no fold.
     const std::vector<size_t>& RepresentativeIndices() const [[clang::lifetimebound]];
+    //! For every mesh point, the full-mesh index of its representative.  With no fold every point represents itself.
+    std::vector<size_t> RepresentativeOfEach() const;
     //! \brief The REPRESENTATIVES AS A QUADRATURE: \c MakeRepresentativeMesh with no fold (nothing is left to star-average), holding
     //! THIS folded mesh as its \c Parent -- what a geometry derivative on it needs (the full mesh's weight response, the related atoms).
     FoldedMesh MakeRepresentatives() const;
