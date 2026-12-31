@@ -24,7 +24,7 @@ import qchem.BasisCoverage;                    // RequireBasisCovers: a basis la
 import qchem.PPBasisCorePolicy;                // ReportPPBasisCoreMismatch: a basis describing the core its PP removed (WARN)
 import qchem.BasisTrimPolicy;                  // JudgeStatedTrim, JudgeAutoTrimCut: no trim empties an occupied channel
 import qchem.BasisKindPolicy;                  // JudgeBasisKind: the KIND the basis file states, judged against the run
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4); kMeshGeometryTol
+import qchem.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4); kMeshGeometryTol
 import qchem.Lattice_3D.SymmetrySnap; // SnapToSpaceGroup: the symmetry snap policy
 import qchem.Lattice_3D.Imposition;    // WhyNotSubgroupOf: a stated subgroup (policy ImposedGroup)
 import qchem.Symmetry.Molecule.AbelianGroup;   // AbelianOpsInFrame, IsAbelianGroupName: a stated subgroup's ops

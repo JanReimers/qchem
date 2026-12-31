@@ -17,7 +17,7 @@ import qchem.Structure;            // Structure
 import qchem.Hamiltonian.Model;    // Hamiltonian::Model
 export import qchem.Symmetry.Spin; // SpinGroup -- the imposed spin subgroup, a RunOptions field
 import qchem.Mesh;                 // qcMesh::MeshParams (the DFT integration grid)
-export import qchem.Mesh.Maker;    // qcMesh::MeshMaker: a geometry point carries the maker over its own structure (V-MESH-FACTORY)
+export import qchem.MeshFactory.Maker;    // qcMesh::MeshMaker: a geometry point carries the maker over its own structure (V-MESH-FACTORY)
 import qchem.ChargeDensity.Seed;   // SeedStrategy
 import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSet::Gaussian::Angular -- the ONE angular option, shared with SolidSetup
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type (the resolved accelerator)
@@ -116,8 +116,8 @@ struct MoleculeSetup : Setup
         //! subgroup H of the point's OWN point group (the abelian subgroup the SALC blocking uses), so a step that breaks a mirror gets the
         //! smaller group at that point; the density averaged over H's orbits only when the run imposes symmetry.  \c NoSymmetry for a run
         //! that builds no XC mesh, a C1 molecule (it stays in the lab frame, D3), a recipe whose angular rule cannot carry H, or a geometry
-        //! that carries H only to the detection tolerance, not to \c kMeshGeometryTol.  Never null.
-        std::shared_ptr<const qcMesh::SymmetrySource> meshSymmetry;
+        //! that carries H only to the detection tolerance, not to \c kMeshGeometryTol.
+        qcMesh::MeshSymmetry meshSymmetry;
     };
     Point MakePoint() const;                                //!< at the reference geometry
     Point MakePoint(const std::vector<rvec3_t>& R) const;   //!< the reference's sites moved to \a R (one position per atom, atom order)
@@ -138,7 +138,7 @@ private:
     PointBuilder itsPointBuilder;
     //! The policy MeshSymmetry at one point (see \c Point::meshSymmetry); \a report files the policy row (the reference point; a later
     //! point reports only when its group differs from the reference's).
-    std::shared_ptr<const qcMesh::SymmetrySource> MeshSymmetryAt(const Structure& point, bool report) const;
+    qcMesh::MeshSymmetry MeshSymmetryAt(const Structure& point, bool report) const;
     std::string itsMeshGroup;   //!< the reference point's mesh group, as MeshSymmetryAt last reported it (a later point's comparison)
     //! The structure-neutral body of \c Resolve, once the typed door has stored \c structure and \c itsPointBuilder in \a s.
     static std::shared_ptr<const MoleculeSetup> Decide(std::shared_ptr<MoleculeSetup> s, const RunOptions& asked, const AcceleratorOptions& acc);

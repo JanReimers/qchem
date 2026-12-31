@@ -20,7 +20,7 @@ import qchem.BasisSet.Lattice.BasisSet;            // VetStageTrim, GPWFactory, 
 import qchem.BasisSet.Internal.BasisSetImp;        // BasisSetImp<dcmplx>::GetChild (tests may cheat)
 import qchem.LASolver;                             // PivotedCholeskyDrops(S, tol)
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 
 using namespace qchem;
 using BasisSet::Real_BS;

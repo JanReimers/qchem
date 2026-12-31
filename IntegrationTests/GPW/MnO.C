@@ -37,6 +37,7 @@ import qchem.Constants;   // π
 import qchem.SCFCap;                             // IterationBudget: the convergence PANEL's budget (doc/SCFRobustnessPlan.md §4)
 import qchem.UnitCell;                           // UnitCell, FCCUnitCell
 import qchem.Matrix3D;                           // Matrix3D<double> (the rhombohedral AFM-II cell matrix)
+import qchem.Lattice_3D.Imposition;              // CrystalImposition (the groups of the mesh and of the density)
 import qchem.Lattice_3D;                         // Lattice_3D
 import qchem.BasisSet;                           // Complex_BS, Real_BS
 import qchem.BasisSet.Orbital_1E_IBS;            // Complex_OIBS (the overlap-spectrum diagnostic)
@@ -76,7 +77,7 @@ import qchem.BasisSet.GMap;              // PairProjection<dcmplx> (the collocat
 import qchem.ChargeDensity.SeedCD;              // PolarizedSeedCD (the raw spin-SAD seed, for the sublattice gate)               // IrrepCD_Factory/PolarizedCD_Factory (fixed-density probe)
 import qchem.Pseudopotential.GTH_Potentials;      // GetGTH, GTH_PP (the PP model, for the matrix-trace probe)
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
@@ -345,7 +346,7 @@ TEST(GPW_MnO, Γ_Becke_Pol_SeedVxcMirror)
 // imposed MnO basis must star-average the channel pair under the Shubnikov group -- keeping the AFM
 // staggering EXACTLY mirror-symmetric -- where the grey average would erase it.  Chain under test:
 // MagneticDecoration (the seed's own species rule) -> GPWParams::siteSpins -> the factory's Shubnikov
-// resolution -> the cell's MeshMaker under the imposition as SymmetrySource (was MakeXCQuadrature: the imposition's site-adapted invariant mesh + fold + sigma tags + flip-fixed zero
+// resolution -> the cell's MeshMaker under the imposition's groups (its site-adapted invariant mesh + fold + sigma tags + flip-fixed zero
 // flags) -> SinglesDensitySampler::RhoPol's (rho,m) split.
 TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
 {
@@ -366,11 +367,11 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     // The magnetically IMPOSED GPW basis (coarse everything: this gate tests symmetry, not accuracy).
     std::unique_ptr<Complex_BS> bs(L3::GPWFactory(lat, MakeBasisLowQ(cell, BasisSetData::VALENCE_LOWQ_SR), MakeMeshMaker(lat.GetUnitCell()),
         L3::GPWParams{.densityEcut=8.0, .imposeSymmetry=true, .siteSpins=spins, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()}));
-    const auto& imposed=dynamic_cast<const qcMesh::SymmetrySource&>(*bs->GetImposition());
-    BasisSet::FitQuadrature q = MakeMeshMaker(lat.GetUnitCell())->Make(qcMesh::BeckeXCParams(20, -1.0, 11), imposed);
+    const auto& imposed=dynamic_cast<const CrystalImposition&>(*bs->GetImposition());
+    BasisSet::FitQuadrature q = MakeMeshMaker(lat.GetUnitCell())->Make(qcMesh::BeckeXCParams(20, -1.0, 11), {.mesh=imposed.meshGroup, .density=imposed.averagedGroup});
     ASSERT_EQ(q.NumSpinOps(), 24u) << "the Shubnikov group of the AFM-II cell has 24 ops (12+12)";
     size_t nFlip=0;
-    std::vector<Symmetry::SymOp> greyOps=imposed.MeshOps();
+    std::vector<Symmetry::SymOp> greyOps=lat.ShubnikovOps(spins);
     for (Symmetry::SymOp& op : greyOps) if (op.sigma==Symmetry::SpinAction::Flip) {nFlip++; op.sigma=Symmetry::SpinAction::None;}
     EXPECT_EQ(nFlip, 12u);
 
@@ -448,7 +449,8 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedReadsTheStatedOrdering)
     auto st=lat.GetStructure();
     std::unique_ptr<Complex_BS> bs(L3::GPWFactory(lat, MakeBasisLowQ(spinless, BasisSetData::VALENCE_LOWQ_SR), MakeMeshMaker(lat.GetUnitCell()),
         L3::GPWParams{.densityEcut=8.0, .imposeSymmetry=true, .siteSpins=stated, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()}));
-    BasisSet::FitQuadrature q = MakeMeshMaker(lat.GetUnitCell())->Make(qcMesh::BeckeXCParams(20, -1.0, 11), dynamic_cast<const qcMesh::SymmetrySource&>(*bs->GetImposition()));
+    const auto& imposed=dynamic_cast<const CrystalImposition&>(*bs->GetImposition());
+    BasisSet::FitQuadrature q = MakeMeshMaker(lat.GetUnitCell())->Make(qcMesh::BeckeXCParams(20, -1.0, 11), {.mesh=imposed.meshGroup, .density=imposed.averagedGroup});
     ASSERT_EQ(q.NumSpinOps(), 24u) << "the stated ordering imposes the Shubnikov group whatever the cell's own spins";
 
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);

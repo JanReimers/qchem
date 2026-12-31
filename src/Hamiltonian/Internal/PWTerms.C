@@ -26,7 +26,6 @@ import qchem.Hamiltonian.Internal.ExFunctional; // the LDA functional the XC ter
 import qchem.Hamiltonian.Types;                 // cobs_t
 import qchem.Structure;
 import qchem.Mesh;                              // qcMesh::Mesh/MeshParams (the XC quadrature the terms integrate on)
-import qchem.Symmetry.Lattice_3D.Fold;          // Fold + SymmetrizeValues (the Becke rho star-average, §6a W1)
 import qchem.Symmetry.Irrep;                    // Irrep: the Phi-table key (spatial block identity)
 import qchem.Symmetry.BlockedMatrix;            // tBlockedMatrix: the NL per-l diagnostic blocks (DM_ContractBlocks)
 

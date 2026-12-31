@@ -39,6 +39,7 @@
 import qchem.Tests.PW_Fields;                       // LooseBlocks: the orbital set of a hand-built block
 import qchem.Structure;
 import qchem.Lattice_3D;
+import qchem.Lattice_3D.Imposition;   // CrystalImposition: the groups of the run's mesh and density
 import qchem.BasisSet;
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.BasisSet.Radial.Factory;
@@ -57,13 +58,14 @@ import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform: the pair
 import qchem.Symmetry.Factory;                    // BlochFactory (the Γ irrep of the δ basis)
 import qchem.ChargeDensity.DensitySampler;        // MakeDensitySampler: the strategy chosen by capability
 import qchem.Symmetry.Group;                       // Forces / TranslationGroup (Group face step 3a)
+import qchem.Symmetry.Internal.Generator;   // Generator: one operation or a family, to ask a group about
 import qchem.ChargeDensity.Imp.IrrepCD;           // PeriodicIrrepCD
 import qchem.Blocked_CD;                         // tBlocked_CD<dcmplx>
 import qchem.Types;
 import qchem.Blaze;                                // D + s*Delta, rvec_t *= (the A1 Pρ derivative gate)
 import qchem.Reporting;                            // the I3 cell's health entry (xcFitAtPoints)
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS;     // plane-wave orbitals: the ball's exact cell (the certificate gate)
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
@@ -359,11 +361,11 @@ TEST(VxcProductSpace, TheProductionsBuildTheOneTerm)
             ? BasisSet::Lattice::GPWFactory(lat, mol, MakeMeshMaker(lat.GetUnitCell()), {.densityEcut=8.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()})
             : BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
         Hamiltonian::CoulombFitSlot<dcmplx> coulombFit;
-        // What the solid facade hands: the cell's maker, and the GPW basis's imposition as the source (none on plane waves).
-        const qcMesh::NoSymmetry none;
-        const auto* imposed=dynamic_cast<const qcMesh::SymmetrySource*>(bs->GetImposition());
+        // What the solid facade hands: the cell's maker, and the groups of the GPW basis's imposition (none on plane waves).
+        const auto* imposition=dynamic_cast<const CrystalImposition*>(bs->GetImposition());
+        const qcMesh::MeshSymmetry symmetry=imposition ? qcMesh::MeshSymmetry{.mesh=imposition->meshGroup, .density=imposition->averagedGroup} : qcMesh::NoSymmetry();
         std::unique_ptr<Hamiltonian::cHamiltonian> ham(Hamiltonian::Factory(SpinGroup::UnPolarized, lat.GetStructure(), bs.get(), coulombFit, 4.0,
-            Pseudopotential::PseudopotentialSet::Get("gth-lda-valence"), mesh, *MakeMeshMaker(lat.GetUnitCell()), imposed ? *imposed : static_cast<const qcMesh::SymmetrySource&>(none), Hamiltonian::XCRoute(fit), {}, {}, {}).hamiltonian);
+            Pseudopotential::PseudopotentialSet::Get("gth-lda-valence"), mesh, *MakeMeshMaker(lat.GetUnitCell()), symmetry, Hamiltonian::XCRoute(fit), {}, {}, {}).hamiltonian);
         EXPECT_TRUE(HoldsTheOneTerm(*ham)) << name;
     }
 }

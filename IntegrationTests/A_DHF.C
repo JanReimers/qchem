@@ -20,7 +20,7 @@ import qchem.Mesh;                  // qcMesh::Mesh / MeshParams
 import qchem.Symmetry.Atom.Spherical;    // Symmetry::Atom::Getκ (pick p1/2 vs p3/2)
 import qchem.Symmetry.Spin;         // Spin
 import qchem.Types;                 // Vector3D
-import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
 import qchem.Policy;                  // policy::Rows: the MinimumCheck row (M7)
 import qchem.Reporting;               // report::Run, CurrentRunReport
 import qchem.Tests.AtomHarness;      // HydrogenicIon, DiracLevel_*, the DE1/DHF cases and fixtures, IntegrateAgainstHydrogenic

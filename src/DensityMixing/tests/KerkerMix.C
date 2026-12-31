@@ -29,7 +29,7 @@ import qchem.ReciprocalLattice;             // ReciprocalLattice, GetReciprocalL
 import qchem.Mesh;                          // qcMesh::MeshParams (the fit factories' argument)
 import qchem.Types;                         // dcmplx, ivec3_t, rvec3_t
 import qchem.BasisSet.Orbital_DFT_IBS;      // Orbital_DFT_IBS<dcmplx> (the PW block the accepted-lineage leaves sit on)
-import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;

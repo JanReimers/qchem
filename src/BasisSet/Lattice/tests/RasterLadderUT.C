@@ -18,7 +18,7 @@ import qchem.BasisSet.Lattice.BasisSet;            // GPWFactory, GPWParams, Emi
 import qchem.Pseudopotential.GTH_Potentials;       // GetGTH (a local PP to size V_long's ladder for)
 import qchem.Reporting;                            // the run the blocks file their grids into (a test may read it)
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.BasisSet.PlaneWave.Evaluators;        // PW_Grid_Evaluator, CubeRaster, NyquistRaster (a unit test may reach the grid)
 import qchem.ReciprocalLattice;                    // the cell's reciprocal (the level G sets)
 import qchem.Constants;   // π

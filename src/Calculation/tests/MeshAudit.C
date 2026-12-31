@@ -283,6 +283,7 @@ void ExpectTheFoldIsExact(const Molecule& mol, RunOptions o, const char* what)
     }
     EXPECT_TRUE(sawExc) << what;
     EXPECT_TRUE(sawEee) << what;
+    EXPECT_GT(R.maxAbsΔH, 0.0) << what << ": not even roundoff between the two sums, so the run was compared with itself, not with the other fold";
     std::printf("[fold audit] %s: |ΔE| %.2e, max|ΔH| %.2e\n", what, std::fabs(R.ΔE), R.maxAbsΔH);
 }
 } //anon

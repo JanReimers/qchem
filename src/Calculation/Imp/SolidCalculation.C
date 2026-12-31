@@ -60,7 +60,7 @@ import qchem.SCFRecipe;                              // ReportRecipe: the recipe
 import qchem.DegenerateFillReport;                   // the `choose` row for a kT = 0 fill that shared a degenerate level
 import qchem.Hamiltonian.Factory;
 import qchem.RunPolicy;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem
@@ -317,7 +317,7 @@ struct SolidCalculation::Imp
     //! The entry for (\a xc, \a route) over (\a maker, \a symmetry), built (and registered) on a miss by \a builtBy; null quadrature when the route
     //! builds none.  Marks it used this round.
     XCPoints XCPointsFor(const qcMesh::MeshParams& xc, const qchem::Hamiltonian::XCRoute& route, const qchem::Hamiltonian::XCFunctional& xcKind,
-                         const qcMesh::MeshMaker& maker, const qcMesh::SymmetrySource& symmetry, const std::string& builtBy, bool* built=nullptr);
+                         const qcMesh::MeshMaker& maker, const qcMesh::MeshSymmetry& symmetry, const std::string& builtBy, bool* built=nullptr);
     //! Retire every entry not used since the last call (all but \a keep when given), then mark the survivors unused for the next round.
     void RetireXCPoints(const qchem::Hamiltonian::XCQuadrature* keep=nullptr);
     //! A REFERENCE is done with \a q: keep its entry across rounds or free it NOW, as the policy says (\c policy::XCPointsRetentionPolicy,
@@ -387,10 +387,10 @@ struct SolidCalculation::Imp
     std::shared_ptr<const CrystalImposition>                  imposition;
     std::shared_ptr<const BasisSet::Gaussian::GpwRasterLadder> ladder;
     //! THIS point's mesh maker, over the point's own cell (strained or not: built per point, so a mesh can never be built over another
-    //! cell), and the symmetry source its XC quadrature respects (V-MESH-FACTORY §4.1 as built): the GPW point's \c imposition, the one the
+    //! cell), and the symmetry its XC quadrature respects (V-MESH-FACTORY §4.1 as built): the GPW point's \c imposition, the one the
     //! basis was built under; on a plane-wave run none (the plane-wave family folds no quadrature, \c PW_BasisSet).
     std::shared_ptr<const qcMesh::MeshMaker>                  meshMaker;
-    std::shared_ptr<const qcMesh::SymmetrySource>             symmetry;
+    qcMesh::MeshSymmetry                                      symmetry;
     //! What the run's client consumes (\c SolidCalculation::Consumes): an energy, unless a SolidSession built this point.
     ClientConsumes consumes = ClientConsumes::Energy;
     //! Built by a RESTART or VIEW door from a saved state: a RunRastersAndTablesMemory refusal then names restoring on a larger machine first
@@ -453,7 +453,7 @@ struct SolidCalculation::Imp
 
 SolidCalculation::Imp::XCPoints SolidCalculation::Imp::XCPointsFor(const qcMesh::MeshParams& xc, const qchem::Hamiltonian::XCRoute& route,
                                                                    const qchem::Hamiltonian::XCFunctional& xcKind, const qcMesh::MeshMaker& maker,
-                                                                   const qcMesh::SymmetrySource& symmetry, const std::string& builtBy, bool* built)
+                                                                   const qcMesh::MeshSymmetry& symmetry, const std::string& builtBy, bool* built)
 {
     if (built) *built=false;
     for (auto& e : xcPoints)
@@ -890,7 +890,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         qchem::report::Timed timed("setup: PW basis build");
         AdoptBasis(std::unique_ptr<BasisSet::Complex_BS>(L3::Factory(L3::Type::PW, lat, opts.solid.planeWaveEcut, itsImp->rasterGrids, S.spins)));   // {} unless a magnetic imposition
         itsImp->meshMaker=MakeMeshMaker(lat.GetUnitCell());
-        itsImp->symmetry =std::make_shared<const qcMesh::NoSymmetry>();
+        itsImp->symmetry =qcMesh::NoSymmetry();
         std::cout<<"["<<Tag()<<" run] plane-wave orbital basis: Ecut "<<opts.solid.planeWaveEcut<<" Ha, "
                  <<BasisView()->GetNumFunctions()<<" PWs at Γ"<<std::endl;
     }
@@ -928,7 +928,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
                 policy::Report(d.rule, d.decided, policy::Verdict::Choose, d.reason, std::nullopt, facts);
             }
         itsImp->meshMaker =MakeMeshMaker(lat.GetUnitCell());
-        itsImp->symmetry  =p.imposition;
+        itsImp->symmetry  ={.mesh=p.imposition->meshGroup, .density=p.imposition->averagedGroup};
         // THE POINT'S BLOCKS (GridOwnershipDesign S4c step 4): one per k-block, built for the run and shared by every basis that keeps the
         // run's molecular basis here (raised rounds, CompareAtFixedD's references, the band path): each is a per-recipe view, never new blocks.
         if (!itsImp->blocks) itsImp->blocks=std::make_shared<BasisSet::Lattice::GPW_PointBlocks>();   // a raised round over the same mol keeps it
@@ -1237,7 +1237,7 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
         // references, CompareAtFixedD).  The match is the factory's own rule (XCQuadratureDiffers), and the factory checks the hand-in again.
         const auto xcKind=S.Functional();
         bool built=false;
-        const Imp::XCPoints pts=itsImp->XCPointsFor(xc, route, xcKind, *itsImp->meshMaker, *itsImp->symmetry,
+        const Imp::XCPoints pts=itsImp->XCPointsFor(xc, route, xcKind, *itsImp->meshMaker, itsImp->symmetry,
                                                     itsImp->pilotCost.xcQuadratureBuilds>0 ? "the run (a later pilot round)" : "the run", &built);
         if (built) itsImp->pilotCost.xcQuadratureBuilds++;
         else if (pts.quadrature) std::cout<<"["<<Tag()<<" XC quadrature] kept ("<<pts.quadrature->builtBy<<"): not rebuilt"<<std::endl;
@@ -1251,7 +1251,7 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
         route.phiTables.store=itsImp->phiStore;   // the tables on these points: built once, shared by every fit on them (stage 3 (2))
         auto builtHam=qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
-            itsImp->st, BasisView(), itsImp->coulombFit, double(itsImp->setup->Ne), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
+            itsImp->st, BasisView(), itsImp->coulombFit, double(itsImp->setup->Ne), *itsImp->setup->pp, xc, *itsImp->meshMaker, itsImp->symmetry, route, hubbard,
             xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature, .hubbardSet=itsImp->HubbardSetFor(hubbard)}, PointDispersion(S, *itsImp->lat));
         AdoptHamiltonian(std::move(builtHam.hamiltonian));   // the iterator over the previous one dies first
         itsImp->hubbardHandle=std::move(builtHam.hubbard);   // WITH ham: the handle co-owns ham's +U term
@@ -3192,7 +3192,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
         // degree (MeshMaker::AngularRuleOn).  A site without one leaves the rasters still to judge, so the reference goes without the rung and
         // the climb below ends the angular axis, unaudited (never settled).
         if (xcAngular)
-            if (auto rule=itsImp->meshMaker->AngularRuleOn(xcAngular->angularDegree, *itsImp->symmetry); !rule)
+            if (auto rule=itsImp->meshMaker->AngularRuleOn(xcAngular->angularDegree, itsImp->symmetry); !rule)
             {
                 std::cout<<tag<<"round "<<round<<"  the angular rung "<<BeckeName(*xcAngular)<<" cannot be built on this run's invariant mesh (site "
                          <<rule.Error().site<<" has no rule of degree "<<rule.Error().degree<<"): the rasters are judged without it"<<std::endl;
@@ -3417,7 +3417,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
             const BeckeMeshDistance& distance = onH ? distanceH : distanceE;
             const char* measure = onH ? "max|dH_xc|" : "|dE_xc|";
             const int cap = BeckePilotMaxRaises(BeckePilotRoleOf(stated), round-routeRound0);   // THE rule (qchem.Mesh.BeckeClimb), as the molecule; a switched route's first round climbs
-            const BeckeAngularRuleQuery ruleOn=[this](int degree){return itsImp->meshMaker->AngularRuleOn(degree, *itsImp->symmetry);};
+            const BeckeAngularRuleQuery ruleOn=[this](int degree){return itsImp->meshMaker->AngularRuleOn(degree, itsImp->symmetry);};
             // POLICY ClimbCertificateUnaffordable (controller ruling 2026-12-12, LiCoO2 cloud day 23): a climb reference only buys a
             // CERTIFICATE, so it is judged on the footprint ESTIMATE, never the band's low end, against RAM + swap (the user's swap ruling the
             // same day superseded "against RAM": one that fits only in swap is built, and AdmitReference's row says what it will swap).  One that does not fit is a MISSING rung: the audit rung ends its axis unaudited, a look past ends the
@@ -4320,13 +4320,14 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         // THE REFERENCE'S POINTS from the run's registry: the run's own (x + 8, the ball, a fixed-D probe) or a Becke rung up (the pilot's
         // audits): the same recipes every round while the mesh holds, so built once and kept (stage 3 (2)).  Not at moved atoms (egg-box).
         qchem::Hamiltonian::XCRoute routeRef(opts.vxcFit, opts.xcRho); routeRef.xcSource=S.policy.XCSource();
+        const qcMesh::MeshSymmetry symmetryRef{.mesh=p.imposition->meshGroup, .density=p.imposition->averagedGroup};
         Imp::XCPoints ptsRef;
         if (!eggBox)
-            ptsRef=itsImp->XCPointsFor(quadratureMesh ? *quadratureMesh : S.quadratureMesh, routeRef, S.Functional(), *makerRef, *p.imposition,
+            ptsRef=itsImp->XCPointsFor(quadratureMesh ? *quadratureMesh : S.quadratureMesh, routeRef, S.Functional(), *makerRef, symmetryRef,
                                        "the reference '"+referenceName+"'");
         if (sharesTables) routeRef.phiTables.store=ptsRef.store;
         retain.emplace(RetainAtEnd{*itsImp, ptsRef.quadrature.get(), "the reference '"+referenceName+"'", opts.solid.xcPointsRetention});
-        hamRef=qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.Ne), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, *p.imposition,
+        hamRef=qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.Ne), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, symmetryRef,
                                                  routeRef,
                                                  itsImp->hubbard,
                                                  S.Functional(), eggBox ? PeriodicA1Set(opts, *stRef, itsImp->rasterGrids) : itsImp->A1SetFor(opts),
@@ -5683,7 +5684,7 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
         route.phiTables.store=itsImp->phiStore;   // the run's tables: the same molecular basis on the same points
         hamPath=qchem::Hamiltonian::Factory(
             S.Polarized() ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
-            itsImp->st, bsPath.get(), coulombFitPath, double(S.Ne), *S.pp, itsImp->xcMesh, *itsImp->meshMaker, *itsImp->symmetry, route,
+            itsImp->st, bsPath.get(), coulombFitPath, double(S.Ne), *S.pp, itsImp->xcMesh, *itsImp->meshMaker, itsImp->symmetry, route,
             itsImp->hubbard, S.Functional(), itsImp->A1SetFor(opts),
             {.xcQuadrature=itsImp->xcQuadrature, .hubbardSet=itsImp->HubbardSetFor(itsImp->hubbard)}, PointDispersion(S, *itsImp->lat)).hamiltonian;   // a band path reads no +U handle
     }

@@ -57,7 +57,7 @@ import qchem.Reporting;                         // report::Begin/End + CurrentRu
 import qchem.Symmetry.Lattice_3D.BlochOperationRep; // BuildBlochOperationRep / ImageOfK (the P4 OrbitalImage gates)
 import qchem.Symmetry.Lattice_3D.BlochQN;           // Getk (a block's fractional k)
 import qchem.Parallel;                          // ScopedWorkerThreads (the +U overlap's thread-count identity gate)
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 

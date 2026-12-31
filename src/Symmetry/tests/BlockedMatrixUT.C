@@ -3,7 +3,7 @@
 #include "gtest/gtest.h"
 import qchem.Symmetry.BlockedMatrix;
 import qchem.Symmetry.Factory;
-import qchem.Symmetry.Unit;                 // UnitQN: another family whose index collides with l = 1
+import qchem.Symmetry.Internal.Unit;                 // UnitQN: another family whose index collides with l = 1
 import qchem.Symmetry.Lattice_3D.BlochQN;   // k-points of two meshes
 import qchem.Blaze;
 import std.compat;

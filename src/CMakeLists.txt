@@ -7,6 +7,7 @@ add_subdirectory(ElectronConfigurations)
 add_subdirectory(AutoDiff)          # qchem.AutoDiff: the Enzyme AD wrapper and its kernels (Enzyme is required: the root CMakeLists.txt)
 add_subdirectory(Mesh)
 add_subdirectory(Structure)
+add_subdirectory(MeshFactory)       # qcMeshFactory: the meshes built over a structure's atoms, above qcMesh, qcStructure and qcSymmetry
 add_subdirectory(LASolver)
 add_subdirectory(Optimize)          # qcOptimize: cost functions and minimizers, no chemistry (qcMath + qcCommon)
 add_subdirectory(Pseudopotential)

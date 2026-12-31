@@ -395,11 +395,11 @@ factory installs such an answer on each reduced mesh when it makes it.  The mesh
 
 | File today | Goes to | In |
 |---|---|---|
-| `Structure/MeshFactory.C`, `Imp/MeshFactory.C` | qcMeshFactory, split by subject as you asked on 2026-12-28 | M3 |
+| `Structure/MeshFactory.C`, `Imp/MeshFactory.C` | qcMeshFactory, split by subject as you asked on 2026-12-28 (built) | M3 |
 | `Structure/Lattice_3D/SymmetrizeMesh.C`, `Imp/` | qcMeshFactory: the invariant angular rules.  Its sorting of points goes to qcSymmetry; `Symmetrize` and the `SpaceGroup` overloads, called only by tests, go away | sorting 3a, the rest M3 |
-| `Structure/Lattice_3D/Imposition.C`, `Imp/` | stays; loses `SymmetrySource` and with it the mesh import | M2 |
+| `Structure/Lattice_3D/Imposition.C`, `Imp/` | stays; has lost `SymmetrySource` and with it the mesh import (built) | M2 |
 | `Mesh/Maker.C` | `MeshMaker` and `MeshGeometry` to qcMeshFactory; `SymmetrySource` and `NoSymmetry` replaced by the record with two groups | M2, M3 |
-| `Mesh/Recipe.C`, `Imp/` | stays; the function `Forces` to qcMeshFactory | M3 |
+| `Mesh/Recipe.C`, `Imp/` | stays; the function `Forces` to qcMeshFactory (built) | M3 |
 | `Mesh/Mesh.C`, `Imp/` | stays; loses `Forces` and `InstallForces` | M4 |
 | `Mesh/FoldedMesh.C`, `Internal/FoldedMesh.C` | gone: the averages to qcSymmetry, the reduced mesh to `MeshPerGroup` | averages 3a, the rest M4 |
 | `Mesh/SiteMultipoles.C`, `Imp/` | stays; the average to qcSymmetry | M1 |
@@ -414,8 +414,8 @@ factory installs such an answer on each reduced mesh when it makes it.  The mesh
 | | Landing | Arrow that goes | Numbers | Hub |
 |---|---|---|---|---|
 | M1 | the average of the multipoles into qcSymmetry.  **Built** (ec547e0a1): `SymmetryRelatedAtoms::MakeExpansionAverage` and `MakeCoulombOnRepresentatives` | | last digits at most | none |
-| M2 | 3b in its new form: a record with two groups, `SymmetrySource` out.  `MeshFactory.C`'s `FoldOrbits` then sorts the points with the group it is handed; today it calls `cell.DetectSymmetry(ops, infinity)` just to have a group that can sort | | none move | none |
-| M3 | the new library.  Files move, no code changes | **qcStructure → qcMesh** | none move | none |
+| M2 | **Built.**  3b in its new form: a record with two groups, `qcMesh::MeshSymmetry {mesh, density}`, `SymmetrySource` out.  `MeshFactory.C`'s `FoldOrbits` then sorts the points with the density's group, asked again on the maker's own atoms (`At`).  Two things differ from section C4: `WithAllImages` came here from 3c, because the raster's mesh needs the group and no longer has a list; and `WhyChanged` is still there, until R5 takes away the question it answers | | none move | none |
+| M3 | **Built.**  The new library, with modules `qchem.MeshFactory`, `qchem.MeshFactory.Maker` and `qchem.MeshFactory.SymmetrizeMesh`.  The files moved as they were; then `Imp/MeshFactory.C` (1480 lines) was split: it keeps the choice of the mesh and the uniform raster (230 lines), and the builds are modules of their own under `Internal/`.  `Symmetrize` and the `SpaceGroup` overloads, which only tests call, are left for 3c | **qcStructure → qcMesh** | none move | none |
 | M4 | `FoldedMesh` out, `MeshPerGroup` in, `Forces` off the mesh.  This is the start of R5, or of the crystals' own groups if they come first | **qcMesh → qcSymmetry** | last digits | `Fit_Types` |
 
 M1 to M3 come right after 3a and the chart (decided 2026-12-30).  M1 needs only 3a.  M3 needs M2, because `Imposition.C` in qcStructure could not import a maker that lives above it.  3c is best done after M3, inside the new library.  M4 needs M1 to M3, 3c and the hub ruling.  M1 to M3 and R1 to R4 do not wait for each other.
@@ -485,7 +485,7 @@ functions, which carry the phases themselves.  They will need a template on the 
 | 3b: `At`, "the same group on the maker's own atoms" | survives | the maker still owns the geometry |
 | 3b: `SameOperations` | survives | `MeshPerGroup` finds equal own groups with it |
 | 3b (now M2): the five classes behind `SymmetrySource` become one record | survives, **with other members** | `{group, averagesDensity}` says "one group, used or not".  What the maker needs is two groups: the one the MESH has, and the one the DENSITY is made to have (none in a free run) |
-| 3b: `WhyChanged` | **goes** | it asks whether the average may be skipped.  With own groups the block says what is needed, and nothing hangs on the answer |
+| 3b: `WhyChanged` | **goes** in R5; built in M2, since the check it makes is needed until then | it asks whether the average may be skipped.  With own groups the block says what is needed, and nothing hangs on the answer |
 | 3b: the group handed over for a molecule | redone in R5 | today one of the eight, then the whole group |
 | 3c: `DirectionsAbout(atom)`, `WithAllImages` | survive, and matter more | the site group is what the directions must fit, for molecules as for crystals (B3) |
 | 3c: its tests | widened | add a D₃h and a C₅v site |

@@ -4,7 +4,7 @@ import std.compat;
 // We want to try hide all these imports from the main code.
 import qchem.Symmetry.Atom.Internal.SphericalQNs;
 import qchem.Symmetry.Lattice_3D.BlochQN;
-import qchem.Symmetry.Unit;
+import qchem.Symmetry.Internal.Unit;
 
 
 namespace qchem::Symmetry

@@ -104,8 +104,8 @@ any order; a library is reviewed only after everything it links.
 |---|---|
 | 0 | qcCommon, qcMath |
 | 1 | qcAutoDiff, qcOptimize, qcSymmetry |
-| 2 | qcElConfig, qcLASolver, qcMesh |
-| 3 | qcStructure |
+| 2 | qcElConfig, qcLASolver, qcMesh, qcStructure |
+| 3 | qcMeshFactory |
 | 4 | qcBasisSet, qcSCFAccelerator |
 | 5 | qcFitting, qcPlaneWave_BS, qcPseudopotential, qcRadial_BS |
 | 6 | qcChargeDensity, qcGaussian_BS |
@@ -131,6 +131,7 @@ every comment answered.
 | qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcStructure | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcMeshFactory | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcBasisSet | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcSCFAccelerator | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcFitting | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
@@ -176,9 +177,8 @@ every comment answered.
   - Exp: `BeckePartitionShares` and `PeriodicBeckeShares` have no caller, and five more wrappers only tests; the note "until the mesh recipe states a partition" is out of date.
   - Imp: the partition classes, the differentiated functions and the factories are bodies in the interface unit.
   - Face: `CellPartition` has ten pure virtuals, and a molecule's client uses three of them.
-- **qcStructure, Place** (user, 2026-12-28: "over a thousand lines of mesh building should not actually be in a factory function, it belongs somewhere else"): `Structure/Imp/MeshFactory.C`
-  has 1827 lines, and most of them build rather than choose: the periodic and molecular Becke meshes and their weight responses, the site-adapted angular sets, the orbit folding, the D2h frame and
-  the polishing of the point-group operations, the site partitions.  Move those out by subject and leave the factory its choices.
+- **qcMeshFactory, Place** (user, 2026-12-28: "over a thousand lines of mesh building should not actually be in a factory function, it belongs somewhere else"): done in M3 (2026-12-30): a library of its own, its
+  builds split by subject.  Left for its review: `Internal/Imp/PeriodicBeckeMesh.C` still has one function of 210 lines, and `Imp/SitePartition.C` holds a class template and its orbit rule.
 - **qcHamiltonian** (the same): `SlaterExchange.C` writes the Slater energy twice, `SlaterEps` with `cbrt` and `SlaterE` with `pow` (each for its own underflow reason), so the
   "written once" in its comments is not so; only the finite-difference test ties them.  The VWN kernel at a negative channel is an OpenWork §3 row.
 - **qcBasisSet, Work** (the same): `CentreJets` (`Jet`, `Density`, `AddDensityPullback`) has only the test `M_GeometryDerivatives` as a client, though its comments speak of

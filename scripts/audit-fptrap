@@ -46,8 +46,9 @@ def programs(listFile, canary):
 MASK = re.compile(r"\b(feenableexcept|fedisableexcept|fesetenv|feholdexcept|feupdateenv|fesetmode|_mm_setcsr|_MM_SET_EXCEPTION_MASK)\b|\bSIGFPE\b")
 SUSPEND = re.compile(r"\bFPTrapSuspended\b")
 MAY_TOUCH_THE_MASK = ("src/Common/FPTrap.C", "src/Common/Imp/FPTrap.C", "src/Common/FPTrapArm/FPTrapArm.C")
-# A PRODUCTION suspension, by file, with its reason: a third-party call that makes and cleans NaNs of its own.  None so far.
-SUSPENSIONS = {}
+# A PRODUCTION suspension, by file, with its reason: a third-party call that makes and cleans NaNs of its own.
+SUSPENSIONS = {"src/Common/FPTrap.C": "declares it", "src/Common/Imp/FPTrap.C": "defines it",
+               "pybind/qchem_bridge.cpp": "the row callback runs the caller's Python"}
 
 def source(repo):
     bad = []

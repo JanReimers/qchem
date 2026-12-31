@@ -68,7 +68,7 @@ export namespace qchem::qcMesh
 //! "most aspherical" system nominally; NaF, two ions of very different size and sharpness, is the HARDEST.
 //! Si (partition between IDENTICAL atoms) sits between.  The prediction that ionic would be the most
 //! forgiving, being made of near-spherical closed-shell ions, is REFUTED -- it is the least.  The codebase
-//! already recorded the mechanism (\c src/Structure/tests/MolecularMeshTests.C: "the fuzzy Voronoi switching
+//! already recorded the mechanism (\c src/MeshFactory/tests/MolecularMeshTests.C: "the fuzzy Voronoi switching
 //! layer is angular-quadrature limited"); the site-asphericity framing simply ignored it.
 //!
 //! \note A cheap a-priori RADIAL check does work, but not the obvious one.  Counting radial nodes inside the

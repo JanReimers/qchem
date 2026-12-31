@@ -4,11 +4,12 @@ target_sources(qcSymmetry PRIVATE
     Imp/Symmetry.C
     Imp/SymOp.C
     Imp/Irrep.C
-    Imp/Labels.C          # the angular labels (l letter, j, superscripts), moved from qcCommon's qchem.Strings
+    Internal/Imp/Labels.C # the angular labels (l letter, j, superscripts), moved from qcCommon's qchem.Strings
     Imp/BlockedMatrix.C   # BlockedMatrix's both-scalar questions (V-BLOCKED-MATRIX step A)
     Imp/Orbital_QNs.C
     Imp/Factory.C
-    Imp/Unit.C
+    Internal/Imp/Unit.C
+    Internal/Imp/Generator.C
     Imp/StructureSymmetry.C      # a structure's group with its atoms: the images, the averages, the moves that keep the symmetry
     Imp/SymmetryRelatedAtoms.C   # the mean of one expansion in spherical harmonics per atom
     Imp/SymmetryRelatedPoints.C  # the means over the points a group takes into each other
@@ -32,7 +33,8 @@ target_sources(qcSymmetry PRIVATE
     Lattice_3D/Imp/BlochQN.C
     Lattice_3D/Imp/Fold.C
     Lattice_3D/Imp/SpaceGroup.C
-    Lattice_3D/Imp/BZReduction.C
+    Lattice_3D/Imp/IBZMesh.C
+    Lattice_3D/Internal/Imp/BZReduction.C
     Lattice_3D/Imp/BlochOperationRep.C
     Lattice_3D/Imp/CrystalIdentifier.C   # the identify-and-standardize face's own implementation and shared pieces
     Lattice_3D/Imp/SpglibIdentifier.C    # spglib behind the face: the ONLY file that includes spglib.h (user's shape 2026-12-11)
@@ -41,11 +43,11 @@ target_sources(qcSymmetry PRIVATE
 target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     # --- root: shared sym_t spine ---
     Spin.C
-    Labels.C           # the angular labels: LLabel, JLabel, Superscript (moved from qcCommon's qchem.Strings, 2026-12-22)
+    Internal/Labels.C  # the angular labels: LLabel, JLabel, Superscript (moved from qcCommon's qchem.Strings, 2026-12-22)
     SymOp.C
     Representation.C   # Representation<T>: Image / AdjointImage, Identity / Dense / Monomial (V-BS-SYMMETRY S3)
     IsotypicDecomposition.C   # a rep's irreps, projectors and branching against a parent group (V1.40)
-    Group.C            # the Group face + Generator record (Group-face note, step 1)
+    Group.C            # the Group face (Group-face note, step 1)
     SymmetryRelatedAtoms.C   # the face: which atom each operation takes each atom to (SymmetryClientsPlan cases 1, 2)
     SymmetricMoves.C         # the face: the displacements and strains that keep the symmetry (SymmetryClientsPlan case 3)
     SymmetryRelatedPoints.C  # partition of StructureSymmetry: a mesh's points, sorted into sets, and the means over them
@@ -58,7 +60,8 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     BlockedMatrix.C    # tBlockedMatrix<T> / BlockedMatrix: an Irrep-keyed block of ReadOnly shares (V-BLOCKED-MATRIX, ruled 2026-12-12)
     Orbital_QNs.C
     Factory.C
-    Unit.C
+    Internal/Unit.C       # UnitQN, which UnitFactory makes
+    Internal/Generator.C  # one operation or a family of them, as groups compare them
     # --- Atom/ ---
     Atom/Spherical.C
     Atom/Internal/SphericalQNs.C
@@ -77,7 +80,8 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Lattice_3D/BlochQN.C
     Lattice_3D/Fold.C
     Lattice_3D/SpaceGroup.C
-    Lattice_3D/BZReduction.C
+    Lattice_3D/IBZMesh.C
+    Lattice_3D/Internal/BZReduction.C
     Lattice_3D/BlochOperationRep.C
     Lattice_3D/CrystalIdentifier.C
     Lattice_3D/BandPathHPKOT.C

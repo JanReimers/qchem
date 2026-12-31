@@ -11,7 +11,7 @@ import qchem.KindDefaultsPolicy;  // ReportKindDefaults: each unstated option th
 import qchem.XCRhoPolicy;       // RefuseGradientConsumers (pin 32)
 import qchem.ChargeDensity.Seed;   // SeedStrategy
 import qchem.Types;                // rvec3_t (the atom at the origin)
-import qchem.Structure.MeshFactory;   // StructureMeshMaker<Atom> (meshMaker)
+import qchem.MeshFactory;   // StructureMeshMaker<Atom> (meshMaker)
 import qchem.ElectronConfiguration.StatedIrrep;   // StatedBlocks_EC: a stated per-block fill, held
 import qchem.ElectronConfiguration.AtomNR;      // Atom_EC, PseudoAtom_EC, the configuration text tools (policy AtomConfiguration)
 import qchem.ElectronConfiguration.AtomDirac;   // AtomDirac_EC

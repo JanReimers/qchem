@@ -12,7 +12,7 @@ import qchem.Hamiltonian.Types;
 import qchem.Hamiltonian.Factory;                  // HubbardManifold (the +U input vocabulary)
 import qchem.BasisSet.Orbital_1E_IBS;              // the periodic A1 Vxc fit's real Gamma set (Ham_PW_DFT)
 import qchem.ChargeDensity.DensitySampler;   // LatticeSummedSet: the periodic A1 set + the translations it forces (Group face step 3a)
-import qchem.Mesh.Maker;   // MeshParams + MeshMaker (Ham_PP's PP quadrature, built over the run's point)
+import qchem.MeshFactory.Maker;   // MeshParams + MeshMaker (Ham_PP's PP quadrature, built over the run's point)
 import qchem.Pseudopotential.LocalPotential;      // the PW pseudopotential model the term owns (Ham_PW_DFT ctor)
 import qchem.Pseudopotential.SeparablePotential;
 import qchem.Pseudopotential.GTH_Potentials;      // GTH_PP / GetGTH (the convenience ctor looks up + OWNS the model)
@@ -31,8 +31,8 @@ qcMesh::MeshParams XCQuadratureParams(const qcMesh::MeshParams& quadratureMesh, 
 //! \a symmetry's ops and averaging (exactly).
 //! What makes \a q NOT the quadrature a call on (\a mp, \a meshMaker, \a symmetry) would build, as "; the X differs" clauses; EMPTY = it is.
 //! The one rule \c RequireBuiltFrom (a handed-in quadrature) and \c XCQuadratureDiffers (a run deciding whether to keep one) read.
-std::string QuadratureDifferences(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry);
-void RequireBuiltFrom(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry);
+std::string QuadratureDifferences(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry);
+void RequireBuiltFrom(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry);
 
 // EVERY Hamiltonian is built FOR an imposed spin subgroup (V1.37 step 3): the group is a ctor argument
 // stored by rHamiltonianImp, and the XC terms receive it -- one term class per operator, never a
@@ -137,16 +137,16 @@ public:
     //! \a numElectrons (every ctor): the run's FIXED electron count, what the local PP's G = 0 alignment multiplies (\c Ven_PP_Short's
     //! itsNumElectrons): the facade's resolved Nelec, never re-derived here (a stated charge lives in RunOptions, not on the sites).
     //! \a meshMaker + \a symmetry (every ctor): build the XC quadrature at \a quadratureMesh when the route asks for one (δ, the Becke ball, the
-    //! periodic A1); the raster route asks nothing.  The solid facade hands the point's cell maker and its \c CrystalImposition (V-MESH-FACTORY §4.1).
+    //! periodic A1); the raster route asks nothing.  The solid facade hands the point's cell maker and the groups of its \c CrystalImposition (V-MESH-FACTORY §4.1).
     //! Explicit-models ctor: the caller owns the local + optional KB nonlocal models (non-owning here).
-    Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const Pseudopotential::LocalPotential* loc,
+    Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const Pseudopotential::LocalPotential* loc,
                const Pseudopotential::SeparablePotential* nl=nullptr, const qcMesh::MeshParams& quadratureMesh={});
     //! Single-species convenience ctor: look up + own the GTH PP for \a element.
-    Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::string& element,
+    Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const std::string& element,
                const std::string& functional="LDA", int valence=0, const qcMesh::MeshParams& quadratureMesh={});
     //! Multi-species convenience ctor: name each (element, valence); the database is looked up per species
     //! and a per-Z router model (MultiSpecies_*) is built + OWNED -- e.g. Ham_PW_DFT(st, bs, {{"Na",1},{"F",7}}).
-    Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, std::initializer_list<std::pair<std::string,int>> species,
+    Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, std::initializer_list<std::pair<std::string,int>> species,
                const std::string& functional="LDA", const qcMesh::MeshParams& quadratureMesh={});
     //! Multi-species, RUNTIME species list (the vector form the initializer_list can't provide) -- e.g. a
     //! LiCoO2 / f-oxide run assembled from the cell's distinct elements at run time.
@@ -171,7 +171,7 @@ public:
     //! \param vxcAux the periodic A1 Vxc fit's real Gamma set (xc.fit Auxiliary).
     //! \param gga a GGA (GGA stage 3): \a xc is then empty, the δ fit's gradient route is taken.
     //! \param given inputs built elsewhere (\c TermInputs: the XC quadrature, the +U projector set); null members = build them.
-    Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::vector<std::pair<std::string,int>>& species,
+    Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const std::vector<std::pair<std::string,int>>& species,
                const std::string& functional="LDA", const qcMesh::MeshParams& quadratureMesh={},
                XCRoute fit={}, SpinGroup g=SpinGroup::UnPolarized,
                std::vector<HubbardManifold> hubbard={}, std::vector<std::shared_ptr<ExFunctional>> xc={},
@@ -180,7 +180,7 @@ public:
                TermInputs given={});
 private:
     //! \a xc: the functional's parts; EMPTY = Dirac + VWN5, the default LDA (every ctor but the facade's leaves it so).
-    void BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const Pseudopotential::LocalPotential* loc,
+    void BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const Pseudopotential::LocalPotential* loc,
                     const Pseudopotential::SeparablePotential* nl, const qcMesh::MeshParams& quadratureMesh,
                     XCRoute fit={}, std::vector<HubbardManifold> hubbard={},
                     std::vector<std::shared_ptr<ExFunctional>> xc={},
@@ -189,7 +189,7 @@ private:
                     TermInputs given={});
     //! Look up each (element, valence) from the GTH database, build + OWN the (per-Z router) local +
     //! separable models, and assemble the terms against them.  The single-species ctor is the 1-species case.
-    void BuildFromGTH(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::vector<std::pair<std::string,int>>& species,
+    void BuildFromGTH(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::MeshSymmetry& symmetry, const std::vector<std::pair<std::string,int>>& species,
                       const std::string& functional, const qcMesh::MeshParams& quadratureMesh,
                       XCRoute fit={}, std::vector<HubbardManifold> hubbard={},
                       std::vector<std::shared_ptr<ExFunctional>> xc={},

@@ -32,8 +32,7 @@ import qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;   // rung 0 of the
 import qchem.LASolver;
 import qchem.Blaze;      // blazem::eigen (the passive block's diagonalization)
 import qchem.Symmetry;
-import qchem.Symmetry.Unit;   // UnitQN: the blocks' irrep (no symmetry), which the stop measure's share reads
-import qchem.Symmetry.Factory;   // BlochFactory: a block with a k weight (the LinearΔE gates)
+import qchem.Symmetry.Factory;   // UnitFactory: a block without symmetry; BlochFactory: one with a k weight (the LinearΔE gates)
 
 namespace
 {
@@ -44,8 +43,8 @@ constexpr auto PerBlock=qchem::SCFAccelerators::GDMParams::Partition::PerBlock;
 }
 
 using namespace qchem;
-//! A no-symmetry block's irrep (UnitQN, unpolarized): a real one, since every accelerator reads its share of the stop measure off it.
-static Irrep UnitIrrep() {return Irrep(Spin::None, sym_t(new UnitQN()));}
+//! A no-symmetry block's irrep (UnitFactory, unpolarized): a real one, since every accelerator reads its share of the stop measure off it.
+static Irrep UnitIrrep() {return Irrep(Spin::None, Symmetry::UnitFactory());}
 using namespace qchem::SCFAccelerators;
 
 namespace

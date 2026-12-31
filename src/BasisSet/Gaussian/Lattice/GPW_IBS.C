@@ -36,7 +36,7 @@ export import qchem.BasisSet.AtomCentredSet;       // the +U projector functions
 export import qchem.BasisSet.Transition_DFT_IBS;     // the (k+q, k) transition pair (LinearResponsePlan B2)
 export import qchem.BasisSet.IrrepFold;              // the irrep fold: my lattice basis's other k-blocks share my real-space walks (D-KFOLDABLE-CAST)
 export import qchem.UnitCell;                      // UnitCell (the direct lattice handed to the ctor)
-export import qchem.Mesh.Maker;                    // qcMesh::MeshMaker (the PP fallback quadrature's maker handed to the ctor)
+export import qchem.MeshFactory.Maker;                    // qcMesh::MeshMaker (the PP fallback quadrature's maker handed to the ctor)
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // GpwRasterLadder (the ladder a fit carries, which every collocation reads)
 import qchem.Symmetry;                            // sym_t (the Bloch irrep)
 import qchem.Structure;                           // Structure (Create*FitBasisSet arg)

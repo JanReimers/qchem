@@ -4,6 +4,7 @@
     scripts/fptrap-symbolize build/RelChecked/Testing/Temporary/LastTest.log            # sites, each with the tests that hit it
     scripts/fptrap-symbolize --frames 8 LOG                                              # deeper stacks per site
     scripts/fptrap-symbolize --per-test LOG                                              # one stack per test instead
+    scripts/fptrap-symbolize --json LOG                                                  # every trap with its whole stack, for a program (the GUI)
 
 The trap's handler prints `[FP trap] frame <object>(<symbol>+<offset>) [<address>]` per frame (an unexported symbol, which is
 every symbol of the static libqchem, prints as `(+<offset>)`).  This resolves each frame with llvm-symbolizer (function, file:line,
@@ -12,7 +13,7 @@ instruction that made the NaN (or compared one).  A third-party first frame (lib
 frame under it, the call to look at.  Works on a ctest LastTest.log (the test name comes from its `Testing:` lines) or on any plain
 stderr capture (one anonymous run).
 """
-import argparse, collections, os, re, shutil, subprocess, sys
+import argparse, collections, json, os, re, shutil, subprocess, sys
 
 FRAME = re.compile(r"\[FP trap\] frame (?P<obj>[^(\s]+)\((?P<sym>[^)+]*)\+?(?P<off>0x[0-9a-fA-F]+)?\) \[(?P<addr>0x[0-9a-fA-F]+)\]")
 SITE = re.compile(FRAME.pattern.replace("frame", "site", 1))
@@ -45,17 +46,25 @@ SNAPSHOT = re.compile(r"^.*/snapshots/[^/]+/")
 
 class Resolver:
     def __init__(self, tree):
-        self.tool, self.cache, self.tree = symbolizer(), {}, tree
+        self.tool, self.cache, self.exported, self.tree = symbolizer(), {}, {}, tree
     def locate(self, obj):
         """A snaprun snapshot is deleted after its sweep: map its objects onto the live tree they were copied from."""
         if os.path.exists(obj) or not SNAPSHOT.match(obj): return obj
         return os.path.join(self.tree or ".", SNAPSHOT.sub("", obj))
+    def symbols(self, obj):
+        """The object's exported functions, name -> address (what backtrace_symbols names a frame by)."""
+        if obj not in self.exported:
+            out = subprocess.run(["nm", "-D", "--defined-only", obj], capture_output=True, text=True).stdout
+            rows = [l.split() for l in out.splitlines()]
+            self.exported[obj] = {r[2].split("@")[0]: int(r[0], 16) for r in rows if len(r) == 3}
+        return self.exported[obj]
     def resolve(self, obj, off, sym, adjust):
         obj = self.locate(obj)
         """[(function, file:line)] for one frame, innermost inlined frame first."""
-        if not off:   # an exported symbol of a shared library: its name is all we get cheaply
+        base = self.symbols(obj).get(sym) if sym else 0       # `sym+off` counts from the symbol, `(+off)` from the object's start
+        if not off or base is None:   # the symbol's address is unknown: its name is all we get
             return [(sym or "??", os.path.basename(obj))]
-        a = int(off, 16) - (1 if adjust else 0)
+        a = base + int(off, 16) - (1 if adjust else 0)
         key = (obj, a)
         if key not in self.cache:
             if "llvm-symbolizer" in self.tool:
@@ -98,9 +107,15 @@ def main():
     ap.add_argument("--per-test", action="store_true", help="one stack per test instead of grouping by site")
     ap.add_argument("--tree", help="the build tree to resolve objects in when the log names a scripts/snaprun snapshot that is gone "
                                    "(default: the snapshot's path if it exists, else ./)")
+    ap.add_argument("--json", action="store_true", help='print [{"test", "kind", "stack": [{"object", "function", "where", "ours"}]}], innermost first')
     a = ap.parse_args()
     res, sites = Resolver(a.tree), collections.OrderedDict()
     traps = list(parse(a.log))
+    if a.json:
+        print(json.dumps([{"test": test, "kind": kind,
+                           "stack": [{"object": os.path.basename(obj), "function": short(func), "where": where, "ours": isQchem(obj, func) and "_deps/" not in where}
+                                     for obj, func, where in stack(res, frames)]} for test, kind, frames in traps], ensure_ascii=False))
+        return
     if not traps: print("no [FP trap] backtraces in", a.log); return
     for test, kind, frames in traps:
         st = stack(res, frames)

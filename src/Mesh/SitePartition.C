@@ -52,7 +52,7 @@ private:
 };
 
 //! \brief THE SITE PARTITION of one fixed structure: the share of each of its sites at any point.  Realized where the structure's type
-//! is known (qchem.Structure.MeshFactory: a cell's periodic partition, a molecule's, an atom's), handed out by the structure's
+//! is known (qchem.MeshFactory: a cell's periodic partition, a molecule's, an atom's), handed out by the structure's
 //! \c MeshMaker.  CLIENT: a quadrature whose points carry no site blocks (the uniform raster's \c DensitySampler::SiteIntegrals).
 class SitePartition
 {

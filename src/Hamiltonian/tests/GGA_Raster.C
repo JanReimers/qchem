@@ -41,7 +41,7 @@ import qchem.Blocked_CD;                           // tBlocked_CD<dcmplx>
 import qchem.Tests.PW_Fields;                       // OneBlockBS: a one-block whole basis for the refresh
 import qchem.Mesh;
 import qchem.Types;
-import qchem.Structure.MeshFactory;                 // MakeMeshMaker (the GPW block demands its cell's mesh maker)
+import qchem.MeshFactory;                 // MakeMeshMaker (the GPW block demands its cell's mesh maker)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 using namespace qchem::Hamiltonian;
