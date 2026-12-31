@@ -493,4 +493,143 @@ mended.
   caller outside asks about another group: "all rotations about this nucleus" is `PointRotationGroup(nucleus, tol)`.  The sample of `Group` shows it.
 - **`BZReduction`** is split: `qchem.Symmetry.Lattice_3D.IBZMesh` holds the result, `qchem.Symmetry.Lattice_3D.Internal.BZReduction` makes it.  `StructureSymmetry::IrreducibleKPoints` is the only way to it from outside.
 
-**Not decided**: `SphericalSpinor` and the two rotation classes, proposed next; then `SpaceGroup`, which needs a design and the user's reading.
+**Not decided**: `SphericalSpinor`, the two rotation classes, and `SpaceGroup`.  One page each, next section.
+
+## Three designs for the user, one page each (2026-12-30, no code)
+
+Each page: what is wrong, who uses it, the face, the cost, and whether R1 or R2 replaces it anyway.  They do not depend on each other.  In short:
+
+| | What changes for a caller | Production files touched | Can a number move? | R1, R2 |
+|---|---|---|---|---|
+| 1. `SphericalSpinor` | j and l of a κ are plain functions; the class is out of sight | 7 | no | do not touch it |
+| 2. The two rotation classes | three functions make one; the classes are out of sight | 4 | no | R2 uses them as they are |
+| 3. `SpaceGroup` | a crystal gives its symmetry in one step; the class is out of sight | 12 | not for an exact cell; see the page | do not touch it |
+
+### 1. `SphericalSpinor`
+
+**What it is.**  The abstract label of a relativistic atom's level, named by κ.  Two private classes derive from it.  It also carries four static functions of plain numbers: j and l from κ, and κ and j from l and the spin.
+
+**Who uses it**, outside qcSymmetry:
+- Production, only the four static functions, never the class: `AtomDirac_EC.C`, and in qcBasisSet `RKBL_Angular.C` with its `Imp`, `RelWigner3j.C`, `RelAngularIntegrals.C`.
+- Production, reading a label: `RKBL_Angular` calls the free functions `Getκ` and `Getmjs`.  They take any label and stay.
+- Tests: `SymQN.C` (the static j).  `A_DHF.C` calls `Getκ`.  Samples: `Spherical.C` (the static j).
+
+**What is wrong.**
+1. Whoever wants j(κ), one line of arithmetic, imports the labels of all atoms and names an abstract class.
+2. **κ = 0 is no level, and nothing says so.**  l(0) is -1 in an unsigned number, so 18446744073709551615, and j(0) is -0.5.  The class makes a zero itself: κ(l=0, s=-½) = 0.  Its one caller tests for it by hand.
+3. The class has `Getmls()`, the list of m, and answers with an empty list ("stub").  A spinor has m_j, not m.  An empty list means "every m" to `AtomCalculation::LevelPartners`, so a relativistic level is said to have the
+   partners -l..l.  Found by reading; its callers are tests and the GUI.  `MakeOrbitalField`, beside it, does refuse a relativistic atom.
+4. Three files cast to `AtomicSymmetry` by hand where `Getl` does it: `PseudoAtomOrbital.C`, `gth2upf.C`, the test `ValenceBasisGen.C`.
+
+**The design.**
+```cpp
+export module qchem.Symmetry.Atom.Kappa;       // imports no label
+export namespace qchem::Symmetry::Atom
+{
+constexpr size_t   lOf(int κ);                 // throws std::invalid_argument for 0
+constexpr double   jOf(int κ);                 // the same
+std::optional<int> κOf(size_t l, double s);    // s = ±1/2; empty for l=0, s=-1/2: there is no such level
+}
+```
+- j from l and s goes: it is `jOf(κ)`.
+- `AtomicSymmetry`, `Spherical` and `SphericalSpinor` move to the Internal module where their derived classes are.  What stays public in `Spherical.C` is what callers use: `Getl`, `Getmls`, `Getκ`, `Getmjs`.
+- `Getmls` moves from `AtomicSymmetry` down to `Spherical`.  Asked of a spinor it throws `FaceMissing` with the label's name, as `Getκ` already does for a non-relativistic label.  `LevelPartners` then has to say what a relativistic level
+  has: it throws, with the reason that `MakeOrbitalField` gives.
+
+**The smaller choice**: only the new module, the classes stay public.  It mends 1 and 2, not 3.  Not recommended: once the arithmetic is out nobody outside needs the class.
+
+**Cost.**  Seven production files: the five above, `AtomCalculation.C` and `PseudoAtomOrbital.C`; the program `gth2upf`; two tests; the sample is split in two.  Four of the files are in qcBasisSet (Radial).  No hub.  The GUI's binding needs no
+edit; its "partners" of a relativistic level become an error, which lane G should know.  The check on κ is one compare, in a branch that is there already.  An edit of the arithmetic would recompile a handful of files, not 43; that is small
+either way and not the reason.
+
+**R1, R2**: no.  They are about molecules.
+
+### 2. `CartesianLMultipletRep` and `SphericalLMultipletRep`
+
+**What they are.**  How the functions of one l on one atom mix under a rotation: one class for x^a y^b z^c, one for the real spherical harmonics.  The face exists, `LMultipletRep`, and everything after the construction uses only the face.
+
+**Who uses them**, outside qcSymmetry:
+- Production, four places, each time to make one and store it as the face: `PG_Cart/Imp/Symmetry.C` (Cartesian), `PG_Spherical/Imp/Symmetry.C`, `SphericalLatticeView.C`, `Hubbard.C` (spherical).
+- Tests: `Hubbard.C`; in qcSymmetry `M_CartesianRep`, `M_SphericalRep`, `M_SALC`, `OperationOnFunctionsUT`, `IsotypicDecompositionUT`.
+- Samples: `CartesianRep`, `SphericalRep`, `LMultipletRep`, `OperationRep`, `BlochOperationRep`, `SALC`.
+
+**What is wrong.**
+1. The callers depend on two classes and need neither.
+2. **An incomplete list gives a wrong matrix, without a word.**  A rotation takes xy into x² and y² too.  When the caller's list lacks one of them, the Cartesian class drops that term.  All production callers give complete lists, so this is a
+   trap and not a wrong number today.
+3. That the harmonics are independent is checked by an `assert`, which is dead in the builds we run.
+4. Two of the three spherical callers pass `Math::SphericalLMultiplet(l)`: they mean "the harmonics of this l" and have to know where to get them.
+5. The matrix that belongs to the functions, not to the rotation (a small inverse), is computed again for every rotation.
+
+**The design.**  Three functions beside the face, in `qchem.Symmetry.Molecule.LMultipletRep`, named as the library names its other makers (`UnitFactory`, `ΩFactory`):
+```cpp
+using lrep_t=std::shared_ptr<const LMultipletRep>;
+lrep_t CartesianRepFactory(std::vector<Math::Monomial> functions);   // all (l+1)(l+2)/2 of one degree, in any order
+lrep_t SphericalRepFactory(Math::HarmonicC2S harmonics);             // 2l+1 independent ones, in the caller's order and signs
+lrep_t SphericalRepFactory(int l);                                   // those of Math::SphericalLMultiplet(l)
+```
+- They throw `std::invalid_argument`, naming what is missing, when the list is not complete, mixes degrees or repeats a function.  The check runs once, when the object is made.
+- The two classes become Internal, and the spherical one keeps the inverse from its construction.
+- The samples of the two classes become one, the sample of `LMultipletRep`.
+
+**The smaller choice**: keep the classes public and only add the checks to their constructors.  It mends 2 and 3 with four fewer edits; the callers still name the classes.
+
+**Cost.**  Four production files, one line each and an import; three are in qcBasisSet (Gaussian), where lane H works, so I would ask first.  No hub.  The test files import the Internal module.  Numbers: the inverse is the same arithmetic
+in the same order, so none should move.
+
+**R1, R2**: not replaced.  R2's builder takes the matrices that these classes make, through `BuildOperationRep`.  R2 will ask for them for more operations than eight, so the check and the kept inverse are worth having before it.
+
+### 3. `SpaceGroup`
+
+**What it is.**  It finds the operations of a crystal from the cell and the atoms, and hands out the list.
+
+**What is wrong.**
+1. **The caller does the library's work.**  In a run every caller asks for the list and hands it back to the library, which then checks that it is a group and finds how it moves the atoms: `at.SymmetryUnder(at.GetSpaceGroup().Ops())`, and
+   with moments `at.SymmetryUnder(at.ShubnikovOps(spins))`.  The choice between the two is written out twice.
+2. **"Which operations does this crystal have" is answered in three ways.**  `Detect` compares each fractional component, `DetectWithin` a length in bohr, and `ShubnikovOps` searches again, by fractional component.  A length and a fraction
+   differ by the length of the cell edge, and unevenly in a skewed cell.
+3. **The rule that makes the list a group is not in the library.**  Near a symmetric geometry the operations found one by one need not form a group.  `UnitCell.C` halves the tolerance until they do.  `CrystalFiles.C`, `CrystalIdentifier` and the GUI
+   call the class directly and do not have that rule.
+4. **Half of it has no caller in production**: `SiteStabilizer`, `LittleGroup`, `ReciprocalPointOps`, `CommonOps`, and the three functions of `SymmetrizeMesh.C` that take a `SpaceGroup`.  Only tests and samples call them; `isSymmorphic` has the GUI.
+5. 416 files recompile when its interface changes.
+
+**Who uses it**, outside qcSymmetry:
+
+| Production | What for | Becomes |
+|---|---|---|
+| `UnitCell`, `Lattice_3D` | find it, keep it per tolerance, hand it on | one function that returns the `StructureSymmetry` |
+| `Imposition.C` (2 places), `SolidSetup.C`, `Lattice_3D::SiteRotations`, `SolidCalculation.C` (q stars) | the list, straight back into `StructureSymmetry` | gone |
+| `SolidSetup.C` (2 texts), `SymmetrySnap.C` | how many operations | `NumOps()` |
+| `CrystalFiles.C` | compare a CIF file's operations with those found | ask `CrystalIdentifier`, which exists and gives a list as its answer |
+| `MakeStandardBandPath` | only `AtomSite`, to call `CrystalIdentifier` | `AtomSite` moves to `CrystalIdentifier` |
+| `Imposition.C` (stream fold, spin pair), `SolidCalculation.C` (images of the orbitals), `SymmetrySnap.C` | really read a list | see "What is left" |
+
+The binding (`qcb_space_group`) uses `Detect` and `isSymmorphic`; it can ask `CrystalIdentifier` too.  Tests: 31 files, most to get operations for a cell.  Samples: `SpaceGroup.C`, `CrystalIdentifier.C`.
+
+**The design.**  No new class: `StructureSymmetry`, the object that callers want, finds the operations itself.
+```cpp
+// StructureSymmetry, beside the Detect that is given a list
+//! The symmetry of a crystal: every operation that takes each atom to within tol bohr of one of its kind and, where there are moments, keeps or reverses them all.
+//! Near a symmetric geometry it is the largest group found by halving tol, so it is always a group.  moments: 1, -1 or 0 per atom; empty for none.
+static StructureSymmetryPtr Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional, const std::vector<int>& moments, double tol);
+
+// Lattice_3D, in place of GetSpaceGroup, ShubnikovOps and SymmetryUnder
+const Symmetry::StructureSymmetryPtr& GetSymmetry(const std::vector<int>& moments={}, std::optional<double> tolLength={}) const;
+```
+- The halving of the tolerance moves from `UnitCell.C` into the library, and there is one comparison, in bohr, for all three questions.
+- `SpaceGroup` becomes Internal.  The functions of point 4 go; the tests that use two of them as an independent check keep them as helpers of their own.
+- Finding and moving the atoms happen in one step, as ruled for `Detect`.
+
+**What is left.**  Three readers need a list until their own case is decided: the stream fold with the spin pair (case 12), the images of the orbitals (case 14), the snap onto the exact geometry.  They get it from one function in a module of its
+own, `OperationsOf(const StructureSymmetry&)`.  The importers of that module are then the list of what is still open, and an audit can hold it to three.  The other way, a getter on `StructureSymmetry` itself, is shorter, but 37 files import that class
+and any of them could start to use it.
+
+**What could move a number.**  For a cell that is exactly symmetric, nothing: the same operations in the same order, and the tests on the vendored structures would show it.  Two cases can change, both near a symmetric geometry: a magnetic cell, whose
+search goes from a fraction to a length; and the warning on a CIF file, whose tolerance today is 0.002 of each component.  A run is snapped onto the exact geometry first, by default, so the first shows only with `snapToSymmetry` off.
+
+**Cost.**  Twelve production files (eight in qcStructure, two in qcCalculation, `SymmetrizeMesh.C` and its `Imp`), none in qcBasisSet, no hub.  31 test files, most by a changed import or call.  Two landings: first `Detect` and its callers, then the class out of sight and the unused
+functions out.  An edit of `SpaceGroup` then recompiles a few files of qcSymmetry in place of 416.  The full tests, because the setup of every solid goes through it.
+
+**R1, R2**: not replaced.  R1 is about molecules; "a crystal has its operations", and this is where they are found.  R2's builder will ask the same object for them when it is used for a crystal.
+
+**Recommended order**: 1, 2, 3.  The first two are small and settle the pattern; the third is worth the most.
