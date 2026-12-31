@@ -1,34 +1,43 @@
-# The NaN trap (QCHEM_FPTRAP), recipe and first census
+# The NaN trap: always on, in every build and every program
 
 User, 2026-12-20: "I used assert(!isnan(matrix)); routinely.  Typically at the lowest levels, trying and catch it at or near the
 source.  Is there a way to have any and all nans to just throw?  Unlike +/-inf, nan seems to be a non useful concept for this sort of
 work."  Approach left to the controller and lane A; built by lane G (branch `lane-g-fptrap`).
 
+**Always on since 2026-12-30** (user: "we desire 0 nans anywhere, they are like poison"; every run must "simply crash loudly at the first
+creation of a nan"; "All we need to do verify that the trap is always and everywhere active").  Until then it was the option
+`QCHEM_FPTRAP`, ON in RelChecked only, armed by a call in four mains.  The option and the call are gone.
+
 ## What it is
 
 - **The hardware does the work.**  Unmask the IEEE INVALID exception (`feenableexcept(FE_INVALID)`) and every instruction that MAKES a
   NaN (0/0, inf-inf, 0*inf, sqrt(<0), a libm domain error, an out-of-range `lround`) raises SIGFPE at that instruction.  Arithmetic on a
-  NaN that already exists does not raise, so the trap fires at the SOURCE.  FE_DIVBYZERO / FE_OVERFLOW stay masked: an infinity is a
-  legitimate value.
-- **`qchem.FPTrap`** (`src/Common/FPTrap.C`, `Imp/FPTrap.C`):
-  - `InstallFPTrap(who)`: called ONCE by a main before any OpenMP region.  It is a write-once process setting; a second call throws.
-  - The SIGFPE handler prints the kind, the faulting instruction and a backtrace as `[FP trap]` lines, then aborts.  It never throws.
-  - `FPTrapSuspended(why)`: a scoped guard for third-party calls that make and clean NaNs internally.  It clears the INVALID flag on
-    exit and restores the mask.  No use so far: the first census found no third-party trap.
-- **Threads.**  `pthread_create` copies the FP environment, and libomp copies the master's MXCSR into its workers at every fork
-  (KMP_INHERIT_FP_CONTROL, on by default), so OpenMP workers trap too.  OpenBLAS's own pool is made at library load, before main, so it
-  does not.
-- **Where it is armed:** the three gtest mains (`IntegrationTests/`, `src/Common/tests/`, `src/BasisSet/Radial/tests/`) and `rundeck`.
-  It is a no-op unless the tree has `QCHEM_FPTRAP`.
-- **`QCHEM_FPTRAP` defaults to `QCHEM_RELCHECKED`**: ON in the RelChecked tree, off elsewhere.  It landed OFF and was flipped ON with the fixes below (controller 2026-12-20).  It defines `QCHEM_FPTRAP` for
-  `Imp/FPTrap.C` only and changes NO codegen.
-- **Canary:** `UTCommon FPTrap.*`.
-  - In a trap tree: 0/0 dies by SIGABRT with the handler's lines; quiet operations and infinities live; a suspension lets a 0/0 through
-    and re-arms; a second install throws.
-  - In Release the trap cases SKIP (4 skips; the install case runs).
-- **Reading a trap:** `scripts/fptrap-symbolize <LastTest.log>` groups the tests by trap SITE (function, file:line, inlined frames).
-  - `--per-test` prints one stack per test instead.
-  - `--tree build/RelChecked` resolves a log whose scripts/snaprun snapshot is gone.
+  NaN that already exists does not raise, so the trap fires at the SOURCE, and it does NOT see a NaN that arrives from a file.
+  FE_DIVBYZERO / FE_OVERFLOW stay masked: an infinity is a legitimate value.
+- **The arming: `src/Common/FPTrapArm/FPTrapArm.C`**, an object file with a `.preinit_array` entry.  The root CMakeLists links it into every
+  executable its own walk finds, so a new program is armed without a line of code.
+- **The handler** prints the kind, the instruction and a backtrace as `[FP trap]` lines, then aborts.  It never throws.
+- **`qchem.FPTrap`**: `FPTrapArmed()`; `FPTrapSuspended(why)`, a scoped guard
+  for a third-party call that makes and cleans NaNs of its own.  Production code has none.
+- **Reading a trap:** `scripts/fptrap-symbolize <log>` groups the tests by trap SITE (function, file:line, inlined frames).
+  `--per-test` prints one stack per test; `--tree build/Release` resolves a log whose scripts/snaprun snapshot is gone.
+
+## Who is covered
+
+| code | covered by |
+|---|---|
+| the main thread, `std::thread`, OpenMP workers | `pthread_create` copies the mask; libomp copies the master's MXCSR at every fork |
+| OpenBLAS's pool | `.preinit_array` runs before the shared libraries' constructors, so the pool is made with the trap armed |
+| libxc, libcint, LAPACK, HDF5, simple-dftd3, spglib | they run on our threads, under our mask; no suspension |
+| the Python module `qchem_py` | **NOT covered**: a shared object cannot carry a `.preinit_array`, and a trap would kill the user's session |
+
+## What proves it (every tree, no skips)
+
+- `FPTrapAudit.EveryProgramIsArmed`: every executable is started with `FPTrapCanary` preloaded, which replaces its `main` by a 0/0 on the
+  main thread, then on a new thread.  Each must die by the trap.  The list is configure's own, so a program cannot be left out.
+- `FPTrapAudit.ITMainEndsArmed`, `RundeckEndsArmed`: the program runs its own `main` first (rundeck a whole Si SCF), then 0/0.
+- `FPTrapAudit.NoSourceTouchesTheMask`: no source outside the trap's own changes the FP mask or suspends the trap in production code.
+- `UTCommon FPTrap.*`: the main thread, an OpenMP worker, an OpenBLAS worker, an integer conversion, the suspension.
 
 ## Why not -ffp-exception-behavior=maytrap (tried first, refused)
 
@@ -38,10 +47,24 @@ maytrap tells the optimizer the FP exceptions are observable, so it never comput
 - An Enzyme TU inherits strictfp from every BMI it imports: qchem.Types' Vector3D, inlined in BeckePartition.  So a per-file `ignore`
   does not rescue the 7 Enzyme TUs.
 
-The tree therefore keeps clang's default `ignore`, with one consequence: **a guarded division or sqrt that the vectorizer turns into a
-select can raise INVALID in a lane it discards**.  Example: `d==0 ? 0 : p/d` computed as a `vdivpd` over all lanes.  That is a CODEGEN
-false positive.
-- **How to tell one:** the scalar code guards the NaN away, and the fault is a packed instruction (`vdivpd`, `vsqrtpd`).
+The tree therefore keeps clang's default `ignore`, with one consequence, the FALSE ALARM:
+
+### The class: a division the optimizer computes BEFORE its guard
+
+`cond ? a/b : c`, or `if (cond) return a/b;`, is compiled as "divide, then keep or drop the quotient".  When the guard is false and a and b are
+both 0 (or a sqrt's argument is negative), the dropped quotient is a NaN, and the trap fires.  The program's numbers never see it.
+
+**Recognize one, in this order:**
+1. The faulting instruction is a division or a sqrt: packed (`vdivpd`, a vectorized loop) or SCALAR (`vdivsd`, a plain `if`; site 11).
+2. The source line has a guard that excludes the case, and the guard was false for the values at hand.
+3. The machine code has no jump between the guard's compare and the division: `llvm-objdump -d -C -l`, or gdb at the SIGFPE.
+If 2 fails (the guard let the 0/0 through, or there is no guard), the NaN is REAL: fix what made it.
+
+**The three shapes met so far:** a guarded division in a loop (sites 1, 6); a guard on a `std::optional`, whose unread value is whatever its bytes
+hold (site 11: it comes and goes with the stack's contents, so one machine or one test traps and the next does not); a constant divisor in an
+SLP-packed row, padded with zero (site 4).
+
+**The fix:**
 - **The trap-clean form floors the DENOMINATOR**, so the speculated quotient stays finite: `d==0 ? 0.0 : p/std::max(d, DBL_MIN)`.  Kept
   lanes are bit-identical whenever the real denominator is never subnormal.
   - Guarding both operands, `(c ? p : 0)/(c ? d : 1)`, is NOT robust: LLVM folds it back to `c ? p/d : 1` and speculates `p/d`
@@ -49,6 +72,7 @@ false positive.
   - A guard that an `assert` makes provably redundant is folded away: after `assert(E>0)` the compiler drops `max(2E, 0)` and still
     hoists the sqrt (site 10).  Put the guard BEFORE the assert.
   - Constant DIVISORS packed by the SLP vectorizer get a zero padding lane (site 4: `{6,24,120,0}`).  Multiply by the reciprocal instead.
+  - A `std::optional` divisor: read it once with `value_or`, then floor it (site 11).
 
 If Enzyme gains constrained-FP support, revisit maytrap: it would remove this class.
 
@@ -104,7 +128,27 @@ denominator is now floored too.
 
 After the fixes: the 435 failed tests rerun 435/435 green with no trap.
 
-## Landing note
+## Second census, Release, on the cloud box (AMD Genoa, AVX-512), 2026-12-30
+
+The trap on in Release for the first time: long 66 of 66, short 3194 of 3200, no compared test moved.  Logs:
+`~/Code/qchem6-runs/cloud/20261230-190957/lane-g-nan-zero-b69298bac/`.  The local tiers below complete it.
+
+**Clean census, all tiers, janr2 (skylake), 2026-12-30**, trap on, after the census fixes and the merge of land190 (dd6f48d71):
+Release short 3214 of 3214 run (2 skipped, `Hardening`), 0 traps, 0 of 3173 compared tests moved against land190; Release panel | periodic
+33 of 33, 0 traps, 0 of 31 moved against `main-bd2baf769_panel4t.log`; RelChecked fast tier 2828 of 2828, 0 traps.  The long tier
+(66 of 66, 0 traps) ran on the cloud at b69298bac, before the fixes.
+
+| # | site | tests | class | what |
+|---|---|---|---|---|
+| 11 | `Calculation/Imp/Climb.C` ClimbTailEstimate | 1 (`MOLOPT_Hydroxide.Sph_DeltaFit_LDA_KeepsItsChargeVsPySCF`) | **codegen** | `if (dBelow && d<*dBelow) return d/(1-d/(*dBelow))`: the scalar divisions are done first and discarded after.  With no rung below, `*dBelow` is whatever its bytes hold; with d = 0 and those bytes 0 it is a discarded 0/0.  No number saw it. |
+
+- **How it was placed without the box's binary:** the source's IR compiled for znver4 has the call and the division exactly as far apart as the
+  log's two frames (0x1ae2 bytes).  The generic (skylake) build speculates the same division, so the CPU only chooses the stale bytes.
+- **No compiler switch turns it off:** `-mllvm -speculate-one-expensive-inst=false` leaves both the scalar and the vectorized form as they are.
+- `NanMax`'s sample and `BlockedMatrix.MaxAbsKeepsANaNElement` feed a NaN on purpose: they suspend the trap.
+- **A trap while the libraries load has no backtrace**, only its `site` line (object and offset): glibc's backtrace crashed there in all 125 programs.
+
+## Landing note (2026-12-20, history)
 
 Land the tooling OFF (`lane-g-fptrap`), then the fixes with the default flipped ON (`lane-g-fptrap-fix`).  Then tonight's RelChecked
 nightly runs with the trap armed, and any new trap is a fresh failure.

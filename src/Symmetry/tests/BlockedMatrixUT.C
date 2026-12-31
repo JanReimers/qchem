@@ -7,6 +7,7 @@ import qchem.Symmetry.Unit;                 // UnitQN: another family whose inde
 import qchem.Symmetry.Lattice_3D.BlochQN;   // k-points of two meshes
 import qchem.Blaze;
 import std.compat;
+import qchem.FPTrap;   // a NaN element is one test's subject
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
@@ -158,6 +159,7 @@ TEST(BlockedMatrix, TraceAndNormsAreTheBlockSums)
 // in the SECOND block, after a finite max is already held.
 TEST(BlockedMatrix, MaxAbsKeepsANaNElement)
 {
+    const FPTrapSuspended nanIsTheSubject("the test puts a NaN element into a block on purpose: it is its subject");
     tBlockedMatrix<double> a;
     hmat_t<double> h=Block(4, -0.2);
     h(1,2)=std::numeric_limits<double>::quiet_NaN();
