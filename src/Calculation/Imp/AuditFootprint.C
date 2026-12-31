@@ -1,5 +1,6 @@
 // File: Calculation/Imp/AuditFootprint.C  The audit reference's byte count, its calibrated estimate, and the memory the run has.
 module qchem.AuditFootprint;
+import qchem.ParseNumber;
 import std.compat;
 
 namespace qchem
@@ -36,11 +37,8 @@ std::optional<double> ParseCgroupLimit(const std::string& text)
     std::istringstream is(text);
     std::string w; is>>w;
     if (w=="max") return std::nullopt;
-    std::size_t used=0;
-    double v=0.0;
-    try { v=std::stod(w, &used); } catch (const std::exception&) { used=0; }
-    if (w.empty() || used!=w.size()) throw std::runtime_error("ParseCgroupLimit: '"+text+"' is neither a byte count nor 'max'");
-    return v;
+    if (const auto v=ParseNumber(w)) return *v;
+    throw std::runtime_error("ParseCgroupLimit: '"+text+"' is neither a byte count nor 'max'");
 }
 
 std::optional<double> ParseMemAvailable(const std::string& meminfo)

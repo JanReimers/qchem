@@ -297,7 +297,7 @@ std::function<void(const qchem::SCFIterator::IterationRow&)> forward_to(qcb_row_
         std::vector<qcb_cell> cells;
         cells.reserve(r.cells.size());
         for (const auto& c : r.cells)
-            cells.push_back({c.title.c_str(), c.value, c.text.c_str(), c.tolerance.value_or(std::nan("")),
+            cells.push_back({c.title.c_str(), c.value ? 1 : 0, c.value.value_or(0.0), c.text.c_str(), c.tolerance ? 1 : 0, c.tolerance.value_or(0.0),
                              c.scale == Scale::Log ? 1 : 0});
         const qcb_row row{int(r.iteration), r.eb.GetTotalEnergy(), int(cells.size()), cells.data()};
         if (step(sink, &row)) throw StoppedByUser{};
@@ -962,11 +962,13 @@ int qcb_solid_failure(const qcb_solid* h, char* out, int outlen)
     return r ? 0 : 1;
 }
 
-double qcb_solid_energy(const qcb_solid* h)
+int qcb_solid_energy(const qcb_solid* h, double* energy)
 {
-    if (!h->attempted) return std::nan("");
+    if (!h->attempted) return 0;
     const auto r = h->calc->Result();
-    return r ? r.Value().Energy() : std::nan("");
+    if (!r) return 0;
+    *energy = r.Value().Energy();
+    return 1;
 }
 
 int qcb_solid_iterations(const qcb_solid* h) { return int(h->calc->IterationCount()); }
@@ -1085,14 +1087,15 @@ int qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int
                 if (B->down.rows()==np) down[p*size_t(numBands)+j]=B->down(p,j);
             }
         }
-        const double nan=std::numeric_limits<double>::quiet_NaN();
         const SolidCalculation::BandEdges* E[2]={&B->edgesUp, &B->edgesDown};
         for (int c=0;c<2;c++)
         {
-            edges[4*c]  =E[c]->gapped ? 1.0 : 0.0;
-            edges[4*c+1]=E[c]->vbm ? *E[c]->vbm : nan;
-            edges[4*c+2]=E[c]->cbm ? *E[c]->cbm : nan;
-            edges[4*c+3]=E[c]->eFermi;
+            edges[6*c]  =E[c]->gapped ? 1.0 : 0.0;
+            edges[6*c+1]=E[c]->vbm ? 1.0 : 0.0;
+            edges[6*c+2]=E[c]->vbm.value_or(0.0);
+            edges[6*c+3]=E[c]->cbm ? 1.0 : 0.0;
+            edges[6*c+4]=E[c]->cbm.value_or(0.0);
+            edges[6*c+5]=E[c]->eFermi;
         }
         *nBands=int(nb);
         *polarized=B->down.rows()==np ? 1 : 0;

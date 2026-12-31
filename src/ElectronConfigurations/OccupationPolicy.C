@@ -168,9 +168,9 @@ public:
     //! state it linearises can never disagree with it about metal vs insulator -- there is no second
     //! metal-detection path (pin 15, insight 2 of doc/HubbardUPlan.md).  \a fn, \a fm are FRACTIONAL
     //! (occupation / level capacity; in [0,1] except under MP / cold smearing); the caller multiplies by the capacity.
-    //! \a mu is the chemical potential the levels were filled at (NaN for an integer fill): MP's and cold smearing's degenerate limit
+    //! \a mu is the chemical potential the levels were filled at (absent for an integer fill): MP's and cold smearing's degenerate limit
     //! \f$f'(\varepsilon)=-\tilde\delta((\varepsilon-\mu)/\sigma)/\sigma\f$ needs it, since their \f$f\f$ does not determine \f$\varepsilon-\mu\f$.
-    virtual double ResponseWeight(double en, double fn, double em, double fm, double mu) const = 0;
+    virtual double ResponseWeight(double en, double fn, double em, double fm, std::optional<double> mu) const = 0;
     //! \brief Must every coupled pair with \f$f_n\ne f_m\f$ have its energy gap RESOLVED before
     //! \c ResponseWeight is asked?  True for integer occupations, whose weight diverges as the gap closes;
     //! false for a smeared rule, whose weight is bounded (\f$|f'|\le1/4kT\f$).  The client (the response's
@@ -196,7 +196,7 @@ public:
     //! otherwise the plain quotient.  ⛔ THROWS on \f$\varepsilon_n=\varepsilon_m\f$ with \f$f_n\ne f_m\f$:
     //! the caller must have gated on the response gap first (\c RequiresResolvedGap), so reaching it is a
     //! broken invariant, never a value.
-    virtual double ResponseWeight(double en, double fn, double em, double fm, double mu) const override;
+    virtual double ResponseWeight(double en, double fn, double em, double fm, std::optional<double> mu) const override;
     virtual bool   RequiresResolvedGap() const override;   //!< true: an integer weight diverges as the gap closes
 };
 
@@ -232,7 +232,7 @@ public:
     //! intraband term of a q = 0 response is this limit exactly).  Fermi-Dirac reads it off \f$f\f$, \f$f'=-\bar f(1-\bar f)/kT\f$ (\a mu
     //! unused: bit for bit the pre-2026-12-10 weight); MP and cold smearing evaluate \f$-\tilde\delta((\bar\varepsilon-\mu)/\sigma)/\sigma\f$
     //! and THROW on a NaN \a mu (a reference built without its chemical potential).  Bounded for every flavour (\f$1/4kT\f$ for Fermi-Dirac).
-    virtual double ResponseWeight(double en, double fn, double em, double fm, double mu) const override;
+    virtual double ResponseWeight(double en, double fn, double em, double fm, std::optional<double> mu) const override;
     virtual bool   RequiresResolvedGap() const override;   //!< false: the weight is bounded
     //! \brief The flavour's weight \f$w_0\f$ (\c Smearing::SigmaToZeroWeight, where the derivation lives): \f$\tfrac12\f$ -- the Sommerfeld
     //! \f$(E+A)/2\f$ -- for Fermi-Dirac and Gaussian, 0 (\f$A\f$ itself) for MP order \f$\ge1\f$ and cold smearing.

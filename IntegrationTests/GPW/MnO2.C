@@ -52,7 +52,7 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
     EXPECT_NEAR(h.energy-kE_U1, 0.137, 0.03)       << "known: run away, ~137 mHa ABOVE the basin";
     EXPECT_NEAR(h.dRhoPerElectron, 4.5e-2, 2e-2)   << "known: drho/N ~4.5e-2, ~1500x its gate 3e-5";
     std::cout << "[known red] GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long: cap " << h.nMaxIter << ", E - basin "
-              << h.energy-kE_U1 << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd << std::endl;
+              << h.energy-kE_U1 << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd.value() << std::endl;
 }
 
 // Plain Kerker alpha 0.1 held the U = 1 eV basin WARM; this is the COLD start (143 measured, 2026-10-29 panel baseline; the +U pseudo-atom solves are setup, not counted).
@@ -83,7 +83,7 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_ConvergesAtU2eV_Panel_Long)
     EXPECT_NEAR(h.energy, -93.344, 0.012)          << "known: inside the limit cycle's window, -93.336 ... -93.352";
     EXPECT_NEAR(h.dRhoPerElectron, 1.7e-3, 1e-3)   << "known: drho/N ~1.7e-3, ~60x its gate 3e-5";
     std::cout << "[known red] GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_ConvergesAtU2eV_Panel_Long: cap " << h.nMaxIter << ", E "
-              << std::setprecision(10) << h.energy << std::setprecision(3) << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd << std::endl;
+              << std::setprecision(10) << h.energy << std::setprecision(3) << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd.value() << std::endl;
 }
 
 // THE COLD OWNER of the vendored r015 state (controller ruling 2026-12-11, lane A: the static V_long floor moved the fixed point 28.7 uHa,

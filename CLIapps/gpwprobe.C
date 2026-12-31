@@ -31,6 +31,7 @@
 #include <filesystem>
 #include <chrono>
 
+import qchem.ParseNumber;
 import qchem.Tests.GPW_Harness;      // the recipe vocabulary + the instruments shared with the gates
 import qchem.ChargeDensity;          // SpinResolved_CD
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type
@@ -176,7 +177,7 @@ int RoutingAudit(const std::string& deckPath, const std::vector<std::string>& re
         auto ref=run;
         const auto c=tok.find(':');
         const std::string kind = c==std::string::npos ? "p" : tok.substr(0,c);
-        const double e=std::stod(c==std::string::npos ? tok : tok.substr(c+1));
+        const double e=qchem::StatedNumber(c==std::string::npos ? tok : tok.substr(c+1), "the exponent");
         if (kind=="x") ref.vlocRasterX=e;   // x:X = V_long's raster demand X, every tolerance else the run's (its DELIVERED raster alias)
         else
         {
@@ -222,7 +223,7 @@ int main(int argc, char** argv)
             {
                 const std::string a=argv[i];
                 if (a=="--set" && i+1<argc) sets.push_back(argv[++i]);
-                else if (a=="--run-eps" && i+1<argc) runEps=std::stod(argv[++i]);
+                else if (a=="--run-eps" && i+1<argc) runEps=qchem::StatedNumber(argv[++i], "--run-eps");
                 else e.push_back(a);
             }
             return RoutingAudit(argv[2], e, sets, runEps);

@@ -38,7 +38,7 @@ struct SelfConsistentResponse
     cmat_t              chi0;           //!< \f$\langle A^I,\mathcal R_0A^J\rangle\f$ -- no kernel.  I x J
     cmat_t              chi;            //!< \f$\langle A^I,\delta D^J\rangle\f$, \f$(1-\mathcal R_0\mathcal K)\delta D^J=\mathcal R_0A^J\f$.  I x J
     double              gap=0;          //!< the response gap the reference was gated on (E1)
-    double              noise=0;        //!< the eigenvalue noise it was gated against (NaN = unmeasured)
+    std::optional<double> noise;        //!< the eigenvalue noise it was gated against (absent = unmeasured)
     std::vector<double> residual;       //!< per PERTURBED channel: the Krylov relative residual reached
     std::vector<size_t> iterations;     //!< per PERTURBED channel: kernel applications
     //! The square J x J blocks (rows restricted to the perturbed set): what an inverse-response U inverts.

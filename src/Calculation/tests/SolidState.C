@@ -155,7 +155,7 @@ static std::vector<double> SaveStoppedSi(const SiRun& si, const std::string& pat
     std::vector<double> stoppedFD;
     RunCommand save; save.kind=RunCommand::Kind::SaveAndStop; save.path=path;
     auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, Options(0, "")),
-                                        [&stoppedFD](const SCFIterator::IterationRow& pr){ stoppedFD.push_back(pr.ValueOf("[F,D]")); }).TakeValue();
+                                        [&stoppedFD](const SCFIterator::IterationRow& pr){ stoppedFD.push_back(pr.ValueOf("[F,D]").value()); }).TakeValue();
     calc->Control(std::make_shared<ScriptedControl>(std::vector<std::vector<RunCommand>>{{}, {}, {save}}));
     qchem::SetSCFCapHook([](const std::string&){});   // the stop is the point: it is reported, not a failure here
     auto r=calc->Converge();
@@ -176,7 +176,7 @@ TEST(SolidState, ExactResume_Unconverged_GDMStartsFromTheTrueGradient)
     std::vector<double> FD;
     testing::internal::CaptureStdout();
     auto c=SolidCalculation::Restart(path, SolidSetup::Resolve(*si.lat, si.mol, o), Params(),
-                                     [&FD](const SCFIterator::IterationRow& pr){ FD.push_back(pr.ValueOf("[F,D]")); });
+                                     [&FD](const SCFIterator::IterationRow& pr){ FD.push_back(pr.ValueOf("[F,D]").value()); });
     const std::string out=testing::internal::GetCapturedStdout();
     std::filesystem::remove(path);
     ASSERT_TRUE(c) << c.Error().details;
@@ -314,11 +314,12 @@ TEST(SolidState, ExactResume_Unconverged_FixedPointFirstRowIsNotRoundoff)
         o.accelerator=acc;   // fixed-point steps: no line search rebuilds the Fock
         SCFParams p=Params();
         p.MinΔρPerElectron=std::nullopt; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinFD=2e-10;
-        std::vector<double> FD, depth;   // depth: the DIIS history behind each extrapolated row (NaN when the row was not extrapolated)
+        std::vector<double> FD;
+        std::vector<std::optional<double>> depth;   // the DIIS history behind each extrapolated row (absent when the row was not extrapolated)
         testing::internal::CaptureStdout();
         auto c=SolidCalculation::Restart(path, SolidSetup::Resolve(*si.lat, si.mol, o), p,
                                          [&FD,&depth](const SCFIterator::IterationRow& pr)
-                                         { FD.push_back(pr.ValueOf("[F,D]")); depth.push_back(pr.ValueOf("accel")); });
+                                         { FD.push_back(pr.ValueOf("[F,D]").value()); depth.push_back(pr.ValueOf("accel")); });
         const std::string out=testing::internal::GetCapturedStdout();
         ASSERT_TRUE(c) << c.Error().details;
         EXPECT_NE(out.find("EXACT RESUME"), std::string::npos) << "the gate is about an exact resume";
@@ -331,7 +332,7 @@ TEST(SolidState, ExactResume_Unconverged_FixedPointFirstRowIsNotRoundoff)
         // SeedRow's teeth: row 1 is never a DIIS entry, so row k extrapolates over at most k-1 entries (row k's own is appended first).
         size_t extrapolated=0;
         for (size_t k=1; k<=depth.size(); k++)
-            if (std::isfinite(depth[k-1])) { ++extrapolated; EXPECT_LE(depth[k-1], double(k-1)) << "row " << k << ": row 1's roundoff error is in the history"; }
+            if (depth[k-1]) { ++extrapolated; EXPECT_LE(*depth[k-1], double(k-1)) << "row " << k << ": row 1's roundoff error is in the history"; }
         if (acc==SCFAccelerators::Type::DIIS) EXPECT_GT(extrapolated, 0u) << "the DIIS arm must extrapolate to gate SeedRow";
         std::cout << "[exact resume gate] " << (acc==SCFAccelerators::Type::Null ? "Null" : "DIIS") << ": " << FD.size() << " rows" << std::endl;
     }
@@ -659,7 +660,7 @@ TEST(SolidState, AFormat10StateStillRestores)
     }
     auto st=ReadSolidState(old);
     ASSERT_TRUE(st) << st.Error().details;
-    EXPECT_TRUE(std::isnan(st->summary.densityChange)) << "absent in 1.0 = not recorded";
+    EXPECT_FALSE(st->summary.densityChange) << "absent in 1.0 = not recorded";
     SiRun si=Si(ivec3_t(2,2,2));
     testing::internal::CaptureStdout();
     auto c=SolidCalculation::Restart(old, SolidSetup::Resolve(*si.lat, si.mol, Options(0, "")), Params());

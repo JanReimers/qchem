@@ -99,7 +99,7 @@ public:
     virtual int         Count() const {return (int)GetNProj();}   // projection depth = the accel column's number
     virtual bool        Extrapolated() const {return HasProjection();}   // Project() extrapolates exactly when the coefficients exist
     virtual std::vector<std::pair<size_t,double>> ExtrapolationWeights() const;   // itsCs against each entry's age (itsStamps)
-    virtual double      MinSV() const {return itsLastSVMin;}       // conditioning of the bordered B
+    virtual std::optional<double> MinSV() const {return itsLastSVMin;}       // conditioning of the bordered B
     // Out of steam: past EngageBelowFD but unable to extrapolate (singular/tiny B) for several steps.
     virtual bool   Exhausted() const {return itsStuckCount>=3;}
 
@@ -126,7 +126,7 @@ private:
     //! Conditioning of the last bordered B.  NaN until BuildPrunedB has run at least once -- DIIS does not
     //! extrapolate (so does not build B) until [F,D] < EngageBelowFD, and this was previously read UNINITIALISED by
     //! anything that asked early.  Surfaced 2026-08-10 the moment the trace grew an svMin column.
-    double itsLastSVMin=std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> itsLastSVMin;
     rvec_t itsCs;
     std::string bailoutReason;
     int itsStuckCount=0; //consecutive past-EngageBelowFD iterations with no successful extrapolation.

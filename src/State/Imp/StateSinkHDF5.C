@@ -117,6 +117,7 @@ mat_t<dcmplx> H5StateSource::ReadComplexMatrix(const std::string& name) const
 std::vector<std::int64_t> H5StateSource::ReadInt(const std::string& name) const {return G().ReadInt(name);}
 bool         H5StateSource::HasAttr     (const std::string& name) const {return G().HasAttr(name);}
 bool         H5StateSource::AttrIsString(const std::string& name) const {return G().AttrIsString(name);}
+std::optional<double> H5StateSource::AttrMeasured(const std::string& name) const {return G().AttrMeasured(name);}
 double       H5StateSource::AttrReal    (const std::string& name) const {return G().AttrReal(name);}
 std::int64_t H5StateSource::AttrInt     (const std::string& name) const {return G().AttrInt(name);}
 std::string  H5StateSource::AttrString  (const std::string& name) const {return G().AttrString(name);}

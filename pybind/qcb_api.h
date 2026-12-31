@@ -31,9 +31,11 @@ typedef struct qcb_view  qcb_view;  //!< a saved state, drawn: a reopened run's 
 typedef struct qcb_cell
 {
     const char* title;      //!< the console header ("Etotal", "[F,D]", "Δρ", "m_site", ...)
-    double      value;      //!< the number a plot draws; NaN when the cell has none (a "----", a text-only column)
+    int         hasValue;   //!< 0: the cell has no number (a "----", a text-only column), and `value` says nothing
+    double      value;      //!< the number a plot draws
     const char* text;       //!< the cell exactly as the console prints it, padding stripped
-    double      tolerance;  //!< the gate under the header; NaN when the column gates nothing
+    int         hasTolerance;   //!< 0: the column gates nothing, and `tolerance` says nothing
+    double      tolerance;  //!< the gate under the header
     int         logScale;   //!< 1: a convergence measure (plot |value| on a log axis); 0: linear
 } qcb_cell;
 
@@ -203,8 +205,8 @@ int        qcb_solid_converge(qcb_solid* h, qcb_row_fn step, qcb_sink* sink, qcb
 int        qcb_solid_post(qcb_solid* h, int kind, const char* path, char* err, int errlen);
 //! As qcb_failure, for the last qcb_solid_converge (before any: "not converged yet").
 int        qcb_solid_failure(const qcb_solid* h, char* out, int outlen);
-//! The converged total energy (hartree); NaN when the last SCF did not converge -- a failed run's last iterate is not an answer.
-double     qcb_solid_energy    (const qcb_solid* h);
+//! The converged total energy (hartree) into *energy, and 1; 0 when the last SCF did not converge: a failed run's last iterate is not an answer.
+int        qcb_solid_energy    (const qcb_solid* h, double* energy);
 int        qcb_solid_iterations(const qcb_solid* h);
 //! The resolved deck (every default filled in, Nelec / species derived): what `rundeck` would record.  Returns the length
 //! it needs (excluding the NUL); writes at most outlen-1 chars.
@@ -237,8 +239,8 @@ int        qcb_solid_band_density(const qcb_solid* h, int kind, double lo, doubl
 //! SCF.  `corners` holds 3 x ncorners FRACTIONAL reciprocal coordinates and `breaks` the nbreaks corner indices with a JUMP after them
 //! (no points to the next corner); the path has np = 1 + (ncorners - 1 - nbreaks) x pointsPerSegment + nbreaks points, so every buffer is
 //! the caller's, sized from its own inputs: k 3 x np, distance np (1/bohr),
-//! up and down np x numBands each (row-major, hartree; down untouched when unpolarized), edges 2 x 4 = per channel (up, down) {gapped
-//! 0/1, vbm, cbm, eFermi}, NaN for an absent edge.  *nBands: the band count filled per point (<= numBands: a block may hold fewer);
+//! up and down np x numBands each (row-major, hartree; down untouched when unpolarized), edges 2 x 6 = per channel (up, down) {gapped
+//! 0/1, has a vbm 0/1, vbm, has a cbm 0/1, cbm, eFermi}.  *nBands: the band count filled per point (<= numBands: a block may hold fewer);
 //! *polarized: 1 when down holds a channel.  Runs in a report run "<structure> bands", where its BandPath policy row lands.  1 on success,
 //! 0 with the reason in `err` (not converged, a malformed path, the plane-wave basis).
 int        qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int pointsPerSegment, int nbreaks, const int* breaks,

@@ -4,6 +4,7 @@ add_executable(UTCommon gtestmain.C
     PeriodicTable.C
     Reporting.C
     Outcome.C
+    ParseNumber.C
     FaceMissing.C   # RequireFace: the face, or a FaceMissing naming what, which, who and where (V-INTERFACE-TIERS R4)
     Diagnostics.C
     Scratch.C   # qchem.Testing.Scratch (qcTesting): the per-test scratch directory (CleanCode D-TEST-TMP-LEAK)

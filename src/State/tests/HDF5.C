@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -63,6 +65,38 @@ TEST(HDF5, DatasetsAttributesAndGroupsRoundTrip)
     EXPECT_THROW(b0.ReadReal("missing"), std::runtime_error);
     EXPECT_THROW(f.OpenGroup("missing"), std::runtime_error);
     std::filesystem::remove(path);
+}
+
+// A NaN in a file is refused where it is read, naming the file, the dataset and the element: past here it would run silently through every
+// sum.  A number that was never measured is an absent attribute, and an old file's NaN reads the same.
+TEST(HDF5, ANaNInAFileIsRefusedByNameAndAnUnmeasuredAttributeIsAbsent)
+{
+    qchem::testsupport::ScratchDir scratch;
+    const std::string path=scratch.File("qchem_hdf5_nan.h5");
+    constexpr double nan=std::numeric_limits<double>::quiet_NaN();
+    {
+        H5::File f=H5::File::Create(path);
+        f.Write("D", std::vector<double>{1.0, nan, 3.0}, {3});
+        f.Write("C", std::vector<std::complex<double>>{{1.0, nan}}, {1});
+        f.SetAttr("old", nan);
+        f.SetAttr("measured", 2.5);
+    }
+    auto o=H5::File::Open(path);
+    ASSERT_TRUE(o) << o.Error();
+    const H5::File f=o.TakeValue();
+    try { (void)f.ReadReal("D"); FAIL() << "a NaN was read"; }
+    catch (const std::runtime_error& e)
+    {
+        const std::string says=e.what();
+        for (const std::string& part : {path, std::string("dataset 'D' holds a NaN (element 1 of 3)")})
+            EXPECT_NE(says.find(part), std::string::npos) << says;
+    }
+    EXPECT_THROW((void)f.ReadComplex("D"), std::runtime_error) << "the promoting read goes through the same door";
+    EXPECT_THROW((void)f.ReadComplex("C"), std::runtime_error);
+    EXPECT_THROW((void)f.AttrReal("old"), std::runtime_error);
+    EXPECT_FALSE(f.AttrMeasured("old"));
+    EXPECT_FALSE(f.AttrMeasured("never written"));
+    EXPECT_EQ(f.AttrMeasured("measured"), 2.5);
 }
 
 TEST(HDF5, OpenFailsAsAValueOnAMissingOrForeignFile)

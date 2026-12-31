@@ -571,7 +571,7 @@ TEST(DZVP_H2O, HF_TheWeakestStretchedBondSaddleIsNotCalledFlat)
 // OFF: no such cell.  Cost here: 41 rows, 2.3 ms each (one HF kernel build + 1-3 Hessian applications), the ledger's "scf: λmin column".
 namespace
 {
-struct LambdaRow { size_t iteration; double FD; double lambda; std::string text; };
+struct LambdaRow { size_t iteration; std::optional<double> FD, lambda; std::string text; };
 std::vector<LambdaRow> SeedRungRows(bool column, double& E)
 {
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
@@ -581,7 +581,7 @@ std::vector<LambdaRow> SeedRungRows(bool column, double& E)
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .scf=loose, .lambdaMinColumn=column, .molecule={.basis="dzvp"}}, a)).TakeValue();
     calc->OnIteration([&rows](const qchem::SCFIterator::IterationRow& r)
     {
-        LambdaRow l{r.iteration, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN(), "(none)"};
+        LambdaRow l{r.iteration, std::nullopt, std::nullopt, "(none)"};
         for (const auto& c : r.cells)
         {
             if (c.title=="[F,D]") l.FD=c.value;
@@ -598,20 +598,20 @@ TEST(DZVP_H2O, HF_Ladder_TheLambdaMinColumnIsNegativeAtTheSeedRungSaddleAndPosit
 {
     double E=0.0;
     const auto rows=SeedRungRows(true, E);
-    for (const auto& r : rows) std::cout << "[lambda column] " << r.iteration << " [F,D] " << r.FD << " lambda " << std::setprecision(10) << r.lambda << " " << r.text << std::endl;
     ASSERT_FALSE(rows.empty());
-    for (const auto& r : rows) EXPECT_FALSE(std::isnan(r.lambda)) << "row " << r.iteration << " has no λmin: " << r.text;
+    for (const auto& r : rows) ASSERT_TRUE(r.lambda) << "row " << r.iteration << " has no λmin: " << r.text;
+    for (const auto& r : rows) std::cout << "[lambda column] " << r.iteration << " [F,D] " << (r.FD ? std::format("{:.6g}", *r.FD) : "unmeas.") << " lambda " << std::setprecision(10) << *r.lambda << " " << r.text << std::endl;
     // The saddle stage is the first run of rows (iteration numbers restart with the stepped run's iterator).
     size_t lastOfSaddle=0;
     while (lastOfSaddle+1<rows.size() && rows[lastOfSaddle+1].iteration>rows[lastOfSaddle].iteration) ++lastOfSaddle;
     ASSERT_LT(lastOfSaddle+1, rows.size()) << "the saddle was not stepped off (no second run of rows)";
     // At the saddle the M3 check stops on the SIGN (its -0.43367 is a Ritz value, an upper bound on lambda_min); the column converges its
     // root to residual 1e-3, so it lies BELOW that bound -- measured -0.4428333 (the band: the column's own residual, far above roundoff).
-    EXPECT_LT(rows[lastOfSaddle].lambda, -0.43367) << "a converged lowest root cannot lie above the check's Ritz upper bound";
-    EXPECT_NEAR(rows[lastOfSaddle].lambda, -0.4428333, 1e-3);
+    EXPECT_LT(*rows[lastOfSaddle].lambda, -0.43367) << "a converged lowest root cannot lie above the check's Ritz upper bound";
+    EXPECT_NEAR(*rows[lastOfSaddle].lambda, -0.4428333, 1e-3);
     // At the answer: PySCF's lowest eigenvalue, to the last iterate's own distance from the fixed point ([F,D] 1e-5 moves the iterate's
     // Hessian by O(1e-5); measured +8e-6).
-    EXPECT_NEAR(rows.back().lambda, 0.3693164687, 3e-5) << "at the DIIS answer the column reads PySCF's lowest eigenvalue";
+    EXPECT_NEAR(*rows.back().lambda, 0.3693164687, 3e-5) << "at the DIIS answer the column reads PySCF's lowest eigenvalue";
     EXPECT_NEAR(E, -76.0229031959, 1e-8) << "the column changed the SCF";
 }
 TEST(DZVP_H2O, HF_Ladder_TheLambdaMinColumnOffPrintsNoColumn)
@@ -632,7 +632,7 @@ TEST(DZVP_H2O, TheLambdaMinColumnReadsAPBE0Run)
     auto plain=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(plain->Converge());
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.lambdaMinColumn=true, .molecule={.basis="dzvp"}})).TakeValue();
-    double last=std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> last;
     size_t n=0;
     calc->OnIteration([&](const qchem::SCFIterator::IterationRow& r)
     {
@@ -640,7 +640,8 @@ TEST(DZVP_H2O, TheLambdaMinColumnReadsAPBE0Run)
     });
     ASSERT_TRUE(calc->Converge());
     EXPECT_EQ(n, calc->IterationCount()) << "every row carries the column";
-    EXPECT_NEAR(last, 0.3297608074, 1e-4) << "the last iterate's lowest eigenvalue (the default gate leaves it ~1e-5 from the fixed point)";
+    ASSERT_TRUE(last);
+    EXPECT_NEAR(*last, 0.3297608074, 1e-4) << "the last iterate's lowest eigenvalue (the default gate leaves it ~1e-5 from the fixed point)";
     EXPECT_NEAR(calc->Energy(), plain->Energy(), 1e-10) << "the column changed the SCF";
 }
 

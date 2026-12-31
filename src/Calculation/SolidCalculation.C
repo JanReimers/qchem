@@ -470,7 +470,7 @@ public:
         std::vector<double> Uin_eV;                //!< the U each manifold STARTED with (the U_0 end of the table runs at these)
         //! Per outer step, the state the estimate was made FROM: its band gap (eV; NaN if the basis has no empty level) and each
         //! manifold's integrated moment \f$n_\uparrow-n_\downarrow\f$ through the +U projectors (0 on an unpolarized run).
-        std::vector<double>              gap_eV;
+        std::vector<std::optional<double>> gap_eV;
         std::vector<std::vector<double>> moment;
         std::vector<qchem::Hamiltonian::HubbardEstimate> last;   //!< the final step's estimates (either strategy; ACBN0's detail is EstimateHubbardU's)
         size_t outer=0;                            //!< outer steps run (SCF re-convergences = outer-1)
@@ -847,8 +847,8 @@ private:
                          bool adopt, bool geometry=false);
     //! \c Adopt's install-and-verify on a \c PrepareRestart-built calculation: \a state's orbitals installed (their orthonormal-frame
     //! coefficients rebuilt on each block's own LASolver), then the eigenpair residual measured once.  Returns the residual (Hartree),
-    //! NaN when \a state saved no orbitals (nothing installed), +inf when the run's fill does not reproduce the saved occupations.
-    double AdoptSavedOrbitals(const SavedState& state, const SCFParams& params);
+    //! or the reason nothing was adopted: \a state saved no orbitals, or the run's fill does not reproduce the saved occupations.
+    Outcome<double,std::string> AdoptSavedOrbitals(const SavedState& state, const SCFParams& params);
     //! \name THE GEOMETRY POINT a SolidSession steps to (step 8)
     //!@{
     friend class tBOSurface<SolidGeometryModel, SolidCalculation>;   //!< the BO driver builds its points through MakePoint

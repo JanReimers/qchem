@@ -359,11 +359,11 @@ struct SolidCalculation::Imp
     //! response's reference is built over the SAME occupancy rule, gated against the SAME measured noise
     //! (doc/LinearResponsePlan.md E1).  The commutator is the final iteration's [F,D].
     qchem::OccupationConfig lastOccupation;
-    double lastCommutator = std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> lastCommutator;       //!< absent: that iteration measured none
     //! The eigenpair residual \c Adopt measured on the orbitals it installed (Hartree): the response's reference gate, already met, so
     //! a response on those orbitals (the iterator has run no iteration since) does not build the same Fock again.  Empty otherwise.
     std::optional<double> adoptedResidual;
-    double lastDensityChange = std::numeric_limits<double>::quiet_NaN();   //!< the last iteration's Δρ (the saved state's residual)
+    std::optional<double> lastDensityChange;   //!< the last iteration's Δρ (the saved state's residual)
     double charge    = 0.0;
     //! The OUTCOME DETECTORS' record (N1/T3-T4).  Accumulates across every attempt this object makes --
     //! an annealed schedule and a re-Converge are CONTINUATIONS of one SCF, and an order that died in
@@ -1837,7 +1837,7 @@ void SolidCalculation::AttachProbes()
         itsImp->diag.itsEee  .push_back(row.eb["Eee"]);
         // THE ROW'S [F,D], EVERY ACCELERATOR (OpenWork "The solid discards a Null accelerator's MEASURED [F,D] as NaN", lane B 2026-12-23):
         // the Null special case (2026-09-27, the NiO R0 gate: Null then computed none and its cell read 0) is retired.  Null measures [F,D]
-        // now (the orbital gradient), and a row that measured none already carries NaN (769e6167f), which the response reads as unmeasured.
+        // now (the orbital gradient), and a row that measured none carries no value (769e6167f), which the response reads as unmeasured.
         itsImp->lastCommutator = row.ValueOf("[F,D]");
         itsImp->lastDensityChange = row.ValueOf("Δρ");
         KeepLastRow(row);   // the base keeps the last iterate (V-FACADE-HOIST): a run that misses its gates says by how much
@@ -2010,9 +2010,9 @@ std::optional<policy::MinimumCheckReading> SolidCalculation::CheckMinimum(const 
     }
     const qchem::Response::Reservoirs reservoirs{.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi};
     // THE SCREEN reads the stored energies (no Fock build): it asks for a gap against 0.25 Ha, far above their lag.
-    const qchem::Response::Reference stored=qchem::Response::MakeReference(*wf, itsImp->lastOccupation, reservoirs, std::numeric_limits<double>::quiet_NaN());
+    const qchem::Response::Reference stored=qchem::Response::MakeReference(*wf, itsImp->lastOccupation, reservoirs, std::nullopt);
     double minGap=std::numeric_limits<double>::infinity();
-    for (const auto& r : stored.OrbitalRotations()) minGap=NanMin(minGap, r.gap);   // a NaN gap reaches the screen, which then checks (std::min dropped it: +inf, screened out)
+    for (const auto& r : stored.OrbitalRotations()) minGap=NanMin(minGap, r.gap);
     const bool held=!Iterator()->DegenerateIntegerFills().levels.empty();
     const policy::MinimumCheckScreen screen=policy::ScreenMinimumCheck(minGap, held);
     if (!screen.check) { policy::ReportMinimumCheckScreened(screen); return std::nullopt; }
@@ -2096,7 +2096,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
         };
         const policy::NearNullReading r5=at(5.0), r10=at(10.0);
         const SCFIterator::IterationRow* last=LastRow();
-        const double gap=last ? last->ValueOf("gap") : 0.0;
+        const double gap=last ? last->ValueOf("gap").value_or(0.0) : 0.0;
         const double g = gap>0.0 && gap<1e10 ? gap : 0.0;
         const bool smeared=own.SmearingkT>0.0 && g<own.SmearingkT;   // the width stands in only where the gap closes (a metal)
         itsImp->statedConditioningFailure=policy::JudgeStatedRasterOnFailure(r5, r10, x, smeared ? own.SmearingkT : g, smeared,
@@ -2470,50 +2470,48 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
 Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
 SolidCalculation::Adopt(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params, Observer onIteration)
 {
-    std::optional<double> resid;
-    if (params.UseMOM) resid=std::numeric_limits<double>::quiet_NaN();   // a MOM fill needs a reference the state does not carry
-    else
+    std::string reason="a MOM run's fill depends on a reference the saved state does not carry";   // why it is NOT adopted
+    if (!params.UseMOM)
     {
         auto R=PrepareRestartAs(path, setup, params, onIteration, /*adopt*/true);
         if (!R) return R;
         SolidCalculation& c=*R.Value();
         auto saved=ReadSolidState(path);   // read once more for its orbitals (PrepareRestart consumed its copy judging the fingerprint)
         if (!saved) throw std::logic_error("SolidCalculation::Adopt: the state PrepareRestart read is no longer readable at "+path);
-        resid=c.AdoptSavedOrbitals(*saved, params);
+        const Outcome<double,std::string> installed=c.AdoptSavedOrbitals(*saved, params);
         const std::string tag="["+c.itsImp->setup->opts.label+" adopt] ";
-        std::ostringstream os; os<<std::scientific<<std::setprecision(2)<<*resid;
-        if (*resid<=kReferenceEigenpairGate)
+        std::ostringstream os;
+        if (installed) os<<std::scientific<<std::setprecision(2)<<*installed;
+        reason = installed ? "its orbitals miss the response's reference gate 1e-4 on their own Fock (residual "+os.str()+" Ha)" : installed.Error();
+        if (installed && *installed<=kReferenceEigenpairGate)
         {
+            const double resid=*installed;
             const double E=c.Iterator()->GetEnergy().GetTotalEnergy();
             const std::string decided="the saved state ADOPTED: its orbitals installed as this run's, no SCF iteration";
-            const std::string reason="promote-and-verify (the two-run split, user ruling 2026-11-18): the eigenpair residual max|C^H F C - diag eps| "
+            const std::string adoptedWhy="promote-and-verify (the two-run split, user ruling 2026-11-18): the eigenpair residual max|C^H F C - diag eps| "
                                      +os.str()+" Ha meets the response's reference gate 1e-4, on one Fock build";
-            policy::Report("AdoptState", decided, policy::Verdict::Choose, reason);
-            std::cout<<tag<<decided<<" -- "<<reason<<std::endl;
+            policy::Report("AdoptState", decided, policy::Verdict::Choose, adoptedWhy);
+            std::cout<<tag<<decided<<" -- "<<adoptedWhy<<std::endl;
             {
                 std::ostringstream e; e<<std::setprecision(12)<<E<<" Ha (saved "<<saved->summary.energy<<")";
                 std::cout<<tag<<"adopted state's energy "<<e.str()<<std::endl;
             }
-            qchem::report::Set("eigenpairResidual", *resid);
+            qchem::report::Set("eigenpairResidual", resid);
             qchem::report::Set("energy", E);
             qchem::report::Set("savedEnergy", saved->summary.energy);
             qchem::report::Set("iterations", c.Iterator()->GetIterationCount());   // one spelling everywhere (was scfIterations)
-            c.itsImp->adoptedResidual=*resid;
+            c.itsImp->adoptedResidual=resid;
             return R;
         }
     }   // the adopting calculation is DESTROYED before the restart builds its own
-    std::ostringstream os; os<<std::scientific<<std::setprecision(2)<<*resid;
     const std::string decided="the saved state CONVERGED as a restart, not adopted";
-    const std::string reason=params.UseMOM ? "a MOM run's fill depends on a reference the saved state does not carry"
-                           : std::isnan(*resid) ? "the state saved no orbitals to adopt"
-                           : std::isinf(*resid) ? "this run's occupation rule does not reproduce the saved occupations at the saved energies"
-                           : "its orbitals miss the response's reference gate 1e-4 on their own Fock (residual "+os.str()+" Ha)";
     policy::Report("AdoptState", decided, policy::Verdict::Warn, reason);
     return Restart(path, std::move(setup), params, std::move(onIteration));
 }
 
-double SolidCalculation::AdoptSavedOrbitals(const SavedState& state, const SCFParams& params)
+Outcome<double,std::string> SolidCalculation::AdoptSavedOrbitals(const SavedState& state, const SCFParams& params)
 {
+    using O=Outcome<double,std::string>;
     const RunOptions& opts=itsImp->setup->opts;
     const std::vector<StateBlock> blocks=StateBlocks(false);   // the fingerprint judged them block for block against state.blocks
     if (blocks.size()!=state.blocks.size())
@@ -2523,7 +2521,7 @@ double SolidCalculation::AdoptSavedOrbitals(const SavedState& state, const SCFPa
     for (size_t b=0;b<blocks.size();b++)
     {
         const SavedBlock& sb=state.blocks[b];
-        if (sb.C.columns()==0) return std::numeric_limits<double>::quiet_NaN();   // no orbitals saved: nothing to adopt
+        if (sb.C.columns()==0) return O::Fail("the state saved no orbitals to adopt");
         const size_t n=blocks[b].n(), m=sb.C.columns();
         if (sb.C.rows()!=n)
             throw std::logic_error("SolidCalculation::Adopt: saved block "+std::to_string(b)+" does not match this run's block");
@@ -2549,11 +2547,11 @@ double SolidCalculation::AdoptSavedOrbitals(const SavedState& state, const SCFPa
     const double dfMax=Iterator()->AdoptConvergedOrbitals(adopted, params);
     // The fill is the SCF's last one again, at the saved energies: it reproduces the saved occupations to round-off, or the state is
     // not this run's (another kT, another rule) and is not adopted.
-    if (!(dfMax<=1e-8)) return std::numeric_limits<double>::infinity();
+    if (!(dfMax<=1e-8)) return O::Fail("this run's occupation rule does not reproduce the saved occupations at the saved energies");
     itsImp->lastOccupation = OccupationOf(params);
-    itsImp->lastCommutator = std::numeric_limits<double>::quiet_NaN();   // no iteration measured one: UNMEASURED, never 0
+    itsImp->lastCommutator.reset();   // no iteration measured one: UNMEASURED, never 0
     const auto* wf=Iterator()->GetWaveFunction();
-    return qchem::Response::EigenpairResidual(*wf, *Ham(), BasisView());
+    return O::Ok(qchem::Response::EigenpairResidual(*wf, *Ham(), BasisView()));
 }
 
 namespace
@@ -3285,7 +3283,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
             in.before=conditioningBefore;
             in.smeared=params.SmearingkT>0.0;
             const SCFIterator::IterationRow* last=LastRow();
-            const double gap=last ? last->ValueOf("gap") : 0.0;
+            const double gap=last ? last->ValueOf("gap").value_or(0.0) : 0.0;
             // THE FRONTIER: the gap; the smearing width only when the gap closes below it (a metal) -- a smeared run with a real gap
             // (beta-MnO2 dense-d: kT 1e-3 beside a 64 mHa gap) is held to its gap, as the ruling's "the gap (kT for a metal)".
             const double g = gap>0.0 && gap<1e10 ? gap : 0.0;
@@ -4731,7 +4729,7 @@ SolidCalculation::HubbardLoopResult SolidCalculation::ConvergeHubbardU(const SCF
         const auto* wf=Iterator()->GetWaveFunction();
         if (!wf) throw std::logic_error("SolidCalculation::ConvergeHubbardU: no wave function");
         const ManifoldWalk W=WalkManifolds(*wf, *hub);
-        R.gap_eV.push_back(std::isfinite(W.lumo) && std::isfinite(W.homo) ? (W.lumo-W.homo)*eV : std::numeric_limits<double>::quiet_NaN());
+        R.gap_eV.push_back(std::isfinite(W.lumo) && std::isfinite(W.homo) ? std::optional<double>((W.lumo-W.homo)*eV) : std::nullopt);
         std::vector<double> m(nM); for (size_t M=0;M<nM;M++) m[M]=W.up[M]-W.dn[M];
         R.moment.push_back(m);
     };
@@ -4794,6 +4792,7 @@ SolidCalculation::HubbardLoopResult SolidCalculation::ConvergeHubbardU(const SCF
     // (the response of the starting state, at U_in), U_SC the last; the gap and moment are those of the states they were estimated from.
     if (!R.U_eV.empty())
     {
+        const auto gapText=[](const std::optional<double>& g){ return g ? std::format("{:.4f}", *g) : std::string("----"); };   // no HOMO or no LUMO
         const auto ch=hub->Channels();
         for (size_t M : R.estimated)
         {
@@ -4801,7 +4800,7 @@ SolidCalculation::HubbardLoopResult SolidCalculation::ConvergeHubbardU(const SCF
             os<<std::fixed<<std::setprecision(4)<<"[U table] "<<who<<" "<<Tag()<<(Tag().empty()?"":" ")
               <<"site"<<ch[M].site<<" l="<<ch[M].l<<"  U_in="<<R.Uin_eV[M]<<"  U_0="<<R.U_eV.front()[M]<<"  U_SC="<<R.U_eV.back()[M]
               <<" eV  outer="<<R.outer<<(R.converged?" CONVERGED":" NOT-converged")
-              <<"  gap "<<R.gap_eV.front()<<" -> "<<R.gap_eV.back()<<" eV  m "<<R.moment.front()[M]<<" -> "<<R.moment.back()[M];
+              <<"  gap "<<gapText(R.gap_eV.front())<<" -> "<<gapText(R.gap_eV.back())<<" eV  m "<<R.moment.front()[M]<<" -> "<<R.moment.back()[M];
             std::cout<<os.str()<<std::endl;
         }
     }
@@ -4823,9 +4822,8 @@ SolidCalculation::IndependentResponse(ivec3_t Nq) const
                                      "response channels ARE the +U manifolds (list them at U=0 to probe without +U)");
     const auto* wf=Iterator()->GetWaveFunction();
     if (!wf) throw std::logic_error("SolidCalculation::IndependentResponse: no wave function yet");
-    // NaN (a row that measured no [F,D]) is passed on as UNMEASURED, never as 0.
-    const double noise=std::isfinite(itsImp->lastCommutator) ? std::fabs(itsImp->lastCommutator)
-                                                             : std::numeric_limits<double>::quiet_NaN();
+    // A row that measured no [F,D] is passed on as UNMEASURED (absent), never as 0.
+    const std::optional<double> noise=itsImp->lastCommutator;
     qchem::Response::Reference ref=qchem::Response::MakeReference(*wf, itsImp->lastOccupation,
         {.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi}, noise);
     qchem::Response::AmplitudeProbe probe=qchem::Response::MakeHubbardProbe(ref, *wf, *hub);
@@ -4873,8 +4871,7 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
             "response, or at Gamma"});
     if (perturbed.empty()) perturbed=DefaultPerturbed(*hub);
     const FrozenHubbard frozen(itsImp->HubbardTargetOrNull());
-    const double noise=std::isfinite(itsImp->lastCommutator) ? std::fabs(itsImp->lastCommutator)
-                                                             : std::numeric_limits<double>::quiet_NaN();
+    const std::optional<double> noise=itsImp->lastCommutator;
     // THE REFERENCE MUST BE EIGENPAIRS OF ITS OWN FOCK (OpenWork §3, 2026-10-27): R0 is a sum over states.  GDM once handed out
     // virtuals labelled with other virtuals' energies (2.7 Ha off) and chi0 came out 400x too small with nothing complaining.
     // THE BOUND: chi0's relative error is ~ residual / response gap.  1e-4 Ha keeps it <~1e-3 on a 0.1 Ha gap and still refuses
@@ -5040,7 +5037,7 @@ SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFPa
         const auto* wf=Iterator()->GetWaveFunction();
         if (!wf) throw std::logic_error("SolidCalculation::HubbardFiniteDifferenceChi: no wave function");
         const qchem::Response::Reference ref=qchem::Response::MakeReference(*wf, itsImp->lastOccupation,
-            {.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi}, std::numeric_limits<double>::quiet_NaN());
+            {.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi}, std::nullopt);
         const auto probe=qchem::Response::MakeHubbardProbe(ref, *wf, *hub);
         qchem::Response::BlockPairs D;                      // the state in its own MO basis: diag(occupation)
         for (const auto& [ir, blockOrbitals] : wf->OrbitalBlocks())

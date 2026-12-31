@@ -631,8 +631,9 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     // trace's gated "[F,D]" column read; FDmax is the worst block's, the accelerators' own measure, which the adaptive mixer reads (as the
     // accelerators' engage gates do inside them), the trace prints beside it ("[F,D]max"), and the stagnation gate MinDeltaFD reads as
     // |Delta FDmax| (retired as a default gate; the ruling restated MinFD only, so a stated MinDeltaFD keeps its meaning).
-    double FD=0,dFD=1e10;
-    double FDmax=0,FDmaxOld=1e10;
+    std::optional<SCFAccelerators::FDReading> fd;   // this row's, both measures; absent: the accelerator computed none
+    std::optional<double> dFD;
+    double FDmaxOld=1e10;                           // the last MEASURED worst block
     // double Eoldold=0;
     EnergyBreakdown eb;
     bool energyIsTaylor=false;   //!< the last iteration's E is the first-order E_T, not E_KS[D_out] (see the energy pass)
@@ -857,14 +858,10 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (lineSearch && itsGeodesicTaken) itsHeldE0=HeldE0{E,itsCD,itsCDRefreshedWithBasis}; else itsHeldE0.reset();
         itsCDRefreshedWithBasis=false;   // the next geodesic's E(t=0) (DirectMinStep)
         itsAccelerator->SetEnergy(E); //the ladder gates its hand-off on the energy change
-        FDmax=itsAccelerator->GetError();          // the worst block's [F,D]
-        FD   =itsAccelerator->GetErrorPerOccupied(); // the stop measure [F,D]_occ (0 exactly when FDmax is)
-        // AN EXACT 0 IS "NOT MEASURED" (R2.7's reading; controller 2026-12-20): a rung that computed no error of its own -- the fresh
-        // DIIS rung a Ladder retreats onto, the row it retreats in -- reports 0.0, a dead value that looks like a perfect one.  From here
-        // on the row carries NaN: the trace prints "unmeas.", the observer row and the run report read NaN (no verdict, never "met"),
-        // Meets() fails it, the adaptive mixer gets no signal, and FDold keeps the last MEASURED value.  (An empty irrep's exact 0 is
-        // not this: WorstIrrep takes the occupied blocks' max, so the whole reading is 0 only when no block was computed.)
-        if (FDmax==0.0) FD=FDmax=std::numeric_limits<double>::quiet_NaN();
+        // A ROW WITH NO [F,D] OF ITS OWN (R2.7; controller 2026-12-20; SCFAccelerator::Reading): the trace prints "unmeas.", the observer row
+        // and the run report carry no number (no verdict, never "met"), Meets() fails it, the adaptive mixer gets no signal, and FDmaxOld
+        // keeps the last MEASURED value.
+        fd=itsAccelerator->Reading();
         // THE FIRST ROW OF AN EXACT RESUME MEASURES ITS OWN [F,D] (OpenWork [G7], lane S's r007 finding, lane A 2026-12-06).  The saved
         // D_in drove this Fock, and the restored orbitals diagonalise F[D_in] itself, so the accelerator's [F',D'] above is F read in its
         // own eigenbasis: roundoff by construction (r007: 3.4e-14, then 7.1e-6 at iteration 2 against a saved 8.1e-6).  MEASURED as a
@@ -881,12 +878,11 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (exactResumeRow && !lineSearch)
         {
             rowReadItsOutput=true;
-            const double roundoff=FD;
-            const SCFAccelerators::FDReading r=FDRefreshedAt(itsCD.get());
-            FD=r.perOccupied; FDmax=r.worstBlock;
+            const auto roundoff=fd;
+            fd=FDRefreshedAt(itsCD.get());
             qchem::FormatGuard keep(cout);
-            cout << "[restored state] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD;
-            if (roundoff!=0.0) cout << " (the accelerator read " << roundoff << ": F[D_in] against the restored orbitals, roundoff when they are F[D_in]'s own)";
+            cout << "[restored state] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << fd->perOccupied;
+            if (roundoff) cout << " (the accelerator read " << roundoff->perOccupied << ": F[D_in] against the restored orbitals, roundoff when they are F[D_in]'s own)";
             else               cout << " (the accelerator took this row as a seed row: no error read)";
             cout << endl;
         }
@@ -896,19 +892,20 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // restore every other gate can already pass at iteration 1 (O2 Shared, mesh 50/17 -> 70/23), and R2.7 then THREW: convergence
         // declared on a dead gate.  So where the row would otherwise converge, the live [F,D] gate is MEASURED at the output the row
         // reports, [F[D_out],D_out] (one Fock build, this row only, as the exact-resume row above), before the mixer adapts the next
-        // input.  Any other unmeasured row stays "unmeas." (NaN, above): it converges nothing, and costs no Fock build.
+        // input.  Any other unmeasured row stays "unmeas.": it converges nothing, and costs no Fock build.
         const bool metBesideFD = Meets(ipar.MinΔρPerElectron, ChargeDensityChange) && Meets(ipar.MinΔE, fabs(dE))
                               && (!virialValid || Meets(ipar.MinVirial, fabs(eb.GetVirial()+idealVirial)));
-        if (std::isnan(FD) && ipar.MinFD && !lineSearch && metBesideFD)
+        if (!fd && ipar.MinFD && !lineSearch && metBesideFD)
         {
             rowReadItsOutput=true;
-            const SCFAccelerators::FDReading r=FDRefreshedAt(itsCD.get());
-            FD=r.perOccupied; FDmax=r.worstBlock;
+            fd=FDRefreshedAt(itsCD.get());
             qchem::FormatGuard keep(cout);
             cout << "[F,D] iteration " << itsIterationCount << ": the accelerator (" << itsAccelerator->Tag() << ") computed none on this "
-                 << "row, which meets every other gate: measured at D_out " << std::scientific << std::setprecision(3) << FD << endl;
+                 << "row, which meets every other gate: measured at D_out " << std::scientific << std::setprecision(3) << fd->perOccupied << endl;
         }
-        dFD=(FDmax-FDmaxOld);
+        dFD = fd ? std::optional<double>(fd->worstBlock-FDmaxOld) : std::nullopt;
+        const std::optional<double> fdRow = fd ? std::optional<double>(fd->perOccupied) : std::nullopt;
+        const auto size=[](const std::optional<double>& x){return x ? std::optional<double>(fabs(*x)) : std::nullopt;};
         // THE ORDER PARAMETER (§9 diagnostic metric): the signed max-|μ| INTEGRATED site moment, read off the
         // breakdown the energy pass just filled (R1.0h) -- no probe, no second sampling.
         const bool   hasOrder = eb.charge.siteMoments.size()>0;
@@ -936,15 +933,15 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             tr=IterationTrace{ itsIterationCount, eb, itsMixer->GetRelax(),
                                itsMixer->Tag(), accelerated ? itsAccelerator->Tag() : "----", accelerated ? itsAccelerator->Count() : 0,
                                itsAccelerator->MinSV(),
-                               FD, dFD, ChargeDensityChange, dE, idealVirial,
+                               fdRow, dFD, ChargeDensityChange, dE, idealVirial,
                                itsIterationCount>1 && AnElectronMoved(config,prevConfig),
-                               geodesic ? itsLineT : std::numeric_limits<double>::quiet_NaN(), geodesic && itsLineFallback, geodesic,
+                               geodesic ? itsLineT : std::nullopt, geodesic && itsLineFallback, geodesic,
                                (N!=0.0 ? eb.charge.lost/N : 0.0), itsMixer->HasGFilter(),
                                g.eHomo, g.eLumo, g.gap, g.haveHomo, g.haveLumo, g.metallic, g.hole,
                                hasOrder, order };
             tr->energyIsTaylor=energyIsTaylor;
             tr->lineOnFloor=geodesic && itsLineOnFloor;
-            tr->FDmax=FDmax;
+            if (fd) tr->FDmax=fd->worstBlock;
             if (NearNullColumn())
             {
                 const NearNullFrontier nf=FrontierNearNull(itsWaveFunction.get(), *itsTraceColumns.nearNull, g);
@@ -994,11 +991,11 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // A mixer that ADAPTS its step (the linear D-mixer's [F,D]-keyed α) is told this step's signals and may re-mix the NEXT
         // Fock's D_in from this step's D_out.  The energy is not recomputed: it is E[D_out], which a re-damp does not touch
         // (2026-11-09; it used to be E of the re-mixed, non-idempotent D).  SKIPPED under direct-min: GDM/OT own the update.
-        if (!lineSearch && itsAdaptive && std::isfinite(FDmax)) itsAdaptive->Adapt({E,FDmax,FDmaxOld}, *itsCD);   // an unmeasured row: no signal
+        if (!lineSearch && itsAdaptive && fd) itsAdaptive->Adapt({E,fd->worstBlock,FDmaxOld}, *itsCD);   // an unmeasured row: no signal
 
         // Eoldold=Eold;
         Eold=E;
-        if (std::isfinite(FDmax)) FDmaxOld=FDmax;   // Δ[F,D] and the next Adapt compare against the last MEASURED worst block
+        if (fd) FDmaxOld=fd->worstBlock;   // Δ[F,D] and the next Adapt compare against the last MEASURED worst block
         // cout << "ChargeDensityChange    < ipar.MinΔρPerElectron " << (ChargeDensityChange < ipar.MinΔρPerElectron) << endl;
         // cout << "fabs(dFD)              < ipar.MinΔFD    " << (fabs(dFD)           < ipar.MinΔFD) << endl;
         // cout << "FD                     < ipar.MinFD   " << (FD                 < ipar.MinFD) << endl;
@@ -1009,43 +1006,43 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // finite [F,D] above MinFD on a row that meets every other gate (iterate-keyed: no history).  Elsewhere MinFD is the gate as before.
         Gate fdGate=ipar.MinFD;
         std::optional<SCFAccelerators::FDFloor> rowFloor;
-        if (ipar.MinFD && std::isfinite(FD) && FD>=*ipar.MinFD && metBesideFD && Meets(ipar.MinΔFD, fabs(dFD)))
+        if (ipar.MinFD && fdRow && *fdRow>=*ipar.MinFD && metBesideFD && Meets(ipar.MinΔFD, size(dFD)))
         {
             rowFloor=FDFloorAt(itsCD.get());
             itsLastFDFloor=rowFloor;
             if (rowFloor->FloorGoverns(*ipar.MinFD)) fdGate=rowFloor->Gate(*ipar.MinFD);
         }
         itsConverged=  Meets(ipar.MinΔρPerElectron, ChargeDensityChange)
-                 && Meets(ipar.MinΔFD,           fabs(dFD))
+                 && Meets(ipar.MinΔFD,           size(dFD))
                  && Meets(ipar.MinΔE,            fabs(dE))      // relative total-energy change (default off)
-                 && Meets(fdGate,                FD)
+                 && Meets(fdGate,                fdRow)
                  && (!virialValid ||                                       // V1.27: no gate when the theorem
                      Meets(ipar.MinVirial, fabs(eb.GetVirial()+idealVirial)))  //   does not hold (PP runs)
                   ;
-        if (itsConverged) RequireLiveGates(FD, ipar.MinFD, itsIterationCount);
+        if (itsConverged && fdRow) RequireLiveGates(*fdRow, ipar.MinFD, itsIterationCount);
         // THE STATE THIS STOP WOULD RETURN MEETS THE GATE TOO, OR THE RUN GOES ON (ReturnedFD; user ruling 2026-12-27, option (b) of
         // doc/Records/ReturnedStateGate.md).  The row's FD belongs to the state its step started from.  The roundoff floor judges the
         // returned value as well: a state roundoff holds above MinFD would otherwise run to the cap.
         if (itsConverged && ipar.MinFD)
         {
-            const SCFAccelerators::FDReading out = rowReadItsOutput ? SCFAccelerators::FDReading{FD,FDmax} : FDAtTheOutput();
+            const SCFAccelerators::FDReading out = rowReadItsOutput ? *fd : FDAtTheOutput();
             if (!(out.perOccupied<*fdGate) && !rowFloor)
             {
                 rowFloor=FDFloorAt(itsCD.get());
                 itsLastFDFloor=rowFloor;
                 fdGate=rowFloor->Gate(*ipar.MinFD);
             }
-            itsReturnedFD=ReturnedFD{out.perOccupied, out.worstBlock, *fdGate, rowReadItsOutput ? std::nullopt : std::optional<double>(FD)};
+            itsReturnedFD=ReturnedFD{out.perOccupied, out.worstBlock, *fdGate, rowReadItsOutput ? std::nullopt : fdRow};
             itsConverged=itsReturnedFD->Met();
             if (!itsConverged)
             {
                 qchem::FormatGuard keep(cout);
-                cout << "[F,D] iteration " << itsIterationCount << ": the row reads " << std::scientific << std::setprecision(2) << FD
+                cout << "[F,D] iteration " << itsIterationCount << ": the row reads " << std::scientific << std::setprecision(2) << *fdRow
                      << ", but the state it made has " << itsReturnedFD->fd << ", over the gate " << itsReturnedFD->gate
                      << (itsIterationCount<ipar.NMaxIter ? ": going on" : ": NOT converged, no iteration left") << endl;
                 qchem::report::Row miss("fdReturnedMisses");
                 qchem::report::Set("iteration", itsIterationCount);
-                qchem::report::Set("fdRow", FD);
+                qchem::report::Set("fdRow", *fdRow);
                 qchem::report::Set("fdReturned", itsReturnedFD->fd);
                 qchem::report::Set("gate", itsReturnedFD->gate);
             }
@@ -1156,17 +1153,19 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     // THE STOP IN BOTH MEASURES (OpenWork row 386): the gate's [F,D]_occ and the worst block's [F,D], once per Iterate, while both are
     // in use (a reader compares an old stop with a new one; anchordiff and the conversion of stated MinFDs read this line).
     // At the state the run RETURNS when its last row met every gate (ReturnedFD), else the last row's own, read before its step.
-    const double fdStop=itsReturnedFD ? itsReturnedFD->fd : FD, fdMaxStop=itsReturnedFD ? itsReturnedFD->fdMax : FDmax;
-    qchem::report::Set("fdAtStop", fdStop);
-    qchem::report::Set("fdMaxAtStop", fdMaxStop);
+    const auto atStop = itsReturnedFD ? std::optional<SCFAccelerators::FDReading>({itsReturnedFD->fd, itsReturnedFD->fdMax}) : fd;
+    qchem::report::Set("fdAtStop",    atStop ? qchem::report::json(atStop->perOccupied) : qchem::report::json(nullptr));
+    qchem::report::Set("fdMaxAtStop", atStop ? qchem::report::json(atStop->worstBlock)  : qchem::report::json(nullptr));
     qchem::report::Set("fdAtStopReadAt", itsReturnedFD ? "the returned state" : "the last row, before its step");
     if (itsReturnedFD && itsReturnedFD->rowFD) qchem::report::Set("fdLastRow", *itsReturnedFD->rowFD);
     {
         qchem::FormatGuard keep(cout);
-        cout << "[F,D] at stop: " << std::scientific << std::setprecision(3) << fdStop << " per occupied orbital ";
+        cout << "[F,D] at stop: " << std::scientific << std::setprecision(3);
+        if (atStop) cout << atStop->perOccupied << " per occupied orbital ";
+        else        cout << "not measured ";
         if (itsReturnedFD) cout << "at the returned state (gate " << std::setprecision(1) << itsReturnedFD->gate << std::setprecision(3) << "), ";
         else               cout << "on the last row, before its step, ";
-        cout << fdMaxStop << " worst block";
+        if (atStop) cout << atStop->worstBlock << " worst block";
         if (itsReturnedFD && itsReturnedFD->rowFD) cout << "; the last row read " << *itsReturnedFD->rowFD << " before its step";
         cout << endl;
     }
@@ -1187,11 +1186,11 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         auto gate=[](const Gate& g){std::ostringstream o; if (g) o << std::scientific << std::setprecision(2) << *g; else o << "off"; return o.str();};
         os << "the SCF ended at its iteration cap (NMaxIter " << ipar.NMaxIter << ") UNCONVERGED: last drho/N "
            << std::scientific << std::setprecision(2) << ChargeDensityChange << " (gate " << gate(ipar.MinΔρPerElectron) << "), [F,D] "
-           << fdStop << (itsReturnedFD ? " at the returned state" : "") << " (gate " << gate(ipar.MinFD);
+           << (atStop ? std::format("{:.2e}", atStop->perOccupied) : "not measured") << (itsReturnedFD ? " at the returned state" : "") << " (gate " << gate(ipar.MinFD);
         if (itsLastFDFloor) os << ", roundoff floor " << itsLastFDFloor->Floor();
         os << "), " << StopEnergyText(E, lastRowET)
            << " -- assert convergence with gates the run can meet, or wrap a deliberately bounded loop in qchem::BoundedSCF";
-        qchem::ReportSCFCapHit({ipar.NMaxIter, ChargeDensityChange, fdStop, E, os.str()});
+        qchem::ReportSCFCapHit({ipar.NMaxIter, ChargeDensityChange, atStop ? std::optional<double>(atStop->perOccupied) : std::nullopt, E, os.str()});
     }
     // The print width from the LARGEST energy term's integer digits.  |Een|, floored at 1: a GPW Een can be POSITIVE (Al, Na: the local
     // PP's repulsive part), and log10 of a negative is a NaN whose size_t is UB (the NaN trap, doc/Records/FPTrap.md site 5).
@@ -1260,7 +1259,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // with a computed step TAKES it there (GDM: OrbitalsAt(1.0,true)).  Both call sites below satisfy that --
     // one because ComputeStep FAILED, the other because an exhausted RejectStep armed a forced diagonalize.
     itsGeodesicTaken=false;   // set only where a geodesic step is committed: every other exit is a mixed fixed-point step
-    itsLineT=std::numeric_limits<double>::quiet_NaN(); itsLineFallback=false; itsLineOnFloor=false;
+    itsLineT.reset(); itsLineFallback=false; itsLineOnFloor=false;
     auto mixedStep=[&](const char* why)
     {
         // The FALLBACK is a whole fixed-point step taken inside a direct-min iteration, so it must be
@@ -1565,7 +1564,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         // SAFEGUARD: the halving step t is kept (the FALLBACK, reported) when the parabola is not convex, its t* falls outside the
         // bracket (0, 2t), or E(t*) is not below E(t).  k == 0 (the model step already descends) takes t = 1 as before: an
         // extension that doubles t while E falls was measured INERT on the dimer's plateau (the direction, not the step, limits it).
-        itsLineT=std::numeric_limits<double>::quiet_NaN(); itsLineFallback=false; itsLineOnFloor=false;
+        itsLineT.reset(); itsLineFallback=false; itsLineOnFloor=false;
         if (found && onFD)
         {   // THE SWITCH, recorded for the facade's policy row and announced once per stage, with the bound, the calibration and the result.
             if (!itsEnergyFloor.fired)
@@ -1626,18 +1625,18 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
                 const bool distinct = std::fabs(rA-rB) > TieMargin*std::max(rA,rB);
                 const double qa=(rA*rA-1.0)/t, qb=(rB*rB-1.0)/tB;   // = b + a s at s = t, tB
                 const double a=distinct ? (qb-qa)/(tB-t) : 0.0, b=qa-a*t;
-                double tS=std::numeric_limits<double>::quiet_NaN(), rS=std::numeric_limits<double>::quiet_NaN();
+                std::optional<double> tS, rS;   // the parabola's vertex, when it was tried
                 if (a>0.0)
                 {
                     const double s=-b/(2.0*a), qs=1.0+b*s+a*s*s;
                     if (s>0.0 && s<=MaxFloorT && qs<MinModelGain*rBest*rBest)
                     {
                         tS=s;
-                        itsWaveFunction->MoveOrbitals(held,tS,false,mergeTol);
+                        itsWaveFunction->MoveOrbitals(held,*tS,false,mergeTol);
                         rS=trialFD()/G0;
-                        best=NanMin(best,rS*G0);
-                        const bool sWins = tS>tBest ? lowerAtLargerT(rS,rBest) : !lowerAtLargerT(rBest,rS);
-                        if (sWins) { tBest=tS; rBest=std::min(rS,rBest); }
+                        best=NanMin(best,*rS*G0);
+                        const bool sWins = *tS>tBest ? lowerAtLargerT(*rS,rBest) : !lowerAtLargerT(rBest,*rS);
+                        if (sWins) { tBest=*tS; rBest=std::min(*rS,rBest); }
                     }
                 }
                 if (trace)
@@ -1645,7 +1644,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
                     qchem::FormatGuard g(std::cout);
                     std::cout << "[gdm] [F,D] LINE MINIMUM  t " << std::scientific << setprecision(2) << t << " -> " << rA << ",  t " << tB
                               << " -> " << rB;
-                    if (std::isfinite(tS)) std::cout << ",  vertex t " << tS << " -> " << rS;
+                    if (tS) std::cout << ",  vertex t " << *tS << " -> " << *rS;
                     else std::cout << ",  vertex not tried" << (!distinct ? " (the two trials tie)" : a>0.0 ? " (no 20% gain predicted, or out of range)" : " (not convex)");
                     std::cout << ":  committed t " << tBest << " ([F,D] x " << rBest << ")" << std::endl;
                 }
@@ -1978,7 +1977,7 @@ template <class T> void tSCFIterator<T>::WriteHeadOrder(std::ostream& os) const
 namespace {
 
 using Scale=IterationCell::Scale;
-constexpr double kNoValue=std::numeric_limits<double>::quiet_NaN();
+constexpr std::optional<double> kNoValue=std::nullopt;   //!< a cell with no number
 
 // --- THE INVARIANT FRAME (2026-10-31: these were the fixed writers WriteRowPrefix / WriteMixAccelCfg / WriteGapColumn /
 //     WriteOrderColumn; each is now one cell of the same list, its text writer the old writer's exact output, so the console
@@ -2000,8 +1999,8 @@ ColumnData FDCol(const SCFParams& p)
 {
     return {"[F,D]", W_FD, p.MinFD,
             [](std::ostream& os, const IterationTrace& tr)
-            {if (std::isnan(tr.FD)) os << PadR("unmeas.",W_FD) << " ";   // the accelerator computed none on this row (never a bare 0)
-             else os << std::scientific << setw(W_FD) << setprecision(2) << tr.FD << " ";},
+            {if (!tr.FD) os << PadR("unmeas.",W_FD) << " ";   // the accelerator computed none on this row (never a bare 0)
+             else os << std::scientific << setw(W_FD) << setprecision(2) << *tr.FD << " ";},
             [](const IterationTrace& tr){return tr.FD;}, Scale::Log, true};
 }
 //! [F,D]max: the WORST block's \f$\|[F',D']\|_F\f$, the accelerators' own measure (their engage gates, the ladder, the adaptive mixer);
@@ -2010,8 +2009,8 @@ ColumnData FDMaxCol()
 {
     return {"[F,D]max", W_FD, std::nullopt,
             [](std::ostream& os, const IterationTrace& tr)
-            {if (std::isnan(tr.FDmax)) os << PadR("unmeas.",W_FD) << " ";
-             else os << std::scientific << setw(W_FD) << setprecision(2) << tr.FDmax << " ";},
+            {if (!tr.FDmax) os << PadR("unmeas.",W_FD) << " ";
+             else os << std::scientific << setw(W_FD) << setprecision(2) << *tr.FDmax << " ";},
             [](const IterationTrace& tr){return tr.FDmax;}, Scale::Log, false};
 }
 //! ρ_mix: "Lin 1.00" (Lin/Ker/Pul + α) -- or "----" under direct-min (GDM/OT own the density update; NO mixing).
@@ -2025,7 +2024,7 @@ ColumnData MixCol()
                 else mix << tr.mixTag << " " << std::fixed << setprecision(2) << tr.relax;   // "Ker 0.45"
                 os << " " << PadL(mix.str(),W_MIX);
             },
-            [](const IterationTrace& tr){return tr.lineSearch ? kNoValue : tr.relax;}};
+            [](const IterationTrace& tr){return tr.lineSearch ? kNoValue : std::optional<double>(tr.relax);}};
 }
 //! accel: tag[:count], e.g. "DIIS:3" -- the number is the count (DIIS projection depth), absent when not meaningful.
 ColumnData AccelCol()
@@ -2033,7 +2032,7 @@ ColumnData AccelCol()
     return {"accel", W_ACC, std::nullopt,
             [](std::ostream& os, const IterationTrace& tr)
             {std::ostringstream acc; acc << tr.accelTag; if (tr.accelCount>0) acc << ":" << tr.accelCount; os << " " << PadL(acc.str(),W_ACC);},
-            [](const IterationTrace& tr){return tr.accelCount>0 ? double(tr.accelCount) : kNoValue;}};
+            [](const IterationTrace& tr){return tr.accelCount>0 ? std::optional<double>(tr.accelCount) : kNoValue;}};
 }
 //! svMin: the DIIS history's conditioning -- what SVTol is compared against.  Judge it against the [F,D] column: B scales as
 //! [F,D]², so svMin ≪ [F,D]² is a DEPENDENT history that the absolute SVTol did not prune (see tSCFAccelerator::MinSV).
@@ -2044,8 +2043,8 @@ ColumnData SvCol()
             [](std::ostream& os, const IterationTrace& tr)
             {
                 std::ostringstream sv;
-                if (std::isnan(tr.accelMinSV)) sv << "----";
-                else                           sv << std::scientific << setprecision(1) << tr.accelMinSV;
+                if (!tr.accelMinSV) sv << "----";
+                else                sv << std::scientific << setprecision(1) << *tr.accelMinSV;
                 os << " " << PadL(sv.str(),W_SV);
             },
             [](const IterationTrace& tr){return tr.accelMinSV;}, Scale::Log};
@@ -2062,8 +2061,8 @@ ColumnData LineCol()
             [](std::ostream& os, const IterationTrace& tr)
             {
                 std::ostringstream c;
-                if (std::isnan(tr.lineT)) c << "----";
-                else                      c << std::fixed << setprecision(2) << tr.lineT << (tr.lineFallback ? "h" : tr.lineOnFloor ? "f" : "");
+                if (!tr.lineT) c << "----";
+                else           c << std::fixed << setprecision(2) << *tr.lineT << (tr.lineFallback ? "h" : tr.lineOnFloor ? "f" : "");
                 os << " " << PadL(c.str(),W_LS);
             },
             [](const IterationTrace& tr){return tr.lineT;}};
@@ -2085,7 +2084,7 @@ ColumnData GapCol()
                 else                            os << PadR("----",W_GAP);
                 os << ' ' << (tr.hole ? 'h' : tr.metallic ? 'm' : ' ');
             },
-            [](const IterationTrace& tr){return tr.haveHomo && tr.haveLumo ? tr.gap : kNoValue;}};
+            [](const IterationTrace& tr){return tr.haveHomo && tr.haveLumo ? std::optional<double>(tr.gap) : kNoValue;}};
 }
 //! nnW: the largest near-null overlap weight of a frontier orbital (\c FrontierNearNull) + a flag, 'n' when a HOLE orbital's weight is over
 //! kNearNullHoleWeight: "this hole lives in the near-null space: suspect the basis (trim by contraction, OpenWork §3J), not the grids".
@@ -2096,8 +2095,8 @@ ColumnData NnWCol()
             [](std::ostream& os, const IterationTrace& tr)
             {
                 os << " ";
-                if (std::isnan(tr.nnW)) os << PadR("----",W_NNW);
-                else                    os << std::scientific << setw(W_NNW) << setprecision(1) << tr.nnW;
+                if (!tr.nnW) os << PadR("----",W_NNW);
+                else         os << std::scientific << setw(W_NNW) << setprecision(1) << *tr.nnW;
                 os << ' ' << (tr.nnHole ? 'n' : ' ');
             },
             [](const IterationTrace& tr){return tr.nnW;}};
@@ -2111,9 +2110,9 @@ ColumnData LambdaMinCol()
             [](std::ostream& os, const IterationTrace& tr)
             {
                 os << " ";
-                if (std::isnan(tr.lambdaMin)) os << PadR("----",W_LMIN);
-                else                          os << std::scientific << std::showpos << setw(W_LMIN) << setprecision(2) << tr.lambdaMin << std::noshowpos;
-                os << ' ' << (tr.lambdaMinLoose && !std::isnan(tr.lambdaMin) ? '~' : ' ');
+                if (!tr.lambdaMin) os << PadR("----",W_LMIN);
+                else               os << std::scientific << std::showpos << setw(W_LMIN) << setprecision(2) << *tr.lambdaMin << std::noshowpos;
+                os << ' ' << (tr.lambdaMinLoose && tr.lambdaMin ? '~' : ' ');
             },
             [](const IterationTrace& tr){return tr.lambdaMin;}};
 }
@@ -2129,7 +2128,7 @@ ColumnData OrderCol()
                 else             v << "----";
                 os << " " << PadR(v.str(),W_ORD);
             },
-            [](const IterationTrace& tr){return tr.hasOrder ? tr.order : kNoValue;}};
+            [](const IterationTrace& tr){return tr.hasOrder ? std::optional<double>(tr.order) : kNoValue;}};
 }
 
 //! Δ[F,D], the STAGNATION measure -- shown only when a run gates on it (MinΔFD set; retired as a default 2026-10-29).
@@ -2137,8 +2136,8 @@ ColumnData GateFD(const SCFParams& p)
 {
     return {"Δ[F,D]", W_DELTA, p.MinΔFD,
             [](std::ostream& os, const IterationTrace& tr)
-            {if (std::isnan(tr.dFD)) os << PadR("unmeas.",W_DELTA) << " ";
-             else os << std::scientific << setw(W_DELTA) << setprecision(2) << tr.dFD << " ";},
+            {if (!tr.dFD) os << PadR("unmeas.",W_DELTA) << " ";
+             else os << std::scientific << setw(W_DELTA) << setprecision(2) << *tr.dFD << " ";},
             [](const IterationTrace& tr){return tr.dFD;}, Scale::Log, true};
 }
 //! The relative energy change, in EVERY layout (2026-11-02; molecular was Δ[F,D]): what a reader watches settle, and the gate of
@@ -2209,7 +2208,7 @@ ColumnData SamplingCol()
                 std::ostringstream c; c << std::scientific << setprecision(1) << *r << (*r>1.0 ? "!" : "");
                 os << PadR(c.str(), W_SAMP) << " ";
             },
-            [](const IterationTrace& tr){return tr.eb.charge.samplingOverTau ? *tr.eb.charge.samplingOverTau : kNoValue;}, Scale::Log};
+            [](const IterationTrace& tr){return tr.eb.charge.samplingOverTau;}, Scale::Log};
 }
 
 //! THE ERROR/EPSILON COLUMNS (user 2026-12-29), samp/τ's siblings: one approximation's estimated energy error over the run's target.
@@ -2228,7 +2227,7 @@ ColumnData ErrorCol(ErrorSource s, double target)
                 std::ostringstream c; c << std::scientific << setprecision(1) << *r << (*r<=1.0 ? "" : "!");   // a NaN is over
                 os << PadR(c.str(), W_ERR) << " ";
             },
-            [ratio](const IterationTrace& tr){return ratio(tr).value_or(kNoValue);}, Scale::Log, /*gate*/false, /*onConsole*/false};
+            [ratio](const IterationTrace& tr){return ratio(tr);}, Scale::Log, /*gate*/false, /*onConsole*/false};
 }
 
 //! err/ε: the console's one cell for all of them, "4.8e-01 J∫ρ" ('!' above 1).
@@ -2242,7 +2241,7 @@ ColumnData WorstErrorCol(const TraceColumns::ErrorColumns& e)
                 std::ostringstream c; c << std::scientific << setprecision(1) << w->second << (w->second<=1.0 ? "" : "!") << " " << ErrorName(w->first);
                 os << PadR(c.str(), W_WORST) << " ";
             },
-            [e](const IterationTrace& tr){const auto w=WorstError(e, tr.eb); return w ? w->second : kNoValue;}, Scale::Log};
+            [e](const IterationTrace& tr){const auto w=WorstError(e, tr.eb); return w ? std::optional<double>(w->second) : kNoValue;}, Scale::Log};
 }
 
 } //anon namespace
@@ -2308,10 +2307,10 @@ std::string StopEnergyText(double eKS, std::optional<double> rowET)
     return os.str();
 }
 
-double IterationRow::ValueOf(std::string_view title) const
+std::optional<double> IterationRow::ValueOf(std::string_view title) const
 {
     for (const auto& c : cells) if (c.title==title) return c.value;
-    return std::numeric_limits<double>::quiet_NaN();
+    return std::nullopt;
 }
 
 void IterationRow::TakeReturnedFD(const ReturnedFD& r)
@@ -2331,9 +2330,9 @@ std::vector<GateReading> IterationRow::Gates() const
     for (const auto& c : cells)
     {
         if (!c.gate) continue;
-        const double v=std::abs(c.value);   // NaN stays NaN
+        const std::optional<double> v = c.value ? std::optional<double>(std::abs(*c.value)) : std::nullopt;
         std::optional<bool> met;
-        if (c.tolerance && std::isfinite(v)) met = v<*c.tolerance;
+        if (c.tolerance && v) met = *v<*c.tolerance;
         g.push_back({c.title, c.tolerance, v, met});
     }
     return g;
@@ -2348,7 +2347,7 @@ std::string IterationRow::GatesText() const
     {
         if (!r.threshold) continue;   // an OFF gate
         if (!r.met) { os<<(first ? "" : ", ")<<r.title<<" not measured (gate "<<*r.threshold<<")"; first=false; continue; }   // a live gate with no number
-        os<<(first ? "" : ", ")<<r.title<<" "<<r.last<<(*r.met ? " < " : " > ")<<*r.threshold<<(*r.met ? " (met" : " (missed");
+        os<<(first ? "" : ", ")<<r.title<<" "<<*r.last<<(*r.met ? " < " : " > ")<<*r.threshold<<(*r.met ? " (met" : " (missed");
         if (returned && r.title=="[F,D]")   // the row now speaks for the returned state (TakeReturnedFD): keep its own reading beside it
         {
             os<<" at the returned state";

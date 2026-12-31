@@ -237,6 +237,16 @@ TEST(Deck, AnOffGateIsSpelledOffAndTheRetiredSentinelStillReadsAsOff)
     EXPECT_THROW(deck::FromJson(json{{"minFD",true}}, p), std::runtime_error);
 }
 
+// A NaN cannot reach a run through a JSON file (a deck, a potential, a density, a structure): JSON has no NaN, and a number past the
+// double's range is refused rather than read as inf.  So the JSON readers need no check of their own (the text and HDF5 readers have one).
+TEST(Deck, JSONTextHoldsNoNaNAndNoOverflow)
+{
+    for (const char* text : {R"({"smearingkT": NaN})", R"({"smearingkT": nan})", R"({"smearingkT": -Infinity})", R"({"smearingkT": 1e999})"})
+        EXPECT_THROW((void)json::parse(text), json::exception) << text;
+    SCFParams p;
+    EXPECT_THROW(deck::FromJson(json::parse(R"({"smearingkT": null})"), p), std::exception) << "null, which is how a NaN is WRITTEN, is not a number";
+}
+
 // THE ACCELERATOR CHAIN'S KNOBS ARE DECK KEYS (2026-11-02, OpenWork §3 "Accelerator knobs unreachable from the facades"): every field of
 // AcceleratorParams but the facade's own ladderStartOnGDM, set to a NON-default value, survives FromJson -> ToJson; a deck that
 // omits the section keeps the production defaults; a misspelled key is refused (the typo guard reaches the nested objects).

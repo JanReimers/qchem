@@ -4,6 +4,7 @@ module;
 module qchem.CrystalFiles;
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
+import qchem.ParseNumber;
 import qchem.PeriodicTable;
 import qchem.Matrix3D;
 import qchem.Types;
@@ -65,8 +66,7 @@ double Number(const std::string& s, const std::string& source, const std::string
 {
     std::string t=s;
     if (auto p=t.find('('); p!=std::string::npos) t=t.substr(0, p);   // a CIF uncertainty: 4.1749(3)
-    try { size_t used=0; const double v=std::stod(t, &used); if (used==t.size()) return v; }
-    catch (const std::exception&) {}
+    if (const auto v=qchem::ParseNumber(t)) return *v;   // "nan" is no number
     Refuse(source, what+" is not a number: '"+s+"'");
 }
 

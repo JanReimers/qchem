@@ -221,8 +221,8 @@ cmat_t SelfConsistentResponse::ChiJJ () const {return RowsOf(chi , perturbed);}
 std::ostream& SelfConsistentResponse::Write(std::ostream& os) const
 {
     os << "[response] " << labels.size() << " channels, response gap " << gap << " Ha";
-    if (std::isfinite(noise)) os << " (eigenvalue noise " << noise << " Ha)";
-    else                      os << " (eigenvalue noise UNMEASURED: only the gap's sign was gated)";
+    if (noise) os << " (eigenvalue noise " << *noise << " Ha)";
+    else       os << " (eigenvalue noise UNMEASURED: only the gap's sign was gated)";
     os << std::endl;
     if (perturbed.size()<labels.size())
         os << "[response]   perturbed " << perturbed.size() << " of " << labels.size() << " channels (every channel is measured)" << std::endl;

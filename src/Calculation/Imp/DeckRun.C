@@ -377,7 +377,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
             rj["estimator"]=NameOf(a.estimator,kLoopEstimator);
             rj["outer"]=L.outer; rj["converged"]=L.converged; rj["scfConverged"]=L.scfConverged; rj["U_eV"]=L.U_eV;
             rj["estimated"]=L.estimated; rj["Uin_eV"]=L.Uin_eV; rj["moment"]=L.moment;
-            json gap=json::array(); for (double g : L.gap_eV) gap.push_back(std::isfinite(g) ? json(g) : json(nullptr)); rj["gap_eV"]=gap;
+            json gap=json::array(); for (const std::optional<double>& g : L.gap_eV) gap.push_back(g ? json(*g) : json(nullptr)); rj["gap_eV"]=gap;
             if (!L.failure.empty()) rj["failure"]=L.failure;
             pr.ok=L.converged && L.scfConverged && L.failure.empty();
             std::ostringstream os; os<<NameOf(a.estimator,kLoopEstimator)<<": "<<L.outer<<" outer steps, U "<<(L.converged?"CONVERGED":"NOT converged")
@@ -459,7 +459,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
             json gates=json::array();
             for (const auto& g : G.gates)
                 gates.push_back({{"name",g.title},{"threshold",g.threshold ? json(*g.threshold) : json(nullptr)},
-                                 {"last",std::isfinite(g.last) ? json(g.last) : json(nullptr)},{"met",g.met ? json(*g.met) : json(nullptr)}});
+                                 {"last",g.last ? json(*g.last) : json(nullptr)},{"met",g.met ? json(*g.met) : json(nullptr)}});
             rj["gates"]=gates;   // what certified this gradient (the run's result.gates, controller 2026-12-01)
             rj["energy"]=G.point.energy;
             if (!G.missing.empty())

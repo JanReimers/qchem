@@ -499,7 +499,7 @@ bool AtomCalculation::StepOffSaddle(const policy::MinimumCheckReading& r, const 
 Response::Reference AtomCalculation::MakeResponseReference() const
 {
     return Response::MakeReference(ConvergedWaveFunction(Iterator(), "MakeResponseReference"), OccupationConfig{},
-                                   {.acrossK=true, .acrossSpin=false}, std::numeric_limits<double>::quiet_NaN(),
+                                   {.acrossK=true, .acrossSpin=false}, std::nullopt,
                                    Response::FoldedBlocks::SelfPaired);   // a Yl block folds its m partners into g: within-block only
 }
 Response::OrbitalFrame<double> AtomCalculation::MakeResponseFrame(const Response::Reference& ref) const

@@ -6,7 +6,7 @@ import qchem.Blaze;
 namespace qchem::Response
 {
 
-Reference::Reference(std::vector<ReferenceBlock> blocks, std::unique_ptr<OccupancyRule> rule, double eigenNoise, FoldedBlocks folded)
+Reference::Reference(std::vector<ReferenceBlock> blocks, std::unique_ptr<OccupancyRule> rule, std::optional<double> eigenNoise, FoldedBlocks folded)
     : itsBlocks(std::move(blocks)), itsRule(std::move(rule)), itsNoise(eigenNoise), itsFolded(folded)
 {
     if (!itsRule) throw std::invalid_argument("Response::Reference: no occupancy rule");
@@ -98,7 +98,7 @@ Outcome<ResponseGap,ResponseFailure> Reference::Gap(const SelectionRule& rule) c
                 if (d<r.gap) {r.gap=d; bw=b; nw=n; mw=m;}
             }
     }
-    if (r.gap<=0.0 || r.gap<=itsNoise)   // a NaN noise compares false: only the sign gates
+    if (r.gap<=0.0 || (itsNoise && r.gap<=*itsNoise))   // an unmeasured noise: only the sign gates
     {
         const ReferenceBlock& k=itsBlocks[bw];
         const ReferenceBlock& kq=itsBlocks[p[bw]];
@@ -108,8 +108,8 @@ Outcome<ResponseGap,ResponseFailure> Reference::Gap(const SelectionRule& rule) c
            << ": ket block " << k.irrep.Label() << " orbital " << nw << " (e=" << k.e[nw] << ", f=" << k.f[nw] << ")"
            << " -> bra block " << kq.irrep.Label() << " orbital " << mw << " (e=" << kq.e[mw] << ", f=" << kq.f[mw] << ")"
            << ", gap " << r.gap << " Ha against eigenvalue noise ";
-        if (isfinite(itsNoise)) os << itsNoise << " Ha.";
-        else                    os << "UNMEASURED (this recipe computes no [F,D]; only the gap's sign was gated).";
+        if (itsNoise) os << *itsNoise << " Ha.";
+        else          os << "UNMEASURED (this recipe computes no [F,D]; only the gap's sign was gated).";
         os
            << (r.gap<=0.0 ? "  The per-block integer fill is not an aufbau state ACROSS this pair: the state is"
                             " not a gapped insulator on this mesh -- treat it as a metal (Fermi occupancy)."
