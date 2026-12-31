@@ -25,8 +25,8 @@ target_sources(qcSymmetry PRIVATE
     # --- Molecule/ ---
     Molecule/Imp/Irrep.C
     Molecule/Imp/PointGroup.C
-    Molecule/Imp/CartesianRep.C
-    Molecule/Imp/SphericalRep.C
+    Molecule/Imp/LMultipletRep.C
+    Molecule/Internal/Imp/LMultipletRep.C
     Molecule/Imp/OperationRep.C
     Molecule/Imp/CharacterTable.C
     Molecule/Imp/AbelianGroup.C
@@ -74,8 +74,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Molecule/Irrep.C
     Molecule/PointGroup.C
     Molecule/LMultipletRep.C
-    Molecule/CartesianRep.C
-    Molecule/SphericalRep.C
+    Molecule/Internal/LMultipletRep.C   # the two kinds of functions
     Molecule/OperationRep.C
     Molecule/CharacterTable.C
     Molecule/AbelianGroup.C

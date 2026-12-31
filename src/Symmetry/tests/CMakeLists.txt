@@ -5,6 +5,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    M_PointGroup.C 
    M_CartesianRep.C
    M_SphericalRep.C
+   LMultipletRepUT.C
    M_CharacterTable.C
    M_SALC.C
    OperationOnFunctionsUT.C   # a representation matrix against the functions it moves, of a molecule and of a crystal

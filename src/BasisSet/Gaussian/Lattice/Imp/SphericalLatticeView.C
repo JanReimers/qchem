@@ -14,11 +14,9 @@ import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;  // the periodic capability
 import qchem.BasisSet.Internal.BasisSetImp;   // the one-block Real_BS container
 import qchem.BasisSet.Internal.IrrepBasisSetImp;   // the view block's cache, index and token (S3a)
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
-import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet (+ LMultipletRep::Monomials soft capability)
-import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep -- the view's own LMultiplet reps (GetAoLMultiplets)
+import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet (+ LMultipletRep: Harmonics, SphericalRepFactory)
 import qchem.BasisSet.AoLMultipletSource;          // the face the inner block answers and this view forwards
 import qchem.BasisSet.BareCoulombSource;      // idem, TRANSFORMED through T (ACBN0, +U increment 3)
-import qchem.Math.SolidHarmonics;                    // Math::SphericalLMultiplet / Monomial (the C_l source of truth)
 import qchem.Structure;
 import qchem.UnitCell;
 import qchem.Blaze;
@@ -32,8 +30,8 @@ using Symmetry::Molecule::AoLMultiplet;
 // The cart->sphere transform T (nCart x nSph), block-diagonal per LMultiplet.  An LMultiplet whose monomial
 // degree is <=1 (s, p) passes through as identity -- a Cartesian s/p IS a spherical s/p (kept in the
 // basis's own component order).  A degree-L>=2 Cartesian LMultiplet ((L+1)(L+2)/2 components) maps to its
-// 2L+1 real solid harmonics: column coefficients c_t/N_c from Math::SphericalLMultiplet's RAW expansion
-// (the code's single source of truth for the m-convention), then each column is normalised against
+// 2L+1 real solid harmonics: column coefficients c_t/N_c, with c_t the RAW ones of LMultipletRep::Harmonics
+// (Math::SphericalLMultiplet's, the code's single source of truth for the order of m_l), then each column is normalised against
 // the INNER LMultiplet's own overlap block -- so the normalisation convention is measured, not re-derived.
 // \a colNorm receives each view column's normalisation N in the AoLMultiplet convention (AO = N x raw):
 // the inner N_c for a pass-through s/p component, 1/nrm for a harmonic -- what the view's OWN AoLMultiplet
@@ -43,58 +41,26 @@ using Symmetry::Molecule::AoLMultiplet;
 // non-orthogonal: a d LMultiplet under O_h came out as THREE irreps.)
 static rmat_t BuildCartToSphere(const std::vector<AoLMultiplet>& lMultiplets, const hmat_t<double>& S, size_t nCart, rvec_t& colNorm)
 {
-    // Pass 1: the spherical column count.
     size_t nSph=0;
-    std::vector<int> lMultipletL(lMultiplets.size());
-    for (size_t s=0;s<lMultiplets.size();s++)
-    {
-        const auto monos=lMultiplets[s].rep->Monomials();
-        if (monos.empty())
-            throw std::runtime_error("SphericalLatticeView: inner LMultiplet "+std::to_string(s)
-                +" does not expose Cartesian monomials (LMultipletRep::Monomials) -- only a Cartesian-monomial "
-                 "basis can be viewed spherically");
-        const int L=monos.front().n+monos.front().l+monos.front().m;
-        for (const auto& m : monos)
-            if (m.n+m.l+m.m != L)
-                throw std::runtime_error("SphericalLatticeView: mixed-degree LMultiplet (not a pure-L Cartesian LMultiplet)");
-        lMultipletL[s]=L;
-        if (L<=1) nSph+=monos.size();
-        else
-        {
-            if (size_t((L+1)*(L+2)/2)!=monos.size())
-                throw std::runtime_error("SphericalLatticeView: degree-"+std::to_string(L)
-                    +" LMultiplet with "+std::to_string(monos.size())+" components is not a full Cartesian LMultiplet");
-            nSph+=size_t(2*L+1);
-        }
-    }
+    for (const AoLMultiplet& sh : lMultiplets) nSph+= sh.rep->L()<=1 ? sh.nComponents() : size_t(2*sh.rep->L()+1);
 
-    // Pass 2: fill the blocks.
     rmat_t T(nCart,nSph,0.0);
     colNorm=rvec_t(nSph,0.0);
     size_t col=0;
-    for (size_t s=0;s<lMultiplets.size();s++)
+    for (const AoLMultiplet& sh : lMultiplets)
     {
-        const AoLMultiplet& sh=lMultiplets[s];
-        const auto monos=sh.rep->Monomials();
-        const size_t nc=monos.size(), off=sh.offset;
-        const int L=lMultipletL[s];
-        if (L<=1)
+        const size_t nc=sh.nComponents(), off=sh.offset;
+        if (sh.rep->L()<=1)
         {
             for (size_t c=0;c<nc;c++) { T(off+c,col+c)=1.0; colNorm[col+c]=sh.norm[c]; }
             col+=nc;
             continue;
         }
-        const Math::HarmonicC2S c2s=Math::SphericalLMultiplet(L);      // 2L+1 harmonics, RAW relative weights
-        for (const auto& harmonic : c2s)
+        const rmat_t H=sh.rep->Harmonics();                        // 2L+1 harmonics, RAW relative weights
+        for (size_t m=0;m<H.columns();m++)
         {
             rvec_t v(nc,0.0);
-            for (const auto& t : harmonic)
-            {
-                size_t c=nc;                                       // find the term's component in THIS LMultiplet's order
-                for (size_t i=0;i<nc;i++) if (monos[i]==t.p) { c=i; break; }
-                if (c==nc) throw std::runtime_error("SphericalLatticeView: harmonic monomial missing from LMultiplet");
-                v[c]=t.c/sh.norm[c];                               // AO_c = N_c (mono_c radial)  =>  mono_c radial = AO_c/N_c
-            }
+            for (size_t c=0;c<nc;c++) v[c]=H(c,m)/sh.norm[c];      // AO_c = N_c (function_c radial)  =>  function_c radial = AO_c/N_c
             double nrm2=0.0;                                       // S-block normalisation: nrm^2 = v^T S_block v
             for (size_t a=0;a<nc;a++)
                 for (size_t b=0;b<nc;b++) nrm2+=v[a]*S(off+a,off+b)*v[b];
@@ -190,7 +156,7 @@ public:
             v.lMultipletType=sh.lMultipletType; v.center=sh.center; v.offset=col;
             v.exponents=sh.exponents; v.coefficients=sh.coefficients;          // the same radial
             if (L<=1) { v.rep=sh.rep; }
-            else       { v.rep=std::make_shared<Symmetry::Molecule::SphericalLMultipletRep>(Math::SphericalLMultiplet(L)); }
+            else       { v.rep=Symmetry::Molecule::SphericalRepFactory(L); }
             v.norm=rvec_t(v.rep->nComponents());
             for (size_t c=0;c<v.norm.size();c++) v.norm[c]=itsColNorm[col+c];
             col+=v.rep->nComponents();

@@ -9,8 +9,7 @@ import qchem.Energy;
 import qchem.ChargeDensity;                     // cDM_CD, ChannelOf, tDM_Sourced_CD (the DM-backed source)
 import qchem.BasisSet.AoLMultipletSource;
 import qchem.BasisSet.BareCoulombSource;        // the bare integrals a manifold is built over (ACBN0)            // the LMultiplet layout a manifold is selected from
-import qchem.Symmetry.Molecule.OperationRep;    // AoLMultiplet (+ LMultipletRep::L / Monomials)
-import qchem.Symmetry.Molecule.SphericalRep;    // SphericalLMultipletRep -- the site group on a pseudo-atomic manifold's harmonics
+import qchem.Symmetry.Molecule.OperationRep;    // AoLMultiplet (+ LMultipletRep: L, Names, SphericalRepFactory)
 import qchem.Math.SolidHarmonics;                      // Math::SphericalLMultiplet (the set's m convention)
 import qchem.BasisSet.AtomCentredSet;           // the pseudo-atomic projector functions + the block's overlaps with them
 import qchem.Reporting;                         // the term's own [+U] line (pin 17: contemporaneous)
@@ -346,7 +345,7 @@ SelectOn(const BasisSet::Orbital_1E_IBS<U>& orb, const std::vector<HubbardManifo
             if (norm(sh.center-sites[M.site])>1e-8 || sh.rep->L()!=M.l) continue;
             // CP2K PARITY (dft_plus_u.F): the manifold is EVERY LMultiplet of angular momentum l on the site --
             // all nsb contractions, an nsb(2l+1) x nsb(2l+1) occupation matrix -- not one "3d" picked out.
-            if (M.l>=2 && !sh.rep->Monomials().empty())
+            if (sh.nComponents()!=size_t(2*M.l+1))
                 throw std::runtime_error("Hubbard_U: the l="+std::to_string(M.l)+" LMultiplet at site "
                     +std::to_string(M.site)+" is CARTESIAN ("+std::to_string(sh.nComponents())
                     +" components, the s-contaminant among them) -- a Hubbard manifold needs the 2l+1 "
@@ -421,7 +420,7 @@ std::vector<Symmetry::Molecule::AoLMultiplet> Hubbard_U::SetLMultiplets(size_t M
     Symmetry::Molecule::AoLMultiplet sh;
     sh.lMultipletType=l; sh.center=itsSet->Centre(M); sh.offset=0;
     const auto harm=Math::SphericalLMultiplet(l);
-    sh.rep=std::make_shared<Symmetry::Molecule::SphericalLMultipletRep>(harm);
+    sh.rep=Symmetry::Molecule::SphericalRepFactory(l);
     sh.norm=rvec_t(size_t(2*l+1));
     for (size_t c=0;c<sh.norm.size();c++)
     {
@@ -492,24 +491,9 @@ void Hubbard_U::BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::Ao
             +") has "+std::to_string(sym->Branches().size())+" U slots but alphaSlot carries "
             +std::to_string(man.alphaSlot.size())+" -- see the [+U] label table");
     itsSym[M]=sym;
-    // The functions' names, for a report that must say what a slot IS: Cartesian monomials as written, real solid
-    // harmonics in SphericalLMultiplet's m = -l..l order.
+    // The functions' names, for a report that must say what a slot IS.
     if (itsComponents.size()<itsManifolds.size()) itsComponents.resize(itsManifolds.size());
-    static const std::vector<std::vector<std::string>> harmonic={{"s"},{"y","z","x"},{"xy","yz","z2","xz","x2-y2"},
-        {"y(3x2-y2)","xyz","yz2","z3","xz2","z(x2-y2)","x(x2-3y2)"}};
-    for (const auto& sh : lMultiplets)
-    {
-        const auto monos=sh.rep->Monomials();
-        const int l=sh.rep->L();
-        for (size_t c=0;c<sh.nComponents();c++)
-        {
-            std::string name;
-            if (!monos.empty()) { for (int i=0;i<monos[c].n;i++) name+="x"; for (int i=0;i<monos[c].l;i++) name+="y"; for (int i=0;i<monos[c].m;i++) name+="z"; if (name.empty()) name="s"; }
-            else if (l<int(harmonic.size())) name=harmonic[l][c];
-            else name="m"+std::to_string(int(c)-l);
-            itsComponents[M].push_back(name);
-        }
-    }
+    for (const auto& sh : lMultiplets) for (std::string& name : sh.rep->Names()) itsComponents[M].push_back(std::move(name));
     // Say it once (pin 17): the table a user reads Uirrep against.  A DECLARATION, like the run banner,
     // so it goes to stdout as well as the console heartbeat.
     std::ostringstream os;

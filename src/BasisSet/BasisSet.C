@@ -158,7 +158,7 @@ subgroup.  The recipe for doing so is a **branching rule**.
   the five functions were re-sorted into two blocks.
 - In this code: a Gaussian LMultiplet on an atom carries \f$Y_{lm}\f$ (an \f$O(3)\f$ carrier); in a molecule it is
   subduced to the atom's **site group** \f$S_a\subseteq P\f$ (the point-group operations that leave that atom
-  in place).  That is `Symmetry::Molecule::{Cartesian,Spherical}LMultipletRep`.
+  in place).  That is `Symmetry::Molecule::LMultipletRep`.
 - Plane waves \f$e^{i\mathbf q\cdot\mathbf r}\f$ are carriers of the continuous translation group of all of
   \f$\mathbb R^3\f$; in a crystal they are subduced to the lattice translations, \f$\mathbb R^3\downarrow T\f$,
   which is precisely the \f$\mathbf q=\mathbf k+\mathbf G\f$ labelling: every wave with the same \f$\mathbf k\f$

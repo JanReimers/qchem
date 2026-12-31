@@ -15,13 +15,15 @@
 #include <stdexcept>
 #include <vector>
 import qchem.Hamiltonian.Internal.Hubbard;   // LowdinProjector, SlotTable (unit tests may import Internal)
-import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep (a d LMultiplet's operation rep)
+import qchem.Symmetry.Molecule.LMultipletRep;   // CartesianRepFactory, SphericalRepFactory
 import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet
 import qchem.Math.SolidHarmonics;                    // Math::SphericalLMultiplet(2)
 import qchem.Types;
 import qchem.Blaze;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 import qchem.Structure;                       // Molecule: the sites a +U set lives on (the set hand-in gate)
+import qchem.BasisSet;
+import qchem.BasisSet.Gaussian.Point.Factory;   // a d basis in both kinds
 import qchem.BasisSet.AtomCentredSet;        // GaussianAtomCentredSet
 
 using namespace qchem;
@@ -225,7 +227,6 @@ TEST(LowdinProjector, AtomicSet_RefusesABrokenInput)
 namespace
 {
 using Symmetry::Molecule::AoLMultiplet;
-using Symmetry::Molecule::SphericalLMultipletRep;
 
 //! ONE d LMultiplet as a basis reports it: the raw real harmonics' rep, and per-component norms N = 1/|chi_m|
 //! (angular norms^2 of xy, yz, z^2-(x^2+y^2)/2, xz, x^2-y^2 are 4pi/15, 4pi/15, 4pi/5, 4pi/15, 16pi/15 --
@@ -234,7 +235,7 @@ AoLMultiplet DMultiplet(size_t offset=0)
 {
     AoLMultiplet sh;
     sh.lMultipletType=2; sh.center=rvec3_t(0,0,0); sh.offset=offset;
-    sh.rep=std::make_shared<SphericalLMultipletRep>(Math::SphericalLMultiplet(2));
+    sh.rep=Symmetry::Molecule::SphericalRepFactory(2);
     sh.norm=rvec_t{1.0, 1.0, 1.0/std::sqrt(3.0), 1.0, 0.5};
     return sh;
 }
@@ -359,6 +360,30 @@ TEST(SlotTable, NearlyDegenerateOccupationsGiveThePotentialOfNItself)
     EXPECT_LT(differs(rmat_t(mix*Peg), {Ueg, Ut2g}, 0.0, W2), 1e-12);
 }
 
+
+// A manifold is the 2l+1 harmonics: the six Cartesian d functions have an s among them, and are refused by name.
+TEST(Hubbard_U, ACartesianDSetIsNoManifold)
+{
+    auto st=std::make_shared<Molecule>();
+    st->Insert(Site{25, rvec3_t(0,0,0)});
+    HubbardManifold M{0, 2, 0.1};
+    M.projector=HubbardProjectorKind::SiteLMultiplets;
+    const Hubbard_U term(st, {M}, SpinGroup::UnPolarized);
+    using BasisSet::Gaussian::Angular;
+    auto select=[&](Angular angular)
+    {
+        std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get(), BasisSet::Gaussian::Engine::MnD, angular));
+        std::vector<size_t> perSet;
+        for (auto b : bs->Iterate<BasisSet::Real_OIBS>())
+            for (const auto& set : term.Select(*b).lMultiplets.at(0)) perSet.push_back(set.nComponents());
+        return perSet;
+    };
+    const std::vector<size_t> spherical=select(Angular::Spherical);
+    ASSERT_FALSE(spherical.empty());
+    for (size_t n : spherical) EXPECT_EQ(n, 5u);
+    try {select(Angular::Cartesian); ADD_FAILURE() << "six functions were taken for a d manifold";}
+    catch (const std::runtime_error& e) {EXPECT_NE(std::string(e.what()).find("is CARTESIAN (6"), std::string::npos) << e.what();}
+}
 
 // THE +U SET HAND-IN (lane S 2026-12-20): the run builds the pseudo-atomic projector set once per point and hands it to every Hamiltonian
 // there, so it must be THE set the manifolds make.  Accepted: Hubbard_U::MakeSet's own.  Refused, by name: a set with another radial, one on
