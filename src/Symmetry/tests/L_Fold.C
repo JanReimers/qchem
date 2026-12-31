@@ -5,7 +5,7 @@
 #include <vector>
 import qchem.Symmetry.Lattice_3D.Fold;
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
-import qchem.Symmetry.Lattice_3D.BZReduction;
+import qchem.Symmetry.Lattice_3D.Internal.BZReduction;
 using namespace qchem;
 using namespace qchem::Symmetry::Lattice_3D;
 

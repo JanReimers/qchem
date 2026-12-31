@@ -32,7 +32,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;        // NR_Evaluator::P
 import qchem.BasisSet.Orbital_1E_IBS;                         // Real_OIBS::Overlap
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;   // GaussianRF (a test may cheat: the kernels and the store directly)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
 import qchem.Parallel;                 // OuterFor + ScopedWorkerThreads (the serial-vs-threaded store gate)
 import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)

@@ -10,7 +10,7 @@ import qchem.Symmetry.Orbital;
 import qchem.Symmetry.Factory;
 import qchem.Symmetry.Atom.Spherical;
 import qchem.Blaze;
-import qchem.Symmetry.Unit;                 // UnitQN (a C1 block, for the Invariant selection rule)
+import qchem.Symmetry.Internal.Unit;                 // UnitQN (a C1 block, for the Invariant selection rule)
 import qchem.Symmetry.Lattice_3D.BlochQN;   // MeshShift / IsShiftOf / CommensurateShifts (LinearResponsePlan S1)
 import qchem.Symmetry.Molecule.Irrep;       // point-group irreps, for the index-space key
 import qchem.Symmetry.Irrep;

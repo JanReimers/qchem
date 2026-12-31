@@ -183,7 +183,6 @@ qchem.Mesh.CoulombOperator
 qchem.Mesh.Folded
 qchem.Mesh.GaussLegendre
 qchem.Mesh.Integrator
-qchem.Mesh.Maker
 qchem.Mesh.Product
 qchem.Mesh.Quadrature
 qchem.Mesh.Radial
@@ -192,6 +191,9 @@ qchem.Mesh.Recipe
 qchem.Mesh.SiteMultipoles
 qchem.Mesh.SitePartition
 qchem.Mesh.XCPolicy
+qchem.MeshFactory
+qchem.MeshFactory.Maker
+qchem.MeshFactory.SymmetrizeMesh
 qchem.MinimumCheckPolicy
 qchem.MoleculeCalculation
 qchem.MoleculeGeometryModel
@@ -256,10 +258,8 @@ qchem.StateSink.Memory
 qchem.StateView
 qchem.StatedOccupationPolicy
 qchem.Structure
-qchem.Structure.MeshFactory
 qchem.Structure.Report
 qchem.StructureData
-qchem.SymmetrizeMesh
 qchem.UnitCell
 qchem.ValenceBasisGen
 qchem.WaveFunction

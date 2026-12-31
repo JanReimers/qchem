@@ -3,8 +3,7 @@ module qchem.BasisSet.Internal.BasisSet_DFTImp;
 import std.compat;
 import qchem.BasisSet.DeltaFit_IBS;      // DeltaFit_IBS -- the delta representation this layer builds itself
 import qchem.BasisSet.Internal.ThreeCentreSource;   // one block's table into the set's
-import qchem.Symmetry.Factory;           // BlochFactory (the delta basis's Gamma irrep)
-import qchem.Symmetry.Unit;              // UnitQN: the molecular fit lineage's trivial irrep (the real delta basis's)
+import qchem.Symmetry.Factory;           // BlochFactory (the delta basis's Gamma irrep), UnitFactory (the molecular one's)
 import qchem.Timing;                     // report::Timed (the timing ledger)
 
 namespace qchem::BasisSet
@@ -18,7 +17,7 @@ template <> FIT_SF_ABS<double>* BasisSet_DFTImp<double>::MakeDeltaVxcFit(const F
     const FitQuadrature* quad=recipe.quad;
     if (!quad) throw std::invalid_argument("BasisSet_DFT::CreateVxcFitBasisSet: VxcFit::Delta is built over a quadrature, and none was "
                                            "handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
-    auto* d=new DeltaFit_IBS<double>(std::make_shared<BasisCache>(), *quad, sym_t(new UnitQN));   // a fit basis gets its OWN cache (S3a)
+    auto* d=new DeltaFit_IBS<double>(std::make_shared<BasisCache>(), *quad, Symmetry::UnitFactory());   // a fit basis gets its OWN cache (S3a)
     // THE FORWARD FOLD (D-IRREPFOLD-FORWARD): the SALC blocks of one raw basis fill their Φ tables in one raw pass.  The concrete wiring is
     // HERE: the closure is the factory's abstract-to-abstract cross-cast (as the periodic path's imageSourceOf), and the δ fit never casts.
     std::vector<const Orbital_1E_IBS<double>*> blocks;

@@ -1,5 +1,5 @@
-// File: Symmetry/Imp/Labels.C  See the interface.
-module qchem.Symmetry.Labels;
+// File: Symmetry/Internal/Imp/Labels.C  See the interface.
+module qchem.Symmetry.Internal.Labels;
 import std.compat;
 
 namespace qchem

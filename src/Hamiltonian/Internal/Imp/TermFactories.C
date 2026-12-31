@@ -5,7 +5,7 @@ import std.compat;
 import qchem.Hamiltonian.Internal.Terms;
 import qchem.Hamiltonian.Internal.Mixed;            // the hybrid: 1*V_xc^DFT + a*V_xc^HF (V-HAM-COMPOSE step 3)
 import qchem.Types;                               // rsmat_t / rmat_t (RequireInvariantPairProducts)
-import qchem.Symmetry.Unit;                       // UnitQN: the molecular fit lineage's trivial irrep
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 import qchem.Hamiltonian.Types;
 import qchem.Fitting.ExactHartree;               // the Gaussian fit's own error, measured
 import qchem.Fitting.CoulombOperator;            // the δ-fit Hartree route: the fitter (the operators are qcMesh's, re-exported)
@@ -388,7 +388,7 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
     // The δ basis carries its Coulomb integrals (V-ONE-OF-N 3b-ii, ruling (f)): the operator is the BASIS's physics, chosen here.
     auto withCoulomb=[&](std::unique_ptr<qcMesh::CoulombOperator> op)
         {return std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(),
-                                                                    BasisSet::RequireDiagonalMetric(fb, "the δ-fit Hartree"), std::move(op), sym_t(new UnitQN));};
+                                                                    BasisSet::RequireDiagonalMetric(fb, "the δ-fit Hartree"), std::move(op), Symmetry::UnitFactory());};
     // On the representatives the full-mesh operator is wrapped: the orbits' charges scattered to every point, v read back per orbit.
     auto onFitPoints=[&](std::unique_ptr<qcMesh::CoulombOperator> op, const qcMesh::ChannelAverage& average)
         {return fitQuad.IsRepresentatives() ? qcMesh::MakeCoulombOnRepresentatives(std::move(op), mesh, quad.RepresentativeOfEach(), average) : std::move(op);};

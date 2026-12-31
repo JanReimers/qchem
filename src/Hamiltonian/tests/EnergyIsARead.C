@@ -34,7 +34,7 @@ import qchem.Tests.GPW_TestBlock;                   // a bare GPW block with its
 import qchem.Tests.PW_Fields;                       // OneBlockBS: a one-block whole basis for the refresh
 import qchem.Mesh;
 import qchem.Structure;
-import qchem.Structure.MeshFactory;                 // MakeMeshMaker
+import qchem.MeshFactory;                 // MakeMeshMaker
 import qchem.UnitCell;
 import qchem.Symmetry.Irrep;
 import qchem.Types;

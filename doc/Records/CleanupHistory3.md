@@ -3082,3 +3082,12 @@ Verdict: stages A and B are built as the row says.  Stage C is not built: measur
 Si k222 run and 5.1% of a NiO k222 run, and it is already done once per mesh for all k-blocks; on SF6 with imposed symmetry the transform to the blocks is 0.4%.
 Record: `doc/Records/ThreeCentreFitCost.md` §6.  What did make the generated fit's integrals slow is in the same record: the fit functions' order (land191) and the
 fit-side sum's parity-zero terms (its §5).
+## V-MESH-FACTORY-HOME: the mesh factory lives in the structure library -- ✅ CLOSED but for M4 (lane B, M1 to M3)
+
+The live row, verbatim:
+
+| [G3] **V-MESH-FACTORY-HOME: the mesh factory lives in the structure library** (user 2026-12-30, on SymmetryRelatedPoints: *"Something *still* smells wrong here.  For example \"The mesh factory isn't in the mesh library.\" !!!"*) | About 2100 lines of quadrature sit in qcStructure (`Imp/MeshFactory.C` 1528, `Lattice_3D/Imp/SymmetrizeMesh.C` 565), kept "beside the geometry they read" (`Records/MeshFactoryPlan.md`).  They read little: the lattice matrix with its two coordinate conversions, the sites (Z, position), the cell volume.  They are why qcStructure links qcMesh, so geometry sits above quadrature; the only other mesh import there is `Imposition.C`, for `SymmetrySource`, which step 3b of `SymmetryClientsPlan.md` replaces | **target RULED** (user 2026-12-30: *"Yes, give lane B the four-library arrangement as the target."*): qcSymmetry and qcMesh depend on neither each other nor qcStructure; qcStructure depends on qcSymmetry only; the mesh factory is a small library of its own above all three, folds the mesh once per distinct little group and returns plain meshes. Averaging acts on a block's D and Fock matrix, never on a mesh.  Lane B works out two leftover Mesh -> Symmetry uses (the group a point set forces, `Mesh.C` / `Recipe.C`; `SiteMultipoles.C`) in its group-theory write-up.  Not ruled: removing `FoldedMesh` (a `Fit_Types` hub change).  No code before the user has reviewed the write-up |
+
+Verdict: `src/MeshFactory` (qcMeshFactory) holds the maker's face, the factory and the invariant angular rules, above qcStructure, qcMesh and qcSymmetry.
+qcStructure links qcSymmetry only.  The averaging of multipoles went to qcSymmetry (M1), a mesh is asked for with a record of two groups in place of
+`SymmetrySource` (M2), and the files moved and were split by subject (M3).  The arrow qcMesh → qcSymmetry is the live row's remainder (M4).

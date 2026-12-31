@@ -1,6 +1,7 @@
 // File: Hamiltonian/Imp/Model.C  The model vocabulary's names, libxc identities and admission rules (moved from Imp/Factory.C, D-BUILD-BLAST).
 module qchem.Hamiltonian.Model;
 import std.compat;
+import qchem.MeshFactory.Maker;   // qcMesh::Forces: the group that a stated set of points forces
 import qchem.Hamiltonian.Internal.Libxc_LDA;   // LibxcIDs: is a libxc LDA id exchange-correlation?
 import qchem.Symmetry.Group;                   // the pre-flight asks the structure's group (HasLattice, Contains O(3))
 

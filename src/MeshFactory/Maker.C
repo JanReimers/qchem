@@ -1,17 +1,17 @@
-// File: Mesh/Maker.C  qcMesh::MeshMaker -- the abstract seam "build me a mesh from this recipe" (V-MESH-FACTORY, doc/MeshFactoryPlan.md §3).
-//! \file Mesh/Maker.C
+// File: MeshFactory/Maker.C  qcMesh::MeshMaker -- the abstract seam "build me a mesh from this recipe" (V-MESH-FACTORY, doc/MeshFactoryPlan.md §3).
+//! \file MeshFactory/Maker.C
 //! \brief qcMesh::MeshMaker -- the abstract seam "build me a mesh from this recipe" (V-MESH-FACTORY, doc/MeshFactoryPlan.md §3).
-//! \ingroup qcMesh
+//! \ingroup qcMeshFactory
 //
 // A library that must CHOOSE a recipe itself (the GPW basis's PP-fallback mesh at its own projector reach, the Hamiltonian factory's
 // PP quadrature, the SAD seed) holds one of these, and nothing else of the structure's mesh machinery: it names only a recipe and a
 // built mesh, so the holder imports neither the structure factory nor a concrete structure.  The concrete realization is
-// qchem.Structure.MeshFactory's StructureMeshMaker<S>, built at the edge (the setup) where the structure's type is known -- the
+// qchem.MeshFactory's StructureMeshMaker<S>, built at the edge (the setup) where the structure's type is known -- the
 // house dependency-inversion rule (CLAUDE.md, "Constructors pass concrete objects; factories concentrate the concrete associations").
 //
 // WHY A MODULE OF ITS OWN and not qchem.Mesh.Recipe (where §3 first put it): Make returns a qcMesh::Mesh, and qchem.Mesh imports the
 // recipe, so the seam has to sit above both.
-export module qchem.Mesh.Maker;
+export module qchem.MeshFactory.Maker;
 import std.compat;
 export import qchem.Mesh;          // qcMesh::Mesh, the built object Make returns
 export import qchem.Mesh.Recipe;   // qcMesh::MeshParams, the recipe Make reads
@@ -19,7 +19,21 @@ export import qchem.Mesh.Folded;   // qcMesh::FoldedMesh, what the symmetric Mak
 export import qchem.Symmetry.StructureSymmetry;   // StructureSymmetryPtr, the groups of a MeshSymmetry
 export import qchem.Mesh.SitePartition;   // qcMesh::SitePartition, what MakeSitePartition returns
 export import qchem.Outcome;              // AngularRuleOn: a site without the rule is a legitimate answer
+export import qchem.Symmetry.Group;       // Frame, GroupPtr (Forces)
 import qchem.Mesh.XCPolicy;               // AngularRuleMissing, AngularRuleOn's error
+
+export namespace qchem
+{
+
+//! How exactly a geometry must carry its group's ops for an INVARIANT mesh (bohr), molecule or solid.  A molecule: each atom-orbit member's
+//! grid is its representative's carried by the op and centred on the member's own nucleus, so a member displaced by d from the op's image
+//! puts its points d off the images the fold matches (within kMeshMatchTol = 1e-8).  A tenth of that.  A solid: the same fold, and the
+//! site-adapted angular rule's ops A W A⁻¹ are orthogonal only as far as the cell is symmetric (lane H's 8-digit LiCoO₂, 4e-9: no rule at
+//! any degree).  The policy layer reads it to decide whether a geometry symmetric to the DETECTION tolerance (\c symmetryTol, 1e-4) and
+//! NOT snapped can have an invariant mesh at all.
+inline constexpr double kMeshGeometryTol = 1e-9;
+
+} // namespace qchem
 
 export namespace qchem::qcMesh
 {
@@ -35,6 +49,20 @@ struct MeshSymmetry
 };
 //! Neither: an atom, a molecule or a crystal without symmetry, and the plane waves.
 inline MeshSymmetry NoSymmetry() {return {};}
+
+//-- What a point set FORCES (doc/Pins.md pin 30) -----------------------------------------------------------------------------------
+//! \brief WHAT A STATED XC POINT SET FORCES on a field sampled on it, as a Group in \a frame (Group face step 3b; it replaced the three-state
+//! \c ImposedSymmetry and \c ImposedBy(MeshParams)).  The KIND fixes the group's type and the frame supplies where; no point is built (user
+//! 2026-11-21: "We know any radial forces O(3) without creating lists of r,w pairs"):
+//!  - a uniform cell mesh forces T of the frame's lattice (a field on the raster is periodic by construction; it reads no angular rule);
+//!  - the radial-only set (\c AngularKind::None: one direction at \f$4\pi\f$, exact only for a spherical integrand) forces O(3) about the
+//!    frame's centre;
+//!  - an atom-centred (Becke) mesh forces nothing, and so does \c Auto: each structure resolves it to a mesh it admits.
+//! It FAILS, with the reason, when the frame lacks what the kind needs (no lattice for a uniform mesh, no centre for the radial-only set):
+//! that point set cannot exist there.  ONE source of truth: the structures' mesh builders stamp \c Mesh::Forces from this, in their own
+//! frame, and the pin-30 pre-flight (\c Hamiltonian::AdmitVxc) asks it of the structure's group's frame.  Spin symmetry is a SEPARATE axis
+//! and never enters (user, 2026-11-16: the real-space group "should not be conflated with spin space").
+Outcome<Symmetry::GroupPtr,std::string> Forces(const MeshParams& mp, const Symmetry::Frame& frame);
 
 //! WHY a mesh is built invariant under its ops: what the builder says when it has to REPLACE a stated recipe to get there (a stated
 //! Lebedev / Gauss-Legendre rule cannot be honoured under a low-order site group, and the site-adapted invariant rule of the same degree

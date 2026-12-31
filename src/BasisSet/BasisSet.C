@@ -527,7 +527,7 @@ public:
     //! auxiliary basis, as always.
     //! \a recipe.quad: the real-space QUADRATURE a \c VxcFit::Delta basis is built over -- REQUIRED for Delta, ignored otherwise.
     //! It comes IN (V-BS-SYMMETRY S2, 2026-11-03): it is constitutive of a δ basis, and the CALLER builds it (through the run point's
-    //! mesh maker and symmetry source, V-MESH-FACTORY §4.1) -- this factory used to build it and hand a copy
+    //! mesh maker and symmetry, V-MESH-FACTORY §4.1) -- this factory used to build it and hand a copy
     //! back out, because the basis held the ops it is built under.  The caller hands the same quadrature to the XC term.
     //!
     //! The WHOLE bundle since 2026-08-24, not just its mesh.  Two of its fields were reaching consumers by

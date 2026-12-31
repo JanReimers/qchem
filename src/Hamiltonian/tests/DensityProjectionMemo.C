@@ -38,7 +38,7 @@ import qchem.Mesh.XCPolicy;                        // BeckeXCParams
 import qchem.Types;
 import qchem.Reporting;                            // report::Run, the memo's peak bytes
 import qchem.Blaze;                                 // 2.0*ref
-import qchem.Structure.MeshFactory;                // MakeMeshMaker
+import qchem.MeshFactory;                // MakeMeshMaker
 import qchem.BasisSet.GSpaceDensityProjector;      // ρ̃ (the stage gate)
 import qchem.BasisSet.RasterDensityProjector;      // the raw raster (the stage gate)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)

@@ -7,9 +7,9 @@ import qchem.Math.SolidHarmonics;                                               
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.Structure;
 import qchem.FaceMissing;   // RequireFace
-import qchem.Symmetry.Unit;
 import qchem.BasisSet.Gaussian.Point.PG_Spherical.Symmetry;   // ExtractAoLMultiplets(const SphData&) -- for GetAoLMultiplets()
 import qchem.Blaze;
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 
 namespace qchem::BasisSet::Gaussian::PG_Spherical
 {
@@ -24,7 +24,7 @@ template <class T> T Max(const std::vector<T>& v) {return *std::max_element(v.be
 //  Orbital spherical-Gaussian basis set.
 //
 IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* bsr, const Structure* cl)
-    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     //
     //  Read in all the radial functions and their l-sets -- the SAME ReadContractions as PG_Cart, so the
@@ -52,7 +52,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* b
 };
 
 IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, size_t LMax, const Structure* cl)
-    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     for (const Site& atom:cl->Sites())
         for (size_t L=0;L<=LMax;L++)
@@ -66,7 +66,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rve
 }
 
 IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Cart::PGData& cartesian)
-    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     for (const auto& [r, p] : std::views::zip(cartesian.radials, cartesian.pols)) comps.push_back({r, {{.p=p, .c=1.0}}});
     SphData::Init(this->Cache().Primitives());   // the parent's primitive store (S5)

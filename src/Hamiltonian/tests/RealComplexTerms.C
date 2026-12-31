@@ -64,7 +64,7 @@ import qchem.BasisSet.RasterDensityProjector;      // raw ρ_DM through the same
 import qchem.Types;
 import qchem.Parallel;                             // ScopedWorkerThreads (the thread-invariance gate)
 import qchem.Reporting;                            // the factored leaf's health record (E-c (b))
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;

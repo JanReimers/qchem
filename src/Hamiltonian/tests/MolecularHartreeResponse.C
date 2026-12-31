@@ -24,9 +24,9 @@ import qchem.Symmetry.Irrep;
 import qchem.Types;
 import qchem.Blaze;
 import qchem.BasisSet.CoulombDeltaFit_IBS;            // a delta basis with its Coulomb integrals (the operator route)
-import qchem.Structure.MeshFactory;                   // MakeMeshMaker: the delta basis's quadrature
+import qchem.MeshFactory;                   // MakeMeshMaker: the delta basis's quadrature
 import qchem.Mesh;
-import qchem.Symmetry.Unit;                           // UnitQN: the molecular fit lineage's trivial irrep
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
@@ -152,7 +152,7 @@ TEST(Vee_Fit, AMoleculesDeltaFitResponseIsTheDerivativeOfItsFockOnBothRoutes)
     const auto fb=rig.DeltaBasis(quad);
     {
         auto withCoulomb=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(),
-            BasisSet::RequireDiagonalMetric(fb, "the test"), qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), sym_t(new UnitQN));
+            BasisSet::RequireDiagonalMetric(fb, "the test"), qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), Symmetry::UnitFactory());
         Vee_Fit<double> term(Fitting::MakeDeltaDensityFitter(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), withCoulomb, quad), 10.0);
         CheckResponse(rig, term, D0, dD, "delta fit, direct-sum operator");
     }

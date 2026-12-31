@@ -60,7 +60,7 @@ static_assert(std::is_same_v<decltype(IndexSpaceKey{}<=>IndexSpaceKey{}), std::s
 //! \brief A symmetry label: which block, in what order, and with how many partners.
 //!
 //! A label does no physics.  It is held as a \c sym_t, and the classes behind it are the \f$l\f$ (and \f$m\f$) of an atom, the \f$\kappa\f$ (and \f$m_j\f$) of a
-//! relativistic one, \c Molecule::Irrep, \c Lattice_3D::BlochQN and \c UnitQN.
+//! relativistic one, \c Molecule::Irrep, \c Lattice_3D::BlochQN and the one of \c UnitFactory, for no symmetry.
 class Symmetry
 {
 public:

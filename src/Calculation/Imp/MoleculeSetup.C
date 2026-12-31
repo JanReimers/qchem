@@ -21,7 +21,7 @@ import qchem.CoulombRoutePolicy;   // policy CoulombRoute: the molecular Hartree
 import qchem.ERI4MemoryPolicy;     // PredictERI4Bytes / CountERI4Bytes: the exact-J tensor's count
 import qchem.AuditFootprint;       // QueryMemoryBudget: the deterministic RAM the exact-J tensor is judged against
 import qchem.Reporting;            // report::json: the candidates' detail
-import qchem.Structure.MeshFactory;   // StructureMeshMaker<S>: each geometry point's mesh maker, typed where S is known (V-MESH-FACTORY)
+import qchem.MeshFactory;   // StructureMeshMaker<S>: each geometry point's mesh maker, typed where S is known (V-MESH-FACTORY)
 import qchem.Symmetry.Molecule.PointGroup;     // DetectPointGroup: the point group the mesh's policy names (policy MeshSymmetry)
 import qchem.StatedOccupationPolicy;   // policy StatedOccupations: a stated per-irrep fill
 import qchem.Symmetry.Molecule.SymmetryAxes;   // how far the atoms are from that group

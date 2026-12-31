@@ -1,14 +1,9 @@
-// File: Symmetry/Unit.C  Abstract interface for no symmetry.
-
-//! \brief qchem.Symmetry.Unit: the label of a calculation without symmetry.
+// File: Symmetry/Internal/Unit.C  The label of no symmetry.
+//! \brief qchem.Symmetry.Internal.Unit: the label of a calculation without symmetry.  \c UnitFactory makes it (\ref SymmetryFactory_usage "qchem.Symmetry.Factory").
 //! \ingroup qcSymmetry
 //!
 //! Such a calculation has one block, which holds every orbital.  Code that works block by block needs no special case for it.
-//!
-//! \anchor SymmetryUnit_usage
-//! \par Usage
-//! \include Symmetry/examples/Unit.C
-export module qchem.Symmetry.Unit;
+export module qchem.Symmetry.Internal.Unit;
 import std.compat;
 export import qchem.Symmetry;
 export import qchem.Types;

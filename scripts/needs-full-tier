@@ -28,7 +28,7 @@ RULES = [   # (path regex, verdict, reason)
     # grids, tolerances, defaults
     (r'(?:.*/)?\w*Policy\.C$',                                FULL, 'a policy: it chooses a default'),
     (r'src/Mesh/',                                            FULL, 'grids: the quadrature meshes and their recipes'),
-    (r'src/Structure/(?:.*/)?\w*Mesh\w*\.C$',                 FULL, 'grids: the mesh factory and the invariant meshes'),
+    (r'src/MeshFactory/',                                     FULL, 'grids: the mesh factory and the invariant meshes'),
     (r'src/BasisSet/Gaussian/Lattice/(?:.*/)?(?:GPWTolerances|RasterLadder|LatticeScreener|CellImages)\.C$', FULL, 'the grid ladder, tolerances and screens of a lattice run'),
     (r'src/Calculation/(?:.*/)?Deck\w*\.C$',                  FULL, 'deck defaults'),
     (r'src/Calculation/(?:Imp/)?(?:BandFields|StateView|BasisMenu|BasisCoverage|BasisUsageHistory|Environment)\.C$', FAST, 'reads a finished run or reports on it'),

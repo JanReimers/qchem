@@ -20,13 +20,13 @@ import qchem.ChargeDensity.NumericCD;       // NumericCD (the hand-gradient audi
 import qchem.Fitting.CoulombOperator;       // MakeDunlapDensityFitter / MakeDeltaDensityFitter (the seed's Coulomb projections)
 import qchem.BasisSet.CoulombDeltaFit_IBS;  // the δ Coulomb fit basis
 import qchem.Mesh.CoulombOperator;          // MakeDirectSumCoulomb
-import qchem.Symmetry.Unit;                 // UnitQN (the δ basis's one-irrep symmetry)
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 import qchem.ScalarFunction;
 import qchem.BasisSet.Lattice.BasisSet;     // BasisSet::Lattice::Factory(PW)
 import qchem.Lattice_3D;
 import qchem.UnitCell;
 import qchem.Mesh;
-import qchem.Structure.MeshFactory;        // StructureMeshMaker (the SAD seed's mesh, built over its molecule)
+import qchem.MeshFactory;        // StructureMeshMaker (the SAD seed's mesh, built over its molecule)
 import qchem.Types;
 import qchem.Structure;                     // Molecule, Site (the SAD seed's charge gate)
 import qchem.Symmetry.Spin;                 // Spin::Up / Down (a channel seed, the SeedSpins gate)
@@ -391,7 +391,7 @@ TEST(SADSeed, ItsGridIsItsOwnAndGoneOnceItHasProjected)
     const std::shared_ptr<const BasisSet::rFIT_CD_ABS> fb(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&h2o, {}));
     BasisSet::FitQuadrature quad=MakeMeshMaker(h2o)->Make(kSeedMesh, qcMesh::NoSymmetry());
     const std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&h2o, BasisSet::VxcFit::Delta, {.quad=&quad}));
-    const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(delta, "the test"), qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), sym_t(new UnitQN));
+    const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(delta, "the test"), qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), Symmetry::UnitFactory());
     const auto dunlap=Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*bs, "test"), fb);
     const auto grid  =Fitting::MakeDeltaDensityFitter(qchem::BasisSet::RequireDFT(&*bs, "test"), cdelta, quad);
     for (const BasisSet::PairProjector<double>* fitter : {static_cast<const BasisSet::PairProjector<double>*>(dunlap.get()),

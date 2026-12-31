@@ -168,7 +168,7 @@ cTerm MakePWXCTerm(const PWTermContext& ctx, const XCChoice& xcChoice, const XCR
         qchem::report::Set("kind", becke ? "Becke" : delta ? "DeltaUniform" : "PlaneWave");
     }
     // ONE factory call still makes every representation decision.  On the δ route the run's XC QUADRATURE (mesh + atomic
-    // partition + orbit fold + Shubnikov tags) is built FIRST, by the point's mesh maker under the run's symmetry source
+    // partition + orbit fold + Shubnikov tags) is built FIRST, by the point's mesh maker under the run's symmetry
     // (V-MESH-FACTORY §4.1), and goes IN to the factory -- it is constitutive of a δ basis -- and then down to the terms.  The
     // Hamiltonian does not read it, does not know what is in it, and pays for no mesh on the raster route.
     BasisSet::FitQuadrature quadrature;

@@ -11,9 +11,9 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoLMultiplets(const PGData&) -- libcint-Cartesian reuses it
 import qchem.Structure;
-import qchem.Symmetry.Unit;
 import qchem.Blaze;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 
 namespace qchem::BasisSet::Gaussian::PG_LibCint
 {
@@ -46,7 +46,7 @@ static std::vector<Polarization> MakePolarizations(int L)
 //  Orbital Cartesian-Gaussian basis set, read identically to PG_Cart.
 //
 IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* bsr, const Structure* cl, bool spherical)
-    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache), itsSpherical(spherical)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsSpherical(spherical)
 {
     // An ORBITAL basis only (no libcint fit tree): KeepEachL.  (The copy of the loop this replaces also erased-then-inserted
     // through an invalidated iterator and never broke out of its search.)
@@ -70,7 +70,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* b
 };
 
 IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, size_t LMax, const Structure* cl, bool spherical)
-    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache), itsSpherical(spherical)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsSpherical(spherical)
 {
     for (const Site& atom:cl->Sites())
         for (size_t L=0;L<=LMax;L++)

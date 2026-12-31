@@ -1,0 +1,18 @@
+/*!
+\defgroup qcMeshFactory qcMeshFactory: the integration mesh of an atom, a molecule or a crystal
+\ingroup libraries
+\brief Builds the integration mesh over a structure's atoms, with the symmetry that is asked for.
+
+What it holds:
+- `MakeMesh` and `MakeFoldedMesh`, one overload for each kind of structure;
+- `MeshMaker`, the abstract maker that a client holds: it names a recipe and the groups, never a structure;
+- the angular rules and the raster that are invariant under a crystal's group, and the site partition at any point.
+
+It lies above \ref qcMesh "qcMesh" (the rules), \ref qcStructure "qcStructure" (the atoms) and \ref qcSymmetry "qcSymmetry" (the groups), which do not build a mesh over atoms themselves.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/MeshFactory
+\brief qcMeshFactory: the integration mesh of an atom, a molecule or a crystal (library page: \ref qcMeshFactory "qcMeshFactory").
+
+*/

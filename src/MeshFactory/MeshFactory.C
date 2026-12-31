@@ -1,25 +1,26 @@
-// File: Structure/MeshFactory.C  THE STRUCTURE MESH FACTORY: one MakeMesh overload per concrete structure (V-MESH-FACTORY, doc/MeshFactoryPlan.md §3).
-//! \file Structure/MeshFactory.C
+// File: MeshFactory/MeshFactory.C  THE STRUCTURE MESH FACTORY: one MakeMesh overload per concrete structure (V-MESH-FACTORY, doc/MeshFactoryPlan.md §3).
+//! \file MeshFactory/MeshFactory.C
 //! \brief THE STRUCTURE MESH FACTORY: one MakeMesh overload per concrete structure (V-MESH-FACTORY, doc/MeshFactoryPlan.md §3).
-//! \ingroup qcStructure
+//! \ingroup qcMeshFactory
 //
 // Which quadrature a geometry gets is decided HERE, by overload resolution on the concrete structure type: no runtime switch on a kind,
 // no cast, and no library that is not the structure's ever switches on a recipe kind (the R2.17 ruling, UnitCell.C history: "a BASIS was
-// switching on cellKind to decide how a STRUCTURE builds its own mesh").  The bodies are the geometry's own builders, kept in qcStructure
-// beside the geometry they read: the atom-centred Becke grid (Atom, Molecule), the periodic Becke grid and the uniform raster (UnitCell),
+// switching on cellKind to decide how a STRUCTURE builds its own mesh").  The bodies are the geometry's own builders, in a library above the
+// geometry they read, the quadrature they use and the symmetry they ask: the atom-centred Becke grid (Atom, Molecule), the periodic Becke grid and the uniform raster (UnitCell),
 // and the site-adapted invariant build under an imposed op set.
 //
 // A NEW STRUCTURE KIND (a slab) adds an overload here, in a non-hub module (OCP: adding, not modifying).  A library that must choose a
-// recipe itself holds a qcMesh::MeshMaker (qchem.Mesh.Maker); StructureMeshMaker<S> below is its one realization, built where S is known.
+// recipe itself holds a qcMesh::MeshMaker (qchem.MeshFactory.Maker); StructureMeshMaker<S> below is its one realization, built where S is known.
 //
 // Structure::CreateIntegrationMesh and its overrides delegated here from §8 step 2 until step 4 deleted them: no Structure names a mesh.
-export module qchem.Structure.MeshFactory;
+export module qchem.MeshFactory;
 import std.compat;
-export import qchem.Mesh.Maker;        // qcMesh::MeshMaker, Mesh, MeshParams
+export import qchem.MeshFactory.Maker;        // qcMesh::MeshMaker, Mesh, MeshParams
 export import qchem.Structure;         // Atom, Molecule
 export import qchem.UnitCell;          // UnitCell
 export import qchem.Symmetry.StructureSymmetry;   // the group of the invariant overloads
 import qchem.Mesh.XCPolicy;             // AngularRuleMissing: SiteAdaptedAngularRule's legitimate failure
+import qchem.MeshFactory.Internal.SiteAngularSets;   // SiteAngularSetMemo, which a cell's mesh maker owns
 
 export namespace qchem
 {
@@ -34,12 +35,6 @@ qcMesh::Mesh MakeMesh(const UnitCell&, const qcMesh::MeshParams&);
 //! The same cell mesh made INVARIANT under \a group (§6a imposed symmetry): site-adapted by construction for \c Becke (W2b), the generic
 //! raster given every missing image for \c Uniform.
 //! \a why is the CAUSE of the invariance, which a replaced angular recipe's warning names (imposed symmetry, or a free run's symmetric numerics).
-//! \brief The site-adapted angular sets a cell's mesh maker has built, by (degree, group): a pure function of the maker's fixed cell, built
-//! ONCE and read by both the degree probe (\c SiteAdaptedAngularRule, the Becke climb's question) and the mesh build (lane S 2026-12-21, the
-//! LiCoO2 census: each degree's sets, an NNLS per atom orbit, were built by the probe and again by the build).  Owned by the maker, so it
-//! lives and dies with that one geometry; thread-safe (a lock around the lookup and the build).  Opaque: its contents are this module's.
-class SiteAngularSetMemo;
-std::shared_ptr<SiteAngularSetMemo> MakeSiteAngularSetMemo();
 qcMesh::Mesh MakeMesh(const UnitCell&, const qcMesh::MeshParams&, const Symmetry::StructureSymmetry& group, qcMesh::MeshInvariance why,
                       SiteAngularSetMemo* memo=nullptr);
 //! \brief Does every site of \a cell have a positive exact invariant angular rule of degree \a L under \a group (each site's stabilizer)?  The
@@ -50,13 +45,6 @@ Outcome<int, qcMesh::AngularRuleMissing> SiteAdaptedAngularRule(const UnitCell& 
 //! An atom's mesh invariant under \a group: the radial-only set (\c AngularKind::None), whose angular part is analytic, so ANY rotation about
 //! the atom leaves it invariant.  An angular recipe THROWS: its finite direction set would claim a symmetry it does not carry.
 qcMesh::Mesh MakeMesh(const Atom&,     const qcMesh::MeshParams&, const Symmetry::StructureSymmetry& group, qcMesh::MeshInvariance why);
-//! How exactly a geometry must carry its group's ops for an INVARIANT mesh (bohr), molecule or solid.  A molecule: each atom-orbit member's
-//! grid is its representative's carried by the op and centred on the member's own nucleus, so a member displaced by d from the op's image
-//! puts its points d off the images the fold matches (within kMeshMatchTol = 1e-8).  A tenth of that.  A solid: the same fold, and the
-//! site-adapted angular rule's ops A W A⁻¹ are orthogonal only as far as the cell is symmetric (lane H's 8-digit LiCoO₂, 4e-9: no rule at
-//! any degree).  The policy layer reads it to decide whether a geometry symmetric to the DETECTION tolerance (\c symmetryTol, 1e-4) and
-//! NOT snapped can have an invariant mesh at all.
-inline constexpr double kMeshGeometryTol = 1e-9;
 //! A molecule's mesh invariant under its point group's ops of D2h TYPE (OOD-SOLID V-FOLD-NEUTRAL; the abelian subgroup the SALC blocking
 //! uses), taken again from the molecule's own atoms.  The one shared angular set is rotated into the group's frame
 //! (Lebedev is octahedrally invariant there), and each atom-orbit member carries its representative's points and weights.  THROWS by name
@@ -137,7 +125,7 @@ protected:
 private:
     std::shared_ptr<const S> itsStructure;
     //! The cell's site-adapted angular sets, built once per (degree, group) for the probe and the build alike (a cell maker only).
-    std::shared_ptr<SiteAngularSetMemo> itsAngularSets=MakeSiteAngularSetMemo();
+    std::shared_ptr<SiteAngularSetMemo> itsAngularSets=std::make_shared<SiteAngularSetMemo>();
 };
 
 //! A maker over a COPY of \a s (a concrete \c Atom, \c Molecule or \c UnitCell): for a caller that holds its geometry by value -- a

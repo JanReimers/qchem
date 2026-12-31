@@ -5,7 +5,6 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet;
 import qchem.Structure;
 import qchem.UnitCell;   // UnitCell (CollocateDensity grid<->cell map)
-import qchem.Symmetry.Unit;
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoLMultiplets(const PGData&) -- for GetAoLMultiplets()
 import qchem.Blaze;
 import qchem.Constants;   // π: the Contraction's primitive norms
@@ -15,6 +14,7 @@ import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Parallel;        // InnerThreads (QCHEM_OPENMP_THREADS): the molecular point-set pullback is per-point-chunk parallel
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.HermiteDensity;   // the exact Hartree energy of a D
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 
 namespace qchem::BasisSet::Gaussian::PG_Cart
 {
@@ -50,7 +50,7 @@ std::vector<Polarization> MakePolarizations(int L)
 //  Common implementation for orbital and fit basis sets.
 //
 IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* bsr, const Structure* cl)
-    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     //
     //  Read in all the radial functions (contracted or single Gaussians) and their l-sets (ReadContractions: a shared-exponent
@@ -82,7 +82,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* b
 };
 
 IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, size_t LMax, const Structure* cl)
-    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     for (const Site& atom : cl->Sites())
     {
@@ -110,7 +110,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rve
 // primitives normalised as x^l e^{-alpha r^2}, and folds that norm back in; so a RAW coefficient c_i enters as c_i / N_i with
 //   N_i^{-2} = \int x^{2l} e^{-2 alpha r^2} d^3r = (pi/(2 alpha))^{3/2} (2l-1)!! / (4 alpha)^l.
 IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets)
-    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     for (const ContractedLMultiplet& sh : lMultiplets)
     {
@@ -137,7 +137,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std
 }
 // Single atom version
 IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, size_t L)
-    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     std::vector<Polarization> Ps=MakePolarizations(L);
     for (auto e:es)

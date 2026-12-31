@@ -29,7 +29,7 @@ import qchem.BasisSet.IrrepFoldRecord;                // MakePairWeights: D as t
 import qchem.Pseudopotential.GTH_Potentials;          // GetGTH (the Si GTH-LDA-q4 short part and KB projectors)
 import qchem.Vector3D;
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.Symmetry.Factory;                         // BlochFactory (the shared-KB gate's blocks through the primary ctor)
 import qchem.Symmetry.Lattice_3D.BlochQN;              // Getk (the core gates key a core by k)
 import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // MakeRasterLadder (the rasters the fits carry)

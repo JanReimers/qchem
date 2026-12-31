@@ -1,6 +1,6 @@
-// File: Structure/Lattice_3D/Imp/SymmetrizeMesh.C  Symmetry folding of quadrature meshes: the bodies (the interface,
-// Lattice_3D/SymmetrizeMesh.C, holds the declarations and the toolkit's description).
-module qchem.SymmetrizeMesh;
+// File: MeshFactory/Imp/SymmetrizeMesh.C  Symmetry folding of quadrature meshes: the bodies (the interface,
+// MeshFactory/SymmetrizeMesh.C, holds the declarations and the toolkit's description).
+module qchem.MeshFactory.SymmetrizeMesh;
 import std.compat;
 import qchem.Constants;   // π
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)

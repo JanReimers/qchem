@@ -21,10 +21,10 @@ import qchem.Fitting.CoulombOperator;           // MakeDunlapDensityFitter / Mak
 import qchem.Mesh;                              // qcMesh::MeshParams
 import qchem.Mesh.CoulombOperator;              // MakeDirectSumCoulomb
 import qchem.Symmetry;                          // SymmetryOrder
-import qchem.Symmetry.Unit;                     // UnitQN
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 import qchem.Structure;
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
@@ -83,7 +83,7 @@ TEST(FitterBlockKeys, ABlockOfAnotherSetIsRefusedByAFitter)
     BasisSet::FitQuadrature quad=MakeMeshMaker(mol1)->Make(mesh, qcMesh::NoSymmetry());
     std::shared_ptr<const BasisSet::FIT_SF_ABS<double>> delta(qchem::BasisSet::RequireDFT(&*bs1, "test").CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, {.quad=&quad}));
     const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(delta, "the test"),
-                                                                             qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), sym_t(new UnitQN));
+                                                                             qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), Symmetry::UnitFactory());
     const std::shared_ptr<const BasisSet::rFIT_CD_ABS> gauss(qchem::BasisSet::RequireDFT(&*bs1, "test").CreateCDFitBasisSet(&mol1, {}));
 
     // Each maker builds a fresh fitter; the fitter is held through its forward face.

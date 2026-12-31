@@ -1,4 +1,4 @@
-// File: src/Structure/tests/MolecularMeshTests.C  Acceptance tests for the Becke molecular mesh.
+// File: src/MeshFactory/tests/MolecularMeshTests.C  Acceptance tests for the Becke molecular mesh.
 //
 // The mirror of the old MoleculeMesh bug: a homonuclear dimer at separation -> 0 must integrate to
 // the SINGLE-atom result, and a well-separated dimer must be ADDITIVE (= 2 x the atom).
@@ -16,7 +16,7 @@ import qchem.UnitCell;                   // UnitCell (uniform periodic mesh)
 import qchem.Mesh.Quadrature;          // qcMesh::Integrate (over qcMath ScalarFunction)
 import qchem.Reporting;                 // report::Scope: the mesh files its fields one level into the caller's scope
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
-import qchem.Structure.MeshFactory;   // MakeMesh, StructureMeshMaker<S> (V-MESH-FACTORY)
+import qchem.MeshFactory;   // MakeMesh, StructureMeshMaker<S> (V-MESH-FACTORY)
 import qchem.Lattice_3D.Imposition;   // ResolveImposition: a crystal run's groups (the strain gate)
 import qchem.Mesh.CoulombOperator;   // the radial Poisson solve and its folded decorator (the δ-fit Hartree on the representatives)
 import qchem.Mesh.Radial;            // MakeRadial / MakeAngular: the rules a SiteMultipoles reads

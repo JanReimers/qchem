@@ -60,7 +60,7 @@ import qchem.SCFRecipe;                              // ReportRecipe: the recipe
 import qchem.DegenerateFillReport;                   // the `choose` row for a kT = 0 fill that shared a degenerate level
 import qchem.Hamiltonian.Factory;
 import qchem.RunPolicy;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem
@@ -387,7 +387,7 @@ struct SolidCalculation::Imp
     std::shared_ptr<const CrystalImposition>                  imposition;
     std::shared_ptr<const BasisSet::Gaussian::GpwRasterLadder> ladder;
     //! THIS point's mesh maker, over the point's own cell (strained or not: built per point, so a mesh can never be built over another
-    //! cell), and the symmetry source its XC quadrature respects (V-MESH-FACTORY §4.1 as built): the GPW point's \c imposition, the one the
+    //! cell), and the symmetry its XC quadrature respects (V-MESH-FACTORY §4.1 as built): the GPW point's \c imposition, the one the
     //! basis was built under; on a plane-wave run none (the plane-wave family folds no quadrature, \c PW_BasisSet).
     std::shared_ptr<const qcMesh::MeshMaker>                  meshMaker;
     qcMesh::MeshSymmetry                                      symmetry;

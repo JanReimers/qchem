@@ -1,12 +1,12 @@
 /*!
 \defgroup qcMesh qcMesh: integration meshes: radial, angular, Becke partitions and raster grids
 \ingroup libraries
-\brief Quadrature in real space: the atom-centred XC meshes and the uniform raster grids, built from a recipe.
+\brief Quadrature in real space: the atom-centred XC meshes and the uniform raster grids, built from a recipe.  The mesh of a structure is built by \ref qcMeshFactory "qcMeshFactory".
 
 What it holds:
 - radial and angular rules (Gauss-Legendre, Lebedev) and their product meshes;
 - site partitions (Becke, SSF) and the Becke mesh climb;
-- raster grids, folded meshes, the mesh builder and maker;
+- raster grids, folded meshes and the mesh builder;
 - mesh-based integrators and the Coulomb operator on a mesh, site multipoles.
 
 What it links: its directory graph (the directory page), and the library graph on \ref libraries.

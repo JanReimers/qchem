@@ -22,7 +22,7 @@ import qchem.BasisSet.Internal.IrrepBasisSetImp;
 export import qchem.BasisSet.FunctionLabels;   // FunctionLabels_IBS: a radial block names its functions (the usage heat map's rows)
 import qchem.BasisSet.Radial.Factory;   // CoulombFitLadder (the face BasisSet_HF realizes)
 import qchem.BasisSet.DeltaFit_IBS;      // DeltaFit_IBS::RealPointValues: the δ fit evaluates these blocks through their RADIAL face
-import qchem.Symmetry.Unit;              // UnitQN: the real δ basis's trivial irrep (as tBasisSet's own δ build)
+import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 import qchem.Types;
 
 export 
@@ -235,7 +235,7 @@ public:
             }
             return P;
         };
-        return new DeltaFit_IBS<double>(std::make_shared<BasisCache>(), *quad, sym_t(new UnitQN), radial);   // its OWN cache (S3a)
+        return new DeltaFit_IBS<double>(std::make_shared<BasisCache>(), *quad, Symmetry::UnitFactory(), radial);   // its OWN cache (S3a)
     }
 private:
     //! The auxiliary Vxc fit, the first block's; \a recipe.quad is REQUIRED.

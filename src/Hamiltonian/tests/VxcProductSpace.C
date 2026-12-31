@@ -58,13 +58,14 @@ import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform: the pair
 import qchem.Symmetry.Factory;                    // BlochFactory (the Γ irrep of the δ basis)
 import qchem.ChargeDensity.DensitySampler;        // MakeDensitySampler: the strategy chosen by capability
 import qchem.Symmetry.Group;                       // Forces / TranslationGroup (Group face step 3a)
+import qchem.Symmetry.Internal.Generator;   // Generator: one operation or a family, to ask a group about
 import qchem.ChargeDensity.Imp.IrrepCD;           // PeriodicIrrepCD
 import qchem.Blocked_CD;                         // tBlocked_CD<dcmplx>
 import qchem.Types;
 import qchem.Blaze;                                // D + s*Delta, rvec_t *= (the A1 Pρ derivative gate)
 import qchem.Reporting;                            // the I3 cell's health entry (xcFitAtPoints)
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS;     // plane-wave orbitals: the ball's exact cell (the certificate gate)
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;

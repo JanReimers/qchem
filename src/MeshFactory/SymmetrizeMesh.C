@@ -1,14 +1,13 @@
-// File: Structure/Lattice_3D/SymmetrizeMesh.C  Symmetry folding of quadrature meshes (T2 groundwork).
-//! \file Structure/Lattice_3D/SymmetrizeMesh.C
+// File: MeshFactory/SymmetrizeMesh.C  Symmetry folding of quadrature meshes (T2 groundwork).
+//! \file MeshFactory/SymmetrizeMesh.C
 //! \brief Symmetry folding of quadrature meshes (T2 groundwork).
-//! \ingroup qcStructure
+//! \ingroup qcMeshFactory
 //
 // doc/SymmetryUpgradePlan.md §2a: qcSymmetry owns the FOLD (a pure partition over primitive vectors);
-// the Mesh-typed convenience lives CLIENT-side.  It sits HERE, in qcStructure, where Mesh and Symmetry
-// MEET WITHOUT DEPENDING ON EACH OTHER (user decision 2026-08-01): qcMesh stays a pure quadrature leaf,
-// qcSymmetry stays the pure group-theory leaf, and qcStructure -- which links both, builds the periodic
-// Becke mesh (UnitCell), and owns the crystal's detected SpaceGroup (Lattice_3D) -- is where quadrature
-// meets group action.  (The G-space sibling SymmetrizeGMap lives with the G-currency in qcBasisSet.)
+// the Mesh-typed convenience lives CLIENT-side.  It sits HERE, in qcMeshFactory, where Mesh, Symmetry
+// and Structure meet without depending on a mesh themselves (user 2026-12-30: "give lane B the four-library
+// arrangement as the target"): qcMesh is the quadrature, qcSymmetry the group theory, qcStructure the
+// geometry, and the factory above the three is where quadrature meets group action.  (The G-space sibling SymmetrizeGMap lives with the G-currency in qcBasisSet.)
 //
 // The {r}-quadrature toolkit for the T2 site-adapted Becke grid, BEFORE any XC wiring:
 //   - FoldMesh       : the partition itself (consumers needing per-member data, e.g. SymmetrizeValues);
@@ -31,7 +30,7 @@
 // The interface holds declarations only; every body (and the module-private helpers they call) is in Imp/SymmetrizeMesh.C (CLAUDE.md:
 // bodies in Imp/).  They were inline here, calling `static` helpers: an exported inline exposing an internal-linkage entity is
 // ill-formed ([basic.link] exposure), and clang 23 is the first to say so (lane G, 2026-11-23).
-export module qchem.SymmetrizeMesh;
+export module qchem.MeshFactory.SymmetrizeMesh;
 import std.compat;
 export import qchem.Mesh;                            // qcMesh::Mesh
 export import qchem.Outcome;                         // TryInvariantAngularMesh: no rule at a degree is a legitimate answer
