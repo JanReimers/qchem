@@ -36,6 +36,8 @@ struct SphData
     size_t      size() const {return comps.size();}
     //! Fills ns from the raw self-overlaps (the Cartesian kernel) and takes \a store, the host's parent's PrimitiveStore (S5).
     void        Init(std::shared_ptr<const PrimitiveStore> store);
+    //! From a list, Cartesian or spherical, whose radials this then owns, at the list's centres and with its norms.
+    void        Init(const FunctionList& list, std::shared_ptr<const PrimitiveStore> store);
     //! The store this evaluator's lookups over its own (and its parent's other blocks') primitives land in.
     const PrimitiveStore& Primitives() const [[clang::lifetimebound]] {return *itsStore;}
     std::shared_ptr<const PrimitiveStore> itsStore=std::make_shared<PrimitiveStore>();
@@ -60,12 +62,15 @@ struct SphData
 private:
     void BuildLMultiplets();
     FunctionList itsFunctions;
+    std::vector<std::shared_ptr<const Cart::GaussianRF>> itsOwnRadials;   //!< empty when a host owns them
 };
 
 class NR_Evaluator : public virtual Evaluator, public SphData
 {
 public:
     NR_Evaluator() = default;
+    //! Over any list, for an integral engine: SphData::Init(list, store).
+    NR_Evaluator(const FunctionList& list, std::shared_ptr<const PrimitiveStore> store) {SphData::Init(list, std::move(store));}
 
     virtual size_t        size    () const {return SphData::size();}
     virtual rvec_t        Norm    () const {return ns;}
@@ -92,7 +97,7 @@ public:
     }
 
     // --- 3-centre (DFT) and 4-centre (HF): same Cartesian kernels, summed over every slot's monomials.
-    // \a eC is the FIT (another owner): a fill passes ONE scratch store \a ps (Make3C), the bare forms make one per call (S5).
+    // \a eC is the FIT (another owner): a fill passes ONE scratch store \a ps, the bare forms make one per call (S5).
     double OverlapThreeC(const PrimitiveStore& ps,size_t iA,const NR_Evaluator& eB,size_t iB,const NR_Evaluator& eC,size_t iC) const
     {
         return ThreeCSum(iA,eB,iB,eC,iC,[&ps](const Cart::GaussianRF& rc,const Cart::GaussianRF& ra,const Cart::GaussianRF& rb,

@@ -16,6 +16,7 @@
 #include <bit>                  // std::bit_cast (the bit-for-bit compare)
 #include <blaze/math/expressions/DMatDMatEqualExpr.h>   // op== inside gtest (as DBCache.C)
 
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.Point.Factory;                 // Factory, BasisSetData, Engine, Angular
 import qchem.BasisSet.Gaussian.PG_Cart;                       // EFit_IBS: the concrete Coulomb fit (placement-new needs the type)
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
@@ -36,6 +37,7 @@ import qchem.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is buil
 import qchem.Parallel;                 // OuterFor + ScopedWorkerThreads (the serial-vs-threaded store gate)
 import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 
 namespace
 {
@@ -81,7 +83,7 @@ TEST(M_BasisCache, ADeadFitsTablesAreFreedAndANewFitAtItsAddressMisses)
     auto makeFit=[&](void* where)
     {
         Gaussian94Reader reader(BasisFile("A1_coul.bsd"));
-        return new (where) Fit(std::make_shared<BasisSet::BasisCache>(), &reader, &mol, "A1_coul");
+        return new (where) Fit(std::make_shared<BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, &mol, "A1_coul");
     };
     alignas(Fit) unsigned char storage[sizeof(Fit)];
 

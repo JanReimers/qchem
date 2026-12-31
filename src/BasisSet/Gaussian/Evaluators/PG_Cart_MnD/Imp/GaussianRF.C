@@ -362,6 +362,18 @@ GaussianRF::GaussianRF(const rvec_t& coeffs, const rvec_t& exponents, const rvec
         itsCoeff[i] *= itsPrims[i]->GetNormalization(Polarization(theL,0,0));
 }
 
+GaussianRF GaussianRF::FromNormedCoeffs(const rvec_t& normed, const rvec_t& exponents, const rvec3_t& Center, int L)
+{
+    if (normed.size()!=exponents.size())
+        throw std::invalid_argument("GaussianRF::FromNormedCoeffs: "+std::to_string(normed.size())+" coefficients for "+std::to_string(exponents.size())+" exponents");
+    GaussianRF r;
+    r.itsCenter=Center;
+    r.itsL     =L;
+    r.itsCoeff =normed;
+    for (size_t i=0;i<exponents.size();i++) r.itsPrims.push_back(std::make_unique<PrimGaussian>(exponents[i],Center,L));
+    return r;
+}
+
 GaussianRF::~GaussianRF() {}
 
 rvec_t GaussianRF::GetExponents() const

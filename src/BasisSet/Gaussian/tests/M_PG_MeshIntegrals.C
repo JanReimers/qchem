@@ -7,6 +7,7 @@
 #error "BASISSET_DATA_PATH must be defined by CMake"
 #endif
 
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet;
@@ -16,6 +17,7 @@ import qchem.VectorFunction;
 import qchem.Symmetry;
 import qchem.Blaze;
 import qchem.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 
 //! The fixture holds an atom or a molecule behind the abstract face; a test may name the concrete geometry (MakeMesh picks by type).
 static qchem::qcMesh::Mesh MeshOf(const qchem::Structure& st, const qchem::qcMesh::MeshParams& mp)
@@ -57,7 +59,7 @@ public:
     
     void InitAtom()
     {
-        bs=new PG_Cart::BasisSet(&reader,cl);
+        bs=new PG_Cart::BasisSet(MakeMnD_Engine(), &reader,cl);
     }
     
     void InitMolecule()
@@ -66,7 +68,7 @@ public:
         m->Insert(Site{Z, Vector3D( 1.,0.,0.)});
         m->Insert(Site{Z, Vector3D(-1.,0.,0.)});
         cl=m;
-        bs=new PG_Cart::BasisSet(&reader,cl);        
+        bs=new PG_Cart::BasisSet(MakeMnD_Engine(), &reader,cl);        
     }
     
     int Z;

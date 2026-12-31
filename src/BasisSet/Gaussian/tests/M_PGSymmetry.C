@@ -5,6 +5,7 @@
 #include <string>
 #include <map>
 #include <algorithm>
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;  // ExtractAoLMultiplets, StructureToSymPoints
 import qchem.BasisSet.Gaussian.PG_Cart;           // Orbital_IBS
 import qchem.BasisSet.Orbital_1E_IBS;                         // cached Overlap() accessor (interface)
@@ -14,6 +15,7 @@ import qchem.Symmetry.Molecule.SALC;                                   // BuildA
 import qchem.Structure;                                         // Molecule, Atom
 import qchem.Types;
 import qchem.Blaze;
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 using namespace qchem;
 
 using namespace qchem::BasisSet::Gaussian::PG_Cart;
@@ -33,7 +35,7 @@ TEST(PGSymmetry, water_extract_and_SALCs)
     h2o.Insert(Site{1, rvec3_t(0,-0.757, -0.467)});   // H
 
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);                          // s + p LMultiplets, 2 exponents each
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, &h2o);                          // s + p LMultiplets, 2 exponents each
 
     auto lMultiplets = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
@@ -80,7 +82,7 @@ TEST(PGSymmetry, decorator_blocks_real_overlap)
     h2o.Insert(Site{1, rvec3_t(0, 0.757, -0.467)});
     h2o.Insert(Site{1, rvec3_t(0,-0.757, -0.467)});
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, &h2o);
 
     auto lMultiplets = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
@@ -122,7 +124,7 @@ TEST(PGSymmetry, symmetry_adapted_basis_set)
     h2o.Insert(Site{1, rvec3_t(0, 0.757, -0.467)});
     h2o.Insert(Site{1, rvec3_t(0,-0.757, -0.467)});
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, &h2o);
 
     auto lMultiplets = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
@@ -155,7 +157,7 @@ TEST(PGSymmetry, decorator_coulomb_matches_AO_slice)
     h2o.Insert(Site{1, rvec3_t(0, 0.757, -0.467)});
     h2o.Insert(Site{1, rvec3_t(0,-0.757, -0.467)});
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, &h2o);
 
     auto lMultiplets = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
@@ -216,7 +218,7 @@ TEST(PGSymmetry, eri4_basis_rejects_a_substrate_free_partner)
     h2o.Insert(Site{1, rvec3_t(0, 0.757, -0.467)});
     h2o.Insert(Site{1, rvec3_t(0,-0.757, -0.467)});
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, &h2o);
 
     auto lMultiplets = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);

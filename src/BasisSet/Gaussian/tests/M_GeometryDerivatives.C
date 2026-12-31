@@ -23,6 +23,7 @@
 #include <vector>
 #include "forward.H"
 import qchem.StructureData;
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.IrrepBasisSet;
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.Orbital_HF_IBS;                     // the ERI4 contractions + their pullbacks (the HF pieces)
@@ -49,6 +50,7 @@ import qchem.Structure;
 import qchem.Types;
 import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 
 namespace
 {
@@ -140,7 +142,7 @@ TEST(GeometryDerivatives, PG_CartsPullbacksAgreeWithLibcintsGradientsContractedA
 {
     double worstS=0.0, worstK=0.0, worstV=0.0;
     std::unique_ptr<Molecule> h2o(new Molecule(StructureData::GetMolecule("H2O")));
-    const Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{1.0, 0.25}, 2, h2o.get());
+    const Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{1.0, 0.25}, 2, h2o.get());
     const BasisSet::Orbital_1E_IBS<double>& block=ibs;   // a term holds this face; it asks it, no cast
     ASSERT_TRUE(block.CanPullbackOverlap() && block.CanPullbackKinetic() && block.CanPullbackNuclear());
     const size_t n=block.GetNumFunctions();
@@ -181,13 +183,13 @@ std::vector<rvec3_t> Sites(const Structure& st) {std::vector<rvec3_t> R; st.ForE
 std::unique_ptr<Orbital_IBS> Dzvp(const Structure* st, std::shared_ptr<::qchem::BasisSet::BasisCache> cache=std::make_shared<::qchem::BasisSet::BasisCache>())
 {
     BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile("dzvp.bsd"));
-    return std::make_unique<Orbital_IBS>(cache, &reader, st);
+    return std::make_unique<Orbital_IBS>(cache, MakeMnD_Engine(), &reader, st);
 }
 //! The whole DZVP set of \a st, Cartesian or spherical: the DFT face the fits come from (they are atom-centred, no block's).
 template <class Set=BasisSet::Gaussian::PG_Cart::BasisSet> std::unique_ptr<Set> DzvpSet(const Structure* st)
 {
     BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile("dzvp.bsd"));
-    return std::make_unique<Set>(&reader, st);
+    return std::make_unique<Set>(MakeMnD_Engine(), &reader, st);
 }
 double TrAM(const hmat_t<double>& A, const hmat_t<double>& M)
 { double t=0.0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.rows();j++) t+=A(i,j)*M(i,j); return t; }
@@ -238,7 +240,7 @@ TEST(GeometryDerivatives, PG_CartsGradientIsTheFiniteDifferenceOfItsValuesForEve
     const auto h2o=Water();
     const auto R=Sites(*h2o);
     std::vector<std::unique_ptr<Orbital_IBS>> blocks;
-    blocks.push_back(std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{1.3, 0.35}, 4, h2o.get()));   // s, p, d, f, g
+    blocks.push_back(std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{1.3, 0.35}, 4, h2o.get()));   // s, p, d, f, g
     blocks.push_back(Dzvp(h2o.get()));                                                 // contracted s, p, d
     const double h=1e-5;
     for (const auto& b : blocks)
@@ -269,7 +271,7 @@ TEST(GeometryDerivatives, PG_CartsHessianTimesIsTheFiniteDifferenceOfItsGradient
     const auto h2o=Water();
     const auto R=Sites(*h2o);
     std::vector<std::unique_ptr<Orbital_IBS>> blocks;
-    blocks.push_back(std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{1.3, 0.35}, 4, h2o.get()));   // s, p, d, f, g
+    blocks.push_back(std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{1.3, 0.35}, 4, h2o.get()));   // s, p, d, f, g
     blocks.push_back(Dzvp(h2o.get()));                                                 // contracted s, p, d
     const double h=1e-5;
     double worst=0.0;
@@ -418,7 +420,7 @@ TEST(GeometryDerivatives, EachCanQueryAgreesWithWhetherItsMethodAnswers)
 {
     const auto h2o=Water();
     BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile("dzvp.bsd"));
-    const BasisSet::Gaussian::PG_Spherical::Orbital_IBS sph(std::make_shared<::qchem::BasisSet::BasisCache>(), &reader, h2o.get());
+    const BasisSet::Gaussian::PG_Spherical::Orbital_IBS sph(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, h2o.get());
     const auto cart=Dzvp(h2o.get());
     for (const BasisSet::Orbital_1E_IBS<double>* b : {static_cast<const BasisSet::Orbital_1E_IBS<double>*>(&sph), static_cast<const BasisSet::Orbital_1E_IBS<double>*>(cart.get())})
     {
@@ -635,7 +637,7 @@ TEST(GeometryDerivatives, EachCoulombFitCanQueryAgreesWithWhetherItsMethodAnswer
 {
     const auto h2o=Water();
     BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile("dzvp.bsd"));
-    const BasisSet::Gaussian::PG_Spherical::Orbital_IBS sph(std::make_shared<::qchem::BasisSet::BasisCache>(), &reader, h2o.get());
+    const BasisSet::Gaussian::PG_Spherical::Orbital_IBS sph(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, h2o.get());
     const auto cart=Dzvp(h2o.get());
     const auto cartSet=DzvpSet(h2o.get());
     const auto sphSet=DzvpSet<BasisSet::Gaussian::PG_Spherical::BasisSet>(h2o.get());
@@ -666,7 +668,7 @@ TEST(GeometryDerivatives, PG_CartsERI4PullbacksAreTheFiniteDifferenceOfItsOwnCon
     const auto h2o=Water();
     const auto R=Sites(*h2o);
     // The two blocks of a cross pair share ONE parent cache (an ERI4 pair of two parents throws, plan S3a).
-    auto even=[](const Structure* st, std::shared_ptr<::qchem::BasisSet::BasisCache> cache){ return std::make_unique<Orbital_IBS>(cache, rvec_t{1.0,0.25}, 1, st); };
+    auto even=[](const Structure* st, std::shared_ptr<::qchem::BasisSet::BasisCache> cache){ return std::make_unique<Orbital_IBS>(cache, MakeMnD_Engine(), rvec_t{1.0,0.25}, 1, st); };
     double worstJ=0.0, worstK=0.0;
     // Three pairings: the block with itself (two densities), the cross pair, and the block with itself on ONE density object -- the self
     // pair, which the evaluator walks 8-fold (bra <-> ket; lane B 2026-12-16).  A two-density self pair takes the 4-fold walk.
@@ -740,7 +742,7 @@ TEST(GeometryDerivatives, PG_CartsERI4PullbacksAreTheFiniteDifferenceOfItsOwnCon
     }
     std::printf("  [HF ERI4 pullbacks] worst |pullback - FD|: Coulomb %.2e, exchange %.2e\n", worstJ, worstK);
     BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile("dzvp.bsd"));
-    const BasisSet::Gaussian::PG_Spherical::Orbital_IBS sph(std::make_shared<::qchem::BasisSet::BasisCache>(), &reader, h2o.get());
+    const BasisSet::Gaussian::PG_Spherical::Orbital_IBS sph(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, h2o.get());
     const BasisSet::Orbital_HF_IBS<double>& S=sph;
     EXPECT_FALSE(S.CanPullbackERI4(&S)) << "PG_Spherical has no geometry derivative yet";
     const auto r=S.MakeDirectPullback(rsmat_t(sph.GetNumFunctions()), rsmat_t(sph.GetNumFunctions()), &S, h2o.get());
@@ -762,7 +764,7 @@ TEST(GeometryDerivatives, PG_CartsERI4PullbacksAgreeWithLibcintsGradients)
         const bool cross = pairing==Pairing::Cross;
         const auto parent=std::make_shared<::qchem::BasisSet::BasisCache>();   // the cross pair shares ONE parent cache (plan S3a)
         const auto a=Dzvp(h2o.get(), parent);
-        const auto bOwn=std::make_unique<Orbital_IBS>(parent, rvec_t{1.0,0.25}, 1, h2o.get());
+        const auto bOwn=std::make_unique<Orbital_IBS>(parent, MakeMnD_Engine(), rvec_t{1.0,0.25}, 1, h2o.get());
         const BasisSet::Orbital_HF_IBS<double>& A=*a;
         const BasisSet::Orbital_HF_IBS<double>& B=cross ? static_cast<const BasisSet::Orbital_HF_IBS<double>&>(*bOwn) : A;
         const size_t na=a->GetNumFunctions(), nb=cross ? bOwn->GetNumFunctions() : na;
@@ -972,8 +974,8 @@ TEST(GeometryDerivatives, EveryPointGaussianFamilysGradientIsTheFiniteDifference
     const auto R=Sites(*h2o);
     BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile("dzvp.bsd"));
     std::vector<std::pair<std::string, std::unique_ptr<BasisSet::Orbital_1E_IBS<double>>>> blocks;
-    blocks.emplace_back("PG_Spherical spdfg", std::make_unique<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{1.3, 0.35}, 4, h2o.get()));
-    blocks.emplace_back("PG_Spherical DZVP",  std::make_unique<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), &reader, h2o.get()));
+    blocks.emplace_back("PG_Spherical spdfg", std::make_unique<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{1.3, 0.35}, 4, h2o.get()));
+    blocks.emplace_back("PG_Spherical DZVP",  std::make_unique<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, h2o.get()));
     for (bool sph : {false, true})
     {
         const std::string tag=sph ? "PG_LibCint spherical " : "PG_LibCint Cartesian ";

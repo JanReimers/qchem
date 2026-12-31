@@ -43,6 +43,7 @@
 #include <cstdio>
 #include <ctime>
 
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;     // CollocationEps (the default collocation floor)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;            // NR_Evaluator (ForLMultipletPairBox is public)
 import qchem.BasisSet.Gaussian.PG_Cart;                           // Orbital_IBS
@@ -50,6 +51,7 @@ import qchem.Structure;
 import qchem.UnitCell;
 import qchem.Types;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 
 using namespace qchem;
 using BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator;
@@ -467,7 +469,7 @@ struct Fixture
     {
         mol.Insert(Site{25, rvec3_t(7.0, 8.0, 8.0)});
         mol.Insert(Site{8, rvec3_t(11.0, 8.0, 8.0)});   // 4.0 a.u. ~ 2.1 A
-        ibs=std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{aExp,bExp}, 2, &mol);
+        ibs=std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{aExp,bExp}, 2, &mol);
     }
     const NR_Evaluator& Ev() const {return *ibs;}
 };
@@ -538,7 +540,7 @@ struct SkewFixture
     {
         mol.Insert(Site{25, a0});
         mol.Insert(Site{8, b0});
-        ibs=std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{aExp,bExp}, 2, &mol);
+        ibs=std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{aExp,bExp}, 2, &mol);
     }
     const NR_Evaluator& Ev() const {return *ibs;}
 };
@@ -989,7 +991,7 @@ TEST(M_PG_BoxWalk, OffsetEnumerationIsNotTheCost)
     mol.Insert(Site{25, rvec3_t(4.20,4.20,4.20)});
     mol.Insert(Site{8, rvec3_t(2.4249,2.4249,2.4249)});
     mol.Insert(Site{8, rvec3_t(6.20,6.20,6.20)});
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{0.38,1.2,4.0}, 2, &mol);
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{0.38,1.2,4.0}, 2, &mol);
     const NR_Evaluator& ev=ibs;
     const std::vector<NR_Evaluator::LMultiplet>& lMultiplets=ev.LMultiplets();
     ASSERT_GT(lMultiplets.size(), 20u) << "the fixture must have a realistic LMultiplet count";
@@ -1047,7 +1049,7 @@ TEST(M_PG_BoxWalk, TaskListIsExactlyTheEnumerationItReplaces)
     mol.Insert(Site{25, rvec3_t(4.20,4.20,4.20)});
     mol.Insert(Site{8, rvec3_t(2.4249,2.4249,2.4249)});
     mol.Insert(Site{8, rvec3_t(6.20,6.20,6.20)});
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{0.38,1.2,4.0}, 2, &mol);
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{0.38,1.2,4.0}, 2, &mol);
     const NR_Evaluator& ev=ibs;
     const std::vector<NR_Evaluator::LMultiplet>& lMultiplets=ev.LMultiplets();
     const std::vector<NR_Evaluator::LMultipletPairTasks>& tl=ev.BoxTasks(cell);

@@ -44,6 +44,24 @@ namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
     itsFunctions=FunctionList(std::move(in));
 }
 
+void PGData::Init(const FunctionList& list, std::shared_ptr<const PrimitiveStore> store)
+{
+    if (!store) throw std::invalid_argument("PGData::Init: no PrimitiveStore");
+    itsStore=std::move(store);
+    itsFunctions=list;
+    ns=list.Norms();
+    for (const auto& [k, m] : std::views::enumerate(list.LMultiplets()))
+    {
+        if (!m.IsIdentity()) throw std::invalid_argument("PGData::Init: contraction "+std::to_string(k)+" is not Cartesian");
+        itsOwnRadials.push_back(std::make_shared<const GaussianRF>(GaussianRF::FromNormedCoeffs(m.coefficients, list.Exponents(size_t(k)), list.Centre(size_t(k)), m.radialL)));
+        for (const auto& p : m.monomials)
+        {
+            radials.push_back(itsOwnRadials.back().get());
+            pols.push_back(Polarization(p));
+        }
+    }
+}
+
 // The per-function magnitude-screen radius (see the interface doc).  Scanned, not solved: a CONTRACTED
 // radial is a sum of Gaussians and need not be monotone, so we walk out and keep the LAST radius whose
 // bound still exceeds eps -- never the first one below it.  One-time and cheap (~1200 radial evaluations

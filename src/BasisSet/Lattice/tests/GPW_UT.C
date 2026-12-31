@@ -29,6 +29,7 @@
 import qchem.Structure;                         // Molecule, Atom
 import qchem.Constants;   // Fourπ, π
 import qchem.UnitCell;                          // UnitCell
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet;                          // Real_BS
 import qchem.BasisSet.Orbital_1E_IBS;           // Real_OIBS / Complex_OIBS + cached Overlap()/Kinetic(), MakeNuclear()
 import qchem.BasisSet.Gaussian.Point.Factory;         // Gaussian::Factory, BasisSetData/Engine/Angular
@@ -60,6 +61,7 @@ import qchem.Parallel;                          // ScopedWorkerThreads (the +U o
 import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -1953,8 +1955,8 @@ TEST(GPW, DiffuseDPairVlongOracle)   // RE-ENABLED 2026-09-15 (TE phase 5): seco
     Matrix3D<double> Amat(a, a/2, a/2,  a/2, a, a/2,  a/2, a/2, a);   // the MnO rhombohedral cell
     UnitCell cell(Amat);
     cell.AddAtom(25, {0.5,0.5,0.5});                                  // ONE Mn q7, off-corner
-    auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet;
-    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), rvec_t{0.18,0.38,24.0}, 2, &cell));
+    auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), MakeMnD_Engine(), rvec_t{0.18,0.38,24.0}, 2, &cell));
     std::shared_ptr<const Real_BS> mol(cbs);
     GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/48.0);
     const auto& ev=gpw;
@@ -2081,8 +2083,8 @@ TEST(GPW, DiffuseDVlongSharpFieldOracle)   // RE-ENABLED 2026-09-15 (TE phase 5)
     UnitCell cell(Amat);
     cell.AddAtom(25, {0.5,0.5,0.5});
     cell.AddAtom( 8, {0.25,0.25,0.25});
-    auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet;
-    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), rvec_t{0.18,0.38,24.0}, 2, &cell));
+    auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), MakeMnD_Engine(), rvec_t{0.18,0.38,24.0}, 2, &cell));
     std::shared_ptr<const Real_BS> mol(cbs);
     GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/48.0);
     const auto& ev=gpw;
@@ -2195,8 +2197,8 @@ TEST(GPW, DiffuseDVshortMixedSpeciesOracle)
     cell.AddAtom(25, {0.5,0.5,0.5});
     cell.AddAtom( 8, {0.25,0.25,0.25});
     cell.AddAtom( 8, {0.75,0.75,0.75});
-    auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet;
-    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), rvec_t{0.18,0.38,1.2}, 1, &cell));   // s+p; LMultiplets on every atom
+    auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), MakeMnD_Engine(), rvec_t{0.18,0.38,1.2}, 1, &cell));   // s+p; LMultiplets on every atom
     std::shared_ptr<const Real_BS> mol(cbs);
     GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/48.0);
     const auto& ev=gpw;
@@ -2310,8 +2312,8 @@ TEST(GPW, VshortIsTranslationInvariant)
         const rvec3_t f[4]={{0.0,0.0,0.0},{0.5,0.5,0.5},{0.25,0.25,0.25},{0.75,0.75,0.75}};
         const int Z[4]={25,25,8,8};
         for (int i=0;i<4;i++) cell.AddAtom(Z[i], f[i]+shift);
-        auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet;
-        cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), rvec_t{0.18,0.38,1.2}, 1, &cell));
+        auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+        cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), MakeMnD_Engine(), rvec_t{0.18,0.38,1.2}, 1, &cell));
         std::shared_ptr<const Real_BS> mol(cbs);
         GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/48.0);
         const auto& ev=gpw;
@@ -2349,8 +2351,8 @@ TEST(GPW, LatticeSumsAreTranslationEquivariant)
     cell.AddAtom(25, {0.5,0.5,0.5});
     cell.AddAtom( 8, {0.25,0.25,0.25});
     cell.AddAtom( 8, {0.75,0.75,0.75});
-    auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet;
-    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), rvec_t{0.18,0.6,3.0}, 2, &cell));   // s+p+d on every atom
+    auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), MakeMnD_Engine(), rvec_t{0.18,0.6,3.0}, 2, &cell));   // s+p+d on every atom
     std::shared_ptr<const Real_BS> mol(cbs);
     GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/48.0);
     const auto& ev=gpw;
@@ -2415,8 +2417,8 @@ TEST(GPW, DiffuseDKBOracle)   // RE-ENABLED 2026-09-15 (TE phase 5): seconds, no
     UnitCell cell(Amat);
     cell.AddAtom(25, {0.5,0.5,0.5});
     cell.AddAtom( 8, {0.25,0.25,0.25});
-    auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet;
-    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), rvec_t{0.18,0.38,24.0}, 2, &cell));
+    auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), MakeMnD_Engine(), rvec_t{0.18,0.38,24.0}, 2, &cell));
     std::shared_ptr<const Real_BS> mol(cbs);
     GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/48.0);
     const auto& ev=gpw;
@@ -2907,8 +2909,8 @@ TEST(GPW, TightPrimitiveVlongOracle)
     for (int l : {2})              // LMax 2: s + p + d at each exponent
         for (double alpha : {2.0, 10.0, 36.0, 76.68})
         {
-            auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet;
-            cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), rvec_t{alpha}, l, &cell));
+            auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+            cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), MakeMnD_Engine(), rvec_t{alpha}, l, &cell));
             std::shared_ptr<const Real_BS> mol(cbs);
             // The ball's own raster (the default) at densityEcut = 6 x the PAIR exponent p = 2 alpha: its measured convergence point.  The
             // ladder (2026-10-25, alpha 36 / 76.68, d x^2 diagonal V/S; oracle -6.59073 / -6.67893): E_cut/p ~ 1 (the AUTO floor 2
@@ -2965,8 +2967,8 @@ TEST(GPW, TightPrimitiveCollocationOracle)
     for (double alpha : {10.0, 36.0, 76.68})
         for (auto [ecut, rp] : {std::pair{-1.0, RP::BallRaster}, std::pair{12.0*alpha, RP::BallRaster}, std::pair{-1.0, RP::TwiceBall}})
         {
-            auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet;
-            cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), rvec_t{alpha}, 2, &cell));
+            auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+            cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), MakeMnD_Engine(), rvec_t{alpha}, 2, &cell));
             std::shared_ptr<const Real_BS> mol(cbs);
             GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), ecut, BasisSet::Gaussian::CellImages::Periodic, 2.0,
                         4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, rp==RP::TwiceBall ? TwiceBallRasters() : GPWTolerances{});
@@ -3040,8 +3042,8 @@ TEST(GPW, RasterAliasCalibration)
                              std::pair{2.0, RP::BallRaster}, std::pair{3.0, RP::BallRaster}, std::pair{-1.0, RP::TwiceBall}})
         {
             const double pp=2.0*alpha;
-            auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet;
-            cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), rvec_t{alpha}, 2, &cell));
+            auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+            cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), MakeMnD_Engine(), rvec_t{alpha}, 2, &cell));
             std::shared_ptr<const Real_BS> mol(cbs);
             rpt::ClearGlobal();
             rpt::Begin("RasterAliasCalibration", "fixed");
