@@ -24,12 +24,14 @@ export namespace qchem::BasisSet::Gaussian
 //! monomials and transforms.  Its derivatives and its point charges take Cartesian lists only.
 class MnD_Engine
     : public virtual OneElectronIntegrals
-    , public virtual CoulombFitIntegrals
+    , public virtual TwoCentreIntegrals
+    , public virtual ThreeCentreIntegrals
     , public virtual FourCentreIntegrals
     , public virtual PseudopotentialIntegrals
     , public virtual PointCoulombIntegrals
     , public virtual OneElectronGradients
-    , public virtual CoulombFitGradients
+    , public virtual TwoCentreGradients
+    , public virtual ThreeCentreGradients
     , public virtual FourCentreGradients
     , public virtual PseudopotentialGradients
 {
@@ -44,7 +46,7 @@ public:
     virtual rmat_t  Coulomb2C(const FunctionList& f, const FunctionList& g) const override;
     virtual PairProjection<double> Overlap3C(const FunctionList& a, const PairTable& pairs, const FunctionList& f) const override;
     virtual PairProjection<double> Coulomb3C(const FunctionList& a, const PairTable& pairs, const FunctionList& f) const override;
-    virtual int MaxCoulombL() const override;
+    virtual int MaxL() const override;   //!< of a two-centre and of a three-centre function alike
 
     virtual std::shared_ptr<const UniqueQuartets> Quartets(const FunctionList& a, const PairTable& pairs) const override;
     virtual ERI4      Direct   (const FunctionList& a, const FunctionList& b, const PairTable& pairs) const override;
@@ -70,7 +72,7 @@ public:
     virtual rvec3vec_t GaussianChargesPullback(const FunctionList& a, const std::vector<CentredCharge>&      q, const std::vector<size_t>& on, const rmat_t& D, const Structure* sites) const override;
     virtual rvec3vec_t OverlapWithPullback    (const FunctionList& a, const std::vector<Math::CartGaussian>& g, const std::vector<size_t>& on, const rmat_t& w, const Structure* sites) const override;
 };
-//! One, as a basis set takes it.
-EngineHandle MakeMnD_Engine();
+//! One, as a basis set takes it: every handle filled.
+IntegralHandles MakeMnD_Engine();
 
 } // namespace qchem::BasisSet::Gaussian

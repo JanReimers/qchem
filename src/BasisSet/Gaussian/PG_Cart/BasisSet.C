@@ -47,19 +47,19 @@ class IrrepBasisSet
         : public virtual Evaluatable_IBS<double>,   // a Gaussian AO basis IS evaluatable (was the plain Real_IBS,
                                                      // which since 2026-08-22 no longer promises op(r))
           public IrrepBasisSetImp<double>,
-          public virtual EngineBlock,
+          public virtual GaussianBlock,
           public Evaluators::PG_Cart_MnD::NR_Evaluator   // IS-A evaluator, which IS-A PGData
     {
     public:
         typedef std::vector<std::unique_ptr<Block>> bv_t;
     
         //! \a cache: the parent's (doc/IntegralCacheOwnershipPlan.md S3a), never null.  \a engine computes this block's integrals, never null.
-        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader *, const Structure *);
-        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t &exponents, size_t L, const Structure *);
-        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t &exponents, size_t L);
+        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader *, const Structure *);
+        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t &exponents, size_t L, const Structure *);
+        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t &exponents, size_t L);
         //! One block per LMultiplet, its (l+1)(l+2)/2 Cartesian components (D-CONTRACTED-SHELL).  Throws on an empty Contraction, a negative l, a
         //! coefficient count that is not the exponent count, or a non-positive exponent.
-        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const std::vector<ContractedLMultiplet>& lMultiplets);
+        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets);
         virtual ~IrrepBasisSet(); //g++ 15.2 BUG Compiler generated, or inline destructor does instance std::vector templates destructor.
 
         virtual size_t  GetNumFunctions() const override {return PGData::size();}
@@ -78,26 +78,21 @@ class IrrepBasisSet
         virtual std::string BasisSetID() const override {return PGData::BasisSetID();} // geometry-aware cache identity (molecular: no RadialID/AngularID)
         virtual std::string Name     () const override;
 
-        // EngineBlock.
-        virtual const FunctionList&   Functions() const override {return PGData::Functions();}
-        virtual const IntegralEngine& Engine   () const override {return *itsEngine;}
-        virtual PairTable             Pairs    () const override {return this->Cache().Primitives();}
+        // GaussianBlock.
+        virtual const FunctionList& Functions() const override {return PGData::Functions();}
+        virtual PairTable           Pairs    () const override {return this->Cache().Primitives();}
 
     private:
         
         IrrepBasisSet(const IrrepBasisSet *bs, const bv_t&);
     
         bv_t         itsBlocks;
-        EngineHandle itsEngine;
     protected:
     };
 // The integrals over these functions come from the block's engine, through the classes it derives from (qchem.BasisSet.Gaussian.Point.IBS).  The
 // lattice sums below are still this block's own evaluator's.
 class Orbital_IBS
-    : public Gaussian::EOrbital_1E_IBS
-    , public Gaussian::Orbital_ERI4_IBS
-    , public Gaussian::Orbital_DFT_IBS
-    , public Gaussian::EOrbital_PP_IBS
+    : public Gaussian::EOrbital_IBS
     , public virtual Gaussian::Periodic_Gaussian_IBS   // the GPW periodic seam: all four faces (ISP split 2026-09-08)
     , public virtual Gaussian::TransitionCollocation   // the (k+q, k) transition density + adjoint (LinearResponsePlan B1)
     , public virtual Gaussian::ToleranceBinding        // the builder binds the pair-loop tolerances (D-ENV-TOL option A)
@@ -106,12 +101,12 @@ class Orbital_IBS
     , public virtual ::qchem::BasisSet::PointCoulomb<double>       // (ij|δ_g) at a point set (the δ-projection Hartree; lane S 2026-11-25)
 {
 public:
-    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader *, const Structure *);
-    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& exponents, size_t L, const Structure *);
-    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& exponents, size_t L);
+    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, Reader *, const Structure *);
+    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L, const Structure *);
+    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L);
     //! CLIENT: a holder of a contracted radial (a +U projector) asking the engine for its integrals over the CONTRACTED LMultiplet -- 6
     //! functions for a d, not one LMultiplet per Primitive (D-CONTRACTED-SHELL).
-    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const std::vector<ContractedLMultiplet>& lMultiplets);
+    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const std::vector<ContractedLMultiplet>& lMultiplets);
 
 
     //! This basis's AO LMultiplets in Cartesian-monomial form (delegates to ExtractAoLMultiplets on its own PGData).
@@ -267,6 +262,8 @@ public:
     virtual mat_t<dcmplx> IntegrateTransition(const std::vector<cvec_t>& v_L, const cellphase_t& ketPhase, const rvec3_t& q,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, double relFieldSharp=-1.0) const override;
+private:
+    std::shared_ptr<const Gaussian::PointCoulombIntegrals> itsPointCoulomb;   //!< null = not provided
 };
 // Use E prefix to avoid name clash with the interface class Fit_IBS
 class EFit_IBS
@@ -278,11 +275,11 @@ class EFit_IBS
 public:
     // A fit set has no matrix-image client: its representation is the identity at E only, refusing any other op (S3).
     //! \a name = the auxiliary set this was read from ("A1_coul"), a fact only the creating factory knows.
-    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader *, const Structure *, const std::string& name);                            //!< the Coulomb fit: no mesh
-    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader *, const Structure *, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name); //!< the Vxc fit: the run's quadrature mesh
+    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, Reader *, const Structure *, const std::string& name);                            //!< the Coulomb fit: no mesh
+    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, Reader *, const Structure *, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name); //!< the Vxc fit: the run's quadrature mesh
 
     //! The Coulomb fit from LMultiplets made in code (a generated set): no file and no mesh.
-    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const std::vector<ContractedLMultiplet>&, const std::string& name);
+    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, const std::vector<ContractedLMultiplet>&, const std::string& name);
 
     //! The run report's name for this fit.  Not the cache identity: \c BasisSetID stays the LMultiplets' own.
     virtual std::string Name() const override {return itsName;}
@@ -300,14 +297,14 @@ public:
     virtual rsmat_t MakeRepulsion() const override;
     virtual  rmat_t MakeRepulsion(const rFIT_CD_ABS& b) const override;
 private:
-    const CoulombFitGradients* Gradients() const;   //!< the engine's, or null when it has none for these functions
     std::string itsName;
+    FitIntegrals itsIntegrals;
 };
 //! One orbital LMultiplet as a fit generator reads it: its radial function (borrowed) and its l.
 struct OrbitalRadial { const GaussianRF* radial; int l; };
 //! \brief The Coulomb fit set generated from \a orbitals (\c AtomicCholeskyFits), element by element, on \a cl's sites: whole Cartesian LMultiplets,
-//! whatever the angular form of the orbitals, each atom's in order of l, on \a engine.  Writes what it made (`elements` rows) at the report cursor.  THROWS \c FitNotGenerated with the reason.
-std::unique_ptr<EFit_IBS> MakeGeneratedCoulombFit(const EngineHandle& engine, const Structure& cl, const std::vector<OrbitalRadial>& orbitals, const AtomicCholeskyRecipe& recipe);
+//! whatever the angular form of the orbitals, each atom's in order of l.  Writes what it made (`elements` rows) at the report cursor.  THROWS \c FitNotGenerated with the reason.
+std::unique_ptr<EFit_IBS> MakeGeneratedCoulombFit(const IntegralHandles& integrals, const Structure& cl, const std::vector<OrbitalRadial>& orbitals, const AtomicCholeskyRecipe& recipe);
 
 class BasisSet 
     : public virtual ::qchem::BasisSet::tBasisSet<double>
@@ -316,9 +313,9 @@ class BasisSet
     , public virtual Gaussian::ToleranceBinding   // the builder binds every block's pair-loop tolerances (D-ENV-TOL option A)
 {
 public:
-    //! An empty set to \c Insert blocks into.  \a engine, never null, computes the integrals of its fits; a block brings its own.
-    explicit BasisSet(const EngineHandle& engine);
-    BasisSet(const EngineHandle& engine, Reader*, const Structure*);
+    //! An empty set to \c Insert blocks into.  \a integrals serve its fits; a block brings its own.
+    explicit BasisSet(const IntegralHandles& integrals);
+    BasisSet(const IntegralHandles& integrals, Reader*, const Structure*);
     virtual void Insert(obs_t* bs);
     //! With \a recipe.generated: the set generated from this basis's OWN orbital functions (after any trim), element by element, on \a cl's sites;
     //! THROWS \c FitNotGenerated with the reason when that fails.  Writes what it made (`elements` rows) at the report cursor.  Without: the A1
@@ -327,7 +324,7 @@ public:
     virtual void BindTolerances(const GPWTolerances& t) override;   //!< each block that can take them
     virtual void BindImageScreen(const CellGeometry& cell, double tau) override;   //!< each block that can take it
 private:
-    EngineHandle itsEngine;
+    IntegralHandles itsIntegrals;   //!< handed on to its blocks and fits, each its own part
     const Orbital_IBS* itsReadBlock=nullptr;   //!< the block the reader built: a generated fit is made from its functions; owned by the base
     //! The A1 exchange set on \a cl's sites, projecting on \a recipe.quad (REQUIRED).
     virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;

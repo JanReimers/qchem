@@ -1,0 +1,31 @@
+// File: Calculation/Imp/IntegralEnginePolicy.C  Policy IntegralEngines (the interface says why).
+module qchem.IntegralEnginePolicy;
+import std.compat;
+import qchem.Policy;
+
+namespace qchem::policy
+{
+using BasisSet::Gaussian::GroupName;
+
+void RequireIntegrals(const std::vector<IntegralNeed>& needs, const std::map<BasisSet::Gaussian::IntegralGroup,std::string>& provided)
+{
+    std::string has;
+    for (const auto& [group, engine] : provided) has+=(has.empty() ? "" : ", ")+GroupName(group)+" ("+engine+")";
+    for (const IntegralNeed& need : needs)
+        if (!provided.contains(need.group))
+            Refuse("IntegralEngines", need.neededBy+" on an integral engine without "+GroupName(need.group)+" integrals",
+                   need.neededBy+" needs the "+GroupName(need.group)+" integrals, and this run's engine provides only: "+(has.empty() ? "nothing" : has)
+                   +" -- To fix this, please state basis.engine MnD");
+
+    std::map<std::string,std::set<BasisSet::Gaussian::IntegralGroup>> groupsOf;   // per engine
+    for (const IntegralNeed& need : needs) groupsOf[provided.at(need.group)].insert(need.group);
+    std::string decided;
+    for (const auto& [engine, groups] : groupsOf)
+    {
+        std::string names;
+        for (const auto group : groups) names+=(names.empty() ? "" : ", ")+GroupName(group);
+        decided+=(decided.empty() ? "" : "; ")+engine+": "+names;
+    }
+    Report("IntegralEngines", decided, Verdict::Choose, groupsOf.size()==1 ? "one engine computes every group of integrals this run uses" : "several engines, as stated");
+}
+} // namespace qchem::policy

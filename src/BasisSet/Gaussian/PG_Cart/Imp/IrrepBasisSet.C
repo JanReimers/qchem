@@ -50,8 +50,8 @@ std::vector<Polarization> MakePolarizations(int L)
 //
 //  Common implementation for orbital and fit basis sets.
 //
-IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl)
-    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsEngine(RequireEngine(engine, "PG_Cart"))
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* bsr, const Structure* cl)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     //
     //  Read in all the radial functions (contracted or single Gaussians) and their l-sets (ReadContractions: a shared-exponent
@@ -82,8 +82,8 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Eng
     PGData::Init(bls, this->Cache().Primitives());   // the parent's primitive store (S5)
 };
 
-IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& es, size_t LMax, const Structure* cl)
-    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsEngine(RequireEngine(engine, "PG_Cart"))
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, size_t LMax, const Structure* cl)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     for (const Site& atom : cl->Sites())
     {
@@ -110,8 +110,8 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Eng
 // Contracted LMultiplets from code (D-CONTRACTED-SHELL).  GaussianRF's contracted constructor takes a basis file's coefficients, on
 // primitives normalised as x^l e^{-alpha r^2}, and folds that norm back in; so a RAW coefficient c_i enters as c_i / N_i with
 //   N_i^{-2} = \int x^{2l} e^{-2 alpha r^2} d^3r = (pi/(2 alpha))^{3/2} (2l-1)!! / (4 alpha)^l.
-IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const std::vector<ContractedLMultiplet>& lMultiplets)
-    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsEngine(RequireEngine(engine, "PG_Cart"))
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     for (const ContractedLMultiplet& sh : lMultiplets)
     {
@@ -137,8 +137,8 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Eng
     PGData::Init(bls, this->Cache().Primitives());   // the parent's primitive store (S5)
 }
 // Single atom version
-IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& es, size_t L)
-    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsEngine(RequireEngine(engine, "PG_Cart"))
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, size_t L)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     std::vector<Polarization> Ps=MakePolarizations(L);
     for (auto e:es)
@@ -163,7 +163,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Eng
 //  so \a theBlocks may alias \a bs's own itsBlocks.
 //
 IrrepBasisSet::IrrepBasisSet(const IrrepBasisSet* bs, const bv_t& theBlocks)
-    : IrrepBasisSetImp<double>(*bs), itsEngine(bs->itsEngine)
+    : IrrepBasisSetImp<double>(*bs)
 {
     for (const auto& bl : theBlocks) itsBlocks.push_back(std::unique_ptr<Block>(bl->Clone()));
     std::vector<const Block*> bls;
@@ -267,17 +267,17 @@ std::string IrrepBasisSet::Name() const
 //
 // Orbital PG basis set.
 //
-Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl)
-    : IrrepBasisSet(cache,engine,bsr,cl)
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, Reader* bsr, const Structure* cl)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,bsr,cl), itsPointCoulomb(integrals.pointCoulomb)
 {};
-Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& exponents, size_t L, const Structure* cl)
-    : IrrepBasisSet(cache,engine,exponents,L,cl)
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L, const Structure* cl)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L,cl), itsPointCoulomb(integrals.pointCoulomb)
 {};
-Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& exponents, size_t L)
-    : IrrepBasisSet(cache,engine,exponents,L)
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L), itsPointCoulomb(integrals.pointCoulomb)
 {};
-Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const std::vector<ContractedLMultiplet>& lMultiplets)
-    : IrrepBasisSet(cache,engine,lMultiplets)
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const std::vector<ContractedLMultiplet>& lMultiplets)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,lMultiplets), itsPointCoulomb(integrals.pointCoulomb)
 {};
     
 // Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A PGData, so it hands its own Cartesian data to the extractor.
@@ -831,12 +831,11 @@ std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> Orbital_IBS::
 
 bool Orbital_IBS::CanPointCoulomb() const
 {
-    const auto* e=dynamic_cast<const PointCoulombIntegrals*>(&Engine());
-    return e && e->CanPointCoulomb(Functions());
+    return itsPointCoulomb && itsPointCoulomb->CanPointCoulomb(Functions());
 }
 PairProjection<double> Orbital_IBS::MakePointCoulomb(const rvec3vec_t& pts) const
 {
-    return RequireFace<PointCoulombIntegrals>(Engine(), "PG_Cart Orbital_IBS::MakePointCoulomb", "the integral engine").PointCoulomb(Functions(), Pairs(), pts);
+    return Provided(itsPointCoulomb, "PG_Cart Orbital_IBS::MakePointCoulomb").PointCoulomb(Functions(), Pairs(), pts);
 }
 
 chmat_t Orbital_IBS::MakeOverlap(const cellphase_t& phase, const UnitCell& A) const {return NR_Evaluator::MakeOverlap(phase,A);}
@@ -975,14 +974,14 @@ std::shared_ptr<const StreamFold> Orbital_IBS::MakeStreamFold(const std::vector<
 //
 //  Fit PG basis set.
 //
-EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const std::vector<ContractedLMultiplet>& lMultiplets, const std::string& name)
-: Fit_IBS(), IrrepBasisSet(cache,engine,lMultiplets), itsName(name)
+EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, const std::vector<ContractedLMultiplet>& lMultiplets, const std::string& name)
+: Fit_IBS(), IrrepBasisSet(cache,lMultiplets), itsName(name), itsIntegrals(integrals)
 {};
-EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl, const std::string& name)
-: Fit_IBS(), IrrepBasisSet(cache,engine,bsr,cl), itsName(name)
+EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, Reader* bsr, const Structure* cl, const std::string& name)
+: Fit_IBS(), IrrepBasisSet(cache,bsr,cl), itsName(name), itsIntegrals(integrals)
 {};
-EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name)
-: Fit_IBS(std::move(projectionMesh)), IrrepBasisSet(cache,engine,bsr,cl), itsName(name)
+EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, Reader* bsr, const Structure* cl, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name)
+: Fit_IBS(std::move(projectionMesh)), IrrepBasisSet(cache,bsr,cl), itsName(name), itsIntegrals(integrals)
 {};
 
  

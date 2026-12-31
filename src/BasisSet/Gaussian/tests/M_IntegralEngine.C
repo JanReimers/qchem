@@ -1,14 +1,17 @@
 // File: BasisSet/Gaussian/tests/M_IntegralEngine.C  The integral engine faces, on our own engine (IntegralEngineDesign.md, steps 2 and 3).
-// - A block's matrices are its engine's, for either kind of functions.
+// - A block's matrices are those of the handles it was given, for either kind of functions.
 // - Any mix of Cartesian and spherical lists gives the same integrals: transforming a Cartesian result by hand is the reference.
 // - Centres come from the list, so a shifted copy is integrated where it sits.
-// - A face an engine lacks is refused by name.
+// - A group of integrals a basis set was not given is refused by name, and one basis set may take its groups from several engines.
 #include "gtest/gtest.h"
 #include <array>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <numeric>
+#include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
 import qchem.StructureData;
 import qchem.BasisSet.Gaussian.MnD_Engine;
@@ -23,8 +26,8 @@ import qchem.BasisSet.Internal.ERI4;
 import qchem.BasisSet.Internal.Orbital_ERI4_IBS;
 import qchem.BasisSet.PairWeights;
 import qchem.BasisSet.Orbital_DFT_IBS;
+import qchem.BasisSet.Internal.ThreeCentreSource;   // BlockTables
 import qchem.Blaze;
-import qchem.FaceMissing;
 import qchem.Math.SolidHarmonics;
 import qchem.NanMax;
 import qchem.Parallel;
@@ -92,8 +95,8 @@ double Worst(const rmat_t& A, const rmat_t& B)
 }
 double Largest(const rmat_t& A) {return Worst(A, rmat_t(A.rows(),A.columns(),0.0));}
 
-using ThreeC=PairProjection<double> (CoulombFitIntegrals::*)(const FunctionList&, const PairTable&, const FunctionList&) const;
-constexpr ThreeC theThreeCs[]={&CoulombFitIntegrals::Overlap3C, &CoulombFitIntegrals::Coulomb3C};
+using ThreeC=PairProjection<double> (ThreeCentreIntegrals::*)(const FunctionList&, const PairTable&, const FunctionList&) const;
+constexpr ThreeC theThreeCs[]={&ThreeCentreIntegrals::Overlap3C, &ThreeCentreIntegrals::Coulomb3C};
 }
 
 TEST(IntegralEngine, OneElectronMatricesOfHarmonicsAreTheTransformedCartesianOnes)
@@ -193,7 +196,7 @@ TEST(IntegralEngine, ABlocksMatricesAreItsEngines)
     const Molecule w=StructureData::GetMolecule("H2O");
     auto check=[&w](const BasisSet::Orbital_1E_IBS<double>& block)
     {
-        const auto& f=dynamic_cast<const EngineBlock&>(block);
+        const auto& f=dynamic_cast<const GaussianBlock&>(block);
         const MnD_Engine e;
         EXPECT_EQ(Worst(rmat_t(block.MakeOverlap()),    rmat_t(e.Overlap(f.Functions(),MakePairTable()))),    0.0);
         EXPECT_EQ(Worst(rmat_t(block.MakeKinetic()),    rmat_t(e.Kinetic(f.Functions(),MakePairTable()))),    0.0);
@@ -322,27 +325,76 @@ TEST(IntegralEngine, WhatOurEngineCannotDoWithHarmonicsItSays)
     EXPECT_THROW(e.PointCoulomb(h, MakePairTable(), rvec3vec_t()), std::invalid_argument);
 }
 
-TEST(IntegralEngine, AMissingFaceIsRefusedByName)
+// Two engines that do one group each, with our own numbers.
+struct OneElectronOnly : public virtual OneElectronIntegrals
 {
-    struct OverlapOnly : public virtual OneElectronIntegrals
+    virtual std::string Name() const override {return "one-electron only";}
+    virtual rsmat_t Overlap(const FunctionList& a, const PairTable& p) const override {return MnD_Engine().Overlap(a,p);}
+    virtual rsmat_t Kinetic(const FunctionList& a, const PairTable& p) const override {return MnD_Engine().Kinetic(a,p);}
+    virtual rsmat_t Nuclear(const FunctionList& a, const PairTable& p, const Structure* s) const override {return MnD_Engine().Nuclear(a,p,s);}
+};
+struct ThreeCentreOnly : public virtual ThreeCentreIntegrals
+{
+    virtual std::string Name() const override {return "three-centre only";}
+    virtual PairProjection<double> Overlap3C(const FunctionList& a, const PairTable& p, const FunctionList& f) const override {return MnD_Engine().Overlap3C(a,p,f);}
+    virtual PairProjection<double> Coulomb3C(const FunctionList& a, const PairTable& p, const FunctionList& f) const override
     {
-        virtual std::string Name() const override {return "overlap only";}
-        virtual rsmat_t Overlap(const FunctionList& a, const PairTable& p) const override {return MnD_Engine().Overlap(a,p);}
-        virtual rsmat_t Kinetic(const FunctionList& a, const PairTable& p) const override {return MnD_Engine().Kinetic(a,p);}
-        virtual rsmat_t Nuclear(const FunctionList& a, const PairTable& p, const Structure* s) const override {return MnD_Engine().Nuclear(a,p,s);}
-    };
+        ++calls;
+        return MnD_Engine().Coulomb3C(a,p,f);
+    }
+    virtual int MaxL() const override {return 3;}
+    mutable int calls=0;
+};
+
+TEST(IntegralEngine, AMissingGroupIsRefusedByName)
+{
+    const IntegralHandles h=HandlesOf(std::make_shared<const OneElectronOnly>());
+    EXPECT_EQ(h.Engines(), (std::map<IntegralGroup,std::string>{{IntegralGroup::OneElectron,"one-electron only"}}));
+    EXPECT_THROW(h.MaxCoulombFitL(), std::logic_error);
     const Molecule w=StructureData::GetMolecule("H2O");
     Gaussian94Reader r(BasisFile("dzvp.bsd"));
-    PG_Cart::BasisSet set(std::make_shared<const OverlapOnly>(), &r, &w);
+    PG_Cart::BasisSet set(h, &r, &w);
     try
     {
         const std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(set.CreateCDFitBasisSet(&w, {}));
         dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit).Repulsion();
         ADD_FAILURE() << "a Coulomb fit on an engine that has no Coulomb integrals";
     }
-    catch (const FaceMissing& m)
+    catch (const std::logic_error& m)
     {
-        EXPECT_NE(std::string(m.what()).find("CoulombFitIntegrals"), std::string::npos) << m.what();
-        EXPECT_NE(std::string(m.what()).find("OverlapOnly"),         std::string::npos) << m.what();
+        EXPECT_NE(std::string(m.what()).find("no two-centre Coulomb integrals"), std::string::npos) << m.what();
     }
+}
+
+TEST(IntegralEngine, ABasisSetMayTakeItsGroupsFromSeveralEngines)
+{
+    const auto three=std::make_shared<const ThreeCentreOnly>();
+    const IntegralHandles one=MakeMnD_Engine();
+    IntegralHandles mixed=one;
+    mixed.threeCentre=three;
+    EXPECT_EQ(mixed.Engines().at(IntegralGroup::ThreeCentre), "three-centre only");
+    EXPECT_EQ(mixed.Engines().at(IntegralGroup::TwoCentre),   one.Engines().at(IntegralGroup::TwoCentre));
+    EXPECT_EQ(mixed.MaxCoulombFitL(), 3) << "the lower limit of the two that a fit function meets";
+
+    const Molecule w=StructureData::GetMolecule("H2O");
+    auto check=[&]<class Set>(std::type_identity<Set>)
+    {
+        auto table=[&w](const IntegralHandles& h)
+        {
+            Gaussian94Reader r(BasisFile("dzvp.bsd"));
+            const Set set(h, &r, &w);
+            const std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(set.CreateCDFitBasisSet(&w, {}));
+            std::vector<rmat_t> t;
+            for (auto b : set.template Iterate<BasisSet::BlockTables<double>>())
+                for (const auto& m : b->ShareRepulsion3C(*fit)->dense) t.push_back(rmat_t(m));
+            return t;
+        };
+        const int before=three->calls;
+        const auto want=table(one), have=table(mixed);
+        EXPECT_GT(three->calls, before) << "the table came from another engine than the stated one";
+        ASSERT_EQ(have.size(), want.size());
+        for (size_t k=0;k<want.size();k++) EXPECT_EQ(Worst(have[k], want[k]), 0.0) << "fit function " << k;
+    };
+    check(std::type_identity<PG_Cart     ::BasisSet>());
+    check(std::type_identity<PG_Spherical::BasisSet>());
 }

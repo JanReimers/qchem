@@ -365,9 +365,9 @@ PairProjection<double> MnD_Engine::Coulomb3C(const FunctionList& a, const PairTa
         return ThreeCentre(aE, cE, [&](size_t ga, size_t gb, size_t gc, double* out) {aE.RepulsionThreeCGroupBlock(pairΩ, ga, gb, cE, gc, out);});
     }, a, f);
 }
-EngineHandle MakeMnD_Engine() {return std::make_shared<const MnD_Engine>();}
+IntegralHandles MakeMnD_Engine() {return HandlesOf(std::make_shared<const MnD_Engine>());}
 
-int MnD_Engine::MaxCoulombL() const {return Evaluators::PG_Cart_MnD::Hermite1::LMax;}
+int MnD_Engine::MaxL() const {return Evaluators::PG_Cart_MnD::Hermite1::LMax;}
 
 std::shared_ptr<const UniqueQuartets> MnD_Engine::Quartets(const FunctionList& a, const PairTable& pairs) const
 {

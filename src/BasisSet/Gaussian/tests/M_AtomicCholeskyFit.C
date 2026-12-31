@@ -425,7 +425,7 @@ TEST(AtomicCholeskyFit, TheFactoryMakesTheGeneratorsSetOnEveryAtom)
         SCOPED_TRACE(file);
         std::vector<ContractedLMultiplet> placed;
         for (const Site& s : water.Sites()) PlaceAt(s.R, InOrderOfL(MustMake(OrbitalLMultiplets(file,s.Z),recipe)), placed);
-        const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), placed, "by hand");
+        const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine().ForFit(), placed, "by hand");
         const std::shared_ptr<const qchem::BasisSet::Real_BS> raw(G::FactoryFromFile(file,&water));
         const auto fit=FactoryFit(*raw,water,recipe);
         EXPECT_EQ(fit->Name(), "generated");
@@ -456,7 +456,7 @@ TEST(AtomicCholeskyFit, ThePlacedSetIsGroupedByLAndHoldsTheGeneratorsFunctions)
     const AtomicCholeskyRecipe recipe{.tau=1e-5};
     std::vector<ContractedLMultiplet> placed;
     for (const Site& s : water.Sites()) PlaceAt(s.R, MustMake(OrbitalLMultiplets("dzvp_molopt_gth.bsd",s.Z),recipe), placed);
-    const EFit_IBS generatorsOrder(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), placed, "in the generator's order");
+    const EFit_IBS generatorsOrder(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine().ForFit(), placed, "in the generator's order");
     const std::unique_ptr<const qchem::BasisSet::Real_BS> bs(G::FactoryFromFile("dzvp_molopt_gth.bsd",&water));
     const auto fit=FactoryFit(*bs,water,recipe);
     const auto& grouped=dynamic_cast<const MnDEval&>(*fit);   // a test may cheat
@@ -484,7 +484,7 @@ TEST(AtomicCholeskyFit, ATrimmedBasisMakesTheFitOfWhatIsLeft)
     oxygen.erase(d);
     std::vector<ContractedLMultiplet> placed;
     for (const Site& s : water.Sites()) PlaceAt(s.R, InOrderOfL(MustMake(s.Z==8 ? oxygen : OrbitalLMultiplets("dzvp.bsd",s.Z),recipe)), placed);
-    const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), placed, "by hand");
+    const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine().ForFit(), placed, "by hand");
     for (auto angular : {G::Angular::Cartesian,G::Angular::Spherical})
     {
         const std::unique_ptr<const qchem::BasisSet::Real_BS> bs(G::FactoryFromFile("dzvp.bsd",&water,G::Engine::MnD,angular,trim));
@@ -531,7 +531,7 @@ TEST(AtomicCholeskyFit, SphericalOrbitalsGetTheWholeCartesianProducts)
     EXPECT_LE(worst, 1e-12);
     EXPECT_GT(dCharge, 0.1) << "a d product keeps its r^2 part, which a pure harmonic would drop";
     // the transforming kernels, element by element, give the table the fit hands out: they are what pairs it with spherical orbitals
-    const G::Evaluators::PG_Spherical_MnD::NR_Evaluator eval(dynamic_cast<const G::EngineBlock&>(*fs).Functions(), G::MakePairTable());
+    const G::Evaluators::PG_Spherical_MnD::NR_Evaluator eval(dynamic_cast<const G::GaussianBlock&>(*fs).Functions(), G::MakePairTable());
     const rsmat_t table=S.Repulsion().Ref();
     double off=0.0;
     for (size_t i=0;i<eval.size();i+=7) for (size_t j=i;j<eval.size();j+=5)

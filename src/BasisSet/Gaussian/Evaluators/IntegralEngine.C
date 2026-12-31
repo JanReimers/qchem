@@ -23,19 +23,25 @@ import qchem.Types;
 
 export namespace qchem::BasisSet::Gaussian
 {
-//! \brief AN INTEGRAL ENGINE, seen from outside: it has a name, and the faces below that it can do.
+//! The groups of integrals an engine may provide: one face below for each.
+enum class IntegralGroup
+{
+    OneElectron, TwoCentre, ThreeCentre, FourCentre, Pseudopotential, PointCoulomb,
+    OneElectronGradients, TwoCentreGradients, ThreeCentreGradients, FourCentreGradients, PseudopotentialGradients
+};
+//! As a report or a refusal names it: "one-electron", "two-centre Coulomb", ...
+std::string GroupName(IntegralGroup group);
+
+//! \brief AN INTEGRAL ENGINE, seen from outside: only its name, for a report.
 //!
-//! No engine does everything, so each group of integrals is a face of its own.  A client asks for the face it needs with \c RequireFace, which names the
-//! engine when it is missing.  An engine keeps nothing between calls, so one object serves every basis set and every thread.
+//! No engine does everything, so each group of integrals is a face of its own, and a client is given a handle to each face it uses (\c IntegralHandles).
+//! An engine keeps nothing between calls, so one object serves every basis set and every thread.
 class IntegralEngine
 {
 public:
     virtual ~IntegralEngine() = default;
     virtual std::string Name() const = 0;
 };
-using EngineHandle = std::shared_ptr<const IntegralEngine>;
-//! \a engine as it is; THROWS when it is null, naming \a who.
-const EngineHandle& RequireEngine(const EngineHandle& engine, std::string_view who);
 
 //! \brief The primitive pairs of the basis set the functions belong to, which an engine may read and add to.  Its blocks share one, so what one block computed
 //! the next one finds.  An engine that has its own bookkeeping ignores it.
@@ -47,30 +53,40 @@ PairTable MakePairTable();
 class OneElectronIntegrals : public virtual IntegralEngine
 {
 public:
+    static constexpr IntegralGroup Group=IntegralGroup::OneElectron;
     virtual rsmat_t Overlap(const FunctionList& a, const PairTable& pairs) const = 0;   //!< \f$\langle a|b\rangle\f$
     virtual rsmat_t Kinetic(const FunctionList& a, const PairTable& pairs) const = 0;   //!< \f$\langle a|-\nabla^2|b\rangle\f$: no factor ½, which is the Hamiltonian's
     //! \f$\langle a|\sum_C -Z_C/|\mathbf r-\mathbf R_C|\,|b\rangle\f$ over the nuclei of \a nuclei.
     virtual rsmat_t Nuclear(const FunctionList& a, const PairTable& pairs, const Structure* nuclei) const = 0;
 };
 
-//! \brief What a density or potential fit needs, norms included.  Any list may be Cartesian or spherical, whatever the others are.
-class CoulombFitIntegrals : public virtual IntegralEngine
+//! \brief The Coulomb integrals between the functions of a fit, norms included.  Either list may be Cartesian or spherical, whatever the other is.
+class TwoCentreIntegrals : public virtual IntegralEngine
 {
 public:
+    static constexpr IntegralGroup Group=IntegralGroup::TwoCentre;
     virtual rsmat_t Coulomb2C(const FunctionList& f) const = 0;                          //!< \f$(f|1/r_{12}|f')\f$
     virtual rmat_t  Coulomb2C(const FunctionList& f, const FunctionList& g) const = 0;   //!< \f$(f|1/r_{12}|g)\f$
+    virtual int     MaxL() const = 0;   //!< the highest l a function may have here
+};
+
+//! \brief The integrals of a pair of orbital functions with a fit function, norms included.  Any list may be Cartesian or spherical, whatever the others are.
+class ThreeCentreIntegrals : public virtual IntegralEngine
+{
+public:
+    static constexpr IntegralGroup Group=IntegralGroup::ThreeCentre;
     //! \f$\langle ab|f\rangle\f$, one symmetric matrix for each function of \a f.  \a pairs is \a a's.
     virtual PairProjection<double> Overlap3C(const FunctionList& a, const PairTable& pairs, const FunctionList& f) const = 0;
     //! \f$(ab|1/r_{12}|f)\f$, the same.
     virtual PairProjection<double> Coulomb3C(const FunctionList& a, const PairTable& pairs, const FunctionList& f) const = 0;
-    //! The highest l a function may have here.
-    virtual int MaxCoulombL() const = 0;
+    virtual int MaxL() const = 0;   //!< the highest l a function may have here
 };
 
 //! \brief The four-centre Coulomb integrals \f$(ab|cd)\f$, norms included.
 class FourCentreIntegrals : public virtual IntegralEngine
 {
 public:
+    static constexpr IntegralGroup Group=IntegralGroup::FourCentre;
     //! Every integral over \a a, stored once.  Its \c Direct() and \c Exchange() are the tables of \a a against itself.
     virtual std::shared_ptr<const UniqueQuartets> Quartets(const FunctionList& a, const PairTable& pairs) const = 0;
     virtual ERI4 Direct  (const FunctionList& a, const FunctionList& b, const PairTable& pairs) const = 0;   //!< \f$(aa'|bb')\f$.  \a pairs belongs to both
@@ -85,6 +101,7 @@ struct CentredCharge { rvec3_t center; double alpha, weight; };
 class PseudopotentialIntegrals : public virtual IntegralEngine
 {
 public:
+    static constexpr IntegralGroup Group=IntegralGroup::Pseudopotential;
     virtual rsmat_t GaussianField  (const FunctionList& a, const std::vector<Math::CartGaussian>& g) const = 0;   //!< \f$\langle a|\sum_kg_k|b\rangle\f$
     virtual rsmat_t GaussianCharges(const FunctionList& a, const std::vector<CentredCharge>&      q) const = 0;   //!< \f$(ab|1/r_{12}|\sum_kq_k)\f$
     virtual rmat_t  OverlapWith    (const FunctionList& a, const std::vector<Math::CartGaussian>& g) const = 0;   //!< \f$\langle a|g_k\rangle\f$, one column for each k
@@ -94,6 +111,7 @@ public:
 class PointCoulombIntegrals : public virtual IntegralEngine
 {
 public:
+    static constexpr IntegralGroup Group=IntegralGroup::PointCoulomb;
     virtual bool CanPointCoulomb(const FunctionList& a) const = 0;   //!< for these functions?
     //! \f$(ab|\delta_g)\f$ at each of \a points, computed when it is applied.  It keeps what it needs, so \a a and the engine may die first.
     virtual PairProjection<double> PointCoulomb(const FunctionList& a, const PairTable& pairs, const rvec3vec_t& points) const = 0;
@@ -111,20 +129,28 @@ public:
 class OneElectronGradients : public virtual IntegralGradients
 {
 public:
+    static constexpr IntegralGroup Group=IntegralGroup::OneElectronGradients;
     virtual rvec3vec_t OverlapPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const = 0;
     virtual rvec3vec_t KineticPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const = 0;
     virtual rvec3vec_t NuclearPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const = 0;   //!< the nuclei are the sites
 };
-class CoulombFitGradients : public virtual IntegralGradients
+class TwoCentreGradients : public virtual IntegralGradients
 {
 public:
+    static constexpr IntegralGroup Group=IntegralGroup::TwoCentreGradients;
     virtual rvec3vec_t Coulomb2CPullback(const FunctionList& f, const rsmat_t& w, const Structure* sites) const = 0;
+};
+class ThreeCentreGradients : public virtual IntegralGradients
+{
+public:
+    static constexpr IntegralGroup Group=IntegralGroup::ThreeCentreGradients;
     //! The weight of \f$(ab|f)\f$ is \a D(a,b) \a c[f].
     virtual rvec3vec_t Coulomb3CPullback(const FunctionList& a, const FunctionList& f, const rmat_t& D, const rvec_t& c, const Structure* sites) const = 0;
 };
 class FourCentreGradients : public virtual IntegralGradients
 {
 public:
+    static constexpr IntegralGroup Group=IntegralGroup::FourCentreGradients;
     virtual rvec3vec_t DirectPullback  (const FunctionList& a, const FunctionList& b, const rsmat_t& Da, const rsmat_t& Db, const Structure* sites) const = 0;
     virtual rvec3vec_t ExchangePullback(const FunctionList& a, const FunctionList& b, const rsmat_t& Da, const rsmat_t& Db, const Structure* sites) const = 0;
 };
@@ -132,6 +158,7 @@ public:
 class PseudopotentialGradients : public virtual IntegralGradients
 {
 public:
+    static constexpr IntegralGroup Group=IntegralGroup::PseudopotentialGradients;
     virtual rvec3vec_t GaussianFieldPullback  (const FunctionList& a, const std::vector<Math::CartGaussian>& g, const std::vector<size_t>& on, const rmat_t& D, const Structure* sites) const = 0;
     virtual rvec3vec_t GaussianChargesPullback(const FunctionList& a, const std::vector<CentredCharge>&      q, const std::vector<size_t>& on, const rmat_t& D, const Structure* sites) const = 0;
     //! \a w(a,k) weighs \f$\langle a|g_k\rangle\f$.
@@ -139,16 +166,67 @@ public:
 };
 //!@}
 
-//! \brief A BLOCK OF GAUSSIAN FUNCTIONS as the shared code sees it: the functions, and what computes integrals over them.
+//! \brief THE INTEGRALS A FIT BASIS USES, one handle for each group; null = not provided.
+struct FitIntegrals
+{
+    std::shared_ptr<const OneElectronIntegrals> oneElectron;
+    std::shared_ptr<const TwoCentreIntegrals>   twoCentre;
+    std::shared_ptr<const TwoCentreGradients>   twoCentreGradients;
+};
+
+//! \brief THE INTEGRALS OF A BASIS SET, one typed handle for each group; null = not provided.
 //!
-//! CLIENTS: the block's own matrix methods, which ask its engine; and a block it is paired with, which needs nothing of it but the functions.
-class EngineBlock
+//! A factory fills it once.  Handles may point to one engine or to several, and no client can tell.  CLIENTS: the factories and the basis sets, which hand
+//! each block and each fit its own handles; the setup, which asks \c Engines() before anything is computed.
+struct IntegralHandles
+{
+    std::shared_ptr<const OneElectronIntegrals>     oneElectron;
+    std::shared_ptr<const TwoCentreIntegrals>       twoCentre;
+    std::shared_ptr<const ThreeCentreIntegrals>     threeCentre;
+    std::shared_ptr<const FourCentreIntegrals>      fourCentre;
+    std::shared_ptr<const PseudopotentialIntegrals> pseudopotential;
+    std::shared_ptr<const PointCoulombIntegrals>    pointCoulomb;
+    std::shared_ptr<const OneElectronGradients>     oneElectronGradients;
+    std::shared_ptr<const TwoCentreGradients>       twoCentreGradients;
+    std::shared_ptr<const ThreeCentreGradients>     threeCentreGradients;
+    std::shared_ptr<const FourCentreGradients>      fourCentreGradients;
+    std::shared_ptr<const PseudopotentialGradients> pseudopotentialGradients;
+
+    FitIntegrals ForFit() const {return {oneElectron, twoCentre, twoCentreGradients};}
+    //! The highest l of a Coulomb fit function: the lower of the two-centre and the three-centre limit.  THROWS when either group is missing.
+    int MaxCoulombFitL() const;
+    //! The groups provided, each with the name of its engine.
+    std::map<IntegralGroup,std::string> Engines() const;
+};
+//! Every group \a engine provides, decided when this is compiled.  A mixed record is made by replacing handles in it.
+template <std::derived_from<IntegralEngine> E> IntegralHandles HandlesOf(const std::shared_ptr<const E>& engine)
+{
+    IntegralHandles h;
+    auto fill=[&engine]<class Face>(std::shared_ptr<const Face>& handle) {if constexpr (std::derived_from<E,Face>) handle=engine;};
+    fill(h.oneElectron);          fill(h.twoCentre);          fill(h.threeCentre);          fill(h.fourCentre);          fill(h.pseudopotential);
+    fill(h.oneElectronGradients); fill(h.twoCentreGradients); fill(h.threeCentreGradients); fill(h.fourCentreGradients); fill(h.pseudopotentialGradients);
+    fill(h.pointCoulomb);
+    return h;
+}
+
+//! Throws a logic_error: \a who asked for \a group, and its basis set was given none.
+[[noreturn]] void ThrowNotProvided(IntegralGroup group, std::string_view who);
+//! What \a handle points to; THROWS when it is null, naming the group and \a who.
+template <class Face> const Face& Provided(const std::shared_ptr<const Face>& handle, std::string_view who)
+{
+    if (!handle) ThrowNotProvided(Face::Group, who);
+    return *handle;
+}
+
+//! \brief A BLOCK OF GAUSSIAN FUNCTIONS as the shared code sees it.
+//!
+//! CLIENTS: the block's own matrix methods; and a block or a fit it is paired with, which needs nothing of it but the functions.
+class GaussianBlock
 {
 public:
-    virtual ~EngineBlock() = default;
-    virtual const FunctionList&   Functions() const [[clang::lifetimebound]] = 0;
-    virtual const IntegralEngine& Engine   () const [[clang::lifetimebound]] = 0;
-    virtual PairTable             Pairs    () const = 0;   //!< the parent basis set's
+    virtual ~GaussianBlock() = default;
+    virtual const FunctionList& Functions() const [[clang::lifetimebound]] = 0;
+    virtual PairTable           Pairs    () const = 0;   //!< the parent basis set's
 };
 
 } // namespace qchem::BasisSet::Gaussian

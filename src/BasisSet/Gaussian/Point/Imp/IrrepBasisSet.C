@@ -14,18 +14,15 @@ namespace
 {
 using Pullback=Outcome<rvec3vec_t,AutoDiff::NoGradient>;
 
-//! The engine's face \a Face.  THROWS, naming \a who, when the engine has none.
-template <class Face> const Face& Ask(const EngineBlock& b, const char* who) {return RequireFace<Face>(b.Engine(), who, "the integral engine");}
-//! The engine's derivatives \a Face, or null when it has none for the functions of these blocks.
-template <class Face, class... Blocks> const Face* Differentiates(const EngineBlock& a, const Blocks&... others)
+//! Can \a gradients answer for the functions of all these blocks?  No when the handle is null.
+template <class Face, class... Blocks> bool Differentiates(const std::shared_ptr<const Face>& gradients, const Blocks&... blocks)
 {
-    const auto* g=dynamic_cast<const Face*>(&a.Engine());
-    const bool takesAll = g && g->CanDifferentiate(a.Functions()) && (g->CanDifferentiate(others.Functions()) && ...);
-    return takesAll ? g : nullptr;
+    return gradients && (gradients->CanDifferentiate(blocks.Functions()) && ...);
 }
-Pullback NoPullback(const EngineBlock& b, const char* what)
+template <class Face> Pullback NoPullback(const std::shared_ptr<const Face>& gradients, const char* what)
 {
-    return NoGeometryDerivativeYet<rvec3vec_t>("the "+b.Engine().Name()+" engine on this Gaussian block", what);
+    return NoGeometryDerivativeYet<rvec3vec_t>(gradients ? "the "+gradients->Name()+" engine on this Gaussian block"
+                                                         : "this Gaussian block, given no "+GroupName(Face::Group)+" integrals,", what);
 }
 void RequireStructure(const Structure* st, const char* who)
 {
@@ -33,27 +30,41 @@ void RequireStructure(const Structure* st, const char* who)
 }
 } // anonymous namespace
 
+EOrbital_1E_IBS::EOrbital_1E_IBS(std::shared_ptr<const OneElectronIntegrals> integrals, std::shared_ptr<const OneElectronGradients> gradients)
+    : itsIntegrals(std::move(integrals)), itsGradients(std::move(gradients)) {}
+EOrbital_PP_IBS::EOrbital_PP_IBS(std::shared_ptr<const PseudopotentialIntegrals> integrals, std::shared_ptr<const PseudopotentialGradients> gradients)
+    : itsIntegrals(std::move(integrals)), itsGradients(std::move(gradients)) {}
+Orbital_DFT_IBS::Orbital_DFT_IBS(std::shared_ptr<const ThreeCentreIntegrals> integrals, std::shared_ptr<const ThreeCentreGradients> gradients)
+    : itsIntegrals(std::move(integrals)), itsGradients(std::move(gradients)) {}
+Orbital_ERI4_IBS::Orbital_ERI4_IBS(std::shared_ptr<const FourCentreIntegrals> integrals, std::shared_ptr<const FourCentreGradients> gradients)
+    : itsIntegrals(std::move(integrals)), itsGradients(std::move(gradients)) {}
+EOrbital_IBS::EOrbital_IBS(const IntegralHandles& h)
+    : EOrbital_1E_IBS (h.oneElectron,     h.oneElectronGradients)
+    , Orbital_ERI4_IBS(h.fourCentre,      h.fourCentreGradients)
+    , Orbital_DFT_IBS (h.threeCentre,     h.threeCentreGradients)
+    , EOrbital_PP_IBS (h.pseudopotential, h.pseudopotentialGradients) {}
+
 // --- one electron ---------------------------------------------------------------------------------
-rsmat_t EOrbital_1E_IBS::MakeOverlap() const {return Ask<OneElectronIntegrals>(*this, "Gaussian block, overlap").Overlap(Functions(), Pairs());}
-rsmat_t EOrbital_1E_IBS::MakeKinetic() const {return Ask<OneElectronIntegrals>(*this, "Gaussian block, kinetic").Kinetic(Functions(), Pairs());}
-rsmat_t EOrbital_1E_IBS::MakeNuclear(const Structure* cl) const {return Ask<OneElectronIntegrals>(*this, "Gaussian block, nuclear").Nuclear(Functions(), Pairs(), cl);}
-bool EOrbital_1E_IBS::CanPullbackOverlap() const {return Differentiates<OneElectronGradients>(*this)!=nullptr;}
-bool EOrbital_1E_IBS::CanPullbackKinetic() const {return Differentiates<OneElectronGradients>(*this)!=nullptr;}
-bool EOrbital_1E_IBS::CanPullbackNuclear() const {return Differentiates<OneElectronGradients>(*this)!=nullptr;}
+rsmat_t EOrbital_1E_IBS::MakeOverlap() const {return Provided(itsIntegrals, "Gaussian block, overlap").Overlap(Functions(), Pairs());}
+rsmat_t EOrbital_1E_IBS::MakeKinetic() const {return Provided(itsIntegrals, "Gaussian block, kinetic").Kinetic(Functions(), Pairs());}
+rsmat_t EOrbital_1E_IBS::MakeNuclear(const Structure* cl) const {return Provided(itsIntegrals, "Gaussian block, nuclear").Nuclear(Functions(), Pairs(), cl);}
+bool EOrbital_1E_IBS::CanPullbackOverlap() const {return Differentiates(itsGradients, *this);}
+bool EOrbital_1E_IBS::CanPullbackKinetic() const {return Differentiates(itsGradients, *this);}
+bool EOrbital_1E_IBS::CanPullbackNuclear() const {return Differentiates(itsGradients, *this);}
 Pullback EOrbital_1E_IBS::MakeOverlapPullback(const PairWeights& w, const Structure* st) const
 {
-    if (const auto* g=Differentiates<OneElectronGradients>(*this)) return Pullback::Ok(g->OverlapPullback(Functions(), w, st));
-    return NoPullback(*this, "overlap pullback");
+    if (Differentiates(itsGradients, *this)) return Pullback::Ok(itsGradients->OverlapPullback(Functions(), w, st));
+    return NoPullback(itsGradients, "overlap pullback");
 }
 Pullback EOrbital_1E_IBS::MakeKineticPullback(const PairWeights& w, const Structure* st) const
 {
-    if (const auto* g=Differentiates<OneElectronGradients>(*this)) return Pullback::Ok(g->KineticPullback(Functions(), w, st));
-    return NoPullback(*this, "kinetic pullback");
+    if (Differentiates(itsGradients, *this)) return Pullback::Ok(itsGradients->KineticPullback(Functions(), w, st));
+    return NoPullback(itsGradients, "kinetic pullback");
 }
 Pullback EOrbital_1E_IBS::MakeNuclearPullback(const PairWeights& w, const Structure* st) const
 {
-    if (const auto* g=Differentiates<OneElectronGradients>(*this)) return Pullback::Ok(g->NuclearPullback(Functions(), w, st));
-    return NoPullback(*this, "nuclear pullback");
+    if (Differentiates(itsGradients, *this)) return Pullback::Ok(itsGradients->NuclearPullback(Functions(), w, st));
+    return NoPullback(itsGradients, "nuclear pullback");
 }
 
 // --- the pseudopotential --------------------------------------------------------------------------
@@ -142,7 +153,7 @@ bool EOrbital_PP_IBS::CanAssembleProjectors(const SpeciesProjectorSet& ps) const
 rsmat_t EOrbital_PP_IBS::MakeSpeciesFieldMatrix(const Structure* st, const SpeciesRadialField& f, FieldRange range, const IrrepBasisSet_IDs*) const
 {
     RequireStructure(st, "Gaussian block, species field");
-    const auto& e=Ask<PseudopotentialIntegrals>(*this, "Gaussian block, species field");
+    const auto& e=Provided(itsIntegrals, "Gaussian block, species field");
     const FieldGaussians v=AsGaussians(*st, f, range);
     rsmat_t V=e.GaussianField(Functions(), v.shortRange);
     V+=e.GaussianCharges(Functions(), v.longRange);
@@ -152,7 +163,7 @@ rsmat_t EOrbital_PP_IBS::MakeProjectorMatrix(const Structure* st, const SpeciesP
 {
     RequireStructure(st, "Gaussian block, projectors");
     const ProjectorGaussians β=AsGaussians(*st, ps);
-    const rmat_t overlaps=Ask<PseudopotentialIntegrals>(*this, "Gaussian block, projectors").OverlapWith(Functions(), β.g);
+    const rmat_t overlaps=Provided(itsIntegrals, "Gaussian block, projectors").OverlapWith(Functions(), β.g);
     const size_t n=overlaps.rows();
     rsmat_t V(n);
     for (const auto& p : β.projectors)
@@ -162,21 +173,20 @@ rsmat_t EOrbital_PP_IBS::MakeProjectorMatrix(const Structure* st, const SpeciesP
     }
     return V;
 }
-bool EOrbital_PP_IBS::CanPullbackSpeciesField(const SpeciesRadialField& f, FieldRange) const {return CanAssembleField(f) && Differentiates<PseudopotentialGradients>(*this);}
-bool EOrbital_PP_IBS::CanPullbackProjectors(const SpeciesProjectorSet& ps) const {return CanAssembleProjectors(ps) && Differentiates<PseudopotentialGradients>(*this);}
+bool EOrbital_PP_IBS::CanPullbackSpeciesField(const SpeciesRadialField& f, FieldRange) const {return CanAssembleField(f) && Differentiates(itsGradients, *this);}
+bool EOrbital_PP_IBS::CanPullbackProjectors(const SpeciesProjectorSet& ps) const {return CanAssembleProjectors(ps) && Differentiates(itsGradients, *this);}
 Pullback EOrbital_PP_IBS::MakeSpeciesFieldPullback(const Structure* st, const SpeciesRadialField& f, FieldRange range, const IrrepBasisSet_IDs*, const PairWeights& w) const
 {
     const char* who="Gaussian block, species-field pullback";
-    const auto* g=Differentiates<PseudopotentialGradients>(*this);
-    if (!g) return NoPullback(*this, "species-field pullback");
+    if (!Differentiates(itsGradients, *this)) return NoPullback(itsGradients, "species-field pullback");
     if (!CanAssembleField(f)) return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block, a field with no closed form", "species-field pullback");
     RequireStructure(st, who);
     const size_t n=Functions().size();
     if (w.NumFunctions()!=n) throw std::invalid_argument(std::string(who)+": D is "+std::to_string(w.NumFunctions())+" square for "+std::to_string(n)+" functions");
     const rmat_t D=RealWeightTable(w, who);
     const FieldGaussians v=AsGaussians(*st, f, range);
-    rvec3vec_t F=g->GaussianFieldPullback(Functions(), v.shortRange, v.shortOn, D, st);
-    const rvec3vec_t G=g->GaussianChargesPullback(Functions(), v.longRange, v.longOn, D, st);
+    rvec3vec_t F=itsGradients->GaussianFieldPullback(Functions(), v.shortRange, v.shortOn, D, st);
+    const rvec3vec_t G=itsGradients->GaussianChargesPullback(Functions(), v.longRange, v.longOn, D, st);
     for (size_t A=0;A<F.size();A++) F[A]+=G[A];
     return Pullback::Ok(F);
 }
@@ -184,14 +194,13 @@ Pullback EOrbital_PP_IBS::MakeSpeciesFieldPullback(const Structure* st, const Sp
 Pullback EOrbital_PP_IBS::MakeProjectorPullback(const Structure* st, const SpeciesProjectorSet& ps, const hmat_t<double>& D) const
 {
     const char* who="Gaussian block, projector pullback";
-    const auto* g=Differentiates<PseudopotentialGradients>(*this);
-    if (!g) return NoPullback(*this, "projector pullback");
+    if (!Differentiates(itsGradients, *this)) return NoPullback(itsGradients, "projector pullback");
     if (!CanAssembleProjectors(ps)) return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block, projectors with no closed form", "projector pullback");
     RequireStructure(st, who);
     const size_t n=Functions().size();
     if (D.rows()!=n) throw std::invalid_argument(std::string(who)+": D is "+std::to_string(D.rows())+" square for "+std::to_string(n)+" functions");
     const ProjectorGaussians β=AsGaussians(*st, ps);
-    const rmat_t overlaps=Ask<PseudopotentialIntegrals>(*this, who).OverlapWith(Functions(), β.g);
+    const rmat_t overlaps=Provided(itsIntegrals, who).OverlapWith(Functions(), β.g);
     rmat_t w(n, β.g.size(), 0.0);
     for (const auto& p : β.projectors)
     {
@@ -203,7 +212,7 @@ Pullback EOrbital_PP_IBS::MakeProjectorPullback(const Structure* st, const Speci
             for (size_t k=p.begin;k<p.end;k++) w(i,k)=2.0*p.weight*s;
         }
     }
-    return Pullback::Ok(g->OverlapWithPullback(Functions(), β.g, β.on, w, st));
+    return Pullback::Ok(itsGradients->OverlapWithPullback(Functions(), β.g, β.on, w, st));
 }
 
 // --- three centres --------------------------------------------------------------------------------
@@ -211,37 +220,37 @@ PairProjection<double> Orbital_DFT_IBS::MakeOverlap3C(const rFIT_SF_ABS& c) cons
 {
     qchem::report::Timed timed("setup: Dunlap <ab|c> Vxc-fit overlap tensor (group blocks)");
     const char* who="Gaussian block, 3-centre overlap";
-    return Ask<CoulombFitIntegrals>(*this, who).Overlap3C(Functions(), Pairs(), RequireFace<EngineBlock>(c, who, "the fit").Functions());
+    return Provided(itsIntegrals, who).Overlap3C(Functions(), Pairs(), RequireFace<GaussianBlock>(c, who, "the fit").Functions());
 }
 PairProjection<double> Orbital_DFT_IBS::MakeRepulsion3C(const rFIT_CD_ABS& c) const
 {
     qchem::report::Timed timed("setup: Dunlap <ab|c> Coulomb-fit tensor (group blocks)");
     const char* who="Gaussian block, 3-centre Coulomb";
-    return Ask<CoulombFitIntegrals>(*this, who).Coulomb3C(Functions(), Pairs(), RequireFace<EngineBlock>(c, who, "the fit").Functions());
+    return Provided(itsIntegrals, who).Coulomb3C(Functions(), Pairs(), RequireFace<GaussianBlock>(c, who, "the fit").Functions());
 }
 bool Orbital_DFT_IBS::CanPullbackRepulsion3C(const rFIT_CD_ABS& c) const
 {
-    const auto* fit=dynamic_cast<const EngineBlock*>(&c);
-    return fit && Differentiates<CoulombFitGradients>(*this, *fit);
+    const auto* fit=dynamic_cast<const GaussianBlock*>(&c);
+    return fit && Differentiates(itsGradients, *this, *fit);
 }
 Pullback Orbital_DFT_IBS::MakeRepulsion3CPullback(const rFIT_CD_ABS& c, const hmat_t<double>& D, const rvec_t& a, const Structure* st) const
 {
     const char* who="Gaussian block, 3-centre repulsion pullback";
-    if (!CanPullbackRepulsion3C(c)) return NoPullback(*this, "3-centre repulsion pullback against this fit");
+    if (!CanPullbackRepulsion3C(c)) return NoPullback(itsGradients, "3-centre repulsion pullback against this fit");
     RequireStructure(st, who);
-    return Pullback::Ok(Ask<CoulombFitGradients>(*this, who).Coulomb3CPullback(Functions(), RequireFace<EngineBlock>(c, who, "the fit").Functions(), rmat_t(D), a, st));
+    return Pullback::Ok(itsGradients->Coulomb3CPullback(Functions(), RequireFace<GaussianBlock>(c, who, "the fit").Functions(), rmat_t(D), a, st));
 }
 
 // --- four centres ---------------------------------------------------------------------------------
 ERI4Block Orbital_ERI4_IBS::BareCoulomb(const std::vector<size_t>& cols) const
 {
-    return Ask<FourCentreIntegrals>(*this, "Gaussian block, bare Coulomb").Coulomb4C(Functions(), Pairs(), cols);
+    return Provided(itsIntegrals, "Gaussian block, bare Coulomb").Coulomb4C(Functions(), Pairs(), cols);
 }
 ERI4 Orbital_ERI4_IBS::MakeDirect(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& c) const
 {
     const char* who="Gaussian block, direct table";
-    const EngineBlock& other=RequireFace<EngineBlock>(c, who, "the partner block");
-    if (&other!=static_cast<const EngineBlock*>(this)) return Ask<FourCentreIntegrals>(*this, who).Direct(Functions(), other.Functions(), Pairs());
+    const GaussianBlock& other=RequireFace<GaussianBlock>(c, who, "the partner block");
+    if (&other!=static_cast<const GaussianBlock*>(this)) return Provided(itsIntegrals, who).Direct(Functions(), other.Functions(), Pairs());
     ERI4 J=Unique()->Direct();
     Release(/*direct*/true);
     return J;
@@ -249,8 +258,8 @@ ERI4 Orbital_ERI4_IBS::MakeDirect(const ::qchem::BasisSet::Orbital_ERI4_IBS<doub
 ERI4 Orbital_ERI4_IBS::MakeExchange(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& b) const
 {
     const char* who="Gaussian block, exchange table";
-    const EngineBlock& other=RequireFace<EngineBlock>(b, who, "the partner block");
-    if (&other!=static_cast<const EngineBlock*>(this)) return Ask<FourCentreIntegrals>(*this, who).Exchange(Functions(), other.Functions(), Pairs());
+    const GaussianBlock& other=RequireFace<GaussianBlock>(b, who, "the partner block");
+    if (&other!=static_cast<const GaussianBlock*>(this)) return Provided(itsIntegrals, who).Exchange(Functions(), other.Functions(), Pairs());
     ERI4 K=Unique()->Exchange();
     Release(/*direct*/false);
     return K;
@@ -260,7 +269,7 @@ std::shared_ptr<const UniqueQuartets> Orbital_ERI4_IBS::Unique() const
     std::lock_guard<std::mutex> lock(itsUniqueLock->m);
     if (!itsUnique)
     {
-        itsUnique=Ask<FourCentreIntegrals>(*this, "Gaussian block, four-centre integrals").Quartets(Functions(), Pairs());
+        itsUnique=Provided(itsIntegrals, "Gaussian block, four-centre integrals").Quartets(Functions(), Pairs());
         itsReadJ=itsReadK=false;
     }
     return itsUnique;
@@ -273,20 +282,20 @@ void Orbital_ERI4_IBS::Release(bool direct) const
 }
 bool Orbital_ERI4_IBS::CanPullbackERI4(const ::qchem::BasisSet::Orbital_HF_IBS<double>* other) const
 {
-    const auto* partner=dynamic_cast<const EngineBlock*>(other);
-    return partner && Differentiates<FourCentreGradients>(*this, *partner);
+    const auto* partner=dynamic_cast<const GaussianBlock*>(other);
+    return partner && Differentiates(itsGradients, *this, *partner);
 }
 Pullback Orbital_ERI4_IBS::MakeDirectPullback(const rsmat_t& Da, const rsmat_t& Db, const ::qchem::BasisSet::Orbital_HF_IBS<double>* other, const Structure* st) const
 {
     const char* who="Gaussian block, Coulomb pullback";
-    if (!CanPullbackERI4(other)) return NoPullback(*this, "Coulomb pullback against this partner");
-    return Pullback::Ok(Ask<FourCentreGradients>(*this, who).DirectPullback(Functions(), RequireFace<EngineBlock>(*other, who, "the partner block").Functions(), Da, Db, st));
+    if (!CanPullbackERI4(other)) return NoPullback(itsGradients, "Coulomb pullback against this partner");
+    return Pullback::Ok(itsGradients->DirectPullback(Functions(), RequireFace<GaussianBlock>(*other, who, "the partner block").Functions(), Da, Db, st));
 }
 Pullback Orbital_ERI4_IBS::MakeExchangePullback(const rsmat_t& Da, const rsmat_t& Db, const ::qchem::BasisSet::Orbital_HF_IBS<double>* other, const Structure* st) const
 {
     const char* who="Gaussian block, exchange pullback";
-    if (!CanPullbackERI4(other)) return NoPullback(*this, "exchange pullback against this partner");
-    return Pullback::Ok(Ask<FourCentreGradients>(*this, who).ExchangePullback(Functions(), RequireFace<EngineBlock>(*other, who, "the partner block").Functions(), Da, Db, st));
+    if (!CanPullbackERI4(other)) return NoPullback(itsGradients, "exchange pullback against this partner");
+    return Pullback::Ok(itsGradients->ExchangePullback(Functions(), RequireFace<GaussianBlock>(*other, who, "the partner block").Functions(), Da, Db, st));
 }
 
 } //namespace
