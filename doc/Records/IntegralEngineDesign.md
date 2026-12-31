@@ -191,6 +191,12 @@ Lane S (2026-12-30) confirms that one call with both whole lists is enough for i
 Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep their order, so I expect bit-identical energies; `anchordiff` decides).
 
 1. The neutral function list with its `ExponentSetTable` and an offset (section 8), filled by both families.  No integral changes hands.
+   **BUILT 2026-12-31** (branch `lane-h-engine-step1`): `qchem.BasisSet.Gaussian.FunctionList`, tests `M_FunctionList.C`.
+   - It is plain data.  MnD can make its radials from it: the primitive store finds an entry by the primitive's content, so a radial made again meets the same entries.
+   - A Cartesian SP contraction stays ONE entry with monomials of two degrees; the spherical form of it is two entries.  libcint wants one l per entry, so its engine cuts the first kind.
+   - The coefficients include the primitives' norms, as `GaussianRF::GetCoeffs` gives them.  To make a radial from them, step 2 needs a constructor that does not normalize again.
+   - `HermiteDensity` is its first client.  Until then it took a contraction's l from its first function, so an SP or SPD contraction in a Cartesian basis lost its p and d parts
+     (H2O on `A2_coul`: 53.4 instead of 81.3 for a random D).  No orbital basis file of ours has such a contraction.
 2. The base, the first two faces and the MnD engine for them; the blocks hold the engine.
 3. The other faces.  The templates and casts go.
    **3a.** Measure what part of a whole run nuclear attraction, the 2-centre Coulomb integrals and the pseudopotential fields each take, on the decks of section 6.  The numbers go to the
