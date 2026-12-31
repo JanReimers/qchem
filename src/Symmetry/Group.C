@@ -18,7 +18,7 @@
 //! An atom's group has every rotation, a crystal's has the translations of its lattice, a molecule's is a short list.  \c Group answers for all three, without a
 //! list of the operations.  To ask whether a group holds a whole family, such as all rotations about a point, ask about the group of that family.
 //!
-//! Every operation given to a \c Group or received from one is Cartesian (bohr); only \c CrystalGroup and \c DetectedCrystalGroup read fractional ones.
+//! Every operation given to a \c Group or received from one is Cartesian (bohr); only \c CrystalGroup, \c DetectedCrystalGroup and \c IsClosedGroup read fractional ones.
 //!
 //! \anchor SymmetryGroup_usage
 //! \par Usage
@@ -86,19 +86,8 @@ public:
     //! A crystal's group gives its lattice; an atom's gives the point it rotates about.  A molecule's gives neither: none of its atoms is special.
             Frame MakeFrame() const;
 
-    //! \brief How a group is stored.  For the code of this module only.
-    struct Form
-    {
-        enum class Kind { Finite, Crystal, Stabiliser };
-        Kind                 kind;
-        std::vector<SymOp>   ops;        //!< Finite: every element; Crystal: one rep per coset of the lattice
-        Matrix3D<double>     lattice;    //!< Crystal: columns = the FULL translation lattice
-        rvec3_t              centre;     //!< Stabiliser: a point of the fixed subspace
-        std::vector<rvec3_t> directions; //!< Stabiliser: 0 (a point) or 1 (a line) unit direction
-        GroupTolerance       tol;
-    };
-
 protected:
+    struct Form;   // how a group is stored: Imp/Group.C
     virtual Form                   GetForm   () const=0;
     //! What \c Contains(Group) asks about, one by one.
     std::vector<Generator>         Generators() const;
@@ -128,6 +117,17 @@ GroupPtr CrystalGroup(const std::vector<SymOp>& fractionalOps, const Matrix3D<do
 //! When the atoms are only nearly symmetric, each operation may pass the search's tolerance while a product of two does not.  This fails then, with the reason;
 //! \c CrystalGroup trusts what it is given.
 Outcome<GroupPtr,std::string> DetectedCrystalGroup(const std::vector<SymOp>& fractionalOps, const Matrix3D<double>& A, const GroupTolerance& tol);
+
+//! \brief Are these operations of a crystal a group: is every product of two of them in the list, up to a lattice vector?
+//!
+//! They are fractional, and \a tol is for the entries of the matrices and the translations.  Only the mean over a group gives a symmetric field.  A smaller group is as good as a
+//! larger one.  The cost grows as the cube of the number of operations.
+// WHY IT EXISTS (2026-09-07): a Si 2x2x2 supercell whose detection kept one translation per linear part gave 48 ops with 864 of the
+// 2304 products outside the set, and the run diverged from its first Fock.  Detect keeps every translation now.
+bool IsClosedGroup(const std::vector<SymOp>& fractionalOps, double tol=1e-6);
+//! \brief Throws \c std::runtime_error unless \c IsClosedGroup.  \a who names the caller in the message.
+// A throw, not an assert: production runs are Release, where an assert is compiled out.
+void RequireClosedGroup(const std::vector<SymOp>& fractionalOps, const char* who, double tol=1e-6);
 
 //! \brief The tolerance of a group that was built, not found: only rounding needs room.
 inline constexpr GroupTolerance kExactTolerance{.length=1e-10, .angle=1e-10};

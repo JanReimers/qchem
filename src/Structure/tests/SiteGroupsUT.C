@@ -15,7 +15,7 @@
 import qchem.Symmetry.StructureSymmetry;
 import qchem.Symmetry.IsotypicDecomposition;
 import qchem.Symmetry.Molecule.OperationRep;
-import qchem.Symmetry.Molecule.SphericalRep;   // how a d level turns with a rotation
+import qchem.Symmetry.Molecule.LMultipletRep;   // CartesianRepFactory, SphericalRepFactory
 import qchem.Lattice_3D;    // Lattice_3D, UnitCell, FCCUnitCell, BravaisCell
 import qchem.Types;
 
@@ -78,7 +78,7 @@ TEST(SiteGroups, ADisplacedAtomLeavesEveryEnvironmentAGroupThatHoldsTheSitesOwn)
 {
     const std::vector<int> afm{+1,-1,0,0};
     Symmetry::Molecule::AoLMultiplet d2{.lMultipletType=2, .center=rvec3_t(0,0,0), .norm=rvec_t{1.0, 1.0, 1.0/std::sqrt(3.0), 1.0, 0.5}, .offset=0,
-                                        .rep=std::make_shared<Symmetry::Molecule::SphericalLMultipletRep>(Math::SphericalLMultiplet(2)), .exponents={}, .coefficients={}};
+                                        .rep=Symmetry::Molecule::SphericalRepFactory(2), .exponents={}, .coefficients={}};
     auto matrices=[&](const std::vector<rmat3_t>& G){ return Symmetry::Molecule::BuildOnSiteRep({d2}, G); };
     size_t smaller=0;   // environments whose group needed a smaller tolerance
     for (const rvec3_t dir : {rvec3_t(1,0,0), rvec3_t(1,1,1), rvec3_t(0.3,-0.7,0.648)})

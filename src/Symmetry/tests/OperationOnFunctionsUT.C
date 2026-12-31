@@ -9,9 +9,8 @@
 #include <vector>
 import qchem.Symmetry.Lattice_3D.BlochOperationRep;
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
-import qchem.Symmetry.Molecule.CartesianRep;
+import qchem.Symmetry.Molecule.LMultipletRep;   // CartesianRepFactory, SphericalRepFactory
 import qchem.Symmetry.Molecule.OperationRep;
-import qchem.Symmetry.Molecule.SphericalRep;
 import qchem.Symmetry.Molecule.PointGroup;
 import qchem.Constants;   // π
 import qchem.NanMax;
@@ -27,7 +26,7 @@ namespace
 //! Functions N_a P_a(r) exp(-zeta r^2) on one centre: each P_a a sum of monomials.
 struct Functions
 {
-    HarmonicC2S P; rvec_t N; double zeta;
+    qchem::Math::HarmonicC2S P; rvec_t N; double zeta;
     double operator()(size_t a, const rvec3_t& r) const
     {
         double p=0;
@@ -45,10 +44,10 @@ const std::vector<Functions> kFunctions=
 };
 std::shared_ptr<const LMultipletRep> RepOf(size_t kind)
 {
-    if (kind==3) return std::make_shared<SphericalLMultipletRep>(kFunctions[kind].P);
-    std::vector<IVec3> e;
+    if (kind==3) return SphericalRepFactory(kFunctions[kind].P);
+    std::vector<qchem::Math::Monomial> e;
     for (const auto& p : kFunctions[kind].P) e.push_back(p[0].p);
-    return std::make_shared<CartesianLMultipletRep>(e);
+    return CartesianRepFactory(e);
 }
 //! Every multiplet of kFunctions on every centre.
 std::vector<AoLMultiplet> Basis(const std::vector<rvec3_t>& centres)

@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <vector>
 import qchem.Symmetry.IsotypicDecomposition;
-import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep (a d LMultiplet's operation rep)
+import qchem.Symmetry.Molecule.LMultipletRep;   // CartesianRepFactory, SphericalRepFactory
 import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet, BuildOnSiteRep
 import qchem.Math.SolidHarmonics;                    // Math::SphericalLMultiplet(2)
 import qchem.Vector3D;                        // norm(rvec3_t)
@@ -27,7 +27,6 @@ using namespace qchem::Symmetry::Molecule;
 namespace
 {
 using Symmetry::Molecule::AoLMultiplet;
-using Symmetry::Molecule::SphericalLMultipletRep;
 
 //! ONE d LMultiplet as a basis reports it: the raw real harmonics' rep, and per-component norms N = 1/|chi_m|
 //! (angular norms^2 of xy, yz, z^2-(x^2+y^2)/2, xz, x^2-y^2 are 4pi/15, 4pi/15, 4pi/5, 4pi/15, 16pi/15 --
@@ -36,7 +35,7 @@ AoLMultiplet DMultiplet(size_t offset=0)
 {
     AoLMultiplet sh;
     sh.lMultipletType=2; sh.center=rvec3_t(0,0,0); sh.offset=offset;
-    sh.rep=std::make_shared<SphericalLMultipletRep>(Math::SphericalLMultiplet(2));
+    sh.rep=Symmetry::Molecule::SphericalRepFactory(2);
     sh.norm=rvec_t{1.0, 1.0, 1.0/std::sqrt(3.0), 1.0, 0.5};
     return sh;
 }

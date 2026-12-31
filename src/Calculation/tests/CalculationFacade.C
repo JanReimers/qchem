@@ -1294,6 +1294,63 @@ TEST(CalculationFacade, AnAtomsRadialBlocksNameTheirFunctionsOnTheAtom)
     EXPECT_EQ(named, rows.back().usage.size()) << "every radial block names its functions";
 }
 
+// ONE BASIS WRITTEN TWO WAYS.  "SP" in a basis file is an s and a p contraction on one exponent, so a file that writes the two gives the same
+// run: the same basis.functions (a p function of an SP contraction was filed as l = 0, with no name), rows that pair with scf.basisUsage,
+// the same usage and the same energy.
+TEST(CalculationFacade, AnSPContractionAndItsTwoPartsGiveTheSameTablesAndEnergy)
+{
+    const qchem::testsupport::ScratchDir scratch;
+    auto written=[&](const std::string& name, bool together)
+    {
+        auto sp=[&](double e) {const std::string x=std::to_string(e);
+                               return together ? " SP   1  1.00\n "+x+" 1.0 1.0\n" : " S   1  1.00\n "+x+" 1.0\n P   1  1.00\n "+x+" 1.0\n";};
+        auto s =[&](double e) {return " S   1  1.00\n "+std::to_string(e)+" 1.0\n";};
+        const auto path=scratch.Path()/(name+".bsd");
+        std::ofstream(path) << "header\n!\nBASIS=\"UT: "<<name<<"\"\n H   0\n"<<s(4.0)<<s(0.8)<<sp(0.3)<<"****\n O   0\n"
+                            << s(300.0)<<s(60.0)<<s(15.0)<<sp(4.0)<<sp(1.1)<<sp(0.35)<<"****\n";
+        return path.string();
+    };
+    for (bool imposed : {false, true})
+    {
+        SCOPED_TRACE(imposed ? "imposed" : "free");
+        std::vector<qchem::report::json> functions;
+        std::vector<qchem::WaveFunction::BasisUsage> usage;
+        std::vector<double> E;
+        for (bool together : {true, false})
+        {
+            const std::string name=std::string(together ? "SP" : "S and P")+(imposed ? " imposed" : " free");
+            std::vector<SCFIterator::IterationRow> rows;
+            {
+                qchem::report::Run run(name);
+                auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"),
+                              {.model=Model::HF, .imposeSymmetry=imposed, .molecule={.basis="dzvp", .basisFile=written(together ? "sp" : "s_p", together)}}),
+                              [&](const SCFIterator::IterationRow& r) {rows.push_back(r);}).TakeValue();
+                ASSERT_TRUE(calc->Converge());
+                E.push_back(calc->Energy());
+            }
+            const auto* filed=FiledRun(name+"@");
+            ASSERT_TRUE(filed);
+            size_t named=0;
+            if (!imposed) ExpectFunctionsLabelTheUsage(FiledFunctions(*filed), rows.back().usage, {"O","H"}, named);   // a symmetry function may mix l (-1)
+            ASSERT_TRUE(FiledFunctions(*filed));
+            functions.push_back(*FiledFunctions(*filed));
+            usage.push_back(rows.back().usage);
+        }
+        EXPECT_EQ(functions[0], functions[1]);
+        size_t p=0;
+        for (const auto& block : functions[0]) for (const auto& f : block) if (f["l"]==1) p++;
+        EXPECT_GT(p, 0u) << "no p function was filed";
+        ASSERT_EQ(usage[0].size(), usage[1].size());
+        for (size_t b=0;b<usage[0].size();b++)
+        {
+            EXPECT_EQ(usage[0][b].irrep, usage[1][b].irrep);
+            ASSERT_EQ(usage[0][b].pop.size(), usage[1][b].pop.size());
+            for (size_t i=0;i<usage[0][b].pop.size();i++) EXPECT_NEAR(usage[0][b].pop[i], usage[1][b].pop[i], 1e-6) << usage[0][b].irrep << " " << i;
+        }
+        EXPECT_NEAR(E[0], E[1], 1e-9);
+    }
+}
+
 TEST(CalculationFacade, ACrystalsBasisUsageSumsItsKBlocksToTheCellsBasis)
 {
     std::vector<SCFIterator::IterationRow> rows;

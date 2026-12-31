@@ -107,7 +107,7 @@ public:
     //! seed's own species resolution).  They are the operations of \c GetSpaceGroup, every translation included, that keep all the
     //! moments or reverse them all: a group at every geometry, because the space group is one.
     //! \a tolLength: bohr, the lattice's own when unstated.
-    std::vector<Symmetry::Lattice_3D::SymOp> ShubnikovOps(const std::vector<int>& spins,
+    std::vector<Symmetry::SymOp> ShubnikovOps(const std::vector<int>& spins,
                                                           std::optional<double> tolLength={}) const;
 
     //! \brief How \a ops, a group that this lattice's detection found (or a subgroup of one), moves the cell's atoms.

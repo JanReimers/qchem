@@ -400,7 +400,7 @@ template <class T> std::shared_ptr<const Symmetry::StarGroup> DensityGroup(const
 // density, typed by ITS scalar; the composite's typed Insert overloads (Step 2a) take either alternative --
 // this seam is already mixed-ready -- and the block's full Irrep is the label its channel views filter on.
 // The \a s channel's block densities into \a cd.  On a polarized run each block is first PAIR-projected with its
-// other-spin twin under the basis's imposition (Symmetry::ProjectSpinPair over the block's Representation; a no-op without a spin-pair group): a flip op
+// other-spin twin under the basis's imposition (its PairGroup, over the block's Representation; a no-op without a spin-pair group): a flip op
 // relates the two channels, so only here -- where both are in hand -- can the full Shubnikov group be imposed.
 // The twins are positional: both spin lists are built by one itsBS->Iterate, so block i of ↑ IS block i of ↓.
 template <class T> void InsertDensities(qchem::ChargeDensity::tBlocked_CD<T>& cd, Spin s,
@@ -417,6 +417,8 @@ template <class T> void InsertDensities(qchem::ChargeDensity::tBlocked_CD<T>& cd
     const Spin other = s==Spin::Up ? Spin::Down : Spin::Up;
     auto j = wfs.find(other);
     assert(j!=wfs.end() && j->second.size()==i->second.size());
+    const auto* imp=bs.GetImposition();
+    const auto  pairs= imp ? imp->PairGroup() : nullptr;
     for (size_t b=0;b<i->second.size();b++)
         std::visit([&]<class U>(tIrrepWF<U>* p)
         {
@@ -426,7 +428,7 @@ template <class T> void InsertDensities(qchem::ChargeDensity::tBlocked_CD<T>& cd
             if (op->GetBasisSet()!=oq->GetBasisSet())
                 throw std::logic_error("CompositeWF spin-pair projection: the two spin blocks of one irrep sit on different bases");
             hmat_t<U> D=op->GetDensityMatrix(), Dq=oq->GetDensityMatrix();
-            if (const auto* imp=bs.GetImposition()) Symmetry::ProjectSpinPair(*imp, *op->GetBasisSet(), D, Dq);
+            if (pairs) pairs->Average(*op->GetBasisSet(), D, Dq);
             cd.Insert(op->MakeChargeDensity(D), p->GetIrrep());
         }, i->second[b]);
 }

@@ -2,7 +2,7 @@
 module qchem.Response.LittleGroup;
 import std.compat;
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
-import qchem.Symmetry.Lattice_3D.Fold;   // RequireClosedGroup
+import qchem.Symmetry.Group;   // RequireClosedGroup
 import qchem.Blaze;
 import qchem.FormatGuard;   // FormatGuard
 
@@ -73,7 +73,7 @@ LittleGroupReduction::LittleGroupReduction(const Reference& ref, const OrbitalIm
     {
         std::vector<Symmetry::SymOp> ops;
         for (const auto& g : itsOps) ops.push_back(g.op);
-        Symmetry::Lattice_3D::RequireClosedGroup(ops, "the little group of a response perturbation");
+        Symmetry::RequireClosedGroup(ops, "the little group of a response perturbation");
     }
     // The orbits, in reference order: the first unplaced block is a representative.
     itsRepOf.assign(nb, nb); itsOpOf.assign(nb, 0);

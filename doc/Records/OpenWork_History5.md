@@ -6298,3 +6298,30 @@ The row, verbatim: | [G2] **The seed's projection on a generated Coulomb fit run
 
 Done as the row proposed: one exponential per primitive of an atom, and the points in blocks over the threads.  First density refresh at ε = 1e-4, 4 threads: H₂O 0.46 → 0.05 s, CH₄ 1.35 → 0.07 s, TeF₆ 2.24 → 0.19 s.
 Whole runs, together with lane S's parity skip in ⟨ab|c⟩: `doc/Records/GeneratedFitBasis.md` §15, "Measured (lane H 2026-12-31 ...)".
+
+## The multiplets of an SP contraction (✅ 2026-12-31, lane B)
+
+**What was wrong.**  `GetAoLMultiplets` lists the functions of a basis as sets of one l on one atom.  An SP contraction has an s and three p functions on one radial.  Both makers of the list (`PG_Cart/Imp/Symmetry.C`,
+`PG_Spherical/Imp/Symmetry.C`) cut it where the radial changes, so SP came out as one set of four functions, and its `L()` was the l of the first one: 0.  Found by the check that a set has one degree, new in the rotation-class
+step: `SolidSetup.ThePeriodicA1FittedPotentialCellRefusesGDMAndTheLadder` was refused.  It is the same mistake as the one in `HermiteDensity` (above, lane H), in another place.
+
+**Who read l = 0 for a p function.**
+
+| Reader | What it does with l | Could a result be wrong? |
+|---|---|---|
+| `Hubbard_U`, choosing a manifold | takes the sets of the stated l | yes: a p manifold left out the p functions of an SP contraction, or was refused when there were no others |
+| `GPW_Evaluator::PPMeshParams` and the fallback raster (`OrbitalTopL`) | the top l sizes a mesh | yes: too coarse if no other set of the basis has p or higher.  Both serve pseudopotentials without a closed Gaussian form |
+| `PrimitivePairSpectrum`, for the near-null check of the pair routing | the degree of a pair | the check could keep a tolerance that it should tighten |
+| the trim and the conditioning report of a crystal (`Lattice/Imp/BasisSet.C`) | names what to drop, by element and l | yes: the trim could name the wrong contraction |
+| `basis.functions` in the run report | labels a function | the label only: l = 0, no name |
+| the grid audits | name the function of the largest error | the name only |
+| a saved state | l and the number of functions of each set, compared on a restart | no; but a state saved on such a basis before today is refused now |
+
+Right all along: how the functions turn under an operation (the matrix of the four functions together is the same), hence every symmetry-adapted basis, imposed symmetry and Bloch phase; and the spherical view, which passes s and p
+through as they are.  `scf.basisUsage` pairs its rows with `basis.functions` by irrep and index, which did not change.
+
+**Who could meet it.**  No shipped orbital basis: only the fit files (`A1_*`, `A2_*`, `cd`, `x`) have SP contractions.  Of the fits only the periodic A1 set gives such a list, and there only the exponents and the operation matrices are
+read.  A user's own `.bsd` with SP contractions of one primitive, or with equal s and p coefficients, could; the reader refuses the others, and the Exchange import writes S and P apart.  So no number of ours was wrong.
+
+**The gates.**  `Gaussian94Reader.AnSPContractionIsAnSAndAPMultiplet` (both kinds, and a mirror that exchanges two atoms); `CalculationFacade.AnSPContractionAndItsTwoPartsGiveTheSameTablesAndEnergy` (H2O from a file with SP and from one
+with S and P: the same `basis.functions`, the same usage to 1e-6 and the same energy to 1e-9, free and imposed).

@@ -52,13 +52,12 @@ bool Same3(const std::vector<double>& a, const std::vector<double>& b)
     return std::fabs(a[0]-b[0])+std::fabs(a[1]-b[1])+std::fabs(a[2]-b[2]) <= 1e-10;
 }
 //! The Shubnikov pair projection of the (\a up, \a dn) blocks of \a D, rebound in place (the blocks are immutable shares: the pair is
-//! copied out, projected, and replaced).  A no-op when the imposition has no spin-pair group.
-template <class Imp, class Rep, class T>
-void ProjectPair(const Imp& imp, const Rep& rep, tBlockedMatrix<T>& D, const Irrep& up, const Irrep& dn)
+//! copied out, projected, and replaced).
+template <class Rep, class T>
+void ProjectPair(const Symmetry::SpinPairGroup& pairs, const Rep& rep, tBlockedMatrix<T>& D, const Irrep& up, const Irrep& dn)
 {
-    if (imp.SpinPairOps().empty()) return;
     hmat_t<T> u=std::as_const(D)[up].Ref(), d=std::as_const(D)[dn].Ref();
-    Symmetry::ProjectSpinPair(imp, rep, u, d);
+    pairs.Average(rep, u, d);
     D[up]=std::move(u);   // a rebind: the same size, new storage
     D[dn]=std::move(d);
 }
@@ -209,13 +208,14 @@ void ProjectSpinPairs(BlockedMatrix& D, const BasisSet::Complex_BS& bs, SpinGrou
 {
     if (g!=SpinGroup::Polarized) return;
     const auto* imp=bs.GetImposition();
-    if (!imp) return;
+    const auto  pairs= imp ? imp->PairGroup() : nullptr;
+    if (!pairs) return;
     for (const StateBlock& r : SolidStateBlocks(bs, g))
     {
         if (r.irrep.ms!=Spin::Up) continue;
         const Irrep dn(Spin::Down, r.irrep.sym);
-        if (r.real) ProjectPair(*imp, *r.real, D.Of<double>(), r.irrep, dn);
-        else        ProjectPair(*imp, *r.cplx, D.Of<dcmplx>(), r.irrep, dn);
+        if (r.real) ProjectPair(*pairs, *r.real, D.Of<double>(), r.irrep, dn);
+        else        ProjectPair(*pairs, *r.cplx, D.Of<dcmplx>(), r.irrep, dn);
     }
 }
 

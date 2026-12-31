@@ -7,7 +7,7 @@
 #include <random>
 #include <cmath>
 import qchem.Symmetry.Molecule.SALC;          // BuildSALCs, SALCs, AoLMultiplet, BuildOperationRep
-import qchem.Symmetry.Molecule.CartesianRep;  // CartesianLMultipletRep, IVec3 (to build the test LMultiplets)
+import qchem.Symmetry.Molecule.LMultipletRep;   // CartesianRepFactory, SphericalRepFactory
 import qchem.Symmetry.Molecule.AbelianGroup;  // BuildAbelianGroup
 import qchem.Symmetry.Molecule.PointGroup;    // SymPoint
 import qchem.Blaze;
@@ -24,9 +24,9 @@ static std::vector<SymPoint> WaterPts()
 {
     return { {8,O_}, {1,H1_}, {1,H2_} };
 }
-static AoLMultiplet Cart(int type, rvec3_t c, std::vector<IVec3> mon, rvec_t norm, size_t off)
+static AoLMultiplet Cart(int type, rvec3_t c, std::vector<qchem::Math::Monomial> mon, rvec_t norm, size_t off)
 {
-    return AoLMultiplet{type, c, std::move(norm), off, std::make_shared<CartesianLMultipletRep>(std::move(mon))};
+    return AoLMultiplet{type, c, std::move(norm), off, CartesianRepFactory(std::move(mon))};
 }
 static std::vector<AoLMultiplet> WaterLMultiplets()
 {
