@@ -105,6 +105,13 @@ TEST(Representation, AMonomialAgreesWithItsDenseForm)
     EXPECT_LT(MaxAbs(mono.Image(g,O)-dense.Image(g,O)), 1e-14);
     EXPECT_LT(MaxAbs(mono.AdjointImage(g,X)-dense.AdjointImage(g,X)), 1e-14);
     EXPECT_LT(std::abs(Trace(mono.AdjointImage(g,X)*mat_t<dcmplx>(O))-Trace(mat_t<dcmplx>(X)*mono.Image(g,O))), 1e-12);
+    // The image added to a sum, which is what an average over a group asks for: both forms, on a sum that already holds something.
+    const mat_t<dcmplx> before=RandomC(n,9), want=before+dense.AdjointImage(g,X);
+    mat_t<dcmplx> sumMono(before), sumDense(before);
+    mono .AddAdjointImage(g,X,sumMono);
+    dense.AddAdjointImage(g,X,sumDense);
+    EXPECT_LT(MaxAbs(sumMono -want), 1e-14);
+    EXPECT_LT(MaxAbs(sumDense-want), 1e-14);
     EXPECT_THROW((void)mono.AdjointImage(Op(I3),X), std::logic_error);
 }
 
