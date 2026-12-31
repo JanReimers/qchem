@@ -30,7 +30,7 @@ import qchem.Structure;
 import qchem.Symmetry.Irrep;
 import qchem.Types;
 import qchem.Blaze;
-import qchem.Structure.MeshFactory;
+import qchem.MeshFactory;
 import qchem.Hamiltonian.Internal.Terms;              // Vxc_HF: a child with a response face
 import qchem.ChargeDensity.TransitionDensity;         // the q = 0 transition density the response reads
 import qchem.Symmetry.SelectionRule;                  // Invariant

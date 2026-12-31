@@ -23,7 +23,7 @@ import qchem.BasisSet.DeltaFit_IBS;
 import qchem.BasisSet;
 import qchem.Mesh;
 import qchem.Symmetry.Factory;                             // BlochFactory
-import qchem.Structure.MeshFactory;                        // MakeMeshMaker
+import qchem.MeshFactory;                        // MakeMeshMaker
 import qchem.UnitCell;
 import qchem.Types;
 import qchem.Blaze;

@@ -15,7 +15,7 @@ import qchem.Mesh.Quadrature;           // qcMesh::Overlap + BasisField
 import qchem.VectorFunction;
 import qchem.Symmetry;
 import qchem.Blaze;
-import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
 
 //! The fixture holds an atom or a molecule behind the abstract face; a test may name the concrete geometry (MakeMesh picks by type).
 static qchem::qcMesh::Mesh MeshOf(const qchem::Structure& st, const qchem::qcMesh::MeshParams& mp)

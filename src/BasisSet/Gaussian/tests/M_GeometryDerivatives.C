@@ -43,7 +43,7 @@ import qchem.BasisSet.IrrepFoldRecord;                          // MakePairWeigh
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
 import qchem.Symmetry.Molecule.SALC;                            // BuildAbelianGroup, BuildSALCs
 import qchem.BasisSet.DeltaFit_IBS;                             // the folded Φ tables' gate: a hand-built UNFOLDED δ basis beside the factory's
-import qchem.Structure.MeshFactory;                             // MakeMeshMaker: that gate's quadrature
+import qchem.MeshFactory;                             // MakeMeshMaker: that gate's quadrature
 import qchem.Symmetry.Unit;                                      // UnitQN: the hand-built δ basis's trivial irrep
 import qchem.Structure;
 import qchem.Types;

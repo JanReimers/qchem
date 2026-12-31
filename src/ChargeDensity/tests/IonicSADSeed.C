@@ -26,7 +26,7 @@ import qchem.BasisSet.Lattice.BasisSet;     // BasisSet::Lattice::Factory(PW)
 import qchem.Lattice_3D;
 import qchem.UnitCell;
 import qchem.Mesh;
-import qchem.Structure.MeshFactory;        // StructureMeshMaker (the SAD seed's mesh, built over its molecule)
+import qchem.MeshFactory;        // StructureMeshMaker (the SAD seed's mesh, built over its molecule)
 import qchem.Types;
 import qchem.Structure;                     // Molecule, Site (the SAD seed's charge gate)
 import qchem.Symmetry.Spin;                 // Spin::Up / Down (a channel seed, the SeedSpins gate)

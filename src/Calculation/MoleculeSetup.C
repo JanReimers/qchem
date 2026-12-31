@@ -17,7 +17,7 @@ import qchem.Structure;            // Structure
 import qchem.Hamiltonian.Model;    // Hamiltonian::Model
 export import qchem.Symmetry.Spin; // SpinGroup -- the imposed spin subgroup, a RunOptions field
 import qchem.Mesh;                 // qcMesh::MeshParams (the DFT integration grid)
-export import qchem.Mesh.Maker;    // qcMesh::MeshMaker: a geometry point carries the maker over its own structure (V-MESH-FACTORY)
+export import qchem.MeshFactory.Maker;    // qcMesh::MeshMaker: a geometry point carries the maker over its own structure (V-MESH-FACTORY)
 import qchem.ChargeDensity.Seed;   // SeedStrategy
 import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSet::Gaussian::Angular -- the ONE angular option, shared with SolidSetup
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type (the resolved accelerator)

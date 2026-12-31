@@ -23,7 +23,7 @@ import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.Tests.PW_Fields;                       // OneBlockBS: a one-block whole basis for the refresh
 import qchem.Mesh;
 import qchem.Structure;
-import qchem.Structure.MeshFactory;
+import qchem.MeshFactory;
 import qchem.Symmetry.Irrep;
 import qchem.Types;
 import qchem.Blaze;

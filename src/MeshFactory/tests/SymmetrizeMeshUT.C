@@ -14,14 +14,14 @@
 #include <iostream>
 #include <iomanip>
 
-import qchem.SymmetrizeMesh;   // FoldMesh/Symmetrize/UnmatchedCounts/MakeInvariant/MakeInvariantAngularMesh
+import qchem.MeshFactory.SymmetrizeMesh;   // FoldMesh/Symmetrize/UnmatchedCounts/MakeInvariant/MakeInvariantAngularMesh
 import qchem.Constants;   // π
 import qchem.Factorials;   // DoubleFactorial
 import qchem.Lattice_3D;       // Lattice_3D::GetSpaceGroup + FCCUnitCell/UnitCell (the site-adapted Becke gate)
 import qchem.Mesh.Angular;
 import qchem.Mesh.XCPolicy;   // BeckeXCParams -- ask for the RECIPE, never for cellKind alone     // MakeAngular (the GL direction-count baseline for the growth measure)
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
 import qchem.Parallel;                // ScopedWorkerThreads: the serial-vs-threaded rule gate
 
 using namespace qchem;
@@ -744,7 +744,7 @@ TEST(InvariantAngularMesh, StockLebedevIsAlreadyInvariantUnderSiTdSiteGroup)
 // ▶ WHAT THIS TEST OWNS is the GROUP-LEVEL bookkeeping: the site stabiliser is setting-independent, the
 // supercell space group is 8x the primitive one, and the two grids have the counts that implies.  The
 // POINT-BY-POINT comparison -- and the site-block/atom-label semantics it needs first -- lives in
-// src/Structure/tests/BeckeMeshUT.C, which settled all of it on 2026-09-08:
+// src/MeshFactory/tests/BeckeMeshUT.C, which settled all of it on 2026-09-08:
 //   * a site block IS its own atom's radial x angular product grid, WRAPPED into the home cell
 //     (`kpt = r - A*n0`), so `|point - atom|` is not the offset and must be recovered modulo the lattice;
 //   * recovered that way both Si sites -- the CORNER atom at (0,0,0) and the interior one -- decompose

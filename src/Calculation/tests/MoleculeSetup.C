@@ -14,7 +14,7 @@ import qchem.Types;
 import qchem.ChargeDensity.Seed;   // SeedStrategy, SeedLibrary (via AtomicDensity)
 import qchem.SeedPolicy;           // SeedLibraryCovers: the Auto rule's coverage
 import qchem.Vector3D;             // norm(rvec3_t)
-import qchem.Structure.MeshFactory; // MakeMesh: what a point's maker must build (V-MESH-FACTORY)
+import qchem.MeshFactory; // MakeMesh: what a point's maker must build (V-MESH-FACTORY)
 import qchem.Reporting;             // report::Run / GlobalReport: the MeshSymmetry rows
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.BasisSet.Gaussian.Point.Factory;   // ProvidesDFTIntegrals(Engine)

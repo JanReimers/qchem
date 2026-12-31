@@ -18,7 +18,7 @@ import qchem.BasisSet.Internal.BasisSetImp;        // GetChild (tests may cheat)
 import qchem.Symmetry.Lattice_3D.BlochQN;          // Getk
 import qchem.Blaze;
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;

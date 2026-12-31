@@ -12,7 +12,7 @@ import std.compat;
 export import qchem.Hamiltonian.Types;   // rbs_t, BasisSet::FIT_SF_ABS (the share's orbital basis and delta fits)
 export import qchem.Mesh.Recipe;         // qcMesh::MeshParams (the recipe a quadrature was built from)
 export import qchem.Mesh.Folded;         // qcMesh::FoldedMesh (the quadrature and its representatives)
-export import qchem.Mesh.Maker;          // qcMesh::MeshGeometry, MeshSymmetry (what a quadrature was built from)
+export import qchem.MeshFactory.Maker;          // qcMesh::MeshGeometry, MeshSymmetry (what a quadrature was built from)
 export import qchem.Symmetry.BlockedMatrix;   // SpatialBlockedMatrix (the nuclear share's whole-basis V)
 export import qchem.Structure;           // Structure (the nuclear share's identity check)
 

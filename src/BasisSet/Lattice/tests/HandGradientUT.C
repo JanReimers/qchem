@@ -25,7 +25,7 @@ import qchem.UnitCell;
 import qchem.Lattice_3D;
 import qchem.VectorFunction;
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 using namespace qchem;
 
 namespace

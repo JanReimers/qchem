@@ -11,7 +11,6 @@ export module qchem.Mesh.Recipe;
 import std.compat;
 export import qchem.Types;
 export import qchem.PointSet;   // SamplingTarget, the math half of SamplingSlot
-import qchem.Symmetry.Group;         // Symmetry::GroupPtr / Frame: what a stated point set FORCES (pin 30)
 
 export namespace qchem
 {
@@ -260,20 +259,6 @@ struct MeshParams
     //! EXACT equality, field by field: "was this mesh built from THIS recipe?" (the handed-in XC quadrature's check, \c Hamiltonian::Factory).
     bool operator==(const MeshParams&) const = default;
 };
-
-//-- What a point set FORCES (doc/Pins.md pin 30) -----------------------------------------------------------------------------------
-//! \brief WHAT A STATED XC POINT SET FORCES on a field sampled on it, as a Group in \a frame (Group face step 3b; it replaced the three-state
-//! \c ImposedSymmetry and \c ImposedBy(MeshParams)).  The KIND fixes the group's type and the frame supplies where; no point is built (user
-//! 2026-11-21: "We know any radial forces O(3) without creating lists of r,w pairs"):
-//!  - a uniform cell mesh forces T of the frame's lattice (a field on the raster is periodic by construction; it reads no angular rule);
-//!  - the radial-only set (\c AngularKind::None: one direction at \f$4\pi\f$, exact only for a spherical integrand) forces O(3) about the
-//!    frame's centre;
-//!  - an atom-centred (Becke) mesh forces nothing, and so does \c Auto: each structure resolves it to a mesh it admits.
-//! It FAILS, with the reason, when the frame lacks what the kind needs (no lattice for a uniform mesh, no centre for the radial-only set):
-//! that point set cannot exist there.  ONE source of truth: the structures' mesh builders stamp \c Mesh::Forces from this, in their own
-//! frame, and the pin-30 pre-flight (\c Hamiltonian::AdmitVxc) asks it of the structure's group's frame.  Spin symmetry is a SEPARATE axis
-//! and never enters (user, 2026-11-16: the real-space group "should not be conflated with spin space").
-Outcome<Symmetry::GroupPtr,std::string> Forces(const MeshParams& mp, const Symmetry::Frame& frame);
 
 //-- The uniform-mesh resolution bridge --------------------------------------------------------------
 // eCut and nUniform are two spellings of ONE quantity: how finely a uniform midpoint mesh samples the cell.

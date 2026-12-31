@@ -33,7 +33,7 @@ export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;   // LatticeScree
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;       // Gaussian::LatticeSum1E (the periodic-1E capability we call)
 import qchem.BasisSet.Orbital_PP_IBS;              // SpeciesRadialField / SpeciesProjectorSet(_R): the species-field arguments (V1.2)
 import qchem.BasisSet.AtomCentredSet;              // AtomCentredSet_Gaussian (the +U projector functions, HubbardProjectorPlan D2)
-export import qchem.Mesh.Maker;                    // qcMesh::MeshParams + MeshMaker (the PP-quadrature mesh, built over the cell; ctor arg)
+export import qchem.MeshFactory.Maker;                    // qcMesh::MeshParams + MeshMaker (the PP-quadrature mesh, built over the cell; ctor arg)
 import qchem.BasisSet;                             // Real_BS (the molecular Gaussian basis we own)
 import qchem.BasisSet.Orbital_1E_IBS;              // Real_OIBS (its orbital block: op()/Gradient/size)
 export import qchem.BasisSet.PointImages;      // PointImages: the k-independent images of my molecular block (shared Φ)

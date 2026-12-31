@@ -17,7 +17,7 @@ import qchem.BasisSet.Lattice.BasisSet;      // GPWFactory
 import qchem.Hamiltonian.Factory;
 import qchem.Pseudopotential.Set;
 import qchem.Mesh;
-import qchem.Structure.MeshFactory;          // MakeMeshMaker
+import qchem.MeshFactory;          // MakeMeshMaker
 import qchem.Types;
 
 using namespace qchem;

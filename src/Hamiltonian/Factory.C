@@ -13,7 +13,7 @@ import qchem.BasisSet.AtomCentredSet;   // GaussianAtomCentredSet: the +U projec
 import qchem.ChargeDensity.DensitySampler;   // LatticeSummedSet: the periodic A1 set + the translations it forces (Group face step 3a)
 import qchem.Hamiltonian.Types;
 export import qchem.Symmetry.Spin;   // SpinGroup -- the imposed spin subgroup every Factory takes
-import qchem.Mesh.Maker;   // MeshParams + MeshMaker (the PP doors build their quadrature over the run's point)
+import qchem.MeshFactory.Maker;   // MeshParams + MeshMaker (the PP doors build their quadrature over the run's point)
 import qchem.Structure;
 import qchem.Types;                  // rmat3_t (the site rotations)
 export import qchem.SlotMap;         // OnceSlot (CoulombFitSlot itself is Model's)

@@ -23,8 +23,8 @@ import qchem.Structure;
 import qchem.Symmetry.Irrep;
 import qchem.Types;
 import qchem.Blaze;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
-import qchem.Mesh.Maker;              // qcMesh::MeshSymmetry (the imposed-GGA Fock gate)
+import qchem.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
+import qchem.MeshFactory.Maker;              // qcMesh::MeshSymmetry (the imposed-GGA Fock gate)
 import qchem.Symmetry.StructureSymmetry;
 import qchem.ChargeDensity.TransitionDensity;   // the molecular q = 0 transition density (the response faces' gate)
 import qchem.Symmetry.SelectionRule;            // Invariant

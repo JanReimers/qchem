@@ -24,6 +24,7 @@
 // The corner atom (Si at frac (0,0,0)) is the atom this file exists to clear: past bugs came from cell
 // imaging with negative coordinates, and the wrapped-coordinate artifact above is largest exactly there.
 #include "gtest/gtest.h"
+#include <memory>
 #include <vector>
 #include <cmath>
 #include <algorithm>
@@ -36,11 +37,12 @@ import qchem.Mesh.Radial;     // MakeRadial  -- the radial nodes a site block mu
 import qchem.Mesh.Angular;    // MakeAngular -- the shared directions of the FREE build
 import qchem.Mesh.XCPolicy;   // BeckeXCParams: ask for the RECIPE, never for cellKind alone
 import qchem.Types;
-import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.MeshFactory.Internal.SiteAngularSets;   // SiteAngularSetMemo
 import qchem.Mesh.BeckePartition;     // PeriodicBeckeWeight / BeckeCellFunction: the relative screen against the full products
 import qchem.StructureData;           // the real cells the screen is gated on (Si_diamond, NaF_rocksalt, MnO_AFM2)
 import qchem.Matrix3D;                // Invert / Transpose: the cell's interplanar floor, as the build computes it
-import qchem.SymmetrizeMesh;           // StabilizerOrbitReps + MakeInvariantAngularMesh: the per-orbit partition gate
+import qchem.MeshFactory.SymmetrizeMesh;           // StabilizerOrbitReps + MakeInvariantAngularMesh: the per-orbit partition gate
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 import qchem.Reporting;               // TimingWindow: the W2b bucket's build count (the angular-set memo gate)
 import qchem.Timing;      // the timing ledger
@@ -268,7 +270,7 @@ TEST(BeckeMesh, TheDegreeProbeAndTheBuildShareOneSetOfSiteAngularSets)
     const qcMesh::MeshParams mp=Recipe();
     const Symmetry::StructureSymmetryPtr group=GroupOf(cell);
     const Mesh plain=MakeMesh(cell, mp, *group, qcMesh::MeshInvariance::ImposedSymmetry);   // no memo
-    const auto memo=MakeSiteAngularSetMemo();
+    const auto memo=std::make_shared<SiteAngularSetMemo>();
     size_t builds=0;
     {
         report::TimingWindow window("angular-set memo gate", /*driver*/false);
@@ -297,7 +299,7 @@ TEST(BeckeMesh, TheMemoOfSiteAngularSetsKeepsOneSetPerGroup)
     const Symmetry::StructureSymmetryPtr whole=GroupOf(cell), one=Lattice_3D(cell, ivec3_t(1,1,1)).SymmetryUnder({{Matrix3D<double>(1,0,0,0,1,0,0,0,1), rvec3_t(0,0,0)}});
     ASSERT_GT(whole->NumOps(), one->NumOps());
     const Mesh plain=MakeMesh(cell, mp, *one, qcMesh::MeshInvariance::ImposedSymmetry);
-    const auto memo=MakeSiteAngularSetMemo();
+    const auto memo=std::make_shared<SiteAngularSetMemo>();
     const Mesh first =MakeMesh(cell, mp, *whole, qcMesh::MeshInvariance::ImposedSymmetry, memo.get());
     const Mesh second=MakeMesh(cell, mp, *one,   qcMesh::MeshInvariance::ImposedSymmetry, memo.get());
     ASSERT_EQ(second.size(), plain.size());

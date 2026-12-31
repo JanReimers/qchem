@@ -94,7 +94,7 @@ target_include_directories(qcHamiltonian PRIVATE
     ${QCHEM_LIBXC_BUILD}
     )
 target_include_directories(qcHamiltonian SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
-target_link_libraries(qcHamiltonian PUBLIC qcAutoDiff qcBasisSet qcFitting qcOrbitals qcSymmetry qcStructure qcMesh qcMath qcCommon qcLASolver qcPseudopotential xc)
+target_link_libraries(qcHamiltonian PUBLIC qcAutoDiff qcBasisSet qcFitting qcOrbitals qcSymmetry qcMeshFactory qcStructure qcMesh qcMath qcCommon qcLASolver qcPseudopotential xc)
 target_compile_definitions(qcHamiltonian PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 
 # THE ONE PLACE THAT DECIDES whether D3 exists (lane G's ruling 2026-12-02: simple-dftd3 is OPTIONAL, no #ifdef): qchem.Hamiltonian.Dispersion's

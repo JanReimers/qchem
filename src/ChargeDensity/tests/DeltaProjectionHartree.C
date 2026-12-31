@@ -24,7 +24,7 @@ import qchem.Symmetry.Unit;                     // UnitQN
 import qchem.Structure;
 import qchem.Types;
 import qchem.Blaze;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker
+import qchem.MeshFactory;   // MakeMeshMaker
 using namespace qchem;
 
 namespace

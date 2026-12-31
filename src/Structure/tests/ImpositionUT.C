@@ -7,7 +7,6 @@
 #include <cmath>
 
 import qchem.Lattice_3D.Imposition;
-import qchem.Structure.MeshFactory;   // MakeMeshMaker / MakeMesh: the cell's maker builds under the imposition (V-MESH-FACTORY §4.1)
 import qchem.Symmetry.Lattice_3D.Fold;   // MapsMeshOntoItself (the density face's mesh restriction)
 import qchem.Symmetry.Lattice_3D.BZReduction;   // ReduceToIBZ: the k points a fold leaves
 import qchem.Types;
@@ -256,54 +255,4 @@ TEST(Imposition, AShubnikovImpositionIsRestrictedToTheMeshToo)
         else         EXPECT_EQ(kept.size(), shub.size()) << "a Γ-centred isotropic mesh respects the whole group";
         EXPECT_GT(nFlip, 0u) << "the kept set still carries spin-flip ops (the order is still imposed)";
     }
-}
-
-//! The imposition's groups are what a cell's mesh maker builds the run's mesh under (V-MESH-FACTORY §4.1): the cell's plain mesh when it imposes nothing and asks no invariance (point for point what the cell itself
-//! builds); an invariant, orbit-folded mesh when it imposes; and, magnetically, one Shubnikov spin tag per op and a flip-fixed flag
-//! per mesh point.
-TEST(Imposition, ACellsMeshIsBuiltUnderItsGroups)
-{
-    const auto of=[](const CrystalImposition& imp) {return qcMesh::MeshSymmetry{.mesh=imp.meshGroup, .density=imp.averagedGroup};};
-    const qcMesh::MeshParams mp{.nUniform=12, .cellKind=qcMesh::UnitCellKind::Uniform};
-    const FCCUnitCell si=SiDiamond();
-    const Lattice_3D lat(si, ivec3_t(1,1,1));
-
-    const auto siMaker=MakeMeshMaker(static_cast<const UnitCell&>(si));
-    const qcMesh::FoldedMesh plain=siMaker->Make(mp, of(ResolveImposition(lat, {.imposeSymmetry=false, .freeMeshInvariant=false})));
-    const qcMesh::Mesh ref=MakeMesh(si, mp);
-    EXPECT_FALSE(plain.HasFold());
-    ASSERT_EQ(plain.size(), ref.size());
-    for (size_t i=0;i<ref.size();i++)
-    {
-        EXPECT_TRUE(Same(plain.GetMesh()->Points()[i], ref.Points()[i])) << "point " << i;
-        EXPECT_EQ(plain.GetMesh()->Weights()[i], ref.Weights()[i]) << "weight " << i;
-    }
-
-    const CrystalImposition grey=ResolveImposition(lat, {.imposeSymmetry=true});
-    const qcMesh::FoldedMesh imposed=siMaker->Make(mp, of(grey));
-    EXPECT_TRUE(imposed.HasFold()) << "an imposed run's density is star-averaged on its mesh";
-    EXPECT_LT(imposed.NumOrbits(), imposed.size()) << "the 48 Fd-3m ops fold the mesh";
-    EXPECT_FALSE(imposed.IsMagnetic());
-    double W=0; const auto& w=imposed.GetMesh()->Weights(); for (size_t i=0;i<w.size();i++) W+=w[i];
-    EXPECT_NEAR(W, si.GetCellVolume(), 1e-9*si.GetCellVolume()) << "the invariant mesh still integrates the cell";
-
-    UnitCell hcp=BravaisCell(Bravais::HexagonalP, {.a=6.0, .c=9.0});   // its cell matrix is not symmetric, as the two others' are
-    hcp.AddAtom(12, {1.0/3,2.0/3,0.25});
-    hcp.AddAtom(12, {2.0/3,1.0/3,0.75});
-    const qcMesh::FoldedMesh hex=MakeMeshMaker(hcp)->Make(mp, of(ResolveImposition(Lattice_3D(hcp, ivec3_t(1,1,1)), {.imposeSymmetry=true})));
-    ASSERT_TRUE(hex.HasFold());
-    EXPECT_LT(hex.NumOrbits()*8, hex.size()) << "the 24 ops of P6_3/mmc fold the mesh";
-
-    const UnitCell mno=MnO_AFM2();
-    const Lattice_3D mlat(mno, ivec3_t(1,1,1));
-    const CrystalImposition mag=ResolveImposition(mlat, {.imposeSymmetry=true, .siteSpins={+1,-1,0,0}});
-    const qcMesh::FoldedMesh shub=MakeMeshMaker(mno)->Make(mp, of(mag));
-    EXPECT_TRUE(shub.HasFold() && shub.IsMagnetic());
-    EXPECT_EQ(shub.NumSpinOps(), mag.averagedGroup->NumOps()) << "the fold is the Shubnikov group's";
-    // A mesh with the whole group, and a density averaged over the operations that keep the spin: the same points, more sets.
-    const qcMesh::FoldedMesh each=MakeMeshMaker(mno)->Make(mp, {.mesh=mag.meshGroup, .density=mag.averagedGroup->SpinPreserving()});
-    EXPECT_TRUE(each.HasFold() && !each.IsMagnetic());
-    ASSERT_EQ(each.size(), shub.size());
-    for (size_t i=0;i<each.size();i++) EXPECT_TRUE(Same(each.GetMesh()->Points()[i], shub.GetMesh()->Points()[i]));
-    EXPECT_GT(each.NumOrbits(), shub.NumOrbits());
 }

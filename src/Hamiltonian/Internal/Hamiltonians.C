@@ -12,7 +12,7 @@ import qchem.Hamiltonian.Types;
 import qchem.Hamiltonian.Factory;                  // HubbardManifold (the +U input vocabulary)
 import qchem.BasisSet.Orbital_1E_IBS;              // the periodic A1 Vxc fit's real Gamma set (Ham_PW_DFT)
 import qchem.ChargeDensity.DensitySampler;   // LatticeSummedSet: the periodic A1 set + the translations it forces (Group face step 3a)
-import qchem.Mesh.Maker;   // MeshParams + MeshMaker (Ham_PP's PP quadrature, built over the run's point)
+import qchem.MeshFactory.Maker;   // MeshParams + MeshMaker (Ham_PP's PP quadrature, built over the run's point)
 import qchem.Pseudopotential.LocalPotential;      // the PW pseudopotential model the term owns (Ham_PW_DFT ctor)
 import qchem.Pseudopotential.SeparablePotential;
 import qchem.Pseudopotential.GTH_Potentials;      // GTH_PP / GetGTH (the convenience ctor looks up + OWNS the model)

@@ -24,7 +24,7 @@ import qchem.UnitCell;
 import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSetData::SIPP_SR
 import qchem.Mesh;                     // qcMesh::UnitCellKind
 import qchem.Mesh.XCPolicy;            // qcMesh::BeckeXCParams
-import qchem.Mesh.Maker;               // qcMesh::MeshSymmetry (the fold-flipped force gate)
+import qchem.MeshFactory.Maker;               // qcMesh::MeshSymmetry (the fold-flipped force gate)
 import qchem.StructureData;
 import qchem.Structure;
 import qchem.SCFParams;

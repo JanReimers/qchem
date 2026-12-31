@@ -30,7 +30,7 @@ import qchem.Pseudopotential.GTH_Potentials;     // GetGTH
 import qchem.Symmetry.Spin;                      // Spin
 import qchem.Mesh;                               // qcMesh::MeshParams
 import qchem.Symmetry.Group;                     // HasLattice, kAdmissionTolerance (is the structure periodic?)
-import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
 using namespace qchem;
 using Real_OIBS = qchem::BasisSet::Real_OIBS;
 using qchem::BasisSet::Gaussian::BasisSetData;

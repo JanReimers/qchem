@@ -45,7 +45,7 @@ NAME=re.compile(r'\b(?:class|struct|enum(?:\s+class)?|using|typedef)\s+([A-Za-z_
 
 # THE RUNNING CODE (--running; user 2026-12-28: "we are only trying to SOLID design the running part of the code once initial objects are built"): a factory's implementation
 # names concrete classes because that is its job, and a test or sample names whatever it likes, so none of them counts as a dependent or a dependency.  A concrete class that only
-# its factory names then has I = 1 and D = 0, and D > 0 says that somebody else names it.  A factory is a module whose name ENDS in `.Factory`: qchem.Structure.MeshFactory builds
+# its factory names then has I = 1 and D = 0, and D > 0 says that somebody else names it.  A factory is a module whose name ENDS in `.Factory`: qchem.MeshFactory builds
 # meshes itself, and counts.
 WIRING=lambda file,unit,mod: bool(re.search(r'/(tests|examples|IntegrationTests)/',file)) or (unit=='impl' and mod.endswith('.Factory'))
 

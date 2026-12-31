@@ -20,7 +20,7 @@ import qchem.Mesh.BeckePartition;
 import qchem.Mesh.SitePartition;
 import qchem.Matrix3D;        // Invert / Transpose (the cell's interplanar floor, as the build computes it)
 import qchem.Types;
-import qchem.Structure.MeshFactory;
+import qchem.MeshFactory;
 import qchem.Symmetry.StructureSymmetry;   // the orbit route's group
 import qchem.Reporting;        // the orbit route's report keys (sitePartitionComputed / sitePartitionRoute)
 import qchem.Json;

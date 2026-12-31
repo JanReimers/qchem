@@ -6,7 +6,7 @@
 What it holds:
 - `Structure`, `StructureData` and the crystal files;
 - `UnitCell`, `Lattice_3D` (imposition, the symmetry snap), the reciprocal lattice and lattice points;
-- k meshes, Ewald sums, the mesh factory and mesh symmetrization.
+- k meshes and Ewald sums.  The integration meshes over its atoms are \ref qcMeshFactory "qcMeshFactory"'s.
 
 What it links: its directory graph (the directory page), and the library graph on \ref libraries.
 

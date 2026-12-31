@@ -24,7 +24,7 @@ import qchem.Symmetry.Irrep;
 import qchem.Types;
 import qchem.Blaze;
 import qchem.BasisSet.CoulombDeltaFit_IBS;            // a delta basis with its Coulomb integrals (the operator route)
-import qchem.Structure.MeshFactory;                   // MakeMeshMaker: the delta basis's quadrature
+import qchem.MeshFactory;                   // MakeMeshMaker: the delta basis's quadrature
 import qchem.Mesh;
 import qchem.Symmetry.Unit;                           // UnitQN: the molecular fit lineage's trivial irrep
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)

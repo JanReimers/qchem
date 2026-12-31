@@ -27,7 +27,7 @@ import qchem.Hamiltonian.Internal.ExFunctional;    // XCChoice: the LDA parts
 import qchem.Hamiltonian.Internal.GGAFunctional;   // XCChoice: a GGA
 import qchem.BasisSet.Orbital_PP_IBS;              // SpeciesRadialField / SpeciesProjectorSet_R (the PP terms' views)
 import qchem.Pseudopotential.LocalPotential;       // the molecular PP's local model
-import qchem.Mesh.Maker;                           // MeshParams, MeshMaker, MeshSymmetry
+import qchem.MeshFactory.Maker;                           // MeshParams, MeshMaker, MeshSymmetry
 import qchem.Mesh;                                 // qcMesh::Mesh
 import qchem.Mesh.SiteMultipoles;                  // MakeSiteMultipoles
 import qchem.ChargeDensity.DensitySampler;         // the samplers the nonlinear meshes are
