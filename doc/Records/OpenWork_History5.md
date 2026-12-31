@@ -6274,3 +6274,10 @@ The row, verbatim: · **An exact-J or HF run is refused for an element A1 does n
 
 Closed as the row proposed: `SeedSibling` states `CoulombFit::Delta`, so no fit file is read.  Gate: `MoleculeSetup.AnExactJRunSeedsAnElementNoFitFileCovers` (a tungsten molecule, exact-J LDA and HF; both fail without the fix).
 Exact J from the cold start then converges on I₂, WF₆ and UF₆ (`doc/Records/GeneratedFitBasis.md` §14).
+
+## The seed's projection on a generated Coulomb fit (✅ 2026-12-31, lane H, landed as land193)
+
+The row, verbatim: | [G2] **The seed's projection on a generated Coulomb fit runs on one thread and repeats its exponentials** (lane H 2026-12-30) | the first density refresh of CH₄ PP at ε = 1e-4 takes 1.6 s of a 6.8 s run (A2's refreshes: 0.15 s in all); TeF₆'s refreshes take 2.1 s more than A2's.  Profile of CH₄: `NumericCD::CoulombWith` → `ConstrainedFF::ProjectField` → a mesh integral of the seed's field times every fit function, point by point, serial; each contracted function evaluates all its primitives' exponentials, although an atom's generated functions share one exponent list | thread the point loop (the same bits at any thread count), and evaluate each shared exponential once per atom and point.  Gate: the projection against today's to roundoff; then re-time the three molecules (`~/Code/qchem6-runs/Q2/loosefit/retime.py`, 6 min).  Record: §15 |
+
+Done as the row proposed: one exponential per primitive of an atom, and the points in blocks over the threads.  First density refresh at ε = 1e-4, 4 threads: H₂O 0.46 → 0.05 s, CH₄ 1.35 → 0.07 s, TeF₆ 2.24 → 0.19 s.
+Whole runs, together with lane S's parity skip in ⟨ab|c⟩: `doc/Records/GeneratedFitBasis.md` §15, "Measured (lane H 2026-12-31 ...)".
