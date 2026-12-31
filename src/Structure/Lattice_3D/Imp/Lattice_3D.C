@@ -8,6 +8,7 @@ import std.compat;
 import qchem.Blaze; //for op!= on blaze iterators (range-for over rvec3vec_t)
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
 import qchem.Symmetry.StructureSymmetry;   // SiteRotations, SymmetryUnder
+import qchem.Symmetry.Group;               // kExactTolerance: where a search for a group ends
 
 namespace qchem {
 
@@ -57,16 +58,25 @@ const Symmetry::Lattice_3D::SpaceGroup& Lattice_3D::GetSpaceGroup(std::optional<
 std::vector<Symmetry::Lattice_3D::SymOp> Lattice_3D::ShubnikovOps(const std::vector<int>& spins,
                                                                   std::optional<double> tolLength) const
 {
-    namespace SL = Symmetry::Lattice_3D;
     const double tol=tolLength.value_or(itsSymmetryTol);
-    const Structure& st = itsUnitCell;
-    assert(spins.size()==st.GetNumAtoms() && "ShubnikovOps: one collinear label per atom, in atom order");
-    std::vector<SL::AtomSite> decorated;
-    size_t i=0;
-    for (const Site& a : st.Sites())
-        decorated.push_back({a.Z, itsUnitCell.ToFractional(a.R), spins[i++]});
-    // SpaceGroup::ShubnikovOps matches sites per FRACTIONAL component: the Cartesian tolerance over the longest edge, as DetectWithin.
-    return GetSpaceGroup(tol).ShubnikovOps(decorated, tol/std::max(1.0, itsUnitCell.GetMaximumCellEdge()));
+    assert(spins.size()==itsUnitCell.GetNumAtoms() && "ShubnikovOps: one collinear label per atom, in atom order");
+    // The operations of the space group that keep every moment, or reverse them all.  Picked from the closed space group they are a group themselves; a search of their own,
+    // each operation within the tolerance by itself, gave a list that was none when an atom was a little off its symmetric place.
+    const std::vector<Symmetry::SymOp>& spatial=GetSpaceGroup(tol).Ops();
+    const Symmetry::StructureSymmetryPtr moves=SymmetryUnder(spatial, tol);
+    std::vector<Symmetry::SymOp> ops;
+    for (size_t k=0; k<spatial.size(); k++)
+    {
+        bool keeps=true, reverses=true;
+        for (size_t a=0; a<spins.size(); a++)
+        {
+            const int there=spins[moves->ImageOf(k,a)];
+            keeps    = keeps    && there== spins[a];
+            reverses = reverses && there==-spins[a];
+        }
+        if (keeps || reverses) ops.push_back({spatial[k].W, spatial[k].tau, keeps ? Symmetry::SpinAction::None : Symmetry::SpinAction::Flip});   // no moments: every one keeps them
+    }
+    return ops;
 }
 
 std::vector<rmat3_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<int>& spins, std::optional<double> tolLength) const
@@ -80,13 +90,53 @@ std::vector<rmat3_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<in
 
 Symmetry::StructureSymmetryPtr Lattice_3D::SymmetryUnder(const std::vector<Symmetry::SymOp>& ops, std::optional<double> tolLength) const
 {
-    // ShubnikovOps placed every atom within tol of an atom of its species along each lattice vector: at most 3 tol in bohr.
+    // The detection placed every atom within tol of an atom of its species along each lattice vector: at most 3 tol in bohr.
     auto found=itsUnitCell.DetectSymmetry(ops, 4.0*tolLength.value_or(itsSymmetryTol));
     if (!found) throw std::logic_error("Lattice_3D::SymmetryUnder: the operations are not this lattice's: "+found.Error());
     return found.TakeValue();
 }
 
-std::vector<rmat3_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres, double tol) const
+namespace
+{
+//! Different operations of one site's group differ by far more than this in some element; one operation found from two sets of atoms by far less.
+constexpr double kSameRotation=1e-2;
+
+//! The rotation (or reflection) nearest to \a X, which is one but for a small error: Newton's iteration for the orthogonal polar factor.
+rmat3_t NearestRotation(rmat3_t X)
+{
+    for (int i=0;i<6;i++) X=0.5*(X+Transpose(Invert(X)));   // the error is squared each time
+    return X;
+}
+
+//! \brief The exact group nearest to \a G, whose members are each a little off, so that a product of two is a member only nearly.
+//!
+//! In a group \f$g=(gh)h^{-1}\f$ for every \a h.  The mean of the right-hand side over \a h, with the nearest member for \f$gh\f$, squares the error each time.
+std::vector<rmat3_t> NearestGroup(std::vector<rmat3_t> G)
+{
+    const size_t n=G.size();
+    std::vector<std::vector<size_t>> product(n, std::vector<size_t>(n));
+    for (size_t g=0;g<n;g++) for (size_t h=0;h<n;h++)
+    {
+        const auto at=std::ranges::find_if(G, [&](const rmat3_t& X){return Symmetry::SameLinearPart(X, G[g]*G[h], kSameRotation);});
+        if (at==G.end()) throw std::logic_error("NearestGroup: the product of two operations is missing");
+        product[g][h]=size_t(at-G.begin());
+    }
+    for (int i=0;i<4;i++)
+    {
+        std::vector<rmat3_t> better(n);
+        for (size_t g=0;g<n;g++)
+        {
+            rmat3_t sum(0,0,0, 0,0,0, 0,0,0);
+            for (size_t h=0;h<n;h++) sum+=G[product[g][h]]*Transpose(G[h]);
+            better[g]=NearestRotation(sum*(1.0/double(n)));
+        }
+        G=std::move(better);
+    }
+    return G;
+}
+}
+
+SiteEnvironment Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres, double tol) const
 {
     const Structure& st = itsUnitCell;
     assert(atom<st.GetNumAtoms() && "SiteEnvironmentRotations: atom index outside the cell");
@@ -152,41 +202,47 @@ std::vector<rmat3_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t co
     const std::vector<Pt>& ref = fromFirstSphere ? firstSphere : cl;
     const Matrix3D<double> Am(ref[ia].r.x,ref[ib].r.x,ref[ic].r.x, ref[ia].r.y,ref[ib].r.y,ref[ic].r.y, ref[ia].r.z,ref[ib].r.z,ref[ic].r.z);
     const Matrix3D<double> Ainv=Invert(Am);
-    auto isSymmetry=[&](const rmat3_t& R)
+    // THE CANDIDATES, in the order of the triples, each with its largest miss: how far it leaves an atom from one of its species, divided by the atom's distance in bohr
+    // (or by 1, for a nearer one).
+    struct Candidate { rmat3_t R; double miss; };
+    std::vector<Candidate> candidates;
+    auto largestMiss=[&](const rmat3_t& R)
     {
+        double worst=0.0;
         for (const Pt& p : cl)
         {
-            const rvec3_t q=R*p.r; bool hit=false;
-            for (const Pt& o : cl) if (o.Z==p.Z && norm(o.r-q)<=tol*std::max(1.0,norm(q))) { hit=true; break; }
-            if (!hit) return false;
+            const rvec3_t q=R*p.r;
+            double nearest=std::numeric_limits<double>::infinity();
+            for (const Pt& o : cl) if (o.Z==p.Z) nearest=std::min(nearest, norm(o.r-q));
+            worst=std::max(worst, nearest/std::max(1.0,norm(q)));
         }
-        return true;
-    };
-    std::vector<rmat3_t> R;
-    auto seen=[&](const rmat3_t& X)
-    {
-        for (const rmat3_t& Y : R)
-        {
-            bool same=true;
-            for (int i=0;i<3 && same;i++) for (int j=0;j<3;j++) if (std::abs(X(i,j)-Y(i,j))>1e-8) { same=false; break; }
-            if (same) return true;
-        }
-        return false;
+        return worst;
     };
     for (size_t a=0;a<ref.size();a++) if (ref[a].Z==ref[ia].Z)
     for (size_t b=0;b<ref.size();b++) if (b!=a && ref[b].Z==ref[ib].Z)
     for (size_t c=0;c<ref.size();c++) if (c!=a && c!=b && ref[c].Z==ref[ic].Z)
     {
         const Matrix3D<double> Bm(ref[a].r.x,ref[b].r.x,ref[c].r.x, ref[a].r.y,ref[b].r.y,ref[c].r.y, ref[a].r.z,ref[b].r.z,ref[c].r.z);
-        const rmat3_t X=Bm*Ainv;
-        // orthogonal?
-        const rmat3_t G=Transpose(X)*X; bool orth=true;
-        for (int i=0;i<3 && orth;i++) for (int j=0;j<3;j++) if (std::abs(G(i,j)-(i==j ? 1.0 : 0.0))>1e-6) { orth=false; break; }
-        if (!orth || seen(X) || !isSymmetry(X)) continue;
-        R.push_back(X);
+        if (!Symmetry::SameLinearPart(Transpose(Bm*Ainv)*(Bm*Ainv), rmat3_t(), kSameRotation)) continue;   // not a rotation, not even one that is a little off
+        const rmat3_t X=NearestRotation(Bm*Ainv);
+        if (const double miss=largestMiss(X); miss<=tol) candidates.push_back({X, miss});
     }
-    assert(!R.empty() && "SiteEnvironmentRotations: the identity fixes every environment");
-    return R;
+    auto has=[&](const std::vector<rmat3_t>& G, const rmat3_t& X) {return std::ranges::any_of(G, [&](const rmat3_t& Y){return Symmetry::SameLinearPart(X, Y, kSameRotation);});};
+    std::vector<int> species; std::vector<rvec3_t> places;
+    for (const Pt& p : cl) {species.push_back(p.Z); places.push_back(p.r);}
+    // NEAR a symmetric geometry the candidates within a tolerance need not form a group, so the tolerance halves until they do, as UnitCell does for the space group.  The site's own
+    // rotations must stay among them.  If they do not, the answer is the site's own group, the smallest that the caller can use.
+    const std::vector<rmat3_t> own=SiteRotations(atom, {});
+    for (double t=tol; t>=0.5*Symmetry::kExactTolerance.length; t*=0.5)
+    {
+        std::vector<rmat3_t> R;
+        for (const Candidate& c : candidates) if (c.miss<=t && !has(R, c.R)) R.push_back(c.R);
+        if (!std::ranges::all_of(own, [&](const rmat3_t& X){return has(R, X);})) return {own, t, true};   // a smaller tolerance finds no more
+        std::vector<Symmetry::SymOp> ops;
+        for (const rmat3_t& X : R) ops.push_back({X, rvec3_t(0,0,0)});
+        if (Symmetry::StructureSymmetry::Detect(species, places, ops, t*std::max(1.0,rcut))) return {NearestGroup(R), t, false};
+    }
+    return {own, 0.0, true};
 }
 
 
