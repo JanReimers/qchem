@@ -70,6 +70,13 @@ through Hermite Gaussians, a separate algorithm that already takes the function 
 The user, 2026-12-30: *"If I recall the hard part was taking advantage of shared exponents between contractions or various angular momenta."*  An ExponentSet is one exponent list on one
 centre, shared by several contractions of any l.  Whatever depends only on exponents and centres need be computed once per set.
 
+**The target (user, 2026-12-30):** *"A reasonable initial target is just support the degree of sharing libCint is set up to support.  That seems to accepted in the qchem community."*
+libcint's interface shares several contractions of ONE l on one exponent list, on every slot, and nothing across l (its source, below).  So:
+- the libcint engine does this from its first version: one entry per one-l group, not one per contraction;
+- MnD loses nothing it shares today;
+- sharing across l is not in this job.  The table still travels with the list: the groups come from it, and the later step stays possible.
+Three rows of the MnD column below are under that level: nuclear, 2-centre Coulomb, and the pseudopotential fields.  Raising them is not in steps 1-6 as approved.
+
 **The list carries the sets.**  The function list holds the basis's `ExponentSetTable` (`qchem.BasisSet.Gaussian.ExponentSets`, which imports no engine).  Each contraction names its set and
 brings its own coefficients, monomials and S; the exponents and the centre are the SET's.  The table is built once, from the basis as flattened, orbital and fit alike, and no engine looks for
 sharing itself.  Two gaps to close in step 1:
@@ -107,13 +114,15 @@ So the fit is where sharing across l has the most to share.  The table says so t
   only by function indices.
 The sums are then done in another order, so numbers would move by roundoff; that later job needs its own `anchordiff`, not bit identity.
 
-**libcint** (read from its source, c72d30662):
-- *One l:* a libcint basis entry holds up to 64 contractions on up to 64 shared primitives (`NCTR_OF`, `NCTR_MAX`, `NPRIM_MAX`; coefficients as a matrix).  The primitive integral is computed
-  once and contracted slot by slot (`CINT3c2e_loop_nopt`).  Our evaluator always passes 1 contraction, so it shares nothing today.  Step 4 makes one entry per one-l group; a longer group is split.
-- *Across l:* nothing.  An entry has ONE angular momentum (`ANG_OF`), and a call computes one l per slot from the start.  Its optimizer precomputes the primitive pairs' data, but per
-  pair of ENTRIES (`CINTOpt_setij`), so two entries of different l on the same exponents get two copies.
+**What libcint supports** (read from its source, version c72d30662; paths in its own tree):
+- *One l, every slot.*  A basis entry has a number of primitives (`NPRIM_OF`), a number of contractions (`NCTR_OF`) and a matrix of coefficients over one exponent list
+  (`doc/program_ref.txt`, the `bas` slots 2, 3, 5, 6), up to 64 of each (`NPRIM_MAX`, `NCTR_MAX`, `include/cint.h.in:128`).  All the integrals we use read it for each slot: 1-electron
+  `src/g1e.c:31`, 2-centre `src/g2c2e.c:31`, 3-centre overlap `src/g3c1e.c:30`, 3-centre Coulomb `src/g3c2e.c:38`, 4-centre `src/g2e.c:39`.  The primitive integral is computed once and
+  contracted slot by slot (`src/cint3c2e.c:160`).
+- *Us today:* one contraction per entry (`PG_LibCint/Imp/Evaluator.C:91`), so nothing is shared.  Step 4 changes that; a group longer than 64 is split.
+- *Across l: nothing.*  An entry has ONE angular momentum (`ANG_OF`, `include/cint.h.in:60`; `src/g3c2e.c:34`).
 - *The optimizer* is an optional argument that we do not pass today.  It keeps no pair data when the entries hold more than 2048 primitives in total (`MAX_PGTO_FOR_PAIRDATA`).  Repeating a list for every contraction reaches that
-  sooner; one entry per group reaches it later.
+  sooner; one entry per group reaches it later.  It holds that data per pair of entries (`src/optimizer.c:344`), so entries of different l on one list get their own copies.
 
 **Is sharing across l worth a later job?**  Probably, for the ORBITAL slots of the 3-centre Coulomb kernel.  Lane S's estimate (2026-12-30, operation counts times measured cycles per operation; nothing
 was built or run), MOLOPT orbitals with the generated ε 1e-5 fit, cost of the kernel relative to the one that already has lane S's parity skip:
@@ -129,12 +138,13 @@ was built or run), MOLOPT orbitals with the generated ε 1e-5 fit, cost of the k
   into contractions and extra memory traffic.
 - The whole run: roughly 17-21% fewer instructions with that fit, less with a looser or hand-made one.
 - It needs s, p and d on ONE list, as MOLOPT has.  A basis with separate lists per l gains nothing on the orbital slots.
-- 4-centre: not estimated; there are no operation counts for that kernel.
+- 4-centre: lane S has no estimate.  Lane H's cycle counts of 2026-11-11 (`PerformanceRowEvidence.md`) bound the gain at 8% on MOLOPT and at 1.2-1.5 times on an uncontracted set
+  shared across l.  They predate the one-l groups, which raised the share of the R tables, so they need repeating.
 - Before such a job: lane S's parity skip measured in cycles (running), a throw-away kernel for one centre triple timed both ways, and for the 4-centre kernel counts and a profile.
 - What it would change: an R table's low orders differ at about 1e-14 when it is built to a higher order (small arguments only), so numbers move by roundoff, and the primitive store's
   "exact bits" promise no longer holds across l.  That needs its own test.  Lane S read this from the code; it is not tested.
 
-It is not part of steps 1-6.
+It is not part of steps 1-6; it is an unscheduled row in `doc/OpenWork.md` §4 ("Sharing primitive work across l").
 
 ## 3. Who makes it, who holds it
 
