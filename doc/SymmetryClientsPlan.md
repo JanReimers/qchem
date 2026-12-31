@@ -510,7 +510,7 @@ mended.
 
 ## Three designs for the user, one page each (2026-12-30)
 
-**Decided 2026-12-31.**  Design 1 is not adopted.  Design 2 is approved and grew by two questions.  Design 3's end state is approved; its page is rewritten for it, and two questions are open.
+**Decided 2026-12-31.**  Design 1 is not adopted.  Design 2 is approved and grew by two questions.  Design 3's end state is approved; its page is rewritten for it, and one question is open.
 
 Each page: what is wrong, who uses it, the face, the cost, and whether R1 or R2 replaces it anyway.  They do not depend on each other.  In short:
 
@@ -712,9 +712,10 @@ The check that a grid or a fit has no more symmetry than the structure then comp
 1. Decided, above.
 2. Decided, 2026-12-31: *"Yes, delete them"*.  `SiteStabilizer`, `LittleGroup`, `ReciprocalPointOps`, `CommonOps` and `SpaceGroup::ShubnikovOps` have no caller in production and go.  The tests that use two of them as an independent check keep them as helpers of
    their own.
-3. Which readers still get a list of operations?  Two, not three: the stream fold (case 12) and the images of the orbitals (case 14).  The snap onto the exact geometry (`SymmetrySnap.C`) needs only questions that `StructureSymmetry` answers already: `Rotations()`,
-   made whole numbers along the lattice vectors, and `At` for the corrected cell.  Do the two get their list from one function in a module of its own, `OperationsOf(const StructureSymmetry&)`, whose importers an audit holds to two, or are their cases done first?
-   `SpaceGroup` cannot go before one or the other.  A getter on `StructureSymmetry` is shorter, but 37 files import that class and any of them could start to use it.
-4. The tolerance of the check of a CIF file: a length, as everywhere else?  It is 0.002 of each cell edge today.
+3. Decided, 2026-12-31: *"Small audited module"*.  Two readers still get a list, the stream fold (case 12) and the images of the orbitals (case 14), from one function in a module of its own, `OperationsOf(const StructureSymmetry&)`.  An audit fails when any other
+   production file imports it.  Each reader is redesigned when its case comes, and the module goes with the last one.  The third reader, the snap onto the exact geometry (`SymmetrySnap.C`), needs only questions that `StructureSymmetry` answers already:
+   `Rotations()`, made whole numbers along the lattice vectors, and `At` for the corrected cell.
+4. The tolerance of the check of a CIF file: a length, as everywhere else?  It is 0.002 of each cell edge today.  Proposed: 0.01 Å, the length by which the same import already takes two sites for one (`kSameSiteAngstrom`).  The two are equal at an edge of 5 Å.  Shorter
+   cells are checked a little more loosely, longer ones more strictly.  A long cell whose file gives only three decimals can then warn where it did not; such a file already has trouble in the expansion, which uses the 0.01 Å.  Only the warning can change.
 
 **Order**: this design, then R2.
