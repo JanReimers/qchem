@@ -617,6 +617,7 @@ static StructureSymmetryPtr Detect(const rmat3_t& A, const std::vector<int>& spe
 const Symmetry::StructureSymmetryPtr& GetSymmetry(const std::vector<int>& moments={}, std::optional<double> tolLength={}) const;
 ```
 - The halving of the tolerance moves from `UnitCell.C` into the library, and there is one comparison, in bohr, for all three questions.
+  Since edbe6abfa `UnitCell.C` halves until `StructureSymmetry::Detect` accepts the list as well, and `ShubnikovOps` picks from that list: the behaviour is this design's, the place is not yet.
 - `SpaceGroup` becomes Internal.  The functions of point 4 go; the tests that use two of them as an independent check keep them as helpers of their own.
 - Finding and moving the atoms happen in one step, as ruled for `Detect`.
 
@@ -625,7 +626,7 @@ own, `OperationsOf(const StructureSymmetry&)`.  The importers of that module are
 and any of them could start to use it.
 
 **What could move a number.**  For a cell that is exactly symmetric, nothing: the same operations in the same order, and the tests on the vendored structures would show it.  Two cases can change, both near a symmetric geometry: a magnetic cell, whose
-search goes from a fraction to a length; and the warning on a CIF file, whose tolerance today is 0.002 of each component.  A run is snapped onto the exact geometry first, by default, so the first shows only with `snapToSymmetry` off.
+search goes from a fraction to a length (done, edbe6abfa); and the warning on a CIF file, whose tolerance today is 0.002 of each component.  A run is snapped onto the exact geometry first, by default, so the first shows only with `snapToSymmetry` off.
 
 **Cost.**  Twelve production files (eight in qcStructure, two in qcCalculation, `SymmetrizeMesh.C` and its `Imp`), none in qcBasisSet, no hub.  31 test files, most by a changed import or call.  Two landings: first `Detect` and its callers, then the class out of sight and the unused
 functions out.  An edit of `SpaceGroup` then recompiles a few files of qcSymmetry in place of 416.  The full tests, because the setup of every solid goes through it.

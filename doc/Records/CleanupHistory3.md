@@ -3091,3 +3091,19 @@ The live row, verbatim:
 Verdict: `src/MeshFactory` (qcMeshFactory) holds the maker's face, the factory and the invariant angular rules, above qcStructure, qcMesh and qcSymmetry.
 qcStructure links qcSymmetry only.  The averaging of multipoles went to qcSymmetry (M1), a mesh is asked for with a record of two groups in place of
 `SymmetrySource` (M2), and the files moved and were split by subject (M3).  The arrow qcMesh → qcSymmetry is the live row's remainder (M4).
+
+## A SOLID WITH AN ATOM A LITTLE OFF ITS SYMMETRIC PLACE STOPPED AT SETUP -- ✅ CLOSED 2026-12-31 (lane B, edbe6abfa)
+
+The live row (OpenWork 3C), verbatim:
+
+| [G3] **A +U run stops at setup when one atom is a few 1e-4 bohr off a symmetric place** (lane B, 2026-12-30, found while writing the `SpaceGroup` design) | MnO AFM-II, U = 4 eV on both Mn 3d, the first Mn moved by 3e-4 bohr, default settings: `IsotypicDecomposition: Tr(P_k P'_p) is not an integer -- the group is not a subgroup of the parent`.  The same with 1e-5 bohr and `snapToSymmetry` false; 5e-5, 1e-4 and 2e-4 passed there, and so does the exact cell.  The first site passes (group of 1 op, parent of 1), the second stops.  The cell's group is C1 there, and one operation is a subgroup of any group, so the PARENT list is no group: `Lattice_3D::SiteEnvironmentRotations` accepts operations one at a time within a tolerance, the fault that `UnitCell`'s halving of the tolerance mends for the space group.  The cause is read from the code, not traced.  No wrong number: it throws | print the second site's parent list and check that it is closed; then find it as `UnitCell` finds the space group, halving the tolerance until it is a group; gate: this cell at the seven displacements · `doc/SymmetryClientsPlan.md`, design 3 |
+
+Traced.  It was wider than the row says: a run WITHOUT +U and with default settings stopped too (`SnapToSpaceGroup: the detection and the snap disagree`), in 14 of 144 decks of MnO
+with one atom 3e-5 to 1e-4 bohr off.  One fault in four places: operations are accepted one at a time within a tolerance, and near a symmetric place such a list need not be a group.
+- `UnitCell`'s detection halved its tolerance until the operations closed, but took a translation that is nearly the lattice's for one of the lattice's; the atoms do not.  It asks `StructureSymmetry::Detect` too now.
+- `Lattice_3D::ShubnikovOps` made a search of its own, without halving.  It picks from the closed space group now.
+- `SiteEnvironmentRotations` had no group check (at 3e-4 bohr the second Mn got 46 of 48 operations, 88 products missing), and wanted each rotation orthogonal to 1e-6 although it was built
+  from atoms further off than that (at 1e-5 bohr the first Mn got 2 operations; its own group has 12).  It halves now, makes the group exact, and falls back to the site's own.
+
+What a user sees: the +U levels of a displaced site can have other names and another number, and the run says so (policy `HubbardParentGroup`).  With one U per manifold the energy does not
+notice: at one saved D, E_U(d) - E_U(0) = 3.15e-3 d^2 Ha at 3e-4 and 1e-2 bohr.  With a U per LEVEL (`Uirrep`, `alphaSlot`) a changed number of levels is refused by name.
