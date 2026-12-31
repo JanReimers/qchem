@@ -131,7 +131,12 @@ After the fixes: the 435 failed tests rerun 435/435 green with no trap.
 ## Second census, Release, on the cloud box (AMD Genoa, AVX-512), 2026-12-30
 
 The trap on in Release for the first time: long 66 of 66, short 3194 of 3200, no compared test moved.  Logs:
-`~/Code/qchem6-runs/cloud/20261230-190957/lane-g-nan-zero-b69298bac/`.  Panel and periodic have not run yet.
+`~/Code/qchem6-runs/cloud/20261230-190957/lane-g-nan-zero-b69298bac/`.  The local tiers below complete it.
+
+**Clean census, all tiers, janr2 (skylake), 2026-12-30**, trap on, after the census fixes and the merge of land190 (dd6f48d71):
+Release short 3214 of 3214 run (2 skipped, `Hardening`), 0 traps, 0 of 3173 compared tests moved against land190; Release panel | periodic
+33 of 33, 0 traps, 0 of 31 moved against `main-bd2baf769_panel4t.log`; RelChecked fast tier 2828 of 2828, 0 traps.  The long tier
+(66 of 66, 0 traps) ran on the cloud at b69298bac, before the fixes.
 
 | # | site | tests | class | what |
 |---|---|---|---|---|
