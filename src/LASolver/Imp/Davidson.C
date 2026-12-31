@@ -111,7 +111,7 @@ SolveDavidson(const LinearOperator<T>& A, const rvec_t* diagonal, const std::vec
             vec_t<T> res=AX[r]-T(theta[r])*X[r];
             sol.residuals[r]=Norm(res);
             rmax=std::max(rmax, sol.residuals[r]);
-            if (!std::isfinite(sol.residuals[r]) || !std::isfinite(theta[r])) rmax=std::numeric_limits<double>::quiet_NaN();
+            if (!std::isfinite(sol.residuals[r]) || !std::isfinite(theta[r])) rmax=std::numeric_limits<double>::infinity();   // not a number: no residual at all
         }
         if (p.observer) p.observer({sol.iterations, k, theta[0], rmax});
         if (!std::isfinite(rmax))

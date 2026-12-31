@@ -395,6 +395,21 @@ TEST(Gaussian94Reader, AFileWithNoLocatableBodyIsRefusedByName)
     catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find("cannot be located"), std::string::npos) << e.what(); }
 }
 
+// operator>> reads the word "nan" as a number, and leaves a 0 behind an unreadable one: both are refused, naming the field and the text.
+TEST(Gaussian94Reader, AnEntryThatIsNoNumberIsRefusedByName)
+{
+    auto why=[](const std::string& name, const std::string& block)
+    {
+        const auto f=Wrote(name, "BASIS=\"t\"\n H   0\n"+block+" ****\n");
+        try { (void)Count(f, 1); return std::string("ACCEPTED"); }
+        catch (const std::runtime_error& e) { return std::string(e.what()); }
+    };
+    EXPECT_NE(why("nan_exponent",    " S   1  1.00\n   nan   1.0\n").find("lists the exponent 'nan'"), std::string::npos);
+    EXPECT_NE(why("nan_coefficient", " S   2  1.00\n   2.0   1.0\n   1.0   nan\n").find("lists the contraction coefficient 'nan'"), std::string::npos);
+    EXPECT_NE(why("fortran_exponent"," S   1  1.00\n   1.0D+00   1.0\n").find("lists the exponent '1.0D+00'"), std::string::npos);
+    EXPECT_EQ(why("clean",           " S   2  1.00\n   2.0   1.0\n   1.0   0.5\n"), "ACCEPTED");
+}
+
 TEST(Gaussian94Reader, EveryShippedFileReadsEveryBlockItHolds)
 {
     for (const std::string& name : BasisNames())

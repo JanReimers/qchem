@@ -10,6 +10,7 @@ digraph qcCommon {
   "qchem.Json" [URL="\ref Json_usage", label="Json", tooltip="qchem.Json"];
   "qchem.Outcome" [URL="\ref Outcome_usage", label="Outcome", tooltip="qchem.Outcome"];
   "qchem.Parallel" [URL="\ref Parallel_usage", label="Parallel", tooltip="qchem.Parallel"];
+  "qchem.ParseNumber" [URL="\ref ParseNumber_usage", label="ParseNumber", tooltip="qchem.ParseNumber"];
   "qchem.PeriodicTable" [URL="\ref PeriodicTable_usage", label="PeriodicTable", tooltip="qchem.PeriodicTable"];
   "qchem.Reporting" [URL="\ref Reporting_usage", label="Reporting", tooltip="qchem.Reporting"];
   "qchem.Reporting.Render" [URL="\ref ReportingRender_usage", label="Reporting.Render", tooltip="qchem.Reporting.Render"];

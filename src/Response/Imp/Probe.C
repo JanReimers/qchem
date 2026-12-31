@@ -151,8 +151,8 @@ std::ostream& ChannelResponse::Write(std::ostream& os, double perUnit, const std
     os << "[chi0] independent-particle channel response, q-mesh " << Nq.x << "x" << Nq.y << "x" << Nq.z
        << ", " << nch << " channels, unit " << unitName << "; response gap "
        << std::setprecision(6) << gap << " Ha (eigenvalue noise ";
-    if (isfinite(noise)) os << noise << " Ha"; else os << "UNMEASURED";
-    if (isfinite(gap) && gap>0 && isfinite(noise)) os << ", chi0 relative bound " << std::setprecision(2) << noise/gap;
+    if (noise) os << *noise << " Ha"; else os << "UNMEASURED";
+    if (isfinite(gap) && gap>0 && noise) os << ", chi0 relative bound " << std::setprecision(2) << *noise/gap;
     os << ")\n";
     for (size_t iq=0;iq<q.size();iq++)
     {

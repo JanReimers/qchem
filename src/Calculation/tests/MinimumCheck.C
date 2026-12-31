@@ -68,9 +68,9 @@ TEST(MinimumCheck, APositiveDefiniteHessianIsAMinimumWithItsLowestEigenvalue)
     const DenseOperator H(A);
     const auto r=policy::JudgeMinimum(H, Diagonal(A));
     EXPECT_EQ(r.verdict, V::Minimum);
-    EXPECT_NEAR(r.lambda, 0.3, 1e-6) << "the residual tolerance 1e-4 gives the eigenvalue to ~ r^2 / gap";
-    EXPECT_LE(r.residual, policy::MinimumCheckParams{}.residualTol);
-    EXPECT_LT(r.asymmetry, 1e-12);
+    EXPECT_NEAR(r.lambda.value(), 0.3, 1e-6) << "the residual tolerance 1e-4 gives the eigenvalue to ~ r^2 / gap";
+    EXPECT_LE(r.residual.value(), policy::MinimumCheckParams{}.residualTol);
+    EXPECT_LT(r.asymmetry.value(), 1e-12);
 }
 
 TEST(MinimumCheck, OneNegativeEigenvalueIsASaddle)
@@ -80,8 +80,8 @@ TEST(MinimumCheck, OneNegativeEigenvalueIsASaddle)
     const DenseOperator H(A);
     const auto r=policy::JudgeMinimum(H, Diagonal(A));
     EXPECT_EQ(r.verdict, V::Saddle);
-    EXPECT_LT(r.lambda, 0.0);
-    EXPECT_GE(r.lambda, -0.4-1e-12) << "a Ritz value never lies below the lowest eigenvalue (Courant-Fischer)";
+    EXPECT_LT(r.lambda.value(), 0.0);
+    EXPECT_GE(r.lambda.value(), -0.4-1e-12) << "a Ritz value never lies below the lowest eigenvalue (Courant-Fischer)";
     EXPECT_EQ(r.lowest.size(), 60u);
 }
 
@@ -97,8 +97,8 @@ TEST(MinimumCheck, ASaddlesDirectionIsResolvedAfterItsVerdictAndAFailedStepNames
     const auto resolved=policy::JudgeMinimum(H, Diagonal(A), {.directionRatio=c});
     ASSERT_EQ(first.verdict, V::Saddle);
     ASSERT_EQ(resolved.verdict, V::Saddle);
-    ASSERT_GT(first.residual, c*std::abs(first.lambda)) << "the model must start unresolved, or this test shows nothing";
-    EXPECT_LE(resolved.residual, c*std::abs(resolved.lambda));
+    ASSERT_GT(first.residual.value(), c*std::abs(first.lambda.value())) << "the model must start unresolved, or this test shows nothing";
+    EXPECT_LE(resolved.residual.value(), c*std::abs(resolved.lambda.value()));
     EXPECT_EQ(resolved.verdictApplications, first.applications);
     EXPECT_GT(resolved.applications, first.applications);
 
@@ -125,7 +125,7 @@ TEST(MinimumCheck, AnAsymmetryComparableToLambdaMinIsUnreliable)
     for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<i;j++) { const double s=0.02*u(g); A(i,j)+=s; A(j,i)-=s; }
     const DenseOperator H(A);
     const auto r=policy::JudgeMinimum(H, Diagonal(A));
-    EXPECT_EQ(r.verdict, V::Unreliable) << "lambda " << r.lambda << " asymmetry " << r.asymmetry;
+    EXPECT_EQ(r.verdict, V::Unreliable) << "lambda " << r.lambda.value() << " asymmetry " << r.asymmetry.value();
 }
 
 TEST(MinimumCheck, NoRotationIsTriviallyAMinimum)
@@ -149,8 +149,8 @@ TEST(MinimumCheck, ALowerRootInASectorTheSmallestGapDoesNotReachIsStillFound)
     for (size_t i=6;i<n;i++) for (size_t j=6;j<n;j++) if (i!=j) A(i,j)=-0.2;   // ... strongly coupled: its lowest eigenvalue is < 0
     const DenseOperator H(A);
     const auto r=policy::JudgeMinimum(H, Diagonal(A));
-    EXPECT_EQ(r.verdict, V::Saddle) << "lambda " << r.lambda;
-    EXPECT_LT(r.lambda, 0.0);
+    EXPECT_EQ(r.verdict, V::Saddle) << "lambda " << r.lambda.value();
+    EXPECT_LT(r.lambda.value(), 0.0);
 }
 
 // A HEAVY ATOM'S HESSIAN: its steep-core rotations have gaps up to 1e7 Ha (Xe LDA, SG High: 0.33 to 1.6e7).  The start vector must not hold them at
@@ -173,18 +173,17 @@ TEST(MinimumCheck, SteepCoreRotationsDoNotSpendTheApplications)
         const auto r=policy::JudgeMinimum(H, Diagonal(A));
         EXPECT_EQ(r.verdict, w[0]<0.0 ? V::Saddle : V::Minimum) << "coupling " << coupling << ", the odd sector's lowest root " << w[0] << "; " << r.detail;
         EXPECT_LE(r.applications, 25u) << "coupling " << coupling;
-        std::cout << "[steep core] coupling " << coupling << " odd sector " << w[0] << " lambda " << r.lambda << " applications " << r.applications << std::endl;
+        std::cout << "[steep core] coupling " << coupling << " odd sector " << w[0] << " lambda " << r.lambda.value() << " applications " << r.applications << std::endl;
     }
 }
 
-// THE SOLID'S SCREEN (M6): checked below the calibrated gap or on a held frontier at any gap; an unread gap is checked, never screened out.
+// THE SOLID'S SCREEN (M6): checked below the calibrated gap or on a held frontier at any gap.
 TEST(MinimumCheck, TheSolidScreenChecksASmallGapOrAHeldFrontierAndClearsAWideGap)
 {
     const double L=policy::kMinimumCheckGapLevel;
     EXPECT_TRUE (policy::ScreenMinimumCheck(0.5*L, false).check);
     EXPECT_FALSE(policy::ScreenMinimumCheck(2.0*L, false).check);
     EXPECT_TRUE (policy::ScreenMinimumCheck(2.0*L, true).check)  << "a held degenerate frontier's gap is an artefact of the fill";
-    EXPECT_TRUE (policy::ScreenMinimumCheck(std::numeric_limits<double>::quiet_NaN(), false).check);
     EXPECT_EQ(policy::ScreenMinimumCheck(2.0*L, false).level, L);
 }
 
@@ -233,15 +232,15 @@ TEST(MinimumCheck, AnEigenvalueWithinTheMarginIsFlatAndOneOutsideItKeepsItsVerdi
     for (double lambda : {0.3*m, -0.3*m, 0.0})
     {
         const auto r=judge(lambda, m);
-        EXPECT_EQ(r.verdict, V::Flat) << "lambda " << lambda << " read " << r.lambda;
-        EXPECT_LE(r.residual, m) << "zero to within the margin is a statement about a RESOLVED root";
-        EXPECT_NEAR(r.lambda, lambda, m);
+        EXPECT_EQ(r.verdict, V::Flat) << "lambda " << lambda << " read " << r.lambda.value();
+        EXPECT_LE(r.residual.value(), m) << "zero to within the margin is a statement about a RESOLVED root";
+        EXPECT_NEAR(r.lambda.value(), lambda, m);
         EXPECT_EQ(r.margin, m);
     }
     EXPECT_EQ(judge(-3.0*m, m).verdict, V::Saddle);
     EXPECT_EQ(judge( 5.0*m, m).verdict, V::Minimum);
-    const auto unmeasured=judge(-0.3*m, std::numeric_limits<double>::quiet_NaN());
-    EXPECT_NE(unmeasured.verdict, V::Flat) << "an unmeasured [F,D] gives no margin, so nothing can be called flat";
+    const auto unmeasured=judge(-0.3*m, 0.0);
+    EXPECT_NE(unmeasured.verdict, V::Flat) << "with no margin nothing can be called flat";
     EXPECT_EQ(unmeasured.margin, 0.0);
 }
 

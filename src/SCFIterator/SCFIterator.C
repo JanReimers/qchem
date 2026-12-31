@@ -115,7 +115,7 @@ struct IterationCell
     enum class Scale { Linear, Log };      //!< how a plot shows it: Log for a convergence measure (its |value|)
     std::string           title;           //!< the header label ("Etotal", "[F,D]", "Δρ", "ρ_mix", "m_site", ...)
     std::optional<double> tolerance;       //!< the gate shown as "(1e-07)" under the label; absent for a column that gates nothing
-    double                value;           //!< the number plotted -- NaN when the cell has none (a "----", a blank cfg)
+    std::optional<double> value;           //!< the number plotted -- absent when the cell has none (a "----", a blank cfg)
     std::string           text;            //!< the cell exactly as the console prints it, padding stripped (flags, tags kept)
     Scale                 scale = Scale::Linear;
     //! One of the SCF's CONVERGENCE GATES ([F,D], Δρ, ΔE/E, a stated Δ[F,D], the virial where it holds), whether or not the run
@@ -130,7 +130,7 @@ struct GateReading
 {
     std::string           title;       //!< the column's title ("[F,D]", "Δρ", "ΔE/E", ...)
     std::optional<double> threshold;   //!< the gate; absent = this gate is OFF for the run
-    double                last;        //!< |value| at this iteration; NaN when the cell has none
+    std::optional<double> last;        //!< |value| at this iteration; absent when the cell has none
     //! |value| < threshold, the iterator's own test; absent when the gate is off or the cell has no number.
     std::optional<bool>   met;
 };
@@ -147,7 +147,7 @@ struct ReturnedFD
     //! What the row itself read, before its step.  Absent when the row had already measured the state it made (an exact resume's first row,
     //! a row whose accelerator computed none): then nothing was built twice.
     std::optional<double> rowFD;
-    bool Met() const {return fd<gate;}   //!< false on a NaN: not measured is never met
+    bool Met() const {return fd<gate;}   
 };
 
 //! \brief ONE SCF ITERATION AS THE TRACE SHOWS IT (2026-10-31, OpenWork "The SCF iteration row has two homes"): the cells of
@@ -174,9 +174,9 @@ struct IterationRow
     //! report fields ride on \c eb: the integrated site moments (\c eb.charge.siteMoments) and which rho XC was served from
     //! (\c eb.charge.xcRho), once \c scf.siteMoments and \c scf.xcRhoRoutes.
     qchem::WaveFunction::BasisUsage usage;
-    //! The value of the cell titled \a title, NaN when this layout has no such column -- for a caller that consumes one
+    //! The value of the cell titled \a title, absent when this layout has no such column or the cell has no number -- for a caller that consumes one
     //! number by NAME (the facade's detectors read "[F,D]" and "Δρ"; the density column's title is \c tHamiltonian::DeltaRhoLabel).
-    double ValueOf(std::string_view title) const;
+    std::optional<double> ValueOf(std::string_view title) const;
     //! Every gated cell with its value, its gate and whether it was met, in display order: "[F,D] 2.42e-04 > 1.00e-05 (missed),
     //! Δρ 3.01e-05 < 1.00e-04 (met)" -- what a run that stopped on this row still lacked, in the console's own titles (a
     //! facade's failure message reads it).  "no gated column" when the layout gates nothing.
@@ -214,14 +214,14 @@ struct IterationTrace
     const char* mixTag;      //!< ρ_mix identity: "Lin"/"Ker"/"Pul"
     const char* accelTag;    //!< the accelerator that PRODUCED this iterate ("DIIS"/"GDM"), "----" when none did (a plain or mixed step)
     int    accelCount;       //!< accel number (DIIS projection depth; 0 when not meaningful)
-    double accelMinSV;       //!< DIIS conditioning: smallest singular value of the bordered B (NaN if none)
-    double FD;               //!< [F,D]: THE STOP MEASURE [F,D]_occ (SCFAccelerators::OccupiedNorm; OpenWork row 386)
-    double dFD;              //!< Δ[F,D]max = [F,D]max − [F,D]max_old (the MinDeltaFD stagnation gate's measure; OpenWork row 386)
+    std::optional<double> accelMinSV;       //!< DIIS conditioning: smallest singular value of the bordered B (absent: no history)
+    std::optional<double> FD;    //!< [F,D]: THE STOP MEASURE [F,D]_occ (SCFAccelerators::OccupiedNorm; OpenWork row 386); absent: not measured
+    std::optional<double> dFD;   //!< Δ[F,D]max = [F,D]max − [F,D]max_old (the MinDeltaFD stagnation gate's measure; OpenWork row 386)
     double dRho;             //!< the density change per electron, \c tHamiltonian::DeltaRho
     double dE;               //!< relative total-energy change ΔE/|E|
     size_t idealVirial;      //!< 2 (non-relativistic) or 1 (relativistic): the virial column shows GetVirial()+idealVirial
     bool   configChanged;    //!< did the occupied configuration change since the previous iteration? (the cfg '*')
-    double lineT=std::numeric_limits<double>::quiet_NaN();   //!< the geodesic step's t (fraction of the model step); NaN off a geodesic
+    std::optional<double> lineT;   //!< the geodesic step's t (fraction of the model step); absent off a geodesic
     bool   lineFallback=false;   //!< the line minimum's safeguard fired: the halving t was kept (the t_ls cell's 'h')
     bool   lineSearch;       //!< a committed GEODESIC step (GDM/OT) produced this iterate: NO density mixing -> ρ_mix shows "----"
                              //!< (a direct-min iteration that fell back to a mixed step is false: it mixed)
@@ -236,15 +236,15 @@ struct IterationTrace
     double order=0;                  //!< the signed max-|μ| site moment
     bool   energyIsTaylor=false;     //!< eb's total is the first-order E_T, not E_KS[D_out] (\c IterationRow::energyIsTaylor)
     bool   lineOnFloor=false;    //!< [F,D] judged the step (GDM's floor path, t in (0, GDMMaxFloorT]); else E did (t in (0, 1]) -- the t_ls cell's 'f'
-    // The nnW column (TraceColumns::nearNull): the largest near-null weight of a frontier orbital (HOMO, LUMO, every hole orbital), NaN
+    // The nnW column (TraceColumns::nearNull): the largest near-null weight of a frontier orbital (HOMO, LUMO, every hole orbital), absent
     // when the column is off; nnHole = a hole orbital's weight is over kNearNullHoleWeight (the cell's 'n').
-    double nnW=std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> nnW;
     bool   nnHole=false;
-    double FDmax=std::numeric_limits<double>::quiet_NaN();   //!< the worst block's [F,D] (the accelerators' measure; the "[F,D]max" column)
-    // The λmin column (TraceColumns::lambdaMin, MinimumCheckPlan M3b): the lowest eigenvalue of THIS iterate's orbital Hessian, NaN when the
+    std::optional<double> FDmax;   //!< the worst block's [F,D] (the accelerators' measure; the "[F,D]max" column)
+    // The λmin column (TraceColumns::lambdaMin, MinimumCheckPlan M3b): the lowest eigenvalue of THIS iterate's orbital Hessian, absent when the
     // column is off; lambdaMinLoose = Davidson did not reach its residual in the applications allowed (the value is then its last Ritz
     // value, an upper bound on λ_min; the cell's '~').
-    double lambdaMin=std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> lambdaMin;
     bool   lambdaMinLoose=false;
 };
 
@@ -267,9 +267,9 @@ struct ColumnData
     //! The per-iteration cell.  A callable rather than a field so the value comes from the SAME list as the
     //! label: a parallel "write the row" path is exactly what let the two drift apart before.
     std::function<void(std::ostream&, const IterationTrace&)> value;
-    //! The cell's NUMBER (the \c IterationCell::value an observer plots), from the same trace -- NaN-returning where the text
+    //! The cell's NUMBER (the \c IterationCell::value an observer plots), from the same trace -- absent where the text
     //! is a "----".  Beside the text writer, so the number cannot come from a parallel path either.
-    std::function<double(const IterationTrace&)> number;
+    std::function<std::optional<double>(const IterationTrace&)> number;
     IterationCell::Scale scale = IterationCell::Scale::Linear;   //!< Log for a convergence measure
     bool gate = false;   //!< a convergence gate's column, on or off (\c IterationCell::gate)
     bool onConsole = true;   //!< false: too much for the console's row; the observer's row and the run report carry it (the error/epsilon columns)
@@ -322,7 +322,7 @@ struct TraceColumns
     //! convergence a NEGATIVE value is normal (a walk crosses negative curvature), so nothing reads it: no gate, no verdict.
     struct LambdaMinCell
     {
-        double value=std::numeric_limits<double>::quiet_NaN();   //!< the lowest Ritz value (Hartree); NaN: the probe could not answer
+        std::optional<double> value;                             //!< the lowest Ritz value (Hartree); absent: the probe could not answer
         bool   converged=false;                                  //!< its residual met the probe's tolerance
     };
     std::function<LambdaMinCell()> lambdaMin;
@@ -713,7 +713,7 @@ private:
     std::optional<SCFAccelerators::FDFloor> itsFDFloorAtStop;   //!< \c FDFloorAtStop: reset by every Iterate
     std::optional<SCFAccelerators::FDFloor> itsLastFDFloor;     //!< the last floor measured in this Iterate (the cap message names it)
     bool itsContractionFloorSaid=false;                          //!< this Iterate printed the J/K indicative-floor line already
-    double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)
+    std::optional<double> itsLineT;   //!< that geodesic's t (absent when none was committed)
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
     bool            itsLineOnFloor=false;     //!< ...and whether [F,D] judged it (the floor path), not E
     EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate

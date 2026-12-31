@@ -80,10 +80,10 @@ export namespace qchem
     //! The variational FLOOR for a recipe's (element, PP, charge state): the SAME pseudo-atom run in a large
     //! accuracy-pool Gaussian basis (\c BasisSetAccuracy::High) -- the ~complete-basis energy this PP can reach.
     //! A recipe's window is judged by how close its energy sits to this floor (the gap is the incompleteness).
-    //! Returns NaN if the reference SCF fails (e.g. pool ill-conditioning for that element).  Only \c element,
+    //! Absent if the reference SCF fails (e.g. pool ill-conditioning for that element).  Only \c element,
     //! \c Zion, \c electrons and \c functional of the recipe are used (the \c exponentSets are ignored -- the pool
     //! basis is used instead).
-    double GenerateFloorEnergy(const ValenceBasisRecipe&);
+    std::optional<double> GenerateFloorEnergy(const ValenceBasisRecipe&);
 
     //! A seed valence DENSITY generated from the SAME offline pseudo-atom SCF as the basis -- one tool, two
     //! products.  The spherical \f$\rho(r)\f$ is sampled on a log radial mesh into a library entry (the schema of

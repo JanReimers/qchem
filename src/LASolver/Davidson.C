@@ -98,7 +98,7 @@ template <class T> struct DavidsonSolution
 //! WHY a solve did not finish.  It carries the residual reached, so the caller can report how far off it was.
 struct DavidsonFailure
 {
-    double      residual=0.0;
+    double      residual=0.0;     //!< +inf when a Ritz value or a residual was not finite
     size_t      iterations=0;
     std::string detail;
 };

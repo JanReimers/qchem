@@ -1,6 +1,7 @@
 // File: BasisSet/Gaussian/Point/Readers/Imp/Gaussian94Import.C  The translator itself (see the interface for what it rewrites).
 module qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;
 import std.compat;
+import qchem.ParseNumber;
 import qchem.PeriodicTable;
 
 namespace qchem::BasisSet::Gaussian
@@ -21,9 +22,7 @@ std::vector<std::string> Tokens(const std::string& line)
 bool CNumber(std::string s, std::string& out)
 {
     for (char& c : s) if (c=='D' || c=='d') c='E';
-    char* end=nullptr;
-    (void)std::strtod(s.c_str(), &end);
-    if (s.empty() || end!=s.c_str()+s.size()) return false;
+    if (!qchem::ParseNumber(s)) return false;
     out=s;
     return true;
 }
@@ -141,7 +140,7 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
             if (*end || n<=0) return O::Fail("element "+sym+": primitive count '"+h[1]+"'"+where(i));
             std::string scale;
             if (!CNumber(h[2], scale)) return O::Fail("element "+sym+": scale factor '"+h[2]+"'"+where(i));
-            if (std::abs(std::strtod(scale.c_str(), nullptr)-1.0)>1e-12)
+            if (std::abs(*qchem::ParseNumber(scale)-1.0)>1e-12)
                 return O::Fail("element "+sym+": an ExponentSet scale factor of "+h[2]+where(i)+" (the library reads unscaled exponents only)");
             ++i;
             for (long k=0; k<n; ++k, ++i)

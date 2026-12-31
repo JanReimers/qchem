@@ -134,6 +134,7 @@ TEST(CrystalFiles, WhatAnEntryCannotRepresentIsRefusedByName)
             CF::Format::CIF, "lists no symmetry operations");
     refused(std::string(kRocksaltHead)+kFccOps+atoms+"Mg1 0 0 0 1\nO1 0.0001 0 0 1\n", CF::Format::CIF, "fall on one point");
     refused("Si\n1.0\n0 2.7 2.7\n2.7 0 2.7\n2.7 2.7 0\n2\nDirect\n0 0 0\n0.25 0.25 0.25\n", CF::Format::POSCAR, "VASP 4 POSCAR names no species");
+    refused(std::string(kRocksaltHead)+kFccOps+atoms+"Mg1 0 0 0 1\nO1 0.5 nan 0.5 1\n", CF::Format::CIF, "is not a number: 'nan'");   // stod reads the word
     refused("2\nwater\nO 0 0 0\nH 0 0 1\n", CF::Format::ExtendedXYZ, "a plain xyz is a MOLECULE");
     refused("1\nLattice=\"3 0 0 0 3 0 0 0 20\" pbc=\"T T F\"\nC 0 0 0\n", CF::Format::ExtendedXYZ, "a slab or a wire cannot be one");
     EXPECT_THROW(CF::FormatOf("structure.pdb"), std::invalid_argument);

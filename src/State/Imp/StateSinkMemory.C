@@ -173,6 +173,12 @@ double MemoryStateSource::AttrReal(const std::string& name) const
     if (a.kind==MemoryAttr::Kind::String) Fail("AttrReal", name, "is a string");
     return a.kind==MemoryAttr::Kind::Int ? double(a.i) : a.x;
 }
+std::optional<double> MemoryStateSource::AttrMeasured(const std::string& name) const
+{
+    if (!HasAttr(name)) return std::nullopt;
+    const double x=AttrReal(name);
+    return std::isnan(x) ? std::nullopt : std::optional<double>(x);
+}
 std::int64_t MemoryStateSource::AttrInt(const std::string& name) const
 {
     const MemoryAttr& a=AttrOf(*itsNode, name, "AttrInt");

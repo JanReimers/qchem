@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <nlohmann/json.hpp>
 
+import qchem.ParseNumber;
 import qchem.AtomCalculation;             // AtomCalculation, RunOptions, AtomType, BasisSetAccuracy, Model, SpinGroup
 import qchem.MoleculeCalculation;                 // MoleculeCalculation, RunOptions, AcceleratorOptions (the MOLECULAR facade)
 import qchem.Structure;                    // Molecule, Atom (build a molecular geometry)
@@ -278,36 +279,36 @@ static int Main(int argc, char** argv)
         else if (a=="--acc")     acc=need(i);
         else if (a=="--accel")   accel=need(i);
         else if (a=="--maxiter") maxiter=std::stoi(need(i));
-        else if (a=="--floor")   aopts.ladder.floor   =std::stod(need(i));
-        else if (a=="--ethresh") aopts.ladder.eThresh =std::stod(need(i));
+        else if (a=="--floor")   aopts.ladder.floor   =qchem::StatedNumber(need(i), "--floor");
+        else if (a=="--ethresh") aopts.ladder.eThresh =qchem::StatedNumber(need(i), "--ethresh");
         else if (a=="--stall")   aopts.ladder.stall   =std::stoi(need(i));
-        else if (a=="--switchat")aopts.ladder.switchAt=std::stod(need(i));
-        else if (a=="--trust")   { aopts.gdm.trust=std::stod(need(i)); aopts.ladder.gdm.trust=aopts.gdm.trust; }   // both: standalone GDM and the Ladder rung
-        else if (a=="--engageBelowFD") aopts.diis.engageBelowFD=std::stod(need(i));   // the standalone GDM gate follows it (unstated)
+        else if (a=="--switchat")aopts.ladder.switchAt=qchem::StatedNumber(need(i), "--switchat");
+        else if (a=="--trust")   { aopts.gdm.trust=qchem::StatedNumber(need(i), "--trust"); aopts.ladder.gdm.trust=aopts.gdm.trust; }   // both: standalone GDM and the Ladder rung
+        else if (a=="--engageBelowFD") aopts.diis.engageBelowFD=qchem::StatedNumber(need(i), "--engageBelowFD");   // the standalone GDM gate follows it (unstated)
         else if (a=="--emax")    { std::cerr<<"scfrun: --emax is retired (it was the [F,D] gate, never an energy): use --engageBelowFD"<<std::endl; return 1; }
         else if (a=="--nproj")   aopts.diis.nProj=(size_t)std::stoi(need(i));
-        else if (a=="--minfd")   minfd=std::stod(need(i));
-        else if (a=="--minde")   minde=std::stod(need(i));
-        else if (a=="--virial")  virial=std::stod(need(i));
-        else if (a=="--minro")   minro=std::stod(need(i));
-        else if (a=="--relax")   relax=std::stod(need(i));
-        else if (a=="--merge")   mergetol=std::stod(need(i));
+        else if (a=="--minfd")   minfd=qchem::StatedNumber(need(i), "--minfd");
+        else if (a=="--minde")   minde=qchem::StatedNumber(need(i), "--minde");
+        else if (a=="--virial")  virial=qchem::StatedNumber(need(i), "--virial");
+        else if (a=="--minro")   minro=qchem::StatedNumber(need(i), "--minro");
+        else if (a=="--relax")   relax=qchem::StatedNumber(need(i), "--relax");
+        else if (a=="--merge")   mergetol=qchem::StatedNumber(need(i), "--merge");
         else if (a=="--mom")     useMOM=true;
         else if (a=="--sym")     sym=true;
         else if (a=="--momstart")momStart=std::stoi(need(i));
-        else if (a=="--kerker")  kerkerG0=std::stod(need(i));
+        else if (a=="--kerker")  kerkerG0=qchem::StatedNumber(need(i), "--kerker");
         else if (a=="--pulay")   pulayDepth=std::stoi(need(i));
         else if (a=="--pulaystart")pulayStart=std::stoi(need(i));
-        else if (a=="--alpha")   alpha=std::stod(need(i));
+        else if (a=="--alpha")   alpha=qchem::StatedNumber(need(i), "--alpha");
         else if (a=="--out")     out=need(i);
-        else if (a=="--rmin")    rmin=std::stod(need(i));
-        else if (a=="--rmax")    rmax=std::stod(need(i));
+        else if (a=="--rmin")    rmin=qchem::StatedNumber(need(i), "--rmin");
+        else if (a=="--rmax")    rmax=qchem::StatedNumber(need(i), "--rmax");
         else if (a=="--ngrid")   ngrid=std::stoi(need(i));
         else if (a=="--valence") valence=std::stoi(need(i));
         else if (a=="--nradial") xcNRadial=std::stoi(need(i));
         else if (a=="--radial")  xcRadial=need(i);
-        else if (a=="--de2alpha")de2Alpha=std::stod(need(i));
-        else if (a=="--de2rmax") de2RMax=std::stod(need(i));
+        else if (a=="--de2alpha")de2Alpha=qchem::StatedNumber(need(i), "--de2alpha");
+        else if (a=="--de2rmax") de2RMax=qchem::StatedNumber(need(i), "--de2rmax");
         else if (a=="--coulomb") coulombFit=need(i);
         else if (a=="--hnradial")hNRadial=std::stoi(need(i));
         else if (a=="--hlmax")   hLMax=std::stoi(need(i));

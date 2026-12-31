@@ -56,6 +56,25 @@ module hands it the crash note at import, and records nothing when it finds the 
 process's stderr; a death without them (SIGKILL when memory runs out, a segfault) is reported by its signal and its last lines.
 Gates: `Pybind.FatalNaNTrap`; the GUI's `tests/test_worker.py` (a trap, a SIGKILL, a Stop and "End now" in mid-run: the session goes on).
 
+## The two doors a NaN could still use (closed 2026-12-31, branch `lane-g-nan-markers`)
+
+The trap sees a NaN that is MADE.  It does not see one that arrives ready-made, and arithmetic on that one is silent.  So:
+
+- **No NaN marker.**  "Not measured" is an empty `std::optional`: the SCF trace's cells, the accelerator's SV and [F,D] readings, the
+  chemical potential, gaps, the minimum check's readings, valgen's floor energy, the saved state's `commutator` / `densityChange` (written
+  only when measured), and the Python cells (`None`).  A Davidson failure's residual is +inf, which compares.
+- **Every reader refuses one by name.**
+
+| door | what lets a NaN in | the refusal |
+|---|---|---|
+| JSON (deck, potentials, seeds, structures) | nothing: JSON has no NaN, and nlohmann refuses 1e999 and null-as-number | `Deck.JSONTextHoldsNoNaNAndNoOverflow` states it |
+| basis files, crystal files, command-line numbers | libc++'s `stod`, `strtod` and `>>` read the word "nan" | `qchem.ParseNumber` |
+| HDF5 states | any stored double | `HDF5::Group::ReadReal` / `ReadComplex` / `AttrReal` throw with file, dataset and element; `AttrMeasured` reads an old file's NaN as "not measured" |
+| Python arguments | any double argument | `check_number` in the binding: ValueError naming the argument (option dicts travel as JSON) |
+
+**`NanMax` / `NanMin` are redundant** under this rule: no NaN can reach them, and a plain `std::max` on one would trap in the comparison.
+They cost nothing and are kept; retiring them is a separate choice.
+
 ## What proves it (every tree, no skips)
 
 - `FPTrapAudit.EveryProgramIsArmed`: every executable is started with `FPTrapCanary` preloaded, which replaces its `main` by a 0/0 on the

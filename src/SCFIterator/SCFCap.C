@@ -30,7 +30,7 @@ struct SCFCapHit
 {
     std::size_t nMaxIter=0;          //!< the cap it ended at
     double      dRhoPerElectron=0;   //!< the last iterate's drho/N
-    double      fd=0;                //!< the last iterate's [F,D]
+    std::optional<double> fd;        //!< the last iterate's [F,D]; absent: not measured
     double      energy=0;            //!< the last iterate's total energy (Ha)
     std::string what;                //!< the one-line report (the run's label, the cap, the residuals against their gates)
 };

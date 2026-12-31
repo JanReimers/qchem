@@ -37,9 +37,9 @@ struct MinimumCheckReading
         Undecided     //!< the applications allowed ended before λ_min was told from zero, or resolved to the margin
     };
     Verdict     verdict=Verdict::Undecided;
-    double      lambda=std::numeric_limits<double>::quiet_NaN();     //!< the lowest Ritz value (Hartree, scaled rotations y = sqrt(w) κ)
-    double      residual=std::numeric_limits<double>::quiet_NaN();   //!< its residual norm
-    double      asymmetry=std::numeric_limits<double>::quiet_NaN();  //!< ‖(G - G†)/2‖_F on Davidson's last subspace
+    std::optional<double> lambda;     //!< the lowest Ritz value (Hartree, scaled rotations y = sqrt(w) κ); absent when Davidson failed
+    std::optional<double> residual;   //!< its residual norm
+    std::optional<double> asymmetry;  //!< ‖(G - G†)/2‖_F on Davidson's last subspace; absent when Davidson failed
     double      margin=0.0;       //!< |λ_min| below this is not told from zero (\c ZeroModeMargin; 0: none was given)
     size_t      dimension=0;      //!< the number of rotations checked
     size_t      applications=0;   //!< Hessian applications (one induced-Fock build each)
@@ -64,7 +64,7 @@ struct MinimumCheckParams
     double unreliableRatio=0.1;
     size_t maxApplications=60;
     double directionRatio =std::numeric_limits<double>::infinity();
-    double zeroMargin     =0.0;   //!< \c ZeroModeMargin of the state's [F,D]; 0 (or NaN, unmeasured): no Flat verdict, the bare sign decides
+    double zeroMargin     =0.0;   //!< \c ZeroModeMargin of the state's [F,D]; 0: no Flat verdict, the bare sign decides
     //! M4's SAFETY cap (user ruling 2026-12-20: "2 kicks per stage", like NMaxIter a net, never the recipe): steps off an internal saddle
     //! per stage.  A run that is still on a saddle after them says so (\c ReportSaddleKickCap).
     size_t maxKicks       =2;
@@ -131,7 +131,7 @@ MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response:
 //! by integers at the first fill, policy DegenerateIntegerFill), where the gap is an artefact of the fill.
 struct MinimumCheckScreen
 {
-    double minGap=std::numeric_limits<double>::quiet_NaN();   //!< the smallest ε_a - ε_i over the rotations that move charge (Ha)
+    double minGap=0.0;                                         //!< the smallest ε_a - ε_i over the rotations that move charge (Ha)
     double level=0.0;                                          //!< the calibration it was screened against (Ha)
     bool   heldFrontier=false;                                 //!< a degenerate level was split by integers at the first fill
     bool   check=false;                                        //!< run the Hessian

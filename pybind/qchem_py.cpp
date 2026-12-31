@@ -30,7 +30,7 @@ struct qcb_sink
 
 namespace {
 
-//! on_iteration(iteration, energy, cells): cells is a list of (title, value, text, tolerance | None, "log" | "linear"),
+//! on_iteration(iteration, energy, cells): cells is a list of (title, value | None, text, tolerance | None, "log" | "linear"),
 //! one per console column in display order -- generic, so a column the lib adds needs no change here.  An exception the
 //! callable raises STOPS the SCF (the GUI's Stop button raises one) and is re-raised to the caller once the solve unwinds.
 int step_trampoline(qcb_sink* s, const qcb_row* r)
@@ -43,8 +43,8 @@ int step_trampoline(qcb_sink* s, const qcb_row* r)
         for (int k = 0; k < r->ncells; ++k)
         {
             const qcb_cell& c = r->cells[k];
-            cells.append(nb::make_tuple(nb::str(c.title), c.value, nb::str(c.text),
-                                        c.tolerance == c.tolerance ? nb::object(nb::float_(c.tolerance)) : nb::none(),
+            cells.append(nb::make_tuple(nb::str(c.title), c.hasValue ? nb::object(nb::float_(c.value)) : nb::none(), nb::str(c.text),
+                                        c.hasTolerance ? nb::object(nb::float_(c.tolerance)) : nb::none(),
                                         c.logScale ? "log" : "linear"));
         }
         s->fn(r->iteration, r->energy, cells);
@@ -73,11 +73,23 @@ nb::dict grid_dict(const char* key, nb::ndarray<nb::numpy, double> arr, const do
 
 constexpr int errlen = 1024;
 
+//! A NaN from Python would pass silently through the library's sums (its trap sees one MADE or compared, not one handed in): refused by name.
+void check_number(const char* what, double x)
+{
+    if (std::isnan(x)) throw std::invalid_argument(std::string(what) + " is NaN: state a number");
+}
+void check_numbers(const char* what, const std::vector<double>& v)
+{
+    for (size_t i = 0; i < v.size(); ++i) check_number((std::string(what) + "[" + std::to_string(i) + "]").c_str(), v[i]);
+}
+
 //! A stated Cartesian box is three counts, a corner and three steps.
 void check_box(const std::vector<int>& n, const std::vector<double>& origin, const std::vector<double>& spacing)
 {
     if (n.size() != 3 || origin.size() != 3 || spacing.size() != 3)
         throw std::invalid_argument("n, origin and spacing are three numbers each (the box's points and its corner and steps, bohr)");
+    check_numbers("origin", origin);
+    check_numbers("spacing", spacing);
 }
 //! A field on a stated box through one C call `fill(out, err)` (run without the GIL): {'values', 'origin', 'spacing'}, or a
 //! RuntimeError with the library's reason.
@@ -167,6 +179,7 @@ static void CheckNetCharges(const std::vector<double>& q, size_t nat)
 {
     if (!q.empty() && q.size()!=nat)
         throw std::invalid_argument("net_charges: one value per site ("+std::to_string(nat)+"), or none; got "+std::to_string(q.size()));
+    check_numbers("net_charges", q);
 }
 
 //! A run-control command's NAME as qcb_post's kind ("stop" | "save_and_stop" | "checkpoint"); ValueError on any other.
@@ -192,6 +205,11 @@ public:
     {
         if (pos.size() != 3*Z.size()) throw std::invalid_argument("positions must be flat 3N (bohr)");
         CheckNetCharges(netCharges, Z.size());
+        check_numbers("positions", pos);
+        for (const auto& [name, x] : {std::pair{"relax_start", relaxStart}, {"relax_max", relaxMax}, {"relax_min", relaxMin}, {"diis_sv_tol", diisSVTol},
+                                      {"diis_engage_fd", diisEngageFD}, {"ladder_switch_at", ladderSwitchAt}, {"gate_fd", gateFD}, {"gate_drho", gateDrho},
+                                      {"gate_de", gateDE}, {"gate_dfd", gateDFD}, {"smearing_kT", smearingkT}})
+            check_number(name, x);
         const qcb_request req{Z.data(), int(Z.size()), pos.data(), basis.c_str(), model.c_str(), pp.c_str(),
                               accelerator.c_str(), symmetry ? 1 : 0, polarized ? 1 : 0, multiplicity, maxIter,
                               meshRadial, meshAngular, relaxStart, relaxMax, diisDepth, diisSVTol, diisEngageFD,
@@ -289,6 +307,7 @@ public:
 
     nb::dict Density(int n, double pad) const
     {
+        check_number("pad", pad);
         auto arr = make_array({size_t(n), size_t(n), size_t(n)});
         double o[3], s[3];
         qcb_density(h, n, pad, arr.data(), o, s);
@@ -298,6 +317,7 @@ public:
     //! The current iterate's density (spin: its m(r)); see qcb_iterate_density for WHEN it may be called.
     nb::dict IterateDensity(int n, double pad, bool spin) const
     {
+        check_number("pad", pad);
         auto arr = make_array({size_t(n), size_t(n), size_t(n)});
         double o[3], s[3];
         char err[errlen] = {0};
@@ -309,6 +329,7 @@ public:
 
     nb::dict SpinDensity(int n, double pad) const
     {
+        check_number("pad", pad);
         auto arr = make_array({size_t(n), size_t(n), size_t(n)});
         double o[3], s[3];
         qcb_spin_density(h, n, pad, arr.data(), o, s);
@@ -317,6 +338,7 @@ public:
 
     nb::dict Orbital(int index, int n, double pad) const
     {
+        check_number("pad", pad);
         auto arr = make_array({size_t(n), size_t(n), size_t(n)});
         double o[3], s[3];
         if (!qcb_orbital(h, index, n, pad, arr.data(), o, s))
@@ -330,6 +352,7 @@ public:
     //! A radial atom's level `index` as its m partner in 3-D (qcb_atom_orbital).
     nb::dict AtomicOrbital(int index, int m, int n, double pad) const
     {
+        check_number("pad", pad);
         auto arr = make_array({size_t(n), size_t(n), size_t(n)});
         double o[3], s[3];
         char err[errlen] = {0};
@@ -353,6 +376,7 @@ public:
 
     nb::dict Gradient(int n, double pad) const
     {
+        check_number("pad", pad);
         auto arr = make_array({size_t(n), size_t(n), size_t(n), 3});
         double o[3], s[3];
         qcb_gradient(h, n, pad, arr.data(), o, s);
@@ -443,8 +467,8 @@ public:
     //! None unless the last SCF converged.
     nb::object TotalEnergy() const
     {
-        const double e = qcb_solid_energy(h);
-        return e == e ? nb::object(nb::float_(e)) : nb::none();
+        double e = 0.0;
+        return qcb_solid_energy(h, &e) ? nb::object(nb::float_(e)) : nb::none();
     }
     int Iterations() const { return qcb_solid_iterations(h); }
     nb::object JudgeState(const std::string& path) const
@@ -475,6 +499,7 @@ public:
                          const std::vector<double>& spacing, double lo, double hi, const std::string& spin) const
     {
         const auto [kind, ch] = band_codes(window, spin);
+        check_number("lo", lo); check_number("hi", hi);
         return box_call(n, origin, spacing, [&](double* out, char* err){ return qcb_solid_band_density(h, kind, lo, hi, ch, n.data(), origin.data(),
                                                                                                            spacing.data(), out, err, errlen); });
     }
@@ -491,6 +516,7 @@ public:
             if (c.size()!=3) throw std::invalid_argument("bands: each corner is 3 fractional reciprocal coordinates");
             flat.insert(flat.end(), c.begin(), c.end());
         }
+        check_numbers("corners", flat);
         std::vector<int> brk;
         for (int b : breaks)
         {
@@ -498,7 +524,7 @@ public:
             if (std::find(brk.begin(), brk.end(), b)==brk.end()) brk.push_back(b);
         }
         const size_t np=1+(corners.size()-1-brk.size())*size_t(pointsPerSegment)+brk.size(), nb=size_t(numBands);
-        std::vector<double> k(3*np), dist(np), up(np*nb), down(np*nb), edges(8);
+        std::vector<double> k(3*np), dist(np), up(np*nb), down(np*nb), edges(12);
         int nBands=0, polarized=0, ok=0;
         char err[errlen] = {0};
         { nb::gil_scoped_release nogil;
@@ -518,10 +544,10 @@ public:
         auto edgeDict=[&](int c)
         {
             nb::dict e;
-            e["gapped"] = edges[4*c]!=0.0;
-            e["vbm"]    = std::isnan(edges[4*c+1]) ? nb::none() : nb::cast(edges[4*c+1]);
-            e["cbm"]    = std::isnan(edges[4*c+2]) ? nb::none() : nb::cast(edges[4*c+2]);
-            e["e_fermi"]= edges[4*c+3];
+            e["gapped"] = edges[6*c]!=0.0;
+            e["vbm"]    = edges[6*c+1]==0.0 ? nb::none() : nb::cast(edges[6*c+2]);
+            e["cbm"]    = edges[6*c+3]==0.0 ? nb::none() : nb::cast(edges[6*c+4]);
+            e["e_fermi"]= edges[6*c+5];
             return e;
         };
         // The ticks, by the facade's own rule (SolidCalculation::MakeBands): corner 0 at point 0; after a JUMP the next corner is the next
@@ -575,6 +601,7 @@ public:
     {
         if (pos.size() != 3*Z.size()) throw std::invalid_argument("positions must be flat 3N (bohr)");
         CheckNetCharges(netCharges, Z.size());
+        check_numbers("positions", pos);
         const qcb_request req{Z.data(), int(Z.size()), pos.data(), basis.c_str(), model.c_str(), pp.c_str(), "DIIS",
                               symmetry ? 1 : 0, polarized ? 1 : 0, multiplicity, 1, 0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0, 0.0, -1.0,
                               0.0, 0.0, 0.0, 0.0, "", 0.0, basisFile.c_str(), "Default", angular.c_str(),
@@ -600,6 +627,7 @@ public:
     //! A molecule's field on the box padded `pad` past its atoms (field: 0 density, 1 spin density, 2 orbital `index`).
     nb::dict Padded(int field, int index, int n, double pad) const
     {
+        check_number("pad", pad);
         auto arr = make_array({size_t(n), size_t(n), size_t(n)});
         double o[3], s[3];
         char err[errlen] = {0};
@@ -613,8 +641,7 @@ public:
     //! The field on the caller's box (a crystal's cell or supercell; a molecule's too).
     nb::dict Field(int field, int index, const std::vector<int>& n, const std::vector<double>& origin, const std::vector<double>& spacing) const
     {
-        if (n.size() != 3 || origin.size() != 3 || spacing.size() != 3)
-            throw std::invalid_argument("n, origin and spacing are three numbers each (the box's points and its corner and steps, bohr)");
+        check_box(n, origin, spacing);
         auto arr = make_array({size_t(n[0]), size_t(n[1]), size_t(n[2])});
         char err[errlen] = {0};
         int ok;
@@ -635,6 +662,7 @@ public:
                          const std::vector<double>& spacing, double lo, double hi, const std::string& spin) const
     {
         const auto [kind, ch] = band_codes(window, spin);
+        check_number("lo", lo); check_number("hi", hi);
         return box_call(n, origin, spacing, [&](double* out, char* err){ return qcb_view_band_density(h, kind, lo, hi, ch, n.data(), origin.data(),
                                                                                                           spacing.data(), out, err, errlen); });
     }
@@ -776,6 +804,7 @@ NB_MODULE(qchem_py, mod)
     mod.def("point_group", [](const std::vector<int>& species, const std::vector<double>& pos, double tol)
     {
         if (pos.size() != 3*species.size()) throw std::invalid_argument("positions must be flat 3N (bohr)");
+        check_numbers("positions", pos); check_number("tol", tol);
         char sym[64] = {0}, ab[64] = {0};
         const int order = qcb_point_group(species.data(), int(species.size()), pos.data(), tol, sym, 64, ab, 64);
         if (order < 0) throw std::runtime_error(sym);
@@ -789,6 +818,7 @@ NB_MODULE(qchem_py, mod)
     {
         if (lattice.size() != 9 || frac.size() != 3*species.size())
             throw std::invalid_argument("lattice must be 9 (rows a, b, c) and frac flat 3N");
+        check_numbers("lattice", lattice); check_numbers("frac", frac); check_number("tol", tol);
         constexpr int maxops = 192;
         std::vector<double> W(9*maxops);
         int symmorphic = 0;

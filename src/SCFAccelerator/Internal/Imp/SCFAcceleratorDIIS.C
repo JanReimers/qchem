@@ -256,7 +256,7 @@ void SCFAcceleratorDIIS::ShowConvergence(std::ostream& os) const
     if (HasProjection())
     {
         os << std::setw(3) << GetNProj() << "    ";
-        os << std::scientific << std::setw(7) << std::setprecision(1) << itsLastSVMin << "  ";
+        os << std::scientific << std::setw(7) << std::setprecision(1) << itsLastSVMin.value() << "  ";   // a projection was made, so its SV was read
     }
         else
         os << "                ";

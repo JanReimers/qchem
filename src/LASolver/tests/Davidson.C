@@ -237,7 +237,7 @@ TEST(Davidson, ANaNOrAnExhaustedCapFailsAsAnOutcome)
     } nan;
     auto bad=SolveDavidson<double>(nan, nullptr, {}, DavidsonParams{});
     ASSERT_FALSE(bad.IsOk());
-    EXPECT_TRUE(std::isnan(bad.Error().residual)) << bad.Error().detail;
+    EXPECT_TRUE(std::isinf(bad.Error().residual)) << bad.Error().detail;
 
     const mat_t<double> A=MakeHermitian<double>(80, 13, 0.1, 0.8);
     DenseOperator<double> op(A);
