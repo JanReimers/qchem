@@ -29,13 +29,13 @@ shares and ratios, not seconds.
 - Whole meshes: none twice on Si and the free MnO.  CORRECTED 2026-12-31: the imposed MnO k222 panel run builds three of its 14 again in the
   confirming round (80/35, 80/41, 100/35; 24 % of its template points), after the first round's references were freed.
 - **Site-adapted angular sets ARE built again**: 19 builds for 5 angular degrees in that run.  The memo belongs to the mesh maker, and every reference
-  makes its own maker (`SolidCalculation.C`, `makerRef`), as does every pilot round's rebuild, so the memo only ever serves the degree probe.
+  makes its own maker (`SolidCalculation.C`, `makerRef`), as does every pilot round's rebuild, so the memo only ever served the degree probe.  Fixed: section 5b.
 - Radial nodes nest: node i of N sits at x = i/N, so nR 80 holds all 40 nodes of nR 40, and 60 shares every second node of 40.  At the
   same angular degree those weights are computed again.  Counting only nodes whose x is the same double: **21 % of Si's points, 15 % of
   MnO's** (climb/reuse.py, from the logged rung lists).  This corrects my first guess that nothing could be kept.
 - Between angular degrees no direction is shared, so nothing carries.
 - The offsets of the image layers are recomputed for every point, though they depend only on the point's home cell.
-- The fold: none on a plain mesh.  
+- The fold: none on a plain mesh.
 
 ## 3. What each rung decided (from the climbs' own records)
 - **Si k222** (target 2e-5 Ha, ends at 80/35).  Radial differences decided: nR 40 1.3e-4 over, 60 2.8e-5 over, 80 4.4e-6 meets.  Every angular
@@ -89,6 +89,30 @@ Whole Si run: 132 -> 89 s and 135 -> 93 s.  Energy (all printed digits) and iter
 - Ten planted errors, each fails the test program (two by abort): own image not left out, tail one late, one last bit in one lane, early stop per batch,
   own factor kept, short batch padding, shift indices swapped, on-nucleus bound, polynomial order, stop test without its eps.
 
+## 5b. Step 3, the code: one maker per geometry, and the repeated weights kept
+Two commits, both the same bits.  (1) A climb's references and a pilot round's rebuild keep the cell's mesh maker while the geometry is exactly the
+same (`KeepMeshMaker`), so its angular-set memo serves the whole climb.  (2) While a pilot will follow, the maker keeps each computed partition
+weight, one row of directions per (partition rule, radius), and frees them when the pilot's rounds end (`PartitionWeightMemo`).
+
+One serial run each, user-mode instructions by function (perf, 2e7 per sample; steady on a busy box where seconds are not):
+
+| | main (land195) | one maker | + kept weights |
+|---|---|---|---|
+| MnO k222 imposed: angular-set builds | 19 | 5 | 5 |
+| MnO: instructions in the angular sets, 1e9 | 73 | 28 | 28 |
+| MnO: instructions in the partition, 1e9 | 213 | 213 | 140 |
+| MnO: whole run, 1e9 | 3913 | 3823 | 3747 |
+| MnO: weights computed / reused | 273,760 / 0 | 273,760 / 0 | 178,952 / 94,808 (35 %) |
+| Si k222 plain: instructions in the partition, 1e9 | 508 | 507 | 415 |
+| Si: whole run, 1e9 | 653 | 653 | 554 |
+| Si: weights computed / reused | 943,520 / 0 | 943,520 / 0 | 748,860 / 194,660 (21 %) |
+
+- Energies (all printed digits) and iteration counts equal in all three: MnO -61.3325645127, 21; Si -7.77847985163, 24.
+- Kept at most: MnO 1.9 MB, Si 5.9 MB (the run report's `keptWeightsMB`).  The MnO estimate before coding was 1-2 MB.
+- The three meshes MnO's confirming round and raise build again now compute no weight at all.
+- Angular sets counts only the functions named for them (the NNLS and its set-up); the maker's saving on the whole run is larger, 90e9.
+- Wall times of a confirming pair on a quiet box: not taken yet.
+
 ## 6. The free (plain-mesh) oxide
 MnO AFM-II free, Gamma, `decks/MnO_AFM2_free.json` with `mesh {"cellKind":"Becke"}`, serial under perf, target 4e-5 Ha, converged in 19 iterations.
 
@@ -130,4 +154,4 @@ no new table is needed to drop degree 47 in favour of 53.
 These replay today's differences on another rung order; nobody has run the changed climbs.
 
 **Suggested order for the user's decision:** B first (no rule changes, only which directions a degree uses), then A, tested on the banked ladders
-(NaF, LiF, Si, MnO), and radial-first last.  Data, all under `~/Code/qchem6-runs/Q2/stageC/`: batchB (section 5), climb/MnO_free_becke.{log,data}, climb/where_MnO_free.txt, plainox.sh.
+(NaF, LiF, Si, MnO), and radial-first last.  Data, all under `~/Code/qchem6-runs/Q2/stageC/`: batchB (section 5), counts (section 5b: counts.sh, meshinstr.py), climb/MnO_free_becke.{log,data}, climb/where_MnO_free.txt, plainox.sh.
