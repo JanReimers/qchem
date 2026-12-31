@@ -26,13 +26,16 @@ shares and ratios, not seconds.
 - Share of all runs: last night's long tier 10 % (1649 of 16549 s), land192's short tier 8 %; single runs up to 85 %.
 
 ## 2. What is built again from rung to rung
-- No whole mesh is built twice.
+- Whole meshes: none twice on Si and the free MnO.  CORRECTED 2026-12-31: the imposed MnO k222 panel run builds three of its 14 again in the
+  confirming round (80/35, 80/41, 100/35; 24 % of its template points), after the first round's references were freed.
+- **Site-adapted angular sets ARE built again**: 19 builds for 5 angular degrees in that run.  The memo belongs to the mesh maker, and every reference
+  makes its own maker (`SolidCalculation.C`, `makerRef`), as does every pilot round's rebuild, so the memo only ever serves the degree probe.
 - Radial nodes nest: node i of N sits at x = i/N, so nR 80 holds all 40 nodes of nR 40, and 60 shares every second node of 40.  At the
   same angular degree those weights are computed again.  Counting only nodes whose x is the same double: **21 % of Si's points, 15 % of
   MnO's** (climb/reuse.py, from the logged rung lists).  This corrects my first guess that nothing could be kept.
 - Between angular degrees no direction is shared, so nothing carries.
 - The offsets of the image layers are recomputed for every point, though they depend only on the point's home cell.
-- The fold: none on a plain mesh.  Site-adapted angular sets are already remembered per geometry.
+- The fold: none on a plain mesh.  
 
 ## 3. What each rung decided (from the climbs' own records)
 - **Si k222** (target 2e-5 Ha, ends at 80/35).  Radial differences decided: nR 40 1.3e-4 over, 60 2.8e-5 over, 80 4.4e-6 meets.  Every angular
