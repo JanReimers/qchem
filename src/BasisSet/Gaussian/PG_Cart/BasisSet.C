@@ -69,7 +69,7 @@ class IrrepBasisSet
         virtual size_t  GetNumFunctions() const override {return PGData::size();}
         virtual size_t  size() const override {return PGData::size();}
         virtual rvec_t     operator() (const rvec3_t&) const override;
-        //! The same values, each exponential evaluated once per ExponentSet and point instead of once per contraction.
+        //! The values of operator()(r) to roundoff (not bit for bit), each exponential evaluated once per ExponentSet and point instead of once per contraction.
         virtual mat_t<double> operator() (const rvec3vec_t&) const override;
         // d/dR, forward (GeometryOptimizationPlan §13.2; the user's ruling 2026-11-08: "Use Gradient(r)"): the jets come from this block's
         // values and its hand Gradient(r), since ∂φ/∂R_centre = -∇_r φ.  So they need no Enzyme, and the block never refuses.
