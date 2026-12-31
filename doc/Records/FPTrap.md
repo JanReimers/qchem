@@ -72,8 +72,18 @@ The trap sees a NaN that is MADE.  It does not see one that arrives ready-made, 
 | HDF5 states | any stored double | `HDF5::Group::ReadReal` / `ReadComplex` / `AttrReal` throw with file, dataset and element; `AttrMeasured` reads an old file's NaN as "not measured" |
 | Python arguments | any double argument | `check_number` in the binding: ValueError naming the argument (option dicts travel as JSON) |
 
-**`NanMax` / `NanMin` are redundant** under this rule: no NaN can reach them, and a plain `std::max` on one would trap in the comparison.
-They cost nothing and are kept; retiring them is a separate choice.
+**`NanMax` / `NanMin` stay** (controller and lane G, 2026-12-31; this paragraph said "redundant" until then).  The trap stops a NaN when an
+operation MAKES it.  It does not promise to stop one that is already there, because whether a comparison with a NaN raises depends on the
+instruction the compiler picks.  Compiled with our clang 23.1.4, 2026-12-31:
+
+| source | `-O3 -march=native` (every tree but a debug one) | `-O0` |
+|---|---|---|
+| `std::max(m, std::fabs(x))`, `std::min(m, x)` | `vmaxsd` / `vminsd`: raises, traps | `ucomisd`: quiet, the NaN is dropped |
+| `a < b` | `vucomisd`: quiet, reads as false | `ucomisd`: quiet |
+
+And a NaN can be there without an operation having made it: uninitialized memory holds any bits, and loading them never raises.  Lane H met
+such an uninitialized stack read in `PairGrad2` the same day (reported by the controller).  `NanMax` keeps the NaN whatever the instruction,
+and many of its callers then refuse it by name.  No production source of such a NaN is known.
 
 ## What proves it (every tree, no skips)
 
