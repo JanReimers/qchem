@@ -506,9 +506,11 @@ mended.
 - **Tidying.**  How a `Group` is stored is out of its public part.  The bodies of `Stabiliser` and `MonomialRepresentation` are in `Imp/`.  `SameSpatial` stays in the interface of the hub: it is declared `inline` there, and to change that is
   a change of the hub.
 
-**Not decided**: `SphericalSpinor`, the two rotation classes, and `SpaceGroup`.  One page each, next section.
+`SphericalSpinor`, the two rotation classes and `SpaceGroup` have a page each, next section.
 
-## Three designs for the user, one page each (2026-12-30, no code)
+## Three designs for the user, one page each (2026-12-30)
+
+**Decided 2026-12-31.**  Design 1 is not adopted.  Design 2 is approved and grew by two questions.  Design 3 is with the user; its page is corrected for what landed since.
 
 Each page: what is wrong, who uses it, the face, the cost, and whether R1 or R2 replaces it anyway.  They do not depend on each other.  In short:
 
@@ -516,9 +518,13 @@ Each page: what is wrong, who uses it, the face, the cost, and whether R1 or R2 
 |---|---|---|---|---|
 | 1. `SphericalSpinor` | j and l of a κ are plain functions; the class is out of sight | 7 | no | do not touch it |
 | 2. The two rotation classes | three functions make one; the classes are out of sight | 4 | no | R2 uses them as they are |
-| 3. `SpaceGroup` | a crystal gives its symmetry in one step; the class is out of sight | 10 | not for an exact cell; see the page | do not touch it |
+| 3. `SpaceGroup` | a crystal gives its symmetry in one step; the class is out of sight | 10 | no; a warning about a CIF file can | do not touch it |
 
-### 1. `SphericalSpinor`
+### 1. `SphericalSpinor`: not adopted
+
+**The user, 2026-12-31**: *"let's lets handle all the irrep types not just SpericalSpinor"*, and *"I think refactoring SpericalSpinor in isolation right now is a mistake."*  All labels get one design, after the operations are
+encapsulated: row V-IRREP-LABELS in `OOD-SOLID-Cleanup.md`.  Until then `SphericalSpinor`, `Spherical`, `AtomicSymmetry` and their static functions stay as they are.  New code writes m_l, m_s or m_j, never a bare m.  What follows is
+evidence for that row, not a plan.
 
 **What it is.**  The abstract label of a relativistic atom's level, named by κ.  Two private classes derive from it.  It also carries four static functions of plain numbers: j and l from κ, and κ and j from l and the spin.
 
@@ -574,20 +580,32 @@ either way and not the reason.
 4. Two of the three spherical callers pass `Math::SphericalLMultiplet(l)`: they mean "the harmonics of this l" and have to know where to get them.
 5. The matrix that belongs to the functions, not to the rotation (a small inverse), is computed again for every rotation.
 
-**The design.**  Three functions beside the face, in `qchem.Symmetry.Molecule.LMultipletRep`, named as the library names its other makers (`UnitFactory`, `ΩFactory`):
+**The design, approved 2026-12-31** (*"Yes, go ahead"*; and for the two questions *"Yes, do it together with the maker functions"*).  Three functions beside the face, in `qchem.Symmetry.Molecule.LMultipletRep`, named as the library names its
+other makers (`UnitFactory`, `ΩFactory`):
 ```cpp
 using lrep_t=std::shared_ptr<const LMultipletRep>;
-lrep_t CartesianRepFactory(std::vector<Math::Monomial> functions);   // all (l+1)(l+2)/2 of one degree, in any order
-lrep_t SphericalRepFactory(Math::HarmonicC2S harmonics);             // 2l+1 independent ones, in the caller's order and signs
-lrep_t SphericalRepFactory(int l);                                   // those of Math::SphericalLMultiplet(l)
+lrep_t CartesianRepFactory(const std::vector<Math::Monomial>& functions);   // all (l+1)(l+2)/2 of one degree, in any order
+lrep_t SphericalRepFactory(const Math::HarmonicC2S& functions);             // 2l+1 independent ones, in the caller's order and signs
+lrep_t SphericalRepFactory(int l);                                          // those of Math::SphericalLMultiplet(l)
 ```
-- They throw `std::invalid_argument`, naming what is missing, when the list is not complete, mixes degrees or repeats a function.  The check runs once, when the object is made.
+- They throw `std::invalid_argument`, naming what is wrong, when the list is not complete, mixes degrees, repeats a function, or holds functions that are not the harmonics.  The check runs once, when the object is made.
 - The two classes become Internal, and the spherical one keeps the inverse from its construction.
 - The samples of the two classes become one, the sample of `LMultipletRep`.
 
+**Two questions in place of `Monomials()`.**  The user on what the callers did with the list of monomials: *"ok but what operations is the client doing with those functions? and why can't the client code ask LMultipletRep to do those
+operations."*  There were three callers:
+
+| Caller | What it did with the list | What it asks now |
+|---|---|---|
+| `BuildCartToSphere` (`SphericalLatticeView.C`) | looked up each term of each harmonic, and checked that the list is complete | `Harmonics()`: the matrix that makes the harmonics out of the functions |
+| the basis report (`FunctionLabels.C`) and the +U slot table (`Hubbard.C`) | wrote a name for each function, by two rules: one d function was "Y2" in the one and "z2" in the other | `Names()`: one rule, which says what the function is, whatever its place in the list |
+| `Hubbard.C`, choosing a manifold | asked whether it was empty, to learn that the functions are harmonics | `nComponents()==2l+1` |
+
+The view keeps passing s and p functions through as they are: a basis has x, y, z, the harmonics come in the order y, z, x.
+
 **The smaller choice**: keep the classes public and only add the checks to their constructors.  It mends 2 and 3 with four fewer edits; the callers still name the classes.
 
-**Cost.**  Four production files, one line each and an import; three are in qcBasisSet (Gaussian), where lane H works, so I would ask first.  No hub.  The test files import the Internal module.  Numbers: the inverse is the same arithmetic
+**Cost.**  Five production files; four are in qcBasisSet, three of them in Gaussian, where lane H works.  No hub.  The test files import the Internal module.  Numbers: the inverse is the same arithmetic
 in the same order, so none should move.
 
 **R1, R2**: not replaced.  R2's builder takes the matrices that these classes make, through `BuildOperationRep`.  R2 will ask for them for more operations than eight, so the check and the kept inverse are worth having before it.
@@ -596,14 +614,15 @@ in the same order, so none should move.
 
 **What it is.**  It finds the operations of a crystal from the cell and the atoms, and hands out the list.
 
-**What is wrong.**
-1. **The caller does the library's work.**  In a run every caller asks for the list and hands it back to the library, which then checks that it is a group and finds how it moves the atoms: `at.SymmetryUnder(at.GetSpaceGroup().Ops())`, and
-   with moments `at.SymmetryUnder(at.ShubnikovOps(spins))`.  The choice between the two is written out twice.
-2. **"Which operations does this crystal have" is answered in three ways.**  `Detect` compares each fractional component, `DetectWithin` a length in bohr, and `ShubnikovOps` searches again, by fractional component.  A length and a fraction
-   differ by the length of the cell edge, and unevenly in a skewed cell.
-3. **The rule that makes the list a group is not in the library.**  Near a symmetric geometry the operations found one by one need not form a group.  `UnitCell.C` halves the tolerance until they do.  `CrystalFiles.C`, `CrystalIdentifier` and the GUI
-   call the class directly and do not have that rule.
-4. **Half of it has no caller in production**: `SiteStabilizer`, `LittleGroup`, `ReciprocalPointOps`, `CommonOps`.  Only tests and samples call them; `isSymmorphic` has the GUI.
+**What is wrong** (reread against the code on 2026-12-31, after the fix for displaced cells, edbe6abfa).
+1. **The caller does the library's work.**  Still so.  In a run every caller asks for the list and hands it back to the library, which then checks that it is a group and finds how it moves the atoms:
+   `at.SymmetryUnder(at.GetSpaceGroup().Ops())`, and with moments `at.SymmetryUnder(at.ShubnikovOps(spins))`.  The choice between the two is written out twice (`Imposition.C`, `SolidSetup.C`).  The fix added a twist: the detection now makes
+   the object that the callers want, to test the list with it, and throws it away.
+2. **"Which operations does this crystal have" is answered in two ways**; it was three.  The fix ended the third: a magnetic run picks its operations from the space group.  Left are `DetectWithin`, a length in bohr, which every run
+   uses, and `Detect`, a fraction of the cell's edges, which only the check of a CIF file and the GUI use.
+3. **The rule that makes the list a group is not in the library.**  Still so.  It is stronger since the fix (the list must be a group and must move the atoms as one), and stands in `UnitCell.C`.  `CrystalFiles.C`, `CrystalIdentifier` and
+   the GUI call the class directly and do not have it.
+4. **Half of it has no caller in production**: `SiteStabilizer`, `LittleGroup`, `ReciprocalPointOps`, `CommonOps`, and since the fix `SpaceGroup::ShubnikovOps` too.  Only tests and samples call them; `isSymmorphic` has the GUI.
 5. 416 files recompile when its interface changes.
 
 **Who uses it**, outside qcSymmetry:
@@ -630,7 +649,7 @@ static StructureSymmetryPtr Detect(const rmat3_t& A, const std::vector<int>& spe
 const Symmetry::StructureSymmetryPtr& GetSymmetry(const std::vector<int>& moments={}, std::optional<double> tolLength={}) const;
 ```
 - The halving of the tolerance moves from `UnitCell.C` into the library, and there is one comparison, in bohr, for all three questions.
-  Since edbe6abfa `UnitCell.C` halves until `StructureSymmetry::Detect` accepts the list as well, and `ShubnikovOps` picks from that list: the behaviour is this design's, the place is not yet.
+  Since edbe6abfa the behaviour is this design's; the place is not.
 - `SpaceGroup` becomes Internal.  The functions of point 4 go; the tests that use two of them as an independent check keep them as helpers of their own.
 - Finding and moving the atoms happen in one step, as ruled for `Detect`.
 
@@ -638,12 +657,18 @@ const Symmetry::StructureSymmetryPtr& GetSymmetry(const std::vector<int>& moment
 own, `OperationsOf(const StructureSymmetry&)`.  The importers of that module are then the list of what is still open, and an audit can hold it to three.  The other way, a getter on `StructureSymmetry` itself, is shorter, but 37 files import that class
 and any of them could start to use it.
 
-**What could move a number.**  For a cell that is exactly symmetric, nothing: the same operations in the same order, and the tests on the vendored structures would show it.  Two cases can change, both near a symmetric geometry: a magnetic cell, whose
-search goes from a fraction to a length (done, edbe6abfa); and the warning on a CIF file, whose tolerance today is 0.002 of each component.  A run is snapped onto the exact geometry first, by default, so the first shows only with `snapToSymmetry` off.
+**What could move a number.**  Nothing in a run any more: the one case that could, a magnetic cell near a symmetric geometry, was changed by the fix.  What can change is a warning: the check of a CIF file allows 0.002 of each cell edge
+today and would allow a length.
 
 **Cost.**  Ten production files (eight in qcStructure, two in qcCalculation), none in qcBasisSet, no hub.  31 test files, most by a changed import or call.  Two landings: first `Detect` and its callers, then the class out of sight and the unused
 functions out.  An edit of `SpaceGroup` then recompiles a few files of qcSymmetry in place of 416.  The full tests, because the setup of every solid goes through it.
 
+**What is left to decide.**
+1. The main one: does `StructureSymmetry` find the operations itself, with `SpaceGroup` Internal?
+2. May the functions of point 4 go, with the tests keeping what they use as a check?
+3. Do the three readers that still need a list get it from one module whose importers an audit counts, or do they wait for their own cases?
+4. The tolerance of the CIF check: a length, as everywhere else?  Only its warning can change.
+
 **R1, R2**: not replaced.  R1 is about molecules; "a crystal has its operations", and this is where they are found.  R2's builder will ask the same object for them when it is used for a crystal.
 
-**Recommended order**: 1, 2, 3.  The first two are small and settle the pattern; the third is worth the most.
+**Order**: 2, then 3, which is worth the most.
