@@ -85,10 +85,10 @@ struct StateSummary
     size_t      iterations = 0;
     double      energy     = 0.0;     //!< total energy, hartree (the LAST iterate's when not converged)
     double      charge     = 0.0;
-    double      commutator = std::numeric_limits<double>::quiet_NaN();   //!< the final [F,D] (NaN = unmeasured: a density-MIXED run)
+    std::optional<double> commutator;   //!< the final [F,D] (absent = unmeasured: a density-MIXED run)
     std::string recipe;               //!< the last stage's SCF banner facts, human-readable
-    //! The final iteration's relative density change -- the residual the state was SAVED at.  NaN in a state that did not record it.
-    double      densityChange = std::numeric_limits<double>::quiet_NaN();
+    //! The final iteration's relative density change -- the residual the state was SAVED at.  Absent in a state that did not record it.
+    std::optional<double> densityChange;
 };
 
 //! \brief ONE BLOCK OF THE RUN, as the facade hands it to the shared half: its Irrep, its basis (exactly one of \c real / \c cplx),

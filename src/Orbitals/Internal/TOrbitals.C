@@ -28,7 +28,7 @@ public:
 
 
     virtual ds_t      Fill(const qchem::BlockFill&) override;   // the ONE fill primitive (V1.11 inc 4)
-    virtual double    GetChemicalPotential   () const override {return itsMu;}
+    virtual std::optional<double> GetChemicalPotential() const override {return itsMu;}
     virtual const tobs_t<T>* GetBasisSet     () const override {return itsBasisSet;}
     virtual size_t    GetNumOrbitals     (               ) const override;
     virtual size_t    GetNumOccOrbitals  (               ) const override;
@@ -68,8 +68,8 @@ private:
     ds_t BuildDensity(double ne);   //!< build D/D' from the occupied orbitals (shared by both TakeElectrons)
 
     //! μ of the last Fermi fill -- captured in SetFermiOccupationsAtMu, the ONE funnel both the per-block
-    //! solve and the shared-reservoir fill pass through.  NaN until a Fermi fill runs (a cold fill has no μ).
-    double            itsMu=std::numeric_limits<double>::quiet_NaN();
+    //! solve and the shared-reservoir fill pass through.  Absent until a Fermi fill runs (a cold fill has no μ).
+    std::optional<double> itsMu;
     const tobs_t<T>*  itsBasisSet;
     ReadOnly<hmat_t<T>> itsS;   //!< the block's overlap: a share of the basis's one cached S, handed to every density MakeChargeDensity makes
     ChargeDensity::DensityMaker itsMaker;   //!< the run's density maker: MakeChargeDensity's route (its setup's, group E)

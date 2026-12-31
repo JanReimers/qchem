@@ -270,9 +270,9 @@ struct Trace
         {
             // The row is exactly the console's (2026-10-31): |ΔE| is this instrument's own, from consecutive energies; the
             // order parameter is the m_site cell (0 where the run has no basins, as before).
-            const double E=p.eb.GetTotalEnergy(), m=p.ValueOf("m_site");
-            rows.push_back({p.iteration, E, rows.empty() ? std::fabs(E) : std::fabs(E-rows.back().E), p.ValueOf("[F,D]"),
-                            p.ValueOf("Δρ"), std::isnan(m) ? 0.0 : m});
+            const double E=p.eb.GetTotalEnergy();
+            rows.push_back({p.iteration, E, rows.empty() ? std::fabs(E) : std::fabs(E-rows.back().E), p.ValueOf("[F,D]").value_or(0.0),
+                            p.ValueOf("Δρ").value_or(0.0), p.ValueOf("m_site").value_or(0.0)});
         };
     }
     void Print(const std::string& label, bool polarized=false) const

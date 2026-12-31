@@ -72,7 +72,7 @@ template <class T> std::vector<ReferenceBlock> StoredBlocks(const WaveFunction::
         b.w=ir.sym->GetWeight();
         const size_t n=os.GetNumOrbitals();
         b.e.resize(n); b.f.resize(n);
-        b.mu=os.GetChemicalPotential();   // the last smeared fill's μ (NaN for an integer fill): MP / cold smearing's f' needs it
+        b.mu=os.GetChemicalPotential();   // the last smeared fill's μ (absent for an integer fill): MP / cold smearing's f' needs it
         size_t i=0;
         for (const auto* o : os.Iterate())
         {
@@ -106,7 +106,7 @@ template <class T> std::vector<ReferenceBlock> StoredBlocks(const WaveFunction::
 } // namespace
 
 template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>& wf, const OccupationConfig& occ,
-                                           Reservoirs res, double eigenNoise, FoldedBlocks folded)
+                                           Reservoirs res, std::optional<double> eigenNoise, FoldedBlocks folded)
 {
     return Reference(StoredBlocks(wf, res), MakeOccupancyRule(occ), eigenNoise, folded);
 }
@@ -122,7 +122,7 @@ template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>&
             throw std::invalid_argument("Response::MakeReference: canonical orbitals of another wave function (block "+b.irrep.Label()+")");
         b.e=c.e;
     }
-    return Reference(std::move(blocks), MakeOccupancyRule(occ), std::numeric_limits<double>::quiet_NaN(), folded);
+    return Reference(std::move(blocks), MakeOccupancyRule(occ), std::nullopt, folded);
 }
 template Reference MakeReference<double>(const WaveFunction::tWaveFunction<double>&, const OccupationConfig&, Reservoirs, const CanonicalOrbitals<double>&, FoldedBlocks);
 template Reference MakeReference<dcmplx>(const WaveFunction::tWaveFunction<dcmplx>&, const OccupationConfig&, Reservoirs, const CanonicalOrbitals<dcmplx>&, FoldedBlocks);
@@ -193,8 +193,8 @@ vec_t<double> ToStoredOrbitals(const Reference& ref, const CanonicalOrbitals<dou
     for (size_t k=0;k<rot.size();k++) out[k]=X[rot[k].block](rot[k].a, rot[k].i);
     return out;
 }
-template Reference MakeReference<double>(const WaveFunction::tWaveFunction<double>&, const OccupationConfig&, Reservoirs, double, FoldedBlocks);
-template Reference MakeReference<dcmplx>(const WaveFunction::tWaveFunction<dcmplx>&, const OccupationConfig&, Reservoirs, double, FoldedBlocks);
+template Reference MakeReference<double>(const WaveFunction::tWaveFunction<double>&, const OccupationConfig&, Reservoirs, std::optional<double>, FoldedBlocks);
+template Reference MakeReference<dcmplx>(const WaveFunction::tWaveFunction<dcmplx>&, const OccupationConfig&, Reservoirs, std::optional<double>, FoldedBlocks);
 
 OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveFunction& wf, const SpatialBlockedMatrix& S,
                                 const std::vector<Symmetry::SymOp>& ops, double tol)

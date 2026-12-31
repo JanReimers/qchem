@@ -101,6 +101,8 @@ public:
     virtual bool         HasAttr     (const std::string& name) const = 0;
     virtual bool         AttrIsString(const std::string& name) const = 0;
     virtual double       AttrReal    (const std::string& name) const = 0;
+    //! A number that may not have been MEASURED: absent, or NaN as files written before 2026-12-31 spell it, gives nothing.
+    virtual std::optional<double> AttrMeasured(const std::string& name) const = 0;
     virtual std::int64_t AttrInt     (const std::string& name) const = 0;
     virtual std::string  AttrString  (const std::string& name) const = 0;
     virtual std::vector<std::string> AttrNames() const = 0;   //!< in NAME order

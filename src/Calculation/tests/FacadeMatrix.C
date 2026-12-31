@@ -391,7 +391,7 @@ template <class C> std::string Checkpoints(C& calc, const std::string& path)
     auto judged=calc.JudgeState(path);
     // V-FACADE-HOIST (a): the state records the residual it was saved at (else every restart prints "saved residual not recorded").
     if (auto saved=ReadState(path); !saved) why << "the checkpoint does not read back: " << saved.Error().details << "; ";
-    else if (!std::isfinite(saved->summary.densityChange)) why << "the checkpoint records no density change (its saved residual); ";
+    else if (!saved->summary.densityChange) why << "the checkpoint records no density change (its saved residual); ";
     std::filesystem::remove(path);
     if (!judged) why << "the checkpoint does not judge against its own run: " << judged.Error().details << "; ";
     else if (!judged->empty()) why << "the checkpoint is not an exact resume of its own run: " << judged->front() << "; ";

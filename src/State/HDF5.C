@@ -92,7 +92,9 @@ public:
     void SetAttr(const std::string& name, const std::string&);
     void SetAttr(const std::string& name, const char* s) {SetAttr(name, std::string(s));}
     bool         HasAttr   (const std::string& name) const;
-    double       AttrReal  (const std::string& name) const;
+    double       AttrReal  (const std::string& name) const;   //!< THROWS on a NaN, as the dataset reads do
+    //! A number that may not have been MEASURED: absent, or NaN as files written before 2026-12-31 spell it, gives nothing.
+    std::optional<double> AttrMeasured(const std::string& name) const;
     std::int64_t AttrInt   (const std::string& name) const;
     std::string  AttrString(const std::string& name) const;
     //! Is the attribute a string (else a number)?  A generic reader needs to know which to ask for.

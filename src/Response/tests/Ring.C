@@ -221,7 +221,7 @@ TEST(ResponseRing, IncommensurateQMeshFails)
 // FAILED Outcome naming the pair -- never a huge weight that silently corrupts chi.  Two k-blocks, each
 // with one electron: the occupied level at k=1/2 (0.5) sits ABOVE the empty level at k=0 (0.2).
 namespace {
-std::unique_ptr<Reference> TwoBlock(double eOcc1, double eEmp0, double noise)
+std::unique_ptr<Reference> TwoBlock(double eOcc1, double eEmp0, std::optional<double> noise)
 {
     std::vector<ReferenceBlock> blocks(2);
     for (int ik=0;ik<2;ik++)
@@ -267,18 +267,17 @@ TEST(ResponseRing, UnresolvedGapIsAFailedOutcomeButASmallResolvedGapIsPhysics)
     EXPECT_NEAR(c2->gap, 5e-4, 1e-12);
 }
 
-// A recipe that computes no [F,D] hands the reference an UNMEASURED noise (NaN).  The gate must still catch
+// A recipe that computes no [F,D] hands the reference an UNMEASURED noise (absent).  The gate must still catch
 // an inverted pair (the sign needs no noise), must NOT invent an "unresolved" verdict, and must say
 // "UNMEASURED" rather than print a false 0.
 TEST(ResponseRing, UnmeasuredNoiseGatesTheSignOnlyAndSaysSo)
 {
-    const double nan=std::numeric_limits<double>::quiet_NaN();
-    auto inv=TwoBlock(0.5, 0.2, nan);
+    auto inv=TwoBlock(0.5, 0.2, std::nullopt);
     auto c1=IndependentResponse(*inv, OneChannel(*inv), ivec3_t(2,1,1));
     ASSERT_FALSE(c1.IsOk());
     EXPECT_EQ(c1.Error().why, ResponseFailure::Why::Inverted);
     EXPECT_NE(c1.Error().detail.find("UNMEASURED"), std::string::npos);
-    auto tiny=TwoBlock(0.1995, 0.2, nan);                  // a 5e-4 gap: resolved or not is unknowable
+    auto tiny=TwoBlock(0.1995, 0.2, std::nullopt);                  // a 5e-4 gap: resolved or not is unknowable
     auto c2=IndependentResponse(*tiny, OneChannel(*tiny), ivec3_t(2,1,1));
     EXPECT_TRUE(c2.IsOk());
 }

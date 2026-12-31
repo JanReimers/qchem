@@ -15,7 +15,7 @@ import qchem.ElectronConfiguration.OccupationPolicy;
 
 using namespace qchem;
 
-namespace { constexpr double kNoMu=std::numeric_limits<double>::quiet_NaN(); }   // an integer fill has no chemical potential
+namespace { constexpr std::optional<double> kNoMu; }   // an integer fill has no chemical potential
 
 namespace {
 double Fermi(double e, double mu, double kT) {return 1.0/(1.0+std::exp((e-mu)/kT));}

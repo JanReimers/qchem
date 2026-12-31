@@ -9,6 +9,9 @@ import qchem.Symmetry.Orbital;   // Orbital_QNs: an orbital's name as the orbita
 namespace qchem::policy
 {
 
+//! A number the check may not have (Davidson failed): null in the report.
+static report::json OrNull(const std::optional<double>& x) {return x ? report::json(*x) : report::json(nullptr);}
+
 MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& diagonal, const MinimumCheckParams& p)
 {
     using V=MinimumCheckReading::Verdict;
@@ -22,7 +25,7 @@ MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& 
     dp.maxIter=p.maxApplications;
     dp.stop=DavidsonParams::Stop::Sign;
     dp.negativeResolution=p.directionRatio;
-    dp.signMargin = std::isnan(p.zeroMargin) ? 0.0 : p.zeroMargin;   // an unmeasured [F,D] gives no margin (a NaN never meets a comparison: the FP trap)
+    dp.signMargin=p.zeroMargin;
     r.margin=dp.signMargin;
     // THE START SPACE MUST REACH EVERY SECTOR (OpenWork "Davidson can miss lambda_min itself", lane A 2026-12-21).  An operator that
     // commutes with a symmetry the run does not impose keeps Davidson's space inside its start vectors' sectors, so a lower root in
@@ -71,7 +74,7 @@ MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& 
     r.lowest   =out->vectors[0];
     using S=DavidsonSolution<double>::Sign;
     // An antisymmetric part moves λ by at most its norm (Bauer-Fike), so it must be small beside what the verdict reads: |λ|, or the margin.
-    const bool asymmetric = !(r.asymmetry < p.unreliableRatio*std::max(std::abs(r.lambda), r.margin)) || std::isnan(r.lambda);
+    const bool asymmetric = !(*r.asymmetry < p.unreliableRatio*std::max(std::abs(*r.lambda), r.margin));
     if (asymmetric)                  r.verdict=V::Unreliable;
     else if (out->sign==S::Negative) r.verdict=V::Saddle;
     else if (out->sign==S::Positive) r.verdict=V::Minimum;
@@ -103,7 +106,7 @@ MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response:
 MinimumCheckScreen ScreenMinimumCheck(double minGap, bool heldFrontier, double level)
 {
     MinimumCheckScreen s{.minGap=minGap, .level=level, .heldFrontier=heldFrontier};
-    s.check = heldFrontier || !(minGap>=level);   // NaN-safe: an unread gap is checked, never screened out
+    s.check = heldFrontier || minGap<level;
     return s;
 }
 
@@ -178,37 +181,37 @@ void ReportMinimumCheck(const MinimumCheckReading& r, const std::string& scope)
     switch (r.verdict)
     {
         case V::Minimum:
-            decided<<"the stage stopped on a MINIMUM: the lowest orbital-Hessian eigenvalue is "<<r.lambda<<" Ha";
-            why<<"Davidson's lowest root converged (residual "<<r.residual<<" Ha) above zero after "<<r.applications<<" Hessian applications";
+            decided<<"the stage stopped on a MINIMUM: the lowest orbital-Hessian eigenvalue is "<<r.lambda.value()<<" Ha";
+            why<<"Davidson's lowest root converged (residual "<<r.residual.value()<<" Ha) above zero after "<<r.applications<<" Hessian applications";
             break;
         case V::Saddle:
-            decided<<"the stage stopped on a SADDLE, not a minimum: the lowest orbital-Hessian eigenvalue is "<<r.lambda
+            decided<<"the stage stopped on a SADDLE, not a minimum: the lowest orbital-Hessian eigenvalue is "<<r.lambda.value()
                    <<" Ha, and "<<Rotation(r.soft)<<" lowers the energy.  This answer is NOT the ground state of the model";
             why<<"a Ritz value below zero bounds the lowest eigenvalue from above (Courant-Fischer), after "<<r.verdictApplications
                <<" Hessian applications";
             if (r.applications>r.verdictApplications)
-                why<<"; "<<r.applications-r.verdictApplications<<" more resolved the direction to residual "<<r.residual<<" Ha";
+                why<<"; "<<r.applications-r.verdictApplications<<" more resolved the direction to residual "<<r.residual.value()<<" Ha";
             why<<".  The SCF met its [F,D] gate at a stationary point that is not a minimum; stepping off it is doc/MinimumCheckPlan.md M4";
             break;
         case V::Unreliable:
             decided<<"NO verdict: the orbital Hessian is not reliable here";
             if (!r.detail.empty()) why<<"Davidson failed: "<<r.detail;
-            else why<<"the operator's asymmetry on Davidson's subspace, "<<r.asymmetry<<", is comparable to |lambda_min| = "<<std::abs(r.lambda)
+            else why<<"the operator's asymmetry on Davidson's subspace, "<<r.asymmetry.value()<<", is comparable to |lambda_min| = "<<std::abs(r.lambda.value())
                     <<" Ha: H is not dE/dD for some term (doc/Pins.md pin 32a), so no step is taken on it";
             break;
         case V::Flat:
-            decided<<"the stage stopped on a FLAT point: the lowest orbital-Hessian eigenvalue, "<<std::setprecision(1)<<r.lambda
+            decided<<"the stage stopped on a FLAT point: the lowest orbital-Hessian eigenvalue, "<<std::setprecision(1)<<r.lambda.value()
                    <<" Ha, is zero to the accuracy this SCF reached (margin "<<r.margin<<" Ha).  Softest rotation: "<<Rotation(r.soft);
             why<<"usually a symmetry, such as an open p shell that can turn in space at no cost in energy.  No step is taken.  A saddle weaker than "
                  "the margin cannot be ruled out; a tighter SCF gate (MinFD) looks closer";
             break;
         case V::Undecided:
-            decided<<"NO verdict: the lowest orbital-Hessian eigenvalue "<<r.lambda<<" Ha is not told from zero";
-            why<<"its residual "<<r.residual<<" Ha after "<<r.applications<<" Hessian applications (the cap) does not settle its sign";
+            decided<<"NO verdict: the lowest orbital-Hessian eigenvalue "<<r.lambda.value()<<" Ha is not told from zero";
+            why<<"its residual "<<r.residual.value()<<" Ha after "<<r.applications<<" Hessian applications (the cap) does not settle its sign";
             break;
     }
     why<<".  Checked: "<<r.dimension<<" rotations, "<<scope;
-    report::json detail=report::WithUnits({{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"margin",r.margin},{"residual",r.residual},{"asymmetry",r.asymmetry},
+    report::json detail=report::WithUnits({{"verdict",VerdictName(r.verdict)},{"lambdaMin",OrNull(r.lambda)},{"margin",r.margin},{"residual",OrNull(r.residual)},{"asymmetry",OrNull(r.asymmetry)},
                          {"rotations",(long)r.dimension},{"applications",(long)r.applications},{"verdictApplications",(long)r.verdictApplications},
                          {"blocks",(long)r.blocks}}, {{"lambdaMin",{"",3}}});
     if (r.verdict!=V::Unreliable && r.dimension>0)
@@ -220,7 +223,7 @@ void ReportSaddleStep(const MinimumCheckReading& r, const SaddleStep& step)
 {
     report::json trials=report::json::array();
     for (const auto& [t, e] : step.trials) trials.push_back({t, e});
-    const report::json detail=report::WithUnits({{"kick",(long)step.kick},{"t",step.t},{"e0",step.e0},{"e",step.e},{"lambdaMin",r.lambda},{"residual",r.residual},
+    const report::json detail=report::WithUnits({{"kick",(long)step.kick},{"t",step.t},{"e0",step.e0},{"e",step.e},{"lambdaMin",OrNull(r.lambda)},{"residual",OrNull(r.residual)},
                                {"soft",{{"block",r.soft.irrep.Label()},{"i",(long)r.soft.i},{"a",(long)r.soft.a}}},{"trials",trials}}, {{"lambdaMin",{"",3}}});
     std::ostringstream decided, why;
     decided<<std::setprecision(10);
@@ -230,20 +233,20 @@ void ReportSaddleStep(const MinimumCheckReading& r, const SaddleStep& step)
         decided<<"stepped off the saddle (kick "<<step.kick<<"): "<<Rotation(r.soft)<<" by t = "<<std::defaultfloat<<std::setprecision(4)<<step.t
                <<std::setprecision(12)<<", E "<<step.e0<<" -> "<<step.e<<" Ha; the stage runs again from the rotated orbitals";
         why<<"user ruling 2026-12-20: an internal saddle is STEPPED and the stage continues.  t from an energy line search along the "
-           <<"soft direction (lambda_min "<<r.lambda<<" Ha), "<<step.trials.size()<<" trial(s)";
+           <<"soft direction (lambda_min "<<r.lambda.value()<<" Ha), "<<step.trials.size()<<" trial(s)";
         Report("MinimumCheckStep", decided.str(), Verdict::Choose, why.str(), std::nullopt, detail);
     }
     else
     {
         decided<<"NO step: no trial along the soft direction lowered E below the saddle's "<<step.e0<<" Ha; the stage stops on the saddle";
-        const bool directionResolved = r.residual<=kSaddleDirectionRatio*std::abs(r.lambda);   // NaN-safe: an unread residual is not resolved
-        why<<"the curvature "<<r.lambda<<" Ha says the energy falls on "<<Rotation(r.soft)<<", to second order, yet none of "<<step.trials.size()-1
+        const bool directionResolved = r.residual.value()<=kSaddleDirectionRatio*std::abs(r.lambda.value());
+        why<<"the curvature "<<r.lambda.value()<<" Ha says the energy falls on "<<Rotation(r.soft)<<", to second order, yet none of "<<step.trials.size()-1
            <<" trial(s), either way along it, found it lower: ";
         if (directionResolved)
-            why<<"the direction is resolved (residual "<<r.residual<<" Ha), so the curvature is not the energy's (doc/Pins.md pin 32a) or the descent is "
+            why<<"the direction is resolved (residual "<<r.residual.value()<<" Ha), so the curvature is not the energy's (doc/Pins.md pin 32a) or the descent is "
                  "shorter than the first trial, t = "<<std::defaultfloat<<kFirstTrial;
         else
-            why<<"the direction is POOR (residual "<<r.residual<<" Ha, above "<<std::defaultfloat<<kSaddleDirectionRatio<<" of the curvature, after "<<r.applications
+            why<<"the direction is POOR (residual "<<r.residual.value()<<" Ha, above "<<std::defaultfloat<<kSaddleDirectionRatio<<" of the curvature, after "<<r.applications
                <<" Hessian applications), so it mixes in stiff rotations that raise the energy.  The saddle itself is proven";
         Report("MinimumCheckStep", decided.str(), Verdict::Warn, why.str(), std::nullopt, detail);
     }
@@ -252,11 +255,11 @@ void ReportSaddleStep(const MinimumCheckReading& r, const SaddleStep& step)
 void ReportSaddleKickCap(const MinimumCheckReading& r, size_t cap)
 {
     std::ostringstream decided, why;
-    decided<<"still on a SADDLE after "<<cap<<" steps off it (the safety cap): lambda_min "<<std::scientific<<std::setprecision(4)<<r.lambda
+    decided<<"still on a SADDLE after "<<cap<<" steps off it (the safety cap): lambda_min "<<std::scientific<<std::setprecision(4)<<r.lambda.value()
            <<" Ha, "<<Rotation(r.soft)<<".  This answer is NOT the ground state of the model";
     why<<"MinimumCheckParams::maxKicks = "<<cap<<" per stage, a net like NMaxIter (user ruling 2026-12-20: \"2 kicks per stage\"); a run that "
        <<"needs more is landing on saddles faster than the steps leave them";
-    Report("MinimumCheckStep", decided.str(), Verdict::Warn, why.str(), std::nullopt, report::WithUnits({{"cap",(long)cap},{"lambdaMin",r.lambda}}, {{"lambdaMin",{"",3}}}));
+    Report("MinimumCheckStep", decided.str(), Verdict::Warn, why.str(), std::nullopt, report::WithUnits({{"cap",(long)cap},{"lambdaMin",OrNull(r.lambda)}}, {{"lambdaMin",{"",3}}}));
 }
 
 void ReportExternalCheck(const MinimumCheckReading& r, const std::string& widened, const std::string& scope)
@@ -268,11 +271,11 @@ void ReportExternalCheck(const MinimumCheckReading& r, const std::string& widene
     switch (r.verdict)
     {
         case V::Minimum:
-            decided<<"STABLE against "<<widened<<": the lowest eigenvalue over its rotations is "<<r.lambda<<" Ha";
-            why<<"Davidson's lowest root converged (residual "<<r.residual<<" Ha) above zero after "<<r.applications<<" Hessian applications";
+            decided<<"STABLE against "<<widened<<": the lowest eigenvalue over its rotations is "<<r.lambda.value()<<" Ha";
+            why<<"Davidson's lowest root converged (residual "<<r.residual.value()<<" Ha) above zero after "<<r.applications<<" Hessian applications";
             break;
         case V::Saddle:
-            decided<<"UNSTABLE toward "<<widened<<": a LOWER energy exists in the "<<widened<<" model (lowest eigenvalue "<<r.lambda
+            decided<<"UNSTABLE toward "<<widened<<": a LOWER energy exists in the "<<widened<<" model (lowest eigenvalue "<<r.lambda.value()
                    <<" Ha, "<<Rotation(r.soft)<<").  The run keeps the model it was given; to look for the lower state, run it as "
                    <<widened;
             why<<"an EXTERNAL instability is a model choice: the code warns and never substitutes (user ruling 2026-12-20, doc/Pins.md pin 31).  "
@@ -281,22 +284,22 @@ void ReportExternalCheck(const MinimumCheckReading& r, const std::string& widene
         case V::Unreliable:
             decided<<"NO verdict on "<<widened<<": the operator is not reliable here";
             if (!r.detail.empty()) why<<"Davidson failed: "<<r.detail;
-            else why<<"its asymmetry on Davidson's subspace, "<<r.asymmetry<<", is comparable to |lambda_min| = "<<std::abs(r.lambda)
+            else why<<"its asymmetry on Davidson's subspace, "<<r.asymmetry.value()<<", is comparable to |lambda_min| = "<<std::abs(r.lambda.value())
                     <<" Ha: H is not dE/dD for some term (doc/Pins.md pin 32a)";
             break;
         case V::Flat:
-            decided<<"NEITHER stable nor unstable toward "<<widened<<": the lowest eigenvalue over its rotations, "<<std::setprecision(1)<<r.lambda
+            decided<<"NEITHER stable nor unstable toward "<<widened<<": the lowest eigenvalue over its rotations, "<<std::setprecision(1)<<r.lambda.value()
                    <<" Ha, is zero to the accuracy this SCF reached (margin "<<r.margin<<" Ha).  Softest rotation: "<<Rotation(r.soft);
             why<<"an instability weaker than the margin cannot be ruled out; a tighter SCF gate (MinFD) looks closer";
             break;
         case V::Undecided:
-            decided<<"NO verdict on "<<widened<<": the lowest eigenvalue "<<r.lambda<<" Ha is not told from zero";
-            why<<"its residual "<<r.residual<<" Ha after "<<r.applications<<" Hessian applications (the cap) does not settle its sign";
+            decided<<"NO verdict on "<<widened<<": the lowest eigenvalue "<<r.lambda.value()<<" Ha is not told from zero";
+            why<<"its residual "<<r.residual.value()<<" Ha after "<<r.applications<<" Hessian applications (the cap) does not settle its sign";
             break;
     }
     why<<".  Checked: "<<r.dimension<<" rotations, "<<scope;
-    report::json detail=report::WithUnits({{"widened",widened},{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"margin",r.margin},{"residual",r.residual},
-                         {"asymmetry",r.asymmetry},{"rotations",(long)r.dimension},{"applications",(long)r.applications},{"blocks",(long)r.blocks}}, {{"lambdaMin",{"",3}}});
+    report::json detail=report::WithUnits({{"widened",widened},{"verdict",VerdictName(r.verdict)},{"lambdaMin",OrNull(r.lambda)},{"margin",r.margin},{"residual",OrNull(r.residual)},
+                         {"asymmetry",OrNull(r.asymmetry)},{"rotations",(long)r.dimension},{"applications",(long)r.applications},{"blocks",(long)r.blocks}}, {{"lambdaMin",{"",3}}});
     if (r.verdict!=V::Unreliable && r.dimension>0)
         detail["soft"]={{"block",r.soft.irrep.Label()},{"i",(long)r.soft.i},{"a",(long)r.soft.a},{"share",r.soft.share}};
     Report("MinimumCheckExternal", decided.str(), r.verdict==V::Minimum || r.verdict==V::Flat ? Verdict::Choose : Verdict::Warn, why.str(), std::nullopt, detail);
