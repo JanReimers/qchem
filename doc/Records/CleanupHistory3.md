@@ -3107,3 +3107,22 @@ with one atom 3e-5 to 1e-4 bohr off.  One fault in four places: operations are a
 
 What a user sees: the +U levels of a displaced site can have other names and another number, and the run says so (policy `HubbardParentGroup`).  With one U per manifold the energy does not
 notice: at one saved D, E_U(d) - E_U(0) = 3.15e-3 d^2 Ha at 3e-4 and 1e-2 bohr.  With a U per LEVEL (`Uirrep`, `alphaSlot`) a changed number of levels is refused by name.
+
+## D-NAN-ZERO: no NaN anywhere, and a run stops at the first one -- ✅ CLOSED 2026-12-31 (lane G; land192, land194, land196)
+
+The live row (CleanCode), verbatim:
+
+| [G9] **D-NAN-ZERO** (user 2026-12-30: *"we desire 0 nans anywhere, they are like poison"*; every run must *"simply crash loudly at the first creation of a nan"*, and *"All we need to do verify that the trap is always and everywhere active"*) | The NaN trap (`qchem.FPTrap`, `Records/FPTrap.md`) is armed only in RelChecked: Release sweeps, `rundeck` in Release and `scripts/plant-errors` run without it, and `gpwprobe`, `valgen`, `gth2upf`, `scfrun`, the benches and the samples never call it.  About 40 places in `src` store a NaN for "not measured" | lane G: (1) armed in every tree and every program, an audit and canaries that prove it, after a clean Release census of the short, long, panel and periodic tiers; (2) the NaN markers become `std::optional`, and readers refuse a NaN by name  **The GUI** (user 2026-12-30: *"What ever you and lane G think is best.  GUI app needs to show a modal popup explaining what happened, and where in the code if possible."*): controller's choice, each calculation in its own process with the trap on; until that exists, a Python exception after the iteration.  Both show the popup: what happened, function / file / line, the run and iteration, the last saved state. |
+
+What landed; the record is `doc/Records/FPTrap.md`.
+- **The trap is always on** (land192, 2915cd4ea): linked into every executable, armed before `main`; the `QCHEM_FPTRAP` option is retired, and audits prove it.
+- **The GUI** (land194, bde26002c; qchem-GUI 5fc37aa): each calculation runs in a process of its own with the fatal trap preloaded, and a popup says what happened, where in the
+  code, in which run and iteration, and names the last saved state.  A NaN in a plain Python session ends the run with an exception.
+- **No NaN marker** (land196, 6912c4d3c; qchem-GUI 0e1900d): "not measured" is an empty `std::optional` (`None` in Python).  Basis files, crystal files, saved states, stated
+  numbers and Python arguments refuse a NaN by name (`qchem.ParseNumber`, `HDF5::Group`, `check_number`).  An unreadable coefficient in a `.bsd` file is refused; it was read as 0.
+  No shipped file has one (8103 rows checked).
+
+Checked on main 3765f23bc: Pybind 3/3, GUI suite 337 OK (3 skipped).  The landing sweep of land196: 3272 short, 33 panel and periodic, no mover, no trap.  The long tier had not run
+on it when this was written.
+
+`NanMax` / `NanMin` stay: a NaN that is already there (uninitialized memory) is not always caught by a comparison.  The compiled cases are in `FPTrap.md`.
