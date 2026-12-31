@@ -9,6 +9,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets, StructureToSymPoints
 import qchem.BasisSet.Gaussian.PG_Cart;                        // Orbital_IBS
 import qchem.BasisSet.Orbital_1E_IBS;
@@ -20,6 +21,7 @@ import qchem.Structure;
 import qchem.Types;
 import qchem.Blaze;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian::PG_Cart;
 
@@ -43,7 +45,7 @@ TEST(SALCRepresentation, WaterSALCBlocksAreIdentityExactlyWhereTheRawDenseRepSay
     h2o.Insert(Site{1, rvec3_t(0, 0.757, -0.467)});
     h2o.Insert(Site{1, rvec3_t(0,-0.757, -0.467)});
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);                          // s + p LMultiplets
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, &h2o);                          // s + p LMultiplets
     auto lMultiplets=ExtractAoLMultiplets(ibs);
     auto pts   =StructureToSymPoints(h2o);
     auto g     =Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);

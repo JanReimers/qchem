@@ -21,6 +21,7 @@
 #include <tuple>
 #include <vector>
 
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;
@@ -39,6 +40,7 @@ import qchem.Parallel;   // ScopedWorkerThreads
 import qchem.NanMax;
 import qchem.Types;
 import qchem.Blaze;
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian::PG_Cart;
 using qchem::BasisSet::AtomicCholeskyRecipe;
@@ -133,13 +135,14 @@ TEST(CoulombMetric, TheBlockBuildIsTheStoreRoute)
         sa.push_back({R, l, rvec_t{9.0/(l+1),1.1,0.3}, rvec_t{0.5,-0.4,0.7}});
         sb.push_back({R, l, rvec_t{0.8},               rvec_t{1.0}});
     }
-    const Orbital_IBS A(std::make_shared<qchem::BasisSet::BasisCache>(), sa), B(std::make_shared<qchem::BasisSet::BasisCache>(), sb);
+    const Orbital_IBS A(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), sa), B(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), sb);
     const auto& a=dynamic_cast<const MnDEval&>(A); const auto& b=dynamic_cast<const MnDEval&>(B);   // a test may cheat
     const qchem::BasisSet::PrimitiveStore store;
     auto elementwise=[&](const MnDEval& x, size_t i, const MnDEval& y, size_t j)
         {return x.radials[i]->Repulsion2C(store, *y.radials[j], x.pols[i], y.pols[j])*x.ns[i]*y.ns[j];};
-    const rsmat_t G=MakeRepulsion2C(a);
-    const rmat_t  X=MakeRepulsion2C(a,b);
+    const qchem::BasisSet::Gaussian::MnD_Engine MnD;
+    const rsmat_t G=MnD.Coulomb2C(a.Functions());
+    const rmat_t  X=MnD.Coulomb2C(a.Functions(),b.Functions());
     double worst=0.0;   // relative to sqrt(Gii Gjj), the largest an element can be
     for (size_t i=0;i<a.size();i++) for (size_t j=0;j<a.size();j++)
         worst=qchem::NanMax(worst, std::fabs(G(i,j)-elementwise(a,i,a,j))/std::sqrt(elementwise(a,i,a,i)*elementwise(a,j,a,j)));
@@ -148,7 +151,7 @@ TEST(CoulombMetric, TheBlockBuildIsTheStoreRoute)
     std::printf("  worst relative difference %.1e over %zu and %zu functions\n", worst, a.size(), b.size());
     EXPECT_LE(worst, 1e-14);
     const qchem::ScopedWorkerThreads four(4);
-    const rsmat_t G4=MakeRepulsion2C(a);
+    const rsmat_t G4=MnD.Coulomb2C(a.Functions());
     for (size_t i=0;i<a.size();i++) for (size_t j=i;j<a.size();j++) ASSERT_EQ(G4(i,j), G(i,j)) << "4 workers, element "<<i<<","<<j;
 }
 
@@ -234,7 +237,7 @@ static void CompareFixedDensityErrors(const std::string& name)
             const json& at=m["atoms"][a];
             PlaceAt(rvec3_t(at["R"][0],at["R"][1],at["R"][2]), OrbitalLMultiplets(at["basis"],at["Z"]), orbitals);
         }
-        const Orbital_IBS orb(std::make_shared<qchem::BasisSet::BasisCache>(), orbitals);
+        const Orbital_IBS orb(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), orbitals);
         const auto& e=static_cast<const MnDEval&>(orb);   // a test may cheat
         for (size_t a=0;a<m["atoms"].size();a++)
         {
@@ -266,7 +269,7 @@ static void CompareFixedDensityErrors(const std::string& name)
             std::vector<ContractedLMultiplet> placed;
             for (const json& a : m["atoms"])
                 PlaceAt(rvec3_t(a["R"][0],a["R"][1],a["R"][2]), MustMake(OrbitalLMultiplets(a["basis"],a["Z"]), {.tau=r["tau"]}), placed);
-            const Orbital_IBS fit(std::make_shared<qchem::BasisSet::BasisCache>(), placed);
+            const Orbital_IBS fit(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), placed);
             const auto& f=static_cast<const MnDEval&>(fit);
             const size_t K=f.size();
             EXPECT_EQ(K, r["n"].get<size_t>()) << name;
@@ -389,7 +392,7 @@ static Molecule Water()
     m.Insert(Site{.Z=1, .R={0,-1.43,1.11}});
     return m;
 }
-static rsmat_t MetricOf(const qchem::BasisSet::rFIT_CD_ABS& fit) {return MakeRepulsion2C(dynamic_cast<const MnDEval&>(fit));}   // a test may cheat
+static rsmat_t MetricOf(const qchem::BasisSet::rFIT_CD_ABS& fit) {return qchem::BasisSet::Gaussian::MnD_Engine().Coulomb2C(dynamic_cast<const MnDEval&>(fit).Functions());}   // a test may cheat
 static void ExpectSameMetric(const rsmat_t& A, const rsmat_t& B)
 {
     ASSERT_EQ(A.rows(), B.rows());
@@ -422,7 +425,7 @@ TEST(AtomicCholeskyFit, TheFactoryMakesTheGeneratorsSetOnEveryAtom)
         SCOPED_TRACE(file);
         std::vector<ContractedLMultiplet> placed;
         for (const Site& s : water.Sites()) PlaceAt(s.R, InOrderOfL(MustMake(OrbitalLMultiplets(file,s.Z),recipe)), placed);
-        const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), placed, "by hand");
+        const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), placed, "by hand");
         const std::shared_ptr<const qchem::BasisSet::Real_BS> raw(G::FactoryFromFile(file,&water));
         const auto fit=FactoryFit(*raw,water,recipe);
         EXPECT_EQ(fit->Name(), "generated");
@@ -453,7 +456,7 @@ TEST(AtomicCholeskyFit, ThePlacedSetIsGroupedByLAndHoldsTheGeneratorsFunctions)
     const AtomicCholeskyRecipe recipe{.tau=1e-5};
     std::vector<ContractedLMultiplet> placed;
     for (const Site& s : water.Sites()) PlaceAt(s.R, MustMake(OrbitalLMultiplets("dzvp_molopt_gth.bsd",s.Z),recipe), placed);
-    const EFit_IBS generatorsOrder(std::make_shared<qchem::BasisSet::BasisCache>(), placed, "in the generator's order");
+    const EFit_IBS generatorsOrder(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), placed, "in the generator's order");
     const std::unique_ptr<const qchem::BasisSet::Real_BS> bs(G::FactoryFromFile("dzvp_molopt_gth.bsd",&water));
     const auto fit=FactoryFit(*bs,water,recipe);
     const auto& grouped=dynamic_cast<const MnDEval&>(*fit);   // a test may cheat
@@ -481,7 +484,7 @@ TEST(AtomicCholeskyFit, ATrimmedBasisMakesTheFitOfWhatIsLeft)
     oxygen.erase(d);
     std::vector<ContractedLMultiplet> placed;
     for (const Site& s : water.Sites()) PlaceAt(s.R, InOrderOfL(MustMake(s.Z==8 ? oxygen : OrbitalLMultiplets("dzvp.bsd",s.Z),recipe)), placed);
-    const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), placed, "by hand");
+    const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), placed, "by hand");
     for (auto angular : {G::Angular::Cartesian,G::Angular::Spherical})
     {
         const std::unique_ptr<const qchem::BasisSet::Real_BS> bs(G::FactoryFromFile("dzvp.bsd",&water,G::Engine::MnD,angular,trim));
@@ -527,8 +530,8 @@ TEST(AtomicCholeskyFit, SphericalOrbitalsGetTheWholeCartesianProducts)
     }
     EXPECT_LE(worst, 1e-12);
     EXPECT_GT(dCharge, 0.1) << "a d product keeps its r^2 part, which a pure harmonic would drop";
-    // S's own element-by-element metric, through the spherical evaluator, is the table it hands out
-    const auto& eval=dynamic_cast<const G::Evaluators::PG_Spherical_MnD::NR_Evaluator&>(*fs);
+    // the transforming kernels, element by element, give the table the fit hands out: they are what pairs it with spherical orbitals
+    const G::Evaluators::PG_Spherical_MnD::NR_Evaluator eval(dynamic_cast<const G::EngineBlock&>(*fs).Functions(), G::MakePairTable());
     const rsmat_t table=S.Repulsion().Ref();
     double off=0.0;
     for (size_t i=0;i<eval.size();i+=7) for (size_t j=i;j<eval.size();j+=5)

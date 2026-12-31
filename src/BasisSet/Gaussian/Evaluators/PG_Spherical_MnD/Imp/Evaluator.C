@@ -24,6 +24,27 @@ void SphData::Init(std::shared_ptr<const PrimitiveStore> store)
     BuildLMultiplets();
 }
 
+void SphData::Init(const FunctionList& list, std::shared_ptr<const PrimitiveStore> store)
+{
+    if (!store) throw std::invalid_argument("SphData::Init: no PrimitiveStore");
+    itsStore=std::move(store);
+    ns=list.Norms();
+    for (const auto& [k, m] : std::views::enumerate(list.LMultiplets()))
+    {
+        itsOwnRadials.push_back(std::make_shared<const Cart::GaussianRF>(
+            Cart::GaussianRF::FromNormedCoeffs(m.coefficients, list.Exponents(size_t(k)), list.Centre(size_t(k)), m.radialL)));
+        const size_t nm=m.monomials.size();
+        for (size_t f=0;f<m.size();f++)
+        {
+            Component c{itsOwnRadials.back().get(), {}};
+            for (size_t x=0;x<nm;x++)
+                if (const double s=m.IsIdentity() ? double(f==x) : m.S[f*nm+x]; s!=0.0) c.terms.push_back({m.monomials[x], s});
+            comps.push_back(std::move(c));
+        }
+    }
+    BuildLMultiplets();
+}
+
 // The LMultiplets (runs of components on one radial), each with the degree-l monomial list in the Cartesian evaluator's order and the
 // solid-harmonic matrix from the components' own expansions; then the function list, one entry per LMultiplet.
 void SphData::BuildLMultiplets()

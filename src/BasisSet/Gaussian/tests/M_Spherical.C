@@ -11,6 +11,7 @@
 #include <complex>     // std::real (the pencil spectra)
 #include <vector>
 
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;      // GaussianRF (Cartesian kernels)
 import qchem.Math.SolidHarmonics;                                            // SphericalLMultiplet, CartTerm
 import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;            // NR_Evaluator (1E)
@@ -23,6 +24,7 @@ import qchem.Structure;                                               // Molecul
 import qchem.Blaze;                                                   // blazem::eigen/inv/dot (view gates)
 import qchem.Types;
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 using namespace qchem;
 
 using namespace qchem::BasisSet::Gaussian::Evaluators;
@@ -167,8 +169,8 @@ TEST(M_SphericalView, sp_null_test)
     Molecule mol;
     mol.Insert(Site{8, Vector3D<double>(0,0,0)});
     mol.Insert(Site{8, Vector3D<double>(0,0,1.8)});
-    auto* cart=new qchem::BasisSet::Gaussian::PG_Cart::BasisSet;
-    cart->Insert(new qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), rvec_t{0.5,1.7}, 1, &mol));
+    auto* cart=new qchem::BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    cart->Insert(new qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), rvec_t{0.5,1.7}, 1, &mol));
     std::shared_ptr<const qchem::BasisSet::Real_BS> cbs(cart);
     auto view=qchem::BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);
 
@@ -198,13 +200,13 @@ static void check_view_matches_native(size_t LMax)
     mol.Insert(Site{25, Vector3D<double>(0,0,2.1)});
     const rvec_t ex{0.8,2.4};
 
-    auto* cart=new qchem::BasisSet::Gaussian::PG_Cart::BasisSet;
-    cart->Insert(new qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), ex, LMax, &mol));
+    auto* cart=new qchem::BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    cart->Insert(new qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), ex, LMax, &mol));
     std::shared_ptr<const qchem::BasisSet::Real_BS> cbs(cart);
     auto view=qchem::BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);
 
-    auto* nat=new qchem::BasisSet::Gaussian::PG_Spherical::BasisSet;
-    nat->Insert(new qchem::BasisSet::Gaussian::PG_Spherical::Orbital_IBS(nat->BlockCache(), ex, LMax, &mol));
+    auto* nat=new qchem::BasisSet::Gaussian::PG_Spherical::BasisSet(MakeMnD_Engine());
+    nat->Insert(new qchem::BasisSet::Gaussian::PG_Spherical::Orbital_IBS(nat->BlockCache(), MakeMnD_Engine(), ex, LMax, &mol));
     std::shared_ptr<const qchem::BasisSet::Real_BS> nbs(nat);
 
     const qchem::BasisSet::Real_OIBS* vi=nullptr;
@@ -272,8 +274,8 @@ TEST(M_SphericalView, g_multiplet_keeps_nine_unit_components)
 {
     Molecule mol;
     mol.Insert(Site{22, Vector3D<double>(0,0,0)});
-    auto* cart=new qchem::BasisSet::Gaussian::PG_Cart::BasisSet;
-    cart->Insert(new qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), rvec_t{1.2}, 4, &mol));
+    auto* cart=new qchem::BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    cart->Insert(new qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), rvec_t{1.2}, 4, &mol));
     std::shared_ptr<const qchem::BasisSet::Real_BS> cbs(cart);
     auto view=qchem::BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);
     const qchem::BasisSet::Real_OIBS* vi=nullptr;

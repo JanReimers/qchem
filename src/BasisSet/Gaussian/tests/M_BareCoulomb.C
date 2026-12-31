@@ -18,6 +18,7 @@
 #include <memory>
 #include <stdexcept>
 #include <vector>
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet;                                          // Real_BS / Real_OIBS iteration
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.BareCoulombSource;
@@ -28,6 +29,7 @@ import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;    // MakeSpherical
 import qchem.Structure;
 import qchem.Types;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 
 using namespace qchem;
 
@@ -71,8 +73,8 @@ TEST(BareCoulomb, OneDMultipletReproducesTheSlaterAveragesF0And5F2F4Over98)
 {
     const double a=0.9;
     Molecule mol; mol.Insert(Site{25, Vector3D<double>(0,0,0)});
-    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet;
-    cart->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), rvec_t{a}, 2, &mol));
+    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    cart->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), rvec_t{a}, 2, &mol));
     std::shared_ptr<const BasisSet::Real_BS> cbs(cart);
     auto view=BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);
     const auto& sph=FirstBlock(view);
@@ -109,8 +111,8 @@ TEST(BareCoulomb, OneDMultipletReproducesTheSlaterAveragesF0And5F2F4Over98)
 TEST(BareCoulomb, TheCartesianBlockAnswersDirectlyAndASubsetIsASubTensor)
 {
     Molecule mol; mol.Insert(Site{25, Vector3D<double>(0,0,0)});
-    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet;
-    cart->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), rvec_t{0.9, 2.5}, 2, &mol));
+    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    cart->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), rvec_t{0.9, 2.5}, 2, &mol));
     std::shared_ptr<const BasisSet::Real_BS> cbs(cart);
     const auto& blk=dynamic_cast<const BasisSet::BareCoulombSource&>(FirstBlock(cbs));
     const std::vector<size_t> d=LMultipletColumns(FirstBlock(cbs), 2);   // 2 exponents x 6 Cartesian d
@@ -138,8 +140,8 @@ std::shared_ptr<const BasisSet::Real_BS> EngineView(const rvec_t& exps, int LMax
 {
     static Molecule mol; static bool once=false;
     if (!once) { mol.Insert(Site{25, Vector3D<double>(0,0,0)}); once=true; }
-    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet;
-    cart->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), exps, size_t(LMax), &mol));
+    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    cart->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), exps, size_t(LMax), &mol));
     std::shared_ptr<const BasisSet::Real_BS> cbs(cart);
     return BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);
 }
@@ -205,8 +207,8 @@ TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOverTheContractedLMultipletIt
     std::vector<Math::Gaussian> radial; for (size_t i=0;i<al.size();i++) radial.push_back(Math::Gaussian{c[i],0,al[i]});
     BasisSet::GaussianAtomCentredSet set; set.Add(rvec3_t{0,0,0}, 2, radial);
 
-    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet;
-    auto* oibs=new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedLMultiplet{rvec3_t{0,0,0}, 2, al, c}});
+    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    auto* oibs=new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), {BasisSet::Gaussian::PG_Cart::ContractedLMultiplet{rvec3_t{0,0,0}, 2, al, c}});
     EXPECT_EQ(oibs->GetNumFunctions(), 6u) << "one contracted d LMultiplet: six Cartesian components, not 6 per primitive";
     cart->Insert(oibs);
     std::shared_ptr<const BasisSet::Real_BS> cbs(cart);
@@ -222,11 +224,11 @@ TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOverTheContractedLMultipletIt
 
 TEST(BareCoulomb, AContractedLMultipletWithMismatchedCoefficientsIsRefused)
 {
-    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet;
+    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
     std::unique_ptr<BasisSet::Gaussian::PG_Cart::BasisSet> own(cart);
-    EXPECT_THROW(BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedLMultiplet{rvec3_t{0,0,0}, 2, rvec_t{0.4, 1.1}, rvec_t{1.0}}}),
+    EXPECT_THROW(BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), {BasisSet::Gaussian::PG_Cart::ContractedLMultiplet{rvec3_t{0,0,0}, 2, rvec_t{0.4, 1.1}, rvec_t{1.0}}}),
                  std::invalid_argument);
-    EXPECT_THROW(BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedLMultiplet{rvec3_t{0,0,0}, 1, rvec_t{-0.4}, rvec_t{1.0}}}),
+    EXPECT_THROW(BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), {BasisSet::Gaussian::PG_Cart::ContractedLMultiplet{rvec3_t{0,0,0}, 1, rvec_t{-0.4}, rvec_t{1.0}}}),
                  std::invalid_argument);
 }
 

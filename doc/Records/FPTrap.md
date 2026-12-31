@@ -72,8 +72,18 @@ The trap sees a NaN that is MADE.  It does not see one that arrives ready-made, 
 | HDF5 states | any stored double | `HDF5::Group::ReadReal` / `ReadComplex` / `AttrReal` throw with file, dataset and element; `AttrMeasured` reads an old file's NaN as "not measured" |
 | Python arguments | any double argument | `check_number` in the binding: ValueError naming the argument (option dicts travel as JSON) |
 
-**`NanMax` / `NanMin` are redundant** under this rule: no NaN can reach them, and a plain `std::max` on one would trap in the comparison.
-They cost nothing and are kept; retiring them is a separate choice.
+**`NanMax` / `NanMin` stay** (controller and lane G, 2026-12-31; this paragraph said "redundant" until then).  The trap stops a NaN when an
+operation MAKES it.  It does not promise to stop one that is already there, because whether a comparison with a NaN raises depends on the
+instruction the compiler picks.  Compiled with our clang 23.1.4, 2026-12-31:
+
+| source | `-O3 -march=native` (every tree but a debug one) | `-O0` |
+|---|---|---|
+| `std::max(m, std::fabs(x))`, `std::min(m, x)` | `vmaxsd` / `vminsd`: raises, traps | `ucomisd`: quiet, the NaN is dropped |
+| `a < b` | `vucomisd`: quiet, reads as false | `ucomisd`: quiet |
+
+And a NaN can be there without an operation having made it: uninitialized memory holds any bits, and loading them never raises.  Lane H met
+such an uninitialized stack read in `PairGrad2` the same day (reported by the controller).  `NanMax` keeps the NaN whatever the instruction,
+and many of its callers then refuse it by name.  No production source of such a NaN is known.
 
 ## What proves it (every tree, no skips)
 
@@ -206,6 +216,22 @@ Release short 3214 of 3214 run (2 skipped, `Hardening`), 0 traps, 0 of 3173 comp
 - **Fix:** `Hermite2::OverlapOrZero`, without a branch, used by `PairGrad2` alone.  Every other reader of the block only asks for indices that exist, and a branch-free `operator()` cost the three-centre kernel's runs 1.7 to 2.8 %.
 - **Gate:** `KetGradient.DoesNotDependOnWhatTheStackHeld` (30 ms, fast tier): it fills the stack with signalling NaNs before each call.  On the old code it traps every time, in Release and TSan alike.
 - **Why the faster tiers missed it:** the leftover bytes were harmless there.  A test that needs bad luck to fail is no gate; the filled stack removes the luck.
+
+### The sweep that followed: no other derivative kernel has it (lane H, 2026-12-31)
+
+Question: does another kernel multiply first and ask "is there an l-1 entry?" after?  A temporary build of `qchem.AutoDiff.Enzyme` filled 64 kB of stack with signalling NaNs before every reverse-mode derivative that
+takes arrays (the largest frame of any is 4.8 kB).  It was not committed.
+
+- **Covered:** every such kernel of `GaussianRF_AD.C` (radial, pair overlap and <p²>, pair Coulomb, nuclear, 3-centre, 4-centre, Hermite) and the two Becke weight gradients, molecules and lattices, forces and stress.
+- **Ran:** the whole fast tier (2890) and the 61 slow tests on forces, gradients, pullbacks, virials, stress and Hessians, Release.
+- **Result:** no derivative kernel trapped.  With `PairGrad2` put back to its old reads, 8 unit tests trapped, so the method sees the defect.
+- **Not covered:** the scalar XC functionals (numbers in, no array to leave unread) and the forward-mode directional derivatives.
+
+It found one trap elsewhere, in four tests:
+
+| # | site | tests | class | what |
+|---|---|---|---|---|
+| 13 | `Calculation/RunOptions.C` `Solid::operator==`, from `MoleculeSetup.C` "is the `solid` block stated?" | 4 (`HamiltonianForces`, `HandGradient`) | **codegen**, OPEN | two `std::optional` values, both empty: libc++'s `==` compares the unread values first and drops the answer.  Traps when the stale bytes are a signalling NaN.  No wrong number.  Any molecular run passes here. |
 
 ## Landing note (2026-12-20, history)
 

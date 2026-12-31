@@ -9,7 +9,6 @@ Imp/BasisSet.C
 Imp/Symmetry.C
 Imp/IrrepBasisSet.C
 Imp/Fit_IBS.C
-Imp/Orbital_IBS.C
 Imp/SymmetryAdapt.C
 Imp/AtomicCholeskyFit.C
 )

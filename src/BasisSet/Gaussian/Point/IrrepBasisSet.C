@@ -3,15 +3,12 @@
 //! \brief Molecule-generic, evaluator-templated orbital IBS mixins.
 //! \ingroup qcGaussian_BS
 //
-// The molecular analog of BasisSet/Radial/IrrepBasisSet.C (module qchem.BasisSet.Radial.IBS): the i,j /
-// 3-centre / 4-centre matrix-build loops are basis-agnostic and driven purely by the evaluator's inline
-// kernels, so they live here once, templated on the evaluator E (constrained by the Evaluators concepts),
-// and every concrete molecular basis set (PolarizedGaussian today, SphericalGaussian / PRISM / libcint
-// later) reuses them by instantiating the mixins with its own evaluator.
+// The molecular analog of BasisSet/Radial/IrrepBasisSet.C (module qchem.BasisSet.Radial.IBS).  The one-electron and 3-centre matrices come from
+// the block's integral engine (qchem.BasisSet.Gaussian.IntegralEngine).  The 4-centre loops, the pseudopotential matrices and the geometry pullbacks
+// live here, templated on the evaluator E (constrained by the Evaluators concepts).
 //
 // As on the atom side, each mixin `dynamic_cast<const E&>(*this)`s to reach the evaluator base subobject
-// of the final IBS (the IBS IS-A E -- see the view->base-subobject collapse in the PG tree).  The loop
-// bodies are exactly the ones that used to be hand-written in PG_Cart/Imp/Orbital_IBS.C.
+// of the final IBS (the IBS IS-A E -- see the view->base-subobject collapse in the PG tree).
 //
 // Divergence from atom (expected -- "copy, don't share" until the common subset is proven, plan Goal C):
 //  - 1E Kinetic here is the full Cartesian <p^2>=<-nabla^2> (no centrifugal split; that is atom-only).
@@ -27,7 +24,7 @@ import qchem.BasisSet.Internal.Orbital_ERI4_IBS;
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
 import qchem.BasisSet.Internal.ERI4;
 import qchem.BasisSet.Internal.PairWeightTable;   // RealWeightTable: the species-field walk's dense table
-import qchem.BasisSet.Internal.PrimitiveStore;   // Make3C's fill-scoped scratch store (S5)
+export import qchem.BasisSet.Gaussian.IntegralEngine;   // what the blocks ask for their matrices
 import qchem.BasisSet.Gaussian.Evaluators;      // concepts + generic 1E matrix builders
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;   // NR_Evaluator: the evaluator whose own MnD kernels give the geometry pullbacks (Enzyme)
 export import qchem.BasisSet.AoLMultipletSource;              // the GetAoLMultiplets face (+ Symmetry::Molecule::AoLMultiplet)
@@ -79,11 +76,8 @@ protected:
 };
 
 // --- 1E: Overlap / Kinetic(<p^2>) / Nuclear -------------------------------------------------------
-// Two evaluator granularities, one mixin: if E delivers whole matrices (isM_1E_Evaluator -- an opaque
-// assembler / block library), FORWARD; otherwise (is1E_Evaluator -- cheap per-element kernels) run the i,j
-// loop.  The concrete IBS just instantiates with its evaluator; the framework adapts to whichever concept
-// it satisfies.  (An evaluator that satisfied both would take the forward path, but the two are disjoint in
-// practice -- a kernel evaluator wants the loop + shared cache, an assembler hands us the matrix.)
+// If E delivers whole matrices (isM_1E_Evaluator: the libcint blocks), they come from it.  Every other block is an EngineBlock, and its
+// integral engine computes them.
 template <class E> requires (Evaluators::is1E_Evaluator<E> || Evaluators::isM_1E_Evaluator<E>)
 class EOrbital_1E_IBS
     : public virtual Orbital_1E_IBS         // the molecule 1E interface (IS-A Real_OIBS + GetAoLMultiplets)
@@ -91,26 +85,26 @@ class EOrbital_1E_IBS
     , public virtual ::qchem::BasisSet::AoLMultipletLabels   // ... and names its functions from the same LMultiplets (the usage heat map's labels)
 {
 protected:
+    // A matrix-delivery evaluator hands over whole matrices; every other block asks its integral engine.
     virtual rsmat_t MakeOverlap() const override
     {
         if constexpr (Evaluators::isM_1E_Evaluator<E>) return Cast().OverlapMatrix();
-        else { const E& e=Cast(); rsmat_t S(e.size());
-               for (auto i:e.indices()) for (auto j:e.indices(i)) S(i,j)=e.Overlap(i,j); return S; }
+        else { const EngineBlock& b=Host(); return OneElectron(b).Overlap(b.Functions(), b.Pairs()); }
     }
     // <p^2>=<-nabla^2> building block: NO 1/2 (the Hamiltonian applies it) and NO centrifugal term (the
-    // molecular Grad2 is already the full Cartesian -nabla^2).  See BasisSet/Orbital_1E_IBS.C.
+    // molecular kinetic matrix is already the full Cartesian -nabla^2).  See BasisSet/Orbital_1E_IBS.C.
     virtual rsmat_t MakeKinetic() const override
     {
         if constexpr (Evaluators::isM_1E_Evaluator<E>) return Cast().KineticMatrix();
-        else { const E& e=Cast(); rsmat_t S(e.size());
-               for (auto i:e.indices()) for (auto j:e.indices(i)) S(i,j)=e.Grad2(i,j); return S; }
+        else { const EngineBlock& b=Host(); return OneElectron(b).Kinetic(b.Functions(), b.Pairs()); }
     }
     virtual rsmat_t MakeNuclear(const Structure* cl) const override
     {
         if constexpr (Evaluators::isM_1E_Evaluator<E>) return Cast().NuclearMatrix(cl);
-        else { const E& e=Cast(); rsmat_t S(e.size());
-               for (auto i:e.indices()) for (auto j:e.indices(i)) S(i,j)=e.Nuclear(i,j,cl); return S; }
+        else { const EngineBlock& b=Host(); return OneElectron(b).Nuclear(b.Functions(), b.Pairs(), cl); }
     }
+    const EngineBlock& Host() const {return RequireFace<EngineBlock>(*this, "Gaussian EOrbital_1E_IBS", "the block");}
+    static const OneElectronIntegrals& OneElectron(const EngineBlock& b) {return RequireFace<OneElectronIntegrals>(b.Engine(), "Gaussian EOrbital_1E_IBS", "the integral engine");}
     //! A SIDECAST to the sibling evaluator, not CRTP: the leaf derives from this mixin AND from E, so static_cast cannot reach E
     //! (lane G 2026-12-12 tried); it cannot fail for a leaf of this family.
     const E& Cast() const {return dynamic_cast<const E&>(*this);}
@@ -318,7 +312,7 @@ private:
 };
 
 // --- 3-centre (DFT fit): <ab|c> for each fit component c ------------------------------------------
-// Forward Cast().*ThreeC_Matrix(fit) when E delivers the dense PairProjection (isM_DFT_Evaluator); else run the Make3C loop.
+// From E when it delivers the dense PairProjection (isM_DFT_Evaluator), else from the block's integral engine.
 template <class E> requires (Evaluators::isDFT_Evaluator<E> || Evaluators::isM_DFT_Evaluator<E>)
 class Orbital_DFT_IBS
     : public virtual ::qchem::BasisSet::CachedFit3C<double>   // Overlap3C / Repulsion3C cached in the parent's cache (D-BASISCACHE-FANIN)
@@ -329,29 +323,23 @@ protected:
     {
         if constexpr (Evaluators::isM_DFT_Evaluator<E>)
             return dynamic_cast<const E&>(*this).OverlapThreeC_Matrix(RequireFace<E>(c, "Gaussian IrrepBasisSet::MakeOverlap3C", "the partner block (an evaluator of this family)"));
-        else if constexpr (Evaluators::isLMultipletBlock_DFT_Evaluator<E>)
+        else
         {
             qchem::report::Timed timed("setup: Dunlap <ab|c> Vxc-fit overlap tensor (group blocks)");   // a named bucket, not graph-build residue
-            return Make3CGroups(c, false, [](const E& aE, const auto&, size_t ga, size_t gb, const E& cE, size_t gc, double* out)
-                                   {aE.OverlapThreeCGroupBlock(ga, aE, gb, cE, gc, out);});
+            const auto [a, f, engine]=WithFit(c, "Gaussian IrrepBasisSet::MakeOverlap3C");
+            return engine.Overlap3C(a.Functions(), a.Pairs(), f.Functions());
         }
-        else return Make3C(c, [](const auto& ps, const E& aE, size_t ia, size_t ib, const E& cE, size_t ic)
-                                   {return aE.OverlapThreeC(ps, ia, aE, ib, cE, ic);});
     }
     virtual PairProjection<double> MakeRepulsion3C(const rFIT_CD_ABS& c) const override
     {
         if constexpr (Evaluators::isM_DFT_Evaluator<E>)
             return dynamic_cast<const E&>(*this).RepulsionThreeC_Matrix(RequireFace<E>(c, "Gaussian IrrepBasisSet::MakeRepulsion3C", "the partner block (an evaluator of this family)"));
-        else if constexpr (Evaluators::isLMultipletBlock_DFT_Evaluator<E>)
+        else
         {
-            // A NAMED BUCKET (lane S L3, 2026-12-10): on TeF6 spherical this build was ~10 s of a 23 s run, all of it in the facade's
-            // "molecule graph build (residue)".
             qchem::report::Timed timed("setup: Dunlap <ab|c> Coulomb-fit tensor (group blocks)");
-            return Make3CGroups(c, true, [](const E& aE, const auto& pairΩ, size_t ga, size_t gb, const E& cE, size_t gc, double* out)
-                                   {aE.RepulsionThreeCGroupBlock(pairΩ, ga, gb, cE, gc, out);});
+            const auto [a, f, engine]=WithFit(c, "Gaussian IrrepBasisSet::MakeRepulsion3C");
+            return engine.Coulomb3C(a.Functions(), a.Pairs(), f.Functions());
         }
-        else return Make3C(c, [](const auto& ps, const E& aE, size_t ia, size_t ib, const E& cE, size_t ic)
-                                   {return aE.RepulsionThreeC(ps, ia, aE, ib, cE, ic);});
     }
 public:
     // d/dR (GeometryOptimizationPlan §13.2): Enzyme over the MnD 3-centre Coulomb (NR_Evaluator::RepulsionThreeCPullback, lane B
@@ -377,98 +365,12 @@ public:
     }
 private:
     static constexpr bool kMnD=std::same_as<E, Evaluators::PG_Cart_MnD::NR_Evaluator>;
-    // For each fit component ic, build the symmetric (ia,ib) block via the supplied named 3-centre kernel
-    // (which folds in all three normalizations).
-    template <class Kernel>
-    PairProjection<double> Make3C(const Real_IBS& _c, Kernel kernel) const   // _c is either fit face (shared Real_IBS base)
+    //! This block, the fit's functions (Cartesian or spherical, whatever this block is) and the engine that takes both.
+    struct Partners { const EngineBlock& orbitals; const EngineBlock& fit; const CoulombFitIntegrals& engine; };
+    Partners WithFit(const Real_IBS& fit, const char* who) const
     {
-        const E& aE=dynamic_cast<const E&>(*this);
-        const E& cE=RequireFace<E>(_c, "Gaussian IrrepBasisSet::Make3C", "the partner block (an evaluator of this family)");
-        size_t Na=aE.size(), Nc=cE.size();
-        // The fit's primitives are another owner's: this fill's lookups go to ONE scratch store that dies with the fill (S5), so the
-        // reuse across the fill's elements stays and nothing of the fit's lands in the parent's store.
-        const PrimitiveStore scratch;
-        PairProjection<double> s3;
-        for (size_t ic=0; ic<Nc; ic++)
-        {
-            rsmat_t s(Na);
-            for (size_t ia=0; ia<Na; ia++)
-                for (size_t ib=ia; ib<Na; ib++)
-                    s(ia,ib)=kernel(scratch, aE, ia, ib, cE, ic);
-            s3.dense.push_back(s);
-        }
-        return s3;
-    }
-    //! The same tensor, walked as L-CONTRACTION GROUP triples (lane H 2026-11-11, OpenWork §4): each group pair ga <= gb of this
-    //! block against each fit group, every member triple from one \a block call (the primitive integrals once per group triple).  Each
-    //! value is the per-element kernel's bit for bit (tests/M_ThreeCBlocks.C), so this is \c Make3C's tensor exactly.  Groups are
-    //! consecutive LMultiplets, so a member pair sa <= sb visits every function pair ia <= ib once.
-    //! THREADED (QCHEM_OPENMP_THREADS; serial by default): each group triple writes only its own (fit function, function pair) entries, so
-    //! the fill is bit-identical at any thread count; \a block runs on workers and so must touch no global cache -- the orbital group
-    //! pairs' Ω it may need (\a needsΩ) are collected HERE, serially (OpenWork §3).
-    template <class Block>
-    PairProjection<double> Make3CGroups(const Real_IBS& _c, bool needsΩ, Block block) const
-    {
-        const E& aE=dynamic_cast<const E&>(*this);
-        const E& cE=RequireFace<E>(_c, "Gaussian IrrepBasisSet::Make3CGroups", "the partner block (an evaluator of this family)");
-        const size_t Na=aE.size(), Nc=cE.size();
-        PairProjection<double> s3;
-        s3.dense.assign(Nc, rsmat_t(Na));
-        const auto SA=aE.LMultipletRanges(), SC=cE.LMultipletRanges();
-        const auto& GA=aE.LContractionGroups(); const auto& GC=cE.LContractionGroups();
-        auto width=[](const std::vector<std::pair<size_t,size_t>>& S, size_t s){return S[s].second-S[s].first;};
-        struct Task { size_t ga, gb, gc; };
-        std::vector<Task> tasks;
-        for (size_t gb=0;gb<GA.size();gb++) for (size_t ga=0;ga<=gb;ga++) for (size_t gc=0;gc<GC.size();gc++) tasks.push_back({ga,gb,gc});
-        const auto pairΩ = needsΩ ? aE.MakeGroupPairΩ() : decltype(aE.MakeGroupPairΩ()){};
-        auto fill=[&](const Task& t, std::vector<double>& blk)
-        {
-            const size_t ga=t.ga, gb=t.gb, gc=t.gc;
-            const size_t ma=GA[ga].second-GA[ga].first, mb=GA[gb].second-GA[gb].first, mc=GC[gc].second-GC[gc].first;
-            const size_t na=width(SA,GA[ga].first), nb=width(SA,GA[gb].first), nc=width(SC,GC[gc].first), n=na*nb*nc;
-            blk.resize(ma*mb*mc*n);
-            block(aE, pairΩ, ga, gb, cE, gc, blk.data());
-            for (size_t ia=0;ia<ma;ia++) for (size_t ib=0;ib<mb;ib++)
-            {
-                const size_t sa=GA[ga].first+ia, sb=GA[gb].first+ib;
-                if (sb<sa) continue;   // the pair's other orientation (same group): its functions are written by (sb, sa)
-                for (size_t ic=0;ic<mc;ic++)
-                {
-                    const double* o=&blk[((ia*mb+ib)*mc+ic)*n];
-                    const size_t a0=SA[sa].first, b0=SA[sb].first, c0=SC[GC[gc].first+ic].first;
-                    for (size_t a=0;a<na;a++) for (size_t b=0;b<nb;b++)
-                    {
-                        if (b0+b<a0+a) continue;
-                        for (size_t c=0;c<nc;c++) s3.dense[c0+c](a0+a,b0+b)=o[(a*nb+b)*nc+c];
-                    }
-                }
-            }
-        };
-#ifdef QCHEM_OPENMP
-        if (const int nthreads=E::GroupBlockThreads(); nthreads>1)
-        {
-            std::exception_ptr firstEx;
-            #pragma omp parallel num_threads(nthreads)
-            {
-                std::vector<double> blk;   // one scratch per worker
-                #pragma omp for schedule(dynamic,1)
-                for (size_t i=0;i<tasks.size();i++)
-                {
-                    try { fill(tasks[i], blk); }
-                    catch (...)
-                    {
-                        #pragma omp critical (fit3c_fill_throw)
-                        if (!firstEx) firstEx=std::current_exception();
-                    }
-                }
-            }
-            if (firstEx) std::rethrow_exception(firstEx);
-            return s3;
-        }
-#endif
-        std::vector<double> blk;
-        for (const Task& t : tasks) fill(t, blk);
-        return s3;
+        const auto& a=RequireFace<EngineBlock>(*this, who, "the orbital block");
+        return {a, RequireFace<EngineBlock>(fit, who, "the fit"), RequireFace<CoulombFitIntegrals>(a.Engine(), who, "the integral engine")};
     }
 };
 

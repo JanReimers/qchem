@@ -16,6 +16,7 @@
 #include <string>
 #include <memory>   // std::make_shared: libc++ does not bring it in through <string>
 
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.PG_Cart;          // M&D Orbital_IBS
 import qchem.BasisSet.Gaussian.Point.PG_LibCint;       // libcint Orbital_IBS
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
@@ -24,6 +25,7 @@ import qchem.BasisSet.Orbital_1E_IBS;            // Overlap()/Kinetic(), MakeNuc
 import qchem.BasisSet.Internal.Orbital_ERI4_IBS; // Direct()/Exchange()
 import qchem.Structure;
 import qchem.Types;
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 
 using namespace qchem::BasisSet::Gaussian;              // Gaussian94Reader, BasisFile, PG_Cart::, PG_LibCint::
 
@@ -76,7 +78,7 @@ int main(int argc, char** argv)
     if (engine=="mnd" || engine=="both")
     {
         Gaussian94Reader reader(BasisFile(file));
-        qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), &reader, mol);
+        qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, mol);
         printf("  N = %zu functions\n", ibs.GetNumFunctions());
         tm = TimeIntegrals("MnD", ibs, mol);
     }
