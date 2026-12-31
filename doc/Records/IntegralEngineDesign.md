@@ -274,6 +274,9 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
      four groups, gives one energy on MnD, on libcint and on a stated mix, to 3e-13 Ha (water, DZVP).
    - Gone: the `Point/PG_LibCint` classes, `ProvidesDFTIntegrals(Engine)`, the policy `MoleculeBasisDFT`, and the refusals of libcint with a Coulomb fit, a generated fit, or spherical functions
      under imposed symmetry.  A saved state moves between engines, spherical too.
+   - User instructions, one thread, our engine, against step 3a: H2O, CH4, TeF6, H2O spherical and CH4 Hartree-Fock 0.0 %, the force test +0.15 %.
+   - **libcint against ours**, user instructions of whole runs, one thread, no optimizer passed yet, same energy and iterations: CH4 Hartree-Fock (TZVP) 1.95e9 against 3.90e9; CH4 with the
+     generated fit, everything but the pseudopotential on libcint, 3.8e10 against 1.36e11.  Two decks, instructions and not time.
    - Left for step 6: `Evaluators/PG_LibCint` keeps libcint's Cartesian gradients, used by tests only.  A libcint run gets forces when the gradient groups are stated for MnD (tested against the MnD run).
 5. The Calculation level makes the engine once; the set makes every fit; the recipe of section 4.  (Density-functional runs on libcint opened in step 4.)
 6. Later: libcint's pseudopotential integrals, then its gradients, then its speed.
