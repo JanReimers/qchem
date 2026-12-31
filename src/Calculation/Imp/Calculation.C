@@ -4,7 +4,7 @@ import qchem.NearNullTracePolicy;   // policy NearNullTrace: the nnW column's su
 import std.compat;
 import qchem.Reporting;
 import qchem.Timing;      // the timing ledger
-import qchem.FPTrap;      // NoteStateForCrash: the NaN trap's message names the last saved state
+import qchem.FPTrap;      // NoteStateForCrash: the NaN trap's message names the last saved state; FPTrapRecorded: a poisoned run saves none
 import qchem.RunControl;         // RunCommand, ProcessRunControl (the poll)
 import qchem.Parallel;           // SetRunThreads, CurrentThreads (a SetThreads command)
 import qchem.SCFCap;             // ReportSCFStopped: a stop fails the running test (a test main's hook)
@@ -160,6 +160,8 @@ void Calculation::RecordState(StateRecord& r, std::optional<Smearing> smearing) 
 
 void Calculation::SaveState(const std::string& path) const
 {
+    if (qchem::FPTrapRecorded())   // only inside a host process (Python): a program would have died at the NaN
+        throw std::runtime_error("an invalid floating-point operation was trapped in this run, so its state is not worth saving");
     StateRecord r;
     r.saving=true;
     RecordState(r, std::nullopt);

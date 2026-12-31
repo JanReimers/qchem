@@ -13,7 +13,7 @@
 //    passes; MINSD / MAXSD (what std::min / std::max often become) and CMPLTPD-style vector compares DO raise INVALID on a NaN operand.
 //  - Threads inherit the mask (pthread_create copies the FP environment), and libomp copies the master's MXCSR into its workers at every
 //    parallel region (KMP_INHERIT_FP_CONTROL, on by default).  OpenBLAS's pool is made after the arming, so it has it too.
-//  - The handler aborts and never throws: a throw out of a signal handler is undefined.
+//  - A program's handler aborts and never throws: a throw out of a signal handler is undefined.
 //  - The tree keeps its normal codegen (-ffp-exception-behavior=maytrap is refused by Enzyme; doc/Records/FPTrap.md), so the optimizer MAY
 //    compute a lane it then discards (a vectorized select computing both arms): a trap under a guard that excludes the NaN is a CODEGEN
 //    false positive, told apart by reading the guard at the site.
@@ -36,13 +36,13 @@
 //!
 //! \par Where it is armed
 //! In every executable of the project, before main, with nothing to call.  Threads inherit it, OpenMP's and OpenBLAS's included.  The Python
-//! module is not an executable: there the trap is off, and \c FPTrapArmed says so.
+//! module is not an executable: there each run opens a \c FPTrapRecording, which records the first NaN instead of ending the session.
 export module qchem.FPTrap;
 import std;
 
 export namespace qchem
 {
-//! Is the trap armed on the calling thread right now?  True in every program of the project; false in a Python session that loaded qchem_py.
+//! Is the trap armed on the calling thread right now?  True in every program of the project; false in a Python session outside a run.
 bool FPTrapArmed();
 
 //! \name What the crash message says
@@ -52,6 +52,42 @@ bool FPTrapArmed();
 void NoteRunForCrash  (std::string_view run);    //!< the innermost report run in progress; "" = none
 void NoteStateForCrash(std::string_view path);   //!< the state just saved; the message says in which run
 //!@}
+
+//! What a trap recorded: the first one of a \c FPTrapRecording.
+struct FPTrapHit
+{
+    std::string what;   //!< in words: a NaN was made, a number did not fit an integer, or a comparison met a NaN
+    std::string run;    //!< the innermost report run in progress ("" = none)
+    std::string log;    //!< the trap's `[FP trap]` lines, backtrace included, as a program prints them (for scripts/fptrap-symbolize)
+};
+
+//! \brief The NaN trap for a run inside a process that must SURVIVE it: a Python session that loaded qchem_py.
+//!
+//! A program dies at the first NaN.  A host process holds other work, so here the trap RECORDS: the handler stores the instruction and the
+//! backtrace of the FIRST invalid operation, masks the trap on that thread and lets it go on.  The run is then worthless, and its driver
+//! must end it at the next opportunity:
+//!  - \c FPTrapRecorded() is asked after each iteration, and \c Calculation::SaveState refuses once it is true, so no state of a poisoned
+//!    run is ever written;
+//!  - \c Hit() says what happened, once the run has unwound.
+//!
+//! It arms the calling thread and the OpenMP workers of the regions it opens.  A pool another library made earlier (OpenBLAS's, created when
+//! the module was loaded) is NOT covered.  Python code called back from the run must be suspended (\c FPTrapSuspended): its NaNs are its own.
+//! One recording at a time per process: a second one THROWS (a signal handler is process-wide).
+class FPTrapRecording
+{
+public:
+    FPTrapRecording();
+    ~FPTrapRecording();   //!< the previous handler and this thread's previous mask are restored
+    FPTrapRecording(const FPTrapRecording&)=delete;
+    FPTrapRecording& operator=(const FPTrapRecording&)=delete;
+    std::optional<FPTrapHit> Hit() const;
+    struct Record;
+private:
+    std::unique_ptr<Record> itsRecord;
+};
+
+//! Has the open \c FPTrapRecording caught an invalid operation?  False when none is open: a program would be dead.
+bool FPTrapRecorded();
 
 //! \brief The NaN trap SUSPENDED on this thread for this scope, around a third-party call that makes and cleans NaNs internally.
 //! \a why is required: name the call and why its NaNs are its own business (e.g. "libxc's PBE tail makes 0/0 below its density

@@ -108,6 +108,19 @@ struct RestartRefused : std::runtime_error { using std::runtime_error::runtime_e
 //! element, a route the code does not realize): the options are wrong, the caller fixes them.  Raised as qchem_py.SetupRefused (a
 //! ValueError, as the throwing door's std::invalid_argument was), its text "setup refused (policy <name>): <reason>".
 struct SetupRefused : std::invalid_argument { using std::invalid_argument::invalid_argument; };
+//! The bridge's trap record as the Python exception qchem_py.InvalidOperation (a RuntimeError) with `what`, `run` and `log` set;
+//! nothing when the call did not trap.
+void raise_trap(const qcb_trap& t, const char* err)
+{
+    if (!t.hit) return;
+    nb::object type = nb::module_::import_("qchem_py").attr("InvalidOperation");
+    nb::object e    = type(nb::str(err));
+    e.attr("what") = nb::str(t.what);
+    e.attr("run")  = nb::str(t.run);
+    e.attr("log")  = nb::str(t.log);
+    PyErr_SetObject(type.ptr(), e.ptr());
+    throw nb::python_error();
+}
 //! The bridge's *refused code -> its exception (0: a failure, a RuntimeError).
 [[noreturn]] void raise_refusal(int refused, const char* err)
 {
@@ -188,12 +201,14 @@ public:
         qcb_sink sink{onIteration, std::nullopt};
         const bool stream = !onIteration.is_none();
         char err[errlen] = {0};
+        const auto trap = std::make_unique<qcb_trap>();
         int refused = 0;
         {
             nb::gil_scoped_release nogil;
-            h = qcb_start(&req, restartFrom.c_str(), buildOnly ? 1 : 0, stream ? step_trampoline : nullptr, stream ? &sink : nullptr, &refused, err, errlen);
+            h = qcb_start(&req, restartFrom.c_str(), buildOnly ? 1 : 0, stream ? step_trampoline : nullptr, stream ? &sink : nullptr, &refused, trap.get(), err, errlen);
         }
         if (sink.error) { if (h) qcb_free(h); h = nullptr; throw std::move(*sink.error); }
+        raise_trap(*trap, err);
         if (!h) raise_refusal(refused, err);
     }
     //! THE RADIAL ATOM (qcb_start_atom): Z, net charge, and the options as JSON in the deck's spelling.
@@ -203,14 +218,16 @@ public:
         qcb_sink sink{onIteration, std::nullopt};
         const bool stream = !onIteration.is_none();
         char err[errlen] = {0};
+        const auto trap = std::make_unique<qcb_trap>();
         int refused = 0;
         qcb_calc* h;
         {
             nb::gil_scoped_release nogil;
             h = qcb_start_atom(Z, charge, optionsJson.c_str(), restartFrom.c_str(), buildOnly ? 1 : 0, stream ? step_trampoline : nullptr,
-                               stream ? &sink : nullptr, &refused, err, errlen);
+                               stream ? &sink : nullptr, &refused, trap.get(), err, errlen);
         }
         if (sink.error) { if (h) qcb_free(h); throw std::move(*sink.error); }
+        raise_trap(*trap, err);
         if (!h) raise_refusal(refused, err);
         return new Calculator(h);
     }
@@ -224,12 +241,14 @@ public:
     {
         qcb_sink sink{onIteration, std::nullopt};
         char err[errlen] = {0};
+        const auto trap = std::make_unique<qcb_trap>();
         int rc;
         {
             nb::gil_scoped_release nogil;
-            rc = qcb_converge(h, maxIter, saveTo.c_str(), step_trampoline, &sink, err, errlen);
+            rc = qcb_converge(h, maxIter, saveTo.c_str(), step_trampoline, &sink, trap.get(), err, errlen);
         }
         if (sink.error) throw std::move(*sink.error);
+        raise_trap(*trap, err);
         if (rc < 0) throw std::runtime_error(err);
         return rc == 1;
     }
@@ -380,10 +399,12 @@ public:
     explicit SolidRun(const std::string& deckJson)
     {
         char err[errlen] = {0};
+        const auto trap = std::make_unique<qcb_trap>();
         {
             nb::gil_scoped_release nogil;
-            h = qcb_solid_make(deckJson.c_str(), err, errlen);
+            h = qcb_solid_make(deckJson.c_str(), trap.get(), err, errlen);
         }
+        raise_trap(*trap, err);
         if (!h) throw std::runtime_error(err);
     }
     ~SolidRun() { qcb_solid_free(h); }
@@ -396,12 +417,14 @@ public:
         qcb_sink sink{onIteration, std::nullopt};
         const bool stream = !onIteration.is_none();
         char err[errlen] = {0};
+        const auto trap = std::make_unique<qcb_trap>();
         int rc;
         {
             nb::gil_scoped_release nogil;
-            rc = qcb_solid_converge(h, stream ? step_trampoline : nullptr, stream ? &sink : nullptr, err, errlen);
+            rc = qcb_solid_converge(h, stream ? step_trampoline : nullptr, stream ? &sink : nullptr, trap.get(), err, errlen);
         }
         if (sink.error) throw std::move(*sink.error);
+        raise_trap(*trap, err);
         if (rc < 0) throw std::runtime_error(err);
         return rc == 1;
     }
@@ -637,6 +660,18 @@ NB_MODULE(qchem_py, mod)
 
     nb::exception<RestartRefused>(mod, "RestartRefused", PyExc_RuntimeError);
     nb::exception<SetupRefused>(mod, "SetupRefused", PyExc_ValueError);
+    mod.attr("InvalidOperation") = nb::steal(PyErr_NewExceptionWithDoc("qchem_py.InvalidOperation",
+        "A run or a build met an invalid floating-point operation (a NaN made, a number that does not fit an integer, a comparison with a NaN) "
+        "and was ended; no state of it was saved.  `what`: which of the three, in words; `run`: the report run; `log`: the trap's lines with the "
+        "backtrace, for scripts/fptrap-symbolize.", PyExc_RuntimeError, nullptr));
+    mod.def("nan_trap_canary", []
+    {
+        char err[errlen] = {0};
+        const auto trap = std::make_unique<qcb_trap>();
+        qcb_trap_canary(trap.get(), err, errlen);
+        raise_trap(*trap, err);
+        throw std::runtime_error("a NaN was made and nothing happened: the NaN trap does not cover this session's runs");
+    }, "Make a NaN as a run would, to check that this session's runs are covered: raises InvalidOperation (a plain RuntimeError when they are not).");
 
     nb::class_<Calculator>(mod, "Calculator")
         .def(nb::init<const std::vector<int>&, const std::vector<double>&, const std::string&, const std::string&,

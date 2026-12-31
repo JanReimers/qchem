@@ -2,7 +2,8 @@
 #   clang++-20 -std=c++23 -stdlib=libc++     -Wno-reserved-identifier -Wno-reserved-module-identifier     --precompile -o std.pcm /usr/lib/llvm-20/share/libc++/v1/std.cppm
 # qcCommon: the non-math residue (pure utility/data).  All math lives in qcMath now (../Math).
 add_library(qcCommon)
-target_sources(qcCommon PRIVATE  Imp/FaceMissing.C Imp/PeriodicTable.C Imp/Reporting.C Imp/ReportingRender.C Imp/Timing.C Imp/Parallel.C Imp/Diagnostics.C Imp/Strings.C Imp/FPTrap.C)
+target_sources(qcCommon PRIVATE  Imp/FaceMissing.C Imp/PeriodicTable.C Imp/Reporting.C Imp/ReportingRender.C Imp/Timing.C Imp/Parallel.C Imp/Diagnostics.C Imp/Strings.C Imp/FPTrap.C
+    FPTrapArm/FPTrapKind.C)   # also in qcFPTrapArm below; its header says why that is no clash
 target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     PeriodicTable.C
     Iterators.C
@@ -38,7 +39,7 @@ target_link_libraries(qcCommon PRIVATE openblas)
 
 # THE NaN TRAP'S ARMING (doc/Records/FPTrap.md): an OBJECT the root CMakeLists links into every executable, so it needs no call and no
 # library.  Not part of qcCommon: an archive member nobody names is dropped, and some samples link qcMath alone.
-add_library(qcFPTrapArm OBJECT FPTrapArm/FPTrapArm.C)
+add_library(qcFPTrapArm OBJECT FPTrapArm/FPTrapArm.C FPTrapArm/FPTrapKind.C)
 set_target_properties(qcFPTrapArm PROPERTIES CXX_STANDARD 23 CXX_MODULE_STD OFF CXX_SCAN_FOR_MODULES OFF)
 
 add_subdirectory(tests)

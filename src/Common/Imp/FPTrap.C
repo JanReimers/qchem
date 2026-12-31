@@ -1,8 +1,15 @@
-// File: Imp/FPTrap.C  The NaN trap: is it armed, the crash note, the scoped suspension (see qchem.FPTrap; the arming is FPTrapArm/FPTrapArm.C).
+// File: Imp/FPTrap.C  The NaN trap: is it armed, the crash note, the recording for a host process, the scoped suspension (see qchem.FPTrap; the arming is FPTrapArm/FPTrapArm.C).
 module;
+#include <cerrno>
+#include <cstdlib>      // free (backtrace_symbols's result)
+#include <execinfo.h>   // backtrace, backtrace_symbols
 #include <fenv.h>       // feenableexcept / fedisableexcept / fegetexcept (GNU extensions)
+#include <signal.h>
+#include <ucontext.h>   // the interrupted thread's MXCSR
 module qchem.FPTrap;
 import std;
+
+extern "C" const char* qchem_fptrap_kind(int code, const unsigned char* at);   // FPTrapArm/FPTrapKind.C
 
 namespace qchem
 {
@@ -43,6 +50,110 @@ void NoteStateForCrash(std::string_view path)
 
 bool FPTrapArmed() {return (::fegetexcept() & FE_INVALID)!=0;}
 
+// --- the recording -------------------------------------------------------------------------------------------------------------------
+struct FPTrapRecording::Record
+{
+    std::atomic<bool>     claimed{false};   //!< the first trap takes it
+    std::atomic<bool>     written{false};   //!< the fields below are complete
+    std::array<void*,64>  frames{};
+    int                   nFrames=0;
+    void*                 at=nullptr;       //!< the instruction
+    const char*           what="";
+    std::array<char,1001> run{};
+    struct sigaction      previous{};
+    int                   previousMask=0;
+};
+
+namespace {
+//! MUTABLE STATIC, justified (CLAUDE.md): the open recording, for the SIGFPE handler, which takes no argument of ours.  Per process is right
+//! because a signal's handler is.  Set by the constructor and cleared by the destructor of the one recording that may be open.
+constinit std::atomic<FPTrapRecording::Record*> theRecording{nullptr};
+
+//! Only async-signal-safe calls: atomics, plain copies, and backtrace, whose unwinder the constructor has loaded.
+void RecordAndGoOn(int, siginfo_t* si, void* context)
+{
+    const int savedErrno=errno;
+    FPTrapRecording::Record* const r=theRecording.load();
+    if (!r || si->si_code!=FPE_FLTINV)
+    {
+        // Not ours (an integer division by zero, say): the previous handler gets it, for the instruction runs again on return.
+        if (r) ::sigaction(SIGFPE, &r->previous, nullptr); else ::signal(SIGFPE, SIG_DFL);
+        errno=savedErrno;
+        return;
+    }
+    if (!r->claimed.exchange(true))
+    {
+        r->at  =si->si_addr;
+        r->what=qchem_fptrap_kind(si->si_code, static_cast<const unsigned char*>(si->si_addr));
+        const char* run=theRun.Get();
+        for (std::size_t i=0; i+1<r->run.size() && run[i]; i++) r->run[i]=run[i];
+        r->nFrames=::backtrace(r->frames.data(), int(r->frames.size()));
+        r->written.store(true);
+    }
+    // Mask INVALID in the interrupted thread's own state: on return the instruction runs again, makes its NaN, and the thread goes on.
+    auto* fp=static_cast<ucontext_t*>(context)->uc_mcontext.fpregs;
+    constexpr unsigned invalidFlag=0x1, invalidMaskSSE=0x80, invalidMaskX87=0x1;
+    fp->mxcsr=(fp->mxcsr | invalidMaskSSE) & ~invalidFlag;
+    fp->cwd  =fp->cwd | invalidMaskX87;
+    fp->swd  =fp->swd & ~invalidFlag;
+    errno=savedErrno;
+}
+} // namespace
+
+FPTrapRecording::FPTrapRecording()
+    : itsRecord(std::make_unique<Record>())
+{
+    void* warm[2];
+    ::backtrace(warm, 2);                       // its first call loads the unwinder, which a signal handler may not do
+    Record* none=nullptr;
+    if (!theRecording.compare_exchange_strong(none, itsRecord.get()))
+        throw std::logic_error("FPTrapRecording: another run of this process is recording NaN traps; one at a time");
+    struct sigaction sa{};
+    sa.sa_sigaction=RecordAndGoOn;
+    sa.sa_flags=SA_SIGINFO;
+    ::sigemptyset(&sa.sa_mask);
+    ::sigaction(SIGFPE, &sa, &itsRecord->previous);
+    itsRecord->previousMask=::fegetexcept();
+    ::feclearexcept(FE_INVALID);
+    ::feenableexcept(FE_INVALID);
+}
+
+FPTrapRecording::~FPTrapRecording()
+{
+    ::feclearexcept(FE_INVALID);
+    if (!(itsRecord->previousMask & FE_INVALID)) ::fedisableexcept(FE_INVALID);
+    else                                         ::feenableexcept (FE_INVALID);   // a trap masked it
+    ::sigaction(SIGFPE, &itsRecord->previous, nullptr);
+    theRecording.store(nullptr);
+}
+
+std::optional<FPTrapHit> FPTrapRecording::Hit() const
+{
+    const Record& r=*itsRecord;
+    if (!r.written.load()) return std::nullopt;
+    FPTrapHit h{.what=r.what, .run=r.run.data(), .log={}};
+    const auto line=[&h](std::string_view s) {h.log+="[FP trap] "; h.log+=s; h.log+='\n';};
+    const auto named=[](void* const* at, int n)    // `<object>(+<offset>) [<address>]` per address, as the program's handler prints them
+    {
+        std::vector<std::string> names;
+        if (char** s=::backtrace_symbols(at, n)) {names.assign(s, s+n); std::free(s);}
+        return names;
+    };
+    line("SIGFPE, "+h.what);
+    for (const auto& s : named(&r.at, 1)) line("site "+s);
+    if (!h.run.empty()) line("in run "+h.run);
+    for (const auto& s : named(r.frames.data(), r.nFrames)) line("frame "+s);
+    line("end");
+    return h;
+}
+
+bool FPTrapRecorded()
+{
+    const auto* r=theRecording.load();
+    return r && r->claimed.load();
+}
+
+// --- the suspension ------------------------------------------------------------------------------------------------------------------
 FPTrapSuspended::FPTrapSuspended(const char* why)
     : itsSavedMask(::fegetexcept())
 {

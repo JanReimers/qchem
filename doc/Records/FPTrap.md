@@ -30,7 +30,24 @@ creation of a nan"; "All we need to do verify that the trap is always and everyw
 | the main thread, `std::thread`, OpenMP workers | `pthread_create` copies the mask; libomp copies the master's MXCSR at every fork |
 | OpenBLAS's pool | `.preinit_array` runs before the shared libraries' constructors, so the pool is made with the trap armed |
 | libxc, libcint, LAPACK, HDF5, simple-dftd3, spglib | they run on our threads, under our mask; no suspension |
-| the Python module `qchem_py` | **NOT covered**: a shared object cannot carry a `.preinit_array`, and a trap would kill the user's session |
+| the Python module `qchem_py` | each run and each Build, by a RECORDING (below): the run ends, the session goes on.  Not field sampling, bands or a reopened state's view, and not OpenBLAS's own workers, whose pool is made when the module loads |
+
+## Inside Python (user 2026-12-30: *"GUI app needs to show a modal popup explaining what happened, and where in the code if possible"*)
+
+`qchem::FPTrapRecording` is the trap for a process that must survive it.  The handler stores the FIRST invalid operation (instruction,
+backtrace, the report run), masks the trap in the interrupted thread's own MXCSR and returns, so the instruction runs again and the thread
+goes on.  The run is then worthless and is ended:
+
+- the binding asks `FPTrapRecorded()` at each iteration's end and throws; the poisoned row is not shown;
+- `Calculation::SaveState` refuses, so no state of such a run is ever written, whatever order a checkpoint and the row come in;
+- the call raises `qchem_py.InvalidOperation` (`what`, `run`, `log`), and `qchem_py.nan_trap_canary()` makes a NaN to check a session;
+- the row callback runs with the trap suspended: a caller's NaNs are its own.
+
+`qchem-GUI` (`qviz/traps.py`, `qviz/trap_dialog.py`) names the place with `scripts/fptrap-symbolize --json` after the run has ended, which
+needs the module unstripped (`NOSTRIP`: 26 MB becomes 252 MB, debug sections that are not loaded).  Gates: UTCommon `FPTrap.ARecording*`,
+`Pybind.NaNTrap` (a NaN planted in the second iteration of a He SCF), the GUI's `tests/test_traps.py`.
+
+This is the short-term form.  The goal is each GUI calculation in its own process with the program's trap (CleanCode D-NAN-ZERO).
 
 ## What proves it (every tree, no skips)
 
