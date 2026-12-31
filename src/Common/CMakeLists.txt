@@ -3,10 +3,6 @@
 # qcCommon: the non-math residue (pure utility/data).  All math lives in qcMath now (../Math).
 add_library(qcCommon)
 target_sources(qcCommon PRIVATE  Imp/FaceMissing.C Imp/PeriodicTable.C Imp/Reporting.C Imp/ReportingRender.C Imp/Timing.C Imp/Parallel.C Imp/Diagnostics.C Imp/Strings.C Imp/FPTrap.C)
-# The NaN trap is ARMED only in a QCHEM_FPTRAP tree: the macro reaches the one TU that decides it (root CMakeLists, QCHEM_FPTRAP).
-if(QCHEM_FPTRAP)
-    set_source_files_properties(Imp/FPTrap.C PROPERTIES COMPILE_DEFINITIONS QCHEM_FPTRAP)
-endif()
 target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     PeriodicTable.C
     Iterators.C
@@ -21,7 +17,7 @@ target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Parallel.C
     Diagnostics.C
     SlotMap.C
-    FPTrap.C                              # the NaN trap: FE_INVALID armed by the mains in a QCHEM_FPTRAP tree (doc/Records/FPTrap.md)
+    FPTrap.C                              # the NaN trap: is it armed, the scoped suspension (doc/Records/FPTrap.md)
     InstanceToken.C                       # an object's instance identity: a never-reused serial + a weak handle (IntegralCacheOwnershipPlan §3b)
     )
 
@@ -39,6 +35,11 @@ target_include_directories(qcCommon PRIVATE
 # the pin silently disappearing (which is how it was lost once already, in the 2026-08 machine
 # migration -- see the rationale on the declaration).
 target_link_libraries(qcCommon PRIVATE openblas)
+
+# THE NaN TRAP'S ARMING (doc/Records/FPTrap.md): an OBJECT the root CMakeLists links into every executable, so it needs no call and no
+# library.  Not part of qcCommon: an archive member nobody names is dropped, and some samples link qcMath alone.
+add_library(qcFPTrapArm OBJECT FPTrapArm/FPTrapArm.C)
+set_target_properties(qcFPTrapArm PROPERTIES CXX_STANDARD 23 CXX_MODULE_STD OFF CXX_SCAN_FOR_MODULES OFF)
 
 add_subdirectory(tests)
 add_subdirectory(examples)

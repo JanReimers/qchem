@@ -10,15 +10,28 @@ namespace qchem
 //  THE MODELS
 //==================================================================================================================================
 
+namespace
+{
+//! \a num / \a den for two differences (both >= 0) as a step reports it: infinite over a zero \a den, and 0 for 0/0, two rungs that saw no change.
+//! The floor matters although the branch already excludes 0: the optimizer divides first and discards after, and a discarded 0/0 still trips
+//! the NaN trap (doc/Records/FPTrap.md).
+double Ratio(double num, double den)
+{
+    if (den>0.0) return num/std::max(den, std::numeric_limits<double>::min());
+    return num>0.0 ? std::numeric_limits<double>::infinity() : 0.0;
+}
+}
+
 double ClimbTailEstimate(double d, std::optional<double> dBelow)
 {
-    if (dBelow && d<*dBelow) return d/(1.0-d/(*dBelow));
+    const double below=dBelow.value_or(0.0);   // read once: the unset optional's bytes used to reach the division the optimizer moved up
+    if (d<below) return d/(1.0-Ratio(d, below));
     return d;
 }
 
 double ClimbLookAheadEstimate(double d1, double d2)
 {
-    if (d2<d1) return d1/(1.0-d2/d1);
+    if (d2<d1) return d1/(1.0-Ratio(d2, d1));
     return std::numeric_limits<double>::infinity();
 }
 
@@ -27,7 +40,7 @@ double ClimbChainEstimate(const std::vector<double>& d)
     double measured=0.0;
     for (size_t k=0;k+1<d.size();++k)
     {
-        if (d[k+1]<d[k]) return measured+d[k]/(1.0-d[k+1]/d[k]);
+        if (d[k+1]<d[k]) return measured+d[k]/(1.0-Ratio(d[k+1], d[k]));
         measured+=d[k];
     }
     return std::numeric_limits<double>::infinity();
@@ -321,7 +334,7 @@ struct Engine
                                         {
                                             step.carried=true;
                                             if (p->beyond) {step.beyond=p->beyond; step.beyondDelivered=p->beyondDelivered; step.beyondAtRoundoff=p->beyondAtRoundoff;
-                                                            step.ratio=p->beyondDelivered/d; step.further=p->further;}
+                                                            step.ratio=Ratio(p->beyondDelivered, d); step.further=p->further;}
                                             step.openAtEnd=true; step.measuredSum=sum; step.openLast=p->openLast; step.openAt=p->openAt;
                                             step.openMissingAt=p->openMissingAt; step.openFrom=p->openFrom;
                                             step.tailEstimate=std::numeric_limits<double>::infinity();
@@ -340,12 +353,12 @@ struct Engine
                                     {
                                         const std::vector<double> chain=Chain(d, *p);
                                         const double e = LastAtRoundoff(*p) ? Sum(chain) : ClimbChainEstimate(chain);
-                                        if (std::isfinite(e)) { step.carried=true; step.ratio=p->beyondDelivered/d; est=e; }
+                                        if (std::isfinite(e)) { step.carried=true; step.ratio=Ratio(p->beyondDelivered, d); est=e; }
                                     }
                                     else if (d<p->below)
                                     {
                                         step.carried=true;
-                                        step.ratio=d/p->below;
+                                        step.ratio=Ratio(d, p->below);
                                         est=ClimbTailEstimate(d, p->below);
                                     }
                                     if (step.carried)
@@ -375,7 +388,7 @@ struct Engine
                                 if (!d2) return Refuse(a, cur, proposed);
                                 step.beyond=*past;
                                 step.beyondDelivered=d2->delivered;
-                                step.ratio=d2->delivered/d;
+                                step.ratio=Ratio(d2->delivered, d);
                                 step.beyondAtRoundoff=d2->AtRoundoff();
                                 est = step.beyondAtRoundoff ? d+d2->delivered : ClimbLookAheadEstimate(d, d2->delivered);
                                 // No converging ratio yet, but the measured part meets the target: across a rule-family switch r >= 1 is

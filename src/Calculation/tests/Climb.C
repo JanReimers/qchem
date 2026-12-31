@@ -71,6 +71,14 @@ TEST(Climb, TheGeometricModelsAreTheBeckeLoopsOwn)
     EXPECT_DOUBLE_EQ(ClimbTailEstimate(1e-5, std::nullopt), 1e-5);
     EXPECT_NEAR(ClimbTailEstimate(1e-5, 4e-5), 1e-5/0.75, 1e-20);
     EXPECT_DOUBLE_EQ(ClimbTailEstimate(4e-5, 1e-5), 4e-5);
+    // A rung that saw NO change (OH-, cloud run of 2026-12-30): the optimizer divided by the difference below before asking whether there is
+    // one, and the discarded 0/0 stopped the run.  The trap is this check: a 0/0 here aborts the test.
+    volatile double zero=0.0;
+    std::optional<double> none(zero); none.reset();   // unset, and the bytes behind it are 0
+    EXPECT_EQ(ClimbTailEstimate(zero, none), 0.0);
+    EXPECT_EQ(ClimbTailEstimate(zero, std::optional<double>(zero)), 0.0);
+    EXPECT_TRUE(std::isinf(ClimbLookAheadEstimate(zero, zero)));
+    EXPECT_TRUE(std::isinf(ClimbChainEstimate({zero, zero, zero})));
     EXPECT_DOUBLE_EQ(ClimbChainEstimate({4e-6, 1e-6}), ClimbLookAheadEstimate(4e-6, 1e-6));
     EXPECT_TRUE(std::isinf(ClimbChainEstimate({1e-6, 2e-6, 3e-6})));
     const double A=7.0, b=2.5;
