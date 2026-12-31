@@ -54,6 +54,13 @@ const std::vector<size_t>& FoldedMesh::RepresentativeIndices() const
     return itsPoints ? itsPoints->Representatives() : none;
 }
 
+std::vector<size_t> FoldedMesh::RepresentativeOfEach() const
+{
+    std::vector<size_t> r(size());
+    for (size_t g=0; g<r.size(); g++) r[g]= itsPoints ? itsPoints->RepresentativeOf(g) : g;
+    return r;
+}
+
 Mesh FoldedMesh::MakeRepresentativeMesh() const
 {
     if (!HasFold()) throw std::logic_error("qcMesh::FoldedMesh::MakeRepresentativeMesh: no fold -- a free run has no orbits to represent");

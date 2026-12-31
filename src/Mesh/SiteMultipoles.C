@@ -16,7 +16,6 @@
 export module qchem.Mesh.SiteMultipoles;
 import std.compat;
 export import qchem.Mesh;   // Mesh, RadialMesh, AngularMesh: the built meshes the transforms read
-import qchem.Symmetry.SymmetryRelatedAtoms;   // MakeChannelAction: the sites under a group
 import qchem.Types;
 
 export namespace qchem::qcMesh
@@ -101,7 +100,7 @@ public:
     //! transform's sum restricted to those points, so with \a idx = every point, in order, it IS the full transform, to the bit (the full
     //! ones above delegate here).  The folded δ-fit Hartree reads the potential at one point per orbit (\c SynthesizeAt, \c MomentsAdjointAt:
     //! exact for any channels), and takes the moments of an invariant charge from the representatives alone (\c MomentsAt,
-    //! \c SynthesizeAdjointAt, then \c SymmetrizeChannels: see \c ChannelAction).
+    //! \c SynthesizeAdjointAt, then the mean over the group: see \c MakeCoulombOnRepresentatives).
     //!@{
     channels_t MomentsAt          (const std::vector<size_t>& idx, const rvec_t& q) const;
     rvec_t     SynthesizeAt       (const channels_t& V, const std::vector<size_t>& idx) const;
@@ -114,25 +113,8 @@ public:
     channels_t SynthesizeAdjointAt(const std::vector<size_t>& idx, const rvec_t& w) const;
     //!@}
 
-    //! \brief How a point group acts on the channels: op k carries site A's channels to site \c image[k][A], each l block rotated by the
-    //! real-harmonic matrix \f$D^l(W_k)\f$, \f$Y_l(W_k\hat u)=D^l(W_k)Y_l(\hat u)\f$.
-    //!
-    //! WHY.  A point's contribution to the channels (to \c Moments, or to \c SynthesizeAdjoint) is the representative's carried by the op
-    //! that maps one onto the other, so on an INVARIANT charge (one value per orbit) the sum over every point is the GROUP AVERAGE of the
-    //! representatives' sum taken at the orbit's total, \f$\sum_{g\in o}c(r_g)=\tfrac{|o|}{|H|}\sum_kT_k\,c(r_o)\f$: the same identity as
-    //! \c FoldedMesh::SymmetrizeSiteVectors, with \f$D^l\f$ in place of \f$W\f$ (at l = 1 they are the same rotation).
-    struct ChannelAction
-    {
-        std::vector<std::vector<size_t>>              image;   //!< per op, a site permutation
-        std::vector<std::vector<std::vector<double>>> D;       //!< per op and l, \f$D^l\f$ as a (2l+1)^2 row-major block
-    };
-    //! \brief How the group that relates \a atoms, one per site here in the same order, acts on the channels.
-    //! \f$D^l\f$ is a least-squares fit of \f$Y_l(W\hat u)=D^lY_l(\hat u)\f$ over \f$2(l_{max}+1)^2\f$ generic directions (a Fibonacci
-    //! sphere; the angular rule's own are too few at a low degree, and too symmetric).  THROWS when the fit's residual is not roundoff:
-    //! then an op's \f$W\f$ is not a rotation.
-    ChannelAction MakeChannelAction(const Symmetry::SymmetryRelatedAtoms& atoms) const;
-    //! \brief The group average \f$G_A\leftarrow\tfrac1{|H|}\sum_kD(W_k)^TG_{\sigma_k(A)}\f$, the totally symmetric projection of the channels.
-    void SymmetrizeChannels(channels_t& G, const ChannelAction& action) const;
+    //! \brief The harmonics of the channels at the unit vector \a u, \f$Y_{lm}\f$ at \f$l^2+l+m\f$.  CLIENT: whoever averages the channels over a symmetry group.
+    rvec_t Harmonics(const rvec3_t& u) const;
 
     //! \brief THE CROSS-SITE PULLBACK of a synthesis: \f$\partial/\partial R_C\sum_h q_h\sum_{A\ne b(h)}V_A(r_h-R_A)\f$ for each site C, the
     //! channels \a V HELD and every point riding its owner b(h) (\f$r_h=R_{b(h)}+u_h\f$).

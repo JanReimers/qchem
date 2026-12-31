@@ -378,7 +378,7 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
         // On the XC mesh's own parameters the quadrature and the δ fit are the Hamiltonian's ONE pair (P2), shared with the Vxc term.
         // A FOLDED mesh (an imposed run, policy MeshSymmetry): the δ basis is one point per orbit and the operator scatters over the
         // orbits (exact for the invariant density such a run has; MolecularTermContext's per-orbit route).  The multipole operator keeps
-        // the full δ: its two-leg energy reads every point's charge, and the fold wraps only a potential (MakeFoldedCoulomb).
+        // the full δ: its two-leg energy reads every point's charge, and the fold wraps only a potential (MakeCoulombOnRepresentatives).
         if (hmp.nRadial==mp.nRadial)
         {
             bool built=false;
@@ -405,17 +405,20 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
         {return std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(),
                                                                     BasisSet::RequireDiagonalMetric(fb, "the δ-fit Hartree"), std::move(op), sym_t(new UnitQN));};
     // On the representatives the full-mesh operator is wrapped: the orbits' charges scattered to every point, v read back per orbit.
-    auto onFitPoints=[&](std::unique_ptr<qcMesh::CoulombOperator> op)
-        {return fitQuad.IsRepresentatives() ? qcMesh::MakeFoldedCoulomb(std::move(op), quad) : std::move(op);};
+    auto onFitPoints=[&](std::unique_ptr<qcMesh::CoulombOperator> op, const qcMesh::ChannelAverage& average)
+        {return fitQuad.IsRepresentatives() ? qcMesh::MakeCoulombOnRepresentatives(std::move(op), mesh, quad.RepresentativeOfEach(), average) : std::move(op);};
     const BasisSet::FoldPlan folds=FoldPlanOf(share.Basis());   // a SALC basis's irreps walk the raw basis once in the force (D-IRREPFOLD-SALC)
-    if (direct) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(orbitals, withCoulomb(onFitPoints(qcMesh::MakeDirectSumCoulomb(mesh))), fitQuad, folds), st->GetNumElectrons()));
+    if (direct) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(orbitals, withCoulomb(onFitPoints(qcMesh::MakeDirectSumCoulomb(mesh), {})), fitQuad, folds), st->GetNumElectrons()));
     // The analytic route needs no operator: the δ basis's own points (the representatives on a folded run, each weight its orbit's) ARE
     // where ρ̃'s potential is taken, from the orbital blocks' (ij|δ_g).  Exact per orbit for the invariant density such a run has.
     // A matrix-free seed (SAD) has no (ρ|δ_g): the fitter says so (CanProjectField false), the term then RequiresDensityMatrix, and the
     // SCF's existing bootstrap (SCFIterator: one iteration-0 step through an LDA sibling) manufactures D0 before this term sees a density.
     if (analytic) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaProjectionDensityFitter(orbitals, fb, fitQuad.GetMesh()), st->GetNumElectrons()));
     const auto sites=MakeSiteMultipoles(st, mesh, hmp, lMax);
-    if (!multipole) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(orbitals, withCoulomb(onFitPoints(qcMesh::MakeRadialPoissonCoulomb(sites))), fitQuad, folds), st->GetNumElectrons()));
+    qcMesh::ChannelAverage average;   // the group's mean of the sites' channels, in the harmonics the sites use
+    if (fitQuad.IsRepresentatives() && quad.RelatedAtoms())
+        average=quad.RelatedAtoms()->MakeExpansionAverage(sites->LMax(), [&](const rvec3_t& u){return sites->Harmonics(u);});
+    if (!multipole) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(orbitals, withCoulomb(onFitPoints(qcMesh::MakeRadialPoissonCoulomb(sites), average)), fitQuad, folds), st->GetNumElectrons()));
     // The multipole route is an OPERATOR on the same δ fit (X-a, lane B 2026-12-06): the radial solve with its two-leg energy.
     return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(orbitals, withCoulomb(qcMesh::MakeMultipoleCoulomb(sites)), quad, folds), st->GetNumElectrons()));
 }

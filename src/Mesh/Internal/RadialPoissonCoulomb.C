@@ -23,7 +23,6 @@
 export module qchem.Mesh.Internal.RadialPoissonCoulomb;
 import std.compat;
 export import qchem.Mesh.CoulombOperator;
-import qchem.Mesh.Folded;
 import qchem.Mesh.SiteMultipoles;
 import qchem.Types;
 
@@ -98,9 +97,9 @@ public:
     rvec3vec_t MakeSelfRepulsionPullback(const rvec_t& q) const override;
     //! \copydoc CoulombOperator::MakeOnRepresentatives
     //! The same \f$\bar K\f$ with no full-mesh vector (lane H 2026-11-25): the moments of the invariant charge, and the transposed synthesis,
-    //! are the representatives' sums group-averaged (\c SiteMultipoles::ChannelAction), and the synthesis and the transposed moments are
-    //! read at the representatives only.  Null when \a folded has no fold or no related atoms.
-    std::unique_ptr<CoulombOperator> MakeOnRepresentatives(const FoldedMesh& folded) const override;
+    //! are the representatives' sums, averaged over the group by \a average, and the synthesis and the transposed moments are
+    //! read at the representatives only.  Null when \a average is empty.
+    std::unique_ptr<CoulombOperator> MakeOnRepresentatives(const std::vector<size_t>& representatives, const ChannelAverage& average) const override;
 private:
     std::shared_ptr<const qcMesh::SiteMultipoles> itsSites;
     RadialPoissonSolver itsSolver;
