@@ -62,6 +62,10 @@ TEST(GeneratedFitPolicy, ATighterAccuracyNeverLoosensTheFit)
         EXPECT_LE(now.lMax,kLMax);
         last=now;
     }
+    EXPECT_GT(policy::StartGeneratedFit(1e-4).recipe.tau, policy::StartGeneratedFit(1e-5).recipe.tau) << "a looser accuracy buys a smaller set";
+    EXPECT_LT(policy::StartGeneratedFit(1e-4).recipe.lMax, policy::StartGeneratedFit(1e-5).recipe.lMax);
+    EXPECT_GT(policy::StartGeneratedFit(1e-3).recipe.tau, policy::StartGeneratedFit(1e-4).recipe.tau);
+    EXPECT_EQ(policy::StartGeneratedFit(1e-1).recipe, policy::StartGeneratedFit(1e-3).recipe) << "nothing looser was measured";
     EXPECT_GT(policy::StartGeneratedFit(9e-6).recipe.lMax, policy::StartGeneratedFit(1e-5).recipe.lMax) << "just under 1e-5 takes the next line, not the nearest";
 }
 

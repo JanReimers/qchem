@@ -379,18 +379,23 @@ std::ostream& WriteSlots(std::ostream& os, const SlotTable& T, double U, const s
     return os;
 }
 
-double DudarevInEigenbasis(const rvec_t& lam, const rmat_t& v, const std::vector<size_t>& slot,
-                           const std::vector<double>& Uirrep, double U, rmat_t& W)
+double DudarevInSlots(const rsmat_t& n, const rmat_t& v, const std::vector<size_t>& slot,
+                      const std::vector<double>& Uirrep, double U, rmat_t& W)
 {
-    const size_t m=lam.size();
-    W=rmat_t(m,m,0.0);
-    double EU=0.0;
+    const size_t m=n.rows();
+    rmat_t A(m,m,0.0);                                             // Sum_i U_i v_i v_i^T
     for (size_t i=0;i<m;i++)
     {
         const double Ui = (!Uirrep.empty() && i<slot.size() && slot[i]!=size_t(-1)) ? Uirrep[slot[i]] : U;
-        EU+=0.5*Ui*lam[i]*(1.0-lam[i]);
-        const double w=Ui*(0.5-lam[i]);
-        for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++) W(a,b)+=w*v(a,i)*v(b,i);
+        for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++) A(a,b)+=Ui*v(a,i)*v(b,i);
+    }
+    const rmat_t An=A*n;
+    W=0.5*(A-An-blazem::trans(An));
+    double EU=0.0;                                                 // 1/2 Tr[A n] - 1/2 Tr[(A n) n]
+    for (size_t a=0;a<m;a++)
+    {
+        EU+=0.5*An(a,a);
+        for (size_t b=0;b<m;b++) EU-=0.5*An(a,b)*n(b,a);
     }
     return EU;
 }
@@ -596,12 +601,14 @@ double Hubbard_U::Analyse(Spin s, Channel& ch) const
         rsmat_t nM(m);
         for (size_t a=0;a<m;a++) for (size_t b=a;b<m;b++) nM(a,b)=0.5*(n[at+a*m+b]+n[at+b*m+a]);
         rvec_t lam; rmat_t v;
+        rsmat_t nU=nM;                                             // the occupations the functional reads
         std::vector<size_t> slot;                                  // per eigenvalue: its U slot (increment 2)
         const HubbardManifold& man=itsManifolds[M];
         if (!itsEigenForm)
         {   // CP2K parity (RunPolicy::HubbardEigen): the POPULATIONS are the "eigenvalues", the basis is the identity.
             lam=rvec_t(m); v=rmat_t(m,m,0.0);
             for (size_t a=0;a<m;a++) {lam[a]=nM(a,a); v(a,a)=1.0;}
+            nU=rsmat_t(m); for (size_t a=0;a<m;a++) for (size_t b=a;b<m;b++) nU(a,b) = a==b ? nM(a,a) : 0.0;
         }
         else if (M<itsSym.size() && itsSym[M])
         {   // the density's own n, its eigenvectors NAMED by the site group (never symmetrised)
@@ -613,9 +620,9 @@ double Hubbard_U::Analyse(Spin s, Channel& ch) const
         }
         else blazem::eigen(nM, lam, v);                           // n = Sum_i lam_i v_i v_i^T
         ch.occ[M]=lam;
-        // Dudarev in the eigenbasis (Macke eq 6), one U per slot (Uirrep) or the manifold's U.
+        // Dudarev (Macke eq 6) on n itself, one U per slot (Uirrep) or the manifold's U: the eigenvectors only place the U's.
         rmat_t W;
-        EU+=DudarevInEigenbasis(lam, v, slot, man.Uirrep, man.U, W);
+        EU+=DudarevInSlots(nU, v, slot, man.Uirrep, man.U, W);
         const double alpha=man.alpha + (s==Spin::Up ? man.alphaUp : s==Spin::Down ? man.alphaDown : 0.0);
         if (alpha!=0.0)
         {   // the STATIC shift alpha*P (QE's Hubbard_alpha): W += alpha*1, E += alpha*Tr n -- the LR-cDFT perturbation

@@ -783,3 +783,86 @@ Those state a very coarse mesh (30 radial, degree 5), where the first density's 
 
 **Tests**: `AtomicDensity.PotentialIsTheElectrostaticOneOfTheTable`, `SADSeed.ItsCoulombFitHasItsOwnHartreeEnergy` (A1 and generated within 1 mHa of the seed's own 45 Ha), `MoleculeSetup.AnExactJRunSeedsAnElementNoFitFileCovers`.
 Data: `~/Code/qchem6-runs/Q2/seedproj/`.
+
+## 15. Cheaper sets for a looser ε (lane H 2026-12-30)
+
+User 2026-12-30: *"What are really achieving is tun-ability.  We can get the short A2 run times back by simply raising epsilon."*  The table of §12 starts at ε = 1e-5, so a looser ε bought nothing.
+Fixed density, the fifteen molecules of §8 and §11: `scripts/fit_error_measures.py --loose`.
+
+**Expected, written before the runs** (six molecules' added-l-0 rows at l ≤ 4 were already in §3; everything else is a guess):
+
+- **ε = 1e-4, added l 0**: τ 1e-4 with l ≤ 4 holds on all six of §3 (worst 4.7e-5 per atom).  Expected to hold on the nine others, with UF₆ the doubtful one: its f·f products need l = 6.
+- **ε = 1e-3, added l 0**: τ 1e-3 with l ≤ 4 (worst of the six 3.1e-4).  τ 1e-2 is enough on the light molecules and misses both TeF₆.
+- **The l cap**: l ≤ 2 misses 1e-4 wherever an occupied d or a d-polarized bond matters, because d·d products are left out; l ≤ 3 may do for 1e-3.
+- **ε = 1e-4, added l 1**: the same τ, and l ≤ 3 instead of 4 saves about a third of the functions.  It stays well above A2's count, because the copied shell's products with s and p come in at any τ this side of 1e-2.
+- **A2 is not an ε = 1e-4 set everywhere**: on §3's numbers it misses on SF₆ and both TeF₆ (1.6e-4 to 1.4e-3 per atom).
+
+### Fixed density, fifteen molecules
+
+The settings now in the table of §12, at the ruled added l of 1: **τ 1e-5 with l ≤ 3 for ε = 1e-4, and τ 1e-3 with l ≤ 3 for ε = 1e-3.**  The second holds on all fifteen; the first on fourteen, and UF₆ misses it by a tenth.
+Each cell: error per atom in Ha (functions).  The added-l-0 columns use the same τ and l cap.
+
+| molecule | A2 (A1 for TeF₆) | ε 1e-4, added l 1 | ε 1e-4, added l 0 | ε 1e-3, added l 1 | ε 1e-3, added l 0 |
+|---|---|---|---|---|---|
+| H₂O AE | 3.1e-5 (70) | 3.4e-6 (141) | 9.5e-5 (69) | 1.1e-5 (131) | 1.1e-4 (61) |
+| H₂O PP | 3.9e-5 (70) | 1.4e-6 (155) | 7.3e-6 (94) | 2.9e-6 (148) | 3.1e-5 (84) |
+| CH₄ PP | 7.1e-5 (96) | 4.1e-7 (230) | 4.1e-6 (122) | 8.3e-7 (220) | 6.6e-6 (112) |
+| SF₆ AE | 2.6e-4 (309) | 3.7e-5 (604) | 4.1e-5 (474) | 1.1e-4 (524) | 1.2e-4 (394) |
+| TeF₆ PP | 1.6e-4 (259) | 4.6e-6 (568) | 5.4e-6 (428) | 7.8e-5 (518) | 9.2e-5 (388) |
+| TeF₆ AE | 1.4e-3 (259) | 5.9e-6 (750) | 6.0e-6 (563) | 6.8e-5 (656) | 7.1e-5 (486) |
+| OH⁻ aug-cc-pVDZ | 1.5e-4 (57) | 7.0e-7 (219) | 2.8e-6 (138) | 3.8e-6 (168) | 1.4e-5 (106) |
+| H₂O cc-pVTZ | 5.1e-5 (70) | 7.2e-7 (264) | 7.6e-7 (230) | 5.3e-6 (206) | 5.5e-6 (186) |
+| P₄ | 1.8e-3 (180) | 5.0e-5 (444) | 6.6e-5 (392) | 1.4e-4 (324) | 2.7e-4 (284) |
+| TiCl₄ | 7.5e-4 (235) | 4.5e-5 (547) | 4.8e-5 (477) | 2.8e-4 (426) | 3.1e-4 (356) |
+| I₂ | none | 9.0e-5 (424) | 9.0e-5 (424) | 5.2e-4 (316) | 5.2e-4 (316) |
+| UF₆ PP | none | **1.1e-4** (639) misses | **1.3e-4** (519) misses | 2.1e-4 (593) | 2.2e-4 (473) |
+| WF₆ PP | none | 1.2e-6 (596) | 1.3e-6 (476) | 7.5e-5 (536) | 8.8e-5 (416) |
+| C₅H₁₂ | 2.1e-4 (376) | 2.8e-6 (713) | 8.5e-5 (351) | 3.2e-6 (661) | 8.8e-5 (311) |
+| C₁₀H₂₂ | 2.4e-4 (726) | 3.0e-6 (1368) | 8.0e-5 (696) | 3.5e-6 (1266) | 8.3e-5 (616) |
+
+- **The cheapest setting per molecule is often much smaller** (H₂O PP: l ≤ 2, τ 1e-2, 91 functions at ε = 1e-4), but no l ≤ 2 setting holds everywhere: P₄ stays at 1.1e-3 per atom at any τ.
+- **Tabulated A2 meets 1e-4 on four of the twelve** molecules it (or A1) covers, and 1e-3 on ten; P₄ and TeF₆ AE miss both.
+- **UF₆ at ε = 1e-4**: 7.7e-4 Ha against 7.0e-4, nearly all of it in the one-centre part, since the occupied 5f × 5f products are left out.  l ≤ 4 gives 5.4e-6 per atom.  That cap for everyone would undo most of the saving
+  (H₂O PP 224 functions and TeF₆ PP 841, against 224 and 895 before), so the row stays at 3 and a uranium run reads its own fit error and warns, as the I₂ and P₄ runs do at 1e-6.
+- **At ε = 1e-4 I₂ is the tightest of the rest**, at 0.90 of its target; P₄ is at half of its own, and there the l cap is the limit, not τ (l ≤ 4 gives 6.1e-6).
+- **Against the expectations**: the l cap of 3 is enough at both targets, except for UF₆ at 1e-4, which was named as the doubtful one.  τ has to stay at 1e-5 for ε = 1e-4, not 1e-4: I₂ misses there (1.3e-4).
+  The guess that A2 is not an ε = 1e-4 set everywhere was right.
+
+### Whole runs against A2
+
+H₂O, CH₄ and TeF₆ PP, 4 threads, quiet box, binary of land189 with the settings stated in the deck.  Wall s (the best of two runs for H₂O and CH₄, one run for TeF₆; repeats agree to 0.3 s), then functions.  "§12" is what every ε above 1e-5 gave before (τ 1e-6, l ≤ 4).
+
+| case | ε | A2 | §12 | added l 1, l ≤ 3 | added l 0, l ≤ 3 | exact J |
+|---|---|---|---|---|---|---|
+| H₂O | 1e-4 | 1.6 (70) | 4.5 (224) | 3.2 (155) | 2.5 (94) | 2.6 |
+| | 1e-3 | 1.6 | 4.5 | 3.1 (148) | 2.4 (84) | 2.6 |
+| CH₄ | 1e-4 | 3.7 (96) | 10.8 (335) | 7.9 (230) | 5.8 (122) | 7.4 |
+| | 1e-3 | 3.7 | 10.8 | 7.4 (220) | 5.8 (112) | 7.4 |
+| TeF₆ | 1e-4 | 17.8 (259) | 43.7 (895) | 29.9 (568) | 26.3 (428) | 74.2 |
+| | 1e-3 | 17.4 | 42.6 | 28.9 (518) | 25.7 (388) | 74.8 |
+
+Peak memory in MB, at ε = 1e-4: H₂O 127 / 174 / 153 / 143 / 131 (same columns), CH₄ 214 / 298 / 258 / 239 / 232, TeF₆ 578 / 680 / 629 / 608 / 1039.
+
+- **The new rows take 0.68 to 0.73 of the old wall time**, and 1.7 to 2.1 times A2's.  Added l 0 takes 1.5 to 1.6 times A2's.  Neither reaches A2's time.
+- **Function count is not what is left: contraction is.**  At nearly A2's size (H₂O, 84 to 94 functions) the run is still 1.5 times slower.  A2's functions are single Gaussians; a generated one is a product of
+  two contracted orbitals, 28 Gaussians on average in H₂O and CH₄ (2632 in 94 functions) and 15 in TeF₆.  So faster three-index integrals for contracted functions (or for primitives shared between them)
+  are the next lever at a loose ε, as they are at 1e-5.
+- **A2's own time does not fall at a looser ε**, against what the task assumed.  A run at 1e-3 and one at 1e-5 take the same 7 (TeF₆ 9) iterations on the same mesh and end on the same energy to every printed digit: the
+  mesh pilot only climbs, from (80, 29), whose measured error is 3e-6 Ha on H₂O against a target of 3e-3; and the SCF stops on [F,D] < 2e-6 at every ε.  So **above 1e-5 the Coulomb fit is the only part of a
+  molecular run that ε makes cheaper**.
+- Every generated run meets its target on the converged density.  A2 misses at ε = 1e-4 on TeF₆ (1.2e-3 Ha against 7e-4).
+
+### Proposal, for the user: let ε choose the added l above 1e-5
+
+Not built: the added l is the user's knob, 1 unless stated (ruled 2026-12-29).  **The times below will be measured again** once the three-index integrals of a generated set are cheaper (grouping its functions by l), so the question goes to the user with those.
+
+| ε | the row now | proposed, added l 0 | molecules met | worst per atom | functions, fifteen molecules summed | wall s, H₂O / CH₄ / TeF₆ PP |
+|---|---|---|---|---|---|---|
+| 1e-4 | τ 1e-5, l ≤ 3 | τ 1e-5, **l ≤ 4** | 14 → **15** | 1.1e-4 → **2.0e-5** | 7662 → 6734 | 3.2 / 7.9 / 29.9 → 2.7 / 6.2 / 31.1 |
+| 1e-3 | τ 1e-3, l ≤ 3 | τ 1e-3, l ≤ 3 | 15 → 15 | 5.2e-4 → 5.2e-4 | 6693 → 4589 | 3.1 / 7.4 / 28.9 → 2.4 / 5.8 / 25.7 |
+
+- **At 1e-4 the proposal is more accurate as well as smaller**: without the added l there is room for the cap of 4, which is what UF₆ needs, and the worst error falls to a fifth of the target.
+- **At 1e-3** it takes a third off the function count, and the worst error is the same.
+- Keeping l ≤ 3 without the added l at 1e-4 is NOT proposed: UF₆ misses (1.3e-4) and four more come within 20 % of the target.
+
+Data: `~/Code/qchem6-runs/Q2/fitbasis/*.loose.json`, `loose.log`, `loose.1.log`, `loose.2.log`; `~/Code/qchem6-runs/Q2/loosefit/` (decks, `rows.jsonl`, logs).

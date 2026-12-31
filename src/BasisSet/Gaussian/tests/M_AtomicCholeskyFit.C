@@ -16,7 +16,9 @@
 #include <map>
 #include <memory>
 #include <ranges>
+#include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 import qchem.BasisSet.Gaussian.PG_Cart;
@@ -396,6 +398,15 @@ static void ExpectSameMetric(const rsmat_t& A, const rsmat_t& B)
         worst=qchem::NanMax(worst, std::fabs(A(i,j)-B(i,j))/std::sqrt(A(i,i)*A(j,j)));
     EXPECT_LE(worst, 1e-12);
 }
+// The factory's order of one atom's set: by l, and in the generator's order within an l.
+static std::vector<ElementLMultiplet> InOrderOfL(const std::vector<ElementLMultiplet>& set)
+{
+    std::map<int,std::vector<ElementLMultiplet>> byL;
+    for (const ElementLMultiplet& s : set) byL[s.l].push_back(s);
+    std::vector<ElementLMultiplet> out;
+    for (const auto& ofOneL : std::views::values(byL)) out.insert(out.end(), ofOneL.begin(), ofOneL.end());
+    return out;
+}
 static std::unique_ptr<qchem::BasisSet::rFIT_CD_ABS> FactoryFit(const qchem::BasisSet::Real_BS& bs, const Molecule& m, const AtomicCholeskyRecipe& r)
 {
     return std::unique_ptr<qchem::BasisSet::rFIT_CD_ABS>(qchem::BasisSet::RequireDFT(&bs,"test").CreateCDFitBasisSet(&m, {.generated=r}));
@@ -410,7 +421,7 @@ TEST(AtomicCholeskyFit, TheFactoryMakesTheGeneratorsSetOnEveryAtom)
     {
         SCOPED_TRACE(file);
         std::vector<ContractedLMultiplet> placed;
-        for (const Site& s : water.Sites()) PlaceAt(s.R, MustMake(OrbitalLMultiplets(file,s.Z),recipe), placed);
+        for (const Site& s : water.Sites()) PlaceAt(s.R, InOrderOfL(MustMake(OrbitalLMultiplets(file,s.Z),recipe)), placed);
         const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), placed, "by hand");
         const std::shared_ptr<const qchem::BasisSet::Real_BS> raw(G::FactoryFromFile(file,&water));
         const auto fit=FactoryFit(*raw,water,recipe);
@@ -419,6 +430,42 @@ TEST(AtomicCholeskyFit, TheFactoryMakesTheGeneratorsSetOnEveryAtom)
         const std::unique_ptr<const qchem::BasisSet::Real_BS> adapted(SymmetryAdapt(raw,water));   // the symmetry blocks ask the raw basis
         ExpectSameMetric(MetricOf(*FactoryFit(*adapted,water,recipe)), MetricOf(byHand));
     }
+}
+
+// The three-centre kernel shares its primitive work over LContractionGroups: consecutive functions of one l on one exponent list.  A MOLOPT
+// element's set has one list, so in order of l each atom needs one group per l.
+TEST(AtomicCholeskyFit, ThePlacedSetIsGroupedByLAndHoldsTheGeneratorsFunctions)
+{
+    namespace G=qchem::BasisSet::Gaussian;
+    using Function=std::tuple<double,double,double,int,std::vector<double>,std::vector<double>>;   // centre, l, exponents, coefficients
+    const auto numbers=[](const auto& v) {return std::vector<double>(v.begin(),v.end());};
+    const auto functions=[&](const MnDEval& e)
+    {
+        std::vector<Function> out;
+        for (const auto& [first,last] : e.LMultipletRanges())
+        {
+            const rvec3_t R=e.radials[first]->GetCenter();
+            out.push_back({R.x,R.y,R.z, e.pols[first].GetTotalL(), numbers(e.radials[first]->GetExponents()), numbers(e.radials[first]->GetCoeffs())});
+        }
+        return out;
+    };
+    const Molecule water=Water();
+    const AtomicCholeskyRecipe recipe{.tau=1e-5};
+    std::vector<ContractedLMultiplet> placed;
+    for (const Site& s : water.Sites()) PlaceAt(s.R, MustMake(OrbitalLMultiplets("dzvp_molopt_gth.bsd",s.Z),recipe), placed);
+    const EFit_IBS generatorsOrder(std::make_shared<qchem::BasisSet::BasisCache>(), placed, "in the generator's order");
+    const std::unique_ptr<const qchem::BasisSet::Real_BS> bs(G::FactoryFromFile("dzvp_molopt_gth.bsd",&water));
+    const auto fit=FactoryFit(*bs,water,recipe);
+    const auto& grouped=dynamic_cast<const MnDEval&>(*fit);   // a test may cheat
+
+    auto have=functions(grouped), want=functions(generatorsOrder);
+    std::set<std::tuple<double,double,double,int>> atomAndL;
+    for (const auto& [x,y,z,l,exponents,coefficients] : have) atomAndL.insert({x,y,z,l});
+    EXPECT_EQ(grouped.LContractionGroups().size(), atomAndL.size()) << "an l of an atom is split over several groups";
+    EXPECT_GT(generatorsOrder.LContractionGroups().size(), atomAndL.size()) << "the generator's own order is grouped already: this case shows nothing";
+    std::ranges::sort(have);
+    std::ranges::sort(want);
+    EXPECT_TRUE(have==want) << "the grouped set is not the generator's functions";
 }
 
 TEST(AtomicCholeskyFit, ATrimmedBasisMakesTheFitOfWhatIsLeft)
@@ -433,7 +480,7 @@ TEST(AtomicCholeskyFit, ATrimmedBasisMakesTheFitOfWhatIsLeft)
     trim.removed.push_back({8,2,d->exponents});
     oxygen.erase(d);
     std::vector<ContractedLMultiplet> placed;
-    for (const Site& s : water.Sites()) PlaceAt(s.R, MustMake(s.Z==8 ? oxygen : OrbitalLMultiplets("dzvp.bsd",s.Z),recipe), placed);
+    for (const Site& s : water.Sites()) PlaceAt(s.R, InOrderOfL(MustMake(s.Z==8 ? oxygen : OrbitalLMultiplets("dzvp.bsd",s.Z),recipe)), placed);
     const EFit_IBS byHand(std::make_shared<qchem::BasisSet::BasisCache>(), placed, "by hand");
     for (auto angular : {G::Angular::Cartesian,G::Angular::Spherical})
     {
