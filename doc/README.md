@@ -57,6 +57,7 @@ links INSIDE moved files (`../src/…`) are one level off.
 | **`IntegralCacheOwnershipPlan.md`** | executed 2026-11-14 (S0-S6): every integral cache has an owner (the basis set's `BasisCache`, a fit's slots, a term's SlotMap, a `PrimitiveStore`); no process-wide cache; each table reports its own bytes as it fills; the ERI4 RAM cap is a setup policy.  The why behind `BasisCache`, `InstanceToken`, `InstanceSlotMap`, `PrimitiveStore` |
 | **`MeshFactoryPlan.md`** | executed 2026-11-21..12-06 (V-MESH-FACTORY, lane H; retired here 2026-12-16): the mesh RECIPE out of `qchem.Mesh` and the hubs, one `MakeMesh` per structure kind, libraries receive a built mesh or a `MeshMaker`; §7 records why the fits' `FitQuadrature` and `qchem.Mesh.Integrator` stay on the hubs (user ruling) |
 | **`ThreeCentreFitCost.md`** | what the generated Coulomb fit's ⟨ab\|c⟩ costs and where (2026-12-30): the l order, the parity skip, the estimates that dropped two further changes, and why one pass over all orbital blocks saves nothing |
+| **`GridSearchCost.md`** | what the Becke grid search costs and where (2026-12-30/31): the split of a mesh build, what each rung of the Si and MnO climbs decided, the batched partition weights with the two versions that missed the limit, and the steps left |
 | **`cmakenotes.md`** | build-system notes for the module toolchain |
 
 ## `doc/OldPlans/` — RETIRED (32 files; executed and superseded; historical only)
