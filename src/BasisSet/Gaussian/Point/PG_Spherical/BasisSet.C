@@ -15,7 +15,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;        // the 
 export import qchem.BasisSet.Gaussian.IntegralEngine;                    // what a block is given to compute its integrals with
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;              // NR_Evaluator: the IBS IS-A evaluator
-import qchem.BasisSet.Gaussian.Point.IBS;                                      // Gaussian::Orbital_{1E,HF}_IBS<E> mixins
+import qchem.BasisSet.Gaussian.Point.IBS;                                      // what every Gaussian block has in common
 
 import qchem.BasisSet.Internal.BasisSetImp;
 import qchem.BasisSet.Internal.BasisSet_DFTImp;   // the DFT face's common part (V-DFT-BASISSET)
@@ -37,12 +37,12 @@ class IrrepBasisSet
         : public virtual Evaluatable_IBS<double>,   // a Gaussian AO basis IS evaluatable (was the plain Real_IBS,
                                                      // which since 2026-08-22 no longer promises op(r))
           public IrrepBasisSetImp<double>,
-          public EngineBlock,
+          public virtual GaussianBlock,
           public Sph::NR_Evaluator                 // IS-A spherical evaluator, which IS-A SphData
     {
     public:
-        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader*, const Structure*);   //!< \c KeepEachL for an orbital basis
-        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& exponents, size_t L, const Structure*);
+        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader*, const Structure*);   //!< \c KeepEachL for an orbital basis
+        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L, const Structure*);
         virtual ~IrrepBasisSet();
 
         virtual size_t  GetNumFunctions() const override {return SphData::size();}
@@ -56,30 +56,23 @@ class IrrepBasisSet
         virtual std::string BasisSetID() const override {return SphData::BasisSetID();} // geometry-aware cache identity (molecular: no RadialID/AngularID)
         virtual std::string Name     () const override {return "Sph. Gaussian ";}
 
-        // EngineBlock.
-        virtual const FunctionList&   Functions() const override {return SphData::Functions();}
-        virtual const IntegralEngine& Engine   () const override {return *itsEngine;}
-        virtual PairTable             Pairs    () const override {return this->Cache().Primitives();}
+        // GaussianBlock.
+        virtual const FunctionList& Functions() const override {return SphData::Functions();}
+        virtual PairTable           Pairs    () const override {return this->Cache().Primitives();}
 
     private:
         std::vector<std::unique_ptr<Cart::GaussianRF>> itsRadials;  // owns the radials comps point into
-        EngineHandle itsEngine;
     };
 
-// All 1E / 3-centre (DFT) / 4-centre (HF) integral building is inherited from the Molecule-generic,
-// evaluator-templated mixins (instantiated with the spherical NR_Evaluator -- the IBS IS-A that
-// evaluator).  Nothing spherical-specific remains in the IBS itself.
+// Every integral over these functions comes from the handles of the class it derives from (qchem.BasisSet.Gaussian.Point.IBS).
 class Orbital_IBS
-    : public Gaussian::EOrbital_1E_IBS<Sph::NR_Evaluator>
-    , public Gaussian::Orbital_ERI4_IBS <Sph::NR_Evaluator>
-    , public Gaussian::Orbital_DFT_IBS<Sph::NR_Evaluator>
-    , public Gaussian::EOrbital_PP_IBS<Sph::NR_Evaluator>
+    : public Gaussian::EOrbital_IBS
     , public IrrepBasisSet
     , public virtual ::qchem::BasisSet::HartreeExpansionSource<double>   // the exact Hartree energy of a D (a Coulomb fit's error; lane H 2026-12-29)
 {
 public:
-    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader*, const Structure*);
-    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& exponents, size_t L, const Structure*);
+    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, Reader*, const Structure*);
+    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L, const Structure*);
 
 
     //! The pair products in Hermite Gaussians (\c Cart::HermiteDensity), through the solid harmonics' monomials.
@@ -100,8 +93,8 @@ class EFit_IBS
 public:
     // A fit set has no matrix-image client: its representation is the identity at E only, refusing any other op (S3).
     //! \a name = the auxiliary set this was read from ("A1_coul"), a fact only the creating factory knows.
-    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader*, const Structure*, const std::string& name);                            //!< the Coulomb fit: no mesh
-    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader*, const Structure*, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name); //!< the Vxc fit: the run's quadrature mesh
+    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, Reader*, const Structure*, const std::string& name);                            //!< the Coulomb fit: no mesh
+    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, Reader*, const Structure*, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name); //!< the Vxc fit: the run's quadrature mesh
 
     //! The run report's name for this fit.  Not the cache identity: \c BasisSetID stays the LMultiplets' own.
     virtual std::string Name() const override {return itsName;}
@@ -112,14 +105,15 @@ public:
     virtual bool CanPullbackOverlap() const override {return false;}
     virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
         {return qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the PG_Spherical fit block", "overlap pullback");}
-    virtual bool CanPullbackRepulsion() const override {return false;}
-    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const rsmat_t&, const Structure*) const override
-        {return qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the PG_Spherical fit block", "Coulomb-metric pullback");}
+    // The Coulomb metric's pullback: the engine's, when it has one for these functions.
+    virtual bool CanPullbackRepulsion() const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const override;
     virtual  rvec_t MakeCharge   () const override;
     virtual rsmat_t MakeRepulsion() const override;
     virtual  rmat_t MakeRepulsion(const rFIT_CD_ABS& b) const override;
 private:
     std::string itsName;
+    FitIntegrals itsIntegrals;
 };
 
 class BasisSet
@@ -128,15 +122,15 @@ class BasisSet
     , public ::qchem::BasisSet::BasisSet_DFTImp<double>   // serves density fits (its Gaussian auxiliary sets, or delta)
 {
 public:
-    //! An empty set to \c Insert blocks into.  \a engine, never null, computes the integrals of its fits; a block brings its own.
-    explicit BasisSet(const EngineHandle& engine);
-    BasisSet(const EngineHandle& engine, Reader*, const Structure*);
+    //! An empty set to \c Insert blocks into.  \a integrals serve its fits; a block brings its own.
+    explicit BasisSet(const IntegralHandles& integrals);
+    BasisSet(const IntegralHandles& integrals, Reader*, const Structure*);
     virtual void Insert(obs_t* bs);
     //! With \a recipe.generated: the set generated from this basis's own orbital functions, whole Cartesian products (\c PG_Cart::EFit_IBS); THROWS
     //! \c FitNotGenerated with the reason when that fails.  Without: the A1 Coulomb set on \a cl's sites (Z = 1-54).
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const override;
 private:
-    EngineHandle itsEngine;
+    IntegralHandles itsIntegrals;   //!< handed on to its blocks and fits, each its own part
     const Orbital_IBS* itsReadBlock=nullptr;   //!< the block the reader built: a generated fit is made from its functions; owned by the base
     //! The A1 exchange set on \a cl's sites, projecting on \a recipe.quad (REQUIRED).
     virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;

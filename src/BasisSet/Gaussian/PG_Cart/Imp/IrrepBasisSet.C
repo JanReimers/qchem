@@ -14,6 +14,7 @@ import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Parallel;        // InnerThreads (QCHEM_OPENMP_THREADS): the molecular point-set pullback is per-point-chunk parallel
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.HermiteDensity;   // the exact Hartree energy of a D
+import qchem.FaceMissing;   // RequireFace
 import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
 
 namespace qchem::BasisSet::Gaussian::PG_Cart
@@ -49,8 +50,8 @@ std::vector<Polarization> MakePolarizations(int L)
 //
 //  Common implementation for orbital and fit basis sets.
 //
-IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl)
-    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsEngine(RequireEngine(engine, "PG_Cart"))
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* bsr, const Structure* cl)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     //
     //  Read in all the radial functions (contracted or single Gaussians) and their l-sets (ReadContractions: a shared-exponent
@@ -81,8 +82,8 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Eng
     PGData::Init(bls, this->Cache().Primitives());   // the parent's primitive store (S5)
 };
 
-IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& es, size_t LMax, const Structure* cl)
-    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsEngine(RequireEngine(engine, "PG_Cart"))
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, size_t LMax, const Structure* cl)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     for (const Site& atom : cl->Sites())
     {
@@ -109,8 +110,8 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Eng
 // Contracted LMultiplets from code (D-CONTRACTED-SHELL).  GaussianRF's contracted constructor takes a basis file's coefficients, on
 // primitives normalised as x^l e^{-alpha r^2}, and folds that norm back in; so a RAW coefficient c_i enters as c_i / N_i with
 //   N_i^{-2} = \int x^{2l} e^{-2 alpha r^2} d^3r = (pi/(2 alpha))^{3/2} (2l-1)!! / (4 alpha)^l.
-IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const std::vector<ContractedLMultiplet>& lMultiplets)
-    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsEngine(RequireEngine(engine, "PG_Cart"))
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     for (const ContractedLMultiplet& sh : lMultiplets)
     {
@@ -136,8 +137,8 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Eng
     PGData::Init(bls, this->Cache().Primitives());   // the parent's primitive store (S5)
 }
 // Single atom version
-IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& es, size_t L)
-    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache), itsEngine(RequireEngine(engine, "PG_Cart"))
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, size_t L)
+    : IrrepBasisSetImp<double>(Symmetry::UnitFactory(), cache)
 {
     std::vector<Polarization> Ps=MakePolarizations(L);
     for (auto e:es)
@@ -162,7 +163,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const Eng
 //  so \a theBlocks may alias \a bs's own itsBlocks.
 //
 IrrepBasisSet::IrrepBasisSet(const IrrepBasisSet* bs, const bv_t& theBlocks)
-    : IrrepBasisSetImp<double>(*bs), itsEngine(bs->itsEngine)
+    : IrrepBasisSetImp<double>(*bs)
 {
     for (const auto& bl : theBlocks) itsBlocks.push_back(std::unique_ptr<Block>(bl->Clone()));
     std::vector<const Block*> bls;
@@ -266,17 +267,17 @@ std::string IrrepBasisSet::Name() const
 //
 // Orbital PG basis set.
 //
-Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl)
-    : IrrepBasisSet(cache,engine,bsr,cl)
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, Reader* bsr, const Structure* cl)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,bsr,cl), itsPointCoulomb(integrals.pointCoulomb)
 {};
-Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& exponents, size_t L, const Structure* cl)
-    : IrrepBasisSet(cache,engine,exponents,L,cl)
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L, const Structure* cl)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L,cl), itsPointCoulomb(integrals.pointCoulomb)
 {};
-Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const rvec_t& exponents, size_t L)
-    : IrrepBasisSet(cache,engine,exponents,L)
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L), itsPointCoulomb(integrals.pointCoulomb)
 {};
-Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const std::vector<ContractedLMultiplet>& lMultiplets)
-    : IrrepBasisSet(cache,engine,lMultiplets)
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const std::vector<ContractedLMultiplet>& lMultiplets)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,lMultiplets), itsPointCoulomb(integrals.pointCoulomb)
 {};
     
 // Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A PGData, so it hands its own Cartesian data to the extractor.
@@ -828,83 +829,13 @@ std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> Orbital_IBS::
     return std::make_shared<const HermiteDensity>(Functions());
 }
 
-// THE POINT-CHARGE COULOMB INTEGRALS (BasisSet::PointCoulomb, lane S 2026-11-25): (ij|δ_g) by the M&D kernel, matrix-free.  The Ω table is
-// built HERE, serially (the store is single-thread); the closures run the pass over fixed point chunks (independent of the thread count),
-// so the forward writes each point once and the adjoint's per-chunk partials are reduced in chunk order: bit-identical at any thread count.
+bool Orbital_IBS::CanPointCoulomb() const
+{
+    return itsPointCoulomb && itsPointCoulomb->CanPointCoulomb(Functions());
+}
 PairProjection<double> Orbital_IBS::MakePointCoulomb(const rvec3vec_t& pts) const
 {
-    struct Plan
-    {
-        const Orbital_IBS* self;
-        NR_Evaluator::GroupPairΩ table;
-        rvec3vec_t pts;
-        size_t n;
-        //! Run \a f(chunk, p0, p1) over the fixed chunks, threaded when \c InnerThreads allows.
-        void Chunks(const std::function<void(size_t,size_t,size_t)>& f) const
-        {
-            const size_t npts=pts.size(), nchunk=std::min<size_t>(64, npts), per=nchunk ? (npts+nchunk-1)/nchunk : 0;
-            auto run=[&](size_t b){ const size_t p0=b*per, p1=std::min(npts,(b+1)*per); if (p0<p1) f(b,p0,p1); };
-#ifdef QCHEM_OPENMP
-            if (const int nthreads=qchem::InnerThreads(); nthreads>1)
-            {
-                std::exception_ptr firstEx;
-                #pragma omp parallel for schedule(dynamic) num_threads(nthreads)
-                for (size_t b=0; b<nchunk; b++)
-                {
-                    try { run(b); }
-                    catch (...)
-                    {
-                        #pragma omp critical (pg_pointcoulomb_throw)
-                        if (!firstEx) firstEx=std::current_exception();
-                    }
-                }
-                if (firstEx) std::rethrow_exception(firstEx);
-                return;
-            }
-#endif
-            for (size_t b=0; b<nchunk; b++) run(b);
-        }
-        size_t NChunks() const {return std::min<size_t>(64, pts.size());}
-    };
-    auto plan=std::make_shared<const Plan>(Plan{this, MakeGroupPairΩ(), pts, GetNumFunctions()});
-    PairProjection<double> out;
-    // forward: ṽ_g = Σ_ij D_ij (ij|δ_g); the pass visits fa <= fb once, so an off-diagonal pair counts twice (D symmetric)
-    out.applyRaw=[plan](const hmat_t<double>& D) -> rvec_t
-    {
-        const Plan& P=*plan;
-        if (D.rows()!=P.n) throw std::invalid_argument("MakePointCoulomb forward: D is "+std::to_string(D.rows())+" square for "+std::to_string(P.n)+" functions");
-        const mat_t<double> Dm(D);
-        rvec_t v(P.pts.size(), 0.0);
-        P.Chunks([&](size_t, size_t p0, size_t p1)
-        {
-            P.self->PointCoulombPass(P.table, P.pts, p0, p1, [&](size_t g, size_t a, size_t b, double val)
-                                     { v[g] += (a==b ? 1.0 : 2.0)*Dm(a,b)*val; });
-        });
-        return v;
-    };
-    // adjoint: Σ_g q_g (ij|δ_g); a chunk accumulates its upper triangle privately
-    out.applyRawAdjoint=[plan](const rvec_t& q) -> hmat_t<double>
-    {
-        const Plan& P=*plan;
-        if (q.size()!=P.pts.size()) throw std::invalid_argument("MakePointCoulomb adjoint: "+std::to_string(q.size())+" charges for "+std::to_string(P.pts.size())+" points");
-        std::vector<mat_t<double>> part(P.NChunks());
-        P.Chunks([&](size_t c, size_t p0, size_t p1)
-        {
-            mat_t<double>& M=part[c];
-            M=mat_t<double>(P.n, P.n, 0.0);
-            P.self->PointCoulombPass(P.table, P.pts, p0, p1, [&](size_t g, size_t a, size_t b, double val)
-                                     { if (q[g]!=0.0) M(a,b) += q[g]*val; });
-        });
-        hmat_t<double> V(P.n);
-        for (size_t i=0;i<P.n;i++) for (size_t j=i;j<P.n;j++)
-        {
-            double s=0.0;
-            for (const auto& M : part) if (M.rows()==P.n) s+=M(i,j);
-            V(i,j)=s;
-        }
-        return V;
-    };
-    return out;
+    return Provided(itsPointCoulomb, "PG_Cart Orbital_IBS::MakePointCoulomb").PointCoulomb(Functions(), Pairs(), pts);
 }
 
 chmat_t Orbital_IBS::MakeOverlap(const cellphase_t& phase, const UnitCell& A) const {return NR_Evaluator::MakeOverlap(phase,A);}
@@ -1043,14 +974,14 @@ std::shared_ptr<const StreamFold> Orbital_IBS::MakeStreamFold(const std::vector<
 //
 //  Fit PG basis set.
 //
-EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, const std::vector<ContractedLMultiplet>& lMultiplets, const std::string& name)
-: Fit_IBS(), IrrepBasisSet(cache,engine,lMultiplets), itsName(name)
+EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, const std::vector<ContractedLMultiplet>& lMultiplets, const std::string& name)
+: Fit_IBS(), IrrepBasisSet(cache,lMultiplets), itsName(name), itsIntegrals(integrals)
 {};
-EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl, const std::string& name)
-: Fit_IBS(), IrrepBasisSet(cache,engine,bsr,cl), itsName(name)
+EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, Reader* bsr, const Structure* cl, const std::string& name)
+: Fit_IBS(), IrrepBasisSet(cache,bsr,cl), itsName(name), itsIntegrals(integrals)
 {};
-EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const EngineHandle& engine, Reader* bsr, const Structure* cl, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name)
-: Fit_IBS(std::move(projectionMesh)), IrrepBasisSet(cache,engine,bsr,cl), itsName(name)
+EFit_IBS::EFit_IBS(const std::shared_ptr<BasisCache>& cache, const FitIntegrals& integrals, Reader* bsr, const Structure* cl, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name)
+: Fit_IBS(std::move(projectionMesh)), IrrepBasisSet(cache,bsr,cl), itsName(name), itsIntegrals(integrals)
 {};
 
  

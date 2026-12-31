@@ -22,10 +22,10 @@ classes, and a block that meets a partner casts it to its own evaluator class.
 
 ## 2. The design
 
-    Calculation            makes ONE engine from the deck's `engine` key
-      basis set            holds it; hands it to every block and every fit it creates
-        block, fit         the functions (Cartesian or spherical); asks the engine for matrices
-          IntegralEngine   <- abstract
+    Calculation            chooses the engine from the deck's `engine` key and checks that it has what the run needs
+      basis set            holds the record of handles; hands every block and every fit its own
+        block, fit         the functions (Cartesian or spherical); asks its handles for matrices
+          one face for each group of integrals   <- abstract
             MnD, libcint   the only code that knows how an integral is computed
 
 **The function list** is what a block hands to the engine: the basis's `ExponentSetTable` (section 2a), and for each LMultiplet its range of functions, its set, its contracted radial, its
@@ -33,21 +33,35 @@ Cartesian monomials, a matrix S from monomials to functions, and the norms (kept
 MARKED as the identity, never multiplied (lane S: a dense unit matrix would cost time and could move bits); a spherical one's holds the harmonics.  Almost this record exists already (`HermiteDensity::Functions`); it moves to a neutral module.  The engine reads both partners as lists, so nothing is cast to an engine's class.
 
 **The faces.**  Not one wide class: each group is its own small abstract face, and an engine inherits the ones it can do.  All derive from a data-free base `IntegralEngine`
-(`Name()`), which is what the Calculation level and the sets pass around.  Every method is one whole matrix or table, so there is one virtual call per matrix.
+(`Name()`), which only reports read.  Every method is one whole matrix or table, so there is one virtual call per matrix.
 `a`, `b` are orbital lists, `f`, `g` fit lists.
 
 | face | methods | who asks for it |
 |---|---|---|
 | `OneElectronIntegrals` | `Overlap(a)`, `Kinetic(a)`, `Nuclear(a, structure)` | every block (a fit block for its overlap) |
-| `CoulombFitIntegrals` | `Coulomb2C(f)`, `Coulomb2C(f, g)`, `Overlap3C(a, f)`, `Coulomb3C(a, f)`, `MaxCoulombL()` | orbital block with any fit; fit block; the fit generator |
+| `TwoCentreIntegrals` | `Coulomb2C(f)`, `Coulomb2C(f, g)`, `MaxL()` | fit block |
+| `ThreeCentreIntegrals` | `Overlap3C(a, f)`, `Coulomb3C(a, f)`, `MaxL()` | orbital block, with any fit |
 | `FourCentreIntegrals` | `Quartets(a)` (the unique ones; J and K both read it), `Direct(a, b)`, `Exchange(a, b)`, `Coulomb4C(a, columns)` (ACBN0) | orbital block |
 | `PseudopotentialIntegrals` | `GaussianField(a, fields)`, `GaussianCharges(a, charges)`, `OverlapWith(a, gaussians)`: whole lists of centred Gaussians | orbital block |
 | `PointCoulombIntegrals` | `PointCoulomb(a, points)` -> `PairProjection` | the analytic delta Coulomb |
-| `...Gradients`, one beside each of the first four | the pullback of each method above it | the force terms |
+| `...Gradients`, one beside each of the first five | the pullback of each method above it | the force terms |
 
-**What an engine can do is which faces it has.**  A client asks by a cast from the abstract base to the abstract face, which fails by name (`RequireFace`), and the setup asks the
-same question before it builds anything.  libcint has the first three faces at first; no method exists only to refuse.  The block's own public queries
-(`CanPullback...`, `CanMakePointCoulomb`), which are hub methods and stay, answer from the engine's faces.
+**A client is given a handle to each face it uses** (changed 2026-12-31; until then it held the engine and asked for a face by a cast).  The user: *"We can also split out 3 and 4 index
+integrals as well.  Clients only see what they need to see.  The big question is how to cleanly distribute all these different faces for one instance?  Or can we just make multiple
+instances because they carry no state?"*, and to the controller's proposal of a record of typed handles: *"Yes if we can easily do it so that dynamic casting is avoided then that is
+preferred.  Yes mixing engines is also good.  Please proceed."*
+- The record is `IntegralHandles`: one `shared_ptr<const Face>` for each face.  `HandlesOf(engine)` fills it from the engine's type when the code is compiled; a face the engine does not
+  have stays null.  Nothing is cast.
+- The orbital set holds the whole record, because it makes the fits.  Its blocks' classes take only their own two handles (integrals and gradients).  A fit takes `FitIntegrals`: one-electron,
+  2-centre and its gradient.
+- The orbital block owns the 3-centre handle: the table belongs to its pairs, and the fit is an argument.
+- The highest l is a question to each of the two faces a fit function meets.  The record gives the lower one (`MaxCoulombFitL()`), which the generator and the setup use.
+- A missing group is refused at setup, by name and with what needs it (policy `IntegralEngines`).  A null handle that is used anyway throws, naming the group.  No method exists only to refuse.
+- The block's own public queries (`CanPullback...`, `CanPointCoulomb`) are hub methods and stay.  They answer from the handles.
+
+**Several engines in one record are allowed.**  The user, 2026-12-31: *"More specifically: the *ability* to mix engines is good."*  The controller's reading: handles may point to different
+engines and no client can tell, but nothing in the code picks a mix by itself.  A run uses the engine it states, or the default, for every group; if that engine lacks a group, the setup
+refuses.  A user may state a mix.  Whether a policy should ever choose one by measured speed is a later question for the user.
 
 Two costs, both small.  Gradients are split per group, because an engine will gain them one group at a time (libcint's 1-electron before its pseudopotential).  And a face says
 nothing about the DATA it is given: whether a pseudopotential has a closed Gaussian form stays a question to the field, as today (`CanAssembleField`).
@@ -149,12 +163,11 @@ It is not part of steps 1-6; it is an unscheduled row in `doc/OpenWork.md` §4 (
 
 ## 3. Who makes it, who holds it
 
-- `MakeIntegralEngine(Engine)` is called once, in the molecule's setup.  The enum is seen by the deck reader and this function only.
-- `Factory` / `FactoryFromFile` take the engine object instead of the enum.  The set keeps a shared handle and gives it to each block.
+- The record is made once, in the molecule's setup (step 5).  The enum is then seen by the deck reader and that one function only.
+- `Factory` / `FactoryFromFile` take the record instead of the enum.
 - `CreateCDFitBasisSet` and `CreateVxcFitBasisSet` build their fit **with the set's own engine**, for every fit: read from a file, generated, or any later kind.  A fit on
   another engine than its orbitals cannot be written.  Their signatures do not change.  A symmetry-adapted set forwards to its raw set, as today.
-- `CoulombFitFromFile(engine, ...)` leaves the public factory.  `ProvidesDFTIntegrals` and `CoulombIntegralLMax` become questions to the engine object
-  (does it have `CoulombFitIntegrals`, and its `MaxCoulombL()`).
+- `CoulombFitFromFile(engine, ...)` leaves the public factory.  `ProvidesDFTIntegrals` and `CoulombIntegralLMax` become questions to the record.
 
 **What goes away**: the block, fit and set classes under `PG_LibCint` (libcint itself becomes one engine class); `PG_Spherical::CartesianEFit_IBS`; the evaluator template arguments and concepts; the casts to an evaluator; the
 `kMnD` branches (they become MnD's answers).  `PG_Cart` and `PG_Spherical` stay, as the two families of functions.
@@ -207,8 +220,41 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
    - User instructions, one thread, against the commit before: H2O, CH4 and TeF6 with the generated fit 0.0, 0.0, -0.1 %; H2O spherical -0.2 %; CH4 and H2O Hartree-Fock 0.0 %; the force test 0.0 %.
      Energies the same in every printed digit; no fast-tier test moved by more than 1e-10 Ha.
 3. The other faces.  The templates and casts go.
+   **BUILT 2026-12-31** (branch `lane-h-engine-step3`): the faces for 4 centres, pseudopotentials and point charges, and a `...Gradients` face beside each of the first four groups.
+   - `UniqueQuartets` is a class of its own, with a private layout.  A block asks for it once and makes both tables from it, as before.
+   - A gradient face answers `CanDifferentiate(list)`.  Ours says yes to Cartesian lists only, so spherical forces are refused as before.  Methods return plain vectors; the block makes the `Outcome`.
+   - The blocks' shared classes have no template argument and no cast to an evaluator; their bodies are in `Point/Imp/IrrepBasisSet.C`.
+   - The pseudopotential's field goes over in two calls, Gaussians and then charges, so its sum is ordered differently: roundoff.
+   - The libcint blocks forward to their own evaluator until step 4.
+   - Solids reach these faces in one place: `Coulomb4C`, for the U of ACBN0.  Their pseudopotentials go through `LatticeSum1E` (section 8).
+   - User instructions, one thread, against step 2 (generated fit unless named): H2O +0.2 %, CH4 -1.4 %, TeF6 -0.4 %, H2O spherical -0.4 %, H2O with the delta fit 0.0 %; Hartree-Fock CH4 -0.5 %, H2O
+     -0.1 %; the force test 0.0 %.  The first version cost CH4 Hartree-Fock +2.7 %: it looked a stored block up once per number.  Now it does so once per four contractions.
    **3a.** Measure what part of a whole run nuclear attraction, the 2-centre Coulomb integrals and the pseudopotential fields each take, on the decks of section 6.  The numbers go to the
    controller; the ones that matter get the one-l sharing of section 2a, the 2-centre integrals first.  That re-orders sums, so numbers may move by roundoff.
+   **Measured 2026-12-31**, inclusive share of a whole run's user instructions, one thread (`perf`, a sample every 2e7 instructions):
+
+   | run | 3-centre Coulomb | 2-centre Coulomb | field: Gaussians | field: charges | nuclear | 4-centre |
+   |---|---|---|---|---|---|---|
+   | H2O, generated fit | 37.6 % | **32.7 %** | 4.0 % | 2.1 % | - | - |
+   | CH4, generated fit | 45.2 % | **30.5 %** | 4.7 % | 2.4 % | - | - |
+   | TeF6, generated fit | 40.7 % | **21.8 %** | **9.4 %** | **5.7 %** | - | - |
+   | H2O spherical, generated fit | 37.2 % | **32.4 %** | 0.3 % | 0.3 % | - | - |
+   | CH4 Hartree-Fock, all electrons | - | - | - | - | 0.4 % | 57.3 % |
+
+   So the 2-centre integrals and the Cartesian pseudopotential field matter; nuclear attraction does not.
+   **2b, the record of handles. BUILT 2026-12-31** (branch `lane-h-engine-handles`), after step 3, so it covers every face at once.
+   - New: `IntegralHandles`, `FitIntegrals`, the enum `IntegralGroup` that names the groups, and the policy `IntegralEngines` (`src/Calculation/IntegralEnginePolicy.C`).
+   - Gone: the plain engine handle, every cast on an engine, `EngineBlock::Engine()`.  What is left of that face is `GaussianBlock`: a block's functions and its pair table.  A partner block or a
+     fit is still cast to it, because the hub methods hand it over as a hub type.
+   - The setup asks for: one-electron always; 4-centre for Hartree-Fock, a hybrid or the exact Hartree; 2- and 3-centre for a Gaussian Coulomb fit; 3-centre for a Gaussian Vxc fit;
+     pseudopotential and point charges when used.  It does not ask for gradients: a force run without them is refused through `CanPullback...`, as before.
+   - New refusals at setup, on libcint: a pseudopotential, and Hartree-Fock with a fitted Coulomb term.
+   - libcint's basis sets still compute their own integrals, so `IntegralsProvided` states their two groups by hand until step 4.  A stated mix also waits for step 4: until then there is one engine to
+     name.  A test already runs a mixed record of two engine classes.
+   - Solids: built with MnD as before; the policy row is a molecule's only.
+   - User instructions, one thread, against step 3: H2O, CH4, TeF6, H2O spherical and H2O with the delta fit 0.0 to +0.1 %; the force test 0.0 %; CH4 Hartree-Fock +0.4 %, H2O Hartree-Fock
+     **+1.1 %**.  That is one constant, 1.7e7 instructions: printing the new policy row.  The table library looked the user's locale up in the environment several times for every printed cell.
+     The next commit states the "C" locale (`qchem::MeasureDisplayWidth`; the text is the same): H2O Hartree-Fock is then -42 % and CH4 -14 %, against step 3.
 4. The libcint engine, from the evaluator whose new integrals step 1 of the libcint job is testing now.  Element-by-element tests of both engines, one test body for both.  One libcint entry
    per one-l group (section 2a).  The `PG_LibCint` classes go; Hartree-Fock on libcint runs through the engine.
 5. The Calculation level makes the engine once; the set makes every fit; the recipe of section 4.  Density-functional runs on libcint open, each with a run on both

@@ -17,6 +17,7 @@ import qchem.PPBasisCorePolicy;   // ReportPPBasisCoreMismatch: a basis describi
 import qchem.KindDefaultsPolicy;    // ReportKindDefaults: each unstated option the molecule fills, named
 import qchem.BasisKindPolicy;     // JudgeBasisKind: the KIND the basis file states, judged against the run
 import qchem.GeneratedFitPolicy;   // policy GeneratedCoulombFit: a generated fit set's settings from the accuracy
+import qchem.IntegralEnginePolicy;   // policy IntegralEngines: every group of integrals the run uses has an engine
 import qchem.CoulombRoutePolicy;   // policy CoulombRoute: the molecular Hartree route's cost heuristic and its calibration
 import qchem.ERI4MemoryPolicy;     // PredictERI4Bytes / CountERI4Bytes: the exact-J tensor's count
 import qchem.AuditFootprint;       // QueryMemoryBudget: the deterministic RAM the exact-J tensor is judged against
@@ -303,6 +304,28 @@ static void ResolveGeneratedCoulombFit(RunOptions& o)
         policy::Refuse("GeneratedCoulombFit", "a generated Coulomb fit set on the libcint engine",
                        "that engine's orbital blocks have no Coulomb-fit integrals yet -- To fix this, please state basis.engine MnD");
     o.generatedFit=policy::ResolveGeneratedFit(o.generatedFit, o.accuracy.eps, BasisSet::Gaussian::CoulombIntegralLMax(o.molecule.engine));
+}
+
+//! The groups of integrals a molecule with these RESOLVED options reads from its basis set.
+static std::vector<policy::IntegralNeed> IntegralsRead(const RunOptions& o)
+{
+    using enum BasisSet::Gaussian::IntegralGroup;
+    std::vector<policy::IntegralNeed> r{{OneElectron, "every run"}};
+    const bool hartreeFock  = *o.model==Hamiltonian::Model::HF || *o.model==Hamiltonian::Model::DHF;
+    const bool density      = Hamiltonian::IsDFT(*o.model);
+    const bool exactHartree = density && o.coulomb.route==Hamiltonian::HartreeRoute::Exact;
+    if (hartreeFock)                                r.push_back({FourCentre, "Hartree-Fock's exact exchange"});
+    if (o.exactExchange)                            r.push_back({FourCentre, "a hybrid's exact exchange"});
+    if (exactHartree)                               r.push_back({FourCentre, "the exact Hartree term (coulomb.route Exact)"});
+    if (Hamiltonian::UsesCoulombFitBasis(o.coulomb))
+    {
+        r.push_back({TwoCentre,   "a Gaussian Coulomb fit"});
+        r.push_back({ThreeCentre, "a Gaussian Coulomb fit"});
+    }
+    if (density && o.vxcFit==BasisSet::VxcFit::Auxiliary) r.push_back({ThreeCentre, "a Gaussian Vxc fit (xc.fit Auxiliary)"});
+    if (o.coulomb.solver==Hamiltonian::CoulombSolver::Analytic) r.push_back({PointCoulomb, "the analytic Hartree potential (coulomb.solver Analytic)"});
+    if (!o.pp->empty())                             r.push_back({Pseudopotential, "a pseudopotential"});
+    return r;
 }
 
 // THE DOORS (as SolidSetup's): Admit for user input, Resolve its throwing twin for code that states its own options.
@@ -628,6 +651,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         sizes.allElectron=opts.pp->empty();
         ResolveCoulombFit(s->opts.coulomb, *point, dft, sizes);   // policies CoulombFit / CoulombRoute: named here, never in a library
         ResolveGeneratedCoulombFit(s->opts);
+        policy::RequireIntegrals(IntegralsRead(s->opts), BasisSet::Gaussian::IntegralsProvided(opts.molecule.engine));   // policy IntegralEngines
     }
 
     // THE MESHES' SYMMETRY (policy MeshSymmetry): decided per geometry point by MakePoint; the reference's files its row here, and
