@@ -1,9 +1,13 @@
 // File: BasisSet/Gaussian/Evaluators/FunctionList.C  A Gaussian basis as plain data: what a block hands to an integral engine.
-//! \file BasisSet/Gaussian/Evaluators/FunctionList.C
-//! \brief A Gaussian basis as plain data: what a block hands to an integral engine.
-//! \ingroup qcGaussian_BS
 //
-// doc/Records/IntegralEngineDesign.md, sections 2, 2a and 8.  ENGINE-FREE: this module imports no engine type.
+// The design: doc/Records/IntegralEngineDesign.md, sections 2, 2a and 8.  ENGINE-FREE: this module imports no engine type.
+
+//! \brief qchem.BasisSet.Gaussian.FunctionList: a Gaussian basis as plain data, what a block hands to an integral engine.
+//! \ingroup qcGaussian_BS
+//!
+//! \anchor FunctionList_usage
+//! \par Usage
+//! \include BasisSet/Gaussian/Evaluators/examples/FunctionList.C
 export module qchem.BasisSet.Gaussian.FunctionList;
 import std.compat;
 export import qchem.BasisSet.Gaussian.ExponentSets;

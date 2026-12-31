@@ -57,3 +57,4 @@ target_link_libraries(qcGaussian_BS PUBLIC cint)
 
 # The Cartesian basis gradient is Enzyme's AD of the inline value leaves (doc/GeometryOptimizationPlan.md, the AD verdict).
 qchem_enzyme_sources(qcGaussian_BS PG_Cart_MnD/Imp/GaussianRF_AD.C)
+add_subdirectory(examples)
