@@ -32,6 +32,8 @@ import qchem.Structure;                     // Molecule, Site (the SAD seed's ch
 import qchem.Symmetry.Spin;                 // Spin::Up / Down (a channel seed, the SeedSpins gate)
 import qchem.ElectronConfiguration.Molecule;  // Molecule_EC
 import qchem.BasisSet.Gaussian.Point.Factory; // Gaussian::Factory (the block the seed is built against)
+import qchem.Parallel;                      // ScopedWorkerThreads
+import qchem.VectorFunction;                // a fit basis as functions of position
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
@@ -458,4 +460,47 @@ TEST(SADSeed, ItsCoulombFitHasItsOwnHartreeEnergy)
     };
     EXPECT_NEAR(miss({}), 0.0, 1e-3) << "A1";
     EXPECT_NEAR(miss({.generated=BasisSet::AtomicCholeskyRecipe{.tau=1e-6, .lMax=4, .addedL=1}}), 0.0, 1e-3) << "the generated set";
+}
+
+// CoulombWith adds blocks of points that run concurrently.  The reference is the plain sum, one point after another.
+TEST(SADSeed, ItsCoulombIntegralsAreThePlainSumAtAnyThreadCount)
+{
+    Molecule h2o;
+    h2o.Insert(Site{8, rvec3_t(0,0,0)});
+    h2o.Insert(Site{1, rvec3_t(0, 1.43, 1.11)});
+    h2o.Insert(Site{1, rvec3_t(0,-1.43, 1.11)});
+    const std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, &h2o,
+                                                BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
+    const std::unique_ptr<const BasisSet::rFIT_CD_ABS> fit(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&h2o,
+                                                           {.generated=BasisSet::AtomicCholeskyRecipe{.tau=1e-5}}));
+    const auto& f=dynamic_cast<const VectorFunction<double>&>(*fit);
+    const auto mesh=std::make_shared<const qcMesh::Mesh>(MakeMesh(h2o, kSeedMesh));
+    NumericCD seed(h2o.GetNumElectrons(), mesh);
+    std::vector<std::shared_ptr<const RecentredAtomicDensity>> atoms;
+    h2o.ForEachSite([&](int Z, const rvec3_t& R, bool)
+        {atoms.push_back(std::make_shared<const RecentredAtomicDensity>(std::make_shared<const RadialDensity>(GetAtomicDensity(Z)), R)); seed.Insert(atoms.back());});
+    seed.ReScale(0.9);
+
+    rvec_t plain(f.GetVectorSize(), 0.0), size(f.GetVectorSize(), 0.0);   // the sum, and the sum of its terms' magnitudes
+    for (size_t k=0; k<mesh->size(); k++)
+    {
+        double V=0.0;
+        for (const auto& a : atoms) V+=a->Potential(mesh->Points()[k]);
+        const rvec_t v=f(mesh->Points()[k]);
+        for (size_t i=0; i<v.size(); i++)
+        {
+            const double term=v[i]*0.9*V*mesh->Weights()[k];
+            plain[i]+=term; size[i]+=std::fabs(term);
+        }
+    }
+    const auto at=[&](int threads) {ScopedWorkerThreads scope(threads); return seed.CoulombWith(f);};
+    const rvec_t one=at(1), four=at(4);
+    ASSERT_EQ(one.size(), plain.size());
+    double worst=0.0;
+    for (size_t i=0; i<plain.size(); i++)
+    {
+        EXPECT_EQ(one[i], four[i]) << "function " << i << " depends on the thread count";
+        if (size[i]>0.0) worst=qchem::NanMax(worst, std::fabs(one[i]-plain[i])/size[i]);
+    }
+    EXPECT_LE(worst, 1e-12) << "relative to the sum of the terms' magnitudes";
 }
