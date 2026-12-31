@@ -150,7 +150,7 @@ template <class T> void ExpectTheEnergyIsARead(const tDynamic_HT<T>& t, const Ch
 TEST(EnergyIsARead, Vee_FitDunlap)
 {
     const MoleculeRig rig;
-    std::shared_ptr<const BasisSet::rFIT_CD_ABS> fit(qchem::BasisSet::RequireDFT(&*rig.bs, "test").CreateCDFitBasisSet(&rig.mol, {}));
+    std::shared_ptr<const BasisSet::rFIT_CD_ABS> fit(qchem::BasisSet::RequireDFT(&*rig.bs, "test").CreateCDFitBasisSet(&rig.mol, {.fitFile="A1_coul"}));
     const Vee_FitDunlap term(Fitting::MakeDunlapDensityFitter(qchem::BasisSet::RequireDFT(&*rig.bs, "test"), fit, Fitting::DensityFitConstraint::Charge), 10.0);
     ExpectTheEnergyIsARead<double>(term, *rig.Density(0.5), *rig.Density(1.9));
 }
@@ -160,7 +160,7 @@ TEST(EnergyIsARead, Vee_FitDunlap)
 TEST(EnergyIsARead, Vee_FitDunlapStatesItsFitsWholeError)
 {
     const MoleculeRig rig;
-    std::shared_ptr<const BasisSet::rFIT_CD_ABS> fit(qchem::BasisSet::RequireDFT(&*rig.bs, "test").CreateCDFitBasisSet(&rig.mol, {}));
+    std::shared_ptr<const BasisSet::rFIT_CD_ABS> fit(qchem::BasisSet::RequireDFT(&*rig.bs, "test").CreateCDFitBasisSet(&rig.mol, {.fitFile="A1_coul"}));
     ASSERT_TRUE(Fitting::ExactHartree::CanMeasure(*rig.bs));
     const auto& J4=dynamic_cast<const BasisSet::Orbital_HF_IBS<double>&>(*rig.block);
     for (auto con : {Fitting::DensityFitConstraint::Charge, Fitting::DensityFitConstraint::None})

@@ -388,7 +388,7 @@ TEST(SADSeed, ItsGridIsItsOwnAndGoneOnceItHasProjected)
                                                 BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     // Two Coulomb fits on opposite sides of the face: the analytic Gaussian (Dunlap), which asks the seed to integrate itself, and
     // the δ basis with the direct-sum operator, whose own points ARE its functions, so it asks the seed only for values there.
-    const std::shared_ptr<const BasisSet::rFIT_CD_ABS> fb(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&h2o, {}));
+    const std::shared_ptr<const BasisSet::rFIT_CD_ABS> fb(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&h2o, {.fitFile="A1_coul"}));
     BasisSet::FitQuadrature quad=MakeMeshMaker(h2o)->Make(kSeedMesh, qcMesh::NoSymmetry());
     const std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&h2o, BasisSet::VxcFit::Delta, {.quad=&quad}));
     const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(delta, "the test"), qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), Symmetry::UnitFactory());
@@ -458,7 +458,7 @@ TEST(SADSeed, ItsCoulombFitHasItsOwnHartreeEnergy)
         double E=0.0; for (size_t a=0; a<p.size(); a++) E+=0.5*p[a]*c[a];
         return exact-E;
     };
-    EXPECT_NEAR(miss({}), 0.0, 1e-3) << "A1";
+    EXPECT_NEAR(miss({.fitFile="A1_coul"}), 0.0, 1e-3) << "A1";
     EXPECT_NEAR(miss({.generated=BasisSet::AtomicCholeskyRecipe{.tau=1e-6, .lMax=4, .addedL=1}}), 0.0, 1e-3) << "the generated set";
 }
 

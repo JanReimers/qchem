@@ -947,11 +947,13 @@ namespace qchem::BasisSet {
     struct FitRecipe_CD {
         qcMesh::RasterRecipe raster = {};
         std::optional<AtomicCholeskyRecipe> generated = {};
+        std::string fitFile = {};
     };
     struct FitRecipe_Vxc {
         const FitQuadrature* quad = nullptr;
         qcMesh::RasterRecipe raster = {};
         PhiTableInputs phiTables = {};
+        std::string fitFile = {};
     };
     Outcome<Symmetry::GroupPtr,std::string> Forces(VxcFit fit, const Symmetry::Frame& frame);
 }
@@ -1696,6 +1698,7 @@ namespace qchem::Hamiltonian {
         XCρ rho = XCρ::Exact;
         BasisSet::PhiTableInputs phiTables = {};
         XCSourceRoute xcSource = {};
+        std::string auxBasis = {};
         XCRoute() = default;
         XCRoute(VxcFit f, XCρ r=XCρ::Exact);
     };

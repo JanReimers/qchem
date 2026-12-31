@@ -70,6 +70,9 @@ struct XCRoute
     BasisSet::PhiTableInputs phiTables = {};
     //! The XC-from-D source route, the setup's resolved policy.xcFromDM (+ its controls): handed to the XC sampler.  Default = off.
     XCSourceRoute xcSource = {};
+    //! The \c Auxiliary fit's file, by its stem ("A1_exch"): named by the molecule's setup, as \c CoulombRoute::auxBasis is.  Empty on every other fit and on an
+    //! atom, whose fit is its own.
+    std::string auxBasis = {};
     XCRoute() = default;
     XCRoute(VxcFit f, XCρ r=XCρ::Exact) : fit(f), rho(r) {}
 };

@@ -11,10 +11,10 @@ int main()
     const std::vector<policy::IntegralNeed> needs{{G::IntegralGroup::OneElectron,     "every run"},
                                                   {G::IntegralGroup::Pseudopotential, "the pseudopotential"}};
 
-    policy::RequireIntegrals(needs, G::IntegralsProvided(G::Engine::MnD));   // it can: the run report gets a row with the engine of each group
+    policy::RequireIntegrals(needs, G::MakeIntegrals(G::Engine::MnD).Engines());   // it can: the run report gets a row with the engine of each group
     try
     {
-        policy::RequireIntegrals(needs, G::IntegralsProvided(G::Engine::LibCint));
+        policy::RequireIntegrals(needs, G::MakeIntegrals(G::Engine::LibCint).Engines());
     }
     catch (const policy::Refused& e)
     {

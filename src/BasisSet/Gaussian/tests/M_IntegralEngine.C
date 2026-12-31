@@ -364,7 +364,7 @@ TEST(IntegralEngine, AMissingGroupIsRefusedByName)
     PG_Cart::BasisSet set(h, &r, &w);
     try
     {
-        const std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(set.CreateCDFitBasisSet(&w, {}));
+        const std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(set.CreateCDFitBasisSet(&w, {.fitFile="A1_coul"}));
         dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit).Repulsion();
         ADD_FAILURE() << "a Coulomb fit on an engine that has no Coulomb integrals";
     }
@@ -391,7 +391,7 @@ TEST(IntegralEngine, ABasisSetMayTakeItsGroupsFromSeveralEngines)
         {
             Gaussian94Reader r(BasisFile("dzvp.bsd"));
             const Set set(h, &r, &w);
-            const std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(set.CreateCDFitBasisSet(&w, {}));
+            const std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(set.CreateCDFitBasisSet(&w, {.fitFile="A1_coul"}));
             std::vector<rmat_t> t;
             for (auto b : set.template Iterate<BasisSet::BlockTables<double>>())
                 for (const auto& m : b->ShareRepulsion3C(*fit)->dense) t.push_back(rmat_t(m));

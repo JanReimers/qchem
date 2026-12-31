@@ -150,9 +150,9 @@ TEST(Gaussian94Reader, TheFitBasesCarryEveryContractionOfTheirFile)
     };
     std::unique_ptr<BasisSet::Real_BS> bs(Factory(BasisSetData::DZVP, &n2));
     const qcMesh::MeshParams mp{};
-    std::unique_ptr<BasisSet::rFIT_CD_ABS> cd(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&n2, {}));
+    std::unique_ptr<BasisSet::rFIT_CD_ABS> cd(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&n2, {.fitFile="A1_coul"}));
     const BasisSet::FitQuadrature quad=MakeMeshMaker(n2)->Make(mp, qcMesh::NoSymmetry());
-    std::unique_ptr<BasisSet::rFIT_SF_ABS> sf(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&n2, BasisSet::VxcFit::Auto, {.quad=&quad}));
+    std::unique_ptr<BasisSet::rFIT_SF_ABS> sf(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&n2, BasisSet::VxcFit::Auto, {.quad=&quad, .fitFile="A1_exch"}));
     EXPECT_EQ(cd->GetNumFunctions(), cartesianCount("A1_coul.bsd")) << "the Coulomb fit basis dropped Contractions of its file";
     EXPECT_EQ(sf->GetNumFunctions(), cartesianCount("A1_exch.bsd")) << "the Vxc fit basis dropped Contractions of its file";
     // ...and the d LMultiplets are really there: a d LMultiplet on a shared exponent adds 6 Cartesian functions per atom
@@ -175,7 +175,7 @@ TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
     n2.Insert(Site{7, Vector3D(-1.03,0.0,0.0)});
     n2.Insert(Site{7, Vector3D( 1.04,0.0,0.0)});
     std::unique_ptr<BasisSet::Real_BS> bs(Factory(BasisSetData::DZVP, &n2));
-    std::shared_ptr<BasisSet::rFIT_CD_ABS> cd(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&n2, {}));
+    std::shared_ptr<BasisSet::rFIT_CD_ABS> cd(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&n2, {.fitFile="A1_coul"}));
     const auto& asSF=dynamic_cast<const BasisSet::FIT_SF_NonOrtho&>(*cd);   // the Dunlap fitter's overlap-solve face
     const rvec_t& n=asSF.Norm();
     const rsmat_t S=asSF.Overlap().Ref();
@@ -201,7 +201,7 @@ TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
     const qcMesh::MeshParams mesh{.radial=qcMesh::RadialKind::MHL, .nRadial=80, .mhl_m=3, .mhl_alpha=2.0, .angular=qcMesh::AngularKind::Lebedev,
                                  .angularDegree=29, .beckeOrder=2};   // the molecular entry rung
     const BasisSet::FitQuadrature quad=MakeMeshMaker(n2)->Make(mesh, qcMesh::NoSymmetry());
-    std::unique_ptr<BasisSet::rFIT_SF_ABS> sf(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&n2, BasisSet::VxcFit::Auto, {.quad=&quad}));
+    std::unique_ptr<BasisSet::rFIT_SF_ABS> sf(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&n2, BasisSet::VxcFit::Auto, {.quad=&quad, .fitFile="A1_exch"}));
     const rvec_t p=sf->Overlap(one);   // the Vxc fit projects on its own mesh: <f_a|1> by quadrature, against the analytic Charge
     ASSERT_EQ(p.size(), sf->GetNumFunctions());
     const rvec_t q=sf->Charge();
@@ -459,7 +459,7 @@ TEST(Gaussian94Reader, AnOrbitalBuildFilesItsContractionsPerElement)
         qchem::report::Run run("basis.elements");
         std::unique_ptr<BasisSet::Real_BS> bs;
         { qchem::report::Scope basis("basis"); bs.reset(Factory(BasisSetData::DZVP, &h2o, Engine::MnD, angular)); }
-        std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&h2o, {}));   // outside the section: no rows
+        std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&h2o, {.fitFile="A1_coul"}));   // outside the section: no rows
         const auto& doc=qchem::report::CurrentRunReport();
         ASSERT_TRUE(doc.contains("basis") && doc["basis"].contains("elements")) << "no basis.elements rows";
         const auto& rows=doc["basis"]["elements"];
@@ -586,4 +586,33 @@ TEST(ExponentSetTable, SetsAreByCentreAndExponentsAndGroupsAreConsecutiveRunsOfO
     // a non-contiguous function range is a broken invariant of the flattened basis
     std::vector<ContractionInput> gap{{O,e7,0,1,s},{O,e7,2,3,s}};
     EXPECT_THROW(ExponentSetTable{gap}, std::logic_error);
+}
+
+// A Gaussian basis has no fit set of its own to fall back on, so a recipe that names none, or a Coulomb recipe that names two, throws; the named file is the
+// one read, whichever it is.
+TEST(FitRecipe, AGaussianSetReadsTheFitThatIsNamedAndNoOther)
+{
+    Molecule n2;
+    n2.Insert(Site{7, rvec3_t(-1.0,0,0)});
+    n2.Insert(Site{7, rvec3_t( 1.0,0,0)});
+    qcMesh::MeshParams mesh{.radial=qcMesh::RadialKind::MHL, .nRadial=10, .mhl_m=2, .mhl_alpha=2.0, .angular=qcMesh::AngularKind::Lebedev, .angularDegree=9};
+    BasisSet::FitQuadrature quad=MakeMeshMaker(n2)->Make(mesh, qcMesh::NoSymmetry());
+    for (auto angular : {Angular::Cartesian, Angular::Spherical})
+    {
+        const std::unique_ptr<const BasisSet::Real_BS> bs(Factory(BasisSetData::DZVP, &n2, Engine::MnD, angular));
+        const auto& set=BasisSet::RequireDFT(&*bs, "test");
+        const auto coulomb=[&](const BasisSet::FitRecipe_CD& r) {return std::unique_ptr<const BasisSet::rFIT_CD_ABS>(set.CreateCDFitBasisSet(&n2, r));};
+        EXPECT_THROW((void)coulomb({}), std::invalid_argument);
+        EXPECT_THROW((void)coulomb({.generated=BasisSet::AtomicCholeskyRecipe{.tau=1e-3}, .fitFile="A1_coul"}), std::invalid_argument);
+        const auto a1=coulomb({.fitFile="A1_coul"}), a2=coulomb({.fitFile="A2_coul"});
+        EXPECT_EQ(a1->Name(), "A1_coul");
+        EXPECT_EQ(a2->Name(), "A2_coul");
+        EXPECT_LT(a1->GetNumFunctions(), a2->GetNumFunctions());
+
+        const auto vxc=[&](const BasisSet::FitRecipe_Vxc& r, BasisSet::VxcFit fit=BasisSet::VxcFit::Auxiliary)
+            {return std::unique_ptr<const BasisSet::rFIT_SF_ABS>(set.CreateVxcFitBasisSet(&n2, fit, r));};
+        EXPECT_THROW((void)vxc({.quad=&quad}), std::invalid_argument);
+        EXPECT_EQ(vxc({.quad=&quad, .fitFile="A1_exch"})->Name(), "A1_exch");
+        EXPECT_THROW((void)vxc({.quad=&quad, .fitFile="A1_exch"}, BasisSet::VxcFit::Delta), std::invalid_argument) << "a fit that reads no file";
+    }
 }

@@ -77,7 +77,11 @@ template <> FIT_SF_ABS<dcmplx>* BasisSet_DFTImp<dcmplx>::MakeDeltaVxcFit(const F
 
 template <class T> FIT_SF_ABS<T>* BasisSet_DFTImp<T>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const
 {
-    if (fit==VxcFit::Delta) return MakeDeltaVxcFit(recipe);
+    if (fit==VxcFit::Delta)
+    {
+        RefuseGaussianFit(recipe, "BasisSet_DFT::CreateVxcFitBasisSet(Delta)");
+        return MakeDeltaVxcFit(recipe);
+    }
     if constexpr (std::is_same_v<T,dcmplx>)
     {
         if (fit==VxcFit::Auxiliary)
@@ -121,11 +125,18 @@ template <class T> BlockedPairProjection<T> BasisSet_DFTImp<T>::GradOverlap3C(co
     return Tables(fit, [&](auto& tables, const auto& b){InsertGradOverlap3C(tables, *fit, b);});
 }
 
-void RefuseGeneratedFit(const FitRecipe_CD& recipe, std::string_view who)
+void RefuseGaussianFit(const FitRecipe_CD& recipe, std::string_view who)
 {
-    if (!recipe.generated) return;
-    throw std::invalid_argument(std::string(who)+": a generated Coulomb fit set (FitRecipe_CD::generated) is made from Cartesian Gaussian orbital "
-                                "functions, and this family has none.  To fix: leave the field empty, or use a Cartesian Gaussian basis");
+    if (recipe.generated)
+        throw std::invalid_argument(std::string(who)+": a generated Coulomb fit set (FitRecipe_CD::generated) is made from Gaussian orbital "
+                                    "functions, and this family has none.  To fix: leave the field empty, or use a Gaussian basis");
+    if (!recipe.fitFile.empty())
+        throw std::invalid_argument(std::string(who)+": this fit reads no file, and FitRecipe_CD::fitFile names "+recipe.fitFile+".  To fix: leave the field empty, or use a Gaussian basis");
+}
+void RefuseGaussianFit(const FitRecipe_Vxc& recipe, std::string_view who)
+{
+    if (!recipe.fitFile.empty())
+        throw std::invalid_argument(std::string(who)+": this fit reads no file, and FitRecipe_Vxc::fitFile names "+recipe.fitFile+".  To fix: leave the field empty, or use a Gaussian basis and VxcFit::Auxiliary");
 }
 
 template class BasisSet_DFTImp<double>;

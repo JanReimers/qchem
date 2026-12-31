@@ -154,7 +154,7 @@ TEST(M_LibCint, coulomb_fit_geometry_gradients_match_finite_differences_of_the_M
     auto build=[&](const Structure* st)
     {
         auto ibs=std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, st);                 // s + p
-        std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(BasisSet::RequireDFT(&*FitSource(st), "test").CreateCDFitBasisSet(st, {}));
+        std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(BasisSet::RequireDFT(&*FitSource(st), "test").CreateCDFitBasisSet(st, {.fitFile="A1_coul"}));
         return std::pair{std::move(ibs), std::move(fit)};
     };
     auto [ibs, fit]=build(h2o);

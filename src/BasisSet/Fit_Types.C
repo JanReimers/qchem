@@ -80,7 +80,7 @@ enum class VxcFit {Auto, PlaneWave, Delta, Auxiliary, Multipole};
 //! naming it and how to fix it; it never substitutes.
 
 //! \brief How a Gaussian Coulomb fit set is GENERATED from an element's own orbital functions (atomic Cholesky; the generator is
-//! \c Gaussian::PG_Cart::MakeAtomicCholeskyFit).  FINISHED numbers: the caller's policy turned its accuracy target into them (user 2026-12-29:
+//! \c Gaussian::MakeAtomicCholeskyFit).  FINISHED numbers: the caller's policy turned its accuracy target into them (user 2026-12-29:
 //! "that decision is up at the Calculation/Pilot level").
 struct AtomicCholeskyRecipe
 {
@@ -95,25 +95,29 @@ struct AtomicCholeskyRecipe
 //! \brief THE COULOMB (CD) FIT'S RECIPE.  EACH FAMILY READS ONLY ITS PART:
 //!  - \c raster: the plane-wave block's exact-cover ball sits on a raster, so it reads the registry (REQUIRED, refused when null) and an optional
 //!    stated FFT raster.  \c raster.cover is not read: the Coulomb ball is the exact difference-set cover, a property of the basis;
-//!  - \c generated: a Cartesian Gaussian set makes its fit from its own orbital functions.  Every other family REFUSES it.
+//!  - \c generated or \c fitFile: a Gaussian set (Cartesian or spherical) makes its fit from its own orbital functions, or reads the named file.  It needs
+//!    exactly one of the two and THROWS otherwise: it has no fit set of its own to fall back on.  Every other family REFUSES both.
 //!
 //! The radial fit and the GPW block's PW fit on its ladder read neither.
 struct FitRecipe_CD
 {
     qcMesh::RasterRecipe raster = {};   //!< the raster a plane-wave fit is built on (qcMesh::RasterRecipe)
     std::optional<AtomicCholeskyRecipe> generated = {};   //!< how a Gaussian fit set is generated; empty = not asked for
+    std::string fitFile = {};   //!< the basis file a Gaussian fit set is read from, by its stem ("A2_coul"); empty = not asked for
 };
 
 //! \brief THE Vxc FIT'S RECIPE.  EACH FAMILY READS ONLY ITS PART:
 //!  - \c quad: the quadrature a δ, A1 or radial fit is built over (a quadrature fit REFUSES a null one);
 //!  - \c raster: a plane-wave fit's raster -- the registry (REQUIRED by a plane-wave block, refused when null), the cover multiplier
 //!    (CP2K REL_CUTOFF; was \c cutoffFactor) and an optional stated FFT raster (a GPW fit REFUSES one: its raster is the ladder's);
+//!  - \c fitFile: the file a Gaussian set's auxiliary fit is read from (REQUIRED by it; every other family and the δ fit REFUSE one);
 //!  - \c phiTables: how a δ fit holds its per-k tables, and the run's store for them (empty = dense, the fit's own caches).
 struct FitRecipe_Vxc
 {
     const FitQuadrature* quad = nullptr;   //!< the quadrature a δ / A1 / radial fit projects on (the caller's; not owned)
     qcMesh::RasterRecipe raster = {};      //!< the raster a plane-wave fit is built on (qcMesh::RasterRecipe)
     PhiTableInputs phiTables = {};         //!< the δ fit's table realization and the run's store (empty = dense)
+    std::string fitFile = {};              //!< the basis file a Gaussian auxiliary fit is read from, by its stem ("A1_exch")
 };
 
 //! \brief WHAT A Vxc FIT FAMILY FORCES on the potential it carries, as a Group in \a frame (doc/Pins.md pin 30; Group face step 3b).  The

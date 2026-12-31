@@ -9,7 +9,7 @@ import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Gaussian.Point.Factory;             // BasisSet::Gaussian::Factory
 import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFileChecksum: a stated basis file's identity (report, fingerprint)
-import qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit;   // FitNotGenerated: why a set could not be made
+import qchem.BasisSet.Gaussian.AtomicCholeskyFit;   // FitNotGenerated: why a set could not be made
 import qchem.GeneratedFitPolicy;      // GeneratedFitMemory: the fit's three-index RAM
 import qchem.BasisSet.CoulombMetricSolver;           // CoulombMetricNotPositive: a fit basis with no solvable metric
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
@@ -102,17 +102,18 @@ static std::string EngineName(const BasisSet::Gaussian::EngineChoice& e)
 // only the adapted basis, and the raw lifetime rides along.  PG::SymmetryAdapt throws if the basis has
 // no Cartesian PGData IBS (the guard); the facade only ever builds that basis today, so it is safe.
 // \a ao receives the SALC run's raw basis (shared with the adapted one), whose LMultiplets identify a saved state; null without symmetry.
-// \a imposed is the setup's RESOLVED decision (Setup::imposed), never opts.imposeSymmetry: nothing reads the option after Resolve.
-static BasisSet::Real_BS* BuildBasis(const RunOptions& opts, bool imposed, const std::shared_ptr<const Structure>& st,
+// Whether to block is the setup's RESOLVED decision (Setup::imposed), never opts.imposeSymmetry: nothing reads the option after Resolve.
+static BasisSet::Real_BS* BuildBasis(const MoleculeSetup& setup, const std::shared_ptr<const Structure>& st,
                                      std::shared_ptr<const BasisSet::Real_BS>& ao)
 {
+    const RunOptions& opts=setup.opts;
     ao.reset();
     const bool spherical = (opts.molecule.angular == Angular::Spherical);
     // A NAMED basis is its file stem's file (any .bsd in the data directory); a stated file (RunOptions::basisFile) is read as given.
     const std::string file = opts.molecule.basisFile.empty() ? BasisSet::Gaussian::BasisFileOfName(opts.molecule.basis) : opts.molecule.basisFile;
     BasisSet::Real_BS* raw = BasisSet::Gaussian::FactoryFromFile(file, st.get(),
-              opts.molecule.engine, spherical ? BasisSet::Gaussian::Angular::Spherical : BasisSet::Gaussian::Angular::Cartesian);
-    if (!imposed) return raw;
+              setup.integrals, spherical ? BasisSet::Gaussian::Angular::Spherical : BasisSet::Gaussian::Angular::Cartesian);
+    if (!setup.imposed) return raw;
     std::shared_ptr<const BasisSet::Real_BS> rawShared(raw);
     ao=rawShared;
     std::optional<Symmetry::Molecule::AbelianChoice> stated;   // a stated subgroup blocks the basis by ITS irreps (policy ImposedGroup checked it)
@@ -229,7 +230,7 @@ void MoleculeCalculation::BuildHamiltonian()
     if (!BasisView()) ReportRunStructure(*itsStructure, itsSetup->pp ? &*itsSetup->pp : nullptr);
     {
         rpt::Scope basis("basis");
-        if (!BasisView()) AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(opts, itsSetup->imposed, itsStructure, itsAoBasis)));   // raw, or SALC-blocked if .symmetry
+        if (!BasisView()) AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(*itsSetup, itsStructure, itsAoBasis)));   // raw, or SALC-blocked if .symmetry
     }
     // The unified resolver turns the Model token into the concrete Hamiltonian; the DFT extras (mesh, orbital basis,
     // xalpha) are ignored for HF/1-e/Dirac.  A pseudopotential run takes the PP front door instead (the valence
@@ -788,16 +789,14 @@ std::shared_ptr<const BasisSet::rFIT_CD_ABS> MoleculeCalculation::MakeCoulombFit
 {
     namespace G=BasisSet::Gaussian;
     namespace rpt=qchem::report;
-    const auto& m=itsSetup->opts.molecule;
-    const G::Angular angular=m.angular==Angular::Spherical ? G::Angular::Spherical : G::Angular::Cartesian;
+    const auto& orbitals=BasisSet::RequireDFT(BasisView(), "MoleculeCalculation::MakeCoulombFit");
     if (route.auxBasis!=kGeneratedCoulombFit)
-        return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(G::CoulombFitFromFile(route.auxBasis+".bsd", route.auxBasis, itsStructure.get(), m.engine, angular));
+        return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(orbitals.CreateCDFitBasisSet(itsStructure.get(), {.fitFile=route.auxBasis}));
     rpt::Section made("generatedCoulombFit");
     try
     {
         const auto t0=std::chrono::steady_clock::now();
-        std::shared_ptr<const BasisSet::rFIT_CD_ABS> fit(BasisSet::RequireDFT(BasisView(), "MoleculeCalculation::MakeCoulombFit")
-                                                             .CreateCDFitBasisSet(itsStructure.get(), {.generated=generated.Recipe()}));
+        std::shared_ptr<const BasisSet::rFIT_CD_ABS> fit(orbitals.CreateCDFitBasisSet(itsStructure.get(), {.generated=generated.Recipe()}));
         const size_t nFit=fit->GetNumFunctions(), nOrbital=BasisView()->GetNumFunctions();
         rpt::Set("tau", *generated.tau); rpt::Set("lMax", *generated.lMax); rpt::Set("addedL", *generated.addedL);
         rpt::Set("nFunctions",  nFit);
@@ -807,7 +806,7 @@ std::shared_ptr<const BasisSet::rFIT_CD_ABS> MoleculeCalculation::MakeCoulombFit
         policy::GeneratedFitMemory(nFit, nOrbital, blocks, QueryResourceRoom());
         return fit;
     }
-    catch (const G::PG_Cart::FitNotGenerated& e)
+    catch (const G::FitNotGenerated& e)
     {
         policy::Refuse("GeneratedCoulombFit", "coulomb.auxBasis \"generated\"", std::string(e.what())+" -- To fix this, please change the named setting "
                        "under coulomb.generated, or state a fit file");
@@ -893,27 +892,29 @@ try
 {
     const RunOptions& opts=itsSetup->opts;
     const qcMesh::MeshSymmetry& sym = symmetry ? *symmetry : itsMeshSymmetry;
+    qchem::Hamiltonian::XCRoute xcRoute(opts.vxcFit, opts.xcRho);
+    xcRoute.auxBasis=itsSetup->vxcFitFile;
     if (itsSetup->pp)   // the pseudopotential doors, the same three cases as the all-electron ones below
     {
         if (opts.exactExchange)   // a hybrid (policy Hybrid admitted it)
         {
             qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*opts.model, opts.xalpha);
             xc.exactExchange=*opts.exactExchange;
-            return qchem::Hamiltonian::Factory(opts.spin, itsStructure, *itsSetup->pp, mesh, *itsMeshMaker, sym, BasisView(), fit, {opts.vxcFit, opts.xcRho},
+            return qchem::Hamiltonian::Factory(opts.spin, itsStructure, *itsSetup->pp, mesh, *itsMeshMaker, sym, BasisView(), fit, xcRoute,
                                                coulomb, xc, std::move(share));
         }
         return qchem::Hamiltonian::Factory(*opts.model, opts.spin, itsStructure, *itsSetup->pp, mesh, *itsMeshMaker, sym, BasisView(), fit, opts.xalpha,
-                                           {opts.vxcFit, opts.xcRho}, coulomb, std::move(share));   // HF, or a DFT model's functional
+                                           xcRoute, coulomb, std::move(share));   // HF, or a DFT model's functional
     }
     if (opts.exactExchange)   // a hybrid: the DFT model's functional with its exact-exchange fraction (policy Hybrid admitted only DFT models)
     {
         qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*opts.model, opts.xalpha);
         xc.exactExchange=*opts.exactExchange;
-        return qchem::Hamiltonian::Factory(opts.spin, itsStructure, xc, mesh, *itsMeshMaker, sym, BasisView(), fit, {opts.vxcFit, opts.xcRho}, coulomb,
+        return qchem::Hamiltonian::Factory(opts.spin, itsStructure, xc, mesh, *itsMeshMaker, sym, BasisView(), fit, xcRoute, coulomb,
                                            std::move(share), itsNuclear);
     }
     return qchem::Hamiltonian::Factory(*opts.model, opts.spin, itsStructure, mesh, *itsMeshMaker, sym, BasisView(), fit, opts.xalpha,
-                                       {opts.vxcFit, opts.xcRho}, coulomb, std::move(share), itsNuclear);   // the point's one V (itsNuclear)
+                                       xcRoute, coulomb, std::move(share), itsNuclear);   // the point's one V (itsNuclear)
 }
 catch (const BasisSet::CoulombMetricNotPositive& e) {policy::RefuseCoulombFitMetric(e.what());}   // building the Dunlap term factors the fit's metric
 
@@ -1320,7 +1321,7 @@ MoleculeCalculation::PrepareRestart(const std::string& path, std::shared_ptr<con
         c.reset(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), std::move(onIteration)));
         {
             qchem::report::Scope basis("basis");
-            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));   // BuildGraph reuses it
+            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(*c->itsSetup, c->itsStructure, c->itsAoBasis)));   // BuildGraph reuses it
         }
         auto judged=c->RestoreStart(std::move(state), scf, tag, path);   // the base's restore core: judged, its density built, recorded
         if (!judged) return judged.Error();
@@ -1344,7 +1345,7 @@ MoleculeCalculation::ViewState(const std::string& path, std::shared_ptr<const Mo
         std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), nullptr));
         {
             qchem::report::Scope basis("basis");
-            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));
+            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(*c->itsSetup, c->itsStructure, c->itsAoBasis)));
         }
         auto parts=c->MakeViewParts(saved);
         if (!parts) return parts.Error();

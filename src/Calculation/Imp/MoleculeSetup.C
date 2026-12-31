@@ -135,6 +135,8 @@ RunOptions MoleculeOptions(const RunOptions& asked)
 // MoleculeCalculation builds a named fit into the run's CoulombFitSlot before the first Hamiltonian asks.
 constexpr const char* kMolecularCoulombFitDefault ="A2_coul";
 constexpr const char* kMolecularCoulombFitFallback="A1_coul";
+//! The Vxc fit file of xc.fit Auxiliary: DGauss A1.  No deck key names another.
+constexpr const char* kMolecularVxcFit="A1_exch";
 
 //! What the route heuristic counts (policy CoulombRoute): the orbital basis file and its angular form, the mesh's entry rung, all-electron or not.
 struct RouteSizes { std::string bsdFile; bool spherical=false; int nRadial=0, angularDegree=0; bool allElectron=true; };
@@ -297,17 +299,31 @@ static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& poi
 
 //! A GENERATED FIT SET's settings (policy GeneratedCoulombFit), once the route is known to use one: what cannot be made is refused here, before
 //! anything is built.
-static void ResolveGeneratedCoulombFit(RunOptions& o)
+static void ResolveGeneratedCoulombFit(RunOptions& o, const BasisSet::Gaussian::IntegralHandles& integrals)
 {
     if (!Hamiltonian::UsesCoulombFitBasis(o.coulomb) || o.coulomb.auxBasis!=kGeneratedCoulombFit) return;
-    o.generatedFit=policy::ResolveGeneratedFit(o.generatedFit, o.accuracy.eps, BasisSet::Gaussian::CoulombIntegralLMax(o.molecule.engine));
+    o.generatedFit=policy::ResolveGeneratedFit(o.generatedFit, o.accuracy.eps, integrals.MaxCoulombFitL());
+}
+
+//! WHICH FILE an Auxiliary Vxc fit is read from (policy VxcFitSet): named here, so no library chooses one.  Empty for every other fit.
+static std::string ResolveVxcFitFile(const RunOptions& o, const Structure& point)
+{
+    if (!Hamiltonian::IsDFT(*o.model) || o.vxcFit!=BasisSet::VxcFit::Auxiliary) return {};
+    const std::string file=std::string(kMolecularVxcFit)+".bsd";
+    std::string missing;
+    for (int Z : ElementsOf(point)) if (!BasisCovers(file, Z)) missing+=(missing.empty() ? "" : ", ")+thePeriodicTable().GetSymbol(Z);
+    if (!missing.empty())
+        policy::Refuse("VxcFitSet", "xc.fit Auxiliary: the Vxc fit basis "+std::string(kMolecularVxcFit)+" has no block for "+missing,
+                       "To fix this, please state xc.fit Delta, which needs no fit basis (the default)");
+    policy::Report("VxcFitSet", "the Vxc fit's functions: "+std::string(kMolecularVxcFit), policy::Verdict::Choose, "xc.fit Auxiliary stated: a run's Gaussian Vxc fit is always this set");
+    return kMolecularVxcFit;
 }
 
 //! A group stated to come from an engine that has none is refused, whether the run reads it or not (policy IntegralEngines).
 static void RequireStatedEnginesProvide(const BasisSet::Gaussian::EngineChoice& choice)
 {
     for (const auto& [group, engine] : choice.groups)
-        if (!BasisSet::Gaussian::IntegralsProvided(engine).contains(group))
+        if (!BasisSet::Gaussian::MakeIntegrals(engine).Engines().contains(group))
             policy::Refuse("IntegralEngines", "the "+BasisSet::Gaussian::GroupName(group)+" integrals stated for an engine without them",
                            "that engine computes no "+BasisSet::Gaussian::GroupName(group)+" integrals -- To fix this, please state another engine for them in basis.engine");
 }
@@ -642,8 +658,10 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         sizes.allElectron=opts.pp->empty();
         ResolveCoulombFit(s->opts.coulomb, *point, dft, sizes);   // policies CoulombFit / CoulombRoute: named here, never in a library
         RequireStatedEnginesProvide(opts.molecule.engine);
-        ResolveGeneratedCoulombFit(s->opts);
-        policy::RequireIntegrals(IntegralsRead(s->opts), BasisSet::Gaussian::IntegralsProvided(opts.molecule.engine));   // policy IntegralEngines
+        s->integrals=BasisSet::Gaussian::MakeIntegrals(opts.molecule.engine);
+        ResolveGeneratedCoulombFit(s->opts, s->integrals);
+        s->vxcFitFile=ResolveVxcFitFile(s->opts, *point);
+        policy::RequireIntegrals(IntegralsRead(s->opts), s->integrals.Engines());   // policy IntegralEngines
     }
 
     // THE MESHES' SYMMETRY (policy MeshSymmetry): decided per geometry point by MakePoint; the reference's files its row here, and

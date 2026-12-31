@@ -448,7 +448,7 @@ TEST(GeometryDerivatives, PG_CartsCoulombFitPullbacksAreTheFiniteDifferenceOfIts
     auto build=[&](const Structure* st)
     {
         auto b=Dzvp(st);
-        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(DzvpSet(st)->CreateCDFitBasisSet(st, {}));
+        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(DzvpSet(st)->CreateCDFitBasisSet(st, {.fitFile="A1_coul"}));
         return std::pair{std::move(b), std::move(f)};
     };
     auto [ibs, fit]=build(h2o.get());
@@ -506,7 +506,7 @@ TEST(GeometryDerivatives, PG_CartsCoulombFitPullbacksAgreeWithLibcintsGradients)
 {
     const auto h2o=Water();
     auto ibs=Dzvp(h2o.get());
-    std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(DzvpSet(h2o.get())->CreateCDFitBasisSet(h2o.get(), {}));
+    std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(DzvpSet(h2o.get())->CreateCDFitBasisSet(h2o.get(), {.fitFile="A1_coul"}));
     const BasisSet::Orbital_DFT_IBS<double>& dft=*ibs;
     const auto& metric=dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit);
     const size_t n=dft.GetNumFunctions(), nf=fit->GetNumFunctions();
@@ -643,7 +643,7 @@ TEST(GeometryDerivatives, EachCoulombFitCanQueryAgreesWithWhetherItsMethodAnswer
     using Case=std::pair<const BasisSet::Orbital_DFT_IBS<double>*, const BasisSet::BasisSet_DFT<double>*>;   // a block, and the set its fit comes from
     for (const auto& [b, set] : {Case{&sph, sphSet.get()}, Case{cart.get(), cartSet.get()}})
     {
-        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(set->CreateCDFitBasisSet(h2o.get(), {}));
+        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(set->CreateCDFitBasisSet(h2o.get(), {.fitFile="A1_coul"}));
         const auto& metric=dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*f);
         const auto r3=b->MakeRepulsion3CPullback(*f, hmat_t<double>(b->GetNumFunctions()), rvec_t(f->GetNumFunctions(), 0.0), h2o.get());
         const auto r2=metric.MakeRepulsionPullback(rsmat_t(f->GetNumFunctions()), h2o.get());
@@ -651,7 +651,7 @@ TEST(GeometryDerivatives, EachCoulombFitCanQueryAgreesWithWhetherItsMethodAnswer
         if (!r3) EXPECT_FALSE(r3.Error().why.empty());
         if (!r2) EXPECT_FALSE(r2.Error().why.empty());
     }
-    std::unique_ptr<BasisSet::rFIT_CD_ABS> fc(cartSet->CreateCDFitBasisSet(h2o.get(), {})), fs(sphSet->CreateCDFitBasisSet(h2o.get(), {}));
+    std::unique_ptr<BasisSet::rFIT_CD_ABS> fc(cartSet->CreateCDFitBasisSet(h2o.get(), {.fitFile="A1_coul"})), fs(sphSet->CreateCDFitBasisSet(h2o.get(), {.fitFile="A1_coul"}));
     EXPECT_TRUE(cart->CanPullbackRepulsion3C(*fc)) << "PG_Cart with its own fit gives it";
     EXPECT_FALSE(sph.CanPullbackRepulsion3C(*fs)) << "PG_Spherical has no geometry derivative yet";
     EXPECT_FALSE(cart->CanPullbackRepulsion3C(*fs)) << "a fit of another family: refused, not cast";

@@ -67,7 +67,7 @@ struct AxesFixture
         using namespace BasisSet::Gaussian;
         bs.reset(Factory(BasisSetData::DZVP, &mol, Engine::MnD, Angular::Cartesian));
         block=FirstBlock(*bs);
-        fit.reset(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&mol, {}));
+        fit.reset(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&mol, {.fitFile="A1_coul"}));
     }
 };
 } // namespace

@@ -205,7 +205,7 @@ public:
     //! The Coulomb fit: rung 0 of the ladder, the first block's own.
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const override
     {
-        RefuseGeneratedFit(recipe, "Radial::BasisSet_HF::CreateCDFitBasisSet");
+        RefuseGaussianFit(recipe, "Radial::BasisSet_HF::CreateCDFitBasisSet");
         return MakeCoulombFitRung(0);
     }
     //! \brief The δ fit over these blocks reads their RADIAL face (R1.0 step 2, user ruling 2026-11-14; V-XC-ONE-TERM step 5).
@@ -217,6 +217,7 @@ public:
     virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const override
     {
         if (fit!=VxcFit::Delta) return BasisSet_DFTImp<double>::CreateVxcFitBasisSet(cl, fit, recipe);
+        RefuseGaussianFit(recipe, "Radial::BasisSet_HF::CreateVxcFitBasisSet(Delta)");
         const FitQuadrature* quad=recipe.quad;
         if (!quad) throw std::invalid_argument("Radial::BasisSet_HF::CreateVxcFitBasisSet: VxcFit::Delta is built over a quadrature, and none "
                                                "was handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
@@ -241,6 +242,7 @@ private:
     //! The auxiliary Vxc fit, the first block's; \a recipe.quad is REQUIRED.
     virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override
     {
+        RefuseGaussianFit(recipe, "Radial::BasisSet_HF::CreateVxcFitBasisSet");
         if (!recipe.quad) throw std::invalid_argument("Radial::CreateVxcFitBasisSet: an Auxiliary Vxc fit projects on the run's quadrature, and none was handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
         if (itsBlocks.empty()) throw std::logic_error("Radial::BasisSet_HF::CreateVxcFitBasisSet: a basis with no blocks has no Vxc fit");
         return itsBlocks.front()->MakeVxcFit(*cl, *recipe.quad);
