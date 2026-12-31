@@ -536,6 +536,44 @@ TEST(AtomicCholeskyFit, SphericalOrbitalsGetTheWholeCartesianProducts)
     EXPECT_LE(off, 1e-12);
 }
 
+// f(points) shares an atom's exponentials between its contractions; f(r), one point and one contraction at a time, is the reference.
+TEST(AtomicCholeskyFit, TheValuesAtManyPointsAreTheValuesAtEach)
+{
+    namespace G=qchem::BasisSet::Gaussian;
+    const Molecule water=Water();
+    rvec3vec_t points(200);
+    for (size_t q=0;q<points.size();q++)   // from on top of the oxygen out to 30 bohr, where the screens drop functions
+    {
+        const double r=30.0*std::pow(double(q)/double(points.size()-1),3), polar=0.7*double(q), azimuth=2.3*double(q);
+        points[q]=rvec3_t(r*std::sin(polar)*std::cos(azimuth), r*std::sin(polar)*std::sin(azimuth), r*std::cos(polar));
+    }
+    for (const char* file : {"dzvp.bsd","dzvp_molopt_gth.bsd"}) for (auto angular : {G::Angular::Cartesian,G::Angular::Spherical})
+    {
+        SCOPED_TRACE(std::string(file)+(angular==G::Angular::Spherical ? " spherical" : " Cartesian"));
+        const std::unique_ptr<const qchem::BasisSet::Real_BS> bs(G::FactoryFromFile(file,&water,G::Engine::MnD,angular));
+        const auto fit=FactoryFit(*bs,water,{.tau=1e-5});
+        const auto& f=dynamic_cast<const qchem::VectorFunction<double>&>(*fit);
+        const auto together=f(points);
+        ASSERT_EQ(together.rows(), points.size());
+        ASSERT_EQ(together.columns(), f.GetVectorSize());
+        double worst=0.0, largest=0.0;
+        size_t dropped=0;
+        for (size_t q=0;q<points.size();q++)
+        {
+            const rvec_t alone=f(points[q]);
+            for (size_t i=0;i<alone.size();i++)
+            {
+                worst  =qchem::NanMax(worst,   std::fabs(together(q,i)-alone[i]));
+                largest=qchem::NanMax(largest, std::fabs(alone[i]));
+                if (alone[i]==0.0) ++dropped;
+            }
+        }
+        EXPECT_LE(worst, 1e-14*largest);
+        EXPECT_GT(largest, 0.1);
+        EXPECT_GT(dropped, 0u) << "no function is screened out anywhere: the screen is not tested";
+    }
+}
+
 // The limit is the engine's that will USE the set: a lower one than the generator's own is honoured, and named.
 TEST(AtomicCholeskyFit, TheEnginesOwnLLimitIsHonoured)
 {

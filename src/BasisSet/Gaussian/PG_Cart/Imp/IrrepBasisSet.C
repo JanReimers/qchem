@@ -355,6 +355,27 @@ size_t MaxOutputs(const std::vector<ExponentSetPoints>& sets) {size_t m=0; for (
 size_t MaxPrims  (const std::vector<ExponentSetPoints>& sets) {size_t m=0; for (const ExponentSetPoints& S : sets) m=std::max(m,S.in.np); return m;}
 }
 
+// operator()(r) over many points: its products in its order and its per-function screen, the exponentials once per set.  Serial, as
+// MakePointImages: the caller threads over blocks of points.
+mat_t<double> IrrepBasisSet::operator() (const rvec3vec_t& rs) const
+{
+    mat_t<double> values(rs.size(), GetNumFunctions(), 0.0);   // zero-filled: a screened-out function stays 0
+    const rvec_t& reach=Reaches();
+    const std::vector<ExponentSetPoints> sets=MakePointSets(radials, pols, ns, reach, SetTable());
+    std::vector<double> out(MaxOutputs(sets)), e(MaxPrims(sets));
+    for (size_t q=0;q<rs.size();q++)
+        for (const ExponentSetPoints& S : sets)
+        {
+            const rvec3_t dr=rs[q]-S.in.C;
+            const double  d2=dr.x*dr.x+dr.y*dr.y+dr.z*dr.z;
+            if (d2 > S.reach2) continue;   // every member beyond its reach
+            GaussianRF::SetPointValues(S.in, rs[q], out.data(), e.data());
+            for (size_t o=0;o<S.in.N;o++)
+                if (const size_t i=S.fn[o]; d2 <= reach[i]*reach[i]) values(q,i)=out[o];
+        }
+    return values;
+}
+
 // The image terms with no phase.  A single orbital reaches sqrt(-ln eps/alpha_min) and its centre sits within a cell span of any
 // evaluation point, so reach + span covers every image the magnitude screen keeps (the per-function screen inside operator() then prunes
 // it sparse per point).  Point-outer/offset-inner order, so PointImages::Bloch at any k's phases is that table bit for bit.  Serial: the caller chunks the
