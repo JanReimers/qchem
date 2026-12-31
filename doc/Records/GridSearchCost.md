@@ -255,3 +255,19 @@ test climbs by running a throwaway build of the change.  Today's rules:
   climbs that settle today (9 systems; I2 over, imposed MnO k222 at 0.83 of target, the others not measured).
 - **With the tabulated rules:** I2, C5H12 and C10H22 need no look past (the early bound covers them) and I2 at 120/47 is 1.6e-5 off, inside its target;
   TiCl4 and UF6 still take one mesh; imposed solids do not change (their angular sets are the site's own).
+
+## 10. Reusing the per-point buffers and the image offsets: measured 2026-12-31, not built
+User-mode instructions of a whole serial run, from the counts of section 5b (`~/Code/qchem6-runs/Q2/stageC/share2.py`, sampled every 2e7):
+
+| share of the run | Si k222, plain | MnO k222, imposed |
+|---|---|---|
+| the whole partition build | 76.9% | 3.8% |
+| image offsets: the cube loop with its skipped interior | 2.0% | 0.1% |
+| image offsets: set-up and `ToCartesian` | 4.8% | 0.2% |
+| every allocation and copy in the run, the partition's or not | 2.0% | 1.2% |
+| **ceiling, if all of it cost nothing** | **8.9%** | **1.4%** |
+| the gather's rescans of every image at each layer (P-set, bounds, stop) | 26.5% | 1.5% |
+
+- The ceiling is not reachable: a stored offset is still loaded, and the distance to the point is per point.  And a point's own cell changes from
+  direction to direction near an atom, so the store needs a table per cell and a scratch object through the gather's three callers.
+- Not worth its code.  The rescans are three times larger; whether they can be cut with the same bits is not tried.
