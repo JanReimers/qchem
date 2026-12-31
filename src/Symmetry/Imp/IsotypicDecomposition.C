@@ -159,6 +159,9 @@ IsotypicDecomposition::Labelling IsotypicDecomposition::Label(const rsmat_t& n, 
         for (size_t i=0;i<c.size();i++) for (size_t a=0;a<m;a++) Vc(a,i)=v(a,c[i]);
         rmat_t Vr=Vc*Y;
         for (size_t i=0;i<c.size();i++) for (size_t a=0;a<m;a++) v(a,c[i])=Vr(a,i);
+        // The members' eigenvalues differ by up to the tolerance, so each named vector takes its OWN value v^T n v, not the one that stood in
+        // its column before the rotation.
+        for (size_t i : c) lam[i]=blazem::dot(blazem::column(v,i), n*blazem::column(v,i));
     }
     Labelling L;
     L.branch.assign(m, size_t(-1));

@@ -64,8 +64,11 @@ public:
     //!
     //! \a n is NOT symmetrised: symmetry only NAMES its eigenvectors, and the \c Labelling reports how impure
     //! they are.  Inside a DEGENERATE cluster the eigenbasis is the eigensolver's arbitrary choice, so the
-    //! cluster is first rotated to diagonalise the projectors (\a n's spectral decomposition is unchanged by
-    //! any rotation inside a cluster; the names become well-defined).
+    //! cluster is first rotated to diagonalise the projectors; the names become well-defined.
+    //!
+    //! A cluster's eigenvalues agree to 1e-7, not exactly, so its named vectors are NOT quite eigenvectors: \a lam[i] is
+    //! \f$v_i^Tnv_i\f$, and \f$\sum_i\lambda_iv_iv_i^T\f$ misses \a n by up to that spread, in a way that depends on the
+    //! eigensolver.  A client that needs \a n uses \a n itself, with the names.
     Labelling Label(const rsmat_t& n, rvec_t& lam, rmat_t& v) const;
 
     size_t Size()           const {return itsM;}                 //!< the space's dimension

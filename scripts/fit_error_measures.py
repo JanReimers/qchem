@@ -11,6 +11,8 @@
 #   rung     lower bound  E_RI(a larger set) - E_RI: from the table, no extra column
 #
 #   --survey: the wider set of molecules (record §11), the exact error only.
+#   --loose:  the cheap end (record §15): eps 1e-4 and 1e-3, all fifteen molecules, added l 0 and 1, fit l <= 2, 3, 4, tau 1e-1 .. 1e-5, beside A2 / A1.
+#   --loose-table: from its JSON, the cheapest setting per target, and the settings that meet a target on every molecule.
 #     OMP_NUM_THREADS=4 ~/Code/pyscf-env/bin/python scripts/fit_error_measures.py H2O_AE [H2O_PP CH4_PP SF6_AE TeF6_PP TeF6_AE]
 import sys, os, json, math, time, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -160,6 +162,52 @@ def survey(case):
             print(f'{r["set"]:<16}{n:>5} {r["perElement"]}  cond {cond:.1e}  dE {r["dE"]:.2e} (1c {r["dE1"]:.1e}, 2c {r["dE2"]:.1e})  per atom {r["dE"]/mol.natm:.1e}{"  REFUSED" if piv <= floor else ""}  pivot {piv:.1e}'
                   f'  {tg:.0f}+{time.time()-t:.0f} s', flush=True)
 
+LOOSE_TAUS, LOOSE_EPS = (1e-1, 1e-2, 1e-3, 1e-4, 1e-5), (1e-4, 1e-3)
+FIFTEEN = ['H2O_AE', 'H2O_PP', 'CH4_PP', 'SF6_AE', 'TeF6_PP', 'TeF6_AE']+SURVEY
+def loose(case):
+    """the cheap end of the ladder: the added l 0 and 1, l caps 2 to 4, loose tau; the solve is the survey's (a Cholesky factor, refused on a small pivot)"""
+    import scipy.linalg as sl
+    t0 = time.time(); mol, bas, pp = g.build(case); D = g.density(case, mol); D = 0.5*(D+D.T); els = sorted(bas); mol.direct_scf_tol = 1e-15; D1 = g.one_centre(mol, D); Ds = np.array([D1, D-D1])
+    X = 0.5*np.einsum('aij,bij->ab', Ds, scf.hf.get_jk(mol, Ds, hermi=1, with_k=False)[0]); pk = np.array([pack(d) for d in Ds]); rows = []
+    print(f'\n#### {case}: atoms {mol.natm}, nao {mol.nao}, E_H {X.sum():.8f}  ({time.time()-t0:.0f} s)', flush=True)
+    def go(tag, basis, **key):
+        t = time.time(); aux = df.make_auxmol(mol, basis); aux.cart = True; aux.build(False, False); F = Fit.__new__(Fit); F.aux, F.mol = aux, mol
+        M = aux.intor('int2c2e'); d = 1/np.sqrt(np.diag(M)); M = M*d*d[:, None]; n = len(d); B = np.zeros((2, n)); floor = n*2.2e-16
+        for a, b, v in F.blocks(): B[:, a:b] = pk @ v
+        try: L = np.linalg.cholesky(M); piv = float((np.diag(L)**2).min()); y = sl.solve_triangular(L, (B*d).T, lower=True).T; R = X-0.5*y@y.T
+        except np.linalg.LinAlgError: piv = 0.0; R = np.full((2, 2), np.nan)
+        prims = sum((b[0]+1)*(b[0]+2)//2*(len(b)-1) for i in range(mol.natm) for b in basis[mol.atom_symbol(i)])
+        r = dict(case=case, set=tag, n=n, prims=prims, dE=float(R.sum()), dE1=float(R[0, 0]), dE2=float(R[1, 1]), atoms=mol.natm, nao=mol.nao, pivot=piv, floor=floor,
+                 lmax=max(b[0] for v in basis.values() for b in v), **key)
+        rows.append(r); json.dump(rows, open(f'{OUT}/{case}.loose.json', 'w'), indent=1)
+        print(f'{tag:<16}{n:>5}{prims:>6}  dE {r["dE"]:.2e} (1c {r["dE1"]:.1e}, 2c {r["dE2"]:.1e})  per atom {r["dE"]/mol.natm:.1e}{"  REFUSED" if piv <= floor else ""}  pivot {piv:.1e}  {time.time()-t:.0f} s', flush=True)
+    for tab in ('A2_coul', 'A1_coul'):
+        try: b = {e: g.q2.g94(tab+'.bsd', e) for e in els}
+        except SystemExit as x: print(f"{tab}: not covered ({x})", flush=True); continue      # how g94 says an element is missing
+        go(tab, b)
+    for n in (0, 1):
+        for cap in (2, 3, 4):
+            cd = {e: g.AtomCD(g.shells(g.copied(bas[e], f'copy shells+{n}' if n else 'copy none')), 5e-6, cap) for e in els}
+            for tau in LOOSE_TAUS: go(f'+{n} l<={cap} {tau:.0e}', {e: g.aCD(cd[e], tau) for e in els}, tau=tau, addedL=n, lMax=cap)
+
+def looseTable():
+    R = {c: json.load(open(f'{OUT}/{c}.loose.json')) for c in FIFTEEN if os.path.exists(f'{OUT}/{c}.loose.json')}; print(len(R), 'molecules')
+    err = lambda r: r['dE']/r['atoms'] if r['pivot'] > r['floor'] else float('inf')
+    for eps in LOOSE_EPS:
+        print(f'\n== eps {eps:.0e} per atom: the cheapest setting that meets it, by added l;  tabulated set')
+        for c, rows in R.items():
+            out = f'{c:<10} nao {rows[0]["nao"]:>4}'
+            for n in (0, 1):
+                ok = [r for r in rows if r.get('addedL') == n and err(r) <= eps]; m = min(ok, key=lambda r: (r['n'], err(r)), default=None)
+                out += f' | {m["set"]} {m["n"]:>4} fn {err(m):.1e}' if m else ' | none'
+            print(out+' | '+', '.join(f'{r["set"]} {r["n"]} fn {err(r):.1e}{"" if err(r) <= eps else " misses"}' for r in rows if 'tau' not in r))
+    print('\n== one setting for all: molecules met, worst error per atom, functions summed')
+    for n in (0, 1):
+        for cap in (2, 3, 4):
+            for tau in LOOSE_TAUS:
+                rs = {c: next(r for r in rows if r.get('tau') == tau and r['addedL'] == n and r['lMax'] == cap) for c, rows in R.items()}; w = max(rs, key=lambda c: err(rs[c]))
+                print(f'+{n} l<={cap} {tau:.0e}: {sum(r["n"] for r in rs.values()):>6} fn, worst {err(rs[w]):.1e} ({w})' + ''.join(f'; {eps:.0e}: {sum(err(r) <= eps for r in rs.values())} met, misses {[c for c in rs if err(rs[c]) > eps]}' for eps in LOOSE_EPS))
+
 def pivots(case):
     """our library's metric solve on every set: a plain Cholesky factor, refused when a pivot is not above n eps G_kk (CoulombMetricSolver).  dE there keeps the
     directions `Fit` cuts at 1e-13, so it is the smaller of the two"""
@@ -194,6 +242,8 @@ def table():
 
 if __name__ == '__main__':
     if '--table' in sys.argv: table(); sys.exit()
+    if '--loose-table' in sys.argv: looseTable(); sys.exit()
+    if '--loose' in sys.argv: [loose(c) for c in [a for a in sys.argv[1:] if a[0] != '-'] or FIFTEEN]; sys.exit()
     if '--survey' in sys.argv: [survey(c) for c in [a for a in sys.argv[1:] if a[0] != '-'] or SURVEY]; sys.exit()
     if '--pivots' in sys.argv: [pivots(c) for c in sys.argv[1:] if c[0] != '-']; sys.exit()
     for c in [a for a in sys.argv[1:] if a[0] != '-'] or ['H2O_AE']: study(c, '--nomesh' not in sys.argv)
