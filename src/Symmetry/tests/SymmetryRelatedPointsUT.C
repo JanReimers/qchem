@@ -332,17 +332,32 @@ TEST(SymmetryRelatedPoints, SetsThatAGroupDoesNotMakeAreRefused)
 {
     using Set=SymmetryRelatedPoints::Set;
     const SymmetryRelatedPoints::Op E{kE, SpinAction::None}, mirror{kMirrorY.W, SpinAction::None}, flip{kMirrorY.W, SpinAction::Flip};
-    auto make=[](std::vector<Set> sets, std::vector<SymmetryRelatedPoints::Op> ops, std::vector<char> marks={}) {return SymmetryRelatedPoints(sets, std::move(ops), std::move(marks));};
+    auto make=[](std::vector<Set> sets, std::vector<SymmetryRelatedPoints::Op> ops) {return SymmetryRelatedPoints(sets, std::move(ops));};
     const Set pair{{{0,0},{1,1}}, {0}}, single{{{2,0}}, {0,1}};
     EXPECT_EQ(make({pair, single}, {E, mirror}).NumPoints(), 3u);
-    EXPECT_EQ(make({pair, single}, {E, flip}, {0,0,1}).NumSets(), 2u);
+    EXPECT_EQ(make({pair, single}, {E, flip}).NumSets(), 2u);
     EXPECT_THROW(make({pair, {{{2,0}}, {0}}},     {E, mirror}), std::logic_error) << "one point and one operation in a group of two";
     EXPECT_THROW(make({{{{0,0},{1,-1}}, {0}}},    {E, mirror}), std::logic_error) << "no single operation leads to point 1";
     EXPECT_THROW(make({{{{0,0},{1,2}}, {0}}},     {E, mirror}), std::logic_error) << "an operation that is not there";
     EXPECT_THROW(make({pair, {{{1,0}}, {0,1}}},   {E, mirror}), std::logic_error) << "point 1 twice, point 2 never";
     EXPECT_THROW(make({pair, {{{3,0}}, {0,1}}},   {E, mirror}), std::logic_error) << "a point past the last";
     EXPECT_THROW(make({pair, {{}, {}}},           {E, mirror}), std::logic_error) << "an empty set";
-    EXPECT_THROW(make({pair, single},             {E, flip}),   std::logic_error) << "no marks where a flip leaves a point in place";
+}
+
+//! A flip that takes a point to a twin inside the tolerance does not leave it in place: the magnetization there is not zero.
+TEST(SymmetryRelatedPoints, AFlipOntoATwinLeavesNoPointInPlace)
+{
+    const double d=0.3e-8;
+    for (bool periodic : {false, true})
+    {
+        const std::vector<SymOp> mirror{{kE, {}}, Flipped(kMirrorY)};
+        const auto s=(periodic ? StructureSymmetry::Detect(kE, {1}, {rvec3_t(0,0,0)}, mirror, 1e-6) : StructureSymmetry::Detect({1}, {rvec3_t(0,0,0)}, mirror, 1e-6)).TakeValue();
+        const auto mesh=s->RelatedPoints({{0.2,d,0}, {0.2,-d,0}, {0.3,0,0}}, kTol).TakeValue();
+        EXPECT_FALSE(mesh->IsFixedByAFlip(0)); EXPECT_FALSE(mesh->IsFixedByAFlip(1)); EXPECT_TRUE(mesh->IsFixedByAFlip(2));
+        rvec_t rho{1,1,1}, m{0.5,-0.3,0.2};
+        mesh->AverageSpin(rho, m);
+        EXPECT_NEAR(m[0], 0.4, 1e-15); EXPECT_NEAR(m[1], -0.4, 1e-15); EXPECT_EQ(m[2], 0.0);
+    }
 }
 
 TEST(SymmetryRelatedPoints, WhatDoesNotFitIsRefused)

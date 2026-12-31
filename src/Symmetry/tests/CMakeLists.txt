@@ -10,6 +10,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    OperationOnFunctionsUT.C   # a representation matrix against the functions it moves, of a molecule and of a crystal
    L_SpaceGroup.C
    L_Fold.C
+   PointIndexUT.C       # the nearest point of a set, against a look at every point
    L_BandPathHPKOT.C    # the HPKOT band path on known cells: Si cF2 = the fcc preset, rutile tP1 and hcp hP2 in permuted cells, a triclinic aP (2026-12-11)
    G_Group.C            # the Group face: Contains / Intersect, the continuous-family table, T(L1) ∩ T(L2) (Group-face step 1)
    IsotypicDecompositionUT.C   # a rep's irreps, projectors, branching, labelling (V1.40, moved from UTHamiltonian ManifoldSymmetry.*)

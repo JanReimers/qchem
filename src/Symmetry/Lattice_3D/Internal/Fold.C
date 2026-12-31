@@ -52,24 +52,14 @@ struct Fold
 
 //! \brief Sorts points in space into stars; two points within \a tol are the same.
 //!
-//! An image that is no point of the set is ignored: the stars are then smaller, never wrong.  Throws when the stars overlap, which happens when an operation is given
-//! without its inverse.  For a cell that repeats use \c FoldPointsPeriodic.
-Fold FoldPoints(const std::vector<rvec3_t>& pts,
-                const std::vector<SymOp>& ops, double tol);
-
-//! \brief \c FoldPoints for a cell that repeats: points and operations are fractional, and points that differ by whole numbers are the same.
-Fold FoldPointsPeriodic(const std::vector<rvec3_t>& pts,
-                        const std::vector<SymOp>& ops, double tol);
+//! \a periodic: the points and the operations are those of a cell that repeats (\c PointIndex).  An image that is no point of the set is ignored: the stars are then smaller,
+//! never wrong.  Throws when the stars overlap, which happens when an operation is given without its inverse.
+Fold FoldPoints(const std::vector<rvec3_t>& pts, const std::vector<SymOp>& ops, double tol, bool periodic=false);
 
 //! \brief For each operation, how many points it takes to a place where the set has none.  All zero: the set has the full symmetry.
 //!
 //! Only then is the mean over a star the mean over the group.
-std::vector<int> CountUnmappedPeriodic(const std::vector<rvec3_t>& pts,
-                                       const std::vector<SymOp>& ops, double tol);
-
-//! \brief Marks the points that some operation with \c SpinAction::Flip leaves in place: the magnetization is zero there.
-std::vector<char> FlipFixedPointsPeriodic(const std::vector<rvec3_t>& pts,
-                                          const std::vector<SymOp>& ops, double tol);
+std::vector<int> CountUnmapped(const std::vector<rvec3_t>& pts, const std::vector<SymOp>& ops, double tol, bool periodic=false);
 
 //! \brief Sorts the k points \f$(i+s)/N\f$ of a regular mesh into stars, in whole numbers and so exactly.  \a ops act on k: \f$W\f$ is the matrix \f$U\f$ that multiplies \f$k\f$.
 //!

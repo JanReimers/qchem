@@ -194,191 +194,22 @@ Fold FoldGVectors(const std::vector<ivec3_t>& ms, const std::vector<SymOp>& ops)
 }
 
 //---------------------------------------------------------------------------------------
-//  Tolerance path ({r}/Becke): r -> W r + tau, images matched within Euclidean tol via a
-//  sorted-by-x window search.
+//  Points in space: r -> W r + tau, and the image is the nearest point within tol.
 //
-Fold FoldPoints(const std::vector<rvec3_t>& pts, const std::vector<SymOp>& ops, double tol)
+Fold FoldPoints(const std::vector<rvec3_t>& pts, const std::vector<SymOp>& ops, double tol, bool periodic)
 {
-    const PointIndex index(pts, tol);   // the NEAREST point within tol (TorusIndex::Find says why)
-    auto apply = [&](int o, int i) -> int {return int(index.Find(ops[o].W * pts[i] + ops[o].tau));};
+    const PointIndex index(pts, tol, periodic);
+    auto apply = [&](int o, int i) {return int(index.Find(ops[o].W * pts[i] + ops[o].tau));};
     return FoldByAction(int(pts.size()), int(ops.size()), apply);
 }
 
-//---------------------------------------------------------------------------------------
-//  Torus path (periodic {r}/Becke meshes): fractional coordinates matched modulo the lattice,
-//  via a uniform bucket index (real meshes are 1e4-1e5 points x 48 ops -- lookups must be
-//  sublinear; buckets wrap, so the boundary needs no special casing).
-//
-static double Wrap01(double x) {double r = x - floor(x); return r < 1.0 ? r : 0.0;}
-
-static double TorusDelta(double a, double b)   // distance of two wrapped coords on the unit circle
+std::vector<int> CountUnmapped(const std::vector<rvec3_t>& pts, const std::vector<SymOp>& ops, double tol, bool periodic)
 {
-    double d = fabs(a - b);
-    return d <= 0.5 ? d : 1.0 - d;
-}
-
-class TorusIndex
-{
-public:
-    TorusIndex(const std::vector<rvec3_t>& wrapped, double tol)
-        : itsPts(wrapped), itsTol(tol)
-    {
-        // ★ THE GRID IS AS FINE AS THE TOLERANCE ALLOWS, NOT A CONSTANT 64 (2026-09-06,
-        // doc/ParallelAndOraclePlan.md 1.1(b)).  The ONLY correctness constraint is that a bucket edge
-        // exceed 2*tol, so the 3x3x3 neighbourhood is guaranteed to contain every point within tol; the
-        // old code started at 64 and only ever SHRANK, so with the mesh tolerance (1e-8) the shrink loop
-        // never ran and every mesh was indexed on a 64^3 grid.
-        //
-        // WHY THAT WAS SLOW, AND WHY "average occupancy" HID IT: on the MnO Becke mesh 64^3 = 262144
-        // buckets hold 97256 points -- 0.37 per bucket ON AVERAGE, which looks ideal and is meaningless.
-        // An atom-centred radial mesh is CLUSTERED: the inner RadialSpheres put thousands of points inside one
-        // bucket-edge of a nucleus, so every query near a nucleus scanned thousands of candidates, and
-        // there are (points x ops) queries.  MEASURED: 9.5 s per fold on MnO, 19 s per Hamiltonian (two
-        // folds), 38 s of a 121 s run.  The buckets are a SPARSE unordered_map, so a far finer grid costs
-        // no memory it does not use -- at most one bucket per point.
-        itsNb = 1;
-        while (itsNb < kMaxNb && 1.0/(2*itsNb) > 2.0*tol) itsNb *= 2;   // finest edge still > 2*tol
-        itsBuckets.reserve(itsPts.size()*2);
-        for (int i = 0; i < int(itsPts.size()); ++i)
-            itsBuckets[Key(itsPts[i])].push_back(i);
-    }
-
-    //! Index of the mesh point NEAREST \a f within tol (torus metric), or -1.
-    //!
-    //! ⛔ NEAREST, NOT FIRST (2026-11-01, the RelChecked O2Box abort at Fold.C's SymmetrizeValuesSigned).  tol is
-    //! an ABSOLUTE fractional tolerance, and an atom-centred mesh's innermost RadialSpheres put DISTINCT points closer
-    //! than it: on the O2 box (16 bohr cell) the r~5e-4 bohr RadialSphere holds a mirror pair across y=z only 1.2e-7 bohr
-    //! (7.5e-9 fractional) apart.  First-hit matching sent the IDENTITY op of one onto its twin, so the fold
-    //! built 9-member orbits under a 16-op group and left the rep with no mapping op -- wrong orbits that an
-    //! NDEBUG sweep star-averaged through silently.  An invariant mesh's true image sits ~1e-15 away, so the
-    //! nearest candidate is the right one whatever tol is.
-    int Find(const rvec3_t& f) const
-    {
-        int bx = Bucket(f.x), by = Bucket(f.y), bz = Bucket(f.z);
-        // THE CENTRE BUCKET FIRST.  These meshes are op-INVARIANT by construction, so W*p+tau is another
-        // mesh point to ~1e-15 -- far inside tol -- and the query lands in the query point's OWN bucket
-        // essentially every time.  Probing it alone turns the common case from 27 hash lookups into 1: a
-        // neighbour bucket can only hold a NEARER point if the best so far is farther than f is from the
-        // centre bucket's nearest face, and only then is the full neighbourhood scanned.
-        int best = -1; double bestD2 = itsTol*itsTol;
-        Scan(Key(bx, by, bz), f, best, bestD2);
-        if (best >= 0)
-        {
-            const double face = std::min({FaceDistance(f.x), FaceDistance(f.y), FaceDistance(f.z)});
-            if (bestD2 < face*face) return best;
-        }
-        for (int dx = -1; dx <= 1; ++dx)
-        for (int dy = -1; dy <= 1; ++dy)
-        for (int dz = -1; dz <= 1; ++dz)
-        {
-            if (!dx && !dy && !dz) continue;                            // already probed, above
-            Scan(Key((bx+dx+itsNb)%itsNb, (by+dy+itsNb)%itsNb, (bz+dz+itsNb)%itsNb), f, best, bestD2);
-        }
-        return best;
-    }
-
-private:
-    //! 2^20 buckets per axis: Key stays inside int64 (2^60) and no real mesh resolves finer.
-    static constexpr int kMaxNb = 1<<20;
-
-    //! Update (\a best, \a bestD2) with the points of bucket \a key nearer \a f.  (Split out of Find so the
-    //! centre bucket can be probed on its own without duplicating the distance test.)
-    void Scan(long long key, const rvec3_t& f, int& best, double& bestD2) const
-    {
-        auto it = itsBuckets.find(key);
-        if (it == itsBuckets.end()) return;
-        for (int i : it->second)
-        {
-            const rvec3_t& p = itsPts[i];
-            double ex = TorusDelta(p.x, f.x), ey = TorusDelta(p.y, f.y), ez = TorusDelta(p.z, f.z);
-            const double d2 = ex*ex + ey*ey + ez*ez;
-            if (d2 < bestD2 || (best < 0 && d2 <= bestD2)) { best = i; bestD2 = d2; }   // ties keep the first
-        }
-    }
-    //! Distance of the wrapped coordinate \a x to the nearer face of its bucket (fractional units).
-    double FaceDistance(double x) const
-    {
-        const double u = Wrap01(x)*itsNb, du = u - floor(u);
-        return std::min(du, 1.0 - du)/itsNb;
-    }
-    int       Bucket(double x) const {return int(Wrap01(x)*itsNb) % itsNb;}
-    long long Key(int bx, int by, int bz) const {return (static_cast<long long>(bx)*itsNb + by)*itsNb + bz;}
-    long long Key(const rvec3_t& p) const {return Key(Bucket(p.x), Bucket(p.y), Bucket(p.z));}
-
-    const std::vector<rvec3_t>& itsPts;
-    double itsTol;
-    int    itsNb;
-    //! \brief A MIXING hash for the bucket key (lane A 2026-12-19).  std::hash<long long> is the identity under libc++, and a RASTER's points
-    //! sit on exact multiples of 1/N, so their keys are multiples of a large power of two (Nb/N per axis): with a power-of-two bucket
-    //! table they all fell into a handful of buckets.  MEASURED: the site partition's orbit fold of diamond's 16^3 raster x 48 ops, 48 s
-    //! to count the unmapped images and 51 s to fold (0.25 ms per lookup).  A mesh's irregular coordinates never showed it.  splitmix64's
-    //! finaliser: a bijection on 64 bits, so equal keys stay equal and the index's answers are unchanged.
-    struct KeyHash
-    {
-        size_t operator()(long long k) const
-        {
-            uint64_t z=static_cast<uint64_t>(k)+0x9e3779b97f4a7c15ull;
-            z=(z^(z>>30))*0xbf58476d1ce4e5b9ull;
-            z=(z^(z>>27))*0x94d049bb133111ebull;
-            return static_cast<size_t>(z^(z>>31));
-        }
-    };
-    std::unordered_map<long long, std::vector<int>, KeyHash> itsBuckets;
-};
-
-Fold FoldPointsPeriodic(const std::vector<rvec3_t>& pts, const std::vector<SymOp>& ops, double tol)
-{
-    const int n = int(pts.size());
-    std::vector<rvec3_t> wrapped;
-    wrapped.reserve(n);
-    for (const auto& p : pts) wrapped.push_back(rvec3_t(Wrap01(p.x), Wrap01(p.y), Wrap01(p.z)));
-    TorusIndex index(wrapped, tol);
-
-    auto apply = [&](int o, int i) -> int
-    {
-        rvec3_t img = ops[o].W * wrapped[i] + ops[o].tau;
-        return index.Find(rvec3_t(Wrap01(img.x), Wrap01(img.y), Wrap01(img.z)));
-    };
-    return FoldByAction(n, int(ops.size()), apply);
-}
-
-std::vector<int> CountUnmappedPeriodic(const std::vector<rvec3_t>& pts,
-                                       const std::vector<SymOp>& ops, double tol)
-{
-    std::vector<rvec3_t> wrapped;
-    wrapped.reserve(pts.size());
-    for (const auto& p : pts) wrapped.push_back(rvec3_t(Wrap01(p.x), Wrap01(p.y), Wrap01(p.z)));
-    TorusIndex index(wrapped, tol);
-
+    const PointIndex index(pts, tol, periodic);
     std::vector<int> bad(ops.size(), 0);
     for (size_t o = 0; o < ops.size(); ++o)
-        for (const auto& f : wrapped)
-        {
-            rvec3_t img = ops[o].W * f + ops[o].tau;
-            if (index.Find(rvec3_t(Wrap01(img.x), Wrap01(img.y), Wrap01(img.z))) < 0) ++bad[o];
-        }
+        for (const rvec3_t& p : pts) if (index.Find(ops[o].W * p + ops[o].tau) < 0) ++bad[o];
     return bad;
-}
-
-// The odd-field fixed-point audit (S2): a point some Flip op maps onto itself.  No point-set index
-// needed -- the question is per point, against its OWN image (torus metric).
-std::vector<char> FlipFixedPointsPeriodic(const std::vector<rvec3_t>& pts,
-                                          const std::vector<SymOp>& ops, double tol)
-{
-    std::vector<char> fixed(pts.size(), 0);
-    for (size_t i = 0; i < pts.size(); ++i)
-    {
-        const rvec3_t f(Wrap01(pts[i].x), Wrap01(pts[i].y), Wrap01(pts[i].z));
-        for (const auto& op : ops)
-        {
-            if (op.sigma != SpinAction::Flip) continue;
-            rvec3_t g = op.W * f + op.tau;
-            double ex = TorusDelta(Wrap01(g.x), f.x), ey = TorusDelta(Wrap01(g.y), f.y),
-                   ez = TorusDelta(Wrap01(g.z), f.z);
-            if (ex*ex + ey*ey + ez*ez <= tol*tol) { fixed[i] = 1; break; }
-        }
-    }
-    return fixed;
 }
 
 } // namespace

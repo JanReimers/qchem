@@ -16,24 +16,6 @@ import qchem.MeshFactory.Internal.MolecularMesh;
 namespace qchem
 {
 
-namespace {
-//! The nearest point of \a pts within \a tol of \a r, or -1: \c Symmetry::PointIndex (a sparse bucket grid; the fold's matcher)
-//! on a copy of the points.  It was a sorted-by-x window search, which scans the whole slab |x - x_r| <= tol: an invariant mesh's mirror
-//! planes put thousands of points at one x (SF₆: as slow as the fold itself, on every mesh-pilot round).
-class EuclideanIndex
-{
-public:
-    EuclideanIndex(const rvec3vec_t& pts, double tol) : itsPts(Copy(pts)), itsIndex(itsPts, tol) {}
-    long Find(const rvec3_t& r) const {return itsIndex.Find(r);}
-private:
-    //! An element loop: a Blaze iterator has no op== std's range constructor can see (CLAUDE.md, the Blaze exceptions).
-    static std::vector<rvec3_t> Copy(const rvec3vec_t& pts) {std::vector<rvec3_t> v(pts.size()); for (size_t i=0;i<pts.size();i++) v[i]=pts[i]; return v;}
-    std::vector<rvec3_t>                  itsPts;   //!< declared before the index, which holds it by reference
-    Symmetry::PointIndex itsIndex;
-};
-
-} //anon
-
 InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const Symmetry::StructureSymmetry& group, const Symmetry::StructureSymmetry& density)
 {
     // The molecular cost census (2026-12-05): a fifth of an H2O LDA pilot run (each candidate rung's mesh), and no bucket named it.
@@ -63,7 +45,8 @@ InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const qcMesh
     // carries a frame reflection only when its azimuthal nodes are symmetric -- REFUSED by name, before any point is built.
     {
         const qcMesh::AngularMesh a=qcMesh::MakeAngular(mp);
-        EuclideanIndex index(a.Dirs(), 1e-10);
+        Symmetry::PointIndex index(1e-10);
+        for (size_t j=0; j<a.Dirs().size(); j++) index.Add(a.Dirs()[j]);
         for (size_t k=0; k<group.NumOps(); k++)
         {
             for (size_t i=0; i<a.size(); i++)

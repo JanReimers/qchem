@@ -493,7 +493,7 @@ TEST(Fold, ANearTwinInsideTheToleranceIsNotMistakenForThePointItself)
     const std::vector<SymOp> ops{E, swap};
     const double tol=1e-8, d=2.5e-9;                       // |a-b| = sqrt(2)*2d ~ 7e-9 < tol
     const std::vector<rvec3_t> pts{rvec3_t(0.3, 0.5+d, 0.5-d), rvec3_t(0.3, 0.5-d, 0.5+d)};
-    for (const Fold& f : {FoldPointsPeriodic(pts, ops, tol), FoldPoints(pts, ops, tol)})
+    for (const Fold& f : {FoldPoints(pts, ops, tol, true), FoldPoints(pts, ops, tol)})
     {
         ASSERT_EQ(f.Reps(), 1u) << "the mirror pair is ONE orbit";
         ASSERT_EQ(f.members[0].size(), 2u);

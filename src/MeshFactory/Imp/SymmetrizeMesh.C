@@ -428,9 +428,8 @@ static std::vector<std::vector<size_t>> StabilizerPermutations(const rvec3vec_t&
                                                               const char* who)
 {
     const size_t nA=dirs.size();
-    std::vector<rvec3_t> d(nA);
-    for (size_t j=0; j<nA; j++) d[j]=dirs[j];
-    const Symmetry::PointIndex index(d, tol);   // holds d by reference: declared after it
+    Symmetry::PointIndex index(tol);
+    for (size_t j=0; j<nA; j++) index.Add(dirs[j]);
     std::vector<std::vector<size_t>> perm(stab.size(), std::vector<size_t>(nA));
     for (size_t k=0; k<stab.size(); k++)
         for (size_t j=0; j<nA; j++)

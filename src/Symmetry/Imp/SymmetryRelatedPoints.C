@@ -8,8 +8,8 @@ namespace qchem::Symmetry
 
 // CHECKED ONCE HERE, so the loops below index without a test: in a group, the points of a set times the operations that leave one of them in place number the whole group.  Sets
 // without that are not the group's, and their means would be silently wrong (the O2 box of 2026-11-01, whose innermost points lie closer together than the tolerance).
-SymmetryRelatedPoints::SymmetryRelatedPoints(const std::vector<Set>& sets, std::vector<Op> ops, std::vector<char> fixedByAFlip)
-    : itsOps(std::move(ops)), itsFixedByAFlip(std::move(fixedByAFlip))
+SymmetryRelatedPoints::SymmetryRelatedPoints(const std::vector<Set>& sets, std::vector<Op> ops)
+    : itsOps(std::move(ops))
 {
     itsFlipsSpin=std::ranges::any_of(itsOps, [](const Op& op) {return op.spin==SpinAction::Flip;});
     size_t n=0;
@@ -19,7 +19,6 @@ SymmetryRelatedPoints::SymmetryRelatedPoints(const std::vector<Set>& sets, std::
     const size_t none=sets.size();
     itsSetOf.assign(n, none);
     auto refuse=[](const std::string& why) {throw std::logic_error("SymmetryRelatedPoints: "+why);};
-    if (itsFixedByAFlip.size()!=(itsFlipsSpin ? n : 0)) refuse(std::to_string(itsFixedByAFlip.size())+" marks of a flip for "+std::to_string(n)+" points");
 
     for (const auto& [k, s] : std::views::enumerate(sets))
     {
@@ -38,9 +37,11 @@ SymmetryRelatedPoints::SymmetryRelatedPoints(const std::vector<Set>& sets, std::
             itsOpFromRepresentative[size_t(point)]=size_t(op);
         }
         rmat3_t even(0,0,0, 0,0,0, 0,0,0), odd(0,0,0, 0,0,0, 0,0,0);
+        itsFixedByAFlip.push_back(false);
         for (int h : s.inPlace)
         {
             const Op& op=itsOps.at(size_t(h));
+            if (op.spin==SpinAction::Flip) itsFixedByAFlip.back()=true;
             const rmat3_t Wt=Transpose(op.rotation);
             even+=Wt;
             if (FlipsSpin()) odd+=(op.spin==SpinAction::Flip ? -1.0 : 1.0)*Wt;
@@ -62,7 +63,7 @@ void SymmetryRelatedPoints::AverageScalars(rvec_t& f, bool odd) const
     for (size_t s=0; s<NumSets(); s++)
     {
         double sum=0.0;
-        for (size_t p : PointsOf(s)) sum+= odd ? Sign(p)*f[p] : f[p];
+        if (!(odd && itsFixedByAFlip[s])) for (size_t p : PointsOf(s)) sum+= odd ? Sign(p)*f[p] : f[p];
         sum/=double(SizeOfSet(s));
         for (size_t p : PointsOf(s)) f[p]= odd ? Sign(p)*sum : sum;
     }
@@ -80,7 +81,6 @@ void SymmetryRelatedPoints::AverageSpin(rvec_t& rho, rvec_t& m) const
     RequirePerPoint(rho.size(), "AverageSpin");
     RequirePerPoint(m  .size(), "AverageSpin");
     AverageScalars(rho, false);
-    if (FlipsSpin()) for (size_t i=0; i<m.size(); i++) if (itsFixedByAFlip[i]) m[i]=0.0;
     AverageScalars(m, FlipsSpin());
 }
 

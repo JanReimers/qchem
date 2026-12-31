@@ -44,10 +44,9 @@ public:
     //! \brief For the code that did the search.  Other code asks \c StructureSymmetry::RelatedPoints for one.
     //!
     //! The first point of each set represents it.  Throws \c std::logic_error when the sets do not hold each point once, and when a set is not one that the whole group makes.
-    //! \param sets         In ascending order of the points that represent them.
-    //! \param ops          The group.
-    //! \param fixedByAFlip For each point, does an operation that flips the spin leave it in place?  Empty when none flips it.
-    SymmetryRelatedPoints(const std::vector<Set>& sets, std::vector<Op> ops, std::vector<char> fixedByAFlip);
+    //! \param sets In ascending order of the points that represent them.
+    //! \param ops  The group.
+    SymmetryRelatedPoints(const std::vector<Set>& sets, std::vector<Op> ops);
 
     size_t NumPoints() const {return itsSetOf.size();}
     size_t NumOps   () const {return itsOps.size();}
@@ -64,7 +63,7 @@ public:
 
     bool   FlipsSpin() const {return itsFlipsSpin;}                        //!< Does any operation flip the spin?
     //! \brief Does an operation that flips the spin leave \a point in place?  The magnetization is zero there.
-    bool   IsFixedByAFlip(size_t point) const {return itsFlipsSpin && itsFixedByAFlip.at(point);}
+    bool   IsFixedByAFlip(size_t point) const {return itsFixedByAFlip[itsSetOf.at(point)];}
 
     //! \name Means over related points
     //! One value per point.  Each throws \c std::invalid_argument for another number of values.
@@ -98,7 +97,7 @@ private:
     std::vector<size_t>  itsOpFromRepresentative;   //!< per point
     std::vector<Op>      itsOps;
     bool                 itsFlipsSpin=false;
-    std::vector<char>    itsFixedByAFlip;           //!< per point; empty when no operation flips the spin
+    std::vector<char>    itsFixedByAFlip;           //!< per set: what leaves one of its points in place has a counterpart, with the same action on the spin, for each other
     //! Per set, the mean of the transposed rotations over the operations that leave its representative in place, without and with the sign of a flip.  An operation is kept for each
     //! point, and these supply the others that lead there.
     std::vector<rmat3_t> itsAboutEven, itsAboutOdd;

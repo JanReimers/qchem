@@ -16,7 +16,7 @@
 
 import qchem.MeshFactory.SymmetrizeMesh;   // MakeInvariant/MakeInvariantAngularMesh/StabilizerOrbitReps
 import qchem.Mesh.Folded;                  // FoldedMesh: a mesh with its sets of related points
-import qchem.Symmetry.Lattice_3D.Internal.Fold;   // CountUnmappedPeriodic: the misses of every operation, where RelatedPoints names the first
+import qchem.Symmetry.Lattice_3D.Internal.Fold;   // CountUnmapped: the misses of every operation, where RelatedPoints names the first
 import qchem.Constants;   // π
 import qchem.Factorials;   // DoubleFactorial
 import qchem.Lattice_3D;       // Lattice_3D::GetSpaceGroup + FCCUnitCell/UnitCell (the site-adapted Becke gate)
@@ -54,7 +54,7 @@ static std::vector<rvec3_t> Fractional(const Mesh& m, const Matrix3D<double>& A)
 // For each operation of sg, how many of m's points it takes off the mesh.
 static std::vector<int> UnmatchedCounts(const Mesh& m, const SL::SpaceGroup& sg)
 {
-    return SL::CountUnmappedPeriodic(Fractional(m, sg.CellMatrix()), sg.Ops(), kMeshMatchTol);
+    return SL::CountUnmapped(Fractional(m, sg.CellMatrix()), sg.Ops(), kMeshMatchTol, true);
 }
 // The mesh with its points in sets under all of sg (the unit cube's).
 static qcMesh::FoldedMesh Folded(const Mesh& m, const SL::SpaceGroup& sg)
