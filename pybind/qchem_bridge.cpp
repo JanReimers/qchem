@@ -48,6 +48,7 @@ import qchem.SolidCalculation;  // SolidCalculation (what deck::PrepareAs answer
 import qchem.Deck;           // deck::RunSpec, FromJson, PrepareAs, ScheduleToRun
 import qchem.Symmetry.Molecule.PointGroup;      // DetectPointGroup
 import qchem.Symmetry.Lattice_3D.SpaceGroup;    // SpaceGroup::Detect
+import qchem.FPTrap;                             // FPTrapRecording: a run's first invalid operation ends the run, not the session
 import qchem.Reporting;                          // report::GlobalReport (the run record the library keeps)
 import qchem.CrystalFiles;                       // CIF / POSCAR / extended xyz <-> one materials.json entry
 import qchem.StructureData;                      // the materials layers (shipped, user, workspace) and CellFromEntry
@@ -248,12 +249,50 @@ qchem::SCFParams scf_params(const qcb_request& req)
 //! Thrown through the SCF loop when the sink asks to stop (qcb_row_fn's nonzero return); caught at the C boundary.
 struct StoppedByUser : std::runtime_error { StoppedByUser() : std::runtime_error("stopped by the user") {} };
 
+//! Thrown through the SCF loop at the end of the iteration that trapped an invalid operation; recorded() reports what it was.
+struct InvalidOperation : std::runtime_error { InvalidOperation() : std::runtime_error("an invalid floating-point operation was trapped") {} };
+
+//! \a body, a build or an SCF, with the NaN trap RECORDING.  When it trapped, whatever body answered is dropped (the numbers behind it are
+//! not to be trusted) and the call fails with *trap filled: null for a handle, -1 for a code.
+void drop(qcb_calc*&  h) {delete h; h = nullptr;}
+void drop(qcb_solid*& h) {delete h; h = nullptr;}
+void drop(int&       rc) {rc = -1;}
+template <class Body> auto recorded(qcb_trap* trap, char* err, int errlen, Body&& body)
+{
+    decltype(body()) answer{};
+    if (trap) trap->hit = 0;
+    // This process has the FATAL trap (libqcFPTrapPreload.so, the GUI's process per calculation): recording would replace it.
+    const bool aTrapEndsTheProcess = qchem::FPTrapArmed();
+    if (aTrapEndsTheProcess) return body();
+    try
+    {
+        const qchem::FPTrapRecording recording;
+        answer = body();
+        if (const auto hit = recording.Hit())
+        {
+            drop(answer);
+            write_error(("an invalid floating-point operation was trapped: " + hit->what).c_str(), err, errlen);
+            if (trap)
+            {
+                trap->hit = 1;
+                write_error(hit->what.c_str(), trap->what, int(sizeof trap->what));
+                write_error(hit->run .c_str(), trap->run,  int(sizeof trap->run));
+                write_error(hit->log .c_str(), trap->log,  int(sizeof trap->log));
+            }
+        }
+    }
+    catch (const std::exception& e) { drop(answer); write_error(e.what(), err, errlen); }   // another run of this process is recording
+    return answer;
+}
+
 //! The facade's observer, forwarding each iteration's row to the C sink: every cell, generically.  One row type serves
 //! both facades (MoleculeCalculation::Observer and SolidCalculation::Observer take the same IterationRow).
 std::function<void(const qchem::SCFIterator::IterationRow&)> forward_to(qcb_row_fn step, qcb_sink* sink)
 {
     return [step, sink](const qchem::SCFIterator::IterationRow& r)
     {
+        if (qchem::FPTrapRecorded()) throw InvalidOperation{};      // the row's numbers are not to be trusted: it is not shown
+        const qchem::FPTrapSuspended callersCode("the row callback is the caller's Python: its NaNs are its own");
         using Scale = qchem::SCFIterator::IterationCell::Scale;
         std::vector<qcb_cell> cells;
         cells.reserve(r.cells.size());
@@ -580,10 +619,24 @@ extern "C" {
 
 qcb_calc* qcb_make(const qcb_request* req, qcb_row_fn step, qcb_sink* sink, char* err, int errlen)
 {
-    return qcb_start(req, nullptr, 0, step, sink, nullptr, err, errlen);
+    return qcb_start(req, nullptr, 0, step, sink, nullptr, nullptr, err, errlen);
 }
 
-qcb_calc* qcb_start(const qcb_request* req, const char* path, int buildOnly, qcb_row_fn step, qcb_sink* sink, int* refused,
+int qcb_trap_canary(qcb_trap* trap, char* err, int errlen)
+{
+    qcb_trap mine{};
+    qcb_trap& seen = trap ? *trap : mine;
+    (void)recorded(&seen, err, errlen, []
+    {
+        volatile double zero = 0.0;            // volatile: neither folded nor dropped
+        volatile double nan = zero / zero;
+        (void)nan;
+        return 0;
+    });
+    return seen.hit;
+}
+
+static qcb_calc* start_body(const qcb_request* req, const char* path, int buildOnly, qcb_row_fn step, qcb_sink* sink, int* refused,
                     char* err, int errlen)
 {
     const HostLocale host;
@@ -637,8 +690,13 @@ qcb_calc* qcb_start(const qcb_request* req, const char* path, int buildOnly, qcb
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
     return nullptr;
 }
+qcb_calc* qcb_start(const qcb_request* req, const char* path, int buildOnly, qcb_row_fn step, qcb_sink* sink, int* refused,
+                    qcb_trap* trap, char* err, int errlen)
+{
+    return recorded(trap, err, errlen, [&]{ return start_body(req, path, buildOnly, step, sink, refused, err, errlen); });
+}
 
-qcb_calc* qcb_start_atom(int Z, int charge, const char* optionsJson, const char* path, int buildOnly, qcb_row_fn step, qcb_sink* sink,
+static qcb_calc* start_atom_body(int Z, int charge, const char* optionsJson, const char* path, int buildOnly, qcb_row_fn step, qcb_sink* sink,
                          int* refused, char* err, int errlen)
 {
     const HostLocale host;
@@ -682,6 +740,11 @@ qcb_calc* qcb_start_atom(int Z, int charge, const char* optionsJson, const char*
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
     return nullptr;
 }
+qcb_calc* qcb_start_atom(int Z, int charge, const char* optionsJson, const char* path, int buildOnly, qcb_row_fn step, qcb_sink* sink,
+                         int* refused, qcb_trap* trap, char* err, int errlen)
+{
+    return recorded(trap, err, errlen, [&]{ return start_atom_body(Z, charge, optionsJson, path, buildOnly, step, sink, refused, err, errlen); });
+}
 
 int qcb_judge_state(const qcb_calc* h, const char* path, char* out, int outlen)
 {
@@ -696,7 +759,7 @@ int qcb_restarted_from(const qcb_calc* h, char* out, int outlen)
 
 void qcb_free(qcb_calc* h) { delete h; }
 
-int qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, qcb_sink* sink, char* err, int errlen)
+static int converge_body(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, qcb_sink* sink, char* err, int errlen)
 {
     const HostLocale host;
     try
@@ -717,6 +780,10 @@ int qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, 
     catch (const std::exception& e) { write_error(e.what(), err, errlen); }
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
     return -1;
+}
+int qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, qcb_sink* sink, qcb_trap* trap, char* err, int errlen)
+{
+    return recorded(trap, err, errlen, [&]{ return converge_body(h, maxIter, saveTo, step, sink, err, errlen); });
 }
 
 int qcb_post(qcb_calc* h, int kind, const char* path, char* err, int errlen)
@@ -832,7 +899,7 @@ void qcb_gradient(const qcb_calc* h, int n, double pad, double* out, double* ori
 
 // -- periodic runs ---------------------------------------------------------------------------------------------------
 
-qcb_solid* qcb_solid_make(const char* deckJson, char* err, int errlen)
+static qcb_solid* solid_make_body(const char* deckJson, char* err, int errlen)
 {
     const HostLocale host;
     try
@@ -853,10 +920,14 @@ qcb_solid* qcb_solid_make(const char* deckJson, char* err, int errlen)
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
     return nullptr;
 }
+qcb_solid* qcb_solid_make(const char* deckJson, qcb_trap* trap, char* err, int errlen)
+{
+    return recorded(trap, err, errlen, [&]{ return solid_make_body(deckJson, err, errlen); });
+}
 
 void qcb_solid_free(qcb_solid* h) { delete h; }
 
-int qcb_solid_converge(qcb_solid* h, qcb_row_fn step, qcb_sink* sink, char* err, int errlen)
+static int solid_converge_body(qcb_solid* h, qcb_row_fn step, qcb_sink* sink, char* err, int errlen)
 {
     const HostLocale host;
     try
@@ -877,6 +948,10 @@ int qcb_solid_converge(qcb_solid* h, qcb_row_fn step, qcb_sink* sink, char* err,
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
     h->calc->OnIteration(SolidCalculation::Observer{});
     return -1;
+}
+int qcb_solid_converge(qcb_solid* h, qcb_row_fn step, qcb_sink* sink, qcb_trap* trap, char* err, int errlen)
+{
+    return recorded(trap, err, errlen, [&]{ return solid_converge_body(h, step, sink, err, errlen); });
 }
 
 int qcb_solid_failure(const qcb_solid* h, char* out, int outlen)

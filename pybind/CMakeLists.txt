@@ -31,10 +31,27 @@ target_include_directories(qchem_bridge PRIVATE
 target_link_libraries(qchem_bridge PUBLIC qchem)
 
 # -- nanobind module: pure POD header, no qchem modules -------------------------
-nanobind_add_module(qchem_py qchem_py.cpp)
+# NOSTRIP: the NaN trap's popup names function, file and line, so the debug names are kept, but in a file of their own beside the module
+# (qchem_py....so.debug, found through the module's debug link).  Measured 2026-12-30: module 26 MB + names 64 MB (zstd), 3.3 s per link;
+# in one file it was 252 MB.  Without the .debug file everything works and the place reads "could not be named".
+nanobind_add_module(qchem_py NOSTRIP qchem_py.cpp)
+add_custom_command(TARGET qchem_py POST_BUILD VERBATIM
+    COMMAND ${CMAKE_OBJCOPY} --only-keep-debug --compress-debug-sections=zstd $<TARGET_FILE:qchem_py> $<TARGET_FILE:qchem_py>.debug
+    COMMAND ${CMAKE_OBJCOPY} --strip-unneeded --add-gnu-debuglink=$<TARGET_FILE:qchem_py>.debug $<TARGET_FILE:qchem_py>)
 set_target_properties(qchem_py PROPERTIES CXX_STANDARD 23)
 target_link_libraries(qchem_py PRIVATE qchem_bridge)
+
+# -- the fatal NaN trap for a Python process of our own (the GUI's one process per calculation): preloaded, beside the module --
+add_library(qcFPTrapPreload SHARED ../src/Common/FPTrapArm/FPTrapArm.C ../src/Common/FPTrapArm/FPTrapKind.C)
+set_target_properties(qcFPTrapPreload PROPERTIES CXX_STANDARD 23 CXX_MODULE_STD OFF CXX_SCAN_FOR_MODULES OFF CXX_VISIBILITY_PRESET hidden
+    LIBRARY_OUTPUT_DIRECTORY $<TARGET_FILE_DIR:qchem_py>)
+target_compile_definitions(qcFPTrapPreload PRIVATE QCHEM_FPTRAP_PRELOAD)
+add_dependencies(qchem_py qcFPTrapPreload)
 
 # -- the binding's own tests: plain unittest, against the module this tree built (qchem_py is not in allTests: build it first) --
 add_test(NAME Pybind.CellMatrices COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cell_matrices.py)
 set_tests_properties(Pybind.CellMatrices PROPERTIES ENVIRONMENT "PYTHONPATH=$<TARGET_FILE_DIR:qchem_py>")
+add_test(NAME Pybind.FatalNaNTrap COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fatal_nan_trap.py)
+set_tests_properties(Pybind.FatalNaNTrap PROPERTIES ENVIRONMENT "PYTHONPATH=$<TARGET_FILE_DIR:qchem_py>")
+add_test(NAME Pybind.NaNTrap COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_nan_trap.py)
+set_tests_properties(Pybind.NaNTrap PROPERTIES ENVIRONMENT "PYTHONPATH=$<TARGET_FILE_DIR:qchem_py>")
