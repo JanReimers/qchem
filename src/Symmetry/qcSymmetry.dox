@@ -52,7 +52,8 @@ Each name leads to a page that says what the module is for and shows a small pro
 - \ref SymmetryPointIndex_usage "qchem.Symmetry.PointIndex": the nearest point of a set
 - \ref SymmetryIBZMesh_usage "qchem.Symmetry.Lattice_3D.IBZMesh": the k points that a crystal needs
 - \ref SymmetryStarGroup_usage "qchem.Symmetry.StarGroup": averages a field over a group
-- \ref SymmetryImposition_usage "qchem.Symmetry.Imposition": holds the density matrices of a run to a symmetry
+- \ref SymmetrySpinPairGroup_usage "qchem.Symmetry.SpinPairGroup": averages the density matrices of the two spins over a group
+- \ref SymmetryImposition_usage "qchem.Symmetry.Imposition": the groups that hold a run to its symmetry
 
 \section qcSymmetry_frames Which axes
 | who | positions and operations |

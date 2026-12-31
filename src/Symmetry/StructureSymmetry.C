@@ -24,6 +24,7 @@ export import qchem.Symmetry.SymmetryRelatedAtoms;
 export import qchem.Symmetry.SymmetricMoves;
 export import qchem.Symmetry.SymmetryRelatedPoints;     // SymmetryRelatedPoints, PointsMissed
 export import qchem.Symmetry.StarGroup;                 // StarGroup (MakeStarGroup)
+export import qchem.Symmetry.SpinPairGroup;             // SpinPairGroup (MakeSpinPairGroup)
 export import qchem.Symmetry.Representation;            // Representation (WhyChanged)
 export import qchem.Symmetry.Lattice_3D.IBZMesh;    // what IrreducibleKPoints returns
 export import qchem.Outcome;
@@ -114,6 +115,8 @@ public:
 
     //! \brief The group that averages a density over these operations.
     virtual std::shared_ptr<const StarGroup> MakeStarGroup() const=0;
+    //! \brief The group that averages the density matrices of the two spins over these operations.
+    virtual std::shared_ptr<const SpinPairGroup> MakeSpinPairGroup() const=0;
     //! \brief The k points \f$(i+s)/N\f$ that these operations, those that flip the spin left out, and time reversal do not take into each other, with their weights.
     //!
     //! An operation that does not map the mesh onto itself is not used.  Throws \c std::logic_error for a molecule.

@@ -41,6 +41,7 @@ public:
     Detected             Only              (const std::vector<rmat3_t>& matrices) const override;
     bool                 Contains          (const SymOp& op) const override;
     std::shared_ptr<const StarGroup> MakeStarGroup() const override {return std::make_shared<const StarGroup>(itsOps);}
+    std::shared_ptr<const SpinPairGroup> MakeSpinPairGroup() const override {return std::make_shared<const SpinPairGroup>(itsOps);}
     Lattice_3D::IBZMesh  IrreducibleKPoints(const ivec3_t& N, const rvec3_t& shift) const override;
     Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> RelatedPoints(const std::vector<rvec3_t>& points, double tol) const override;
     WeightedPoints WithAllImages(const std::vector<rvec3_t>& points, const std::vector<double>& weights, double tol) const override;

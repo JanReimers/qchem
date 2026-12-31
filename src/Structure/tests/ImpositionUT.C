@@ -68,7 +68,7 @@ TEST(Imposition, AFreeRunImposesNothingAndKeepsTheDetectedMeshGroup)
     const CrystalImposition imp=ResolveImposition(lat, o);
     EXPECT_FALSE(imp.Imposes());
     EXPECT_TRUE(imp.options==o);
-    EXPECT_TRUE(!imp.kFold && !imp.densityGroup && imp.directDensity.empty() && imp.spinPairOps.empty());
+    EXPECT_TRUE(!imp.kFold && !imp.densityGroup && imp.directDensity.empty() && !imp.pairGroup);
     EXPECT_FALSE(imp.averagedGroup);
     EXPECT_TRUE(Has(imp.meshGroup, lat, lat.GetSpaceGroup().Ops()));
     const CrystalImposition plain=ResolveImposition(lat, {.imposeSymmetry=false, .freeMeshInvariant=false});
@@ -85,7 +85,7 @@ TEST(Imposition, GreyImpositionIsTheDetectedGroupRestrictedToTheMesh)
         const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .kShift=shift});
         const SL::SpaceGroup& sg=lat.GetSpaceGroup();
         EXPECT_TRUE(imp.Imposes());
-        EXPECT_TRUE(imp.spinPairOps.empty());
+        EXPECT_FALSE(imp.pairGroup);
         ExpectFoldsAs(imp, lat, shift, sg.ReciprocalPointOps(true, true));
         size_t symmorphic=0; for (const auto& op : sg.Ops()) if (Same(op.tau, rvec3_t(0,0,0))) symmorphic++;
         EXPECT_EQ(imp.kFold->NumOps(), symmorphic) << "the fold is not cut to the mesh";
@@ -171,7 +171,8 @@ TEST(Imposition, AStaggeringImposesTheShubnikovGroupAndItsSigmaNoneDensity)
     EXPECT_EQ(imp.directDensity.size(), nNone);
     ASSERT_TRUE(imp.densityGroup);
     EXPECT_EQ(imp.densityGroup->size(), nNone);
-    EXPECT_EQ(imp.spinPairOps.size(), shub.size()) << "one block at the zone centre: the pair is projected under the whole group";
+    ASSERT_TRUE(imp.pairGroup);
+    EXPECT_EQ(imp.pairGroup->size(), shub.size()) << "one block at the zone centre: the pair is projected under the whole group";
     // The fold: every σ=None, τ=0 op W, as (W^-1)^T and its negative; nothing else.
     auto has=[](const std::vector<Matrix3D<double>>& v, const Matrix3D<double>& m){ for (const auto& e : v) if (Same(e,m)) return true; return false; };
     auto tau0=[](const rvec3_t& t){ return std::fabs(t.x)<1e-9 && std::fabs(t.y)<1e-9 && std::fabs(t.z)<1e-9; };
@@ -187,7 +188,7 @@ TEST(Imposition, AStaggeringImposesTheShubnikovGroupAndItsSigmaNoneDensity)
     ExpectFoldsAs(ResolveImposition(folded, {.imposeSymmetry=true, .siteSpins=afm}), folded, rvec3_t(0,0,0), onK);
 
     const CrystalImposition grey=ResolveImposition(lat, {.imposeSymmetry=true, .siteSpins={0,0,0,0}});
-    EXPECT_TRUE(grey.spinPairOps.empty());
+    EXPECT_FALSE(grey.pairGroup);
     EXPECT_EQ(grey.directDensity.size(), lat.GetSpaceGroup().Ops().size()) << "no staggering: the grey group";
 }
 
@@ -207,11 +208,11 @@ TEST(Imposition, AFlipWithoutATranslationIsNotInTheFold)
 
     // The pair of spins is projected in one block at the zone centre only; the inversion keeps the zone corner too, but other operations have a phase there.
     const Lattice_3D one(cell, ivec3_t(1,1,1));
-    EXPECT_FALSE(ResolveImposition(one, {.imposeSymmetry=true, .siteSpins={+1,-1}}).spinPairOps.empty());
-    EXPECT_TRUE (ResolveImposition(one, {.imposeSymmetry=true, .siteSpins={+1,-1}, .kShift=rvec3_t(0.5,0.5,0.5)}).spinPairOps.empty());
+    EXPECT_TRUE (ResolveImposition(one, {.imposeSymmetry=true, .siteSpins={+1,-1}}).pairGroup);
+    EXPECT_FALSE(ResolveImposition(one, {.imposeSymmetry=true, .siteSpins={+1,-1}, .kShift=rvec3_t(0.5,0.5,0.5)}).pairGroup);
     // One moment, pointing down: the inversion would take it to the site without one.
     const CrystalImposition down=ResolveImposition(one, {.imposeSymmetry=true, .siteSpins={-1,0}});
-    EXPECT_FALSE(down.spinPairOps.empty());
+    EXPECT_TRUE (down.pairGroup);
     for (const auto s : {Symmetry::SpinAction::None, Symmetry::SpinAction::Flip}) EXPECT_FALSE(down.meshGroup->Contains({-1.0*E, rvec3_t(0,0,0), s}));
 }
 
@@ -243,7 +244,7 @@ TEST(Imposition, AShubnikovImpositionIsRestrictedToTheMeshToo)
         EXPECT_TRUE(Has(imp.meshGroup,     lat, kept));
         EXPECT_TRUE(Has(imp.averagedGroup, lat, kept));
         EXPECT_EQ(imp.directDensity.size(), nNone);
-        EXPECT_TRUE(imp.spinPairOps.empty()) << "several k blocks: no pair projection";
+        EXPECT_FALSE(imp.pairGroup) << "several k blocks: no pair projection";
         for (const auto& op : kept)
             if (op.sigma==Symmetry::SpinAction::Flip) EXPECT_FALSE(imp.kFold->Contains({op.W, op.tau})) << "a flip takes one spin's bands to the other's";
         EXPECT_EQ(imp.kFold->KeepingKMesh(m.N, m.shift)->NumOps(), imp.kFold->NumOps()) << "with moments the fold is cut to the mesh too";

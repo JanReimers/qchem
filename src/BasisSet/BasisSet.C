@@ -407,7 +407,7 @@ public:
     //! fold is that group's -- so the density built on it must be star-averaged, and its spin pair projected, under the SAME
     //! group; the composite density / wave function and the restored state receive only the basis.  The basis decides nothing
     //! (\c ResolveImposition does, from the lattice and the options) and does nothing with it: the star average is the composite
-    //! density's, the pair projection \c Symmetry::ProjectSpinPair's over each block's \c Representation.  nullptr today on every
+    //! density's, the pair projection \c Symmetry::SpinPairGroup's over each block's \c Representation.  nullptr today on every
     //! molecular / atom basis -- a STAGE (a molecule's imposed point group can realize the same interface), not a design.
     virtual const Symmetry::SymmetryImposition* GetImposition() const=0;
 

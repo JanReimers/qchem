@@ -18,7 +18,7 @@ std::vector<Symmetry::SymOp> DetectedOps(const Lattice_3D& lat, const std::vecto
     return IsMagnetic(siteSpins) ? lat.ShubnikovOps(siteSpins) : lat.GetSpaceGroup().Ops();
 }
 
-//! The operations of \a ops that \a group has, in their order: for the readers that still take a list (the stream fold, the spin pair).
+//! The operations of \a ops that \a group has, in their order: for the reader that still takes a list (the stream fold).
 std::vector<Symmetry::SymOp> InGroup(std::vector<Symmetry::SymOp> ops, const Symmetry::StructureSymmetry& group)
 {
     std::erase_if(ops, [&](const Symmetry::SymOp& op){ return !group.Contains(op); });
@@ -101,7 +101,7 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
     {
         // The PAIR projection needs every op to map the one block onto itself with no Bloch phase: a single unshifted Γ block.  A multi-k magnetic run keeps the per-channel
         // projection the density carries.
-        if (N==ivec3_t(1,1,1) && o.kShift==rvec3_t(0,0,0)) imp.spinPairOps=InGroup(detectedOps, *imposed);
+        if (N==ivec3_t(1,1,1) && o.kShift==rvec3_t(0,0,0)) imp.pairGroup=imposed->MakeSpinPairGroup();
         std::cout << "[symmetry] IMPOSING the SHUBNIKOV group of the declared ordering: "
                   << imposed->NumOps() << " ops (" << perChannel->NumOps()
                   << " spatial + " << imposed->NumOps()-perChannel->NumOps() << " spin-flip; the grey group would erase the order)" << std::endl;

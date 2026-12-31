@@ -15,6 +15,7 @@ target_sources(qcSymmetry PRIVATE
     Imp/SymmetryRelatedPoints.C  # the means over the points a group takes into each other
     Imp/PointIndex.C   # the nearest point of a set, through a sparse grid of buckets
     Imp/StarGroup.C    # the G-space requests (CountGStars, EvaluateOnGStars)
+    Imp/SpinPairGroup.C   # the mean of the two spins' density matrices
     Imp/IsotypicDecomposition.C   # irreps by clustering, isotypic projectors, branching (V1.40, from Hubbard's ManifoldSymmetry)
     Imp/Group.C        # the Group face: realizations, factories, the intersection table (Group-face step 1)
     # --- Atom/ ---
@@ -55,7 +56,8 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     SymmetryRelatedPoints.C  # a mesh's points, sorted into sets, and the means over them
     StructureSymmetry.C      # a structure's group with its atoms: both faces, and its makers
     StarGroup.C        # StarGroup + StarField: the density star-average (V-SYM-SEQUESTER-OPS, first piece)
-    Imposition.C       # SymmetryImposition + ProjectSpinPair (V-BS-SYMMETRY S3)
+    SpinPairGroup.C    # averages the density matrices of the two spins
+    Imposition.C       # SymmetryImposition: what a run imposes (V-BS-SYMMETRY S3)
     Symmetry.C
     SelectionRule.C
     Irrep.C
