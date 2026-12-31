@@ -310,7 +310,7 @@ A list of operations goes from setup through the Hamiltonian factories to the me
 
 ### The classes
 
-The group theory under this step, and what it asks for after it, is in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (reviewed by the user, 2026-12-30).  It keeps 3a as drafted here.  3b becomes M2 there: `WhyChanged` goes and `MeshSymmetry` gets a second group.  3c comes after the new library of M3.
+The group theory under this step, and what it asks for after it, is in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (reviewed by the user, 2026-12-30).  It keeps 3a as drafted here.  3b becomes M2 there (built): `MeshSymmetry` holds two groups, the mesh's and the density's, in place of one and a flag; `WithAllImages` came with it from 3c; `WhyChanged` goes only in R5.  3c comes after the new library of M3.
 
 ![from the choice of the group to the folded mesh](diagrams/mesh_symmetry_design.svg)
 
