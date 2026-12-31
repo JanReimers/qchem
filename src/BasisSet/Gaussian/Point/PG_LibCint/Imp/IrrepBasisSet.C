@@ -11,6 +11,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoLMultiplets(const PGData&) -- libcint-Cartesian reuses it
 import qchem.Structure;
+import qchem.FaceMissing;   // RequireFace
 import qchem.Blaze;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
@@ -137,6 +138,15 @@ std::vector<FunctionLabel> Orbital_IBS::MakeFunctionLabels() const
 {
     if (IsSpherical()) return {};                       // filed "none": see GetAoLMultiplets
     return LabelsFromAoLMultiplets(GetAoLMultiplets());
+}
+
+ERI4 Orbital_IBS::MakeDirect(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& c) const
+{
+    return DirectMatrix(RequireFace<LC::NR_Evaluator>(c, "PG_LibCint Orbital_IBS::MakeDirect", "the partner block"));
+}
+ERI4 Orbital_IBS::MakeExchange(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& b) const
+{
+    return ExchangeMatrix(RequireFace<LC::NR_Evaluator>(b, "PG_LibCint Orbital_IBS::MakeExchange", "the partner block"));
 }
 
 } //namespace qchem::BasisSet::Gaussian::PG_LibCint

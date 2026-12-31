@@ -38,4 +38,16 @@ rmat_t EFit_IBS::MakeRepulsion(const rFIT_CD_ABS& _b) const
     return s;
 }
 
+const CoulombFitGradients* EFit_IBS::Gradients() const
+{
+    const auto* g=dynamic_cast<const CoulombFitGradients*>(&Engine());
+    return g && g->CanDifferentiate(Functions()) ? g : nullptr;
+}
+bool EFit_IBS::CanPullbackRepulsion() const {return Gradients()!=nullptr;}
+Outcome<rvec3vec_t,AutoDiff::NoGradient> EFit_IBS::MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const
+{
+    if (const auto* g=Gradients()) return Outcome<rvec3vec_t,AutoDiff::NoGradient>::Ok(g->Coulomb2CPullback(Functions(), A, st));
+    return NoGeometryDerivativeYet<rvec3vec_t>("the "+Engine().Name()+" engine on the PG_Spherical fit block", "Coulomb-metric pullback");
+}
+
 } //namespace

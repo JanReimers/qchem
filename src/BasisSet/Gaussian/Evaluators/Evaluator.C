@@ -26,8 +26,6 @@ export module qchem.BasisSet.Gaussian.Evaluators;
 import std.compat;
 import qchem.Types;
 import qchem.Structure;  // Structure* threaded through the Nuclear kernel
-import qchem.BasisSet.PairProjection; // PairProjection<double> -- return type of the isM_DFT concept
-import qchem.BasisSet.Internal.ERI4;   // ERI4         -- return type of the isM_HF  concept
 
 export namespace qchem::BasisSet::Gaussian::Evaluators
 {
@@ -70,21 +68,6 @@ template <class E> concept is1E_Evaluator = std::derived_from<E, Evaluator> && r
     {e.Nuclear (i,j,cl)} -> std::same_as<double>;   // multi-centre sum_c -Z_c/|r-R_c|; structure passed per call
 };
 
-// --- Matrix-delivery 1E evaluators (isM_*) --------------------------------------------------------
-// The SECOND evaluator-customer category: an "opaque assembler" that produces whole 1E matrices itself
-// rather than per-element kernels -- a disk / external-code source, or a block-oriented integral library
-// (libcint/libint) that computes LMultiplet blocks.  The IBS mixin FORWARDS these instead of running the i,j
-// loop (and such an evaluator opts OUT of the shared Omega/RNLM cache -- it owns its own assembly).  An
-// evaluator satisfies is1E_Evaluator (cheap per-element kernels, we loop) OR this (it hands us the matrix);
-// the 1E mixin dispatches on which.  KineticMatrix is the <p^2>=<-nabla^2> block (no 1/2), like Grad2.
-template <class E> concept isM_1E_Evaluator = std::derived_from<E, Evaluator>
-    && requires (const E e, const Structure* cl)
-{
-    {e.OverlapMatrix()  } -> std::same_as<rsmat_t>;
-    {e.KineticMatrix()  } -> std::same_as<rsmat_t>;
-    {e.NuclearMatrix(cl)} -> std::same_as<rsmat_t>;
-};
-
 // --- 3-centre (DFT) and 4-centre (HF) inline kernels ----------------------------------------------
 // These mirror the atom isDFT_Evaluator / isHF_Evaluator concepts, but the molecular kernels are
 // *multi-evaluator*: each (evaluator, index) pair names one basis component, so the same kernel serves
@@ -110,18 +93,6 @@ template <class E> concept isHF_Evaluator = std::derived_from<E, Evaluator>
     {e.FourC(iA, e, iB, e, iC, e, iD)} -> std::same_as<double>;   // (ab|cd)
 };
 
-// Matrix-delivery siblings of isDFT/isHF (see isM_1E_Evaluator above): an opaque assembler / block library
-// hands back the assembled 3-centre PairProjection (dense, for each fit component) and ERI4 (4-centre) directly, instead of
-// per-element 3C/4C kernels.  The fit / partner basis is passed as the SAME evaluator type E (as the scalar
-// mixins reach it via dynamic_cast<const E&>).  The DFT/HF mixins dispatch on these vs the scalar concepts.
-// NOTE: ExchangeMatrix must hand back ERI4 in our packing convention -- the diagnostic for whether a block
-// library wants its own (block-granularity) category that lets the framework own the packing.
-template <class E> concept isM_DFT_Evaluator = std::derived_from<E, Evaluator>
-    && requires (const E e, const E fit)
-{
-    {e.OverlapThreeC_Matrix  (fit)} -> std::same_as<PairProjection<double>>;
-    {e.RepulsionThreeC_Matrix(fit)} -> std::same_as<PairProjection<double>>;
-};
 //! A scalar HF evaluator (\c isHF_Evaluator) that ALSO delivers a whole LMultiplet quartet of \c FourC at once, each value the one FourC
 //! gives: the ERI4 loops then walk LMultiplet quartets and do the per-primitive-quartet work once per quartet, not once per component
 //! quartet (lane H 2026-11-11, the molecular geometry point's ERI4 cost).  Additive: the per-element FourC stays (BareCoulomb, oracles).
@@ -151,22 +122,4 @@ template <class E> concept isLMultipletBlock_DFT_Evaluator = isDFT_Evaluator<E> 
     {e.RepulsionThreeCGroupBlock(e.MakeGroupPairΩ(), i, i, e, i, out)} -> std::same_as<void>;
     {E::GroupBlockThreads()} -> std::same_as<int>;
 };
-template <class E> concept isM_HF_Evaluator = std::derived_from<E, Evaluator>
-    && requires (const E e, const E partner)
-{
-    {e.DirectMatrix  (partner)} -> std::same_as<ERI4>;
-    {e.ExchangeMatrix(partner)} -> std::same_as<ERI4>;
-};
-
-// Composite the molecular Orbital_IBS will instantiate against (it IS-A 1E + DFT + HF).  A basis is wired
-// from a scalar evaluator (this) or an all-matrix one (isM_1E_DFT_HF_Evaluator) -- the IBS mixins accept
-// either per integral tier.
-template <class E> concept is1E_DFT_HF_Evaluator  = is1E_Evaluator<E>  && isDFT_Evaluator<E>  && isHF_Evaluator<E>;
-template <class E> concept isM_1E_DFT_HF_Evaluator = isM_1E_Evaluator<E> && isM_DFT_Evaluator<E> && isM_HF_Evaluator<E>;
-
-// The basis-agnostic i,j / 3C / 4C matrix-build loops that consume these kernels live in the templated
-// IBS mixins (qchem.BasisSet.Gaussian.Point.IBS), mirroring the atom Integrals_*<E> / Orbital_*_IBS<E> pattern.
-//
-// TODO (later increment): isFit_Evaluator (Charge/Overlap/Repulsion for auxiliary fit basis sets).
-
 } //namespace

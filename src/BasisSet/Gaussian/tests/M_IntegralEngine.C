@@ -1,11 +1,13 @@
-// File: BasisSet/Gaussian/tests/M_IntegralEngine.C  The integral engine faces, on our own engine (IntegralEngineDesign.md, step 2).
+// File: BasisSet/Gaussian/tests/M_IntegralEngine.C  The integral engine faces, on our own engine (IntegralEngineDesign.md, steps 2 and 3).
 // - A block's matrices are its engine's, for either kind of functions.
 // - Any mix of Cartesian and spherical lists gives the same integrals: transforming a Cartesian result by hand is the reference.
 // - Centres come from the list, so a shifted copy is integrated where it sits.
 // - A face an engine lacks is refused by name.
 #include "gtest/gtest.h"
+#include <array>
 #include <cmath>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <vector>
 import qchem.StructureData;
@@ -15,6 +17,11 @@ import qchem.BasisSet.Gaussian.Point.PG_Spherical;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Orbital_1E_IBS;
+import qchem.BasisSet.BareCoulombSource;
+import qchem.BasisSet.Gaussian.Internal.UniqueQuartets;
+import qchem.BasisSet.Internal.ERI4;
+import qchem.BasisSet.Internal.Orbital_ERI4_IBS;
+import qchem.BasisSet.PairWeights;
 import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.Blaze;
 import qchem.FaceMissing;
@@ -191,10 +198,128 @@ TEST(IntegralEngine, ABlocksMatricesAreItsEngines)
         EXPECT_EQ(Worst(rmat_t(block.MakeOverlap()),    rmat_t(e.Overlap(f.Functions(),MakePairTable()))),    0.0);
         EXPECT_EQ(Worst(rmat_t(block.MakeKinetic()),    rmat_t(e.Kinetic(f.Functions(),MakePairTable()))),    0.0);
         EXPECT_EQ(Worst(rmat_t(block.MakeNuclear(&w)),  rmat_t(e.Nuclear(f.Functions(),MakePairTable(),&w))), 0.0);
+        const auto& hf=dynamic_cast<const BasisSet::Orbital_ERI4_IBS<double>&>(block);
+        const auto  q=e.Quartets(f.Functions(),MakePairTable());
+        EXPECT_EQ(fnorm(hf.Direct(hf),   q->Direct()),   0.0);
+        EXPECT_EQ(fnorm(hf.Exchange(hf), q->Exchange()), 0.0);
     };
     Gaussian94Reader a(BasisFile("dzvp.bsd")), b(BasisFile("dzvp.bsd"));
     check(PG_Cart     ::Orbital_IBS(std::make_shared<BasisSet::BasisCache>(), MakeMnD_Engine(), &a, &w));
     check(PG_Spherical::Orbital_IBS(std::make_shared<BasisSet::BasisCache>(), MakeMnD_Engine(), &b, &w));
+}
+
+// Every integral of the reference comes from the per-element kernel over ONE Cartesian list, transformed by hand; the tables come from the group blocks.
+TEST(IntegralEngine, FourCentreTablesOfAnyMixAreTheTransformedElements)
+{
+    const MnD_Engine e;
+    const std::vector<Contraction> orbitals=Orbitals(), A(orbitals.begin(), orbitals.begin()+4), B=[&]{auto b=Fit(); b.pop_back(); return b;}();
+    std::vector<Contraction> both=A;
+    both.insert(both.end(), B.begin(), B.end());
+    rmat_t TA, TB;
+    const FunctionList cA=Cartesian(A), cB=Cartesian(B), hA=Harmonic(A,TA), hB=Harmonic(B,TB);
+    std::vector<size_t> all(cA.size()+cB.size());
+    std::iota(all.begin(), all.end(), size_t(0));
+    const auto elements=e.Coulomb4C(Cartesian(both), MakePairTable(), all);
+    auto unit=[](size_t n) {rmat_t I(n,n,0.0); for (size_t i=0;i<n;i++) I(i,i)=1.0; return I;};
+
+    struct Mix {const FunctionList &a, &b; rmat_t Ta, Tb;};
+    for (const Mix& x : {Mix{cA,cB,unit(cA.size()),unit(cB.size())}, Mix{hA,cB,TA,unit(cB.size())}, Mix{cA,hB,unit(cA.size()),TB}, Mix{hA,hB,TA,TB}})
+    {
+        const size_t na=x.a.size(), nb=x.b.size();
+        rmat_t T(all.size(), na+nb, 0.0);
+        for (size_t i=0;i<na;i++) for (size_t k=0;k<cA.size();k++) T(k,i)=x.Ta(i,k);
+        for (size_t i=0;i<nb;i++) for (size_t k=0;k<cB.size();k++) T(cA.size()+k,na+i)=x.Tb(i,k);
+        const auto want=elements.Transform(T);
+        double big=0.0;
+        for (double v : want.Data()) big=NanMax(big, std::fabs(v));
+
+        const ERI4 J=e.Direct(x.a, x.b, MakePairTable()), K=e.Exchange(x.a, x.b, MakePairTable());
+        double worstJ=0.0, worstK=0.0, worstQ=0.0, worstC=0.0;
+        for (size_t i=0;i<na;i++) for (size_t j=i;j<na;j++) for (size_t k=0;k<nb;k++) for (size_t l=k;l<nb;l++)
+        {
+            worstJ=NanMax(worstJ, std::fabs(J(i,j)(k,l)-want(i,j,na+k,na+l)));
+            worstK=NanMax(worstK, std::fabs(K(i,j)(k,l)-0.5*(want(i,na+k,j,na+l)+want(i,na+l,j,na+k))));
+        }
+        EXPECT_LE(worstJ, 1e-13*big);
+        EXPECT_LE(worstK, 1e-13*big);
+
+        const auto Q=e.Quartets(x.a, MakePairTable());
+        const std::vector<size_t> columns{na-1, 0, 4};
+        const auto C=e.Coulomb4C(x.a, MakePairTable(), columns);
+        for (size_t i=0;i<na;i++) for (size_t j=0;j<na;j++) for (size_t k=0;k<na;k++) for (size_t l=0;l<na;l++)
+            worstQ=NanMax(worstQ, std::fabs((*Q)(i,j,k,l)-want(i,j,k,l)));
+        for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) for (size_t k=0;k<3;k++) for (size_t l=0;l<3;l++)
+            worstC=NanMax(worstC, std::fabs(C(i,j,k,l)-want(columns[i],columns[j],columns[k],columns[l])));
+        EXPECT_LE(worstQ, 1e-13*big);
+        EXPECT_LE(worstC, 1e-13*big);
+        EXPECT_LE(fnorm(Q->Direct(),   e.Direct  (x.a, x.a, MakePairTable())), 1e-12*big);
+        EXPECT_LE(fnorm(Q->Exchange(), e.Exchange(x.a, x.a, MakePairTable())), 1e-12*big);
+    }
+}
+
+TEST(IntegralEngine, FourCentreTablesHaveTheSameBitsAtAnyThreadCount)
+{
+    const MnD_Engine e;
+    rmat_t T, U;
+    const FunctionList a=Harmonic(Orbitals(),T), b=Harmonic(Fit(),U);
+    auto tables=[&] {return std::array{e.Direct(a,b,MakePairTable()), e.Exchange(a,b,MakePairTable()), e.Quartets(a,MakePairTable())->Direct()};};
+    const auto one=tables();
+    const ScopedWorkerThreads workers(4);
+    const auto four=tables();
+    for (size_t k=0;k<one.size();k++) EXPECT_EQ(fnorm(one[k], four[k]), 0.0) << "table " << k;
+}
+
+TEST(IntegralEngine, AFieldsGaussiansAreIntegratedWithoutANorm)
+{
+    const MnD_Engine e;
+    rmat_t T;
+    const FunctionList c=Cartesian(Orbitals()), h=Harmonic(Orbitals(),T);
+    const rvec3_t R(0.3,0.4,-0.1), S(-0.8,0.2,0.6);
+    // The same functions as a fit of norm 1: what the 3-centre and 2-centre faces say of them is the reference.
+    const FunctionList s ({{R, {0.7}, {1.0}, 0, {{0,0,0}}, {}, rvec_t(1,1.0)}, {S, {1.3}, {1.0}, 0, {{0,0,0}}, {}, rvec_t(1,1.0)}});
+    const FunctionList xy({{R, {0.7}, {1.0}, 2, {{1,1,0}}, {}, rvec_t(1,1.0)}, {S, {1.3}, {1.0}, 2, {{1,1,0}}, {}, rvec_t(1,1.0)}});
+    const std::vector<CentredCharge>      charges{{R,0.7,2.0}, {S,1.3,-0.5}};
+    const std::vector<Math::CartGaussian> field{{R,0.7,{{{1,1,0},2.0}}}, {S,1.3,{{{1,1,0},-0.5}}}};
+    for (const FunctionList* a : {&c, &h})
+    {
+        const auto q=e.Coulomb3C(*a,MakePairTable(),s), v=e.Overlap3C(*a,MakePairTable(),xy);
+        const rmat_t wantQ=2.0*rmat_t(q.dense[0])-0.5*rmat_t(q.dense[1]), wantV=2.0*rmat_t(v.dense[0])-0.5*rmat_t(v.dense[1]);
+        EXPECT_LE(Worst(rmat_t(e.GaussianCharges(*a,charges)), wantQ), 1e-13*Largest(wantQ));
+        EXPECT_LE(Worst(rmat_t(e.GaussianField  (*a,field)),   wantV), 1e-13*Largest(wantV));
+    }
+    const rmat_t B=e.OverlapWith(c,field), want=T*B;
+    ASSERT_EQ(B.columns(), field.size());
+    EXPECT_GT(Largest(B), 0.0);
+    EXPECT_LE(Worst(e.OverlapWith(h,field), want), 1e-13*Largest(want));
+}
+
+TEST(IntegralEngine, PointChargesOutliveTheListAndAreTheNuclearMatrix)
+{
+    const Molecule w=StructureData::GetMolecule("H2O");
+    rvec3vec_t at(w.GetNumAtoms());
+    rvec_t     z(w.GetNumAtoms());
+    for (size_t A=0;A<at.size();A++) {at[A]=w.Sites()[A].R; z[A]=-double(w.Sites()[A].Z);}
+    const auto made=[&at]
+    {
+        const MnD_Engine e;
+        return e.PointCoulomb(Cartesian(Orbitals()), MakePairTable(), at);
+    }();
+    const rmat_t want(MnD_Engine().Nuclear(Cartesian(Orbitals()), MakePairTable(), &w));
+    EXPECT_LE(Worst(rmat_t(made.applyRawAdjoint(z)), want), 1e-13*Largest(want));
+}
+
+TEST(IntegralEngine, WhatOurEngineCannotDoWithHarmonicsItSays)
+{
+    const MnD_Engine e;
+    rmat_t T;
+    const Molecule w=StructureData::GetMolecule("H2O");
+    const FunctionList c=Cartesian(Orbitals()), h=Harmonic(Orbitals(),T);
+    EXPECT_TRUE (e.CanDifferentiate(c)); EXPECT_TRUE (e.CanPointCoulomb(c));
+    EXPECT_FALSE(e.CanDifferentiate(h)); EXPECT_FALSE(e.CanPointCoulomb(h));
+    const rsmat_t D(h.size());
+    EXPECT_THROW(e.OverlapPullback(h, BasisSet::DensePairWeights<double>(D), &w), std::invalid_argument);
+    EXPECT_THROW(e.DirectPullback(h, h, D, D, &w),            std::invalid_argument);
+    EXPECT_THROW(e.PointCoulomb(h, MakePairTable(), rvec3vec_t()), std::invalid_argument);
 }
 
 TEST(IntegralEngine, AMissingFaceIsRefusedByName)

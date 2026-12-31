@@ -1,8 +1,7 @@
 // File: BasisSet/Gaussian/tests/M_ERI4Blocks.C  THE LMultiplet-BLOCKED ERI4 (lane H 2026-11-11; OpenWork §4, the molecular geometry point's
 // ERI4 cost): the MnD evaluator's FourCBlock walks an LMultiplet quartet once (per primitive quartet: one Ω pair, one RNLM table, one λ)
-// instead of once per Cartesian component quartet, and the Gaussian IBS's Direct / Exchange loops take it when the evaluator offers it
-// (isLMultipletBlock_HF_Evaluator); a block against itself reads the UNIQUE LMultiplet quartets (UniqueQuartets: the 8-fold symmetry used once,
-// shared by J and K).  THE CLAIM: every J and K entry is the per-element FourC loops' to 1e-14 of the largest integral -- each value is
+// instead of once per Cartesian component quartet, and our engine's Direct / Exchange loops take it; a block against itself
+// reads the UNIQUE LMultiplet quartets (UniqueQuartets: the 8-fold symmetry used once, shared by J and K).  THE CLAIM: every J and K entry is the per-element FourC loops' to 1e-14 of the largest integral -- each value is
 // FourC at its canonical permutation (bit-identical there: FourCBlock is FourC's sum and arithmetic), so a permuted one differs by
 // roundoff only -- checked element by element against those loops written out here, and EXACTLY at each canonical entry.  Since the
 // LContractionGroups (2026-11-11), the blocks are filled a group quartet at a time (FourCGroupBlock: each primitive quartet once for

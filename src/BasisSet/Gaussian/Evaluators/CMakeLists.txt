@@ -8,6 +8,7 @@ target_sources(qcGaussian_BS PRIVATE
     # PG_Cart_MnD Cartesian glue (Imp)
     Imp/ExponentSets.C                   # the ExponentSet partition (engine-free)
     Imp/FunctionList.C                   # a basis as plain data: what a block hands to an engine (engine-free)
+    Internal/Imp/UniqueQuartets.C        # the stored four-centre integrals (engine-free)
     Imp/IntegralEngine.C
     Imp/MnD_Engine.C                     # the McMurchie-Davidson engine
     PG_Cart_MnD/Imp/PGData.C
@@ -28,6 +29,7 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     Evaluator.C
     ExponentSets.C
     FunctionList.C
+    Internal/UniqueQuartets.C
     IntegralEngine.C
     MnD_Engine.C
     PG_Cart_MnD/Evaluator.C

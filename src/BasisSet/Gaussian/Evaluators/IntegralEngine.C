@@ -13,6 +13,11 @@ import std.compat;
 export import qchem.BasisSet.Gaussian.FunctionList;
 export import qchem.BasisSet.PairProjection;     // what the three-centre integrals come as
 import qchem.BasisSet.Internal.PrimitiveStore;   // a basis set's table of primitive pairs
+import qchem.BasisSet.Internal.ERI4;             // the Coulomb and exchange tables
+import qchem.BasisSet.Gaussian.Internal.UniqueQuartets;
+import qchem.BasisSet.BareCoulombSource;         // ERI4Block
+import qchem.BasisSet.PairWeights;               // a density, as the gradients read it
+import qchem.Math.SolidHarmonics;                // CartGaussian
 import qchem.Structure;
 import qchem.Types;
 
@@ -61,6 +66,78 @@ public:
     //! The highest l a function may have here.
     virtual int MaxCoulombL() const = 0;
 };
+
+//! \brief The four-centre Coulomb integrals \f$(ab|cd)\f$, norms included.
+class FourCentreIntegrals : public virtual IntegralEngine
+{
+public:
+    //! Every integral over \a a, stored once.  Its \c Direct() and \c Exchange() are the tables of \a a against itself.
+    virtual std::shared_ptr<const UniqueQuartets> Quartets(const FunctionList& a, const PairTable& pairs) const = 0;
+    virtual ERI4 Direct  (const FunctionList& a, const FunctionList& b, const PairTable& pairs) const = 0;   //!< \f$(aa'|bb')\f$.  \a pairs belongs to both
+    virtual ERI4 Exchange(const FunctionList& a, const FunctionList& b, const PairTable& pairs) const = 0;   //!< \f$(ab|a'b')\f$, made symmetric in b, b'
+    //! \f$(ab|cd)\f$ over the functions \a columns of \a a.
+    virtual ERI4Block Coulomb4C(const FunctionList& a, const PairTable& pairs, const std::vector<size_t>& columns) const = 0;
+};
+
+//! The charge distribution \f$w\,e^{-\alpha|\mathbf r-\mathbf C|^2}\f$.
+struct CentredCharge { rvec3_t center; double alpha, weight; };
+//! \brief What a pseudopotential in closed form needs: Gaussians that belong to no basis, taken as they are, without a norm.  The norms of \a a are included.
+class PseudopotentialIntegrals : public virtual IntegralEngine
+{
+public:
+    virtual rsmat_t GaussianField  (const FunctionList& a, const std::vector<Math::CartGaussian>& g) const = 0;   //!< \f$\langle a|\sum_kg_k|b\rangle\f$
+    virtual rsmat_t GaussianCharges(const FunctionList& a, const std::vector<CentredCharge>&      q) const = 0;   //!< \f$(ab|1/r_{12}|\sum_kq_k)\f$
+    virtual rmat_t  OverlapWith    (const FunctionList& a, const std::vector<Math::CartGaussian>& g) const = 0;   //!< \f$\langle a|g_k\rangle\f$, one column for each k
+};
+
+//! \brief The Coulomb integrals against unit point charges.
+class PointCoulombIntegrals : public virtual IntegralEngine
+{
+public:
+    virtual bool CanPointCoulomb(const FunctionList& a) const = 0;   //!< for these functions?
+    //! \f$(ab|\delta_g)\f$ at each of \a points, computed when it is applied.  It keeps what it needs, so \a a and the engine may die first.
+    virtual PairProjection<double> PointCoulomb(const FunctionList& a, const PairTable& pairs, const rvec3vec_t& points) const = 0;
+};
+
+//! \name THE DERIVATIVES with respect to the sites of a structure, one face beside each group of integrals.
+//! Each method takes the weights of its integrals and returns, for each site, \f$\sum w\,\partial(\text{integral})/\partial\mathbf R\f$, every centre
+//! on the site moving.  A weight matrix is summed over both triangles.  THROW when a function sits on no site or a size does not fit.
+//!@{
+class IntegralGradients : public virtual IntegralEngine
+{
+public:
+    virtual bool CanDifferentiate(const FunctionList& a) const = 0;   //!< integrals over these functions?  Ask for every list of a call
+};
+class OneElectronGradients : public virtual IntegralGradients
+{
+public:
+    virtual rvec3vec_t OverlapPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const = 0;
+    virtual rvec3vec_t KineticPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const = 0;
+    virtual rvec3vec_t NuclearPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const = 0;   //!< the nuclei are the sites
+};
+class CoulombFitGradients : public virtual IntegralGradients
+{
+public:
+    virtual rvec3vec_t Coulomb2CPullback(const FunctionList& f, const rsmat_t& w, const Structure* sites) const = 0;
+    //! The weight of \f$(ab|f)\f$ is \a D(a,b) \a c[f].
+    virtual rvec3vec_t Coulomb3CPullback(const FunctionList& a, const FunctionList& f, const rmat_t& D, const rvec_t& c, const Structure* sites) const = 0;
+};
+class FourCentreGradients : public virtual IntegralGradients
+{
+public:
+    virtual rvec3vec_t DirectPullback  (const FunctionList& a, const FunctionList& b, const rsmat_t& Da, const rsmat_t& Db, const Structure* sites) const = 0;
+    virtual rvec3vec_t ExchangePullback(const FunctionList& a, const FunctionList& b, const rsmat_t& Da, const rsmat_t& Db, const Structure* sites) const = 0;
+};
+//! Gaussian or charge k sits on site \a on[k] and moves with it.
+class PseudopotentialGradients : public virtual IntegralGradients
+{
+public:
+    virtual rvec3vec_t GaussianFieldPullback  (const FunctionList& a, const std::vector<Math::CartGaussian>& g, const std::vector<size_t>& on, const rmat_t& D, const Structure* sites) const = 0;
+    virtual rvec3vec_t GaussianChargesPullback(const FunctionList& a, const std::vector<CentredCharge>&      q, const std::vector<size_t>& on, const rmat_t& D, const Structure* sites) const = 0;
+    //! \a w(a,k) weighs \f$\langle a|g_k\rangle\f$.
+    virtual rvec3vec_t OverlapWithPullback    (const FunctionList& a, const std::vector<Math::CartGaussian>& g, const std::vector<size_t>& on, const rmat_t& w, const Structure* sites) const = 0;
+};
+//!@}
 
 //! \brief A BLOCK OF GAUSSIAN FUNCTIONS as the shared code sees it: the functions, and what computes integrals over them.
 //!

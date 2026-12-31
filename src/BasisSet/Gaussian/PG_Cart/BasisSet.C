@@ -10,7 +10,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;  // NR_Evaluator: the IBS IS-A evaluator (base subobject)
-import qchem.BasisSet.Gaussian.Point.IBS;                     // Gaussian::Orbital_{1E,DFT,HF}_IBS<E> templated mixins
+import qchem.BasisSet.Gaussian.Point.IBS;                     // what every Gaussian block has in common
 export import qchem.BasisSet.Gaussian.IntegralEngine;         // what a block is given to compute its integrals with
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;            // Gaussian::LatticeSum1E (the GPW periodic-1E seam)
 import qchem.UnitCell;                                 // UnitCell (CollocateDensity grid<->cell map)
@@ -47,7 +47,7 @@ class IrrepBasisSet
         : public virtual Evaluatable_IBS<double>,   // a Gaussian AO basis IS evaluatable (was the plain Real_IBS,
                                                      // which since 2026-08-22 no longer promises op(r))
           public IrrepBasisSetImp<double>,
-          public EngineBlock,
+          public virtual EngineBlock,
           public Evaluators::PG_Cart_MnD::NR_Evaluator   // IS-A evaluator, which IS-A PGData
     {
     public:
@@ -91,15 +91,13 @@ class IrrepBasisSet
         EngineHandle itsEngine;
     protected:
     };
-// All of the 1E / 3C / 4C integral building is inherited from the Molecule-generic, evaluator-templated
-// mixins (instantiated with PG_Evaluator -- the IBS IS-A PG_Evaluator base subobject).  The loops there
-// are the basis-agnostic ones; nothing PG-specific remains in the IBS itself.  MakeKinetic returns the
-// <p^2>=<-nabla^2> building block (no 1/2 -- the Hamiltonian's; no centrifugal -- Cartesian).
+// The integrals over these functions come from the block's engine, through the classes it derives from (qchem.BasisSet.Gaussian.Point.IBS).  The
+// lattice sums below are still this block's own evaluator's.
 class Orbital_IBS
-    : public Gaussian::EOrbital_1E_IBS<Evaluators::PG_Cart_MnD::NR_Evaluator>
-    , public Gaussian::Orbital_ERI4_IBS <Evaluators::PG_Cart_MnD::NR_Evaluator>
-    , public Gaussian::Orbital_DFT_IBS<Evaluators::PG_Cart_MnD::NR_Evaluator>
-    , public Gaussian::EOrbital_PP_IBS<Evaluators::PG_Cart_MnD::NR_Evaluator>
+    : public Gaussian::EOrbital_1E_IBS
+    , public Gaussian::Orbital_ERI4_IBS
+    , public Gaussian::Orbital_DFT_IBS
+    , public Gaussian::EOrbital_PP_IBS
     , public virtual Gaussian::Periodic_Gaussian_IBS   // the GPW periodic seam: all four faces (ISP split 2026-09-08)
     , public virtual Gaussian::TransitionCollocation   // the (k+q, k) transition density + adjoint (LinearResponsePlan B1)
     , public virtual Gaussian::ToleranceBinding        // the builder binds the pair-loop tolerances (D-ENV-TOL option A)
@@ -123,9 +121,9 @@ public:
     // radials/pols/ns and ENUMERATES the offsets internally per LMultiplet pair: there is no cut in R).
     // (The (phase,A) overloads are distinct from the mixin's finite MakeOverlap()/MakeKinetic()/MakeNuclear(cl), which stay visible here:
     // D-WARNINGS, -Woverloaded-virtual's outliers.)
-    using Gaussian::EOrbital_1E_IBS<Evaluators::PG_Cart_MnD::NR_Evaluator>::MakeOverlap;
-    using Gaussian::EOrbital_1E_IBS<Evaluators::PG_Cart_MnD::NR_Evaluator>::MakeKinetic;
-    using Gaussian::EOrbital_1E_IBS<Evaluators::PG_Cart_MnD::NR_Evaluator>::MakeNuclear;
+    using Gaussian::EOrbital_1E_IBS::MakeOverlap;
+    using Gaussian::EOrbital_1E_IBS::MakeKinetic;
+    using Gaussian::EOrbital_1E_IBS::MakeNuclear;
     virtual chmat_t MakeOverlap(const cellphase_t& phase, const UnitCell& A) const override;
     virtual cvec_t  MakeOverlap(const cellphase_t& phase, const UnitCell& A,
                                 const Gaussian::LatticeSum1E::GaussianFunction& g) const override;
@@ -172,8 +170,8 @@ public:
     virtual std::shared_ptr<const ::qchem::BasisSet::HartreeExpansion<double>> MakeHartreeExpansion() const override;
     //! \c HermiteDensity's tables stop at l = 4.
     virtual bool CanExpandHartree() const override;
-    //! \copydoc BasisSet::PointCoulomb::MakePointCoulomb -- the M&D kernel (\c NR_Evaluator::PointCoulombPass), point chunks on
-    //! \c InnerThreads workers, bit-identical at any thread count (fixed chunks, the adjoint's chunk partials reduced in chunk order).
+    //! \copydoc BasisSet::PointCoulomb::MakePointCoulomb -- from the engine.
+    virtual bool CanPointCoulomb() const override;
     virtual PairProjection<double> MakePointCoulomb(const rvec3vec_t& pts) const override;
     virtual PointPullback BlochPointPullbackFolded(const rvec3vec_t& pts, const rvec_t& c,
                                                    const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
@@ -295,13 +293,14 @@ public:
     virtual bool CanPullbackOverlap() const override {return false;}
     virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
         {return qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the PG_Cart fit block", "overlap pullback");}
-    // The Coulomb metric's pullback (the Dunlap force, §13.2): Enzyme over this block's own MnD Repulsion2C (Imp/Fit_IBS.C).
-    virtual bool CanPullbackRepulsion() const override {return true;}
+    // The Coulomb metric's pullback (the Dunlap force, §13.2): the engine's, when it has one for these functions.
+    virtual bool CanPullbackRepulsion() const override;
     virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const override;
     virtual  rvec_t MakeCharge   () const override;
     virtual rsmat_t MakeRepulsion() const override;
     virtual  rmat_t MakeRepulsion(const rFIT_CD_ABS& b) const override;
 private:
+    const CoulombFitGradients* Gradients() const;   //!< the engine's, or null when it has none for these functions
     std::string itsName;
 };
 //! One orbital LMultiplet as a fit generator reads it: its radial function (borrowed) and its l.

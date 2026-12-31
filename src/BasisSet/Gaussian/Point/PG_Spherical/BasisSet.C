@@ -15,7 +15,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;        // the 
 export import qchem.BasisSet.Gaussian.IntegralEngine;                    // what a block is given to compute its integrals with
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;              // NR_Evaluator: the IBS IS-A evaluator
-import qchem.BasisSet.Gaussian.Point.IBS;                                      // Gaussian::Orbital_{1E,HF}_IBS<E> mixins
+import qchem.BasisSet.Gaussian.Point.IBS;                                      // what every Gaussian block has in common
 
 import qchem.BasisSet.Internal.BasisSetImp;
 import qchem.BasisSet.Internal.BasisSet_DFTImp;   // the DFT face's common part (V-DFT-BASISSET)
@@ -37,7 +37,7 @@ class IrrepBasisSet
         : public virtual Evaluatable_IBS<double>,   // a Gaussian AO basis IS evaluatable (was the plain Real_IBS,
                                                      // which since 2026-08-22 no longer promises op(r))
           public IrrepBasisSetImp<double>,
-          public EngineBlock,
+          public virtual EngineBlock,
           public Sph::NR_Evaluator                 // IS-A spherical evaluator, which IS-A SphData
     {
     public:
@@ -66,14 +66,12 @@ class IrrepBasisSet
         EngineHandle itsEngine;
     };
 
-// All 1E / 3-centre (DFT) / 4-centre (HF) integral building is inherited from the Molecule-generic,
-// evaluator-templated mixins (instantiated with the spherical NR_Evaluator -- the IBS IS-A that
-// evaluator).  Nothing spherical-specific remains in the IBS itself.
+// Every integral over these functions comes from the block's engine, through the classes it derives from (qchem.BasisSet.Gaussian.Point.IBS).
 class Orbital_IBS
-    : public Gaussian::EOrbital_1E_IBS<Sph::NR_Evaluator>
-    , public Gaussian::Orbital_ERI4_IBS <Sph::NR_Evaluator>
-    , public Gaussian::Orbital_DFT_IBS<Sph::NR_Evaluator>
-    , public Gaussian::EOrbital_PP_IBS<Sph::NR_Evaluator>
+    : public Gaussian::EOrbital_1E_IBS
+    , public Gaussian::Orbital_ERI4_IBS
+    , public Gaussian::Orbital_DFT_IBS
+    , public Gaussian::EOrbital_PP_IBS
     , public IrrepBasisSet
     , public virtual ::qchem::BasisSet::HartreeExpansionSource<double>   // the exact Hartree energy of a D (a Coulomb fit's error; lane H 2026-12-29)
 {
@@ -112,13 +110,14 @@ public:
     virtual bool CanPullbackOverlap() const override {return false;}
     virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
         {return qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the PG_Spherical fit block", "overlap pullback");}
-    virtual bool CanPullbackRepulsion() const override {return false;}
-    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const rsmat_t&, const Structure*) const override
-        {return qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the PG_Spherical fit block", "Coulomb-metric pullback");}
+    // The Coulomb metric's pullback: the engine's, when it has one for these functions.
+    virtual bool CanPullbackRepulsion() const override;
+    virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const override;
     virtual  rvec_t MakeCharge   () const override;
     virtual rsmat_t MakeRepulsion() const override;
     virtual  rmat_t MakeRepulsion(const rFIT_CD_ABS& b) const override;
 private:
+    const CoulombFitGradients* Gradients() const;   //!< the engine's, or null when it has none for these functions
     std::string itsName;
 };
 

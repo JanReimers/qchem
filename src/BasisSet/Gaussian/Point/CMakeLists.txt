@@ -5,6 +5,7 @@
 # (SALC induces it to P here; GPW Bloch-sums it to T in ../Lattice), so it carries no G tag -- ../PG_Cart.
 target_sources(qcGaussian_BS PRIVATE
     Imp/Factory.C
+    Imp/IrrepBasisSet.C   # the blocks ask their engine
     Imp/SymmetryAdaptedBasisSet.C
     Imp/BasisFiles.C
     Readers/Imp/Gaussian94.C

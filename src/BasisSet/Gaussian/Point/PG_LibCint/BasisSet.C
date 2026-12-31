@@ -21,7 +21,10 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;   // NR_Evaluator: the IBS IS-A evaluator base
-import qchem.BasisSet.Gaussian.Point.IBS;                          // Gaussian::Orbital_{1E,HF}_IBS<E> mixins
+import qchem.BasisSet.Gaussian.Point.IBS;                          // Gaussian::Orbital_1E_IBS, the representation
+import qchem.BasisSet.Internal.Orbital_ERI4_IBS;
+import qchem.BasisSet.Internal.ERI4;
+import qchem.BasisSet.PairWeights;
 
 import qchem.BasisSet.Internal.BasisSetImp;
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
@@ -73,12 +76,12 @@ class IrrepBasisSet
         bool itsSpherical=false;
     };
 
-// 1E + 4-centre HF inherited from the Molecule-generic, evaluator-templated mixins instantiated with the
-// libcint evaluator (the IBS IS-A that evaluator).  Because the evaluator is isM_*, the mixins FORWARD to
-// its assembled matrices instead of running the per-element loop.
+// The one-electron and four-centre matrices, forwarded to the libcint evaluator this block IS.  No derivatives.
 class Orbital_IBS
-    : public Gaussian::EOrbital_1E_IBS<LC::NR_Evaluator>
-    , public Gaussian::Orbital_ERI4_IBS<LC::NR_Evaluator>
+    : public virtual Gaussian::Orbital_1E_IBS
+    , public virtual AoLMultipletRepresentation
+    , public virtual ::qchem::BasisSet::AoLMultipletLabels
+    , public virtual ::qchem::BasisSet::Orbital_ERI4_IBS<double>
     , public IrrepBasisSet
 {
 public:
@@ -92,6 +95,26 @@ public:
     //! Its LMultiplets' labels in Cartesian mode; NONE (empty) in spherical mode, for the reason \c GetAoLMultiplets throws there: libcint's
     //! real-harmonic component order is not ours, and naming its functions by ours would be the silent trap.
     virtual std::vector<FunctionLabel> MakeFunctionLabels() const override;
+
+    using NoPullback=Outcome<rvec3vec_t,AutoDiff::NoGradient>;
+    using Partner=::qchem::BasisSet::Orbital_HF_IBS<double>;
+    virtual bool CanPullbackOverlap() const override {return false;}
+    virtual bool CanPullbackKinetic() const override {return false;}
+    virtual bool CanPullbackNuclear() const override {return false;}
+    virtual bool CanPullbackERI4(const Partner*) const override {return false;}
+    virtual NoPullback MakeOverlapPullback (const PairWeights&, const Structure*) const override {return Refuse("overlap pullback");}
+    virtual NoPullback MakeKineticPullback (const PairWeights&, const Structure*) const override {return Refuse("kinetic pullback");}
+    virtual NoPullback MakeNuclearPullback (const PairWeights&, const Structure*) const override {return Refuse("nuclear pullback");}
+    virtual NoPullback MakeDirectPullback  (const rsmat_t&, const rsmat_t&, const Partner*, const Structure*) const override {return Refuse("Coulomb pullback");}
+    virtual NoPullback MakeExchangePullback(const rsmat_t&, const rsmat_t&, const Partner*, const Structure*) const override {return Refuse("exchange pullback");}
+protected:
+    virtual rsmat_t MakeOverlap() const override {return OverlapMatrix();}
+    virtual rsmat_t MakeKinetic() const override {return KineticMatrix();}
+    virtual rsmat_t MakeNuclear(const Structure* cl) const override {return NuclearMatrix(cl);}
+    virtual ERI4 MakeDirect  (const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& c) const override;
+    virtual ERI4 MakeExchange(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& b) const override;
+private:
+    static NoPullback Refuse(const char* what) {return NoGeometryDerivativeYet<rvec3vec_t>("PG_LibCint", what);}
 };
 
 class BasisSet
