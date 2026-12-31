@@ -44,7 +44,7 @@ goes on.  The run is then worthless and is ended:
 - the row callback runs with the trap suspended: a caller's NaNs are its own.
 
 `qchem-GUI` (`qviz/traps.py`, `qviz/trap_dialog.py`) names the place with `scripts/fptrap-symbolize --json` after the run has ended, which
-needs the module unstripped (`NOSTRIP`: 26 MB becomes 252 MB, debug sections that are not loaded).  Gates: UTCommon `FPTrap.ARecording*`,
+needs the debug names: `qchem_py….so.debug` (64 MB) beside the module (26 MB), written at each link; without it the place reads "could not be named".  Gates: UTCommon `FPTrap.ARecording*`,
 `Pybind.NaNTrap` (a NaN planted in the second iteration of a He SCF), the GUI's `tests/test_traps.py`.
 
 This is the short-term form.  The goal is each GUI calculation in its own process with the program's trap (CleanCode D-NAN-ZERO).
