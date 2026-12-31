@@ -31,12 +31,21 @@ rvec_t EFit_IBS::MakeCharge() const
     return c;
 }
 
+namespace
+{
+const CoulombFitIntegrals& Coulomb(const EngineBlock& b) {return RequireFace<CoulombFitIntegrals>(b.Engine(), "PG_Cart EFit_IBS", "the integral engine");}
+}
+rsmat_t EFit_IBS::MakeOverlap() const
+{
+    return RequireFace<OneElectronIntegrals>(Engine(), "PG_Cart EFit_IBS::MakeOverlap", "the integral engine").Overlap(Functions(), Pairs());
+}
+rsmat_t EFit_IBS::MakeRepulsion() const {return Coulomb(*this).Coulomb2C(Functions());}
+
 rmat_t EFit_IBS::MakeRepulsion(const rFIT_CD_ABS& _b) const
 {
     if (&_b==static_cast<const rFIT_CD_ABS*>(this)) return rmat_t(Repulsion().Ref());   // against itself: the metric, already cached
-    // A cross fit-fit repulsion needs the partner's Cartesian evaluator: a fit of another family has none.
-    const NR_Evaluator& b=RequireFace<NR_Evaluator>(_b, "PG_Cart EFit_IBS::MakeRepulsion", "the partner fit");
-    const rmat_t s=MakeRepulsion2C(*this, b);
+    const EngineBlock& b=RequireFace<EngineBlock>(_b, "PG_Cart EFit_IBS::MakeRepulsion", "the partner fit");
+    const rmat_t s=Coulomb(*this).Coulomb2C(Functions(), b.Functions());
     assert(!blazem::isnan(s));
     return s;
 }

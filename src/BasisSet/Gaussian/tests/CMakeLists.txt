@@ -26,6 +26,7 @@ add_executable(UTGaussian_BS ../../Radial/tests/gtestmain.C
    M_GridResolution.C   # the grid builders' question (GridResolution + BasisSet::MakeResolution; V-BS-RASTER, 2026-11-02)
    M_PP_ClosedForm.C    # the closed-form molecular PP integrals against a fine mesh
    M_BareCoulomb.C      # the BareCoulombSource face vs the d-shell Slater averages (ACBN0, +U increment 3; 2026-09-21)
+   M_IntegralEngine.C        # the engine faces on our own engine: every mix of Cartesian and spherical lists, a shifted copy (IntegralEngineDesign step 2)
    M_FunctionList.C          # the function list a block hands to an integral engine: values, groups, a shifted copy (IntegralEngineDesign step 1)
    M_LibCint.C
    M_AtomicCholeskyFit.C     # the generated Coulomb fit set vs scripts/generated_fitbasis.py: sets, fixed-D errors, nesting, refusals; the blocked metric build

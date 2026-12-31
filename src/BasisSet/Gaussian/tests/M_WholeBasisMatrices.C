@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets, StructureToSymPoints
 import qchem.BasisSet.Gaussian.PG_Cart;                       // Orbital_IBS: the raw block a SALC basis adapts
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
@@ -25,6 +26,7 @@ import qchem.Symmetry.Irrep;
 import qchem.Types;
 import qchem.Blaze;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian::PG_Cart;
 
@@ -55,7 +57,7 @@ rsmat_t RandomSymmetric(size_t n, unsigned seed)
 struct WaterSALC
 {
     Molecule mol=Water();
-    Orbital_IBS raw{std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{1.0, 0.25}, 1, &mol};   // s + p LMultiplets
+    Orbital_IBS raw{std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{1.0, 0.25}, 1, &mol};   // s + p LMultiplets
     std::unique_ptr<::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet> bs;
     WaterSALC()
     {

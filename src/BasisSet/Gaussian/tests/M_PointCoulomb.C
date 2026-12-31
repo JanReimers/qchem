@@ -14,6 +14,7 @@
 #include <random>
 #include <vector>
 import qchem.StructureData;
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.PointCoulomb;
 import qchem.BasisSet.Gaussian.PG_Cart;
@@ -26,6 +27,7 @@ import qchem.Symmetry.Molecule.SALC;                        // BuildAbelianGroup
 import qchem.Structure;
 import qchem.Types;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 using namespace qchem;
 using BasisSet::Gaussian::PG_Cart::Orbital_IBS;
 
@@ -36,7 +38,7 @@ std::vector<rvec3_t> Sites(const Structure& st) {std::vector<rvec3_t> R; st.ForE
 std::unique_ptr<Orbital_IBS> Dzvp(const Structure* st)
 {
     BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile("dzvp.bsd"));
-    return std::make_unique<Orbital_IBS>(std::make_shared<BasisSet::BasisCache>(), &reader, st);
+    return std::make_unique<Orbital_IBS>(std::make_shared<BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, st);
 }
 double TrAM(const hmat_t<double>& A, const hmat_t<double>& M)
 { double t=0.0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.rows();j++) t+=A(i,j)*M(i,j); return t; }

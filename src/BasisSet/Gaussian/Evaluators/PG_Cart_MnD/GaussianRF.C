@@ -470,6 +470,8 @@ public:
     GaussianRF();
     GaussianRF(double Exp, const rvec3_t& Center, int L);                       // uncontracted
     GaussianRF(const rvec_t& coeffs, const rvec_t& exponents, const rvec3_t& Center, int L); // contracted
+    //! The radial whose \c GetCoeffs are \a normed: the primitives' norms are in them already, so none is applied.
+    static GaussianRF FromNormedCoeffs(const rvec_t& normed, const rvec_t& exponents, const rvec3_t& Center, int L);
     GaussianRF(const GaussianRF&);                       // deep-copies the primitives
     GaussianRF& operator=(const GaussianRF&);
     GaussianRF(GaussianRF&&) = default;
@@ -504,7 +506,7 @@ public:
     //! not.  One scratch RNLM per primitive pair serves every component pair, and nothing is kept, so its memory does not grow with the
     //! number of primitive pairs (a store keeps one Ω each).  \c PairRepulsion2C's formula, equal to it to roundoff.  On ONE
     //! centre a component pair of unlike parity along any axis is zero by symmetry and is not evaluated.  Worker-safe.
-    //! CLIENTS: the Coulomb-fit metric (PG_Cart::MakeRepulsion2C) and the atomic Cholesky fit generator, whose sets carry many primitives.
+    //! CLIENTS: the Coulomb-fit metric (\c MnD_Engine::Coulomb2C) and the atomic Cholesky fit generator, whose sets carry many primitives.
     void   Repulsion2CBlock(rf_t& rb, const Polarization* pa, size_t na, const Polarization* pb, size_t nb, double* out) const;
     double Grad2      (const PrimitiveStore& s, rf_t& rb, po_t& pa, po_t& pb                ) const;   // <p^2> block, no 1/2
     //! The three 2-centre kernels \c KetGradient differentiates: Overlap2C, Grad2 and Repulsion2C.

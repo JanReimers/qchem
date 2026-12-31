@@ -207,6 +207,22 @@ Release short 3214 of 3214 run (2 skipped, `Hardening`), 0 traps, 0 of 3173 comp
 - **Gate:** `KetGradient.DoesNotDependOnWhatTheStackHeld` (30 ms, fast tier): it fills the stack with signalling NaNs before each call.  On the old code it traps every time, in Release and TSan alike.
 - **Why the faster tiers missed it:** the leftover bytes were harmless there.  A test that needs bad luck to fail is no gate; the filled stack removes the luck.
 
+### The sweep that followed: no other derivative kernel has it (lane H, 2026-12-31)
+
+Question: does another kernel multiply first and ask "is there an l-1 entry?" after?  A temporary build of `qchem.AutoDiff.Enzyme` filled 64 kB of stack with signalling NaNs before every reverse-mode derivative that
+takes arrays (the largest frame of any is 4.8 kB).  It was not committed.
+
+- **Covered:** every such kernel of `GaussianRF_AD.C` (radial, pair overlap and <p²>, pair Coulomb, nuclear, 3-centre, 4-centre, Hermite) and the two Becke weight gradients, molecules and lattices, forces and stress.
+- **Ran:** the whole fast tier (2890) and the 61 slow tests on forces, gradients, pullbacks, virials, stress and Hessians, Release.
+- **Result:** no derivative kernel trapped.  With `PairGrad2` put back to its old reads, 8 unit tests trapped, so the method sees the defect.
+- **Not covered:** the scalar XC functionals (numbers in, no array to leave unread) and the forward-mode directional derivatives.
+
+It found one trap elsewhere, in four tests:
+
+| # | site | tests | class | what |
+|---|---|---|---|---|
+| 13 | `Calculation/RunOptions.C` `Solid::operator==`, from `MoleculeSetup.C` "is the `solid` block stated?" | 4 (`HamiltonianForces`, `HandGradient`) | **codegen**, OPEN | two `std::optional` values, both empty: libc++'s `==` compares the unread values first and drops the answer.  Traps when the stale bytes are a signalling NaN.  No wrong number.  Any molecular run passes here. |
+
 ## Landing note (2026-12-20, history)
 
 Land the tooling OFF (`lane-g-fptrap`), then the fixes with the default flipped ON (`lane-g-fptrap-fix`).  Then tonight's RelChecked

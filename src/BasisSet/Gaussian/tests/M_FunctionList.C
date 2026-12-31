@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <vector>
 import qchem.StructureData;
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.FunctionList;
 import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet.Gaussian.Point.PG_Spherical;
@@ -19,6 +20,7 @@ import qchem.Blaze;
 import qchem.NanMax;
 import qchem.Structure;
 import qchem.Types;
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 using namespace qchem;
 using BasisSet::Gaussian::FunctionList;
 using BasisSet::Gaussian::LMultiplet;
@@ -31,7 +33,7 @@ template <class IBS> std::unique_ptr<IBS> Water(const char* file)
 {
     const Molecule w=StructureData::GetMolecule("H2O");
     BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile(file));
-    return std::make_unique<IBS>(std::make_shared<BasisSet::BasisCache>(), &reader, &w);
+    return std::make_unique<IBS>(std::make_shared<BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, &w);
 }
 //! dzvp: segmented.  MOLOPT: every contraction of an atom on one list.  A2_coul: one radial carries several l (as an SP contraction does).
 const char* const theFiles[]={"dzvp.bsd", "dzvp_molopt_gth.bsd", "A2_coul.bsd"};

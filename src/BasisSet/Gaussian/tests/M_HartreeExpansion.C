@@ -10,6 +10,7 @@
 #include <random>
 #include <vector>
 import qchem.StructureData;
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.HartreeExpansion;
 import qchem.BasisSet.Orbital_HF_IBS;
 import qchem.BasisSet.Gaussian.PG_Cart;
@@ -23,6 +24,7 @@ import qchem.Symmetry.Molecule.SALC;
 import qchem.Blaze;
 import qchem.Structure;
 import qchem.Types;
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 using namespace qchem;
 
 namespace
@@ -31,7 +33,7 @@ std::unique_ptr<Molecule> Water() {return std::make_unique<Molecule>(StructureDa
 template <class IBS> std::unique_ptr<IBS> Dzvp(const Structure* st, const char* file="dzvp.bsd")
 {
     BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile(file));
-    return std::make_unique<IBS>(std::make_shared<BasisSet::BasisCache>(), &reader, st);
+    return std::make_unique<IBS>(std::make_shared<BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, st);
 }
 rsmat_t Zero(size_t n) {rsmat_t D(n); for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=0.0; return D;}
 rsmat_t RandomD(size_t n, unsigned seed)
@@ -87,7 +89,7 @@ TEST(HartreeExpansion, ABlockAboveTheTablesSaysItCannot)
     const rvec_t exponents(1,0.8);
     auto check=[&]<class IBS>(size_t l, bool can)
     {
-        const IBS b(std::make_shared<BasisSet::BasisCache>(), exponents, l, w.get());
+        const IBS b(std::make_shared<BasisSet::BasisCache>(), MakeMnD_Engine(), exponents, l, w.get());
         EXPECT_EQ(b.CanExpandHartree(), can) << "l = " << l;
         if (can) {EXPECT_GT(b.MakeHartreeExpansion()->size(), 0u);} else {EXPECT_THROW((void)b.MakeHartreeExpansion(), std::out_of_range);}
     };

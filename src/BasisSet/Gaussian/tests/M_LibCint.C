@@ -22,6 +22,7 @@
 #include <vector>
 
 import qchem.StructureData;
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;     // PGData (the IBS IS-A one)
 import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;        // the evaluator under test
 import qchem.BasisSet.Gaussian.Point.Factory;   // the whole set a fit comes from
@@ -41,6 +42,7 @@ import qchem.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit proje
 import qchem.BasisSet.Fit_Types;   // FitQuadrature: the Vxc fit factory's quadrature argument (V-MESH-FACTORY §5)
 import qchem.BasisSet.Internal.ThreeCentreSource;   // the per-block tables' faces (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 
 namespace
 {
@@ -70,7 +72,7 @@ TEST(M_LibCint, matrix_1E_matches_scalar)
 {
     Molecule* h2o = MakeWater();
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 2, h2o);                           // s + p + d (exercises the d reorder)
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 2, h2o);                           // s + p + d (exercises the d reorder)
     LibCintEval lc(dynamic_cast<const PGData&>(ibs), h2o);
     ASSERT_EQ(lc.size(), ibs.GetNumFunctions());
 
@@ -92,7 +94,7 @@ TEST(M_LibCint, matrix_1E_matches_scalar_g)
 {
     Molecule* h2o = MakeWater();
     rvec_t exps{1.2, 0.4};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 4, h2o);                           // s..g
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 4, h2o);                           // s..g
     LibCintEval lc(dynamic_cast<const PGData&>(ibs), h2o);
     ASSERT_EQ(lc.size(), ibs.GetNumFunctions());
 
@@ -112,7 +114,7 @@ TEST(M_LibCint, matrix_3C_4C_match_scalar)
 {
     Molecule* h2o = MakeWater();
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, h2o);                           // s + p (keeps the dense 4C tensor small)
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, h2o);                           // s + p (keeps the dense 4C tensor small)
     LibCintEval lc(dynamic_cast<const PGData&>(ibs), h2o);
 
     // 4-centre (HF): partner = self.  Reference = the public, energy-validated scalar Direct/Exchange.
@@ -145,7 +147,7 @@ TEST(M_LibCint, spherical_grid_eval_matches_matrices)
     Molecule* o = new Molecule;
     o->Insert(Site{8, rvec3_t(0.3, -0.2, 0.5)});     // off the origin: exercises the r - R_A shift
     rvec_t exps{1.0, 0.3};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 3, o);                             // s..f
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 3, o);                             // s..f
     LibCintEval lc(dynamic_cast<const PGData&>(ibs), o);
     lc.Init(o, true);                                        // re-pack as libcint-native spherical
     const size_t n=lc.size();
@@ -184,7 +186,7 @@ TEST(M_LibCint, matrix_1E_geometry_gradients_match_finite_differences_of_the_MnD
     Molecule* h2o = MakeWater();
     const rvec_t exps{1.0, 0.25};
     const size_t L=2;                                           // s + p + d (the d reorder and its renormalization)
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, L, h2o);
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, L, h2o);
     LibCintEval lc(dynamic_cast<const PGData&>(ibs), h2o);
     const auto dS=lc.OverlapGradient(), dK=lc.KineticGradient(), dV=lc.NuclearGradient();
     const size_t nAtoms=h2o->GetNumAtoms(), n=lc.size();
@@ -200,7 +202,7 @@ TEST(M_LibCint, matrix_1E_geometry_gradients_match_finite_differences_of_the_MnD
                 auto R=R0;
                 (c==0 ? R[A].x : c==1 ? R[A].y : R[A].z)+=s;
                 std::shared_ptr<Structure> st=h2o->Clone(); st->MoveSites(R);
-                Orbital_IBS b(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, L, st.get());
+                Orbital_IBS b(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, L, st.get());
                 const BasisSet::Orbital_1E_IBS<double>& b1=b;
                 return std::array<rsmat_t,3>{b1.MakeOverlap(), b1.MakeKinetic(), b1.MakeNuclear(st.get())};
             };
@@ -233,7 +235,7 @@ TEST(M_LibCint, coulomb_fit_geometry_gradients_match_finite_differences_of_the_M
     const rvec_t exps{1.0, 0.25};
     auto build=[&](const Structure* st)
     {
-        auto ibs=std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, st);                 // s + p
+        auto ibs=std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, st);                 // s + p
         std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(BasisSet::RequireDFT(&*FitSource(st), "test").CreateCDFitBasisSet(st, {}));
         return std::pair{std::move(ibs), std::move(fit)};
     };
@@ -303,8 +305,8 @@ const rvec_t theOrbitalExponents{0.9}, theFitExponents{1.4};
 TEST(M_LibCint, coulomb_fit_integrals_match_through_l6)
 {
     const Molecule oh=OffAxisOH();
-    const Orbital_IBS orb(std::make_shared<::qchem::BasisSet::BasisCache>(), theOrbitalExponents, 4,        &oh);   // s..g
-    const Orbital_IBS fit(std::make_shared<::qchem::BasisSet::BasisCache>(), theFitExponents,     kTopFitL, &oh);   // s..i
+    const Orbital_IBS orb(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), theOrbitalExponents, 4,        &oh);   // s..g
+    const Orbital_IBS fit(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), theFitExponents,     kTopFitL, &oh);   // s..i
     const auto& e=dynamic_cast<const MnDEval&>(orb); const auto& f=dynamic_cast<const MnDEval&>(fit);   // a test may cheat
     const LibCintEval lc(dynamic_cast<const PGData&>(orb), &oh), lf(dynamic_cast<const PGData&>(fit), &oh);
     ASSERT_EQ(lc.size(), e.size()); ASSERT_EQ(lf.size(), f.size());
@@ -329,7 +331,7 @@ TEST(M_LibCint, coulomb_fit_integrals_match_through_l6)
             largest3[l(c)]=qchem::NanMax(largest3[l(c)], std::fabs(R.dense[c](a,b)));
         }
     }
-    const rsmat_t M=lf.RepulsionTwoC_Matrix(), Mq=BasisSet::Gaussian::PG_Cart::MakeRepulsion2C(f);
+    const rsmat_t M=lf.RepulsionTwoC_Matrix(), Mq=BasisSet::Gaussian::MnD_Engine().Coulomb2C(f.Functions());
     for (size_t k=0;k<f.size();k++) for (size_t m=k;m<f.size();m++)
     {
         const size_t top=std::max(l(k),l(m));
@@ -349,8 +351,8 @@ TEST(M_LibCint, coulomb_fit_integrals_match_through_l6)
 TEST(M_LibCint, coulomb_fit_pullbacks_match_through_l6)
 {
     const Molecule oh=OffAxisOH();
-    const Orbital_IBS orb(std::make_shared<::qchem::BasisSet::BasisCache>(), theOrbitalExponents, 2,        &oh);   // s..d
-    const Orbital_IBS fit(std::make_shared<::qchem::BasisSet::BasisCache>(), theFitExponents,     kTopFitL, &oh);   // s..i
+    const Orbital_IBS orb(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), theOrbitalExponents, 2,        &oh);   // s..d
+    const Orbital_IBS fit(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), theFitExponents,     kTopFitL, &oh);   // s..i
     const auto& e=dynamic_cast<const MnDEval&>(orb); const auto& f=dynamic_cast<const MnDEval&>(fit);
     const LibCintEval lc(dynamic_cast<const PGData&>(orb), &oh), lf(dynamic_cast<const PGData&>(fit), &oh);
     std::mt19937 rng(11); std::uniform_real_distribution<double> u(-1.0, 1.0);
@@ -403,7 +405,7 @@ struct Forms
     LibCintEval cart, sph;
     rmat_t      T;
     Forms(const rvec_t& exponents, size_t L, const Structure* st)
-        : mnd(std::make_shared<::qchem::BasisSet::BasisCache>(), exponents, L, st)
+        : mnd(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exponents, L, st)
         , cart(dynamic_cast<const PGData&>(mnd), st), sph(dynamic_cast<const PGData&>(mnd), st)
     {
         sph.Init(st, true);
@@ -444,7 +446,7 @@ TEST(M_LibCint, spherical_fit_integrals_are_the_mapped_cartesian_ones_through_l6
     const rmat_t M(fit.cart.RepulsionTwoC_Matrix());
     close(rmat_t(fit.sph.RepulsionTwoC_Matrix()), Mapped(fit.T,M,fit.T), "(k|l)");
     const rmat_t X=fit.cart.RepulsionTwoC_Matrix(other.cart);
-    close(X, BasisSet::Gaussian::PG_Cart::MakeRepulsion2C(dynamic_cast<const MnDEval&>(fit.mnd), dynamic_cast<const MnDEval&>(other.mnd)), "(k|l') against MnD");
+    close(X, BasisSet::Gaussian::MnD_Engine().Coulomb2C(dynamic_cast<const MnDEval&>(fit.mnd).Functions(), dynamic_cast<const MnDEval&>(other.mnd).Functions()), "(k|l') against MnD");
     close(fit.sph.RepulsionTwoC_Matrix(other.sph), Mapped(fit.T,X,other.T), "(k|l')");
 
     const auto Cc=orb.cart.RepulsionThreeC_Matrix(fit.cart), Oc=orb.cart.OverlapThreeC_Matrix(fit.cart);
@@ -484,7 +486,7 @@ TEST(M_LibCint, charges_are_the_overlaps_with_a_constant)
     const Molecule oh=OffAxisOH();
     const double tiny=1e-14;   // e^{-tiny r²} is 1 to roundoff over the functions
     const Forms f(theFitExponents, kTopFitL, &oh);
-    Orbital_IBS both(std::make_shared<::qchem::BasisSet::BasisCache>(), std::vector<BasisSet::Gaussian::PG_Cart::ContractedLMultiplet>{
+    Orbital_IBS both(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), std::vector<BasisSet::Gaussian::PG_Cart::ContractedLMultiplet>{
         {rvec3_t(0.1,-0.2,0.3), 0, rvec_t{tiny}, rvec_t{1.0}}, {rvec3_t(0.7,1.1,-0.9), 2, rvec_t{1.4}, rvec_t{1.0}}, {rvec3_t(0.7,1.1,-0.9), 6, rvec_t{1.4}, rvec_t{1.0}}});
     const LibCintEval lc(dynamic_cast<const PGData&>(both), &oh);
     const rsmat_t S=lc.OverlapMatrix();

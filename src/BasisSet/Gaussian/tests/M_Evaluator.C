@@ -9,11 +9,13 @@
 #include "gtest/gtest.h"
 #include <vector>
 
+import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;                 // NR_Evaluator
 import qchem.BasisSet.Gaussian.PG_Cart;                      // Orbital_IBS
 import qchem.BasisSet.Orbital_1E_IBS;                                  // cached Overlap()/Kinetic(), uncached MakeNuclear()
 import qchem.Structure;                                                  // Molecule, Atom
 import qchem.Types;
+using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 using namespace qchem;
 
 using BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator;
@@ -27,7 +29,7 @@ TEST(M_Evaluator, kernels_match_IBS_integrals)
     h2o.Insert(Site{1, rvec3_t(0,-0.757, -0.467)});
 
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);                          // s + p LMultiplets, 2 exponents each
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, &h2o);                          // s + p LMultiplets, 2 exponents each
 
     const NR_Evaluator& ev = ibs;                            // the IBS IS-A evaluator; structure is per-call
     ASSERT_EQ(ev.size(), ibs.GetNumFunctions());
