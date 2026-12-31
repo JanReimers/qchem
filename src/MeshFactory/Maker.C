@@ -78,6 +78,7 @@ struct MeshGeometry
 {
     std::vector<int>    Z;
     std::vector<double> coordinates;
+    std::vector<double> sizing;       //!< a cell's sizing box, column-major (\c CellGeometry::SizingGeometry: a uniform mesh's divisions are counted on it)
     bool operator==(const MeshGeometry&) const = default;
 };
 

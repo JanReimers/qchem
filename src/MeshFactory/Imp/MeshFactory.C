@@ -224,4 +224,10 @@ qcMesh::FoldedMesh MakeFoldedMesh(const Molecule& mol, const qcMesh::MeshParams&
     return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(points), std::move(atoms)};
 }
 
+std::shared_ptr<const qcMesh::MeshMaker> KeepMeshMaker(const std::shared_ptr<const qcMesh::MeshMaker>& held, const UnitCell& cell)
+{
+    auto fresh=MakeMeshMaker(cell);
+    return held && held->Geometry()==fresh->Geometry() ? held : fresh;
+}
+
 } //namespace qchem

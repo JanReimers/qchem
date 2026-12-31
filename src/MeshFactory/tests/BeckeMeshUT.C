@@ -313,6 +313,42 @@ TEST(BeckeMesh, TheMemoOfSiteAngularSetsKeepsOneSetPerGroup)
     EXPECT_TRUE(first.size()!=plain.size() || moved>0) << "the two groups build the same mesh -- the fixture tests nothing";
 }
 
+// A kept maker's memo is right only at its own geometry, so the maker is kept by an EXACT comparison: one double's last bit is another geometry.
+TEST(BeckeMesh, AMeshMakerIsKeptOnlyWhileTheGeometryIsExactlyTheSame)
+{
+    const UnitCell cell=SiPrimitive();
+    const auto held=MakeMeshMaker(cell);
+    EXPECT_NE(KeepMeshMaker(nullptr, cell), nullptr);
+    EXPECT_EQ(KeepMeshMaker(held, SiPrimitive()), held) << "an equal cell keeps the maker";
+    const auto next=[](double x){return std::nextafter(x, std::numeric_limits<double>::infinity());};
+    std::vector<rvec3_t> R0; for (const Site& a : cell.Sites()) R0.push_back(a.R);
+    for (size_t a=0; a<R0.size(); a++) for (int x=0; x<3; x++)
+    {
+        std::vector<rvec3_t> R=R0;
+        double& c = x==0 ? R[a].x : x==1 ? R[a].y : R[a].z;
+        c=next(c);
+        UnitCell moved=cell; moved.MoveSites(R);
+        const auto maker=KeepMeshMaker(held, moved);
+        EXPECT_NE(maker, held) << "atom "<<a<<" moved by the smallest double along axis "<<x;
+        EXPECT_FALSE(maker->Geometry()==held->Geometry());
+    }
+    for (int i=0; i<3; i++) for (int j=0; j<3; j++)
+    {
+        Matrix3D<double> A=cell.GetCellMatrix();
+        A(i,j)=next(A(i,j));
+        UnitCell strained(A);   // the same Cartesian places in a cell one bit away
+        for (const Site& a : cell.Sites()) strained.AddAtom(a.Z, rvec3_t(0,0,0));
+        strained.MoveSites(R0);
+        EXPECT_NE(KeepMeshMaker(held, strained), held) << "cell entry "<<i<<","<<j;
+    }
+    UnitCell sized=cell;   // the same atoms and lattice: a uniform mesh counts its divisions on the sizing box
+    Matrix3D<double> B=cell.GetCellMatrix(); B(0,0)=next(B(0,0));
+    sized.SetSizingCell(B);
+    EXPECT_NE(KeepMeshMaker(held, sized), held) << "the sizing box";
+    sized.SetSizingCell(cell.GetCellMatrix());
+    EXPECT_EQ(KeepMeshMaker(held, sized), held) << "a stated sizing box equal to the cell is no difference";
+}
+
 TEST(BeckeMesh, ImposedSiteBlockDecomposesOntoTheRadialNodesOfItsOwnAtom)
 {
     const UnitCell cell=SiPrimitive();

@@ -101,7 +101,8 @@ public:
         if constexpr (std::is_base_of_v<UnitCell,S>)
         {
             const auto& A=itsStructure->GetCellMatrix();
-            for (size_t j=0;j<3;j++) for (size_t i=0;i<3;i++) g.coordinates.push_back(A(i,j));
+            const Matrix3D<double> B=itsStructure->SizingGeometry().GetCellMatrix();
+            for (size_t j=0;j<3;j++) for (size_t i=0;i<3;i++) {g.coordinates.push_back(A(i,j)); g.sizing.push_back(B(i,j));}
         }
         return g;
     }
@@ -134,5 +135,10 @@ template <class S> std::shared_ptr<const qcMesh::MeshMaker> MakeMeshMaker(const 
 {
     return std::make_shared<const StructureMeshMaker<S>>(std::make_shared<const S>(s));
 }
+
+//! \brief The maker over \a cell: \a held when it closes over the same geometry, compared EXACTLY (\c qcMesh::MeshGeometry), else a new one.
+//! A maker remembers what it built for its geometry (the site-adapted angular sets), so a caller that builds many meshes over one
+//! geometry -- a mesh climb's references, a pilot round's rebuild -- keeps one maker.  \a held may be null.
+std::shared_ptr<const qcMesh::MeshMaker> KeepMeshMaker(const std::shared_ptr<const qcMesh::MeshMaker>& held, const UnitCell& cell);
 
 } // namespace qchem

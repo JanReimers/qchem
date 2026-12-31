@@ -386,8 +386,8 @@ struct SolidCalculation::Imp
     //! them, so the grid report and the raster pilot ASK them (never a basis block).  Null on a plane-wave run.
     std::shared_ptr<const CrystalImposition>                  imposition;
     std::shared_ptr<const BasisSet::Gaussian::GpwRasterLadder> ladder;
-    //! THIS point's mesh maker, over the point's own cell (strained or not: built per point, so a mesh can never be built over another
-    //! cell), and the symmetry its XC quadrature respects (V-MESH-FACTORY §4.1 as built): the GPW point's \c imposition, the one the
+    //! THIS point's mesh maker, over the point's own cell (strained or not: kept while the geometry is
+    //! exactly the same, \c KeepMeshMaker, so a mesh can never be built over another cell), and the symmetry its XC quadrature respects (V-MESH-FACTORY §4.1 as built): the GPW point's \c imposition, the one the
     //! basis was built under; on a plane-wave run none (the plane-wave family folds no quadrature, \c PW_BasisSet).
     std::shared_ptr<const qcMesh::MeshMaker>                  meshMaker;
     qcMesh::MeshSymmetry                                      symmetry;
@@ -889,7 +889,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
     {
         qchem::report::Timed timed("setup: PW basis build");
         AdoptBasis(std::unique_ptr<BasisSet::Complex_BS>(L3::Factory(L3::Type::PW, lat, opts.solid.planeWaveEcut, itsImp->rasterGrids, S.spins)));   // {} unless a magnetic imposition
-        itsImp->meshMaker=MakeMeshMaker(lat.GetUnitCell());
+        itsImp->meshMaker=KeepMeshMaker(itsImp->meshMaker, lat.GetUnitCell());
         itsImp->symmetry =qcMesh::NoSymmetry();
         std::cout<<"["<<Tag()<<" run] plane-wave orbital basis: Ecut "<<opts.solid.planeWaveEcut<<" Ha, "
                  <<BasisView()->GetNumFunctions()<<" PWs at Γ"<<std::endl;
@@ -927,7 +927,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
                 for (const auto& [k, u] : d.units) qchem::report::AddUnit(facts, k, u);
                 policy::Report(d.rule, d.decided, policy::Verdict::Choose, d.reason, std::nullopt, facts);
             }
-        itsImp->meshMaker =MakeMeshMaker(lat.GetUnitCell());
+        itsImp->meshMaker =KeepMeshMaker(itsImp->meshMaker, lat.GetUnitCell());   // a raised round keeps the point's maker, and what it remembers
         itsImp->symmetry  ={.mesh=p.imposition->meshGroup, .density=p.imposition->averagedGroup};
         // THE POINT'S BLOCKS (GridOwnershipDesign S4c step 4): one per k-block, built for the run and shared by every basis that keeps the
         // run's molecular basis here (raised rounds, CompareAtFixedD's references, the band path): each is a per-recipe view, never new blocks.
@@ -4321,7 +4321,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         p.rasterGrids=itsImp->rasterGrids;   // the point's r-grid objects (S3b): any reference, the egg-box included, on the run's cell
         ResolveGpwPoint(latRef, molRef, *S.pp, p, S.opts.solid.xcRungFeed, S.xcFitOnRaster);   // the reference's own ladder (its rasters / ball differ), sized for the same PP
         ladderRef=p.ladder;
-        const auto makerRef=MakeMeshMaker(latRef.GetUnitCell());
+        const auto makerRef=KeepMeshMaker(itsImp->meshMaker, latRef.GetUnitCell());   // the run's, but at moved atoms (the egg-box)
         // The point's blocks (S4c step 4: this reference is a VIEW over them, its own ladder and fits) and V_loc long matrices (S3) when this
         // reference keeps the run's molecular basis at the run's geometry: a block reads no raster, ball or XC mesh, and a V_long matrix is
         // keyed by its assembly's content.  Not at moved atoms (the egg-box), nor over a remade molecular basis (a tolerance audit at other
