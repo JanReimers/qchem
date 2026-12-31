@@ -70,6 +70,9 @@ public:
     Hermite2(const Hermite2&) = delete;
     Hermite2& operator=(const Hermite2&) = delete;
     inline double operator()(const Polarization& P,const Polarization& Pa,const Polarization& Pb) const;
+    //! The N = 0 coefficient for a caller that lowers an index: 0 where \a Pa or \a Pb has a negative one, the operator's value otherwise.
+    //! It has no branch, so a kernel Enzyme differentiates may use it; it costs three reads where the operator returns at once.
+    inline double OverlapOrZero(const Polarization& Pa,const Polarization& Pb) const;
 
     std::ostream&  Write(std::ostream&) const;   // not virtual: a vtable in an Enzyme-differentiated object is a hazard
 
@@ -182,6 +185,18 @@ inline double Hermite2::operator()(const Polarization& P,const Polarization& Pa,
     return d[dindex->second]*e[eindex->second]*f[findex->second];
     #endif
     return d[GetIndex(P.n,Pa.n,Pb.n)]*e[GetIndex(P.l,Pa.l,Pb.l)]*f[GetIndex(P.m,Pa.m,Pb.m)];
+}
+
+// NO BRANCH and no early return: with one, the optimizer (Enzyme's reverse pass above all) multiplied the three factors before it asked the
+// branch, and for a missing entry nobody had read them, so the NaN trap fired on whatever the stack held (doc/Records/FPTrap.md, site 12).
+// Here every factor is always read, from entry 0 (which is 1) when there is none.
+inline double Hermite2::OverlapOrZero(const Polarization& Pa,const Polarization& Pb) const
+{
+    const bool exists = Pa.n>=0 && Pa.l>=0 && Pa.m>=0 && Pb.n>=0 && Pb.l>=0 && Pb.m>=0;
+    const size_t ix = exists ? GetIndex(0,Pa.n,Pb.n) : 0;
+    const size_t iy = exists ? GetIndex(0,Pa.l,Pb.l) : 0;
+    const size_t iz = exists ? GetIndex(0,Pa.m,Pb.m) : 0;
+    return double(exists)*d[ix]*e[iy]*f[iz];
 }
 
 //! The heap storage of a \c HeapHermite2: a base listed BEFORE the block, so it is built first (doc: non-public bases first).
