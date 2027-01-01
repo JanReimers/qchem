@@ -47,7 +47,7 @@ import qchem.AtomCalculation;        // AtomCalculation, AtomSetup: the radial a
 import qchem.SolidCalculation;  // SolidCalculation (what deck::PrepareAs answers for a cell)
 import qchem.Deck;           // deck::RunSpec, FromJson, PrepareAs, ScheduleToRun
 import qchem.Symmetry.StructureSymmetry;         // StructureSymmetry::Detect: a molecule's or a crystal's symmetry
-import qchem.Symmetry.Molecule.AbelianGroup;     // BuildAbelianGroup: the group whose irreps block the SCF
+import qchem.Symmetry.Molecule.SortingGroup;     // the group whose irreps block the SCF
 import qchem.FPTrap;                             // FPTrapRecording: a run's first invalid operation ends the run, not the session
 import qchem.Reporting;                          // report::GlobalReport (the run record the library keeps)
 import qchem.CrystalFiles;                       // CIF / POSCAR / extended xyz <-> one materials.json entry
@@ -1298,16 +1298,11 @@ int qcb_point_group(const int* species, int nat, const double* pos3, double tol,
     {
         std::vector<int> kinds(species, species+nat);
         std::vector<rvec3_t> places;
-        std::vector<qchem::Symmetry::Molecule::SymPoint> pts;
-        for (int a = 0; a < nat; ++a)
-        {
-            places.emplace_back(pos3[3*a], pos3[3*a+1], pos3[3*a+2]);
-            pts.push_back({species[a], places.back()});
-        }
+        for (int a = 0; a < nat; ++a) places.emplace_back(pos3[3*a], pos3[3*a+1], pos3[3*a+2]);
         const auto whole = qchem::Symmetry::StructureSymmetry::Detect(kinds, places, tol);
         const std::string name = whole->PointGroupName();
         write_error(name.c_str(), symbol, symlen);
-        write_error(qchem::Symmetry::Molecule::BuildAbelianGroup(pts, tol).table.symbol.c_str(), abelian, ablen);
+        write_error(qchem::Symmetry::Molecule::SortingGroup::Detect(kinds, places, tol).Name().c_str(), abelian, ablen);
         const bool everyTurnAboutTheAxis = name.find("∞") != std::string::npos;   // NumOps() counts the half turn alone there
         return everyTurnAboutTheAxis ? 0 : int(whole->NumOps());
     }
