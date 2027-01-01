@@ -310,8 +310,7 @@ static std::string ResolveVxcFitFile(const RunOptions& o, const Structure& point
 {
     if (!Hamiltonian::IsDFT(*o.model) || o.vxcFit!=BasisSet::VxcFit::Auxiliary) return {};
     const std::string file=std::string(kMolecularVxcFit)+".bsd";
-    std::string missing;
-    for (int Z : ElementsOf(point)) if (!BasisCovers(file, Z)) missing+=(missing.empty() ? "" : ", ")+thePeriodicTable().GetSymbol(Z);
+    const std::string missing=ElementsNotIn(file, point);
     if (!missing.empty())
         policy::Refuse("VxcFitSet", "xc.fit Auxiliary: the Vxc fit basis "+std::string(kMolecularVxcFit)+" has no block for "+missing,
                        "To fix this, please state xc.fit Delta, which needs no fit basis (the default)");

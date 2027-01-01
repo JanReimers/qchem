@@ -827,6 +827,22 @@ TEST(SolidSetup, ThePeriodicA1FittedPotentialCellRefusesGDMAndTheLadder)
     }
 }
 
+// The A1 file has no iodine and no caesium: refused when the run is built, naming both.  No orbital basis we ship has them either.
+TEST(SolidSetup, ThePeriodicA1FitRefusesElementsItsFileLacksByName)
+{
+    const qchem::testsupport::ScratchDir scratch;   // the basis file, removed after the test
+    const std::string file=scratch.File("CsI.bsd");
+    std::ofstream(file) << "BASIS=\"one s function each\"\n CS  0\n S   1  1.00\n   0.2  1.0\n ****\n I   0\n S   1  1.00\n   0.3  1.0\n ****\n";
+    const auto mat=Materials::Get("CsI_cscl");
+    RunOptions o; o.Nelec=mat.Nelec(); o.species=mat.species; o.solid.densityEcut=12.0; o.accuracy.eps=0.0; o.xcRho=Hamiltonian::XCρ::Exact; o.vxcFit=Hamiltonian::VxcFit::Auxiliary;
+    o.quadratureMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
+    const auto setup=SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.file=file}, o);
+    auto built=SolidCalculation::Prepare(setup);
+    ASSERT_FALSE(built);
+    EXPECT_EQ(built.Error().policy, "PeriodicA1Species") << built.Error().reason;
+    EXPECT_NE(built.Error().reason.find("no block for I, Cs"), std::string::npos) << built.Error().reason;
+}
+
 // THE A1 FIT OVER PLANE-WAVE ORBITALS IS ADMITTED (a refusal flipped, step 6 READY 2, controller 2026-11-15): the fit samples rho[D] through the
 // delta basis on the XC points, which any orbital family serves.  At xc.rho exact it files the fitted-potential warning.
 TEST(SolidSetup, ThePeriodicA1FitOverPlaneWaveOrbitalsIsAdmitted)
