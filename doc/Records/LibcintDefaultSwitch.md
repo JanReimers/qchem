@@ -172,3 +172,14 @@ for the short molecule tests and 40 for the long ones, on one core, plus the bui
 energy. Our own engine does that by itself: with the atom moved to nine positions, its runs took 17 to 43 iterations (`ReturnedStateGate`'s settings) and 19 to 44 (`MinimumCheck`'s), all ending
 at -1506.4414434225 Ha. Roundoff changes which of several nearly equal d levels the early steps fill: the energies of the sixth step already spread over 0.04 Ha. libcint gave 25 and 29 at every
 position. So the iteration count of a Ni run is no measure of either engine.
+
+**The test suite** (2027-01-01, branch on 28acb826b): short 3343, long 66, panel and periodic 33, no failure. No solid moved.
+
+| tier | compared with | moved by the switch |
+|---|---|---|
+| short | land206 | eight, all molecules: energies by at most 1.5e-7 Ha (two sites closer than the radial match, whose known scatter is 7e-7); iteration counts of two Ni, one F2 and two O2 tests |
+| long | the nightly of 16bc1135, and lane S's logs for the three below | two TeF6 runs, by 1e-10 Ha |
+| panel and periodic | 678dbd433 | none |
+
+Three more long tests differ from that nightly: two water forces on the delta Hartree term (+12.8 uHa) and Si k222 (-2.3 uHa). The nightly is older than the Becke search's sum rule (land206), which
+moved them: against lane S's logs of that rule, made on our engine, they have not moved.
