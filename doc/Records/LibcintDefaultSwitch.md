@@ -167,3 +167,8 @@ quartet of primitives by automatic differentiation and sums its function compone
 **A weekly sweep on our engine: a proposal, not built.** Make the default a build setting: `-DQCHEM_MOLECULE_ENGINE=MnD` would set `kMoleculeDefaultEngine` when a separate build directory is
 configured. Nothing can change it while a program runs, and every run report names the engine. Cost, from the logs of 2027-01-01 (when our engine was the default): about 20 minutes of test time
 for the short molecule tests and 40 for the long ones, on one core, plus the build. A few tests that expect the name "libcint" would have to ask for the default's name instead.
+
+**The movers that change only their iteration count: the Ni atom** (HF, dzvp, triplet; lane H 2027-01-01). The short tier's two Ni tests took more iterations after the switch, at the same
+energy. Our own engine does that by itself: with the atom moved to nine positions, its runs took 17 to 43 iterations (`ReturnedStateGate`'s settings) and 19 to 44 (`MinimumCheck`'s), all ending
+at -1506.4414434225 Ha. Roundoff changes which of several nearly equal d levels the early steps fill: the energies of the sixth step already spread over 0.04 Ha. libcint gave 25 and 29 at every
+position. So the iteration count of a Ni run is no measure of either engine.
