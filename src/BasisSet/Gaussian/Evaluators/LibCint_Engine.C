@@ -12,13 +12,14 @@ export import qchem.BasisSet.Gaussian.IntegralEngine;
 import qchem.BasisSet.Internal.ERI4;
 import qchem.BasisSet.Gaussian.Internal.UniqueQuartets;
 import qchem.BasisSet.BareCoulombSource;   // ERI4Block
+import qchem.BasisSet.PairWeights;         // a density, as the gradients read it
 import qchem.Math.SolidHarmonics;          // CartGaussian
 import qchem.Structure;
 import qchem.Types;
 
 export namespace qchem::BasisSet::Gaussian
 {
-//! \brief The libcint engine: one-electron, two-, three- and four-centre and pseudopotential integrals.  It has no point-charge and no gradient integrals.
+//! \brief The libcint engine: one-electron, two-, three- and four-centre and pseudopotential integrals, and the gradients of all of them.  It has no point-charge integrals.
 //!
 //! What it returns is the list's own functions, in their order, sign and norm, so its matrices equal another engine's element by element.  It uses libcint's
 //! spherical integrals where the list's harmonics are libcint's up to order and scale; other functions are made from libcint's Cartesian integrals.
@@ -31,6 +32,11 @@ class LibCint_Engine
     , public virtual ThreeCentreIntegrals
     , public virtual FourCentreIntegrals
     , public virtual PseudopotentialIntegrals
+    , public virtual OneElectronGradients
+    , public virtual TwoCentreGradients
+    , public virtual ThreeCentreGradients
+    , public virtual FourCentreGradients
+    , public virtual PseudopotentialGradients
 {
 public:
     virtual std::string Name() const override {return "libcint";}
@@ -54,6 +60,18 @@ public:
     virtual rsmat_t GaussianField  (const FunctionList& a, const std::vector<Math::CartGaussian>& g) const override;
     virtual rsmat_t GaussianCharges(const FunctionList& a, const std::vector<CentredCharge>&      q) const override;
     virtual rmat_t  OverlapWith    (const FunctionList& a, const std::vector<Math::CartGaussian>& g) const override;
+
+    virtual bool       CanDifferentiate(const FunctionList& a) const override;   //!< yes, of any kind: Cartesian, spherical, combinations
+    virtual rvec3vec_t OverlapPullback  (const FunctionList& a, const PairWeights& w, const Structure* sites) const override;
+    virtual rvec3vec_t KineticPullback  (const FunctionList& a, const PairWeights& w, const Structure* sites) const override;
+    virtual rvec3vec_t NuclearPullback  (const FunctionList& a, const PairWeights& w, const Structure* sites) const override;
+    virtual rvec3vec_t Coulomb2CPullback(const FunctionList& f, const rsmat_t& w, const Structure* sites) const override;
+    virtual rvec3vec_t Coulomb3CPullback(const FunctionList& a, const FunctionList& f, const rmat_t& D, const rvec_t& c, const Structure* sites) const override;
+    virtual rvec3vec_t DirectPullback   (const FunctionList& a, const FunctionList& b, const rsmat_t& Da, const rsmat_t& Db, const Structure* sites) const override;
+    virtual rvec3vec_t ExchangePullback (const FunctionList& a, const FunctionList& b, const rsmat_t& Da, const rsmat_t& Db, const Structure* sites) const override;
+    virtual rvec3vec_t GaussianFieldPullback  (const FunctionList& a, const std::vector<Math::CartGaussian>& g, const std::vector<size_t>& on, const rmat_t& D, const Structure* sites) const override;
+    virtual rvec3vec_t GaussianChargesPullback(const FunctionList& a, const std::vector<CentredCharge>&      q, const std::vector<size_t>& on, const rmat_t& D, const Structure* sites) const override;
+    virtual rvec3vec_t OverlapWithPullback    (const FunctionList& a, const std::vector<Math::CartGaussian>& g, const std::vector<size_t>& on, const rmat_t& w, const Structure* sites) const override;
 };
 //! One, as a basis set takes it: a handle for each group it has, the others null.
 IntegralHandles MakeLibCint_Engine();

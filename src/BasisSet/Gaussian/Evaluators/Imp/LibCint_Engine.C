@@ -13,12 +13,15 @@ CINTIntegralFunction int3c1e_cart;
 CINTIntegralFunction int3c1e_sph;
 CINTIntegralFunction int3c2e_cart;
 CINTIntegralFunction int3c2e_sph;
+CINTIntegralFunction int3c1e_ip1_cart;
+CINTIntegralFunction int3c1e_ip1_sph;
 CINTIntegralFunction int3c2e_sph_ssc;   // the first two functions spherical, the third Cartesian
 double CINTcommon_fac_sp(FINT l);
 }
 module qchem.BasisSet.Gaussian.LibCint_Engine;
 import std.compat;
 import qchem.Blaze;
+import qchem.BasisSet.Internal.PairWeightTable;   // RealWeightTable
 import qchem.Math.SolidHarmonics;   // Monomial
 import qchem.Parallel;              // OuterFor
 
@@ -152,6 +155,7 @@ struct FieldEntry
 {
     Entry               entry;
     std::vector<size_t> into;
+    size_t              first=0;   // a Gaussian in it: its site is the entry's
 };
 //! Every Gaussian of \a gs, cut by degree.  Those for which \a columnOf gives one column are summed in one function.
 template <class ColumnOf> std::vector<FieldEntry> FieldEntries(const std::vector<Math::CartGaussian>& gs, ColumnOf columnOf)
@@ -171,7 +175,7 @@ template <class ColumnOf> std::vector<FieldEntry> FieldEntries(const std::vector
             Entry e;
             e.members=1; e.l=l; e.centre=g.center; e.exponents={g.alpha}; e.coefficients={1.0/CINTcommon_fac_sp(l)};
             e.cartesian.numComponents=NumMonomials(l);
-            f=out.insert(out.end(), {std::move(e), {}});
+            f=out.insert(out.end(), {std::move(e), {}, size_t(k)});
         }
         auto&        rows  =f->entry.cartesian.rows;
         const size_t column=columnOf(size_t(k));
@@ -192,25 +196,26 @@ template <class ColumnOf> std::vector<FieldEntry> FieldEntries(const std::vector
 std::vector<FieldEntry> FieldEntries(const std::vector<CentredCharge>& qs)
 {
     std::vector<std::vector<CentredCharge>> groups;
-    for (const CentredCharge& q : qs)
+    std::vector<size_t>                     first;
+    for (const auto& [k, q] : std::views::enumerate(qs))
     {
         auto g=std::find_if(groups.begin(), groups.end(), [&q](const auto& x)
         {
             const rvec3_t& C=x[0].center;
             return x.size()<NPRIM_MAX && C.x==q.center.x && C.y==q.center.y && C.z==q.center.z;
         });
-        if (g==groups.end()) g=groups.insert(groups.end(), std::vector<CentredCharge>{});
+        if (g==groups.end()) {g=groups.insert(groups.end(), std::vector<CentredCharge>{}); first.push_back(size_t(k));}
         g->push_back(q);
     }
     std::vector<FieldEntry> out;
-    for (const auto& g : groups)
+    for (const auto& [g, k0] : std::views::zip(groups, first))
     {
         Entry e;
         e.members=e.width=1; e.centre=g[0].center; e.norms={1.0};
         e.exponents=rvec_t(g.size());
         for (const auto& [k, q] : std::views::enumerate(g)) {e.exponents[size_t(k)]=q.alpha; e.coefficients.push_back(q.weight/CINTcommon_fac_sp(0));}
         e.cartesian={1, {{{0,1.0}}}}; e.spherical=e.cartesian;
-        out.push_back({std::move(e), {0}});
+        out.push_back({std::move(e), {0}, k0});
     }
     return out;
 }
@@ -230,6 +235,13 @@ public:
         // libcint's signatures lack the const: it only reads the three arrays.
         f(out, nullptr, ids, const_cast<int*>(itsAtm.data()), int(itsCentres.size()), const_cast<int*>(itsBas.data()), int(itsBas.size()/BAS_SLOTS),
           const_cast<double*>(itsEnv.data()), nullptr, nullptr);
+    }
+    //! The same table, with the operator 1/|r-R| at \a R (libcint's "rinv").
+    Table WithOrigin(const rvec3_t& R) const
+    {
+        Table t=*this;
+        t.itsEnv[PTR_RINV_ORIG]=R.x; t.itsEnv[PTR_RINV_ORIG+1]=R.y; t.itsEnv[PTR_RINV_ORIG+2]=R.z;
+        return t;
     }
 private:
     void Add(Entry& e)
@@ -265,15 +277,19 @@ struct Kind { CINTIntegralFunction *cartesian, *spherical, *cartesianThird=nullp
 constexpr Kind kOverlap  {int1e_ovlp_cart, int1e_ovlp_sph}, kKinetic  {int1e_kin_cart, int1e_kin_sph}, kNuclear{int1e_nuc_cart, int1e_nuc_sph};
 constexpr Kind kCoulomb2C{int2c2e_cart,    int2c2e_sph},    kOverlap3C{int3c1e_cart,   int3c1e_sph},   kCoulomb3C{int3c2e_cart, int3c2e_sph, int3c2e_sph_ssc};
 constexpr Kind kCoulomb4C{int2e_cart,      int2e_sph};
+// The same with the gradient, over r, of the FIRST function: three blocks, x y z.
+constexpr Kind dOverlap  {int1e_ipovlp_cart, int1e_ipovlp_sph}, dKinetic  {int1e_ipkin_cart, int1e_ipkin_sph}, dInverseR {int1e_iprinv_cart, int1e_iprinv_sph};
+constexpr Kind dCoulomb2C{int2c2e_ip1_cart,  int2c2e_ip1_sph},  dOverlap3C{int3c1e_ip1_cart, int3c1e_ip1_sph}, dCoulomb3C{int3c2e_ip1_cart,  int3c2e_ip1_sph};
+constexpr Kind dCoulomb4C{int2e_ip1_cart,    int2e_ip1_sph};
 
-//! The integrals over the functions of N entries, norms included: value(i0,i1,...) at i0+n0*(i1+n1*(...)).
-template <size_t N> std::vector<double> Block(const Table& table, const Kind& kind, const std::array<const Entry*,N>& e)
+//! The integrals over the functions of N entries, norms included: value(i0,i1,...) at i0+n0*(i1+n1*(...)), \a numBlocks such blocks one after the other.
+template <size_t N> std::vector<double> Block(const Table& table, const Kind& kind, const std::array<const Entry*,N>& e, size_t numBlocks=1)
 {
     std::array<const Form*,N> form;
     std::array<int,N>         ids;
     auto spherical=[&e](size_t n) {return std::all_of(e.begin(), e.begin()+n, [](const Entry* x) {return x->spherical.has_value();});};
     const bool allSpherical=spherical(N), sphericalBesideCartesian=!allSpherical && kind.cartesianThird && spherical(N-1);
-    size_t n=1;
+    size_t n=numBlocks;
     for (size_t s=0;s<N;s++)
     {
         form[s] = allSpherical || (sphericalBesideCartesian && s+1<N) ? &*e[s]->spherical : &e[s]->cartesian;
@@ -371,6 +387,158 @@ rsmat_t FieldMatrix(const FunctionList& a, std::vector<FieldEntry> field, const 
         }
     });
     return V;
+}
+
+// THE DERIVATIVES.  A function moves against its argument: with G = <grad i|O|...> the centre of i contributes -G.  An integral does not change when all its
+// centres move together, so the last centre's part is minus the sum of the others', and needs no integral of its own.
+
+size_t SiteAt(const Structure& sites, const rvec3_t& R)
+{
+    for (const auto& [A, s] : std::views::enumerate(sites.Sites())) if (const rvec3_t d=s.R-R; d*d<=1e-20) return size_t(A);
+    throw std::logic_error("libcint engine, a derivative: a function at ("+std::to_string(R.x)+", "+std::to_string(R.y)+", "+std::to_string(R.z)+") sits on no site of the structure");
+}
+std::vector<size_t> SitesOf(const std::vector<Entry>& E, const Structure* sites)
+{
+    if (!sites) throw std::invalid_argument("libcint engine: a derivative needs the structure");
+    std::vector<size_t> on;
+    for (const Entry& e : E) on.push_back(SiteAt(*sites, e.centre));
+    return on;
+}
+//! The sites of a field's entries, from those stated for its Gaussians.
+std::vector<size_t> SitesOf(const std::vector<FieldEntry>& field, size_t numGaussians, const std::vector<size_t>& on, const Structure* sites)
+{
+    if (!sites) throw std::invalid_argument("libcint engine: a derivative needs the structure");
+    if (on.size()!=numGaussians) throw std::invalid_argument("libcint engine: "+std::to_string(on.size())+" sites for "+std::to_string(numGaussians)+" Gaussians");
+    std::vector<size_t> A;
+    for (const FieldEntry& f : field)
+    {
+        A.push_back(on[f.first]);
+        if (SiteAt(*sites, f.entry.centre)!=A.back()) throw std::logic_error("libcint engine: a field's Gaussian is not on the site stated for it");
+    }
+    return A;
+}
+void RequireSquare(const auto& D, size_t n)
+{
+    if (D.rows()!=n || D.columns()!=n) throw std::invalid_argument("libcint engine: the weights are "+std::to_string(D.rows())+" by "+std::to_string(D.columns())+" for "+std::to_string(n)+" functions");
+}
+
+//! \a task(k, F) adds to its own F; the sum is done in the order of k, so it has the same bits at any thread count.
+template <class Task> rvec3vec_t SumOverTasks(size_t n, size_t numSites, Task task)
+{
+    std::vector<rvec3vec_t> part(n);
+    OuterFor(n, [&](size_t k) {part[k]=rvec3vec_t(numSites, rvec3_t(0,0,0)); task(k, part[k]);});
+    rvec3vec_t F(numSites, rvec3_t(0,0,0));
+    for (const auto& p : part) for (size_t A=0;A<numSites;A++) F[A]+=p[A];
+    return F;
+}
+//! The gradient blocks of N entries against the weights \a w of one block.
+template <size_t N> rvec3_t Contracted(const Table& table, const Kind& kind, const std::array<const Entry*,N>& e, const std::vector<double>& w)
+{
+    const auto v=Block<N>(table, kind, e, 3);
+    auto sum=[&](size_t x) {return std::inner_product(w.begin(), w.end(), v.begin()+ptrdiff_t(x*w.size()), 0.0);};
+    return {sum(0), sum(1), sum(2)};
+}
+//! What a pair of entries weighs, both orders: w(i,j)+w(j,i).
+std::vector<double> BothOrders(const auto& W, const Entry& x, const Entry& y)
+{
+    std::vector<double> w;
+    w.reserve(x.size()*y.size());
+    for (size_t j=y.begin;j<y.begin+y.size();j++) for (size_t i=x.begin;i<x.begin+x.size();i++) w.push_back(W(i,j)+W(j,i));
+    return w;
+}
+
+rvec3vec_t TwoCentrePullback(const FunctionList& a, const auto& W, const Kind& kind, double factor, const Structure* sites)
+{
+    RequireSquare(W, a.size());
+    std::vector<Entry> E=Entries(a);
+    const auto  on=SitesOf(E, sites);
+    const Table table({&E});
+    const auto  pairs=Pairs(E.size());
+    return SumOverTasks(pairs.size(), sites->GetNumAtoms(), [&](size_t k, rvec3vec_t& F)
+    {
+        const auto [s, t]=pairs[k];
+        if (on[s]==on[t]) return;
+        const rvec3_t G=factor*Contracted<2>(table, kind, {&E[s],&E[t]}, BothOrders(W, E[s], E[t]));
+        F[on[s]]-=G; F[on[t]]+=G;
+    });
+}
+//! The sum over all pairs of \a a and the functions of \a third, the function r of an entry with the weight c[begin+r].
+rvec3vec_t ThreeCentrePullback(const std::vector<Entry>& E, const std::vector<size_t>& on, const std::vector<const Entry*>& third, const std::vector<size_t>& onThird,
+                               const Table& table, const Kind& kind, const rmat_t& D, const rvec_t& c, size_t numSites)
+{
+    return SumOverTasks(E.size()*E.size(), numSites, [&](size_t k, rvec3vec_t& F)
+    {
+        const size_t s=k/E.size(), t=k%E.size();
+        const auto   pair=BothOrders(D, E[s], E[t]);
+        std::vector<double> w;
+        for (const auto& [z, C] : std::views::zip(third, onThird))
+        {
+            if (on[s]==on[t] && on[s]==C) continue;
+            w.clear();
+            for (size_t r=0;r<z->size();r++) for (double p : pair) w.push_back(p*c[z->begin+r]);
+            const rvec3_t G=Contracted<3>(table, kind, {&E[s],&E[t],z}, w);
+            F[on[s]]-=G; F[C]+=G;
+        }
+    });
+}
+rvec3vec_t FieldPullback(const FunctionList& a, std::vector<FieldEntry> field, size_t numGaussians, const std::vector<size_t>& on, const Kind& kind, const rmat_t& D,
+                         const Structure* sites)
+{
+    RequireSquare(D, a.size());
+    std::vector<Entry> E=Entries(a);
+    const auto  onField=SitesOf(field, numGaussians, on, sites);
+    const Table table(E, field);
+    std::vector<const Entry*> third;
+    for (const FieldEntry& f : field) third.push_back(&f.entry);
+    return ThreeCentrePullback(E, SitesOf(E, sites), third, onField, table, kind, D, rvec_t(1,1.0), sites->GetNumAtoms());
+}
+
+//! The first function of (xp|qr) on \a X moving, and by symmetry its partner in X: the factor 2.
+//! Coulomb: p in X, q r in Y, weight DX(x,p) DY(q,r).  Exchange: p r in Y, q in X, weight DX(x,q) DY(p,r).
+//! \a oneList: X and Y are one list, and the first function takes the part of Y's too, DX and DY exchanged.
+rvec3vec_t FourCentreSide(const Table& table, const std::vector<Entry>& X, const std::vector<size_t>& onX, const rsmat_t& DX,
+                          const std::vector<Entry>& Y, const std::vector<size_t>& onY, const rsmat_t& DY, bool exchange, bool oneList, size_t numSites)
+{
+    const auto &P = exchange ? Y : X,       &Q = exchange ? X : Y;
+    const auto &onP = exchange ? onY : onX, &onQ = exchange ? onX : onY;
+    const bool ketIsSymmetric = oneList || !exchange;   // q and r run over the same functions: each pair once
+    return SumOverTasks(X.size()*P.size(), numSites, [&](size_t k, rvec3vec_t& F)
+    {
+        const size_t sx=k/P.size(), sp=k%P.size();
+        const Entry &x=X[sx], &p=P[sp];
+        std::vector<double> w;
+        auto weight=[&](size_t i, size_t j, size_t m, size_t n)
+        {
+            if (!exchange) return DX(i,j)*DY(m,n) + (oneList ? DY(i,j)*DX(m,n) : 0.0);
+            return DX(i,m)*DY(j,n) + (oneList ? DY(i,m)*DX(j,n) : 0.0);
+        };
+        for (size_t sq=0;sq<Q.size();sq++) for (size_t sr=ketIsSymmetric ? sq : 0;sr<Y.size();sr++)
+        {
+            if (onX[sx]==onP[sp] && onX[sx]==onQ[sq] && onX[sx]==onY[sr]) continue;
+            const Entry &q=Q[sq], &r=Y[sr];
+            const bool bothOrders = ketIsSymmetric && sq!=sr;
+            w.clear();
+            for (size_t n=r.begin;n<r.begin+r.size();n++) for (size_t m=q.begin;m<q.begin+q.size();m++)
+                for (size_t j=p.begin;j<p.begin+p.size();j++) for (size_t i=x.begin;i<x.begin+x.size();i++)
+                    w.push_back(weight(i,j,m,n) + (bothOrders ? weight(i,j,n,m) : 0.0));
+            F[onX[sx]]-=2.0*Contracted<4>(table, dCoulomb4C, {&x,&p,&q,&r}, w);
+        }
+    });
+}
+rvec3vec_t FourCentrePullback(const FunctionList& a, const FunctionList& b, const rsmat_t& Da, const rsmat_t& Db, bool exchange, const Structure* sites)
+{
+    RequireSquare(Da, a.size());
+    RequireSquare(Db, b.size());
+    std::vector<Entry> A=Entries(a), B=Entries(b);
+    const auto   onA=SitesOf(A, sites), onB=SitesOf(B, sites);
+    const size_t n=sites->GetNumAtoms();
+    const Table  table({&A,&B});
+    const bool   isAgainstItself = a.SameFunctions(b) && a.Offset()==b.Offset();
+    if (isAgainstItself) return FourCentreSide(table, A, onA, Da, A, onA, Db, exchange, true, n);
+    rvec3vec_t       F=FourCentreSide(table, A, onA, Da, B, onB, Db, exchange, false, n);
+    const rvec3vec_t G=FourCentreSide(table, B, onB, Db, A, onA, Da, exchange, false, n);
+    for (size_t s=0;s<n;s++) F[s]+=G[s];
+    return F;
 }
 } // anonymous namespace
 
@@ -525,6 +693,88 @@ rmat_t  LibCint_Engine::OverlapWith(const FunctionList& a, const std::vector<Mat
         }
     });
     return s;
+}
+
+bool       LibCint_Engine::CanDifferentiate(const FunctionList&) const {return true;}
+rvec3vec_t LibCint_Engine::OverlapPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
+{
+    return TwoCentrePullback(a, RealWeightTable(w, "libcint engine, overlap"), dOverlap, 1.0, sites);
+}
+rvec3vec_t LibCint_Engine::KineticPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
+{
+    return TwoCentrePullback(a, RealWeightTable(w, "libcint engine, kinetic"), dKinetic, kMinusLaplacian, sites);
+}
+rvec3vec_t LibCint_Engine::NuclearPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
+{
+    const rmat_t D=RealWeightTable(w, "libcint engine, nuclear");
+    RequireSquare(D, a.size());
+    std::vector<Entry> E=Entries(a);
+    const auto  on=SitesOf(E, sites);
+    const Table table({&E});
+    std::vector<Table>  at;   // one for each nucleus
+    std::vector<double> Z;
+    for (const Site& s : sites->Sites()) {at.push_back(table.WithOrigin(s.R)); Z.push_back(double(s.Z));}
+    return SumOverTasks(E.size()*E.size(), at.size(), [&](size_t k, rvec3vec_t& F)
+    {
+        const size_t s=k/E.size(), t=k%E.size();
+        const auto   pair=BothOrders(D, E[s], E[t]);
+        for (size_t C=0;C<at.size();C++)
+        {
+            if (on[s]==on[t] && on[s]==C) continue;
+            const rvec3_t G=-Z[C]*Contracted<2>(at[C], dInverseR, {&E[s],&E[t]}, pair);
+            F[on[s]]-=G; F[C]+=G;
+        }
+    });
+}
+rvec3vec_t LibCint_Engine::Coulomb2CPullback(const FunctionList& f, const rsmat_t& w, const Structure* sites) const {return TwoCentrePullback(f, w, dCoulomb2C, 1.0, sites);}
+rvec3vec_t LibCint_Engine::Coulomb3CPullback(const FunctionList& a, const FunctionList& f, const rmat_t& D, const rvec_t& c, const Structure* sites) const
+{
+    RequireSquare(D, a.size());
+    if (c.size()!=f.size()) throw std::invalid_argument("libcint engine: "+std::to_string(c.size())+" coefficients for "+std::to_string(f.size())+" fit functions");
+    std::vector<Entry> A=Entries(a), F=Entries(f);
+    const Table table({&A,&F});
+    std::vector<const Entry*> third;
+    for (const Entry& e : F) third.push_back(&e);
+    const auto onA=SitesOf(A, sites), onF=SitesOf(F, sites);
+    return ThreeCentrePullback(A, onA, third, onF, table, dCoulomb3C, D, c, sites->GetNumAtoms());
+}
+rvec3vec_t LibCint_Engine::DirectPullback(const FunctionList& a, const FunctionList& b, const rsmat_t& Da, const rsmat_t& Db, const Structure* sites) const
+{
+    return FourCentrePullback(a, b, Da, Db, false, sites);
+}
+rvec3vec_t LibCint_Engine::ExchangePullback(const FunctionList& a, const FunctionList& b, const rsmat_t& Da, const rsmat_t& Db, const Structure* sites) const
+{
+    return FourCentrePullback(a, b, Da, Db, true, sites);
+}
+rvec3vec_t LibCint_Engine::GaussianFieldPullback(const FunctionList& a, const std::vector<Math::CartGaussian>& g, const std::vector<size_t>& on, const rmat_t& D, const Structure* sites) const
+{
+    return FieldPullback(a, FieldEntries(g, [](size_t) {return size_t(0);}), g.size(), on, dOverlap3C, D, sites);
+}
+rvec3vec_t LibCint_Engine::GaussianChargesPullback(const FunctionList& a, const std::vector<CentredCharge>& q, const std::vector<size_t>& on, const rmat_t& D, const Structure* sites) const
+{
+    return FieldPullback(a, FieldEntries(q), q.size(), on, dCoulomb3C, D, sites);
+}
+rvec3vec_t LibCint_Engine::OverlapWithPullback(const FunctionList& a, const std::vector<Math::CartGaussian>& g, const std::vector<size_t>& on, const rmat_t& w, const Structure* sites) const
+{
+    const bool oneWeightForEach = w.rows()==a.size() && w.columns()==g.size();
+    if (!oneWeightForEach) throw std::invalid_argument("libcint engine: the overlaps' weights are "+std::to_string(w.rows())+" by "+std::to_string(w.columns()));
+    std::vector<Entry>      E=Entries(a);
+    std::vector<FieldEntry> G=FieldEntries(g, std::identity{});
+    const auto  onE=SitesOf(E, sites), onG=SitesOf(G, g.size(), on, sites);
+    const Table table(E, G);
+    return SumOverTasks(E.size(), sites->GetNumAtoms(), [&](size_t k, rvec3vec_t& F)
+    {
+        const Entry& x=E[k];
+        std::vector<double> wk;
+        for (const auto& [f, C] : std::views::zip(G, onG))
+        {
+            if (onE[k]==C) continue;
+            wk.clear();
+            for (size_t column : f.into) for (size_t i=x.begin;i<x.begin+x.size();i++) wk.push_back(w(i,column));
+            const rvec3_t d=Contracted<2>(table, dOverlap, {&x,&f.entry}, wk);
+            F[onE[k]]-=d; F[C]+=d;
+        }
+    });
 }
 
 IntegralHandles MakeLibCint_Engine() {return HandlesOf(std::make_shared<const LibCint_Engine>());}

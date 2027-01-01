@@ -3,12 +3,10 @@
 // correct").  FD tolerances are stated against the central difference's own truncation error, h²/6 |f‴|, at each test.
 // - PointJets, filled with analytic s Gaussians through its test friend (no family's Forward exists yet): each function's jet, ρ's jet and
 //   the density pullback against central finite differences, each point riding with its owner and each function with its centre.
-// - PG_Cart's overlap / kinetic / nuclear pullbacks, asked of the faces the block already is: libcint's gradient matrices (gated in
-//   M_LibCint.C) contracted with the adjoint; translation invariance; a mismatched adjoint throws.
+// - PG_Cart's overlap / kinetic / nuclear pullbacks, asked of the faces the block already is, against the central difference of its own
+//   matrices; translation invariance; a mismatched adjoint throws.  (Engine against engine, every derivative: M_IntegralEngine.C.)
 // - PG_Cart's Coulomb-fit (Dunlap) pullbacks, MakeRepulsion3CPullback and its fit's MakeRepulsionPullback, against the central difference
 //   of the same faces' contractions at displaced atoms; translation invariance; a mismatched adjoint throws.
-// - The libcint ORACLES: the S/T/V, Coulomb-fit and ERI4 pullbacks, and the two PP primitives (the local short part's 3-centre overlap,
-//   int3c1e_ip1; the KB projectors' overlap, int1e_ipovlp), contracted with an adjoint; translation invariance.
 // - The SALC decorator's pullbacks (1E, and the ERI pair and whole-system ones) against the central difference of its OWN blocks' matrices,
 //   the raw basis rebuilt at displaced atoms under the SAME SALC columns.
 // - A family with no derivative yet answers Can...() false and refuses with NoGradient.
@@ -34,7 +32,6 @@ import qchem.BasisSet.Gaussian.Point.PG_Spherical;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFile (the contracted dzvp)
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
-import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;          // NR_Evaluator: the PP primitives' pullbacks (the IBS IS-A one)
 import qchem.Math.SolidHarmonics;                              // CartGaussian, YlmCartesian, MultiplyR2 (the PP field Gaussians)
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets, StructureToSymPoints (the SALC gate)
@@ -135,44 +132,6 @@ TEST(PointJets, TheDensityPullbackIsTheWeightedSumOfTheDensityJets)
     EXPECT_THROW(J.AddDensityPullback(D, rvec_t(2), F), std::invalid_argument);
 }
 
-// ORACLE (since 2026-11-13): PG_Cart's overlap, kinetic and nuclear pullbacks are Enzyme over the MnD kernel, so they AGREE with libcint's
-// derivative integrals contracted with A (the nuclear one with the nuclei moving) to roundoff, not bit for bit.
-TEST(GeometryDerivatives, PG_CartsPullbacksAgreeWithLibcintsGradientsContractedAndTranslationInvariant)
-{
-    double worstS=0.0, worstK=0.0, worstV=0.0;
-    std::unique_ptr<Molecule> h2o(new Molecule(StructureData::GetMolecule("H2O")));
-    const Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{1.0, 0.25}, 2, h2o.get());
-    const BasisSet::Orbital_1E_IBS<double>& block=ibs;   // a term holds this face; it asks it, no cast
-    ASSERT_TRUE(block.CanPullbackOverlap() && block.CanPullbackKinetic() && block.CanPullbackNuclear());
-    const size_t n=block.GetNumFunctions();
-    std::mt19937 rng(11); std::uniform_real_distribution<double> U(-1,1);
-    hmat_t<double> A(n); for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) A(i,j)=U(rng);
-    const BasisSet::Gaussian::Evaluators::PG_LibCint::NR_Evaluator lc(dynamic_cast<const BasisSet::Gaussian::Evaluators::PG_Cart_MnD::PGData&>(ibs), h2o.get());
-    const auto dS=lc.OverlapGradient(), dK=lc.KineticGradient(), dV=lc.NuclearGradient();
-    const auto FS=block.MakeOverlapPullback(BasisSet::DensePairWeights<double>(A),h2o.get()), FK=block.MakeKineticPullback(BasisSet::DensePairWeights<double>(A),h2o.get()), FV=block.MakeNuclearPullback(BasisSet::DensePairWeights<double>(A),h2o.get());
-    ASSERT_TRUE(FS && FK && FV);
-    ASSERT_EQ(FS->size(), h2o->GetNumAtoms());
-    rvec3_t sS(0,0,0), sK(0,0,0), sV(0,0,0);
-    for (size_t at=0;at<FS->size();at++)
-    {
-        for (int k=0;k<3;k++)
-        {
-            double s=0, kk=0, v=0;
-            for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) { s+=A(i,j)*dS[at][k](i,j); kk+=A(i,j)*dK[at][k](i,j); v+=A(i,j)*dV[at][k](i,j); }
-            EXPECT_NEAR(C((*FS)[at],k), s,  1e-11*std::max(1.0,std::fabs(s)));  worstS=qchem::NanMax(worstS,std::fabs(C((*FS)[at],k)-s));
-            EXPECT_NEAR(C((*FK)[at],k), kk, 1e-11*std::max(1.0,std::fabs(kk))); worstK=qchem::NanMax(worstK,std::fabs(C((*FK)[at],k)-kk));
-            // V at 1e-9, not 1e-11: the two engines' Boys F_j differ (MnD's tabulated Taylor vs libcint's own), so their nuclear VALUES agree
-            // to ~1e-10 per element (the two engines' agreement); measured 1.6e-10 contracted.  The force's own
-            // correctness is the FD gate below and KetGradient.TheNuclearTwin...: it differentiates MnD's energy, Boys table included.
-            EXPECT_NEAR(C((*FV)[at],k), v,  1e-9*std::max(1.0,std::fabs(v)));   worstV=qchem::NanMax(worstV,std::fabs(C((*FV)[at],k)-v));
-        }
-        sS+=(*FS)[at]; sK+=(*FK)[at]; sV+=(*FV)[at];
-    }
-    EXPECT_LT(norm(sS), 1e-11); EXPECT_LT(norm(sK), 1e-10); EXPECT_LT(norm(sV), 1e-10);
-    std::printf("  [MnD vs libcint] worst |Enzyme-MnD - libcint| contracted: S %.2e, T %.2e, V %.2e\n", worstS, worstK, worstV);
-    EXPECT_THROW((void)block.MakeOverlapPullback(BasisSet::DensePairWeights<double>(hmat_t<double>(n+1)), h2o.get()), std::invalid_argument) << "a mismatched adjoint throws";
-}
-
 namespace
 {
 std::unique_ptr<Molecule> Water() {return std::make_unique<Molecule>(StructureData::GetMolecule("H2O"));}
@@ -227,6 +186,7 @@ TEST(GeometryDerivatives, PG_CartsPullbacksAreTheFiniteDifferenceOfItsOwnMatrice
         }
     }
     EXPECT_LT(norm(sS), 1e-10); EXPECT_LT(norm(sK), 1e-9); EXPECT_LT(norm(sV), 1e-9);
+    EXPECT_THROW((void)block.MakeOverlapPullback(BasisSet::DensePairWeights<double>(hmat_t<double>(n+1)), h2o.get()), std::invalid_argument) << "a mismatched adjoint throws";
 }
 
 // GATE 2, PG_Cart's Gradient(r) (Enzyme's since 2026-11-09, GaussianRF_AD.C), load-bearing for the jets: against the central difference
@@ -499,137 +459,6 @@ TEST(GeometryDerivatives, PG_CartsCoulombFitPullbacksAreTheFiniteDifferenceOfIts
     EXPECT_THROW((void)metric.MakeRepulsionPullback(rsmat_t(nf+1), h2o.get()), std::invalid_argument) << "a mismatched adjoint";
 }
 
-// ORACLE (since 2026-11-13): the Coulomb-fit pullbacks are Enzyme over the MnD kernels (Repulsion3C, Repulsion2C), so they AGREE with
-// libcint's int3c2e_ip1/_ip2 and int2c2e_ip1 contracted with the same adjoints to the two engines' Boys-function difference, not bit for
-// bit.  Their own correctness is the FD gate above and KetGradient's kernel gates.
-TEST(GeometryDerivatives, PG_CartsCoulombFitPullbacksAgreeWithLibcintsGradients)
-{
-    const auto h2o=Water();
-    auto ibs=Dzvp(h2o.get());
-    std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(DzvpSet(h2o.get())->CreateCDFitBasisSet(h2o.get(), {.fitFile="A1_coul"}));
-    const BasisSet::Orbital_DFT_IBS<double>& dft=*ibs;
-    const auto& metric=dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit);
-    const size_t n=dft.GetNumFunctions(), nf=fit->GetNumFunctions();
-    std::mt19937 rng(11); std::uniform_real_distribution<double> U(-1,1);
-    hmat_t<double> D(n); for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=U(rng);
-    rvec_t a(nf); for (size_t k=0;k<nf;k++) a[k]=U(rng);
-    rsmat_t A(nf); for (size_t k=0;k<nf;k++) for (size_t l=k;l<nf;l++) A(k,l)=U(rng);
-    const auto F3=dft.MakeRepulsion3CPullback(*fit, D, a, h2o.get());
-    const auto F2=metric.MakeRepulsionPullback(A, h2o.get());
-    ASSERT_TRUE(F3 && F2);
-    using PGD=BasisSet::Gaussian::Evaluators::PG_Cart_MnD::PGData;
-    using LC=BasisSet::Gaussian::Evaluators::PG_LibCint::NR_Evaluator;
-    const LC orb(dynamic_cast<const PGD&>(*ibs), h2o.get()), lfit(dynamic_cast<const PGD&>(*fit), h2o.get());
-    rmat_t Dd(D);
-    const auto g3=orb.RepulsionThreeC_Gradient(lfit, Dd, a);
-    const auto g2=lfit.RepulsionTwoC_Gradient(A);
-    ASSERT_EQ(g3.size(), F3->size()); ASSERT_EQ(g2.size(), F2->size());
-    double worst3=0.0, worst2=0.0;
-    for (size_t at=0;at<g3.size();at++)
-        for (int k=0;k<3;k++)
-        {
-            // 1e-9 relative above 1, as the nuclear oracle's: the engines' Boys F_j differ, so their Coulomb values agree to roundoff of
-            // that difference, not bit for bit (measured 2026-11-13: 3-centre 6.3e-12, metric 3.0e-11 against |g| up to ~20).
-            EXPECT_NEAR(C((*F3)[at],k), C(g3[at],k), 1e-9*std::max(1.0,std::fabs(C(g3[at],k)))) << "3-centre, atom " << at << " axis " << k;
-            EXPECT_NEAR(C((*F2)[at],k), C(g2[at],k), 1e-9*std::max(1.0,std::fabs(C(g2[at],k)))) << "metric, atom " << at << " axis " << k;
-            worst3=qchem::NanMax(worst3, std::fabs(C((*F3)[at],k)-C(g3[at],k))); worst2=qchem::NanMax(worst2, std::fabs(C((*F2)[at],k)-C(g2[at],k)));
-        }
-    std::printf("  [Coulomb fit, MnD vs libcint] worst |Enzyme-MnD - libcint|: 3-centre %.2e, metric %.2e\n", worst3, worst2);
-}
-
-// ORACLE for the two PP primitives lane B moved to Enzyme over MnD (b314a325c, 2026-11-13), until then gated only by the FD of our own kernel
-// (KetGradient.TheThreeCentreTwins...): the molecular GTH forces stand on them.  libcint is the oracle here only (the user's 2026-11-10
-// ruling: it stays out of the production path).  Both are OVERLAPS -- no Boys function -- so the two engines are the same closed form by
-// different recursions, and they agree to roundoff, not to the Coulomb oracles' Boys-difference 1e-9: 1e-11 relative above 1, as the S/T
-// oracle above (measured 2026-11-19: 3-centre 4.7e-14 against |F| up to 3.8; projectors 1.2e-15 against 0.54).  The contracted DZVP
-// block (s, p, d) on H2O; each field Gaussian sits on one atom, as the PP's do.
-namespace
-{
-//! The worst |a-b| over every atom and axis, with the per-entry tolerance \a tol relative above 1; \a biggest tracks the largest |libcint| entry, so a
-//! comparison of two zero vectors cannot pass for an agreement.
-double CompareForces(const rvec3vec_t& ours, const std::vector<rvec3_t>& lc, double tol, const std::string& what, double& biggest)
-{
-    EXPECT_EQ(ours.size(), lc.size()) << what;
-    double worst=0.0;
-    for (size_t at=0;at<std::min(ours.size(),lc.size());at++)
-        for (int k=0;k<3;k++)
-        {
-            EXPECT_NEAR(C(ours[at],k), C(lc[at],k), tol*std::max(1.0,std::fabs(C(lc[at],k)))) << what << ", atom " << at << " axis " << k;
-            worst=qchem::NanMax(worst, std::fabs(C(ours[at],k)-C(lc[at],k)));
-            biggest=qchem::NanMax(biggest, std::fabs(C(lc[at],k)));
-        }
-    return worst;
-}
-}
-
-// (1) The local PP's short part, <i| r^2n e^{-α|r-R|²} |j> summed against a symmetric D: OperatorThreeCPullback (Enzyme over the cache-free
-// twin of PrimGaussian::Overlap3C, GaussianRF::ThreeCentreGradient(Overlap)) against libcint's int3c1e_ip1 (OperatorThreeCGradient).  The
-// GTH short part reaches r⁴ (n = 0, 1, 2); every atom carries the field in turn, so the field centre coincides with each basis centre
-// once.  Translation invariance: the field moves with the atoms, so Σ_A F[A] = 0.
-TEST(GeometryDerivatives, PG_CartsLocalPPShortPullbackAgreesWithLibcintsThreeCentreOverlapGradient)
-{
-    const auto h2o=Water();
-    auto ibs=Dzvp(h2o.get());
-    const BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator& mnd=*ibs;   // the IBS IS-A MnD evaluator
-    using LC=BasisSet::Gaussian::Evaluators::PG_LibCint::NR_Evaluator;
-    const LC lc(dynamic_cast<const BasisSet::Gaussian::Evaluators::PG_Cart_MnD::PGData&>(*ibs), h2o.get());
-    const size_t n=ibs->GetNumFunctions();
-    std::mt19937 rng(17); std::uniform_real_distribution<double> U(-1,1);
-    rmat_t D(n,n); for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=D(j,i)=U(rng);   // libcint's route doubles <∇i j|g>: D symmetric
-    const std::vector<rvec3_t> R=Sites(*h2o);
-    const double alphas[3]={0.6, 1.7, 4.3};   // GTH-scale exponents (1/(2 r_loc²) for r_loc 0.2..0.9)
-    double worst=0.0, biggest=0.0;
-    for (size_t A=0;A<R.size();A++)
-        for (int nr=0;nr<=2;nr++)
-        {
-            const Math::CartGaussian g{R[A], alphas[(A+nr)%3], Math::MultiplyR2({Math::CartTerm{Math::Monomial{0,0,0},1.0}}, nr)};
-            const std::string what="field on atom "+std::to_string(A)+", r^"+std::to_string(2*nr);
-            const auto ours=mnd.OperatorThreeCPullback(g, A, D, h2o.get());
-            const auto ref =lc.OperatorThreeCGradient(g, A, D);
-            worst=std::max(worst, CompareForces(ours, ref, 1e-11, what, biggest));
-            rvec3_t s(0,0,0); for (size_t B=0;B<ours.size();B++) s+=ours[B];   // indexed: range-for can't see Blaze's iterator op!=
-            EXPECT_LT(norm(s), 1e-11) << what << ": translation invariance";
-        }
-    EXPECT_GT(biggest, 1e-2) << "the forces compared are not all ~0";
-    std::printf("  [local PP short, MnD vs libcint int3c1e_ip1] worst |Enzyme-MnD - libcint|: %.2e (largest |F| %.2e)\n", worst, biggest);
-}
-
-// (2) The KB projectors' overlap <i|g>, g = r^2n Y_lm e^{-α|r-R|²} on one atom (the projector Gaussian as the bra of libcint's 2-centre
-// gradient), summed against weights w: OverlapWithPullback (Enzyme over GaussianRF::KetGradient(Overlap)) against libcint's int1e_ipovlp
-// (OverlapWithGradient).  GTH projectors reach l = 2 here (the s, p, d of the DZVP elements) with n = 0, 1; every m.  Translation
-// invariance of a 2-centre integral: Σ_A F[A] = 0.
-TEST(GeometryDerivatives, PG_CartsProjectorPullbackAgreesWithLibcintsOverlapGradient)
-{
-    const auto h2o=Water();
-    auto ibs=Dzvp(h2o.get());
-    const BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator& mnd=*ibs;
-    using LC=BasisSet::Gaussian::Evaluators::PG_LibCint::NR_Evaluator;
-    const LC lc(dynamic_cast<const BasisSet::Gaussian::Evaluators::PG_Cart_MnD::PGData&>(*ibs), h2o.get());
-    const size_t n=ibs->GetNumFunctions();
-    std::mt19937 rng(23); std::uniform_real_distribution<double> U(-1,1);
-    rvec_t w(n); for (size_t i=0;i<n;i++) w[i]=U(rng);
-    const std::vector<rvec3_t> R=Sites(*h2o);
-    const double alphas[3]={0.8, 2.1, 5.0};
-    double worst=0.0, biggest=0.0;
-    size_t cases=0;
-    for (size_t A=0;A<R.size();A++)
-        for (int l=0;l<=2;l++)
-            for (int nr=0;nr<=1;nr++)
-                for (int m=-l;m<=l;m++)
-                {
-                    const Math::CartGaussian g{R[A], alphas[(A+l+nr)%3], Math::MultiplyR2(Math::YlmCartesian(l,m), nr)};
-                    const std::string what="projector on atom "+std::to_string(A)+", l="+std::to_string(l)+" m="+std::to_string(m)+" r^"+std::to_string(2*nr);
-                    const auto ours=mnd.OverlapWithPullback(g, A, w, h2o.get());
-                    const auto ref =lc.OverlapWithGradient(g, A, w);
-                    worst=std::max(worst, CompareForces(ours, ref, 1e-11, what, biggest));
-                    rvec3_t s(0,0,0); for (size_t B=0;B<ours.size();B++) s+=ours[B];   // indexed: range-for can't see Blaze's iterator op!=
-                    EXPECT_LT(norm(s), 1e-11) << what << ": translation invariance";
-                    cases++;
-                }
-    EXPECT_GT(biggest, 1e-2) << "the forces compared are not all ~0";
-    std::printf("  [KB projector, MnD vs libcint int1e_ipovlp] worst |Enzyme-MnD - libcint| over %zu projectors: %.2e (largest |F| %.2e)\n", cases, worst, biggest);
-}
-
 // The Coulomb-fit Can queries agree with their methods: PG_Cart with its own fit answers both; PG_Spherical, and its own fit, refuse both
 // with a reason.
 TEST(GeometryDerivatives, EachCoulombFitCanQueryAgreesWithWhetherItsMethodAnswers)
@@ -746,48 +575,6 @@ TEST(GeometryDerivatives, PG_CartsERI4PullbacksAreTheFiniteDifferenceOfItsOwnCon
     EXPECT_FALSE(S.CanPullbackERI4(&S)) << "PG_Spherical has no geometry derivative yet";
     const auto r=S.MakeDirectPullback(rsmat_t(sph.GetNumFunctions()), rsmat_t(sph.GetNumFunctions()), &S, h2o.get());
     EXPECT_FALSE(bool(r)); if (!r) EXPECT_FALSE(r.Error().why.empty());
-}
-
-// The HF ERI4 pullbacks (Enzyme over MnD's Repulsion4C, lane B 2026-11-14) against libcint's int2e_ip1 (PG_LibCint::ERI4Gradient, the route
-// they replaced) on the same blocks: random symmetric Da, Db, the DZVP block with itself and against an even-tempered s+p block.  1e-9
-// relative above 1: the two engines' Boys F_j differ, so the gradients agree to roundoff of that difference, not bit for bit.
-TEST(GeometryDerivatives, PG_CartsERI4PullbacksAgreeWithLibcintsGradients)
-{
-    const auto h2o=Water();
-    using PGD=BasisSet::Gaussian::Evaluators::PG_Cart_MnD::PGData;
-    using LC=BasisSet::Gaussian::Evaluators::PG_LibCint::NR_Evaluator;
-    double worst[2]={0.0,0.0};
-    enum class Pairing {Self, Cross, OneDensity};   // OneDensity: the same density object twice, the 8-fold self-pair walk
-    for (Pairing pairing : {Pairing::Self, Pairing::Cross, Pairing::OneDensity})
-    {
-        const bool cross = pairing==Pairing::Cross;
-        const auto parent=std::make_shared<::qchem::BasisSet::BasisCache>();   // the cross pair shares ONE parent cache (plan S3a)
-        const auto a=Dzvp(h2o.get(), parent);
-        const auto bOwn=std::make_unique<Orbital_IBS>(parent, MakeMnD_Engine(), rvec_t{1.0,0.25}, 1, h2o.get());
-        const BasisSet::Orbital_HF_IBS<double>& A=*a;
-        const BasisSet::Orbital_HF_IBS<double>& B=cross ? static_cast<const BasisSet::Orbital_HF_IBS<double>&>(*bOwn) : A;
-        const size_t na=a->GetNumFunctions(), nb=cross ? bOwn->GetNumFunctions() : na;
-        std::mt19937 rng(cross ? 23 : pairing==Pairing::Self ? 19 : 31); std::uniform_real_distribution<double> U(-1,1);
-        rsmat_t Da(na), DbOwn(nb);
-        for (size_t i=0;i<na;i++) for (size_t j=i;j<na;j++) Da(i,j)=U(rng);
-        for (size_t i=0;i<nb;i++) for (size_t j=i;j<nb;j++) DbOwn(i,j)=U(rng);
-        const rsmat_t& Db = pairing==Pairing::OneDensity ? Da : DbOwn;
-        const auto FJ=A.MakeDirectPullback(Da, Db, &B, h2o.get()), FK=A.MakeExchangePullback(Da, Db, &B, h2o.get());
-        ASSERT_TRUE(FJ && FK);
-        const LC la(dynamic_cast<const PGD&>(*a), h2o.get());
-        const LC lb(cross ? dynamic_cast<const PGD&>(*bOwn) : dynamic_cast<const PGD&>(*a), h2o.get());
-        const rmat_t Dda(Da), Ddb(Db);
-        const auto gJ=la.ERI4Gradient(lb, Dda, Ddb, false), gK=la.ERI4Gradient(lb, Dda, Ddb, true);
-        ASSERT_EQ(gJ.size(), FJ->size()); ASSERT_EQ(gK.size(), FK->size());
-        for (size_t at=0;at<gJ.size();at++)
-            for (int k=0;k<3;k++)
-            {
-                EXPECT_NEAR(C((*FJ)[at],k), C(gJ[at],k), 1e-9*std::max(1.0,std::fabs(C(gJ[at],k)))) << int(pairing) << " (0 self, 1 cross, 2 one density) Coulomb, atom " << at << " axis " << k;
-                EXPECT_NEAR(C((*FK)[at],k), C(gK[at],k), 1e-9*std::max(1.0,std::fabs(C(gK[at],k)))) << int(pairing) << " (0 self, 1 cross, 2 one density) exchange, atom " << at << " axis " << k;
-                worst[0]=qchem::NanMax(worst[0], std::fabs(C((*FJ)[at],k)-C(gJ[at],k))); worst[1]=qchem::NanMax(worst[1], std::fabs(C((*FK)[at],k)-C(gK[at],k)));
-            }
-    }
-    std::printf("  [HF ERI4, MnD vs libcint] worst |Enzyme-MnD - libcint|: Coulomb %.2e, exchange %.2e\n", worst[0], worst[1]);
 }
 
 // GATE 6, the SALC decorator (§13.2; lane B 2026-11-09): every C2v block of water's DZVP gets a random symmetric density D_Γ, and
