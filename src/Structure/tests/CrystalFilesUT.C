@@ -172,7 +172,11 @@ TEST(CrystalFiles, TheSymmetryCheckHasAStatedTolerance)
     ASSERT_EQ(loose.warnings.size(), 1u);
     EXPECT_NE(loose.warnings[0].find("detects MORE symmetry than 'P 1 1 m' states (48 point operations against 2)"), std::string::npos) << loose.warnings[0];
     EXPECT_EQ(json::parse(loose.entry)["atoms"], json::parse(strict.entry)["atoms"]);
-    for (const double bad : {0.0, -0.01}) EXPECT_THROW(CF::Read(cif, CF::Format::CIF, "t.cif", "2026-12-31", {.symmetryToleranceAngstrom=bad}), std::invalid_argument);
+    for (const double bad : {0.0, -0.01})
+    {
+        try {CF::Read(cif, CF::Format::CIF, "t.cif", "2026-12-31", {.symmetryToleranceAngstrom=bad}); ADD_FAILURE() << "not refused: " << bad;}
+        catch (const std::invalid_argument& x) {EXPECT_NE(std::string(x.what()).find("t.cif: the import's symmetry tolerance must be positive"), std::string::npos) << x.what();}
+    }
 }
 
 // Extended xyz: the columns that are not structure are ignored and SAID; a magnetic column points at the site spins.

@@ -575,6 +575,10 @@ TEST(StructureSymmetry, ANearlySymmetricMoleculeHasAGroupToo)
     EXPECT_EQ(orders.front(), 48u);
     EXPECT_EQ(orders[1], 48u) << "a tenth of the tolerance is no distortion";
     EXPECT_EQ(orders.back(), 1u);
+
+    Atoms one=sf6;   // one fluorine off its place by most of the tolerance: every operation still takes each atom to within it
+    one.r[1]=one.r[1]+(0.7*tol/norm(one.r[1]-one.r[0]))*(one.r[1]-one.r[0]);
+    EXPECT_EQ(StructureSymmetry::Detect(one.Z, one.r, tol)->NumOps(), 48u);
 }
 
 //! The moments of a crystal: kept, reversed with a flip, or no symmetry.

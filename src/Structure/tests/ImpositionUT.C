@@ -86,6 +86,8 @@ TEST(Imposition, AFreeRunImposesNothingAndKeepsTheDetectedMeshGroup)
     EXPECT_TRUE(imp.meshGroup && imp.meshGroup->SameOperations(*lat.DetectSymmetry()));
     const CrystalImposition plain=ResolveImposition(lat, {.imposeSymmetry=false, .freeMeshInvariant=false});
     EXPECT_TRUE(!plain.meshGroup && !plain.averagedGroup) << "the plain mesh: no invariance group";
+    const CrystalImposition moments=ResolveImposition(lat, {.imposeSymmetry=false, .siteSpins={1,0}});
+    EXPECT_EQ(moments.meshGroup->NumOps(), 48u) << "the mesh has the atoms' symmetry, whatever their moments";
 }
 
 //! Grey imposition: the fold is the symmorphic linear group with time reversal; the density faces are the detected {W|τ}

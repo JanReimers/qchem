@@ -107,6 +107,9 @@ TEST(StructureSymmetry, AMoleculesGroupIsItsWholePointGroup)
     const Mat C3(-0.5,-0.5*std::sqrt(3.0),0, 0.5*std::sqrt(3.0),-0.5,0, 0,0,1);
     EXPECT_TRUE(nh3.MakeSymmetry(tol)->Contains(Op(C3, rvec3_t(0,0,0))));
     EXPECT_EQ(nh3.DetectSymmetry(tol.length)->NumOps(), 6u);
+    nh3.Insert(Site{1, {0.01,0.0,-1.9}});   // a fourth hydrogen, a little off the axis
+    EXPECT_EQ(nh3.DetectSymmetry(0.05)->NumOps(), 6u);
+    EXPECT_EQ(nh3.DetectSymmetry(1e-4)->NumOps(), 2u) << "the mirror through it is left";
 }
 
 //! An atom issues O(3) about ITS site, not about any other point.
