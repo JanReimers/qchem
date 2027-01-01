@@ -1,5 +1,5 @@
 // File: BasisSet/Gaussian/tests/M_IntegralEngine.C  The integral engine faces, on both engines (IntegralEngineDesign.md, steps 2 to 4).
-// - libcint's integrals are ours, element by element, for every group it has and to the highest l both reach.
+// - libcint's integrals are ours, element by element, for every group it has and to the highest l both reach; so are its derivatives.
 // - A block's matrices are those of the handles it was given, for either kind of functions.
 // - Any mix of Cartesian and spherical lists gives the same integrals: transforming a Cartesian result by hand is the reference.
 // - Centres come from the list, so a shifted copy is integrated where it sits.
@@ -602,6 +602,178 @@ TEST(IntegralEngine, LibcintsPseudopotentialIntegralsAreOurs)
     EXPECT_EQ(Worst(threaded, x.pseudopotential->OverlapWith(a,projectors)), 0.0) << "the same bits at any thread count";
 }
 
+// The derivatives.  Ours are of Cartesian lists only, so for every other list the reference is ours over the monomials, the weights carried over:
+// with chi = T phi, a weight D of the chi is T^t D T of the phi.
+namespace
+{
+Molecule ThreeAtoms() {Molecule m; m.Insert(Site{.Z=8,.R=theA}); m.Insert(Site{.Z=3,.R=theB}); m.Insert(Site{.Z=1,.R=theC}); return m;}
+//! Two p that share their exponents, and a d; the fit has an f.  Each has a function on every centre.
+std::vector<Contraction> OrbitalsOnAtoms() {return {{theA, {1.9,0.6}, {0.5,0.8}, 0}, {theA, {1.3,0.4}, {0.3,0.9}, 1}, {theA, {1.3,0.4}, {0.7,-0.2}, 1}, {theB, {0.8}, {1.0}, 2}, {theC, {0.9}, {1.0}, 1}};}
+std::vector<Contraction> FitOnAtoms()      {return {{theA, {2.1}, {1.0}, 0}, {theB, {1.2,0.5}, {0.4,0.6}, 2}, {theC, {0.7}, {1.0}, 3}};}
+
+//! The Cartesian list of norm 1 under \a a's functions, and \a T with chi_a = Σ T chi_monomial.
+FunctionList MonomialsUnder(const FunctionList& a, rmat_t& T)
+{
+    std::vector<FunctionList::Input> in;
+    size_t nm=0;
+    for (const auto& [c, m] : std::views::enumerate(a.LMultiplets()))
+    {
+        in.push_back({a.Centre(size_t(c)), a.Exponents(size_t(c)), m.coefficients, m.radialL, m.monomials, {}, rvec_t(m.monomials.size(),1.0)});
+        nm+=m.monomials.size();
+    }
+    T=rmat_t(a.size(), nm, 0.0);
+    size_t k0=0;
+    for (const auto& m : a.LMultiplets())
+    {
+        const size_t n=m.monomials.size();
+        for (size_t i=0;i<m.size();i++) for (size_t k=0;k<n;k++) T(m.begin+i,k0+k)=a.Norms()[m.begin+i]*(m.IsIdentity() ? (i==k ? 1.0 : 0.0) : m.S[i*n+k]);
+        k0+=n;
+    }
+    return FunctionList(in);
+}
+rsmat_t RandomSymmetric(size_t n, unsigned seed)
+{
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<double> u(-1.0,1.0);
+    rsmat_t D(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=u(rng);
+    return D;
+}
+rsmat_t Carried(const rmat_t& T, const rsmat_t& D)
+{
+    const rmat_t M=blazem::trans(T)*rmat_t(D)*T;
+    rsmat_t C(M.rows());
+    for (size_t i=0;i<M.rows();i++) for (size_t j=i;j<M.rows();j++) C(i,j)=0.5*(M(i,j)+M(j,i));
+    return C;
+}
+struct NamedForce {std::string name; rvec3vec_t F;};
+//! What a list's derivatives are weighted with: its orbitals' density and another, its fit's density and coefficients, and the weights of its overlaps with projectors.
+struct Weights {rsmat_t orbital, second, fit; rvec_t c; rmat_t projector;};
+struct Field {std::vector<Math::CartGaussian> gaussians; std::vector<CentredCharge> charges; std::vector<size_t> gaussianOn, chargeOn;};
+Field FieldOnAtoms()
+{
+    Field f;
+    std::mt19937 rng(3);
+    std::uniform_real_distribution<double> u(-1.0,1.0);
+    for (const auto& [at, R] : std::views::enumerate(std::array{theA,theB,theC}))
+    {
+        for (int l=0;l<=2;l++) for (int m=-l;m<=l;m++) {f.gaussians.push_back({R, 0.8+0.1*l, Math::MultiplyR2(Math::YlmCartesian(l,m), 1)}); f.gaussianOn.push_back(size_t(at));}
+        f.gaussians.push_back({R, 0.7, {{{0,0,0},0.4}, {{1,0,0},-0.3}, {{2,0,1},0.9}, {{1,0,0},0.5}}}); f.gaussianOn.push_back(size_t(at));
+        for (int k=0;k<40;k++) {f.charges.push_back({R, 0.3+0.05*k, u(rng)}); f.chargeOn.push_back(size_t(at));}
+    }
+    return f;
+}
+Weights RandomWeights(size_t na, size_t nf, size_t numProjectors)
+{
+    std::mt19937 rng(8);
+    std::uniform_real_distribution<double> u(-1.0,1.0);
+    Weights w{RandomSymmetric(na,1), RandomSymmetric(na,4), RandomSymmetric(nf,2), rvec_t(nf), rmat_t(na,numProjectors)};
+    for (size_t k=0;k<nf;k++) w.c[k]=u(rng);
+    for (size_t i=0;i<na;i++) for (size_t k=0;k<numProjectors;k++) w.projector(i,k)=u(rng);
+    return w;
+}
+//! Every derivative over the orbitals \a a and the fit \a f.
+std::vector<NamedForce> Derivatives(const IntegralHandles& h, const FunctionList& a, const FunctionList& f, const Weights& w, const Field& v, const Structure& sites)
+{
+    const BasisSet::DensePairWeights<double> D(w.orbital);
+    return {{"overlap",   h.oneElectronGradients->OverlapPullback(a,D,&sites)},
+            {"kinetic",   h.oneElectronGradients->KineticPullback(a,D,&sites)},
+            {"nuclear",   h.oneElectronGradients->NuclearPullback(a,D,&sites)},
+            {"(f|f)",     h.twoCentreGradients->Coulomb2CPullback(f,w.fit,&sites)},
+            {"(aa|f)",    h.threeCentreGradients->Coulomb3CPullback(a,f,rmat_t(w.orbital),w.c,&sites)},
+            {"(aa|ff)",   h.fourCentreGradients->DirectPullback  (a,f,w.orbital,w.fit,&sites)},
+            {"(af|af)",   h.fourCentreGradients->ExchangePullback(a,f,w.orbital,w.fit,&sites)},
+            {"(aa|aa), direct",   h.fourCentreGradients->DirectPullback  (a,a,w.orbital,w.second,&sites)},
+            {"(aa|aa), exchange", h.fourCentreGradients->ExchangePullback(a,a,w.orbital,w.second,&sites)},
+            {"(aa|aa), one density, direct",   h.fourCentreGradients->DirectPullback  (a,a,w.orbital,w.orbital,&sites)},
+            {"(aa|aa), one density, exchange", h.fourCentreGradients->ExchangePullback(a,a,w.orbital,w.orbital,&sites)},
+            {"field",      h.pseudopotentialGradients->GaussianFieldPullback  (a,v.gaussians,v.gaussianOn,rmat_t(w.orbital),&sites)},
+            {"charges",    h.pseudopotentialGradients->GaussianChargesPullback(a,v.charges,  v.chargeOn,  rmat_t(w.orbital),&sites)},
+            {"projectors", h.pseudopotentialGradients->OverlapWithPullback    (a,v.gaussians,v.gaussianOn,w.projector,&sites)}};
+}
+void ExpectSame(const std::vector<NamedForce>& libcint, const std::vector<NamedForce>& ours, const std::string& what)
+{
+    for (const auto& [x, y] : std::views::zip(libcint, ours))
+    {
+        double worst=0.0, big=0.0;
+        ASSERT_EQ(x.F.size(), y.F.size()) << what << ": " << x.name;
+        for (size_t A=0;A<y.F.size();A++) {worst=NanMax(worst, norm(x.F[A]-y.F[A])); big=NanMax(big, norm(y.F[A]));}
+        EXPECT_GT(big, 1e-2) << what << ": " << x.name << ": nothing to compare";
+        EXPECT_LE(worst, 1e-11*big) << what << ": " << x.name;
+    }
+}
+void ExpectSameDerivatives(const FunctionList& a, const FunctionList& f, const Structure& sites, const Field& v, const std::string& what)
+{
+    rmat_t T, U;
+    const FunctionList ca=MonomialsUnder(a,T), cf=MonomialsUnder(f,U);
+    const Weights      w=RandomWeights(a.size(), f.size(), v.gaussians.size());
+    const Weights      carried{Carried(T,w.orbital), Carried(T,w.second), Carried(U,w.fit), rvec_t(blazem::trans(U)*w.c), rmat_t(blazem::trans(T)*w.projector)};
+    ExpectSame(Derivatives(MakeLibCint_Engine(),a,f,w,v,sites), Derivatives(MakeMnD_Engine(),ca,cf,carried,v,sites), what);
+}
+} //anonymous namespace
+
+TEST(IntegralEngine, LibcintsDerivativesAreOursForEveryKindOfFunction)
+{
+    for (size_t k=0;k<std::size(theLists);k++)
+    {
+        const NamedList &orbitals=theLists[k], &fit=theLists[(k+1)%std::size(theLists)];
+        ExpectSameDerivatives(orbitals.make(OrbitalsOnAtoms()), fit.make(FitOnAtoms()), ThreeAtoms(), FieldOnAtoms(), std::string(orbitals.name)+" beside "+fit.name);
+    }
+}
+
+// The functions of a real basis, and beside them a fit's.
+TEST(IntegralEngine, LibcintsDerivativesAreOursOverABasisSetsBlocks)
+{
+    Molecule w=ThreeAtoms();
+    Gaussian94Reader a(BasisFile("dzvp.bsd")), b(BasisFile("dzvp.bsd"));
+    const PG_Cart     ::Orbital_IBS cartesian(std::make_shared<BasisSet::BasisCache>(), MakeMnD_Engine(), &a, &w);
+    const PG_Spherical::Orbital_IBS spherical(std::make_shared<BasisSet::BasisCache>(), MakeMnD_Engine(), &b, &w);
+    ExpectSameDerivatives(cartesian.Functions(), HarmonicList(FitOnAtoms()), w, FieldOnAtoms(), "DZVP Cartesian");
+    ExpectSameDerivatives(spherical.Functions(), Cartesian   (FitOnAtoms()), w, FieldOnAtoms(), "DZVP spherical");
+}
+
+// A fit function of l 6 beside two of 2, and l 4 in every other place.
+TEST(IntegralEngine, LibcintsDerivativesAreOursToHighL)
+{
+    for (const NamedList& list : {theLists[0],theLists[1]}) 
+        ExpectSameDerivatives(list.make({{theA,{0.9},{1.0},2}, {theB,{0.7},{1.0},2}}), list.make({{theB,{1.1},{1.0},0}, {theC,{0.8},{1.0},6}}), ThreeAtoms(), FieldOnAtoms(), std::string(list.name)+", l 2 2 6");
+    ExpectSameDerivatives(HarmonicList({{theA,{0.9},{1.0},4}, {theB,{0.7},{1.0},1}}), HarmonicList({{theB,{1.1},{1.0},0}, {theC,{0.8},{1.0},4}}), ThreeAtoms(), FieldOnAtoms(), "l 4");
+}
+
+TEST(IntegralEngine, LibcintsDerivativesHaveTheSameBitsAtAnyThreadCount)
+{
+    const Molecule     sites=ThreeAtoms();
+    const Field        v=FieldOnAtoms();
+    const FunctionList a=HarmonicList(OrbitalsOnAtoms()), f=HarmonicList(FitOnAtoms());
+    const Weights      w=RandomWeights(a.size(), f.size(), v.gaussians.size());
+    auto derivatives=[&](int threads) {const ScopedWorkerThreads workers(threads); return Derivatives(MakeLibCint_Engine(),a,f,w,v,sites);};
+    for (const auto& [x, y] : std::views::zip(derivatives(1), derivatives(4)))
+        for (size_t A=0;A<x.F.size();A++) EXPECT_EQ(norm(x.F[A]-y.F[A]), 0.0) << x.name << ", atom " << A;
+}
+
+TEST(IntegralEngine, LibcintsDerivativesRefuseWhatDoesNotFit)
+{
+    const LibCint_Engine e;
+    const Molecule       sites=ThreeAtoms();
+    const Field          v=FieldOnAtoms();
+    const FunctionList   a=Cartesian(OrbitalsOnAtoms()), stray=Cartesian({{{5.0,5.0,5.0},{1.0},{1.0},0}});
+    const size_t         n=a.size();
+    const rsmat_t        D(n), tooLarge(n+1);
+    using W=BasisSet::DensePairWeights<double>;
+    EXPECT_THROW(e.OverlapPullback(a,W(D),nullptr),      std::invalid_argument);
+    EXPECT_THROW(e.NuclearPullback(a,W(D),nullptr),      std::invalid_argument);
+    EXPECT_THROW(e.KineticPullback(a,W(tooLarge),&sites),std::invalid_argument);
+    EXPECT_THROW(e.NuclearPullback(a,W(tooLarge),&sites),std::invalid_argument);
+    EXPECT_THROW(e.OverlapPullback(stray,W(rsmat_t(1)),&sites), std::logic_error) << "a function on no site";
+    EXPECT_THROW(e.Coulomb2CPullback(a,tooLarge,&sites), std::invalid_argument);
+    EXPECT_THROW(e.Coulomb3CPullback(a,a,rmat_t(D),rvec_t(n+1,0.0),&sites), std::invalid_argument);
+    EXPECT_THROW(e.DirectPullback  (a,a,D,tooLarge,&sites), std::invalid_argument);
+    EXPECT_THROW(e.ExchangePullback(a,a,tooLarge,D,&sites), std::invalid_argument);
+    EXPECT_THROW(e.GaussianFieldPullback  (a,v.gaussians,{0},rmat_t(D),&sites), std::invalid_argument) << "one site for many Gaussians";
+    EXPECT_THROW(e.GaussianChargesPullback(a,{{theA,1.0,1.0}},{1},rmat_t(D),&sites), std::logic_error) << "a charge that is not where it is said to be";
+    EXPECT_THROW(e.OverlapWithPullback(a,v.gaussians,v.gaussianOn,rmat_t(n,1,0.0),&sites), std::invalid_argument);
+}
+
 TEST(IntegralEngine, LibcintRefusesWhatItCannotTake)
 {
     const LibCint_Engine e;
@@ -612,5 +784,7 @@ TEST(IntegralEngine, LibcintRefusesWhatItCannotTake)
     EXPECT_THROW(e.Nuclear(Cartesian(Fit()), p, nullptr), std::invalid_argument);
     EXPECT_THROW(e.GaussianField(Cartesian(Fit()), {{theA, 1.0, {{{16,0,0},1.0}}}}), std::invalid_argument) << "a field of degree 16";
     EXPECT_EQ(MakeLibCint_Engine().Engines(), (std::map<IntegralGroup,std::string>{{IntegralGroup::OneElectron,"libcint"}, {IntegralGroup::TwoCentre,"libcint"},
-                                               {IntegralGroup::ThreeCentre,"libcint"}, {IntegralGroup::FourCentre,"libcint"}, {IntegralGroup::Pseudopotential,"libcint"}}));
+                                               {IntegralGroup::ThreeCentre,"libcint"}, {IntegralGroup::FourCentre,"libcint"}, {IntegralGroup::Pseudopotential,"libcint"},
+                                               {IntegralGroup::OneElectronGradients,"libcint"}, {IntegralGroup::TwoCentreGradients,"libcint"}, {IntegralGroup::ThreeCentreGradients,"libcint"},
+                                               {IntegralGroup::FourCentreGradients,"libcint"}, {IntegralGroup::PseudopotentialGradients,"libcint"}}));
 }

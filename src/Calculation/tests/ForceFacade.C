@@ -1,7 +1,7 @@
 // File: Calculation/tests/ForceFacade.C  The facade-side pieces of the analytic force (doc/GeometryOptimizationPlan.md §4-§6, §13),
 // with no Hamiltonian-hub change: the energy-weighted density W (the Pulay term's input), and the PER-TERM FINITE DIFFERENCE AT FIXED D
-// -- one term's energy at R ± h with the AO density frozen, no SCF -- gated on the nuclear attraction, whose analytic gradient libcint
-// gives (int1e_ipnuc + int1e_iprinv, PG_LibCint::NuclearGradient), and on the kinetic term (int1e_ipkin).
+// -- one term's energy at R ± h with the AO density frozen, no SCF -- gated on the nuclear attraction and the kinetic term, whose analytic
+// gradients libcint gives.
 #include <gtest/gtest.h>
 #include <chrono>
 #include <cmath>
@@ -36,8 +36,8 @@ import qchem.Types;
 import qchem.BasisSet;
 import qchem.Hamiltonian;
 import qchem.Symmetry.Spin;
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
-import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
+import qchem.BasisSet.Gaussian.LibCint_Engine;
+import qchem.BasisSet.PairWeights;
 import qchem.Deck;                     // the Li bcc ball-pair gate's inline deck
 import qchem.RasterPilotBall;          // BallClimb::RequireDistinct (the Li bcc ball-pair gate)
 import qchem.BasisSet.IrrepFoldRecord;  // MakePairWeights: W's block as its pair weights (the overlap pullback, user ruling 2026-12-19)
@@ -49,8 +49,6 @@ import qchem.Hamiltonian.Internal.Hamiltonian;   // the per-term lists (MakeTerm
 
 using namespace qchem;
 using StructureData::GetMolecule;
-using LibCintEval = BasisSet::Gaussian::Evaluators::PG_LibCint::NR_Evaluator;
-using PGData      = BasisSet::Gaussian::Evaluators::PG_Cart_MnD::PGData;
 //! A term's label with its point count masked: a mesh term states how many points it samples, and the imposed run's folded XC term
 //! samples one per orbit (OpenWork §3, the per-orbit consumer), so two runs' terms are matched by what they are, not by that count.
 static std::string WithoutPointCount(const std::string& label) {return std::regex_replace(label, std::regex(R"(\(\d+ points\))"), "(N points)");}
@@ -145,25 +143,19 @@ public:
         c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
         return Imp(*c.Ham()).MakeTermEnergies(cd.get());
     }
-    //! Σ_ij D_ij dM_ij/dR_A by libcint on the converged point's (single, Cartesian) block: \a which 0 = kinetic, 1 = nuclear.
-    static std::vector<rvec3_t> Contracted(const MoleculeCalculation& c, const FrozenD& D, int which)
+    //! Σ_ij D_ij dM_ij/dR_A by libcint on the converged point's blocks: \a M the kinetic or the nuclear matrix.
+    using OneElectronPullback=rvec3vec_t (BasisSet::Gaussian::OneElectronGradients::*)(const BasisSet::Gaussian::FunctionList&, const BasisSet::PairWeights&, const Structure*) const;
+    static rvec3vec_t Contracted(const MoleculeCalculation& c, const FrozenD& D, OneElectronPullback M)
     {
-        std::vector<rvec3_t> g;
+        const auto libcint=BasisSet::Gaussian::MakeLibCint_Engine().oneElectronGradients;
+        rvec3vec_t g(c.itsStructure->GetNumAtoms(), rvec3_t(0,0,0));
         const Spin s=SpinIrreps(c.itsSetup->opts.spin).front();
         for (auto ibs : c.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
-            const auto* pg=dynamic_cast<const PGData*>(ibs);   // a test may cheat: the Cartesian block IS its PGData
-            EXPECT_NE(pg, nullptr);
-            LibCintEval lc(*pg, c.itsStructure.get());
-            const auto dM = which==0 ? lc.KineticGradient() : lc.NuclearGradient();
+            const auto& block=dynamic_cast<const BasisSet::Gaussian::GaussianBlock&>(*ibs);
             const ReadOnly<hmat_t<double>> Db=D.D[ibs->GetIrrep(s)];
-            if (g.empty()) g.assign(dM.size(), rvec3_t(0,0,0));
-            for (size_t A=0;A<dM.size();++A)
-            {
-                double x[3]={0,0,0};
-                for (int k=0;k<3;++k) for (size_t i=0;i<dM[A][k].rows();++i) for (size_t j=0;j<dM[A][k].columns();++j) x[k]+=Db(i,j)*dM[A][k](i,j);
-                g[A]+=rvec3_t(x[0],x[1],x[2]);
-            }
+            const rvec3vec_t G=((*libcint).*M)(block.Functions(), BasisSet::DensePairWeights<double>(Db.Ref()), c.itsStructure.get());
+            for (size_t A=0;A<g.size();A++) g[A]+=G[A];
         }
         return g;
     }
@@ -437,8 +429,8 @@ TEST(ForceFacade, ATermsEnergyAtFixedDMovesAsItsAnalyticGradientSays)
     const auto D=ForceFacadeTests::Carry(*c);
     // The kinetic TERM's energy is ½ Tr(D <-∇²>) (the project's convention: the matrices carry <-∇²>, the ½ is the Hamiltonian's), so its
     // gradient is ½ of the evaluator's: measured ratio 2.000000 before the ½ was applied (2026-11-07).
-    auto gK=ForceFacadeTests::Contracted(*c, D, 0); for (auto& g : gK) g=0.5*g;
-    const auto gV=ForceFacadeTests::Contracted(*c, D, 1);
+    auto gK=ForceFacadeTests::Contracted(*c, D, &BasisSet::Gaussian::OneElectronGradients::KineticPullback); for (auto& g : gK) g=0.5*g;
+    const auto gV=ForceFacadeTests::Contracted(*c, D, &BasisSet::Gaussian::OneElectronGradients::NuclearPullback);
     std::vector<rvec3_t> R0; h2o.ForEachSite([&](int, const rvec3_t& r, bool){ R0.push_back(r); });
     ASSERT_EQ(gV.size(), R0.size());
     const double h=1e-4;
@@ -555,25 +547,32 @@ TEST(HamiltonianForces, MissingdE_dRNamesTheTermsWithoutAForce)
     EXPECT_NE(missing[0].find("Hartree"), std::string::npos) << missing[0];
 }
 
-// libcint's engine has no gradients yet.  Stating those groups for our engine gives a libcint run its forces, and they are our engine's; unstated, the
-// terms without one name themselves.
-TEST(HamiltonianForces, ALibcintRunTakesItsGradientsFromTheEngineStatedForThem)
+// A run's forces are the same from either engine, and from an engine stated for the gradients alone.  Only libcint has those of harmonics: our engine's run
+// says so.
+TEST(HamiltonianForces, ARunTakesItsGradientsFromTheEngineStatedForThem)
 {
     using BasisSet::Gaussian::Engine;
+    using BasisSet::Gaussian::Angular;
     using enum BasisSet::Gaussian::IntegralGroup;
-    auto run=[](const BasisSet::Gaussian::EngineChoice& engine)
+    auto run=[](const BasisSet::Gaussian::EngineChoice& engine, Angular angular=Angular::Cartesian)
     {
-        auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .scf=Tight(), .molecule={.basis="dzvp", .engine=engine}})).TakeValue();
+        auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .scf=Tight(), .molecule={.basis="dzvp", .engine=engine, .angular=angular}})).TakeValue();
         (void)c->Converge();
         EXPECT_TRUE(c->IsConverged());
         return c;
     };
-    EXPECT_FALSE(ForceFacadeTests::MissingdE_dR(*run(Engine::LibCint)).empty()) << "a missing gradient is said, never taken from the other engine";
-    const auto mixed=run({Engine::LibCint, {{OneElectronGradients,Engine::MnD}, {FourCentreGradients,Engine::MnD}}});
-    ASSERT_TRUE(ForceFacadeTests::MissingdE_dR(*mixed).empty());
-    const rvec3vec_t F=ForceFacadeTests::Forces(*mixed), ours=ForceFacadeTests::Forces(*run(Engine::MnD));
-    ASSERT_EQ(F.size(), ours.size());
-    for (const auto& [f,g] : std::views::zip(F,ours)) EXPECT_LT(norm(f-g), 1e-6);   // first order in the density's convergence
+    auto expectSame=[&](const MoleculeCalculation& a, const MoleculeCalculation& b, const char* what)
+    {
+        ASSERT_TRUE(ForceFacadeTests::MissingdE_dR(a).empty()) << what;
+        const rvec3vec_t F=ForceFacadeTests::Forces(a), G=ForceFacadeTests::Forces(b);
+        ASSERT_EQ(F.size(), G.size());
+        for (const auto& [f,g] : std::views::zip(F,G)) EXPECT_LT(norm(f-g), 1e-6) << what;   // first order in the density's convergence
+    };
+    const auto ours=run(Engine::MnD), libcint=run(Engine::LibCint, Angular::Spherical);
+    expectSame(*run(Engine::LibCint), *ours, "libcint");
+    expectSame(*run({Engine::LibCint, {{OneElectronGradients,Engine::MnD}, {FourCentreGradients,Engine::MnD}}}), *ours, "libcint, our gradients");
+    EXPECT_FALSE(ForceFacadeTests::MissingdE_dR(*run(Engine::MnD, Angular::Spherical)).empty()) << "a missing gradient is said, never taken from the other engine";
+    expectSame(*run({Engine::MnD, {{OneElectronGradients,Engine::LibCint}, {FourCentreGradients,Engine::LibCint}}}, Angular::Spherical), *libcint, "harmonics, libcint's gradients");
 }
 
 //! NO SILENT INCOMPLETE FORCE ON A GPW BLOCK (controller request 2026-11-09, from lane H's factory wiring).  The danger is a term WITHOUT a
@@ -1560,28 +1559,29 @@ TEST(HamiltonianForces, WithTheDunlapHartreeTheForceIsTheFiniteDifferenceOfTheRe
     EXPECT_LT(norm(sum), 1e-8) << "translation invariance";
 }
 
-TEST(HamiltonianForces, UnderAPseudopotentialEachTermsForceAtFixedDIsItsEnergysFiniteDifference)
+//! \a missing = the entries whose term has no force over these functions.
+static void PseudopotentialForcesAreTheFiniteDifference(const RunOptions::Molecule& molecule, const std::vector<std::string>& missing)
 {
     // GTH-LDA water, DZVP, closed-form PP (GeometryOptimizationPlan §13.2): the local PP, the KB projectors, the kinetic term, the ion-ion
     // term (valence charges) and the Dunlap Hartree each against the central difference of its own energy at R ± h with the converged D
     // frozen (the Dunlap fit re-solved at each point under the FIXED N, so no λ piece: 2026-11-09), and since lane B 2026-11-22 the δ XC
     // term on the Becke mesh (its mesh rebuilt at R ± h).  Every term has its force.  Each is smooth in R: at h = 1e-4 the h²/6 |E‴| is ≲ 1e-8, so 2e-6.
     const Molecule h2o=GetMolecule("H2O");
-    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.model=Model::LDA, .pp="gth-lda-valence", .coulomb={.auxBasis="A1_coul"}, .scf=AnyD(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();   // the Dunlap Hartree STATED
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.model=Model::LDA, .pp="gth-lda-valence", .coulomb={.auxBasis="A1_coul"}, .scf=AnyD(), .molecule=molecule})).TakeValue(); (void)c->Converge();   // the Dunlap Hartree STATED
     ASSERT_TRUE(c->IsConverged());
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
     const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
     ASSERT_EQ(Ft.size(), Et.size());
-    std::vector<size_t> gated; size_t missing=0; bool local=false, kb=false;
+    std::vector<size_t> gated; std::vector<std::string> refused; bool local=false, kb=false;
     for (size_t t=0;t<Ft.size();t++)
     {
-        if (!Ft[t].missing.empty()) { ++missing; std::cout<<"[forces] PP water still missing: "<<Ft[t].missing<<std::endl; continue; }
+        if (!Ft[t].missing.empty()) { refused.push_back(Et[t].entries); std::cout<<"[forces] PP water still missing: "<<Ft[t].missing<<std::endl; continue; }
         local |= Et[t].label=="Ven_PP_Local";
         kb    |= Et[t].label=="Ven_PP_NonLocal";
         gated.push_back(t);
     }
-    EXPECT_EQ(missing, 0u) << "every term has its force (the δ XC term since lane B 2026-11-22)";
+    EXPECT_EQ(refused, missing);
     EXPECT_TRUE(local && kb) << "both PP terms have their force";
     const double h=1e-4;
     for (size_t t : gated)
@@ -1599,6 +1599,12 @@ TEST(HamiltonianForces, UnderAPseudopotentialEachTermsForceAtFixedDIsItsEnergysF
         }
         EXPECT_LT(norm(sum), 1e-8) << Et[t].label << ": translation invariance";
     }
+}
+TEST(HamiltonianForces, UnderAPseudopotentialEachTermsForceAtFixedDIsItsEnergysFiniteDifference) {PseudopotentialForcesAreTheFiniteDifference({.basis="dzvp"}, {});}
+// The functions' own derivatives on the mesh are still Cartesian only, so the XC term has no force over harmonics.
+TEST(HamiltonianForces, OnLibcintUnderAPseudopotentialEachSphericalTermsForceAtFixedDIsItsEnergysFiniteDifference)
+{
+    PseudopotentialForcesAreTheFiniteDifference({.basis="dzvp", .engine=BasisSet::Gaussian::Engine::LibCint, .angular=BasisSet::Gaussian::Angular::Spherical}, {"Exc"});
 }
 
 static void DunlapForceIsTheFiniteDifference(const Hamiltonian::CoulombRoute& coulomb, const GeneratedFitOptions& generated={})
@@ -2104,14 +2110,14 @@ TEST(HamiltonianForces, TheHFCoulombAndExchangeForcesAtFixedDAreTheirEnergysFini
     }
 }
 
-TEST(HamiltonianForces, TheHFForceIsTheFiniteDifferenceOfTheReconvergedEnergy)
+static void HFForceIsTheFiniteDifference(const RunOptions::Molecule& molecule)
 {
     // RHF water, DZVP: every term has its force, so Forces() is the whole thing (the Pulay sum included), against the central difference
     // of the re-converged energy.  Each displaced point is a full SCF (MinΔρ/N 1e-9, energy error second order); h = 1e-4 puts the FD's
     // h²/6 |E‴| at ≲ 1e-8, so 2e-6 (relative above 1).  The stored water sits within ~1e-4 Ha/bohr of its HF/DZVP minimum, where that
     // tolerance could not tell a sign, so one H is pulled 0.15 bohr off it: forces of ~1e-1, checked non-trivial below.
     const Molecule h2o=dynamic_cast<const Molecule&>(*MovedH2O(GetMolecule("H2O"), 1, 0, 0.15));
-    RunOptions opts{.model=Model::HF, .molecule={.basis="dzvp"}};
+    RunOptions opts{.model=Model::HF, .molecule=molecule};
     opts.scf=Tight(); auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, opts)).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->IsConverged());
     const rvec3vec_t F=ForceFacadeTests::Forces(*c, ForceFacadeTests::Carry(*c), ForceFacadeTests::EnergyWeighted(*c));
@@ -2132,6 +2138,11 @@ TEST(HamiltonianForces, TheHFForceIsTheFiniteDifferenceOfTheReconvergedEnergy)
     }
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small (a sign would show)";
     EXPECT_LT(norm(sum), 1e-8) << "translation invariance";
+}
+TEST(HamiltonianForces, TheHFForceIsTheFiniteDifferenceOfTheReconvergedEnergy) {HFForceIsTheFiniteDifference({.basis="dzvp"});}
+TEST(HamiltonianForces, OnLibcintTheSphericalHFForceIsTheFiniteDifferenceOfTheReconvergedEnergy)
+{
+    HFForceIsTheFiniteDifference({.basis="dzvp", .engine=BasisSet::Gaussian::Engine::LibCint, .angular=BasisSet::Gaussian::Angular::Spherical});
 }
 
 // ============================================================================================================================
