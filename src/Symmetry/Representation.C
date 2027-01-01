@@ -77,22 +77,9 @@ class Stabiliser
 {
 public:
     Stabiliser() = default;   //!< {E}
-    static Stabiliser OpList(std::shared_ptr<const std::vector<SymOp>> ops) {Stabiliser s; s.itsOps=std::move(ops); return s;}
-    static Stabiliser FixingPoint(const rvec3_t& centre) {Stabiliser s; s.itsFixesPoint=true; s.itsCentre=centre; return s;}
-    bool Contains(const SymOp& g) const
-    {
-        constexpr double tol=1e-10;
-        if (itsOps) {for (const auto& op : *itsOps) if (SameSpatial(op,g)) return true; return false;}
-        if (itsFixesPoint)
-        {
-            const Matrix3D<double> G=Transpose(g.W)*g.W;   // orthogonal (the Cartesian frame, A = 1)
-            for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(G(i,j)-(i==j?1.0:0.0))>tol) return false;
-            const rvec3_t d=g.W*itsCentre+g.tau-itsCentre;
-            return std::fabs(d.x)+std::fabs(d.y)+std::fabs(d.z)<=tol;
-        }
-        for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(g.W(i,j)-(i==j?1.0:0.0))>tol) return false;
-        return std::fabs(g.tau.x)+std::fabs(g.tau.y)+std::fabs(g.tau.z)<=tol;
-    }
+    static Stabiliser OpList(std::shared_ptr<const std::vector<SymOp>> ops);
+    static Stabiliser FixingPoint(const rvec3_t& centre);
+    bool Contains(const SymOp& g) const;
 private:
     std::shared_ptr<const std::vector<SymOp>> itsOps;
     bool    itsFixesPoint=false;
@@ -180,52 +167,14 @@ class MonomialRepresentation : public virtual Representation<dcmplx>
 public:
     //! One op's rep: function i goes to function perm[i] with amplitude phase[i].
     struct Monomial { std::vector<size_t> perm; cvec_t phase; };
-    virtual mat_t<dcmplx> Image       (const SymOp& g, const hmat_t<dcmplx>& O) const override
-    {
-        const Monomial& m=GetMonomial(g);
-        const size_t n=m.perm.size();
-        mat_t<dcmplx> R(n,n);
-        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) R(i,j)=std::conj(m.phase[i])*m.phase[j]*O(m.perm[i],m.perm[j]);
-        return R;
-    }
-    virtual mat_t<dcmplx> AdjointImage(const SymOp& g, const hmat_t<dcmplx>& X) const override
-    {
-        const Monomial& m=GetMonomial(g);
-        const size_t n=m.perm.size();
-        mat_t<dcmplx> R(n,n);
-        for (size_t i=0;i<n;i++)
-            for (size_t j=0;j<n;j++)
-            {
-                const dcmplx f=m.phase[i]*std::conj(m.phase[j]);
-                R(m.perm[i],m.perm[j])=f*X(i,j);
-            }
-        return R;
-    }
-    virtual void AddAdjointImage(const SymOp& g, const hmat_t<dcmplx>& X, mat_t<dcmplx>& acc) const override
-    {
-        const Monomial& m=GetMonomial(g);
-        const size_t n=m.perm.size();
-        const mat_t<dcmplx> S(X);
-        for (size_t i=0;i<n;i++)
-        {
-            const size_t pi=m.perm[i];
-            for (size_t j=0;j<n;j++)
-            {
-                const dcmplx f=m.phase[i]*std::conj(m.phase[j]);
-                acc(pi,m.perm[j])+=f*S(i,j);
-            }
-        }
-    }
+    virtual mat_t<dcmplx> Image       (const SymOp& g, const hmat_t<dcmplx>& O) const override;
+    virtual mat_t<dcmplx> AdjointImage(const SymOp& g, const hmat_t<dcmplx>& X) const override;
+    virtual void AddAdjointImage(const SymOp& g, const hmat_t<dcmplx>& X, mat_t<dcmplx>& acc) const override;
 protected:
     //! \f$M_g\f$ as a monomial on this set's functions; THROWS if \a g does not map the set onto itself.
     virtual Monomial MakeMonomial(const SymOp& g) const=0;
 private:
-    const Monomial& GetMonomial(const SymOp& g) const
-    {
-        for (const auto& [op,m] : itsCache) if (SameSpatial(op,g)) return m;
-        itsCache.emplace_back(g, MakeMonomial(g));
-        return itsCache.back().second;
-    }
+    const Monomial& GetMonomial(const SymOp& g) const;
     mutable std::vector<std::pair<SymOp, Monomial>> itsCache;
 };
 

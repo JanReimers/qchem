@@ -19,10 +19,10 @@
 // held ONLY through the abstract faces (Gaussian::Orbital_1E_IBS + LatticeSum1E), so whichever engine
 // (qchem-MnD today, libCint later) computes the Cartesian primitives, the view neither knows nor cares.
 //
-// The harmonics come from Math::SphericalLMultiplet (RAW relative weights); each column is normalised
+// The harmonics come from LMultipletRep::Harmonics (those of Math::SphericalLMultiplet, RAW relative weights); each column is normalised
 // against the inner LMultiplet's own overlap block, so the m-ordering and normalisation conventions are
 // taken from the code's single source of truth rather than re-derived (the SphericalSALCPlan S3
-// lesson).  The LMultiplet composition is read through the LMultipletRep::Monomials() soft capability.
+// lesson).
 export module qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;
 import std.compat;
 import qchem.BasisSet;   // Real_BS (the only type in the exported surface)

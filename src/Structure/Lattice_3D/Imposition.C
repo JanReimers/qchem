@@ -52,16 +52,16 @@ struct ImpositionOptions
 //!    A FREE run: the detected spatial group, if asked (symmetric numerics, no density average).
 //!  - \c averagedGroup: the group the two spins' densities on a mesh are averaged over, as a pair (the XC engine's (ρ,m) star-average reads the
 //!    flips): the whole imposed group again, null in a free run.  The two make a mesh maker's \c qcMesh::MeshSymmetry.
-//!  - \c spinPairOps: the Shubnikov group again, but only where every op maps every orbital block onto ITSELF -- a magnetic
-//!    imposition of a single Γ block with no k shift -- so the (D↑, D↓) pair projection is defined; {} otherwise.
+//!  - \c pairGroup: the Shubnikov group again, but only where every op maps every orbital block onto ITSELF -- a magnetic
+//!    imposition of a single Γ block with no k shift -- so the (D↑, D↓) pair projection is defined; null otherwise.
 //! For a SYMMORPHIC crystal every τ=0 and the density's ops are the W-only ones.
 //! It REALIZES \c Symmetry::SymmetryImposition, the face the composite density and wave function ask (V-BS-SYMMETRY S3).  It supplies groups only,
 //! never a mesh: the mesh maker owns the cell, and applies them to its own atoms (V-MESH-FACTORY §4.1).
 class CrystalImposition : public virtual Symmetry::SymmetryImposition
 {
 public:
-    const std::vector<Symmetry::SymOp>&               SpinPairOps   () const override {return spinPairOps;}
-    std::shared_ptr<const Symmetry::StarGroup> DensityGroup() const override {return densityGroup;}
+    std::shared_ptr<const Symmetry::SpinPairGroup> PairGroup   () const override {return pairGroup;}
+    std::shared_ptr<const Symmetry::StarGroup>     DensityGroup() const override {return densityGroup;}
 
     bool Imposes() const {return options.imposeSymmetry;}   //!< does the run impose its group (the caller's assertion)?
 
@@ -71,7 +71,7 @@ public:
     std::vector<Symmetry::SymOp>               directDensity;  //!< the density group's ops as a list, for the stream fold only ({} unless imposed)
     Symmetry::StructureSymmetryPtr             meshGroup;      //!< the group the run's meshes are built to have (null = none asked)
     Symmetry::StructureSymmetryPtr             averagedGroup;  //!< the group (rho, m) on a mesh is averaged over (null = a free run)
-    std::vector<Symmetry::SymOp>               spinPairOps;    //!< the magnetic group on a single unshifted Γ block, else {}
+    std::shared_ptr<const Symmetry::SpinPairGroup> pairGroup;  //!< the magnetic group on a single unshifted Γ block, else null
 };
 
 //! \brief THE ONE PLACE a crystal run decides what it imposes (doc/SymmetryUpgradePlan.md §3).  Detection always runs (it is

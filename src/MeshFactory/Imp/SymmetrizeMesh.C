@@ -1,9 +1,9 @@
-// File: MeshFactory/Imp/SymmetrizeMesh.C  Symmetry folding of quadrature meshes: the bodies (the interface,
-// MeshFactory/SymmetrizeMesh.C, holds the declarations and the toolkit's description).
+// File: MeshFactory/Imp/SymmetrizeMesh.C  Meshes with a symmetry: the bodies.
 module qchem.MeshFactory.SymmetrizeMesh;
 import std.compat;
 import qchem.Constants;   // π
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
+import qchem.Symmetry.PointIndex;             // the directions of an angular rule under its group
 import qchem.Parallel;                        // InnerThreads: the moment-system loops below are threaded, bit-identically
 
 //-----------------------------------------------------------------------------------------------
@@ -28,35 +28,6 @@ static std::vector<rvec3_t> Fractional(const qcMesh::Mesh& m, const Matrix3D<dou
     return f;
 }
 
-
-SL::Fold FoldMesh(const qcMesh::Mesh& m, const Matrix3D<double>& A,
-                         const std::vector<SL::SymOp>& ops, double tol)
-{
-    return SL::FoldPointsPeriodic(Fractional(m, A), ops, tol);
-}
-
-qcMesh::Mesh Symmetrize(const qcMesh::Mesh& m, const Matrix3D<double>& A,
-                               const std::vector<SL::SymOp>& ops, double tol)
-{
-    SL::Fold f = FoldMesh(m, A, ops, tol);
-    rvec3vec_t pts(f.Reps());
-    rvec_t     w(f.Reps());
-    for (size_t r = 0; r < f.Reps(); ++r)
-    {
-        pts[r] = m.Points()[f.repRaw[r]];            // the representative keeps its ORIGINAL Cartesian point
-        double s = 0.0;
-        for (auto [mi, o] : f.members[r]) s += m.Weights()[mi];
-        w[r] = s;                                    // summed member weights: exact for a symmetric integrand
-    }
-    return qcMesh::Mesh(std::move(pts), std::move(w));
-}
-
-std::vector<int> UnmatchedCounts(const qcMesh::Mesh& m, const Matrix3D<double>& A,
-                                        const std::vector<SL::SymOp>& ops, double tol)
-{
-    return SL::CountUnmappedPeriodic(Fractional(m, A), ops, tol);
-}
-
 qcMesh::Mesh MakeInvariant(const qcMesh::Mesh& m, const Matrix3D<double>& A, const Symmetry::StructureSymmetry& group, double tol)
 {
     std::vector<double> weights(m.size());
@@ -67,13 +38,6 @@ qcMesh::Mesh MakeInvariant(const qcMesh::Mesh& m, const Matrix3D<double>& A, con
     for (size_t i=0; i<all.points.size(); ++i) {pts[i]=A*all.points[i]; w[i]=all.weights[i];}
     return qcMesh::Mesh(std::move(pts), std::move(w));
 }
-
-SL::Fold FoldMesh(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol)
-    {return FoldMesh(m, sg.CellMatrix(), sg.Ops(), tol);}
-qcMesh::Mesh Symmetrize(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol)
-    {return Symmetrize(m, sg.CellMatrix(), sg.Ops(), tol);}
-std::vector<int> UnmatchedCounts(const qcMesh::Mesh& m, const SL::SpaceGroup& sg, double tol)
-    {return UnmatchedCounts(m, sg.CellMatrix(), sg.Ops(), tol);}
 
 //-----------------------------------------------------------------------------------------------
 //  MakeInvariantAngularMesh (§6a W2): generic-orbit invariant angular quadrature.
@@ -464,9 +428,8 @@ static std::vector<std::vector<size_t>> StabilizerPermutations(const rvec3vec_t&
                                                               const char* who)
 {
     const size_t nA=dirs.size();
-    std::vector<rvec3_t> d(nA);
-    for (size_t j=0; j<nA; j++) d[j]=dirs[j];
-    const SL::PointIndex index(d, tol);   // holds d by reference: declared after it
+    Symmetry::PointIndex index(tol);
+    for (size_t j=0; j<nA; j++) index.Add(dirs[j]);
     std::vector<std::vector<size_t>> perm(stab.size(), std::vector<size_t>(nA));
     for (size_t k=0; k<stab.size(); k++)
         for (size_t j=0; j<nA; j++)

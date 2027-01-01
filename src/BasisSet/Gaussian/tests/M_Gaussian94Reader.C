@@ -24,6 +24,9 @@ import qchem.BasisSet.Gaussian.ExponentSets;    // SameExponentSet / ExponentSet
 import qchem.BasisSet.Gaussian.Point.Factory;   // FactoryFromFile -- the orbital bases end to end
 import qchem.BasisSet.Gaussian.Point.BasisFiles; // BasisNames / BasisFileOfName / BasisFileChecksum (D-BASIS-REGISTRY)
 import qchem.BasisSet;
+import qchem.BasisSet.AoLMultipletSource;        // GetAoLMultiplets: an SP contraction is two multiplets
+import qchem.Symmetry.Molecule.OperationRep;      // BuildOperationRep
+import qchem.Symmetry.Molecule.LMultipletRep;     // nComponents, L, Names of a multiplet
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.Structure;
 import qchem.Types;
@@ -111,6 +114,44 @@ TEST(Gaussian94Reader, ReadContractionsKeepsEachLOfASharedExponent)
     ASSERT_EQ(sh.size(), 2u) << "the s and the p are two blocks";
     EXPECT_EQ(sh[0].Ls, std::vector<int>{0});
     EXPECT_EQ(sh[1].Ls, std::vector<int>{1});
+}
+
+// AN SP CONTRACTION IS TWO MULTIPLETS.  Its s and p functions share one radial, and both extractors handed them over as ONE multiplet of
+// l = 0, so whoever asks for the l of a function (a routing degree, a manifold, a label) read s for a p.  The fit files A1_*, A2_* have such
+// sets.  The two must also differ in type, or an operation would send the one onto the other: the rotation test at the end sees that.
+TEST(Gaussian94Reader, AnSPContractionIsAnSAndAPMultiplet)
+{
+    const ScratchFile file("qchem_UT_Gaussian94Reader_H_SP", "header\n!\nBASIS=\"UT: an SP contraction\"\n H   0\n SP   1  1.00\n      1.0   1.0   1.0\n****\n");
+    Molecule h2;
+    h2.Insert(Site{1, rvec3_t(0,0, 0.7)});
+    h2.Insert(Site{1, rvec3_t(0,0,-0.7)});
+    using BasisSet::Gaussian::Angular;
+    for (Angular angular : {Angular::Cartesian, Angular::Spherical})
+    {
+        SCOPED_TRACE(angular==Angular::Cartesian ? "Cartesian" : "spherical");
+        std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::FactoryFromFile(file.string(), &h2, BasisSet::Gaussian::Engine::MnD, angular));
+        const BasisSet::AoLMultipletSource* src=nullptr;
+        for (auto b : bs->Iterate<BasisSet::Real_OIBS>()) src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b);
+        ASSERT_TRUE(src);
+        const auto sets=src->GetAoLMultiplets();
+        ASSERT_EQ(sets.size(), 4u) << "an s and a p on each atom";
+        for (size_t i=0;i<4;i++)
+        {
+            EXPECT_EQ(sets[i].rep->L(), int(i%2));
+            EXPECT_EQ(sets[i].nComponents(), i%2 ? 3u : 1u);
+            EXPECT_EQ(sets[i].offset, i/2*4+i%2);
+            EXPECT_EQ(sets[i].lMultipletType==sets[0].lMultipletType, i%2==0) << "set " << i;
+        }
+        // The mirror z -> -z exchanges the atoms: s goes to s, pz to -pz, px and py to themselves.
+        const rmat_t M=Symmetry::Molecule::BuildOperationRep(sets, rmat3_t(1.0,0,0, 0,1.0,0, 0,0,-1.0), rvec3_t(0,0,0), 1e-6);
+        ASSERT_EQ(M.rows(), 8u);
+        const auto names=sets[1].rep->Names();
+        for (size_t to=0;to<8;to++) for (size_t from=0;from<8;from++)
+        {
+            const double sign= from%4>0 && names[from%4-1]=="z" ? -1.0 : 1.0;
+            EXPECT_NEAR(M(to,from), to==(from+4)%8 ? sign : 0.0, 1e-14) << to << " from " << from;
+        }
+    }
 }
 
 // TWO SITES CLOSER THAN 0.01 BOHR EACH KEEP THEIR BASIS (lane S 2026-12-19).  GaussianRF::operator== calls centres within 0.01 bohr the

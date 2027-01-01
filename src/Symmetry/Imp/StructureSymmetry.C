@@ -4,13 +4,13 @@ import std.compat;
 import qchem.Vector3D;   // norm
 import qchem.Blaze;      // eigen
 import qchem.NanMax;     // a NaN miss must not read as zero
-import qchem.Symmetry.Lattice_3D.Fold;   // FoldPoints, MapsMeshOntoItself
+import qchem.Symmetry.PointIndex;
+import qchem.Symmetry.Lattice_3D.Internal.Fold;          // FoldPoints, MapsMeshOntoItself
 import qchem.Symmetry.Lattice_3D.Internal.BZReduction;   // ReduceToIBZ
 
 namespace qchem::Symmetry
 {
 
-// Not in an anonymous namespace: SymmetryRelatedPoints names it as its friend.  No other module sees it.
 class StructureSymmetryImp : public virtual StructureSymmetry
 {
 public:
@@ -41,14 +41,13 @@ public:
     Detected             Only              (const std::vector<rmat3_t>& matrices) const override;
     bool                 Contains          (const SymOp& op) const override;
     std::shared_ptr<const StarGroup> MakeStarGroup() const override {return std::make_shared<const StarGroup>(itsOps);}
+    std::shared_ptr<const SpinPairGroup> MakeSpinPairGroup() const override {return std::make_shared<const SpinPairGroup>(itsOps);}
     Lattice_3D::IBZMesh  IrreducibleKPoints(const ivec3_t& N, const rvec3_t& shift) const override;
     Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> RelatedPoints(const std::vector<rvec3_t>& points, double tol) const override;
     WeightedPoints WithAllImages(const std::vector<rvec3_t>& points, const std::vector<double>& weights, double tol) const override;
     std::string    WhyChanged   (const Representation<double>& functions, const rsmat_t& M, double tol) const override;
 
 private:
-    //! For each operation, how many of \a points it takes to a place where there is none.
-    std::vector<int>     CountMissed(const std::vector<rvec3_t>& points, double tol) const;
     //! The operations \a keep alone, by their numbers.  They need no new search: a subgroup moves the atoms as the group does.
     Detected             Subgroup(const std::vector<size_t>& keep) const;
     //! The operations that \a keeps accepts, by a rule that picks a subgroup of any group.  Throws when it does not.
@@ -286,12 +285,12 @@ Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> StructureSymm
 {
     using O=Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed>;
     if (!(tol>0.0)) throw std::invalid_argument("StructureSymmetry::RelatedPoints: the tolerance must be positive");
-    Lattice_3D::Fold fold= itsPeriodic ? Lattice_3D::FoldPointsPeriodic(points, itsOps, tol) : Lattice_3D::FoldPoints(points, itsOps, tol);
+    Lattice_3D::Fold fold=Lattice_3D::FoldPoints(points, itsOps, tol, itsPeriodic);
     bool complete=true;
     for (size_t s=0; s<fold.Reps(); s++) complete = complete && fold.members[s].size()*fold.stab[s].size()==NumOps();
     if (!complete)
     {
-        const std::vector<int> missed=CountMissed(points, tol);
+        const std::vector<int> missed=Lattice_3D::CountUnmapped(points, itsOps, tol, itsPeriodic);
         for (size_t k=0; k<NumOps(); k++)
             if (missed[k]>0)
             {
@@ -304,85 +303,31 @@ Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> StructureSymm
         os<<"StructureSymmetry::RelatedPoints: every point has its images, but some lie closer together than the tolerance "<<tol<<", so it is not clear which is which";
         throw std::logic_error(os.str());
     }
-    std::vector<char> fixed;
-    if (std::ranges::any_of(itsOps, [](const SymOp& op) {return op.sigma==SpinAction::Flip;}))
-    {
-        if (itsPeriodic) fixed=Lattice_3D::FlipFixedPointsPeriodic(points, itsOps, tol);
-        else for (const rvec3_t& p : points)
-            fixed.push_back(std::ranges::any_of(itsOps, [&](const SymOp& op) {return op.sigma==SpinAction::Flip && norm(op.W*p+op.tau-p)<=tol;}));
-    }
-    return O::Ok(std::shared_ptr<const SymmetryRelatedPoints>(new SymmetryRelatedPoints(std::move(fold), itsOps, itsRotations, std::move(fixed))));
+    std::vector<SymmetryRelatedPoints::Set> sets(fold.Reps());
+    for (size_t s=0; s<sets.size(); s++) sets[s]={std::move(fold.members[s]), std::move(fold.stab[s])};
+    std::vector<SymmetryRelatedPoints::Op> ops;
+    for (size_t k=0; k<NumOps(); k++) ops.push_back({itsRotations[k], itsOps[k].sigma});
+    return O::Ok(std::make_shared<const SymmetryRelatedPoints>(sets, std::move(ops)));
 }
-
-std::vector<int> StructureSymmetryImp::CountMissed(const std::vector<rvec3_t>& points, double tol) const
-{
-    if (itsPeriodic) return Lattice_3D::CountUnmappedPeriodic(points, itsOps, tol);
-    const Lattice_3D::PointIndex index(points, tol);
-    std::vector<int> missed(NumOps(), 0);
-    for (size_t k=0; k<NumOps(); k++) for (const rvec3_t& p : points) if (index.Find(itsOps[k].W*p+itsOps[k].tau)<0) missed[k]++;
-    return missed;
-}
-
-namespace
-{
-
-double Wrap01(double x) {const double r=x-std::floor(x); return r<1.0 ? r : 0.0;}
-
-//! The points of a set that grows, found by their place: buckets of 1/64 or more, wider than twice the tolerance, so a search visits the 27 around a place.  In a crystal the
-//! buckets wrap.  In a molecule two buckets may share a key, which costs a comparison and no more: the distance decides.
-class GrowingPoints
-{
-public:
-    GrowingPoints(double tol, bool periodic) : itsTol(tol), itsPeriodic(periodic) {while (itsNb>1 && 1.0/double(itsNb)<=2.0*tol) itsNb/=2;}
-    int Find(const std::vector<rvec3_t>& pts, const rvec3_t& q) const
-    {
-        const long long bx=Bucket(q.x), by=Bucket(q.y), bz=Bucket(q.z);
-        for (int dx=-1; dx<=1; ++dx)
-        for (int dy=-1; dy<=1; ++dy)
-        for (int dz=-1; dz<=1; ++dz)
-        {
-            const auto it=itsBuckets.find(Key(Beside(bx,dx), Beside(by,dy), Beside(bz,dz)));
-            if (it==itsBuckets.end()) continue;
-            for (int i : it->second)
-            {
-                const double ex=Apart(pts[i].x, q.x), ey=Apart(pts[i].y, q.y), ez=Apart(pts[i].z, q.z);
-                if (ex*ex+ey*ey+ez*ez<=itsTol*itsTol) return i;
-            }
-        }
-        return -1;
-    }
-    void Insert(const rvec3_t& p, int index) {itsBuckets[Key(Bucket(p.x), Bucket(p.y), Bucket(p.z))].push_back(index);}
-private:
-    double    Apart (double a, double b) const {const double d=std::fabs(a-b); return !itsPeriodic || d<=0.5 ? d : 1.0-d;}
-    long long Bucket(double x) const {return itsPeriodic ? (long long)(x*double(itsNb))%itsNb : (long long)std::floor(x*double(itsNb));}
-    long long Beside(long long b, int d) const {return itsPeriodic ? (b+d+itsNb)%itsNb : b+d;}
-    long long Key(long long bx, long long by, long long bz) const {return (bx*itsNb+by)*itsNb+bz;}
-
-    double    itsTol;
-    bool      itsPeriodic;
-    long long itsNb=64;
-    std::unordered_map<long long, std::vector<int>> itsBuckets;
-};
-
-} //anon
 
 WeightedPoints StructureSymmetryImp::WithAllImages(const std::vector<rvec3_t>& points, const std::vector<double>& weights, double tol) const
 {
     if (points.size()!=weights.size())
         throw std::invalid_argument("StructureSymmetry::WithAllImages: "+std::to_string(weights.size())+" weights for "+std::to_string(points.size())+" points");
     if (!(tol>0.0)) throw std::invalid_argument("StructureSymmetry::WithAllImages: the tolerance must be positive");
-    auto home=[&](const rvec3_t& f) {return itsPeriodic ? rvec3_t(Wrap01(f.x), Wrap01(f.y), Wrap01(f.z)) : f;};
+    auto wrap=[](double x) {const double r=x-std::floor(x); return r<1.0 ? r : 0.0;};
+    auto home=[&](const rvec3_t& f) {return itsPeriodic ? rvec3_t(wrap(f.x), wrap(f.y), wrap(f.z)) : f;};
     const double share=1.0/double(NumOps());
     WeightedPoints all;
-    GrowingPoints  index(tol, itsPeriodic);
+    PointIndex     index(tol, itsPeriodic);   // of all.points
     for (size_t i=0; i<points.size(); i++)
     {
         const rvec3_t p=home(points[i]);
         for (const SymOp& op : itsOps)
         {
             const rvec3_t image=home(op.W*p+op.tau);
-            if (const int j=index.Find(all.points, image); j>=0) {all.weights[size_t(j)]+=share*weights[i]; continue;}
-            index.Insert(image, int(all.points.size()));
+            if (const long j=index.Find(image); j>=0) {all.weights[size_t(j)]+=share*weights[i]; continue;}
+            index.Add(image);
             all.points .push_back(image);
             all.weights.push_back(share*weights[i]);
         }

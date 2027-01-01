@@ -11,10 +11,12 @@
 #include <limits>
 #include <map>
 #include <span>
+#include <stdexcept>
+#include <tuple>
 #include <vector>
 import qchem.Symmetry.StarGroup;
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect
-import qchem.Symmetry.Lattice_3D.Fold;         // FoldGVectors: the star count the table must agree with
+import qchem.Symmetry.Lattice_3D.Internal.Fold;         // FoldGVectors: the star count the table must agree with
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
@@ -131,41 +133,70 @@ TEST(StarTable, ADiamondExtinctStarAveragesToZero)
 
 namespace
 {
-//! A raster's voxels as an index space: the gather map x -> M x + τ⊙N on an N³ grid (the PlaneWaveFit raster's rule, M = W on an
-//! isotropic grid), FALSE when a glide is not a whole number of voxels.
-class ToyRaster : public Symmetry::StarIndexSpace
+//! The number of the point of an \a N grid that lies at \f$Wx+\tau\f$, for \f$x\f$ point \a i, from the positions themselves; -1 when no point does.
+int PointAt(const SymOp& g, const ivec3_t& N, const ivec3_t& i)
 {
-public:
-    explicit ToyRaster(int n) : itsN(n), itsKey{"raster", {n,n,n}} {}
-    const Symmetry::StarSpaceKey& Key () const override {return itsKey;}
-    size_t                        Size() const override {return size_t(itsN)*itsN*itsN;}
-    bool Images(const SymOp& g, std::span<int> img, std::span<dcmplx>) const override
+    const rvec3_t r=g.W*rvec3_t(double(i.x)/N.x, double(i.y)/N.y, double(i.z)/N.z)+g.tau;
+    const double at[3]={r.x*N.x, r.y*N.y, r.z*N.z}; const int n[3]={N.x, N.y, N.z};
+    int number=0;
+    for (int a=0;a<3;++a)
     {
-        long t[3]; const double tau[3]={g.tau.x,g.tau.y,g.tau.z};
-        for (int a=0;a<3;++a) {const double v=tau[a]*itsN; t[a]=std::lround(v); if (std::fabs(v-t[a])>1e-9) return false;}
-        for (long x=0;x<itsN;++x) for (long y=0;y<itsN;++y) for (long z=0;z<itsN;++z) img[Lin(x,y,z)]=int(Image(g,t,x,y,z));
-        return true;
+        const double whole=std::round(at[a]);
+        if (std::fabs(at[a]-whole)>1e-9) return -1;
+        number=number*n[a]+((int(whole)%n[a])+n[a])%n[a];
     }
-    size_t Image(const SymOp& g, const long t[3], long x, long y, long z) const
+    return number;
+}
+std::vector<int> ImagesOf(const Symmetry::GridIndexSpace& space, const SymOp& g)
+{
+    std::vector<int> img(space.Size());
+    std::vector<dcmplx> phase(space.Size(), dcmplx(1.0));
+    EXPECT_TRUE(space.Images(g, img, phase));
+    for (const dcmplx& p : phase) EXPECT_EQ(p, dcmplx(1.0));
+    return img;
+}
+}
+
+//! On an isotropic grid W itself moves the points; on a grid with unequal divisions an op may still take the grid onto itself, through another whole-number matrix.
+TEST(GridIndexSpace, EachPointGoesWhereTheOperationTakesIt)
+{
+    const rmat3_t E(1,0,0, 0,1,0, 0,0,1), swapXY(0,1,0, 1,0,0, 0,0,1), c3hex(0,-1,0, 1,-1,0, 0,0,1), shear(1,1,0, 0,1,0, 0,0,1);
+    const rvec3_t none(0,0,0);
+    for (const auto& [W, tau, N] : {std::tuple{E, none, ivec3_t(5,7,9)}, {swapXY, none, ivec3_t(15,15,15)}, {swapXY, rvec3_t(0,0,0.75), ivec3_t(6,6,4)},
+                                    {c3hex, none, ivec3_t(9,9,5)}, {c3hex, rvec3_t(1./3,2./3,-0.2), ivec3_t(9,9,5)}, {shear, none, ivec3_t(8,4,3)}, {shear, rvec3_t(0.125,-1.25,0), ivec3_t(8,4,3)}})
     {
-        auto wrap=[&](long i){return ((i%itsN)+itsN)%itsN;};
-        const long p[3]={x,y,z};
-        long r[3];
-        for (int a=0;a<3;++a) {double v=double(t[a]); for (int b=0;b<3;++b) v+=g.W(a,b)*double(p[b]); r[a]=wrap(std::lround(v));}
-        return Lin(r[0],r[1],r[2]);
+        const Symmetry::GridIndexSpace space(N);
+        ASSERT_EQ(space.Size(), size_t(N.x)*N.y*N.z);
+        const SymOp g{W, tau}, turn{W, none};
+        const std::vector<int> img=ImagesOf(space, g), rotated=space.Rotated(g);
+        int i=0;
+        for (int x=0;x<N.x;++x) for (int y=0;y<N.y;++y) for (int z=0;z<N.z;++z, ++i)
+        {
+            ASSERT_EQ(img[i], PointAt(g, N, ivec3_t(x,y,z))) << i << " of " << N.x << "x" << N.y << "x" << N.z;
+            ASSERT_EQ(rotated[i], PointAt(turn, N, ivec3_t(x,y,z))) << "without the translation: " << i;
+        }
     }
-    size_t Lin(long x, long y, long z) const {return (size_t(x)*itsN+y)*itsN+z;}
-private:
-    int itsN;
-    Symmetry::StarSpaceKey itsKey;
-};
+}
+
+TEST(GridIndexSpace, WhatTakesTheGridOffItselfIsRefused)
+{
+    const SymOp swapXY{rmat3_t(0,1,0, 1,0,0, 0,0,1), {}}, c3hex{rmat3_t(0,-1,0, 1,-1,0, 0,0,1), {}}, glide{rmat3_t(1,0,0, 0,1,0, 0,0,1), {0.25,0,0}};
+    std::vector<dcmplx> phase(300);
+    auto images=[&](const ivec3_t& N, const SymOp& g) {const Symmetry::GridIndexSpace s(N); std::vector<int> img(s.Size()); return s.Images(g, img, phase);};
+    EXPECT_THROW((void)images({6,4,6}, swapXY), std::logic_error);
+    EXPECT_THROW((void)images({9,6,5}, c3hex),  std::logic_error);
+    EXPECT_THROW((void)Symmetry::GridIndexSpace({6,4,6}).Rotated(swapXY), std::logic_error);
+    EXPECT_FALSE(images({6,4,6}, glide)) << "a step and a half";
+    EXPECT_TRUE (images({8,4,6}, glide));
+    EXPECT_THROW(Symmetry::GridIndexSpace({6,0,6}), std::invalid_argument);
+    EXPECT_FALSE(Symmetry::GridIndexSpace({6,4,5}).Key()==Symmetry::GridIndexSpace({6,5,4}).Key()) << "as many points, another grid";
 }
 
 TEST(StarTable, TheVoxelMeanEqualsThePerOpGatherToRoundoff)
 {
     for (const auto& [name, ops] : {std::pair{"O_h", CubicOh()}, std::pair{"Fd-3m", DiamondFd3m()}})
     {
-        const ToyRaster r(8);                                   // τ⊙N = 2 voxels: diamond's glide is a whole number of voxels
+        const Symmetry::GridIndexSpace r({8,8,8});                                   // τ⊙N = 2 voxels: diamond's glide is a whole number of voxels
         std::vector<double> rho(r.Size());
         double scale=0.0;
         for (double& v : rho) {v=Rnd(); scale=qchem::NanMax(scale, std::fabs(v));}
@@ -176,23 +207,18 @@ TEST(StarTable, TheVoxelMeanEqualsThePerOpGatherToRoundoff)
         std::vector<double> v=rho;
         t->Average(std::span<double>(v));
         double worst=0.0;
-        for (long x=0;x<8;++x) for (long y=0;y<8;++y) for (long z=0;z<8;++z)
+        for (int x=0;x<8;++x) for (int y=0;y<8;++y) for (int z=0;z<8;++z)
         {
             double want=0.0;
-            for (const SymOp& g : ops)
-            {
-                const double tau[3]={g.tau.x, g.tau.y, g.tau.z};
-                long tt[3]; for (int a=0;a<3;++a) tt[a]=std::lround(tau[a]*8.0);
-                want+=rho[r.Image(g,tt,x,y,z)];
-            }
+            for (const SymOp& g : ops) want+=rho[size_t(PointAt(g, {8,8,8}, {x,y,z}))];
             want/=double(ops.size());
-            worst=qchem::NanMax(worst, std::fabs(v[r.Lin(x,y,z)]-want));
+            worst=qchem::NanMax(worst, std::fabs(v[size_t((x*8+y)*8+z)]-want));
         }
         EXPECT_LE(worst, Tol(ops.size(), scale)) << name << ": the voxel mean and the per-op gather are two averages";
     }
     // N = 6: the 1/4 glide is 1.5 voxels, no permutation -- no table (the per-op route's FFT shift is the exact one).
-    EXPECT_FALSE(StarGroup(DiamondFd3m()).StarsOf(ToyRaster(6)));
-    EXPECT_TRUE (StarGroup(CubicOh()).StarsOf(ToyRaster(6))) << "a symmorphic group permutes any isotropic grid";
+    EXPECT_FALSE(StarGroup(DiamondFd3m()).StarsOf(Symmetry::GridIndexSpace({6,6,6})));
+    EXPECT_TRUE (StarGroup(CubicOh()).StarsOf(Symmetry::GridIndexSpace({6,6,6}))) << "a symmorphic group permutes any isotropic grid";
 }
 
 TEST(StarTable, NoTableForWhatItCannotServe)

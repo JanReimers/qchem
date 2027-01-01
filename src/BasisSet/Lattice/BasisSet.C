@@ -73,7 +73,7 @@ enum class Type { PW };
 //! \param lat   the lattice: its cell and its k-mesh.
 //! \param Ecut  the plane-wave cutoff (Ha).
 //! \param siteSpins a MAGNETIC decoration (+1/-1/0 per site) to IMPOSE as a Shubnikov group on the Γ block, by the
-//!   (D↑, D↓) pair projection (\c Symmetry::ProjectSpinPair over the block's representation, OpenWork §2 PW-5); {} = a free run.  Γ-only.
+//!   (D↑, D↓) pair projection (\c Symmetry::SpinPairGroup over the block's representation, OpenWork §2 PW-5); {} = a free run.  Γ-only.
 //! \param rasterGrids the point's r-grid registry (GridOwnershipDesign S3b), DEMANDED (null throws): the set's density and Vxc fits take
 //!   the r-grid object on their rasters from it, so a run's fits on one ball share one.  A caller that is its own point makes one.
 Complex_BS* Factory(Type type, const ::qchem::Lattice_3D& lat, double Ecut, std::shared_ptr<qcMesh::RasterGridRegistry> rasterGrids,

@@ -9,7 +9,7 @@
 #include <random>
 #include <stdexcept>
 #include <vector>
-import qchem.Symmetry.Imposition;   // SymmetryImposition, ProjectSpinPair, Representation (re-exported)
+import qchem.Symmetry.SpinPairGroup;   // and Representation (re-exported)
 import qchem.Blaze;
 import qchem.Types;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
@@ -69,12 +69,6 @@ mat_t<dcmplx> DenseOf(const MonomialRepresentation::Monomial& m)
     for (size_t i=0;i<n;i++) M(m.perm[i],i)=m.phase[i];
     return M;
 }
-struct TestImposition : public SymmetryImposition
-{
-    std::vector<SymOp> pair;
-    const std::vector<SymOp>& SpinPairOps() const override {return pair;}
-    std::shared_ptr<const StarGroup> DensityGroup() const override {return nullptr;}
-};
 }
 
 //! Tr(AdjointImage(g,X)·O) = Tr(X·Image(g,O)) on a NON-unitary M (the overlap-metric case); a swapped convention breaks it.
@@ -111,6 +105,13 @@ TEST(Representation, AMonomialAgreesWithItsDenseForm)
     EXPECT_LT(MaxAbs(mono.Image(g,O)-dense.Image(g,O)), 1e-14);
     EXPECT_LT(MaxAbs(mono.AdjointImage(g,X)-dense.AdjointImage(g,X)), 1e-14);
     EXPECT_LT(std::abs(Trace(mono.AdjointImage(g,X)*mat_t<dcmplx>(O))-Trace(mat_t<dcmplx>(X)*mono.Image(g,O))), 1e-12);
+    // The image added to a sum, which is what an average over a group asks for: both forms, on a sum that already holds something.
+    const mat_t<dcmplx> before=RandomC(n,9), want=before+dense.AdjointImage(g,X);
+    mat_t<dcmplx> sumMono(before), sumDense(before);
+    mono .AddAdjointImage(g,X,sumMono);
+    dense.AddAdjointImage(g,X,sumDense);
+    EXPECT_LT(MaxAbs(sumMono -want), 1e-14);
+    EXPECT_LT(MaxAbs(sumDense-want), 1e-14);
     EXPECT_THROW((void)mono.AdjointImage(Op(I3),X), std::logic_error);
 }
 
@@ -139,7 +140,7 @@ TEST(Representation, IdentityAnswersOnItsStabiliserAndRefusesTheRest)
 }
 
 //! The projector over {E, F} (F a spin flip, M_F a phased permutation with F² = E): idempotent, charge-conserving, and the
-//! projected channels related by the flip, D↓ = M_F D↑ M_F†.  A run without a spin-pair group is left bitwise alone.
+//! projected channels related by the flip, D↓ = M_F D↑ M_F†.
 TEST(Representation, TheSpinPairProjectorIsAChargeConservingProjectorThatRelatesTheChannels)
 {
     const size_t n=4;
@@ -147,22 +148,21 @@ TEST(Representation, TheSpinPairProjectorIsAChargeConservingProjectorThatRelates
     MonomialRepresentation::Monomial mE{{0,1,2,3}, cvec_t(n,dcmplx(1))}, mF{{1,0,3,2}, cvec_t(n,dcmplx(1))};
     mF.phase[2]=dcmplx(-1); mF.phase[3]=dcmplx(-1);   // F² = E still
     TableMonomial rep; rep.table={{E,mE},{F,mF}};
-    TestImposition imp; imp.pair={E,F};
+    const SpinPairGroup pairs({E,F});
+    EXPECT_EQ(pairs.size(), 2u);
 
     hmat_t<dcmplx> Du=RandomHermitian(n,7), Dd=RandomHermitian(n,8);
     const double N0=std::real(Trace(mat_t<dcmplx>(Du))+Trace(mat_t<dcmplx>(Dd)));
-    ProjectSpinPair(imp, rep, Du, Dd);
+    pairs.Average(rep, Du, Dd);
     EXPECT_NEAR(std::real(Trace(mat_t<dcmplx>(Du))+Trace(mat_t<dcmplx>(Dd))), N0, 1e-13);
     EXPECT_LT(MaxAbs(mat_t<dcmplx>(Dd)-rep.AdjointImage(F,Du)), 1e-14) << "the flip relates the projected channels";
     const hmat_t<dcmplx> Pu=Du, Pd=Dd;
-    ProjectSpinPair(imp, rep, Du, Dd);
+    pairs.Average(rep, Du, Dd);
     EXPECT_LT(MaxAbs(mat_t<dcmplx>(Du)-mat_t<dcmplx>(Pu)), 1e-14) << "projecting twice changes nothing";
     EXPECT_LT(MaxAbs(mat_t<dcmplx>(Dd)-mat_t<dcmplx>(Pd)), 1e-14);
 
-    TestImposition none;
-    hmat_t<dcmplx> Fu=RandomHermitian(n,9), Fd=RandomHermitian(n,10);
-    const hmat_t<dcmplx> Qu=Fu, Qd=Fd;
-    ProjectSpinPair(none, rep, Fu, Fd);
-    EXPECT_EQ(MaxAbs(mat_t<dcmplx>(Fu)-mat_t<dcmplx>(Qu)), 0.0);
-    EXPECT_EQ(MaxAbs(mat_t<dcmplx>(Fd)-mat_t<dcmplx>(Qd)), 0.0);
+    hmat_t<dcmplx> small=RandomHermitian(n-1,9);
+    try {pairs.Average(rep, Du, small); ADD_FAILURE() << "matrices of different sizes were averaged";}
+    catch (const std::invalid_argument& e) {const std::string why=e.what(); EXPECT_TRUE(why.contains("4 rows") && why.contains("down 3")) << why;}
+    EXPECT_THROW(SpinPairGroup({}), std::invalid_argument);
 }

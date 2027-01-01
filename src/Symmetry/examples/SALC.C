@@ -1,7 +1,6 @@
 // Water with seven functions, sorted into the irreps of C2v.
 import std;
 import qchem.Symmetry.Molecule.SALC;
-import qchem.Symmetry.Molecule.CartesianRep;
 using namespace qchem;
 using namespace qchem::Symmetry::Molecule;
 
@@ -10,8 +9,8 @@ int main()
     const rvec3_t O(0,0,0.2217), H1(0,1.4309,-0.8867), H2(0,-1.4309,-0.8867);                      // bohr
     const std::vector<SymPoint> water{{8,O}, {1,H1}, {1,H2}};
 
-    const auto s = std::make_shared<CartesianLMultipletRep>(std::vector<IVec3>{{0,0,0}});
-    const auto p = std::make_shared<CartesianLMultipletRep>(std::vector<IVec3>{{1,0,0},{0,1,0},{0,0,1}});
+    const lrep_t s = CartesianRepFactory({{0,0,0}});
+    const lrep_t p = CartesianRepFactory({{1,0,0},{0,1,0},{0,0,1}});
     const std::vector<AoLMultiplet> basis
     {
         {.lMultipletType=0, .center=O,  .norm={1.0},         .offset=0, .rep=s, .exponents={}, .coefficients={}},    // O 1s

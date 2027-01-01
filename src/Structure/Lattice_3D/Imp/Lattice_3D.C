@@ -55,7 +55,7 @@ const Symmetry::Lattice_3D::SpaceGroup& Lattice_3D::GetSpaceGroup(std::optional<
     return *sg;
 }
 
-std::vector<Symmetry::Lattice_3D::SymOp> Lattice_3D::ShubnikovOps(const std::vector<int>& spins,
+std::vector<Symmetry::SymOp> Lattice_3D::ShubnikovOps(const std::vector<int>& spins,
                                                                   std::optional<double> tolLength) const
 {
     const double tol=tolLength.value_or(itsSymmetryTol);

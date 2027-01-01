@@ -39,7 +39,7 @@ TEST(DZVP_H2O, HF_Imp_Pol_eqFree)   { CheckWaterHF(SpinGroup::Polarized); }
 
 // SPHERICAL SALC end-to-end (OpenWork A, S3a-S5): the in-house MnD-spherical basis (real solid harmonics;
 // water/dzvp carries the O d LMultiplet, so the harmonic path is genuinely exercised) symmetry-adapted must
-// equal the un-adapted spherical run.  This drives ExtractAoLMultiplets(SphData) + SphericalLMultipletRep through the
+// equal the un-adapted spherical run.  This drives ExtractAoLMultiplets(SphData) and its SphericalRepFactory through the
 // SALC pipeline and the SymmetryAdapt SphData dispatch.  We assert only adapted == un-adapted (the SALC
 // invariant); the spherical absolute energy differs from Cartesian by the dropped d s-contaminant (see
 // DZVP_H2O.Sph_Xalpha_MatchesPySCF), so we bound it loosely for physical sanity.

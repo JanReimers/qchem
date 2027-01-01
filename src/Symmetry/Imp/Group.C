@@ -8,6 +8,17 @@ using Mat=Matrix3D<double>;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 //  Small geometry
+struct Group::Form
+{
+    enum class Kind { Finite, Crystal, Stabiliser };
+    Kind                 kind;
+    std::vector<SymOp>   ops;        //!< Finite: every element; Crystal: one rep per coset of the lattice
+    Matrix3D<double>     lattice;    //!< Crystal: columns = the FULL translation lattice
+    rvec3_t              centre;     //!< Stabiliser: a point of the fixed subspace
+    std::vector<rvec3_t> directions; //!< Stabiliser: 0 (a point) or 1 (a line) unit direction
+    GroupTolerance       tol;
+};
+
 namespace
 {
 double  Norm  (const rvec3_t& v) {return std::sqrt(v*v);}
@@ -388,7 +399,7 @@ private:
 
 //! Two pointwise stabilisers meet in the stabiliser of the affine hull of both subspaces: a point -> O(3), a line -> C∞v, a
 //! plane -> {E, its mirror}, the whole space -> {E}.
-GroupPtr IntersectStabilisers(const Group::Form& a, const Group::Form& b, const GroupTolerance& tol)
+GroupPtr IntersectStabilisers(const rvec3_t& ca, const std::vector<rvec3_t>& da, const rvec3_t& cb, const std::vector<rvec3_t>& db, const GroupTolerance& tol)
 {
     std::vector<rvec3_t> basis;
     auto addDirection=[&](rvec3_t v, double cut)
@@ -397,36 +408,36 @@ GroupPtr IntersectStabilisers(const Group::Form& a, const Group::Form& b, const 
         const double len=Norm(v);
         if (len>cut) basis.push_back(v/len);
     };
-    for (const rvec3_t& d:a.directions) addDirection(d, tol.angle);
-    for (const rvec3_t& d:b.directions) addDirection(d, tol.angle);
+    for (const rvec3_t& d:da) addDirection(d, tol.angle);
+    for (const rvec3_t& d:db) addDirection(d, tol.angle);
     {
         // the offset between the two subspaces, less its components along their directions, measured as a length
-        rvec3_t v=b.centre-a.centre;
+        rvec3_t v=cb-ca;
         for (const rvec3_t& e:basis) v=v-(v*e)*e;
         const double len=Norm(v);
         if (len>tol.length) basis.push_back(v/len);
     }
     switch (basis.size())
     {
-    case 0:  return std::make_shared<StabiliserRealization>(a.centre, std::vector<rvec3_t>{}, tol);
-    case 1:  return std::make_shared<StabiliserRealization>(a.centre, std::vector<rvec3_t>{basis[0]}, tol);
+    case 0:  return std::make_shared<StabiliserRealization>(ca, std::vector<rvec3_t>{}, tol);
+    case 1:  return std::make_shared<StabiliserRealization>(ca, std::vector<rvec3_t>{basis[0]}, tol);
     case 2:
     {
         const rvec3_t m=Cross(basis[0], basis[1]);
-        return std::make_shared<FiniteRealization>(std::vector<SymOp>{Mirror(a.centre, m/Norm(m))}, tol);
+        return std::make_shared<FiniteRealization>(std::vector<SymOp>{Mirror(ca, m/Norm(m))}, tol);
     }
     default: return std::make_shared<FiniteRealization>(std::vector<SymOp>{}, tol);
     }
 }
 
-//! The elements of the crystal \a cr that fix the point \a c (its site stabiliser, SpaceGroup::SiteStabilizer's answer): a coset
+//! The elements of a crystal that fix the point \a c (its site stabiliser, SpaceGroup::SiteStabilizer's answer): a coset
 //! {R|t} holds one iff c - R c - t is a lattice vector, and the element is then {R | c - R c}.
-std::vector<SymOp> SiteStabiliser(const Group::Form& cr, const rvec3_t& c, const GroupTolerance& tol)
+std::vector<SymOp> SiteStabiliser(const std::vector<SymOp>& cosets, const Mat& lattice, const rvec3_t& c, const GroupTolerance& tol)
 {
-    const Mat Ai=Invert(cr.lattice);
+    const Mat Ai=Invert(lattice);
     std::vector<SymOp> out;
-    for (const SymOp& g:cr.ops)
-        if (InLattice(c-g.W*c-g.tau, cr.lattice, Ai, tol.length)) out.push_back({g.W, c-g.W*c, g.sigma});
+    for (const SymOp& g:cosets)
+        if (InLattice(c-g.W*c-g.tau, lattice, Ai, tol.length)) out.push_back({g.W, c-g.W*c, g.sigma});
     return out;
 }
 
@@ -487,12 +498,12 @@ Outcome<GroupPtr,std::string> Group::Intersect(const Group& o) const
     if (a.kind==Form::Kind::Finite) return R::Ok(std::make_shared<FiniteRealization>(filter(a.ops, o), tol));
     if (b.kind==Form::Kind::Finite) return R::Ok(std::make_shared<FiniteRealization>(filter(b.ops, *this), tol));
     // Two continuous stabilisers: the closed table.
-    if (a.kind==Form::Kind::Stabiliser && b.kind==Form::Kind::Stabiliser) return R::Ok(IntersectStabilisers(a, b, tol));
+    if (a.kind==Form::Kind::Stabiliser && b.kind==Form::Kind::Stabiliser) return R::Ok(IntersectStabilisers(a.centre, a.directions, b.centre, b.directions, tol));
     // A crystal and a stabiliser: the crystal's site stabiliser at the stabiliser's point (finite), filtered by the stabiliser.
     if (a.kind==Form::Kind::Crystal && b.kind==Form::Kind::Stabiliser)
-        return R::Ok(std::make_shared<FiniteRealization>(filter(SiteStabiliser(a, b.centre, tol), o), tol));
+        return R::Ok(std::make_shared<FiniteRealization>(filter(SiteStabiliser(a.ops, a.lattice, b.centre, tol), o), tol));
     if (b.kind==Form::Kind::Crystal && a.kind==Form::Kind::Stabiliser)
-        return R::Ok(std::make_shared<FiniteRealization>(filter(SiteStabiliser(b, a.centre, tol), *this), tol));
+        return R::Ok(std::make_shared<FiniteRealization>(filter(SiteStabiliser(b.ops, b.lattice, a.centre, tol), *this), tol));
     // Two crystals: the common sublattice L = L_a ∩ L_b (exact), then b's elements modulo L, filtered by a.
     const auto L=LatticeIntersection(a.lattice, b.lattice, tol.length);
     if (!L) return R::Fail("the two crystals' lattices have no common sublattice with denominators up to "
@@ -566,6 +577,30 @@ Outcome<GroupPtr,std::string> DetectedCrystalGroup(const std::vector<SymOp>& fra
 GroupPtr CrystalGroup(const std::vector<SymOp>& fractionalOps, const Matrix3D<double>& A, const GroupTolerance& tol)
 {
     return std::make_shared<CrystalRealization>(A, ToCartesian(fractionalOps, A), tol);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+//  Closure: the property every star-average assumes
+bool IsClosedGroup(const std::vector<SymOp>& ops, double tol)
+{
+    for (const auto& p : ops)
+    for (const auto& q : ops)
+    {
+        const SymOp prod=Compose(p, q);
+        bool found=false;
+        for (const auto& r : ops) if (SameModLattice(prod, r, tol, tol)) {found=true; break;}
+        if (!found) return false;
+    }
+    return true;
+}
+
+void RequireClosedGroup(const std::vector<SymOp>& ops, const char* who, double tol)
+{
+    if (ops.empty() || IsClosedGroup(ops, tol)) return;
+    throw std::runtime_error(std::string(who)+": the op set being IMPOSED is not closed under composition "
+        "-- it is not a group, so the star-average built from it is not a projector and it will corrupt the "
+        "density silently.  Every translation of a cell that holds several primitive cells must be in the set (a set with "
+        "one per linear part does not close), and a stated subgroup must be a group.");
 }
 
 } //namespace
