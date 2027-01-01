@@ -839,6 +839,8 @@ Built as designed, in the two steps of F11.  What the design did not say or had 
   With the whole group there is no such check before R7, and the MinimumCheck row of the run says so.
 - **Rounded coordinates.**  The whole group is sorted with its exact operations, which may miss an atom by twice the tolerance.
 - **Forces came free**, as read from the code: NH₃ and CH₄ equal the free run, and CH₄ the slope of the energy.  GDM runs too.
+- **One planted error is quieter than F10 says.**  "Up: one partner gets all the electrons" leaves the energy and the levels right here, because the Fock matrix on the way down is the mean over the partners.  The forces, the density at a point and the two fixed-density tests catch it.
+- **The density at a point belongs to the molecule's density class.**  A first version asked every block whose irrep has more than one partner, and a crystal's k block counts its star there.
 - Measured: whole group = free run within 1e-8 Ha, and every level within 1e-5 Ha, for NH₃, CH₄, B(OH)₃, C₂H₂ and the O₂ triplet.
 
 ---
