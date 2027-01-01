@@ -24,16 +24,16 @@ InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const qcMesh
         throw std::invalid_argument("MakeMesh(Molecule, group): the radial-only set exists only on an atom (doc/Pins.md pin 30)");
 
     // THE GEOMETRY IS THE MAKER'S (V-MESH-FACTORY): the group's operations are exact only to its search, and are taken again from these atoms.
-    std::vector<Symmetry::Molecule::SymPoint> pts;
-    for (const Site& s : mol.Sites()) pts.push_back({s.Z, s.R});
-    const auto found=Symmetry::Molecule::SymmetryAxes::Detect(pts, group);
+    std::vector<rvec3_t> Rv; std::vector<int> Z;
+    for (const Site& s : mol.Sites()) {Rv.push_back(s.R); Z.push_back(s.Z);}
+    const auto found=Symmetry::Molecule::SymmetryAxes::Detect(Z, Rv, group);
     if (!found)
         throw std::invalid_argument("MakeMesh(Molecule, "+std::to_string(group.NumOps())+" ops): a mesh invariant under this group is not built: "+found.Error()
                                     +".  The molecular mesh is built for groups of D2h type, the abelian subgroup the SALC blocking uses "
                                     "(OOD-SOLID V-FOLD-NEUTRAL; the full point group is its follow-up)");
     const Symmetry::Molecule::SymmetryAxes&      axes =*found;
     const Symmetry::SymmetryRelatedAtoms&        atoms=*axes.Symmetry();
-    const rvec3_t                                centre=Symmetry::Molecule::Centroid(pts);
+    const rvec3_t                                centre=axes.Centre();
     MolecularOrbitBuild sym;
     sym.frame=axes.Axes();
 
@@ -71,8 +71,6 @@ InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const qcMesh
         throw std::invalid_argument("MakeMesh(Molecule, group): the geometry does not carry this point group to the precision an invariant mesh needs: "
                                     "an atom misses its image by "+o.str());
     }
-    std::vector<rvec3_t> Rv; std::vector<int> Z;
-    for (const auto& p : pts) { Rv.push_back(p.r); Z.push_back(p.species); }
     sym.stab.assign(natom, {});
     for (size_t a=0; a<natom; a++)
     {
@@ -148,7 +146,7 @@ InvariantMolecularBuild InvariantMolecularMesh(const Molecule& mol, const qcMesh
         qchem::report::Set("frame", fs.str());   // rows of the matrix whose columns are the frame axes
     }
     if (density.SameOperations(group)) return {std::move(m), points.TakeValue(), axes.Symmetry()};
-    const auto part=Symmetry::Molecule::SymmetryAxes::Detect(pts, density);
+    const auto part=Symmetry::Molecule::SymmetryAxes::Detect(Z, Rv, density);
     if (!part) throw std::invalid_argument("MakeFoldedMesh(Molecule): the density's group: "+part.Error());
     auto sorted=part->Symmetry()->RelatedPoints(compressed, kMeshMatchTol);
     if (!sorted) throw std::invalid_argument("MakeFoldedMesh(Molecule): the density's group is no part of the mesh's: "+sorted.Error().message);

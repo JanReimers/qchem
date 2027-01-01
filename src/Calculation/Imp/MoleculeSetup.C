@@ -11,6 +11,7 @@ import qchem.XCRhoPolicy;     // ReportXCRho: the XC ρ-axis decision
 import qchem.ChargeDensity.AtomicDensity;   // HasAtomicDensity: the SAD seed's coverage
 import qchem.SetupDecisions;  // the structure-neutral decisions (spin channels, seed, accelerator, Vxc admission), shared with SolidSetup
 import qchem.BasisSet.Gaussian.Point.Factory; // Angular (the Coulomb route's size prediction)
+import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // DetectSortingGroup
 import qchem.BasisSet.Gaussian.Point.BasisFiles; // BasisFileOfName: the basis name's file, for the coverage pre-flight
 import qchem.BasisCoverage;   // RequireBasisCovers, BasisCovers, ElementsOf: a basis lacking an element is refused before anything is built
 import qchem.PPBasisCorePolicy;   // ReportPPBasisCoreMismatch: a basis describing the core its PP removed (WARN)
@@ -25,7 +26,7 @@ import qchem.Reporting;            // report::json: the candidates' detail
 import qchem.MeshFactory;   // StructureMeshMaker<S>: each geometry point's mesh maker, typed where S is known (V-MESH-FACTORY)
 import qchem.StatedOccupationPolicy;   // policy StatedOccupations: a stated per-irrep fill
 import qchem.Symmetry.Molecule.SymmetryAxes;   // how far the atoms are from that group
-import qchem.Symmetry.Molecule.AbelianGroup;   // BuildAbelianGroup: its D2h-type subgroup, the ops the mesh is made invariant under
+import qchem.Symmetry.Molecule.SortingGroup;   // its D2h-type subgroup, the ops the mesh is made invariant under
 
 namespace qchem
 {
@@ -374,21 +375,35 @@ template <class S> static auto TypedPointBuilder(std::shared_ptr<const S> ref)
 MoleculeSetup::Point MoleculeSetup::MakePoint() const
 {
     Point p=itsPointBuilder(nullptr, pp ? &*pp : nullptr);
-    p.meshSymmetry=MeshSymmetryAt(*p.structure, /*report*/false);
+    p.imposedGroup=itsImposedGroup;
+    p.meshSymmetry=MeshSymmetryAt(p, /*report*/false);
     return p;
 }
 MoleculeSetup::Point MoleculeSetup::MakePoint(const std::vector<rvec3_t>& R) const
 {
     Point p=itsPointBuilder(&R, pp ? &*pp : nullptr);
-    p.meshSymmetry=MeshSymmetryAt(*p.structure, /*report*/false);
+    if (itsImposedGroup) p.imposedGroup=ImposedGroupAt(*p.structure);
+    p.meshSymmetry=MeshSymmetryAt(p, /*report*/false);
     return p;
 }
 
-//! The run's STATED abelian subgroup as the symmetry library takes it (none when unstated).
-static std::optional<Symmetry::Molecule::AbelianChoice> StatedAbelianChoice(const RunOptions& o)
+Symmetry::Molecule::SortingGroup MoleculeSetup::ImposedGroupAt(const Structure& point) const
 {
-    if (!o.subgroup) return std::nullopt;
-    return Symmetry::Molecule::AbelianChoice{o.subgroup->group, o.subgroup->z, o.subgroup->x};
+    using Symmetry::Molecule::SortingGroup;
+    const SortingGroup&         reference=*itsImposedGroup;
+    const Molecule              atoms(point);
+    Symmetry::Molecule::StatedGroup asked{reference.Name(), {}, {}};
+    if (opts.subgroup) {asked.z=opts.subgroup->z; asked.x=opts.subgroup->x;}
+    auto here=BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, asked, opts.symmetryTol);
+    if (!here)
+        throw std::invalid_argument("MoleculeSetup::MakePoint: at these positions the atoms no longer have the imposed group "+reference.Name()+": "+here.Error()
+                                    +" -- step through a map given the group's operations (CartesianMap), or resolve a new setup without the symmetry");
+    // Atoms that have gained symmetry on the way can offer the group on several axes.  The reference's are the ones that the irreps are named on.
+    auto along=[](const rvec3_t& a, const rvec3_t& b) {return std::fabs(a*b)>1.0-1e-6;};
+    const bool OnOtherAxesThanTheReference = !along(here.Value().AxisZ(), reference.AxisZ()) || !along(here.Value().AxisX(), reference.AxisX());
+    if (OnOtherAxesThanTheReference)
+        if (auto same=BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, {reference.Name(), reference.AxisZ(), reference.AxisX()}, opts.symmetryTol)) return same.TakeValue();
+    return here.TakeValue();
 }
 
 //! The names of a molecule's whole group and of the largest abelian subgroup, the one with irrep blocks.
@@ -396,37 +411,43 @@ struct GroupNames
 {
     std::string symbol, abelian;
     bool        trivial;           //!< does the molecule have the identity alone?
-    GroupNames(const Structure& st, const std::vector<Symmetry::Molecule::SymPoint>& pts, double tol)
+    GroupNames(const Symmetry::StructureSymmetry& whole, const Symmetry::Molecule::SortingGroup& largest)
+        : symbol(whole.PointGroupName()), abelian(largest.Name()), trivial(whole.NumOps()==1) {}
+
+    //! The group \a mesh that the meshes respect, as the report prints it.
+    std::string OfTheMesh(const std::string& mesh, bool stated) const
     {
-        const Symmetry::StructureSymmetryPtr whole=Molecule(st).DetectSymmetry(tol);
-        symbol=whole->PointGroupName();
-        abelian=Symmetry::Molecule::BuildAbelianGroup(pts, tol).table.symbol;
-        trivial=whole->NumOps()==1;
+        if (stated) return symbol+" (the STATED subgroup "+mesh+")";
+        return mesh==symbol ? symbol : symbol+" (its D2h-type subgroup "+mesh+")";
     }
 };
 
 // POLICY ImposedGroup (user ruling 2026-12-17, "(A) build both keys, for all kinds"): a STATED subgroup must be one -- an abelian group whose
 // every operation, in its frame, maps the molecule onto itself -- or the run is REFUSED, naming the operation that fails and the detected group.
-// An imposed run reports which group it imposes, stated or detected, and its frame.
-static void ImposedGroupPolicy(const RunOptions& opts, const std::vector<Symmetry::Molecule::SymPoint>& pts,
-                               const GroupNames& pg, bool imposed)
+// An imposed run reports which group it imposes, stated or detected, and its frame.  Returns that group; none on a free run.
+static std::optional<Symmetry::Molecule::SortingGroup> ImposedGroupPolicy(const RunOptions& opts, const Molecule& atoms, const GroupNames& pg,
+                                                                          const Symmetry::Molecule::SortingGroup& largest, bool imposed)
 {
-    namespace SM=Symmetry::Molecule;
-    const std::optional<SM::AbelianChoice> stated=StatedAbelianChoice(opts);
-    if (stated)
-        if (const std::string why=SM::WhyNotSubgroup(pts, opts.symmetryTol, *stated); !why.empty())
-            policy::Refuse("ImposedGroup", "the stated subgroup "+stated->group+" is not a subgroup of the molecule's group "+pg.symbol,
-                           why+" -- To fix this, please state an abelian subgroup of "+pg.symbol+" (its largest is "+pg.abelian+"), with its "
+    if (!imposed) return std::nullopt;   // a stated subgroup imposes, so none is stated here
+    Symmetry::Molecule::SortingGroup H=largest;
+    if (opts.subgroup)
+    {
+        auto stated=BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, {opts.subgroup->group, opts.subgroup->z, opts.subgroup->x}, opts.symmetryTol);
+        if (!stated)
+            policy::Refuse("ImposedGroup", "the stated subgroup "+opts.subgroup->group+" is not a subgroup of the molecule's group "+pg.symbol,
+                           stated.Error()+" -- To fix this, please state an abelian subgroup of "+pg.symbol+" (its largest is "+pg.abelian+"), with its "
                            "principal axis z (and secondary axis x) when the frame taken from the molecule is not the one meant");
-    if (!imposed) return;
-    const SM::AbelianGroup H=SM::BuildAbelianGroup(pts, opts.symmetryTol, stated);
-    std::string irreps; for (const auto& i : H.table.irreps) irreps+=(irreps.empty()?"":", ")+i;
-    policy::Report("ImposedGroup", "impose "+H.table.symbol+(stated ? " (STATED)" : " (the detected group "+pg.symbol+"'s D2h-type subgroup)")
-                   +std::format(", frame z=({:.4g},{:.4g},{:.4g}) x=({:.4g},{:.4g},{:.4g})",H.ez.x,H.ez.y,H.ez.z,H.ex.x,H.ex.y,H.ex.z),
+        H=stated.TakeValue();
+    }
+    std::string irreps; for (const auto& i : H.Irreps()) irreps+=(irreps.empty()?"":", ")+i.name;
+    const rvec3_t z=H.AxisZ(), x=H.AxisX();
+    policy::Report("ImposedGroup", "impose "+H.Name()+(opts.subgroup ? " (STATED)" : " (the detected group "+pg.symbol+"'s D2h-type subgroup)")
+                   +std::format(", frame z=({:.4g},{:.4g},{:.4g}) x=({:.4g},{:.4g},{:.4g})",z.x,z.y,z.z,x.x,x.y,x.z),
                    policy::Verdict::Choose,
-                   "the orbital basis is blocked into the irreps of the imposed group ("+irreps+"); "+(stated
+                   "the orbital basis is blocked into the irreps of the imposed group ("+irreps+"); "+(opts.subgroup
                        ? std::string("a stated subgroup lets levels the full group holds degenerate split (each irrep's fill can be stated: `occupations`)")
                        : std::string("the detected group's largest abelian subgroup, the one with irrep blocks")));
+    return H;
 }
 
 // POLICY MeshSymmetry (OOD-SOLID V-FOLD-NEUTRAL; user ruling 2026-11-23: D1 the abelian SALC subgroup H now, D2 free runs too, D3 a C1
@@ -434,22 +455,19 @@ static void ImposedGroupPolicy(const RunOptions& opts, const std::vector<Symmetr
 // removes the deck's orientation from the answer -- and folded when the run imposes symmetry.  Three cases keep the lab frame, each a
 // reported choice: an angular rule that cannot carry H (Lebedev below degree 9, GaussLegendre), and a geometry that carries H only to
 // the detection tolerance (the oriented mesh needs kMeshGeometryTol: its members' grids sit on their own nuclei).
-qcMesh::MeshSymmetry MoleculeSetup::MeshSymmetryAt(const Structure& point, bool report) const
+qcMesh::MeshSymmetry MoleculeSetup::MeshSymmetryAt(const Point& point, bool report) const
 {
     const qcMesh::MeshSymmetry none;
     const bool dft=Hamiltonian::IsDFT(*opts.model);   // a pseudopotential run is LDA, PADE or HF (PseudopotentialModel, Resolve)
     if (!dft) return none;   // no XC mesh: HF, all-electron or under a PP (its SAD seed Fock's mesh stays plain)
     namespace SM=Symmetry::Molecule;
-    std::vector<SM::SymPoint> pts;
-    point.ForEachSite([&pts](int Z, const rvec3_t& r, bool){ pts.push_back({Z, r}); });
-    const GroupNames pg(point, pts, opts.symmetryTol);
+    const Molecule         atoms(*point.structure);
+    const SM::SortingGroup largest=BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, opts.symmetryTol);
+    const GroupNames       pg(*atoms.DetectSymmetry(opts.symmetryTol), largest);
     if (pg.trivial) return none;            // D3: no group, no frame to orient to
-    // A STATED subgroup (Decide refused one that is not a subgroup) is what the run imposes, so it is also what the mesh is invariant under
-    // and folds over: an imposed density is invariant under the stated subgroup only.
-    const std::optional<SM::AbelianChoice> stated=StatedAbelianChoice(opts);
-    const SM::AbelianGroup H=SM::BuildAbelianGroup(pts, opts.symmetryTol, stated);
-    const std::string group=pg.symbol+(stated ? " (the STATED subgroup "+stated->group+")"
-                                              : (pg.abelian==pg.symbol ? std::string() : " (its D2h-type subgroup "+pg.abelian+")"));
+    // What the run imposes is also what the mesh is invariant under and folds over: an imposed density is invariant under that group only.
+    const SM::SortingGroup& H=point.imposedGroup ? *point.imposedGroup : largest;
+    const std::string       group=pg.OfTheMesh(H.Name(), opts.subgroup.has_value());
     auto row=[&](const std::string& what, const std::string& why)
     {
         if (report) policy::Report("MeshSymmetry", what, policy::Verdict::Choose, why);
@@ -457,7 +475,7 @@ qcMesh::MeshSymmetry MoleculeSetup::MeshSymmetryAt(const Structure& point, bool 
             policy::Report("MeshSymmetry", what+" (this geometry point; the reference's group was "+(itsMeshGroup.empty() ? "C1" : itsMeshGroup)+")",
                            policy::Verdict::Choose, why);
     };
-    if (H.ops.size()<=1) return none;            // a group with no D2h-type element beyond E (C3, ...): nothing to orient to
+    if (H.Symmetry()->NumOps()<=1) return none;            // a group with no D2h-type element beyond E (C3, ...): nothing to orient to
     // The angular rule must carry the frame's reflections (MolecularPointGroupMesh.EveryLebedevRuleFromDegree9CarriesTheFrame).
     if (quadratureMesh.angular!=qcMesh::AngularKind::Lebedev || quadratureMesh.angularDegree<9)
     {
@@ -477,9 +495,10 @@ qcMesh::MeshSymmetry MoleculeSetup::MeshSymmetryAt(const Structure& point, bool 
         return none;
     }
     // The geometry must carry H to the mesh's precision, not just to the detection tolerance (measured on axes taken from the atoms, as the maker does).
-    std::vector<Symmetry::SymOp> ops;
-    for (const auto& op : H.ops) ops.push_back({op.W, rvec3_t(0,0,0)});
-    const auto   axes=SM::SymmetryAxes::Detect(pts, ops);
+    std::vector<int>     species;
+    std::vector<rvec3_t> places;
+    for (const Site& site : atoms.Sites()) {species.push_back(site.Z); places.push_back(site.R);}
+    const auto   axes=SM::SymmetryAxes::Detect(species, places, *H.Symmetry());
     const double d=axes ? axes->LargestMiss() : std::numeric_limits<double>::infinity();
     if (d>kMeshGeometryTol)
     {
@@ -500,7 +519,7 @@ qcMesh::MeshSymmetry MoleculeSetup::MeshSymmetryAt(const Structure& point, bool 
     const std::string frame="the one angular set is rotated into the group's frame (reported as nonlinearMesh.frame), so the deck's orientation "
         "does not reach the answer"+std::string(pg.abelian==pg.symbol ? "" : "; invariance under the full group "+pg.symbol+" is the follow-up "
         "(OOD-SOLID V-FOLD-NEUTRAL)");
-    std::string what="point group "+group+" detected; the XC mesh is made invariant under "+H.table.symbol+" ("+std::to_string(ops.size())+" ops)";
+    std::string what="point group "+group+" detected; the XC mesh is made invariant under "+H.Name()+" ("+std::to_string(H.Symmetry()->NumOps())+" ops)";
     std::string why=frame;
     if (fold)
     {
@@ -679,23 +698,24 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     // THE MESHES' SYMMETRY (policy MeshSymmetry): decided per geometry point by MakePoint; the reference's files its row here, and
     // its group is kept so a later point reports only a CHANGE of group.
     {
-        std::vector<Symmetry::Molecule::SymPoint> pts;
-        point->ForEachSite([&pts](int Z, const rvec3_t& r, bool){ pts.push_back({Z, r}); });
-        const GroupNames pg(*point, pts, opts.symmetryTol);
-        ImposedGroupPolicy(opts, pts, pg, s->imposed);   // policy ImposedGroup: refuse a stated subgroup that is not one; report what is imposed
+        const Molecule atoms(*point);
+        const auto     largest=BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, opts.symmetryTol);
+        const GroupNames pg(*atoms.DetectSymmetry(opts.symmetryTol), largest);
+        s->itsImposedGroup=ImposedGroupPolicy(opts, atoms, pg, largest, s->imposed);   // policy ImposedGroup: refuse a stated subgroup that is not one; report what is imposed
         if (!opts.occupations.empty())                    // policy StatedOccupations: the stated fill, judged against the imposed group's irreps
         {
             if (!s->imposed)
                 policy::Refuse("StatedOccupations", "occupations stated per irrep on a molecule run that imposes no symmetry",
                                "a free run has one block (irrep A), so there is no irrep to hold a fill in -- To fix this, please state imposeSymmetry "
                                "true, or a subgroup, e.g. \"subgroup\": \""+pg.abelian+"\"");
-            const Symmetry::Molecule::AbelianGroup H=Symmetry::Molecule::BuildAbelianGroup(pts, opts.symmetryTol, StatedAbelianChoice(opts));
-            for (const auto& [l,c] : policy::ResolveStatedOccupations(opts.occupations, H.table.irreps, H.table.symbol, s->nUp, s->nDown,
+            std::vector<std::string> irreps;
+            for (const auto& irrep : s->itsImposedGroup->Irreps()) irreps.push_back(irrep.name);
+            for (const auto& [l,c] : policy::ResolveStatedOccupations(opts.occupations, irreps, s->itsImposedGroup->Name(), s->nUp, s->nDown,
                                                                        s->Polarized(), "molecule"))
                 s->statedFill[l]={c.up,c.down};
         }
-        (void)s->MeshSymmetryAt(*point, /*report*/true);
-        s->itsMeshGroup=pg.trivial ? std::string() : pg.symbol+(pg.abelian==pg.symbol ? std::string() : " (its D2h-type subgroup "+pg.abelian+")");
+        (void)s->MeshSymmetryAt({.structure=point, .meshMaker=nullptr, .meshSymmetry={}, .imposedGroup=s->itsImposedGroup}, /*report*/true);
+        s->itsMeshGroup=pg.trivial ? std::string() : pg.OfTheMesh(s->itsImposedGroup ? s->itsImposedGroup->Name() : pg.abelian, opts.subgroup.has_value());
     }
 
     AdmitRecipe(opts.recipe, /*kT: not read for a molecule*/0.0, /*molecule*/true);   // Auto | Insulator only (R4.1 ruling (c))

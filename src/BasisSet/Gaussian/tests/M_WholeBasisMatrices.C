@@ -11,13 +11,14 @@
 #include <vector>
 
 import qchem.BasisSet.Gaussian.MnD_Engine;
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets, StructureToSymPoints
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets
+import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // DetectSortingGroup
 import qchem.BasisSet.Gaussian.PG_Cart;                       // Orbital_IBS: the raw block a SALC basis adapts
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
 import qchem.BasisSet.Internal.BasisSetImp;                   // NuclearBuilds (tests may cheat)
 import qchem.BasisSet;
 import qchem.BasisSet.Orbital_1E_IBS;
-import qchem.Symmetry.Molecule.SALC;                            // BuildAbelianGroup, BuildSALCs
+import qchem.Symmetry.Molecule.SortingGroup;                    // the blocks of a symmetry-adapted basis
 import qchem.Structure;
 import qchem.Reporting;
 import qchem.StateSink.Memory;                                  // the self-description gates (StateSinkDesign step 4)
@@ -61,10 +62,8 @@ struct WaterSALC
     std::unique_ptr<::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet> bs;
     WaterSALC()
     {
-        auto pts=StructureToSymPoints(mol);
-        auto g  =Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);
-        auto salc=Symmetry::Molecule::BuildSALCs(ExtractAoLMultiplets(raw), g, Symmetry::Molecule::Centroid(pts), 1e-4);
-        bs=std::make_unique<::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet>(&raw, ReadOnly<rsmat_t>(raw.MakeOverlap()), ReadOnly<rsmat_t>(raw.MakeKinetic()), salc);
+        const auto group=DetectSortingGroup(mol, 1e-4);
+        bs=std::make_unique<::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet>(&raw, ReadOnly<rsmat_t>(raw.MakeOverlap()), ReadOnly<rsmat_t>(raw.MakeKinetic()), group, group.Sort(ExtractAoLMultiplets(raw)));
     }
 };
 } // anon

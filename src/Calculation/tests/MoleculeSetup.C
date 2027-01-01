@@ -405,6 +405,15 @@ TEST(MoleculeSetup, AMoleculesMeshIsInvariantUnderItsD2hTypeSubgroupAndSaysSo)
     EXPECT_NE(PolicyRows("MeshSymmetry imposed", "MeshSymmetry")[0].dump().find("FOLDED"), std::string::npos)
         << "an imposed δ-fit DFT run samples XC once per orbit (OpenWork §3, the per-orbit consumer)";
     EXPECT_TRUE(imposed->MakePoint().meshSymmetry.density);
+    // A run that states a smaller group folds its mesh over that one: its density need not have the rest.  A later point with the same group has nothing to report.
+    std::shared_ptr<const MoleculeSetup> plane;
+    { report::Run run("MeshSymmetry Cs"); plane=MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .subgroup=RunOptions::StatedSubgroup{.group="Cs", .z={}, .x={}}, .molecule={.basis="dzvp"}}); }
+    MoleculeSetup::Point c;
+    { report::Run run("MeshSymmetry Cs later"); c=plane->MakePoint(); }
+    ASSERT_TRUE(c.meshSymmetry.mesh && c.meshSymmetry.density);
+    EXPECT_EQ(c.meshSymmetry.mesh->NumOps(), size_t(2)) << "the plane, not C2v";
+    EXPECT_EQ(PolicyRows("MeshSymmetry Cs",       "MeshSymmetry").size(), size_t(1));
+    EXPECT_EQ(PolicyRows("MeshSymmetry Cs later", "MeshSymmetry").size(), size_t(0));
     std::shared_ptr<const MoleculeSetup> a1;
     { report::Run run("MeshSymmetry imposed A1"); a1=MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Auxiliary,
                                                                                        .imposeSymmetry=true, .molecule={.basis="dzvp"}}); }
@@ -453,6 +462,48 @@ TEST(MoleculeSetup, AMoleculesMeshKeepsTheLabFrameWhereItMustAndSaysWhy)
     const auto s=PolicyRows("MeshSymmetry step", "MeshSymmetry");
     ASSERT_EQ(s.size(), size_t(2)) << "the reference's row, and the step's change of group";
     EXPECT_NE(s[1].dump().find("this geometry point"), std::string::npos) << s[1].dump();
+}
+
+// A geometry point carries the group that the run IMPOSES, asked for on the atoms there.  What the molecule has beyond it may come and go.
+TEST(MoleculeSetup, AGeometryStepIsHeldToTheGroupTheRunImposes)
+{
+    const std::vector<rvec3_t> oneHMoved{rvec3_t(0,0,0), rvec3_t(0,1.60,1.11), rvec3_t(0,-1.43,1.11)};   // in the molecule's plane: C2v goes, the plane stays
+    auto with=[](bool impose, std::optional<RunOptions::StatedSubgroup> g)
+    {
+        RunOptions o{.model=Model::HF, .molecule={.basis="dzvp"}};
+        o.imposeSymmetry=impose; o.subgroup=std::move(g);
+        return MoleculeSetup::Resolve(Water(), o);
+    };
+    const auto free=with(false, {});
+    EXPECT_FALSE(free->MakePoint().imposedGroup);
+    EXPECT_FALSE(free->MakePoint(oneHMoved).imposedGroup);
+
+    const auto plane=with(false, RunOptions::StatedSubgroup{.group="Cs", .z=rvec3_t(1,0,0), .x={}});
+    ASSERT_TRUE(plane->MakePoint().imposedGroup);
+    EXPECT_EQ(plane->MakePoint().imposedGroup->Name(), "Cs");
+    const auto moved=plane->MakePoint(oneHMoved);
+    ASSERT_TRUE(moved.imposedGroup) << "the C2 axis that the step breaks was never imposed";
+    EXPECT_EQ(moved.imposedGroup->Name(), "Cs");
+    EXPECT_NEAR(std::fabs(moved.imposedGroup->AxisZ().x), 1.0, 1e-12);
+
+    // The other plane, which exchanges the two H, goes with the step.  That the molecule keeps a plane does not help.
+    const auto across=with(false, RunOptions::StatedSubgroup{.group="Cs", .z=rvec3_t(0,1,0), .x={}});
+    EXPECT_NEAR(std::fabs(across->MakePoint().imposedGroup->AxisZ().y), 1.0, 1e-12);
+    EXPECT_THROW((void)across->MakePoint(oneHMoved), std::invalid_argument);
+
+    const auto whole=with(true, {});
+    const MoleculeSetup::Point reference=whole->MakePoint();
+    ASSERT_TRUE(reference.imposedGroup);
+    EXPECT_EQ(reference.imposedGroup->Name(), "C2v");
+    try {(void)whole->MakePoint(oneHMoved); ADD_FAILURE() << "the step breaks the imposed C2v";}
+    catch (const std::invalid_argument& e) {EXPECT_NE(std::string(e.what()).find("no longer have the imposed group C2v"), std::string::npos) << e.what();}
+
+    // Straightened out, the molecule has D2h, and C2v on several axes.  The run keeps its own.
+    const auto straight=whole->MakePoint({rvec3_t(0,0,0), rvec3_t(0,1.80,0), rvec3_t(0,-1.80,0)});
+    ASSERT_TRUE(straight.imposedGroup);
+    EXPECT_EQ(straight.imposedGroup->Name(), "C2v");
+    EXPECT_NEAR(std::fabs(straight.imposedGroup->AxisZ()*reference.imposedGroup->AxisZ()), 1.0, 1e-9);
+    EXPECT_NEAR(std::fabs(straight.imposedGroup->AxisX()*reference.imposedGroup->AxisX()), 1.0, 1e-9);
 }
 
 // THE PARTITION'S POLICIES (user rulings 2026-12-08).  PartitionForces: Laqua's normalisation has a kink at R_ij = R_cut, so a forces

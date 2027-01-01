@@ -7,6 +7,7 @@ import qchem.NanMax;     // a NaN miss must not read as zero
 import qchem.Symmetry.PointIndex;
 import qchem.Symmetry.Lattice_3D.Internal.SpaceGroup;    // the search in a crystal
 import qchem.Symmetry.Molecule.Internal.PointGroup;      // the search in a molecule
+import qchem.Symmetry.Molecule.SortingGroup;             // what is left of a group too large for the search
 import qchem.Symmetry.Lattice_3D.Internal.Fold;          // FoldPoints, MapsMeshOntoItself
 import qchem.Symmetry.Lattice_3D.Internal.BZReduction;   // ReduceToIBZ
 
@@ -660,8 +661,7 @@ StructureSymmetryPtr StructureSymmetry::Detect(const std::vector<int>& species, 
     });
     if (found) return found;
     // A ring of more equal atoms than the search has room for: the part of its group that sorts the orbitals.
-    if (const auto part=fits(Molecule::BuildAbelianGroup(pts, tol).ops)) return part;
-    throw std::logic_error("StructureSymmetry::Detect: "+why);
+    return Molecule::SortingGroup::Detect(species, positions, tol).Symmetry();
 }
 
 static StructureSymmetry::Detected Searched(std::shared_ptr<StructureSymmetryImp> symmetry, const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol)

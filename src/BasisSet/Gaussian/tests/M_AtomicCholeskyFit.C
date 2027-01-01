@@ -464,7 +464,7 @@ TEST(AtomicCholeskyFit, TheFactoryMakesTheGeneratorsSetOnEveryAtom)
         const auto fit=FactoryFit(*raw,water,recipe);
         EXPECT_EQ(fit->Name(), "generated");
         ExpectSameMetric(MetricOf(*fit), MetricOf(byHand));
-        const std::unique_ptr<const qchem::BasisSet::Real_BS> adapted(SymmetryAdapt(raw,water));   // the symmetry blocks ask the raw basis
+        const std::unique_ptr<const qchem::BasisSet::Real_BS> adapted(SymmetryAdapt(raw,DetectSortingGroup(water, 1e-4)));   // the symmetry blocks ask the raw basis
         ExpectSameMetric(MetricOf(*FactoryFit(*adapted,water,recipe)), MetricOf(byHand));
     }
 }

@@ -14,6 +14,7 @@ export module qchem.MoleculeSetup;
 import std.compat;
 
 import qchem.Structure;            // Structure
+import qchem.Symmetry.Molecule.SortingGroup;   // the group a point's orbital basis is sorted by
 import qchem.Hamiltonian.Model;    // Hamiltonian::Model
 export import qchem.Symmetry.Spin; // SpinGroup -- the imposed spin subgroup, a RunOptions field
 import qchem.Mesh;                 // qcMesh::MeshParams (the DFT integration grid)
@@ -121,9 +122,15 @@ struct MoleculeSetup : Setup
         //! that builds no XC mesh, a C1 molecule (it stays in the lab frame, D3), a recipe whose angular rule cannot carry H, or a geometry
         //! that carries H only to the detection tolerance, not to \c kMeshGeometryTol.
         qcMesh::MeshSymmetry meshSymmetry;
+        //! The group the run imposes, on this point's atoms: the basis is sorted into its irreps.  Empty on a free run.
+        std::optional<Symmetry::Molecule::SortingGroup> imposedGroup;
     };
     Point MakePoint() const;                                //!< at the reference geometry
-    Point MakePoint(const std::vector<rvec3_t>& R) const;   //!< the reference's sites moved to \a R (one position per atom, atom order)
+    //! \brief The reference's sites moved to \a R (one position per atom, atom order).
+    //!
+    //! THROWS \c std::invalid_argument when the atoms there no longer have the group the run imposes: the blocks that the carry and the energy surface are written in would change,
+    //! which takes a NEW setup, the user's choice.  Every driver that moves atoms off the group runs a lower-group setup, so such an R is a wiring defect.
+    Point MakePoint(const std::vector<rvec3_t>& R) const;
     //! THE PRE-RUN PP / FUNCTIONAL CHECK (user 2026-11-12: track, warn and guide, mostly in the GUI): every element's pseudopotential
     //! against this setup's model: its fit (CP2K label + libxc ids), match yes/no, and the model to state to match it.  What the run will warn about,
     //! answered without running, so a GUI reads it here and never recomputes it.  Empty for an all-electron or non-DFT setup.  THROWS on a fit with no libxc mapping.
@@ -139,9 +146,13 @@ private:
     //! core charges (\a pp non-null), and pairs it with \c StructureMeshMaker of that type.
     using PointBuilder=std::function<Point(const std::vector<rvec3_t>* R, const Pseudopotential::PseudopotentialSet* pp)>;
     PointBuilder itsPointBuilder;
-    //! The policy MeshSymmetry at one point (see \c Point::meshSymmetry); \a report files the policy row (the reference point; a later
+    //! The group the run imposes, as it stands at the reference: the stated one, or else the one detected there.  Empty on a free run.
+    std::optional<Symmetry::Molecule::SortingGroup> itsImposedGroup;
+    //! That group on the atoms of another \a point.  Throws \c std::invalid_argument when they do not have it.
+    Symmetry::Molecule::SortingGroup ImposedGroupAt(const Structure& point) const;
+    //! The policy MeshSymmetry at one point (see \c Point::meshSymmetry), whose imposed group is known; \a report files the policy row (the reference point; a later
     //! point reports only when its group differs from the reference's).
-    qcMesh::MeshSymmetry MeshSymmetryAt(const Structure& point, bool report) const;
+    qcMesh::MeshSymmetry MeshSymmetryAt(const Point& point, bool report) const;
     std::string itsMeshGroup;   //!< the reference point's mesh group, as MeshSymmetryAt last reported it (a later point's comparison)
     //! The structure-neutral body of \c Resolve, once the typed door has stored \c structure and \c itsPointBuilder in \a s.
     static std::shared_ptr<const MoleculeSetup> Decide(std::shared_ptr<MoleculeSetup> s, const RunOptions& asked, const AcceleratorOptions& acc);

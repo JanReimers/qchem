@@ -101,8 +101,9 @@ static std::string EngineName(const BasisSet::Gaussian::EngineChoice& e)
 // only the adapted basis, and the raw lifetime rides along.  PG::SymmetryAdapt throws if the basis has
 // no Cartesian PGData IBS (the guard); the facade only ever builds that basis today, so it is safe.
 // \a ao receives the SALC run's raw basis (shared with the adapted one), whose LMultiplets identify a saved state; null without symmetry.
-// Whether to block is the setup's RESOLVED decision (Setup::imposed), never opts.imposeSymmetry: nothing reads the option after Resolve.
+// Whether to block, and by which group, is the geometry point's (MoleculeSetup::Point::imposedGroup), never opts.imposeSymmetry: nothing reads the option after Resolve.
 static BasisSet::Real_BS* BuildBasis(const MoleculeSetup& setup, const std::shared_ptr<const Structure>& st,
+                                     const std::optional<Symmetry::Molecule::SortingGroup>& imposed,
                                      std::shared_ptr<const BasisSet::Real_BS>& ao)
 {
     const RunOptions& opts=setup.opts;
@@ -112,12 +113,10 @@ static BasisSet::Real_BS* BuildBasis(const MoleculeSetup& setup, const std::shar
     const std::string file = opts.molecule.basisFile.empty() ? BasisSet::Gaussian::BasisFileOfName(opts.molecule.basis) : opts.molecule.basisFile;
     BasisSet::Real_BS* raw = BasisSet::Gaussian::FactoryFromFile(file, st.get(),
               setup.integrals, spherical ? BasisSet::Gaussian::Angular::Spherical : BasisSet::Gaussian::Angular::Cartesian);
-    if (!setup.imposed) return raw;
+    if (!imposed) return raw;
     std::shared_ptr<const BasisSet::Real_BS> rawShared(raw);
     ao=rawShared;
-    std::optional<Symmetry::Molecule::AbelianChoice> stated;   // a stated subgroup blocks the basis by ITS irreps (policy ImposedGroup checked it)
-    if (opts.subgroup) stated=Symmetry::Molecule::AbelianChoice{opts.subgroup->group, opts.subgroup->z, opts.subgroup->x};
-    return PG::SymmetryAdapt(rawShared, *st, opts.symmetryTol, stated);
+    return PG::SymmetryAdapt(rawShared, *imposed);
 }
 
 // Build the molecular electron configuration from the setup's spin channels (MoleculeSetup::Resolve, the rule every structure shares).
@@ -163,6 +162,7 @@ MoleculeCalculation::MoleculeCalculation(BuildOnly, std::shared_ptr<const Molecu
     , itsStructure(std::move(point.structure))
     , itsMeshMaker(std::move(point.meshMaker))
     , itsMeshSymmetry(std::move(point.meshSymmetry))
+    , itsImposedGroup(std::move(point.imposedGroup))
 {
     itsEC    = MakeMoleculeEC(*itsSetup);
     AskAccelerator(itsSetup->accelerator);   // until a schedule stage admits its own
@@ -229,7 +229,7 @@ void MoleculeCalculation::BuildHamiltonian()
     if (!BasisView()) ReportRunStructure(*itsStructure, itsSetup->pp ? &*itsSetup->pp : nullptr);
     {
         rpt::Scope basis("basis");
-        if (!BasisView()) AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(*itsSetup, itsStructure, itsAoBasis)));   // raw, or SALC-blocked if .symmetry
+        if (!BasisView()) AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(*itsSetup, itsStructure, itsImposedGroup, itsAoBasis)));   // raw, or SALC-blocked if .symmetry
     }
     // The unified resolver turns the Model token into the concrete Hamiltonian; the DFT extras (mesh, orbital basis,
     // xalpha) are ignored for HF/1-e/Dirac.  A pseudopotential run takes the PP front door instead (the valence
@@ -1320,7 +1320,7 @@ MoleculeCalculation::PrepareRestart(const std::string& path, std::shared_ptr<con
         c.reset(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), std::move(onIteration)));
         {
             qchem::report::Scope basis("basis");
-            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(*c->itsSetup, c->itsStructure, c->itsAoBasis)));   // BuildGraph reuses it
+            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(*c->itsSetup, c->itsStructure, c->itsImposedGroup, c->itsAoBasis)));   // BuildGraph reuses it
         }
         auto judged=c->RestoreStart(std::move(state), scf, tag, path);   // the base's restore core: judged, its density built, recorded
         if (!judged) return judged.Error();
@@ -1344,7 +1344,7 @@ MoleculeCalculation::ViewState(const std::string& path, std::shared_ptr<const Mo
         std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), nullptr));
         {
             qchem::report::Scope basis("basis");
-            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(*c->itsSetup, c->itsStructure, c->itsAoBasis)));
+            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(*c->itsSetup, c->itsStructure, c->itsImposedGroup, c->itsAoBasis)));
         }
         auto parts=c->MakeViewParts(saved);
         if (!parts) return parts.Error();

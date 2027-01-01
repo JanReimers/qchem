@@ -4,9 +4,10 @@ import std.compat;
 import qchem.BasisCoverage;                              // BasisCovers, ElementsOf: the reader's own coverage test
 import qchem.BasisSet.Gaussian.Point.BasisFiles;         // BasisNames, KindOfBasisFile: the file's stated KIND
 import qchem.BasisSet.Gaussian.Point.Factory;            // RegisteredBasis, CartesianOnlyElements
+import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // DetectSortingGroup
 import qchem.Symmetry.Group;                             // HasLattice, kAdmissionTolerance: is the structure periodic (the route rule)
 import qchem.PeriodicTable;
-import qchem.Symmetry.Molecule.AbelianGroup;             // BuildAbelianGroup: the molecule's SALC blocking group
+import qchem.Symmetry.Molecule.SortingGroup;             // the group a molecule's basis is sorted by
 
 namespace qchem
 {
@@ -105,10 +106,9 @@ std::vector<BasisOffer> OrbitalBasisOffers(const Structure& st, double symmetryT
 std::vector<BasisOffer> MoleculeBasisOffers(const Structure& st, double symmetryTol)
 {
     std::vector<BasisOffer> out;
-    std::vector<Symmetry::Molecule::SymPoint> pts;
-    st.ForEachSite([&](int Z, const rvec3_t& R, bool){ pts.push_back({Z, R}); });
-    const std::string blocks = Symmetry::Molecule::BuildAbelianGroup(pts, symmetryTol).table.symbol+" when imposed (the abelian subgroup of "
-                               +Molecule(st).DetectSymmetry(symmetryTol)->PointGroupName()+"), else {e}";
+    const Molecule atoms(st);
+    const std::string blocks = BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, symmetryTol).Name()+" when imposed (the abelian subgroup of "
+                               +atoms.DetectSymmetry(symmetryTol)->PointGroupName()+"), else {e}";
     const std::set<int> elements = ElementsOf(st);
     for (const std::string& name : RegisteredGaussianNames())
         out.push_back(GaussianOffer("molecule", name, elements, blocks));

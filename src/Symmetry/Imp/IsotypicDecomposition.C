@@ -4,7 +4,8 @@ module;
 #include <cassert>
 module qchem.Symmetry.IsotypicDecomposition;
 import std.compat;
-import qchem.Blaze;   // blazem::eigen (the clustering's symmetric eigensolver)
+import qchem.Blaze;   // blazem::eigen (Label)
+import qchem.Symmetry.IrrepBlocks;   // FindIrreps
 
 namespace qchem::Symmetry
 {
@@ -12,25 +13,6 @@ namespace
 {
 using Sig = IsotypicDecomposition::IrrepSig;
 
-rsmat_t GenericSymmetric(size_t m)
-{
-    rsmat_t n(m);
-    unsigned long long x=88172645463325252ULL;                       // a fixed-seed xorshift: reproducible
-    auto rnd=[&]{ x^=x<<13; x^=x>>7; x^=x<<17; return double(x%1000003)/1000003.0-0.5; };
-    for (size_t a=0;a<m;a++) for (size_t b=a;b<m;b++) n(a,b)=rnd();
-    return n;
-}
-rsmat_t Symmetrise(const rsmat_t& n, const std::vector<rmat_t>& D)
-{
-    if (D.size()<=1) return n;
-    const size_t m=n.rows();
-    rmat_t acc(m,m,0.0);
-    for (const rmat_t& d : D) acc += d*rmat_t(n)*blazem::trans(d);
-    acc /= double(D.size());
-    rsmat_t out(m);
-    for (size_t a=0;a<m;a++) for (size_t b=a;b<m;b++) out(a,b)=0.5*(acc(a,b)+acc(b,a));
-    return out;
-}
 //! Cluster the (ascending) eigenvalues by degeneracy; each cluster's members are eigen indices.
 std::vector<std::vector<size_t>> ClusterDegenerate(const rvec_t& lam, double tol)
 {
@@ -42,46 +24,11 @@ std::vector<std::vector<size_t>> ClusterDegenerate(const rvec_t& lam, double tol
     }
     return cl;
 }
-rvec_t Characters(const std::vector<size_t>& members, const rmat_t& v, const std::vector<rmat_t>& D)
+//! The irreps a representation contains, by dimension and then by characters.
+std::vector<Sig> IrrepsOf(const std::vector<rmat_t>& D)
 {
-    rvec_t chi(D.size(), 0.0);
-    for (size_t g=0; g<D.size(); g++)
-    {
-        double t=0.0;
-        for (size_t i : members)
-        {
-            const auto vi=blazem::column(v,i);
-            t += blazem::dot(vi, D[g]*vi);
-        }
-        chi[g]=t;
-    }
-    return chi;
-}
-bool SameSig(const rvec_t& a, const rvec_t& b, double tol=1e-6)
-{
-    if (a.size()!=b.size()) return false;
-    for (size_t i=0;i<a.size();i++) if (std::abs(a[i]-b[i])>tol) return false;
-    return true;
-}
-//! The irreps a representation contains, in a FIXED order (dimension, then characters lexicographically),
-//! read off a generic symmetric matrix symmetrised under it -- so the table does not depend on any density.
-std::vector<Sig> IrrepsOf(const std::vector<rmat_t>& D, size_t m)
-{
-    rsmat_t nb=Symmetrise(GenericSymmetric(m), D);
-    rvec_t lam; rmat_t v; blazem::eigen(nb, lam, v);
     std::vector<Sig> out;
-    for (const auto& c : ClusterDegenerate(lam, 1e-8))
-    {
-        Sig sg{Characters(c, v, D), c.size()};
-        bool seen=false; for (const Sig& o : out) if (SameSig(o.chi, sg.chi)) seen=true;
-        if (!seen) out.push_back(std::move(sg));
-    }
-    std::sort(out.begin(), out.end(), [](const Sig& a, const Sig& b)
-    {
-        if (a.dim!=b.dim) return a.dim<b.dim;
-        for (size_t i=0;i<a.chi.size();i++) if (std::abs(a.chi[i]-b.chi[i])>1e-6) return a.chi[i]>b.chi[i];
-        return false;
-    });
+    for (const IrrepMatrices<double>& irrep : FindIrreps(D)) out.push_back({irrep.characters, irrep.Dimension()});
     return out;
 }
 //! The isotypic projectors, one per irrep: A_k = Sum_g chi_k(g) D(g) is PROPORTIONAL to the projector onto
@@ -109,8 +56,8 @@ IsotypicDecomposition::IsotypicDecomposition(std::vector<rmat_t> D, std::vector<
     : itsM(D.empty() ? 0 : D[0].rows()), itsD(std::move(D)), itsDparent(std::move(Dparent))
 {
     if (itsD.empty() || itsDparent.empty()) throw std::invalid_argument("IsotypicDecomposition: an empty group (the identity is an op too)");
-    itsIrreps =IrrepsOf(itsD,       itsM);
-    itsParent =IrrepsOf(itsDparent, itsM);
+    itsIrreps =IrrepsOf(itsD);
+    itsParent =IrrepsOf(itsDparent);
     itsP      =Projectors(itsIrreps, itsD,       itsM);
     itsPparent=Projectors(itsParent, itsDparent, itsM);
     // THE BRANCHES, from group theory alone: dim = Tr(P_k P'_p), an integer because the two commute (G is a

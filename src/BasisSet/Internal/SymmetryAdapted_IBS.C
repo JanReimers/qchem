@@ -65,13 +65,13 @@ class SymmetryAdapted_IBS
 public:
     // raw: the whole-molecule AO basis (not owned).  Oblock: this irrep's SALC columns
     // (nAO x dGamma).  label: Mulliken irrep label (used for the cache key + display).
-    // group: the ops the SALCs were adapted under (SALCs::ops), SHARED by every block of the basis; {} = {E}.
+    // keeps: the ops the SALCs were adapted under (SortingGroup::KeepsTheBlocks), SHARED by every block of the basis; {} = {E}.
     // rawS, rawT: the raw basis's S and <p^2>, SHARES of its one cached copy (tBasisSet::GetOverlap / GetKinetic, user ruling Q1
     // 2026-12-13), read ONCE by the factory and handed to every irrep block, so the raw matrices are built once, not once per irrep.
     SymmetryAdapted_IBS(const std::shared_ptr<BasisCache>& cache, const Orbital_1E_IBS<double>* raw, ReadOnly<rsmat_t> rawS, ReadOnly<rsmat_t> rawT,
                         const rmat_t& Oblock,
                         const std::string& label, const sym_t& sym,
-                        std::shared_ptr<const std::vector<Symmetry::SymOp>> group={});
+                        Symmetry::Stabiliser keeps={});
 
     virtual size_t GetNumFunctions() const override {return itsO.columns();}
     //! A SALC's label from the raw block's (an abstract-to-abstract cross-cast; empty when the raw block names none): its centres are

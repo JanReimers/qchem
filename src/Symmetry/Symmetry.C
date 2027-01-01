@@ -50,7 +50,7 @@ struct ExactShift
 struct IndexSpaceKey
 {
     Family                family=Family::Unit;
-    int                   group=0;                    //!< \c PointGroup: the abelian group's id; 0 otherwise
+    int                   group=0;                    //!< \c PointGroup: the group's number; 0 otherwise
     std::array<int,3>     N{0,0,0};                   //!< \c Bloch: the k-mesh divisions; zero otherwise
     std::array<ExactShift,3> shift{};                 //!< \c Bloch: the mesh shift; zero otherwise
     auto operator<=>(const IndexSpaceKey&) const = default;

@@ -10,12 +10,13 @@
 #include <stdexcept>
 #include <string>
 import qchem.BasisSet.Gaussian.MnD_Engine;
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets, StructureToSymPoints
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets
+import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // DetectSortingGroup
 import qchem.BasisSet.Gaussian.PG_Cart;                        // Orbital_IBS
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.Internal.SymmetryAdapted_IBS;
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
-import qchem.Symmetry.Molecule.SALC;                            // BuildAbelianGroup, BuildSALCs
+import qchem.Symmetry.Molecule.SortingGroup;                    // the blocks of a symmetry-adapted basis
 import qchem.Symmetry.Representation;
 import qchem.Structure;
 import qchem.Types;
@@ -47,18 +48,19 @@ TEST(SALCRepresentation, WaterSALCBlocksAreIdentityExactlyWhereTheRawDenseRepSay
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), exps, 1, &h2o);                          // s + p LMultiplets
     auto lMultiplets=ExtractAoLMultiplets(ibs);
-    auto pts   =StructureToSymPoints(h2o);
-    auto g     =Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);
-    auto salc  =Symmetry::Molecule::BuildSALCs(lMultiplets, g, Symmetry::Molecule::Centroid(pts), 1e-4);
-    ASSERT_EQ(salc.ops.size(), g.ops.size());
-    ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(&ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()), ReadOnly<rsmat_t>(ibs.MakeKinetic()), salc);
+    const auto group=DetectSortingGroup(h2o, 1e-4);
+    std::vector<Symmetry::SymOp> ops;                         // about the centre of the atoms
+    const rvec3_t c=(h2o.Sites()[0].R+h2o.Sites()[1].R+h2o.Sites()[2].R)/3.0;
+    for (const auto& W : group.Symmetry()->Rotations()) ops.push_back({W, c-W*c});
+    ASSERT_EQ(ops.size(), 4u);
+    ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(&ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()), ReadOnly<rsmat_t>(ibs.MakeKinetic()), group, group.Sort(lMultiplets));
 
     // The raw block: Dense, unitary in the overlap metric, the trace pairing with S ≠ 1.
     const Symmetry::Representation<double>& raw=ibs;          // every IBS IS a Representation (no cast)
     const rsmat_t S=static_cast<const ::qchem::BasisSet::Real_OIBS&>(ibs).MakeOverlap();
     const size_t n=S.rows();
     const rsmat_t A=RandomSymmetric(n,1), X=RandomSymmetric(n,2);
-    for (const auto& op : salc.ops)
+    for (const auto& op : ops)
     {
         EXPECT_LT(MaxAbs(raw.Image(op,S)-rmat_t(S)), 1e-12) << "M† S M = S";
         EXPECT_NEAR(Trace(raw.AdjointImage(op,X)*rmat_t(A)), Trace(rmat_t(X)*raw.Image(op,A)), 1e-11);
@@ -75,7 +77,7 @@ TEST(SALCRepresentation, WaterSALCBlocksAreIdentityExactlyWhereTheRawDenseRepSay
         const rmat_t& O=blk->GetO();
         const rsmat_t Ab=blazem::declsym(blazem::trans(O)*rmat_t(A)*O);
         const Symmetry::Representation<double>& rep=*oi;
-        for (const auto& op : salc.ops)
+        for (const auto& op : ops)
         {
             const rmat_t viaRaw=blazem::trans(O)*raw.Image(op,A)*O;
             EXPECT_LT(MaxAbs(rep.Image(op,Ab)-viaRaw), 1e-12) << oi->GetSymmetry().GetLabel() << ": Image";

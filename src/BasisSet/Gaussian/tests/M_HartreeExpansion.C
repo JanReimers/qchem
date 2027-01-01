@@ -17,10 +17,11 @@ import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet.Gaussian.Point.PG_Spherical;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;           // ExtractAoLMultiplets, StructureToSymPoints (the SALC gate)
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;           // ExtractAoLMultiplets (the SALC gate)
+import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // DetectSortingGroup
 import qchem.BasisSet.Internal.SymmetryAdapted_IBS;
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
-import qchem.Symmetry.Molecule.SALC;
+import qchem.Symmetry.Molecule.SortingGroup;               // the blocks of a symmetry-adapted basis
 import qchem.Blaze;
 import qchem.Structure;
 import qchem.Types;
@@ -104,10 +105,9 @@ TEST(HartreeExpansion, SALCBlocksAddUpToTheRawDensity)
     using SALCBlock=BasisSet::SymmetryAdapted_IBS;
     const auto h2o=Water();
     const auto raw=Dzvp<BasisSet::Gaussian::PG_Cart::Orbital_IBS>(h2o.get());
-    const auto sym=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
-    const auto grp=Symmetry::Molecule::BuildAbelianGroup(sym, 1e-4);
-    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sym), 1e-4);
-    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
+    const auto group =BasisSet::Gaussian::PG_Cart::DetectSortingGroup(*h2o, 1e-4);
+    const auto sorted=group.Sort(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw));
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), group, sorted);
     const auto X=raw->MakeHartreeExpansion();
     rvec_t  h(X->size(),0.0);
     rsmat_t Dao=Zero(raw->GetNumFunctions());
