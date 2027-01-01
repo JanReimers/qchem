@@ -17,6 +17,7 @@ target_sources(qcGaussian_BS PRIVATE
 target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     LatticeSum1E.C
     LatticeScreener.C
+    ImageWalk.C          # the one enumeration of lattice images behind every Gaussian lattice sum
     GPWTolerances.C
     SphericalLatticeView.C
     GPW_Evaluator.C
