@@ -6359,3 +6359,13 @@ The row as it stood:
 - The materials op `import` takes an optional `symmetryToleranceAngstrom`, and the op `importOptions` gives the library's default, 0.01 Å.  In qchem-GUI it is File > "Import crystal, advanced…".  It changes the warning only, never the structure.
 
 **Checked.**  `Pybind.CellMatrices`, 15 cases: names and orders of triclinic, hexagonal, hcp and bcc cells, with and without moments; linear molecules; ammonia; both defaults; the import tolerance.  The GUI suite: 338 OK, 3 skipped.
+
+## The GUI names the sorting group (✅ 2027-01-01, lane G)
+
+The row as it stood:
+
+| **The GUI's name of a molecule's largest abelian subgroup** (lane G; found by lane B 2027-01-01) | `qcb_point_group` in `pybind/qchem_bridge.cpp` uses `SymPoint` and `BuildAbelianGroup`, which are gone, so it does not compile.  Next action: `qchem::Symmetry::Molecule::SortingGroup::Detect(kinds, places, tol).Name()` in their place, and the import `qchem.Symmetry.Molecule.SortingGroup` for `qchem.Symmetry.Molecule.AbelianGroup` | `doc/SymmetryClientsPlan.md` design 4 |
+
+**Built.**  As the row says; only `qcb_point_group` changed.
+
+**Checked.**  `qchem_py.point_group` gives the same dictionary as the module built at a9460c62e (`BuildAbelianGroup`) for 15 molecules, each on its axes and turned off them, at the default tolerance and at 1e-3: 60 answers, among them linear molecules, a single atom, C1, Td, Oh and D6h.  `Pybind.CellMatrices` gained methane (C2v before D2) and a molecule in C1.

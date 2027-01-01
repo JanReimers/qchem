@@ -137,6 +137,15 @@ class ThePointGroup(unittest.TestCase):
         nh3 = qchem_py.point_group([7, 1, 1, 1], [0, 0, 0.2] + [x for r in h for x in r])
         self.assertEqual((nh3["symbol"], nh3["abelian"], nh3["order"]), ("C3v", "Cs", 6))
 
+    def test_methane_sorts_by_c2v(self):
+        t = 1.19
+        ch4 = qchem_py.point_group([6, 1, 1, 1, 1], [0, 0, 0, t, t, t, t, -t, -t, -t, t, -t, -t, -t, t])
+        self.assertEqual((ch4["symbol"], ch4["abelian"], ch4["order"]), ("Td", "C2v", 24), "C2v before D2, both of order 4")
+
+    def test_a_molecule_without_symmetry(self):
+        m = qchem_py.point_group([6, 1, 9, 17, 35], [0, 0, 0, 1.2, 1.2, 1.2, 1.4, -1.5, -1.3, -1.9, 2.0, -1.8, -2.1, -2.2, 2.0])
+        self.assertEqual((m["symbol"], m["abelian"], m["order"]), ("C1", "C1", 1))
+
 
 class TheImportTolerance(unittest.TestCase):
     def test_the_library_states_its_default(self):
