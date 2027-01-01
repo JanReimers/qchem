@@ -370,10 +370,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     const auto& imposed=dynamic_cast<const CrystalImposition&>(*bs->GetImposition());
     BasisSet::FitQuadrature q = MakeMeshMaker(lat.GetUnitCell())->Make(qcMesh::BeckeXCParams(20, -1.0, 11), {.mesh=imposed.meshGroup, .density=imposed.averagedGroup});
     ASSERT_EQ(q.NumSpinOps(), 24u) << "the Shubnikov group of the AFM-II cell has 24 ops (12+12)";
-    size_t nFlip=0;
-    std::vector<Symmetry::SymOp> greyOps=lat.ShubnikovOps(spins);
-    for (Symmetry::SymOp& op : greyOps) if (op.sigma==Symmetry::SpinAction::Flip) {nFlip++; op.sigma=Symmetry::SpinAction::None;}
-    EXPECT_EQ(nFlip, 12u);
+    EXPECT_EQ(lat.DetectSymmetry(spins)->SpinPreserving()->NumOps(), 12u);
 
     // The seed (the same PolarizedSeedCD the run uses), through the engine's channel-pair projector.
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
@@ -411,9 +408,9 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     // unit-level half of the S4 negative control ("imposing the grey group kills the staggered order").
     std::vector<rvec3_t> fractional;
     for (size_t g=0; g<q.size(); g++) fractional.push_back(cell.ToFractional(q.GetMesh()->Points()[g]));
-    const auto greyGroup=cell.DetectSymmetry(greyOps, 1e-3);
-    ASSERT_TRUE(greyGroup) << greyGroup.Error();
-    auto grey=SinglesEngineOver(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), qcMesh::FoldedMesh(q.GetMesh(), (*greyGroup)->RelatedPoints(fractional, 1e-8).TakeValue()));
+    const auto greyGroup=lat.DetectSymmetry();   // without the moments: the same 24 operations
+    ASSERT_EQ(greyGroup->NumOps(), 24u);
+    auto grey=SinglesEngineOver(qchem::tests::pw::LooseBlocks<dcmplx>(&pw), qcMesh::FoldedMesh(q.GetMesh(), greyGroup->RelatedPoints(fractional, 1e-8).TakeValue()));
     grey->RefreshForDensity(&seedCD, true);
     const rvec_t gup=grey->RhoPol(&seedCD, Spin::Up);
     const rvec_t gdn=grey->RhoPol(&seedCD, Spin::Down);

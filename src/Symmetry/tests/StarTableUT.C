@@ -15,13 +15,14 @@
 #include <tuple>
 #include <vector>
 import qchem.Symmetry.StarGroup;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect
+import qchem.Symmetry.OperationsOf;
 import qchem.Symmetry.Lattice_3D.Internal.Fold;         // FoldGVectors: the star count the table must agree with
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using qchem::Symmetry::SymOp;
 using qchem::Symmetry::StarGroup;
+using qchem::Symmetry::StructureSymmetry;
 using qchem::Symmetry::GIndexSpace;
 namespace SL=qchem::Symmetry::Lattice_3D;
 
@@ -30,15 +31,13 @@ namespace
 //! O_h on the simple-cubic cell (one atom at the origin): 48 ops, every τ = 0.
 std::vector<SymOp> CubicOh()
 {
-    std::vector<SL::AtomSite> basis={{14, rvec3_t(0,0,0)}};
-    return SL::SpaceGroup::Detect(Matrix3D<double>(), basis).Ops();
+    return OperationsOf(*StructureSymmetry::Detect(Matrix3D<double>(), {14}, {rvec3_t(0,0,0)}, 1e-6));
 }
 //! Diamond Si in the FCC primitive cell: Fd-3m, 48 ops, 24 carrying τ = (1/4,1/4,1/4).
 std::vector<SymOp> DiamondFd3m()
 {
     const Matrix3D<double> fcc(0.0,0.5,0.5, 0.5,0.0,0.5, 0.5,0.5,0.0);
-    std::vector<SL::AtomSite> basis={{14, rvec3_t(0,0,0)}, {14, rvec3_t(0.25,0.25,0.25)}};
-    return SL::SpaceGroup::Detect(fcc, basis).Ops();
+    return OperationsOf(*StructureSymmetry::Detect(fcc, {14,14}, {rvec3_t(0,0,0), rvec3_t(0.25,0.25,0.25)}, 1e-6));
 }
 //! The G ball \f$m^\top K m\le Q\f$ for an INTEGER reciprocal metric K (so no boundary member loses its star partner to roundoff).
 std::vector<ivec3_t> Ball(const int K[3][3], int Q, int R)

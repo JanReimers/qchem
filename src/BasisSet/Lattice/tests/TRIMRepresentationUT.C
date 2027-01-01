@@ -16,6 +16,8 @@ import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.BasisSet.Lattice.BasisSet;            // GPWFactory, GPWParams
 import qchem.BasisSet.Internal.BasisSetImp;        // GetChild (tests may cheat)
 import qchem.Symmetry.Lattice_3D.BlochQN;          // Getk
+import qchem.Symmetry.Lattice_3D.BlochOperationRep;   // ImageOfK
+import qchem.Symmetry.OperationsOf;
 import qchem.Blaze;
 import qchem.Types;
 import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
@@ -82,8 +84,10 @@ TEST(TRIMRepresentation, ARealXBlockIsARepresentationAutomaticallyAndAgreesWithT
         chmat_t Dc(n); for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) Dc(i,j)=dcmplx(D(i,j),0.0);
         const chmat_t X=RandomHermitian(n,4), O=RandomHermitian(n,5);
 
-        for (const auto& op : lat.GetSpaceGroup().LittleGroup(k))
+        for (const auto& op : OperationsOf(*lat.DetectSymmetry()))
         {
+            const rvec3_t dk=Symmetry::Lattice_3D::ImageOfK(op, k)-k;   // the operations that keep k, up to a reciprocal lattice vector
+            if (std::fabs(dk.x-std::round(dk.x))+std::fabs(dk.y-std::round(dk.y))+std::fabs(dk.z-std::round(dk.z))>1e-9) continue;
             const Symmetry::SymOp g{op.W, op.tau};
             // The complex block: the trace pairing.
             EXPECT_LT(std::abs(Tr(crep.AdjointImage(g,X)*mat_t<dcmplx>(O))-Tr(mat_t<dcmplx>(X)*crep.Image(g,O))), 1e-10);

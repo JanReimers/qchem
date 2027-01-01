@@ -24,7 +24,7 @@ export struct SymmetrySnap
 //! symmetric only to its stated digits (lane H's LiCoO₂, R-3m to 4e-9) carries Cartesian ops orthogonal only to that, and no exact
 //! invariant angular rule exists for them at any degree.
 //!
-//! THE GROUP is \c UnitCell::DetectSpaceGroup(tolLength): the highest group the cell meets within the tolerance and that closes.
+//! THE GROUP is \c UnitCell::DetectSymmetry(tolLength): the highest group the cell meets within the tolerance and that closes.
 //!
 //! THE METRIC: \f$M=A^\top A\f$ is averaged over the group's distinct linear parts, \f$M'=\frac1{|P|}\sum_{W\in P}W^\top MW\f$, which is
 //! invariant (\f$W^\top M'W=M'\f$, so every \f$AW A^{-1}\f$ is orthogonal).  The new cell is the one nearest the old with that metric

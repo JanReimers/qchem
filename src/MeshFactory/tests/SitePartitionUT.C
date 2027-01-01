@@ -78,7 +78,7 @@ double DPlane(const UnitCell& c)
 Symmetry::StructureSymmetryPtr GroupOf(const UnitCell& c)
 {
     const Lattice_3D lat(c, ivec3_t(1,1,1));
-    return lat.SymmetryUnder(lat.GetSpaceGroup().Ops());
+    return lat.DetectSymmetry();
 }
 //! The shares as a dense (point, site) table, from the CSR record: integrate an indicator field per point.
 std::vector<std::vector<double>> Dense(const qcMesh::SiteShares& sh)

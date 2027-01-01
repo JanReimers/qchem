@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 import qchem.Symmetry.StructureSymmetry;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.Blaze;
 import qchem.Vector3D;
 
@@ -14,17 +13,14 @@ using namespace qchem;
 using Symmetry::SymOp;
 using Symmetry::StructureSymmetry;
 using Symmetry::StructureSymmetryPtr;
-namespace SL=qchem::Symmetry::Lattice_3D;
 
 namespace
 {
 struct Case { std::string name; StructureSymmetryPtr atoms; size_t displacements, strains; };
 StructureSymmetryPtr Crystal(const rmat3_t& A, const std::vector<int>& Z, const std::vector<rvec3_t>& f, bool keepSymmetry=true)
 {
-    std::vector<SL::AtomSite> s;
-    for (size_t a=0;a<Z.size();a++) s.push_back({Z[a], f[a]});
-    const std::vector<SymOp> ops=keepSymmetry ? SL::SpaceGroup::DetectWithin(A, s, 1e-6).Ops() : std::vector<SymOp>{{rmat3_t(), rvec3_t(0,0,0)}};
-    auto found=StructureSymmetry::Detect(A, Z, f, ops, 1e-6);
+    if (keepSymmetry) return StructureSymmetry::Detect(A, Z, f, 1e-6);
+    auto found=StructureSymmetry::Detect(A, Z, f, std::vector<SymOp>{{rmat3_t(), rvec3_t(0,0,0)}}, 1e-6);
     if (!found) throw std::runtime_error(found.Error());
     return found.TakeValue();
 }

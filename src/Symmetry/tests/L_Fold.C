@@ -4,12 +4,15 @@
 #include <stdexcept>
 #include <vector>
 import qchem.Symmetry.Lattice_3D.Internal.Fold;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;
+import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // AtomSite
+import qchem.Symmetry.OperationsOf;
 import qchem.Symmetry.Lattice_3D.Internal.BZReduction;
 import qchem.Symmetry.Group;        // IsClosedGroup
 using namespace qchem;
 using namespace qchem::Symmetry::Lattice_3D;
 using qchem::Symmetry::IsClosedGroup;
+using qchem::Symmetry::OperationsOf;
+using qchem::Symmetry::StructureSymmetry;
 using qchem::Symmetry::SpinAction;
 using qchem::Symmetry::SymOp;
 
@@ -21,13 +24,37 @@ static Matrix3D<double> FCC(double a=1.0)
                             a/2,   a/2, 0.0);
 }
 
-static SpaceGroup DiamondSi()
+//! The crystal's operations, as \c StructureSymmetry::Detect finds them.
+static std::vector<SymOp> Detected(const Matrix3D<double>& A, const std::vector<AtomSite>& basis, double tol=1e-6, const std::vector<int>& moments={})
+{
+    std::vector<int> species; std::vector<rvec3_t> places;
+    for (const AtomSite& a : basis) {species.push_back(a.species); places.push_back(a.f);}
+    return OperationsOf(*StructureSymmetry::Detect(A, species, places, tol, moments));
+}
+//! What each operation does to k, \f$W^{-\mathsf T}\f$, without repeats; with -k as an equal of k when \a timeReversal.
+static std::vector<Matrix3D<double>> OnK(const std::vector<SymOp>& ops, bool timeReversal=true)
+{
+    std::vector<Matrix3D<double>> all;
+    auto add=[&](const Matrix3D<double>& u)
+    {
+        for (const auto& have : all) if (qchem::Symmetry::SameLinearPart(have, u, 1e-9)) return;
+        all.push_back(u);
+    };
+    for (const SymOp& op : ops)
+    {
+        const Matrix3D<double> u=Transpose(Invert(op.W));
+        add(u);
+        if (timeReversal) add(-1.0*u);
+    }
+    return all;
+}
+static std::vector<SymOp> DiamondSi()
 {
     std::vector<AtomSite> basis = {
         {14, rvec3_t(0.0,  0.0,  0.0 )},
         {14, rvec3_t(0.25, 0.25, 0.25)},
     };
-    return SpaceGroup::Detect(FCC(), basis);
+    return Detected(FCC(), basis);
 }
 
 static int LinearIndex(const ivec3_t& i, const ivec3_t& N)
@@ -64,18 +91,18 @@ static bool GridImage(const Matrix3D<double>& U, const ivec3_t& i,
 }
 
 //! The k-star of an MP grid: its reciprocal point ops with time reversal.
-static Fold KStars(const SpaceGroup& sg, const ivec3_t& N, const rvec3_t& shift)
+static Fold KStars(const std::vector<SymOp>& sg, const ivec3_t& N, const rvec3_t& shift)
 {
     std::vector<SymOp> ops;
-    for (const auto& U : sg.ReciprocalPointOps(true)) ops.push_back({U, rvec3_t(0,0,0)});
+    for (const auto& U : OnK(sg)) ops.push_back({U, rvec3_t(0,0,0)});
     return FoldGrid(N, shift, ops);
 }
 
 //! The G-stars of a list: op i takes G-index m to W_i^T m.
-static Fold GStars(const SpaceGroup& sg, const std::vector<ivec3_t>& gs)
+static Fold GStars(const std::vector<SymOp>& sg, const std::vector<ivec3_t>& gs)
 {
     std::vector<SymOp> ops;
-    for (const auto& op : sg.Ops()) ops.push_back({Transpose(op.W), op.tau});
+    for (const auto& op : sg) ops.push_back({Transpose(op.W), op.tau});
     return FoldGVectors(gs, ops);
 }
 
@@ -102,11 +129,11 @@ static void CheckPartition(const Fold& f, size_t n)
 //
 TEST(Fold, KMeshFoldBitIdenticalToReduceToIBZ)
 {
-    SpaceGroup sg = DiamondSi();
+    const std::vector<SymOp> sg=DiamondSi();
     const ivec3_t N(4,4,4);
     const rvec3_t s(0,0,0);
 
-    IBZMesh ibz = ReduceToIBZ(N, s, sg.ReciprocalPointOps());
+    IBZMesh ibz = ReduceToIBZ(N, s, OnK(sg));
     Fold    f   = KStars(sg, N, s);
     CheckPartition(f, ibz.FullSize());
 
@@ -122,10 +149,10 @@ TEST(Fold, KMeshFoldBitIdenticalToReduceToIBZ)
 
 TEST(Fold, GridEdgeOpsMapRepToMember)
 {
-    SpaceGroup sg = DiamondSi();
+    const std::vector<SymOp> sg=DiamondSi();
     const ivec3_t N(4,4,4);
     const rvec3_t s(0,0,0);
-    auto U = sg.ReciprocalPointOps(true);
+    auto U = OnK(sg);
     std::vector<SymOp> ops;
     for (const auto& u : U) ops.push_back({u, rvec3_t(0,0,0)});
 
@@ -156,7 +183,7 @@ TEST(Fold, GridEdgeOpsMapRepToMember)
 //
 TEST(Fold, AnisotropicKMeshStarsStillPartition)
 {
-    SpaceGroup sg = DiamondSi();
+    const std::vector<SymOp> sg=DiamondSi();
     const rvec3_t s(0,0,0);
     for (const ivec3_t N : {ivec3_t(2,1,1), ivec3_t(1,2,1), ivec3_t(1,1,2),
                             ivec3_t(2,2,1), ivec3_t(4,2,1), ivec3_t(3,2,1)})
@@ -164,7 +191,7 @@ TEST(Fold, AnisotropicKMeshStarsStillPartition)
         Fold f = KStars(sg, N, s);
         SCOPED_TRACE(testing::Message() << "N=" << N.x << "x" << N.y << "x" << N.z);
         CheckPartition(f, size_t(N.x)*N.y*N.z);          // stars PARTITION -- Sum starSize == Ntot
-        ReduceToIBZ(N, s, sg.ReciprocalPointOps());      // and the weight-sum invariant holds (it throws)
+        ReduceToIBZ(N, s, OnK(sg));      // and the weight-sum invariant holds (it throws)
     }
 }
 
@@ -173,8 +200,8 @@ TEST(Fold, AnisotropicKMeshStarsStillPartition)
 // The reported symptom was starSize {1,2} and Sum(w)=1.5 = 12/8 electrons.
 TEST(Fold, Si2x1x1WeightsSumToOne)
 {
-    SpaceGroup sg = DiamondSi();
-    IBZMesh ibz = ReduceToIBZ(ivec3_t(2,1,1), rvec3_t(0,0,0), sg.ReciprocalPointOps());
+    const std::vector<SymOp> sg=DiamondSi();
+    IBZMesh ibz = ReduceToIBZ(ivec3_t(2,1,1), rvec3_t(0,0,0), OnK(sg));
 
     ASSERT_EQ(ibz.points.size(), 2u);                    // no reduction is possible: 2 TRIM points
     EXPECT_EQ(ibz.points[0].starSize, 1);
@@ -187,14 +214,14 @@ TEST(Fold, Si2x1x1WeightsSumToOne)
 // its weights must partition just the same.
 TEST(Fold, ShiftedKMeshStarsStillPartition)
 {
-    SpaceGroup sg = DiamondSi();
+    const std::vector<SymOp> sg=DiamondSi();
     for (const rvec3_t s : {rvec3_t(0.5,0.5,0.5), rvec3_t(0.5,0,0), rvec3_t(0,0.5,0.5)})
     for (const ivec3_t N : {ivec3_t(2,2,2), ivec3_t(2,1,1), ivec3_t(4,2,2)})
     {
         SCOPED_TRACE(testing::Message() << "N=" << N.x << "x" << N.y << "x" << N.z
                                         << " shift=" << s.x << "," << s.y << "," << s.z);
         CheckPartition(KStars(sg, N, s), size_t(N.x)*N.y*N.z);
-        ReduceToIBZ(N, s, sg.ReciprocalPointOps());
+        ReduceToIBZ(N, s, OnK(sg));
     }
 }
 
@@ -205,7 +232,7 @@ TEST(Fold, ShiftedKMeshStarsStillPartition)
 TEST(Fold, GBallFoldsToStarsAndSumsExactly)
 {
     std::vector<AtomSite> basis = {{14, rvec3_t(0,0,0)}};
-    SpaceGroup sg = SpaceGroup::Detect(Matrix3D<double>(), basis);   // simple cubic, O_h
+    const std::vector<SymOp> sg=Detected(Matrix3D<double>(), basis);   // simple cubic, O_h
 
     std::vector<ivec3_t> ball;                                       // |m|^2 <= 4
     for (int x = -2; x <= 2; ++x)
@@ -236,7 +263,7 @@ TEST(Fold, GBallFoldsToStarsAndSumsExactly)
         for (auto [mi, o] : f.members[r])
         {
             ASSERT_GE(o, 0);
-            rvec3_t im = Transpose(sg.Ops()[o].W) * rvec3_t(rep.x, rep.y, rep.z);
+            rvec3_t im = Transpose(sg[o].W) * rvec3_t(rep.x, rep.y, rep.z);
             EXPECT_EQ(lround(im.x), ball[mi].x);
             EXPECT_EQ(lround(im.y), ball[mi].y);
             EXPECT_EQ(lround(im.z), ball[mi].z);
@@ -269,9 +296,9 @@ TEST(Fold, DiamondBasisSitesFoldToOneOrbit)
 {
     // The two diamond Si sites are symmetry-equivalent (swapped by the inversion glide
     // {-I|(1/4,1/4,1/4)}): the atom-permutation reality of plan §2b item 4.
-    SpaceGroup sg = DiamondSi();
+    const std::vector<SymOp> sg=DiamondSi();
     std::vector<rvec3_t> sites = {rvec3_t(0,0,0), rvec3_t(0.25,0.25,0.25)};
-    Fold f = FoldPoints(sites, sg.Ops(), 1e-6);
+    Fold f = FoldPoints(sites, sg, 1e-6);
     CheckPartition(f, sites.size());
     ASSERT_EQ(f.Reps(), 1u);
     EXPECT_EQ(f.starSize[0], 2);

@@ -1,10 +1,11 @@
 // File: Symmetry/tests/StructureSymmetryUT.C  What the makers accept: found groups whole, in cells that hold several primitive ones too, and nothing that is no group.
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
 import qchem.Symmetry.StructureSymmetry;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;
+import qchem.Symmetry.OperationsOf;
 import qchem.Blaze;
 import qchem.Vector3D;
 import qchem.FPTrap;   // numbers that are none are the subject of two checks
@@ -12,7 +13,6 @@ import qchem.FPTrap;   // numbers that are none are the subject of two checks
 using namespace qchem;
 using Symmetry::StructureSymmetry;
 using Symmetry::SymOp;
-namespace SL=qchem::Symmetry::Lattice_3D;
 
 namespace
 {
@@ -35,9 +35,7 @@ TEST(StructureSymmetry, AFoundGroupPassesWithItsCentringTranslations)
     const rmat3_t A(10,0,0, 0,10,0, 0,0,10);
     const std::vector<int> Z{11,11,11,11, 17,17,17,17};
     const std::vector<rvec3_t> f{{0,0,0},{0,0.5,0.5},{0.5,0,0.5},{0.5,0.5,0}, {0.5,0,0},{0,0.5,0},{0,0,0.5},{0.5,0.5,0.5}};
-    std::vector<SL::AtomSite> sites;
-    for (size_t a=0;a<Z.size();a++) sites.push_back({Z[a], f[a]});
-    const std::vector<SymOp> ops=SL::SpaceGroup::DetectWithin(A, sites, 1e-6).Ops();
+    const std::vector<SymOp> ops=OperationsOf(*StructureSymmetry::Detect(A, Z, f, 1e-6));
     ASSERT_EQ(ops.size(), 192u);
     const auto found=StructureSymmetry::Detect(A, Z, f, ops, 1e-6);
     ASSERT_TRUE(found) << found.Error();
@@ -439,4 +437,166 @@ TEST(StructureSymmetry, WhichOperationChangesAMatrix)
     EXPECT_NE((*crystal)->WhyChanged(about, Matrix(1,2,3,0), 1e-12), "");
     const FPTrapSuspended nanIsTheSubject("a matrix element that is not a number is a change");
     EXPECT_NE((*pair)->WhyChanged(about, Matrix(1,2,std::nan(""),0), 1e-12), "");
+}
+
+//---------------------------------------------------------------------------------------------------------------------------------------------
+//  What Detect finds by itself.
+//
+namespace
+{
+constexpr double kPi=3.14159265358979323846;
+struct Atoms {std::vector<int> Z; std::vector<rvec3_t> r;};
+Atoms Ring(int Z, int n, double radius, double z, double phase=0)
+{
+    Atoms a;
+    for (int k=0;k<n;k++) {a.Z.push_back(Z); a.r.push_back(rvec3_t(radius*std::cos(phase+2*kPi*k/n), radius*std::sin(phase+2*kPi*k/n), z));}
+    return a;
+}
+Atoms operator+(Atoms a, const Atoms& b) {a.Z.insert(a.Z.end(), b.Z.begin(), b.Z.end()); a.r.insert(a.r.end(), b.r.begin(), b.r.end()); return a;}
+Atoms Octahedron(int Z, double d) {return {{Z,Z,Z,Z,Z,Z}, {{d,0,0},{-d,0,0},{0,d,0},{0,-d,0},{0,0,d},{0,0,-d}}};}
+Atoms Icosahedron()
+{
+    Atoms a; const double f=(1+std::sqrt(5.0))/2;
+    for (double s : {1.0,-1.0}) for (double t : {f,-f}) for (const rvec3_t& r : {rvec3_t(0,s,t), rvec3_t(s,t,0), rvec3_t(t,0,s)}) {a.Z.push_back(5); a.r.push_back(1.7*r);}
+    return a;
+}
+//! Turned and moved, so that nothing is along an axis or about the origin.
+Atoms Somewhere(Atoms a)
+{
+    const double c=std::cos(0.7), s=std::sin(0.7), d=std::cos(1.9), e=std::sin(1.9);
+    const rmat3_t R=rmat3_t(c,-s,0, s,c,0, 0,0,1)*rmat3_t(1,0,0, 0,d,-e, 0,e,d);
+    for (rvec3_t& r : a.r) r=R*r+rvec3_t(3.1,-0.4,1.7);
+    return a;
+}
+double Max(const rmat3_t& a, const rmat3_t& b) {double d=0; for (int i=0;i<3;i++) for (int j=0;j<3;j++) d=std::max(d,std::abs(a(i,j)-b(i,j))); return d;}
+double Max(const rvec3_t& v) {return std::max({std::abs(v.x), std::abs(v.y), std::abs(v.z)});}
+//! Is every product of two operations one of them, exactly, and does each take every atom to within \a tol of one of its species?
+void ExpectAGroupOfSymmetries(const StructureSymmetry& s, const Atoms& a, double tol, const std::string& name)
+{
+    const auto& ops=OperationsOf(s);
+    double worst=0;
+    for (const SymOp& g : ops) for (const SymOp& h : ops)
+    {
+        const SymOp gh=Symmetry::Compose(g,h);
+        double nearest=1e9;
+        for (const SymOp& k : ops) nearest=std::min(nearest, std::max(Max(k.W,gh.W), Max(k.tau-gh.tau)));
+        worst=std::max(worst, nearest);
+    }
+    EXPECT_LT(worst, 1e-12) << name;
+    for (const SymOp& g : ops) for (size_t i=0;i<a.r.size();i++)
+    {
+        double nearest=1e9;
+        for (size_t j=0;j<a.r.size();j++) if (a.Z[j]==a.Z[i]) nearest=std::min(nearest, Max(g.W*a.r[i]+g.tau-a.r[j]));
+        EXPECT_LT(nearest, tol) << name;
+    }
+}
+}
+
+//! A finite molecule has as many operations as the group of its name, every product is among them, and each takes atoms to atoms.
+TEST(StructureSymmetry, AMoleculesOperationsAreTheWholeGroup)
+{
+    struct Case {const char* name; const char* group; size_t order; Atoms atoms;};
+    const std::vector<Case> cases={
+        {"water",     "C2v", 4,   {{8,1,1}, {{0,0,0.22},{0,1.43,-0.89},{0,-1.43,-0.89}}}},
+        {"ammonia",   "C3v", 6,   Atoms{{7},{{0,0,0.2}}}+Ring(1,3,1.8,-0.5)},
+        {"methane",   "Td",  24,  {{6,1,1,1,1}, {{0,0,0},{1.2,1.2,1.2},{1.2,-1.2,-1.2},{-1.2,1.2,-1.2},{-1.2,-1.2,1.2}}}},
+        {"SF6",       "Oh",  48,  Atoms{{16},{{0,0,0}}}+Octahedron(9,2.95)},
+        {"benzene",   "D6h", 24,  Ring(6,6,2.63,0)+Ring(1,6,4.69,0)},
+        {"ethane",    "D3d", 12,  Atoms{{6,6},{{0,0,1.45},{0,0,-1.45}}}+Ring(1,3,1.93,2.2)+Ring(1,3,1.93,-2.2,kPi)},
+        {"icosahedron","Ih", 120, Icosahedron()},
+        {"general",   "C1",  1,   {{1,6,7,8}, {{0,0,0},{1,0,0},{0,2,0},{0.3,0.4,1.1}}}}};
+    for (const Case& c : cases)
+    {
+        const Atoms a=Somewhere(c.atoms);
+        const auto s=StructureSymmetry::Detect(a.Z, a.r, 1e-4);
+        EXPECT_EQ(s->PointGroupName(), c.group) << c.name;
+        EXPECT_EQ(s->NumOps(), c.order) << c.name;
+        ExpectAGroupOfSymmetries(*s, a, 1e-9, c.name);
+        const auto g=s->MakeGroup({1e-6,1e-6});
+        EXPECT_FALSE(g->HasLattice()) << c.name;
+        EXPECT_NE(g->Describe().find(c.group), std::string::npos) << g->Describe();
+        EXPECT_THROW(s->WithAxisOrder(3), std::logic_error) << c.name;
+    }
+}
+
+//! A linear molecule stands for its infinite group: every finite one it can be asked for lies in that, and it holds turns by any angle.
+TEST(StructureSymmetry, ALinearMoleculesGroupHoldsEveryTurn)
+{
+    const rvec3_t n=rvec3_t(1,2,2)/3.0;
+    auto onLine=[&](std::vector<int> Z, const std::vector<double>& t)
+        {Atoms a{std::move(Z),{}}; for (double x : t) a.r.push_back(rvec3_t(0.4,-1,2)+x*n); return a;};
+    struct Case {const char* name; const char* group; const char* finite; size_t perTurn; Atoms atoms;};
+    for (const Case& c : {Case{"CO","C∞v","C2v",2,onLine({6,8},{0,2.13})}, Case{"CO2","D∞h","D2h",4,onLine({6,8,8},{0,2.2,-2.2})}})
+    {
+        const auto s=StructureSymmetry::Detect(c.atoms.Z, c.atoms.r, 1e-4);
+        EXPECT_EQ(s->PointGroupName(), c.group);
+        EXPECT_EQ(s->NumOps(), 2*c.perTurn);
+        const auto whole=s->MakeGroup({1e-8,1e-8});
+        EXPECT_NE(whole->Describe().find(c.group), std::string::npos) << whole->Describe();
+        for (int order : {1,2,3,5,8,24})
+        {
+            const auto turned=s->WithAxisOrder(order);
+            EXPECT_EQ(turned->NumOps(), order*c.perTurn) << c.name << " " << order;
+            ExpectAGroupOfSymmetries(*turned, c.atoms, 1e-12, c.name);
+            EXPECT_TRUE(whole->Contains(*turned->MakeGroup({1e-8,1e-8}))) << c.name << " " << order;
+            EXPECT_THROW(turned->WithAxisOrder(3), std::logic_error) << "a part of the group has no turns by any angle";
+        }
+    }
+    const Atoms co2=onLine({6,8,8},{0,2.2,-2.2});
+    EXPECT_THROW(StructureSymmetry::Detect(co2.Z, co2.r, 1e-4)->WithAxisOrder(0), std::invalid_argument);
+}
+
+//! One atom has the finite D2h, for its whole group is the business of the atom itself.
+TEST(StructureSymmetry, ASingleAtomAndNoAtom)
+{
+    const auto s=StructureSymmetry::Detect({6}, {rvec3_t(1,2,3)}, 1e-6);
+    EXPECT_EQ(s->PointGroupName(), "D2h");
+    EXPECT_EQ(s->NumOps(), 8u);
+    EXPECT_THROW(s->WithAxisOrder(3), std::logic_error);
+    EXPECT_THROW(StructureSymmetry::Detect(std::vector<int>{}, std::vector<rvec3_t>{}, 1e-6), std::invalid_argument);
+    EXPECT_THROW(StructureSymmetry::Detect({6}, {rvec3_t(0,0,0)}, 0.0), std::invalid_argument);
+    EXPECT_THROW(StructureSymmetry::Detect({6,6}, {rvec3_t(0,0,0)}, 1e-6), std::invalid_argument);
+}
+
+//! Atoms a little off their symmetric places: whatever is found is a group and holds within twice the tolerance, for shifts on both sides of it.
+TEST(StructureSymmetry, ANearlySymmetricMoleculeHasAGroupToo)
+{
+    const Atoms sf6=Somewhere(Atoms{{16},{{0,0,0}}}+Octahedron(9,2.95));
+    const double tol=1e-3;
+    std::vector<size_t> orders;
+    for (int step=0; step<40; step++)
+    {
+        Atoms a=sf6;
+        for (size_t i=0;i<a.r.size();i++) a.r[i]=a.r[i]+(0.0001*step)*rvec3_t(std::sin(1.0+7*i), std::cos(2.0+5*i), std::sin(3.0+11*i));
+        const auto s=StructureSymmetry::Detect(a.Z, a.r, tol);
+        ExpectAGroupOfSymmetries(*s, a, 2*tol, "step "+std::to_string(step));
+        orders.push_back(s->NumOps());
+    }
+    EXPECT_EQ(orders.front(), 48u);
+    EXPECT_EQ(orders[1], 48u) << "a tenth of the tolerance is no distortion";
+    EXPECT_EQ(orders.back(), 1u);
+}
+
+//! The moments of a crystal: kept, reversed with a flip, or no symmetry.
+TEST(StructureSymmetry, TheMomentsDecideTheActionOnTheSpin)
+{
+    const rmat3_t A(5,0,0, 0,5,0, 0,0,5);
+    const std::vector<int> Z{26,26}; const std::vector<rvec3_t> f{{0,0,0},{0.5,0.5,0.5}};
+    auto flips=[&](const std::vector<int>& m)
+    {
+        const auto s=StructureSymmetry::Detect(A, Z, f, 1e-6, m);
+        size_t n=0; for (const SymOp& g : OperationsOf(*s)) n+=g.sigma==Symmetry::SpinAction::Flip;
+        return std::pair(s->NumOps(), n);
+    };
+    EXPECT_EQ(flips({}),      std::pair(size_t(96), size_t(0)));
+    EXPECT_EQ(flips({0,0}),   std::pair(size_t(96), size_t(0)));
+    EXPECT_EQ(flips({1,1}),   std::pair(size_t(96), size_t(0)));
+    EXPECT_EQ(flips({1,-1}),  std::pair(size_t(96), size_t(48)));
+    EXPECT_EQ(flips({1,0}),   std::pair(size_t(48), size_t(0)));
+    EXPECT_THROW(flips({1}), std::invalid_argument);
+    EXPECT_EQ(StructureSymmetry::Detect(A, Z, f, 1e-6)->PointGroupName(), "Oh");
+    // Four layers with moments up, up, down, down: of the four translations that each of the 16 rotations has without moments, one keeps them, one reverses them, and two do neither.
+    const auto layers=StructureSymmetry::Detect(rmat3_t(5,0,0, 0,5,0, 0,0,10), {26,26,26,26}, {{0,0,0},{0.5,0.5,0.25},{0,0,0.5},{0.5,0.5,0.75}}, 1e-6, {1,1,-1,-1});
+    EXPECT_EQ(layers->NumOps(), 32u);
+    EXPECT_TRUE(layers->MakeGroup({1e-6,1e-6})->HasLattice());
 }

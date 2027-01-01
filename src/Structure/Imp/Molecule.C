@@ -3,7 +3,6 @@ module;
 
 module qchem.Structure;
 import std.compat;
-import qchem.Symmetry.Molecule.AbelianGroup;   // BuildAbelianGroup, Centroid (MakeSymmetry)
 
 namespace qchem {
 
@@ -23,20 +22,13 @@ void Molecule::Insert(const Site& a)
 Molecule::Molecule() {}
 std::shared_ptr<Structure> Molecule::Clone() const {return std::make_shared<Molecule>(*this);}
 size_t Molecule::GetNumAtoms() const {return itsSites.size();}
-Symmetry::GroupPtr Molecule::MakeSymmetry(const Symmetry::GroupTolerance& tol) const
+Symmetry::StructureSymmetryPtr Molecule::DetectSymmetry(double tolLength) const
 {
-    namespace SM=Symmetry::Molecule;
-    if (itsSites.empty()) throw std::invalid_argument("Molecule::MakeSymmetry: an empty site set -- its group would be every isometry, "
-                                                      "and there is no finite group to issue");
-    std::vector<SM::SymPoint> pts;
-    for (const Site& s:itsSites) pts.push_back({s.Z, s.R});
-    // The ABELIAN subgroup (see the declaration): BuildAbelianGroup's ops act about the centroid of the points it was given.  The group
-    // NAMES itself as that subgroup of the detected full group (user, 2026-11-20), so a report never passes it off as the point group.
-    const SM::PointGroup pg=SM::DetectPointGroup(pts, tol.length);
-    const std::string name=pg.abelian==pg.symbol ? pg.symbol+" (the detected point group; abelian)"
-                                                 : pg.abelian+" (abelian subgroup of "+pg.symbol+")";
-    return Symmetry::FiniteGroup(SM::BuildAbelianGroup(pts, tol.length).ops, SM::Centroid(pts), tol, name);
+    std::vector<int> Z; std::vector<rvec3_t> R;
+    for (const Site& s : itsSites) {Z.push_back(s.Z); R.push_back(s.R);}
+    return Symmetry::StructureSymmetry::Detect(Z, R, tolLength);
 }
+Symmetry::GroupPtr Molecule::MakeSymmetry(const Symmetry::GroupTolerance& tol) const {return DetectSymmetry(tol.length)->MakeGroup(tol);}
 const Site& Molecule::GetSite(size_t i) const {return itsSites[i];}
       Site& Molecule::GetSite(size_t i)       {return itsSites[i];}
 

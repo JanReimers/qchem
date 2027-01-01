@@ -39,7 +39,6 @@ using qchem::tests::gpw::GpwTestBlock;
 using qchem::tests::gpw::tGpwTestBlock;
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator; // GPW_Evaluator (tests may cheat-import internals) -- DFT tier
 import qchem.Mesh.Quadrature;                // qcMesh::Mesh (the delta basis's quadrature)
-import qchem.Symmetry.Lattice_3D.SpaceGroup;     // SpaceGroup::Detect
 import qchem.BasisSet.GMap;            // PairProjection<dcmplx> / ΔG_Map (the collocation tensor + rho-tilde)
 import qchem.Hamiltonian.Internal.ExFunctional;   // ExFunctional (the v_xc/eps_xc face; XC-consistency probe)
 import qchem.Hamiltonian.Internal.SlaterExchange; // SlaterExchange (Dirac exchange -- the SCF's own X term)

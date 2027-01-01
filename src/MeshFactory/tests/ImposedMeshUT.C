@@ -97,7 +97,7 @@ TEST(ImposedMesh, TheSnappedLiCoO2CellHasASiteAdaptedMesh)
 {
     const SymmetrySnap s=SnapToSpaceGroup(LiCoO2AsTheDeckStatedIt(), kDefaultSymmetryTol);
     const Lattice_3D lat(s.cell, ivec3_t(1,1,1));
-    const auto group=lat.SymmetryUnder(lat.GetSpaceGroup().Ops());
+    const auto group=lat.DetectSymmetry();
     ASSERT_EQ(group->NumOps(), 12u);
     const qcMesh::Mesh m=MakeMesh(s.cell, qcMesh::BeckeXCParams(6, 2.0, 29), *group, qcMesh::MeshInvariance::FreeSymmetricNumerics);
     EXPECT_EQ(m.NSites(), 4u);

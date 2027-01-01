@@ -9,7 +9,7 @@
 import qchem.Symmetry.Molecule.SALC;          // BuildSALCs, SALCs, AoLMultiplet, BuildOperationRep
 import qchem.Symmetry.Molecule.LMultipletRep;   // CartesianRepFactory, SphericalRepFactory
 import qchem.Symmetry.Molecule.AbelianGroup;  // BuildAbelianGroup
-import qchem.Symmetry.Molecule.PointGroup;    // SymPoint
+import qchem.Symmetry.Molecule.Internal.PointGroup;    // SymPoint
 import qchem.Blaze;
 using namespace qchem;
 
@@ -203,8 +203,7 @@ TEST(SALC, StatedAxesThatAreNearlyPerpendicularStillMakeAGroup)
     const AbelianGroup g=BuildAbelianGroup(WaterPts(), 1e-4, c);
     ASSERT_LT(NotAGroupBy(g.ops), 1e-12);
     EXPECT_NEAR(g.ex*g.ez, 0.0, 1e-15) << "the frame reported is the frame used";
-    const AxisFrame almostParallel(rvec3_t(0.3,0.4,0.9), rvec3_t(0.3+1e-5,0.4,0.9));
-    EXPECT_NEAR(almostParallel.ex*almostParallel.ez, 0.0, 4e-16) << "however little of x is left";
+    EXPECT_LT(NotAGroupBy(AbelianOpsInFrame(AbelianCharacterTable("D2h"), rvec3_t(0.3,0.4,0.9), rvec3_t(0.3+1e-5,0.4,0.9))), 4e-15) << "however little of x is left";
     EXPECT_EQ(BuildSALCs(WaterLMultiplets(), g, WaterOrigin(), 1e-4).irrep.size(), 6u);
 }
 

@@ -943,12 +943,10 @@ RunOptions NaFOn(const UnitCell&) {RunOptions o; o.pp="gth-lda-valence"; o.solid
 //! max |RᵀR - I| over the lattice's Cartesian ops.
 double OrthogonalityError(const Lattice_3D& lat)
 {
-    const Matrix3D<double>& A=lat.GetUnitCell().GetCellMatrix();
-    const Matrix3D<double> Ainv=Invert(A);
     double e=0.0;
-    for (const auto& op : lat.GetSpaceGroup().Ops())
+    for (const Matrix3D<double>& R : lat.DetectSymmetry()->Rotations())
     {
-        const Matrix3D<double> R=A*op.W*Ainv, RtR=Transpose(R)*R;
+        const Matrix3D<double> RtR=Transpose(R)*R;
         for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) e=qchem::NanMax(e, std::abs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
     }
     return e;
@@ -975,7 +973,7 @@ TEST(SolidSetup, ACellSymmetricToItsStatedDigitsIsSnappedBeforeAnythingIsBuilt)
     report::Begin("SnapEightDigit");
     const auto setup=SolidSetup::Resolve(Lattice_3D(stated, ivec3_t(1,1,1)), kNaF, NaFOn(stated));
     report::End();
-    EXPECT_EQ(setup->lattice.GetSpaceGroup().Order(), 12u) << "R-3m";
+    EXPECT_EQ(setup->lattice.DetectSymmetry()->NumOps(), 12u) << "R-3m";
     EXPECT_LT(OrthogonalityError(setup->lattice), 1e-14) << "the setup's lattice carries the group exactly";
     EXPECT_EQ(setup->lattice.GetSymmetryTol(), RunOptions{}.symmetryTol) << "the lattice carries the run's tolerance";
     EXPECT_EQ(setup->opts.solid.quadratureMeshSymmetric, std::optional<bool>(false)) << "a snapped free run with nothing consuming invariance: the plain mesh (policy QuadratureMeshInvariance)";
@@ -994,7 +992,7 @@ TEST(SolidSetup, ASnapThatMovesAnAtomPastAMicroBohrWarns)
     report::Begin("SnapWarns");
     const auto setup=SolidSetup::Resolve(Lattice_3D(stated, ivec3_t(1,1,1)), kNaF, NaFOn(stated));
     report::End();
-    EXPECT_EQ(setup->lattice.GetSpaceGroup().Order(), 12u);
+    EXPECT_EQ(setup->lattice.DetectSymmetry()->NumOps(), 12u);
     const auto rows=SnapRows("SnapWarns");
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0]["verdict"], "warn") << rows[0].dump();

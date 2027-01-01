@@ -49,7 +49,8 @@ import qchem.Symmetry.Factory;               // BlochFactory (arbitrary-shift k 
 import qchem.BasisSet.DeltaFit_IBS;          // DeltaFit_IBS (the delta representation's OverlapDiagonal gate)
 import qchem.Fitting.FitOperations;          // OrthogonalFit -- the projection/metric invariant this gate pins
 import qchem.Mesh.Quadrature;                // qcMesh::Mesh (the delta basis's quadrature)
-import qchem.Symmetry.Lattice_3D.SpaceGroup;     // SpaceGroup::Detect
+import qchem.Symmetry.StructureSymmetry;
+import qchem.Symmetry.OperationsOf;
 import qchem.BasisSet.GMap;            // PairProjection<dcmplx> / ΔG_Map (the collocation tensor + rho-tilde)
 import qchem.Blaze;                             // hmat_t element access / rows()
 import qchem.Vector3D;                          // rvec3_t arithmetic (r + R0)
@@ -603,20 +604,23 @@ TEST(GPW, AnalyticIntegrateBackAdjoint)
 namespace
 {
 //! \a kFrac: the Bloch momentum (fractional).  At Γ the fold runs under the FULL group; at k != Γ under
-//! the LITTLE GROUP of k (SpaceGroup::LittleGroup -- the T3.4 op-action-on-k bookkeeping), the
+//! the LITTLE GROUP of k (the operations that keep k up to a reciprocal lattice vector), the
 //! frozen D is the COMPLEX Bloch overlap S^k (it satisfies the little-group constraint D_{i'j'} = ζ D_ij
 //! analytically), and the phases e^{2πik·n} are exact for half-integer k.  \a expectedOps==0 skips the
 //! exact order check (assert >= 4 instead -- a trivial little group would test nothing).
-void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D::AtomSite>& sites,
+void StreamFoldGate(const UnitCell& cell,
                     const ivec3_t& N, const rvec3_t& kFrac, size_t expectedOps, const char* tag)
 {
-    namespace SL=qchem::Symmetry::Lattice_3D;
     const bool kZero = kFrac.x==0.0 && kFrac.y==0.0 && kFrac.z==0.0;
     std::shared_ptr<const Real_BS> mol = MakeBasis(cell);
     const auto* lat=dynamic_cast<const BasisSet::Gaussian::Periodic_Gaussian_IBS*>(OrbitalBlock<Real_OIBS>(*mol));
     ASSERT_TRUE(lat) << "orbital block must realise Periodic_Gaussian_IBS";
-    const SL::SpaceGroup sg=SL::SpaceGroup::Detect(cell.GetCellMatrix(), sites);
-    const std::vector<Symmetry::SymOp> dops = kZero ? sg.Ops() : sg.LittleGroup(kFrac);
+    std::vector<Symmetry::SymOp> dops;
+    for (const Symmetry::SymOp& op : OperationsOf(*cell.DetectSymmetry(1e-4)))
+    {
+        const rvec3_t d=Symmetry::Lattice_3D::ImageOfK(op, kFrac)-kFrac;
+        if (std::fabs(d.x-std::round(d.x))+std::fabs(d.y-std::round(d.y))+std::fabs(d.z-std::round(d.z))<1e-9) dops.push_back(op);
+    }
     if (expectedOps) { ASSERT_EQ(dops.size(), expectedOps) << tag << ": unexpected (little-)group order"; }
     else             { ASSERT_GE(dops.size(), 4u)          << tag << ": little group too small to test"; }
 
@@ -792,7 +796,7 @@ TEST(GPW, StreamFoldReducedMatchesFull_SiFCC_Symmorphic)
 {
     FCCUnitCell cell(14.0);
     cell.AddAtom(14, {0,0,0});
-    StreamFoldGate(cell, {{14,{0,0,0}}}, ivec3_t(16,16,16), rvec3_t(0,0,0), 48, "FCC Si");
+    StreamFoldGate(cell, ivec3_t(16,16,16), rvec3_t(0,0,0), 48, "FCC Si");
 }
 
 // Non-symmorphic gate: Si diamond (Fd-3m, 48 ops, half with the quarter glide) on a 4|N grid so the glide
@@ -803,7 +807,7 @@ TEST(GPW, StreamFoldReducedMatchesFull_SiDiamond_NonSymmorphic)
     FCCUnitCell cell(14.0);
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});
-    StreamFoldGate(cell, {{14,{0,0,0}},{14,{0.25,0.25,0.25}}}, ivec3_t(16,16,16), rvec3_t(0,0,0), 48, "diamond Si");
+    StreamFoldGate(cell, ivec3_t(16,16,16), rvec3_t(0,0,0), 48, "diamond Si");
 }
 
 // A DIMER IN A BOX (D4h, 16 ops): the geometry of the O2-in-box SCF gate -- two atoms off the cell ORIGIN,
@@ -815,12 +819,11 @@ TEST(GPW, StreamFoldReducedMatchesFull_DimerInBox)
     UnitCell cell(a);
     cell.AddAtom(8, {0.5-0.5*d/a,0.5,0.5});
     cell.AddAtom(8, {0.5+0.5*d/a,0.5,0.5});
-    StreamFoldGate(cell, {{8,{0.5-0.5*d/a,0.5,0.5}},{8,{0.5+0.5*d/a,0.5,0.5}}},
-                   ivec3_t(16,16,16), rvec3_t(0,0,0), 0, "O2-in-box dimer");
+    StreamFoldGate(cell, ivec3_t(16,16,16), rvec3_t(0,0,0), 0, "O2-in-box dimer");
 }
 
 // k != Γ gate (T3.4): the SAME diamond cell at half-integer k -- the fold runs under the LITTLE GROUP of k
-// (SpaceGroup::LittleGroup), the frozen D is the COMPLEX Bloch overlap S^k, and the h image fill
+// (the operations that keep it), the frozen D is the COMPLEX Bloch overlap S^k, and the h image fill
 // carries the zeta = sigma e^{2πik·(L_j-L_i)} edge phases.  Half-integer k keeps every phase exactly ±1,
 // so the gate stays in the reordering tier; expectedOps==0 (assert >= 4) because the little-group order is
 // what the detector finds, printed on the [stream fold] line.
@@ -829,7 +832,7 @@ TEST(GPW, StreamFoldReducedMatchesFull_SiDiamond_HalfK)
     FCCUnitCell cell(14.0);
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});
-    StreamFoldGate(cell, {{14,{0,0,0}},{14,{0.25,0.25,0.25}}}, ivec3_t(16,16,16), rvec3_t(0.5,0.5,0.5), 0, "diamond Si k=(1/2,1/2,1/2)");
+    StreamFoldGate(cell, ivec3_t(16,16,16), rvec3_t(0.5,0.5,0.5), 0, "diamond Si k=(1/2,1/2,1/2)");
 }
 
 // (XCPotentialConsistencyFD / RawXCConsistencyFD -- the E_xc/H_xc FD-consistency probes -- moved to
@@ -1727,14 +1730,10 @@ using SL_SymOp = qchem::Symmetry::SymOp;
 
 std::vector<SL_SymOp> MnOShubnikovOps()
 {
-    using namespace qchem::Symmetry::Lattice_3D;
     const double a=8.40;
     Matrix3D<double> A(a, a/2, a/2,  a/2, a, a/2,  a/2, a/2, a);
-    std::vector<AtomSite> afm = { {25, rvec3_t(0.0 ,0.0 ,0.0 ), +1},
-                                  {25, rvec3_t(0.5 ,0.5 ,0.5 ), -1},
-                                  { 8, rvec3_t(0.25,0.25,0.25),  0},
-                                  { 8, rvec3_t(0.75,0.75,0.75),  0} };
-    return SpaceGroup::Detect(A, afm).ShubnikovOps(afm);
+    return OperationsOf(*Symmetry::StructureSymmetry::Detect(A, {25,25,8,8}, {rvec3_t(0,0,0), rvec3_t(0.5,0.5,0.5), rvec3_t(0.25,0.25,0.25), rvec3_t(0.75,0.75,0.75)},
+                                                             1e-4, {+1,-1,0,0}));
 }
 
 // Structure factor of point amplitudes (aUp at f1, bUp at f2) over the G-index ball |m_i|<=1.
@@ -3130,11 +3129,10 @@ double MaxAbs(const mat_t<dcmplx>& A)
     double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m, std::abs(A(i,j))); return m;
 }
 
-void OrbitalImageGate(const UnitCell& cell, const std::vector<SL3::AtomSite>& sites, std::shared_ptr<const Real_BS> mol,
+void OrbitalImageGate(const UnitCell& cell, std::shared_ptr<const Real_BS> mol,
                       const ivec3_t& N, const ivec3_t& kIndex, size_t expectedOps, const char* tag)
 {
-    const SL3::SpaceGroup sg=SL3::SpaceGroup::Detect(cell.GetCellMatrix(), sites);
-    const std::vector<SymOp>& ops=sg.Ops();
+    const std::vector<SymOp> ops=OperationsOf(*cell.DetectSymmetry(1e-4));
     ASSERT_EQ(ops.size(), expectedOps) << tag;
 
     std::map<std::array<int,3>, std::unique_ptr<GPW_IBS>> blocks;    // one block per mesh index, built on demand
@@ -3199,7 +3197,7 @@ TEST(GPW, OrbitalImage_SiDiamond_Cartesian_GeneralK)
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});
     std::shared_ptr<const Real_BS> mol=MakeBasis(cell);
-    OrbitalImageGate(cell, {{14,{0,0,0}},{14,{0.25,0.25,0.25}}}, mol, ivec3_t(4,4,4), ivec3_t(1,2,0), 48, "diamond Si");
+    OrbitalImageGate(cell, mol, ivec3_t(4,4,4), ivec3_t(1,2,0), 48, "diamond Si");
 }
 
 //! Rutile beta-MnO2 (P4_2/mnm, 16 ops, half with the (1/2,1/2,1/2) glide): Mn d LMultiplets, Cartesian and on the spherical view.
@@ -3208,18 +3206,16 @@ TEST(GPW, OrbitalImage_RutileMnO2_CartesianAndSpherical_GeneralK)
     UnitCell cell=BravaisCell(Bravais::TetragonalP, {.a=8.31, .c=5.42});
     const double u=0.305;
     const std::vector<rvec3_t> f={{0,0,0},{0.5,0.5,0.5},{u,u,0},{0.5+u,0.5-u,0.5},{0.5-u,0.5+u,0.5},{1-u,1-u,0}};
-    std::vector<SL3::AtomSite> sites;
     for (size_t a=0;a<f.size();a++)
     {
         const int Z = a<2 ? 25 : 8;
         cell.AddAtom(Z, f[a]);
-        sites.push_back({Z, f[a]});
     }
     std::shared_ptr<const Real_BS> cart(
         BasisSet::Gaussian::Factory(BasisSetData::VALENCE_LOWQ_SR, &cell,
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-    OrbitalImageGate(cell, sites, cart, ivec3_t(4,4,4), ivec3_t(1,2,1), 16, "rutile MnO2 Cartesian");
-    OrbitalImageGate(cell, sites, BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cart),
+    OrbitalImageGate(cell, cart, ivec3_t(4,4,4), ivec3_t(1,2,1), 16, "rutile MnO2 Cartesian");
+    OrbitalImageGate(cell, BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cart),
                      ivec3_t(4,4,4), ivec3_t(1,2,1), 16, "rutile MnO2 spherical");
 }
 
@@ -3229,18 +3225,16 @@ TEST(GPW, OrbitalImage_RutileTiO2_CartesianAndSpherical_GeneralK)
     UnitCell cell=BravaisCell(Bravais::TetragonalP, {.a=8.681591, .c=5.591509});
     const double u=0.3057;
     const std::vector<rvec3_t> f={{0,0,0},{0.5,0.5,0.5},{u,u,0},{0.5+u,0.5-u,0.5},{0.5-u,0.5+u,0.5},{1-u,1-u,0}};
-    std::vector<SL3::AtomSite> sites;
     for (size_t a=0;a<f.size();a++)
     {
         const int Z = a<2 ? 22 : 8;
         cell.AddAtom(Z, f[a]);
-        sites.push_back({Z, f[a]});
     }
     std::shared_ptr<const Real_BS> cart(
         BasisSet::Gaussian::FactoryFromFile("valence_lowq_tm.bsd", &cell,
                                             BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-    OrbitalImageGate(cell, sites, cart, ivec3_t(4,4,4), ivec3_t(1,2,1), 16, "rutile TiO2 Cartesian");
-    OrbitalImageGate(cell, sites, BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cart),
+    OrbitalImageGate(cell, cart, ivec3_t(4,4,4), ivec3_t(1,2,1), 16, "rutile TiO2 Cartesian");
+    OrbitalImageGate(cell, BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cart),
                      ivec3_t(4,4,4), ivec3_t(1,2,1), 16, "rutile TiO2 spherical");
 }
 
@@ -3253,7 +3247,7 @@ TEST(GPW, OrbitalImage_SiDiamond_PPMatricesCarryOver)
     cell.AddAtom(14, {0.25,0.25,0.25});
     std::shared_ptr<const Real_BS> mol=MakeBasis(cell);
     const auto gth=Pseudopotential::GetGTH("Si","LDA",4);
-    const SL3::SpaceGroup sg=SL3::SpaceGroup::Detect(cell.GetCellMatrix(), {{14,{0,0,0}},{14,{0.25,0.25,0.25}}});
+    const Symmetry::StructureSymmetryPtr sg=cell.DetectSymmetry(1e-4);
     const ivec3_t N(2,2,2);
     std::map<std::array<int,3>, std::unique_ptr<GPW_IBS>> blocks;
     auto block=[&](const rvec3_t& k)->GPW_IBS&
@@ -3270,7 +3264,7 @@ TEST(GPW, OrbitalImage_SiDiamond_PPMatricesCarryOver)
         const mat_t<dcmplx> K(bk.MakeProjectorMatrix(&cell, gth.nonlocal));
         const mat_t<dcmplx> L(bk.MakeSpeciesFieldMatrix(&cell, gth.local, qchem::BasisSet::FieldRange::Short, nullptr));
         double dK=0, dL=0;
-        for (const SymOp& g : sg.Ops())
+        for (const SymOp& g : OperationsOf(*sg))
         {
             GPW_IBS& bp=block(SL3::ImageOfK(g, k));
             const mat_t<dcmplx> M=bk.OrbitalImage(g);

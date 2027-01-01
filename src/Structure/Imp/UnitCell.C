@@ -10,7 +10,6 @@ import qchem.Structure;      // Atom (AddAtom inserts atoms given in fractional 
 import qchem.Vector3D;       // norm(rvec3_t)
 import qchem.Blaze;          // Save: the matrix it writes
 import qchem.Ewald;          // EwaldEnergy (IonIonEnergy: a periodic cell's ion-ion sum)
-import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect (MakeSymmetry)
 import qchem.Reporting;      // the uniform grid's fields, one level into the caller's report scope (inert when no run is open)
 import qchem.Parallel;       // InnerThreads: the layer sums' terms are threaded, bit-identically
 
@@ -362,53 +361,6 @@ double CellGeometry::GetDistance(const rvec3_t& f) const
     return sqrt(f*itsM*f); // ‖A f‖ for fractional f
 }
 
-namespace
-{
-// The detection both MakeSymmetry and DetectSpaceGroup ask: the space group within tol.length, closed at tol.
-std::pair<Symmetry::Lattice_3D::SpaceGroup, Symmetry::GroupPtr> DetectClosed(const UnitCell& cell, const Symmetry::GroupTolerance& tol)
-{
-    namespace SL=Symmetry::Lattice_3D;
-    std::vector<SL::AtomSite> sites;
-    for (const Site& a:static_cast<const Structure&>(cell).Sites()) sites.push_back({a.Z, cell.ToFractional(a.R)});   // spin 0: the SPATIAL group (see Structure::MakeSymmetry)
-    // Detect keeps every coset {W|τ}, so a centred cell's centring translations reach the group, which joins them to the lattice.
-    //
-    // UNITS: tol.length is a Cartesian length (GroupTolerance, bohr), so the detection compares sites in bohr too (DetectWithin).
-    // Until 2026-11-29 tol.length went into Detect, which reads it per FRACTIONAL component: ~10x looser than the group's own
-    // comparisons on a 10-bohr cell.
-    //
-    // A NEAR-symmetric geometry: ops accepted one at a time need not close (each moves a displaced site by up to the tolerance, a
-    // product by up to twice that), and a near-centring need not be rational in the cell's frame.  So the detection tolerance HALVES
-    // until the detected set is a group at tol (DetectedCrystalGroup): the answer is the higher group when it holds within tol, a
-    // lower closed group otherwise -- never a non-group, never a throw.  (Lane B 2026-11-29: MnO AFM-II with one Mn moved 2e-4 bohr
-    // threw "a crystal's pure translation is irrational", and moves of 1e-4 to 3e-4 bohr gave 16 to 20 "cosets" of a group of 12 or
-    // 24; every solid build reaches here through AdmitVxc.)  An exact geometry closes at the first pass.
-    const Matrix3D<double>& A=cell.GetCellMatrix();
-    std::string why;
-    for (double t=tol.length; t>=0.5*Symmetry::kExactTolerance.length; t*=0.5)
-    {
-        SL::SpaceGroup sg=SL::SpaceGroup::DetectWithin(A, sites, t);
-        auto G=Symmetry::DetectedCrystalGroup(sg.Ops(), A, tol);
-        // The operations must also move the ATOMS as a group does, which every user of the list asks next.  DetectedCrystalGroup does not see that: it takes a translation that is
-        // nearly the lattice's for one of the lattice's.  An atom that lands within t along each lattice vector misses by at most 3t.
-        const auto moves=cell.DetectSymmetry(sg.Ops(), 4.0*tol.length);
-        if (G && moves) return {std::move(sg), G.TakeValue()};
-        why= G ? moves.Error() : G.Error();
-    }
-    // A detection at roundoff tolerance keeps only exact symmetries, which always form a group: this is a broken invariant.
-    throw std::logic_error("UnitCell: the detected ops are not a group even at the exact tolerance: "+why);
-}
-} // namespace
-
-Symmetry::GroupPtr UnitCell::MakeSymmetry(const Symmetry::GroupTolerance& tol) const
-{
-    return DetectClosed(*this, tol).second;
-}
-
-Symmetry::Lattice_3D::SpaceGroup UnitCell::DetectSpaceGroup(double tolLength) const
-{
-    const double angle=tolLength/std::max(1.0, GetMaximumCellEdge());
-    return DetectClosed(*this, Symmetry::GroupTolerance{.length=tolLength, .angle=angle}).first;
-}
 //! The atoms as the symmetry library takes them: a species each, and the places along the lattice vectors.
 static std::pair<std::vector<int>, std::vector<rvec3_t>> FractionalAtoms(const UnitCell& cell)
 {
@@ -416,11 +368,12 @@ static std::pair<std::vector<int>, std::vector<rvec3_t>> FractionalAtoms(const U
     for (const Site& a : static_cast<const Structure&>(cell).Sites()) {atoms.first.push_back(a.Z); atoms.second.push_back(cell.ToFractional(a.R));}
     return atoms;
 }
-Symmetry::StructureSymmetry::Detected UnitCell::DetectSymmetry(const std::vector<Symmetry::SymOp>& ops, double tolLength) const
+Symmetry::StructureSymmetryPtr UnitCell::DetectSymmetry(double tolLength, const std::vector<int>& moments) const
 {
     const auto [Z, f]=FractionalAtoms(*this);
-    return Symmetry::StructureSymmetry::Detect(GetCellMatrix(), Z, f, ops, tolLength);
+    return Symmetry::StructureSymmetry::Detect(GetCellMatrix(), Z, f, tolLength, moments);
 }
+Symmetry::GroupPtr UnitCell::MakeSymmetry(const Symmetry::GroupTolerance& tol) const {return DetectSymmetry(tol.length)->MakeGroup(tol);}
 Symmetry::StructureSymmetry::Detected UnitCell::DetectSymmetry(const Symmetry::StructureSymmetry& group, double tolLength) const
 {
     const auto [Z, f]=FractionalAtoms(*this);

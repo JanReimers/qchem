@@ -16,6 +16,7 @@ struct Group::Form
     Matrix3D<double>     lattice;    //!< Crystal: columns = the FULL translation lattice
     rvec3_t              centre;     //!< Stabiliser: a point of the fixed subspace
     std::vector<rvec3_t> directions; //!< Stabiliser: 0 (a point) or 1 (a line) unit direction
+    bool                 turnsOver=false;   //!< Stabiliser of a line: may an operation about the centre exchange the line's ends (D∞h)?
     GroupTolerance       tol;
 };
 
@@ -264,7 +265,7 @@ public:
         return itsName.empty() ? "a finite group of "+order : itsName+", "+order;
     }
 protected:
-    Form GetForm() const override {return {Form::Kind::Finite, itsOps, Mat(), rvec3_t(0,0,0), {}, itsTol};}
+    Form GetForm() const override {return {Form::Kind::Finite, itsOps, Mat(), rvec3_t(0,0,0), {}, false, itsTol};}
 private:
     std::string        itsName;   //!< what the issuer says the group IS (e.g. "D2h (abelian subgroup of D6h)"); empty = unnamed
     std::vector<SymOp> itsOps;
@@ -333,7 +334,7 @@ public:
                +std::to_string(Determinant(itsA))+" bohr^3)"+(ActsOn()==Space::RSpin ? ", magnetic" : "");
     }
 protected:
-    Form GetForm() const override {return {Form::Kind::Crystal, itsCosets, itsA, rvec3_t(0,0,0), {}, itsTol};}
+    Form GetForm() const override {return {Form::Kind::Crystal, itsCosets, itsA, rvec3_t(0,0,0), {}, false, itsTol};}
 private:
     bool ContainsOp(const SymOp& g) const
     {
@@ -347,11 +348,13 @@ private:
     GroupTolerance     itsTol;
 };
 
-//! The POINTWISE stabiliser of an affine subspace: a point (O(3)_c) or a line (C∞v).  Every orthogonal op fixing it pointwise.
+//! The POINTWISE stabiliser of an affine subspace: a point (O(3)_c) or a line (C∞v).  Every orthogonal op fixing it pointwise.  With \a turnsOver, the ops that keep the
+//! centre and may exchange the line's ends too (D∞h).
 class StabiliserRealization : public Group
 {
 public:
-    StabiliserRealization(const rvec3_t& c, std::vector<rvec3_t> dirs, const GroupTolerance& tol) : itsC(c), itsDirs(std::move(dirs)), itsTol(tol)
+    StabiliserRealization(const rvec3_t& c, std::vector<rvec3_t> dirs, const GroupTolerance& tol, bool turnsOver=false)
+        : itsC(c), itsDirs(std::move(dirs)), itsTurnsOver(turnsOver), itsTol(tol)
     {
         if (itsDirs.size()>1) throw std::logic_error("StabiliserRealization: a plane or the whole space is a finite stabiliser");
         for (rvec3_t& d:itsDirs) d=d/Norm(d);
@@ -366,7 +369,8 @@ public:
             const SymOp& op=g.GetOp();
             if (op.sigma!=SpinAction::None) return false;
             if (Norm(op.W*itsC+op.tau-itsC)>itsTol.length) return false;
-            for (const rvec3_t& d:itsDirs) if (MaxAbs(op.W*d-d)>itsTol.angle) return false;
+            for (const rvec3_t& d:itsDirs)
+                if (MaxAbs(op.W*d-d)>itsTol.angle && !(itsTurnsOver && MaxAbs(op.W*d+d)<=itsTol.angle)) return false;
             return true;
         }
         case Generator::Kind::FullRotations:  return itsDirs.empty() && Norm(g.GetCentre()-itsC)<=itsTol.length;
@@ -384,13 +388,14 @@ public:
     Space ActsOn() const override {return Space::R;}
     std::string Describe() const override
     {
-        return itsDirs.empty() ? "O(3) about "+Str(itsC) : "C∞v about the line through "+Str(itsC)+" along "+Str(itsDirs[0]);
+        return itsDirs.empty() ? "O(3) about "+Str(itsC) : (itsTurnsOver ? "D∞h" : "C∞v")+std::string(" about the line through ")+Str(itsC)+" along "+Str(itsDirs[0]);
     }
 protected:
-    Form GetForm() const override {return {Form::Kind::Stabiliser, {}, Mat(), itsC, itsDirs, itsTol};}
+    Form GetForm() const override {return {Form::Kind::Stabiliser, {}, Mat(), itsC, itsDirs, itsTurnsOver, itsTol};}
 private:
     rvec3_t              itsC;
     std::vector<rvec3_t> itsDirs;
+    bool                 itsTurnsOver;
     GroupTolerance       itsTol;
 };
 
@@ -430,7 +435,31 @@ GroupPtr IntersectStabilisers(const rvec3_t& ca, const std::vector<rvec3_t>& da,
     }
 }
 
-//! The elements of a crystal that fix the point \a c (its site stabiliser, SpaceGroup::SiteStabilizer's answer): a coset
+//! \brief The operations that D∞h about the line through \a c along the unit \a n shares with another continuous group, whose point is \a co and whose directions are \a others.
+//!
+//! What they share keeps n and, for a \a u off that axis (the way to the other point, or the other direction), u too, each up to its sign.  If a sign is common to both, u's part
+//! across n has it as well; if not, u is across n, for a rotation keeps the angle between them.  So the operation only changes signs on the axes n, u's part across n, and
+//! their cross product: eight candidates.  Empty when everything lies along n.
+std::vector<SymOp> SignChanges(const rvec3_t& c, const rvec3_t& n, const rvec3_t& co, const std::vector<rvec3_t>& others, const GroupTolerance& tol)
+{
+    auto across=[&](const rvec3_t& v) {return v-(v*n)*n;};
+    rvec3_t u=across(co-c);
+    bool    off=Norm(u)>tol.length;
+    for (const rvec3_t& d:others) if (!off) {u=across(d); off=Norm(u)>tol.angle;}
+    if (!off) return {};
+    u=u/Norm(u);
+    std::vector<SymOp> ops;
+    const SymOp mirrors[3]={Mirror(c,n), Mirror(c,u), Mirror(c,Cross(n,u))};
+    for (int bits=0;bits<8;bits++)
+    {
+        SymOp op=E();
+        for (int m=0;m<3;m++) if (bits&(1<<m)) op=Compose(op, mirrors[m]);
+        ops.push_back(op);
+    }
+    return ops;
+}
+
+//! The elements of a crystal that fix the point \a c (its site stabiliser): a coset
 //! {R|t} holds one iff c - R c - t is a lattice vector, and the element is then {R | c - R c}.
 std::vector<SymOp> SiteStabiliser(const std::vector<SymOp>& cosets, const Mat& lattice, const rvec3_t& c, const GroupTolerance& tol)
 {
@@ -461,6 +490,7 @@ std::vector<Generator> Group::Generators() const
         {
             gens.push_back(Generator::AxialRotations(f.centre, f.directions[0]));
             gens.push_back(Generator::Op(Mirror(f.centre, Perpendicular(f.directions[0]))));   // a mirror containing the axis
+            if (f.turnsOver) gens.push_back(Generator::Op(Mirror(f.centre, f.directions[0])));   // the mirror that exchanges the ends
         }
         break;
     }
@@ -497,6 +527,23 @@ Outcome<GroupPtr,std::string> Group::Intersect(const Group& o) const
     // A finite side enumerates; the other filters.
     if (a.kind==Form::Kind::Finite) return R::Ok(std::make_shared<FiniteRealization>(filter(a.ops, o), tol));
     if (b.kind==Form::Kind::Finite) return R::Ok(std::make_shared<FiniteRealization>(filter(b.ops, *this), tol));
+    // D∞h and another continuous group.
+    if (a.kind==Form::Kind::Stabiliser && b.kind==Form::Kind::Stabiliser && (a.turnsOver || b.turnsOver))
+    {
+        const Form& line=a.turnsOver ? a : b;
+        const Form& other=a.turnsOver ? b : a;
+        const rvec3_t n=line.directions[0];
+        const std::vector<SymOp> candidates=SignChanges(line.centre, n, other.centre, other.directions, tol);
+        if (!candidates.empty())
+        {
+            std::vector<SymOp> kept;
+            for (const SymOp& g:candidates) if (Contains(Generator::Op(g)) && o.Contains(Generator::Op(g))) kept.push_back(g);
+            return R::Ok(std::make_shared<FiniteRealization>(kept, tol));
+        }
+        // All along one axis.  The ends stay exchangeable when the other group allows it about the same point: O(3) and D∞h do, C∞v never does.
+        const bool turnsOver=Norm(other.centre-line.centre)<=tol.length && (other.directions.empty() || other.turnsOver);
+        return R::Ok(std::make_shared<StabiliserRealization>(line.centre, std::vector<rvec3_t>{n}, tol, turnsOver));
+    }
     // Two continuous stabilisers: the closed table.
     if (a.kind==Form::Kind::Stabiliser && b.kind==Form::Kind::Stabiliser) return R::Ok(IntersectStabilisers(a.centre, a.directions, b.centre, b.directions, tol));
     // A crystal and a stabiliser: the crystal's site stabiliser at the stabiliser's point (finite), filtered by the stabiliser.
@@ -531,6 +578,11 @@ GroupPtr LineRotationGroup(const rvec3_t& c, const rvec3_t& n, const GroupTolera
     if (Norm(n)==0.0) throw std::invalid_argument("LineRotationGroup: a zero axis");
     return std::make_shared<StabiliserRealization>(c, std::vector<rvec3_t>{n}, tol);
 }
+GroupPtr SymmetricLineGroup(const rvec3_t& c, const rvec3_t& n, const GroupTolerance& tol)
+{
+    if (Norm(n)==0.0) throw std::invalid_argument("SymmetricLineGroup: a zero axis");
+    return std::make_shared<StabiliserRealization>(c, std::vector<rvec3_t>{n}, tol, true);
+}
 GroupPtr TranslationGroup(const Matrix3D<double>& A, const GroupTolerance& tol)
 {
     return std::make_shared<CrystalRealization>(A, std::vector<SymOp>{}, tol);
@@ -539,9 +591,9 @@ GroupPtr TrivialGroup()
 {
     return std::make_shared<FiniteRealization>(std::vector<SymOp>{}, kExactTolerance, "{e}");
 }
-GroupPtr FiniteGroup(const std::vector<SymOp>& cartesianOps, const GroupTolerance& tol)
+GroupPtr FiniteGroup(const std::vector<SymOp>& cartesianOps, const GroupTolerance& tol, const std::string& name)
 {
-    return std::make_shared<FiniteRealization>(cartesianOps, tol);
+    return std::make_shared<FiniteRealization>(cartesianOps, tol, name);
 }
 GroupPtr FiniteGroup(const std::vector<SymOp>& pointOps, const rvec3_t& origin, const GroupTolerance& tol, const std::string& name)
 {

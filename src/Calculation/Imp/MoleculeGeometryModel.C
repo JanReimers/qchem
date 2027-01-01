@@ -2,7 +2,7 @@
 module qchem.MoleculeGeometryModel;
 import std.compat;
 import qchem.Structure;                        // Structure (a point's atoms)
-import qchem.Symmetry.Molecule.PointGroup;     // DetectPointGroup (a step must keep the SALC group)
+import qchem.Symmetry.Molecule.AbelianGroup;   // BuildAbelianGroup (a step must keep the SALC group)
 
 namespace qchem
 {
@@ -41,7 +41,7 @@ Outcome<MoleculeSetup::Point, PESFailure> MoleculeGeometryModel::At(const std::o
         {
             std::vector<qchem::Symmetry::Molecule::SymPoint> pts;
             st.ForEachSite([&](int Z, const rvec3_t& r, bool){ pts.push_back({Z, r}); });
-            return qchem::Symmetry::Molecule::DetectPointGroup(pts, itsSetup->opts.symmetryTol).abelian;
+            return qchem::Symmetry::Molecule::BuildAbelianGroup(pts, itsSetup->opts.symmetryTol).table.symbol;
         };
         if (const std::string now=abelian(*at.structure), was=abelian(*itsSetup->structure); now!=was)
             throw std::invalid_argument("MoleculeSession::ConvergeAt: these positions lower the imposed abelian group "+was+" to "+now

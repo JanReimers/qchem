@@ -7,6 +7,7 @@ import std.compat;
 import qchem.Types;
 import qchem.StateSink;        // Save: a structure writes itself into a saved state (doc/StateSinkDesign.md)
 import qchem.Symmetry.Group;   // Symmetry::GroupPtr / GroupTolerance (MakeSymmetry); a client that asks the group imports it itself
+import qchem.Symmetry.StructureSymmetry;   // StructureSymmetryPtr (Molecule::DetectSymmetry)
 
 namespace qchem {
 
@@ -123,9 +124,9 @@ public:
 
     //! \brief The structure's own symmetry group G_struct, in the Cartesian frame (lane H Group face, migration step 2), detected at
     //! \a tol.  MAKE, not Get: it computes, and the result depends on \a tol (a later cache must key on it).  Each kind issues its own:
-    //! an \c Atom O(3) about its site (the atom path imposes it by spherically averaging its open shell); a \c Molecule the ABELIAN
-    //! subgroup of its point group, the largest we can enumerate today and the group the molecular path imposes (user, 2026-11-19;
-    //! enumerating the full point group is an OpenWork [G3] row); a \c UnitCell its space group, lattice and every coset included.
+    //! an \c Atom O(3) about its site (the atom path imposes it by spherically averaging its open shell); a \c Molecule its whole point
+    //! group, C∞v or D∞h when it is linear; a \c UnitCell its space group, lattice and every coset included.  What a run IMPOSES is
+    //! another question: the molecular path imposes the largest abelian subgroup (\c Symmetry::Molecule::BuildAbelianGroup).
     //! The group is SPATIAL (Space::R): a site's spinFlip does not enter (the magnetic factor is migration step 8).
     virtual Symmetry::GroupPtr MakeSymmetry(const Symmetry::GroupTolerance& tol) const=0;
 
@@ -202,8 +203,11 @@ public:
     //! \brief Add a site (was Insert(Atom*) taking ownership of a raw new).
     virtual void   Insert     (const Site& s);
     virtual size_t GetNumAtoms() const override;
-    //! The abelian subgroup of the point group, about the centroid (see the base's declaration).  THROWS for an empty site set,
-    //! whose group would be every isometry: there is no finite group to issue.
+    //! \brief The point group this molecule has within \a tolLength bohr, about the centre of its atoms, together with what it does to them.
+    //!
+    //! THROWS for an empty site set, whose group would be every isometry.
+    Symmetry::StructureSymmetryPtr DetectSymmetry(double tolLength) const;
+    //! The whole group of \c DetectSymmetry.
     virtual Symmetry::GroupPtr MakeSymmetry(const Symmetry::GroupTolerance& tol) const override;
 
 protected:

@@ -91,7 +91,7 @@ template <class F> static Fold FoldByAction(int n, int nops, const F& apply)
 //  because M D = D U with U integral).  The shift adds one more per-op condition, (M-I)s integral, which is what makes
 //  i' integral for every i.  Ops failing either test are skipped WHOLESALE: the IBZ is then reduced
 //  under the mesh-symmetry SUBGROUP, which folds less but never wrong -- the same doctrine as the
-//  symmorphic-only guard in `SpaceGroup::ReciprocalPointOps`.
+//  guard that leaves operations with a translation out of the k fold.
 //
 std::optional<GridMap> MapOfGrid(const Matrix3D<double>& W, const ivec3_t& N)
 {

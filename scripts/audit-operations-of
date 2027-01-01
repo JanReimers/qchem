@@ -1,0 +1,50 @@
+#!/bin/bash
+# audit-operations-of -- who may take a structure's symmetry operations as a LIST (user ruling 2026-12-31, "Small audited module";
+# doc/SymmetryClientsPlan.md section 3, question 3).
+#
+# Symmetry::StructureSymmetry keeps its operations to itself and answers what they DO: which atoms, points, k points or orbitals they relate, what
+# is kept, what the mean is.  Two readers still take the list, until each is redesigned: the stream fold of the collocation (through the
+# imposition) and the images of the orbitals.  They get it from qchem.Symmetry.OperationsOf.  Another reader is a question that
+# StructureSymmetry should answer: ask it there, or bring the case to the user.
+# FAILS when, outside tests/ and examples/:
+#   - a file imports qchem.Symmetry.OperationsOf and is not on the list, or re-exports it, or a listed one no longer imports it;
+#   - a file other than the module's own body names StructureSymmetry's protected door, OperationsIn.
+# Scans src/, CLIapps/, IntegrationTests/ and pybind/, comments and string literals blanked.
+#   scripts/audit-operations-of [repo-root]
+set -eu
+ROOT="${1:-$(dirname "$0")/..}"
+python3 - "$ROOT" <<'PY'
+import re, sys, glob, os
+root = sys.argv[1]
+READERS = {
+    "src/Structure/Lattice_3D/Imp/Imposition.C",    # CrystalImposition::directDensity: the stream fold (case 12)
+    "src/Calculation/Imp/SolidCalculation.C",       # MakeOrbitalImages (case 14)
+}
+DECLARES = "src/Symmetry/StructureSymmetry.C"       # OperationsIn
+DOOR     = "src/Symmetry/Imp/OperationsOf.C"        # the one caller of it
+TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|R"([^(\s]*)\(.*?\)\1"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
+def code_only(text): return TOKEN.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text)
+IMPORT = re.compile(r'^\s*(export\s+)?import\s+qchem\.Symmetry\.OperationsOf\s*;', re.M)
+
+problems, readers, door = [], set(), False
+for d, exts in (("src", ("C", "H")), ("CLIapps", ("C", "H")), ("IntegrationTests", ("C", "H")), ("pybind", ("cpp", "h"))):
+    for ext in exts:
+        for path in glob.glob(os.path.join(root, d, "**", "*." + ext), recursive=True):
+            rel = os.path.relpath(path, root)
+            code = code_only(open(path, encoding="utf-8", errors="replace").read())
+            if re.search(r'\bOperationsIn\b', code) and rel != DECLARES:
+                if rel == DOOR: door = True
+                else: problems.append(f"{rel}: names OperationsIn -- only {DOOR} may")
+            if d == "IntegrationTests" or "/tests/" in rel or "/examples/" in rel: continue
+            for m in IMPORT.finditer(code):
+                readers.add(rel)
+                if m.group(1): problems.append(f"{rel}: re-exports qchem.Symmetry.OperationsOf")
+if not door: problems.append(f"{DOOR}: does not call OperationsIn (did the module move?  update this audit)")
+for rel in sorted(readers - READERS):
+    problems.append(f"{rel}: takes the list of operations and is not one of the two readers ruled")
+for rel in sorted(READERS - readers):
+    problems.append(f"{rel}: listed here, and no longer a reader: take it off the list")
+if problems:
+    print("audit-operations-of: FAILED"); [print("  " + p) for p in problems]; sys.exit(1)
+print(f"audit-operations-of: {len(readers)} readers of the operations as a list, as ruled")
+PY

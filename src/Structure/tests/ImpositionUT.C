@@ -1,5 +1,5 @@
 // File: src/Structure/tests/ImpositionUT.C  ResolveImposition, the run's symmetry policy (V-BS-SYMMETRY S1): every face is checked
-// against its DEFINITION in terms of the lattice's own detection (GetSpaceGroup / ShubnikovOps), over every op -- free, grey
+// against its DEFINITION in terms of the lattice's own detection (DetectSymmetry), over every op -- free, grey
 // imposed (Γ and a shifted k mesh), and magnetic (MnO AFM-II).
 #include "gtest/gtest.h"
 #include <algorithm>
@@ -7,6 +7,7 @@
 #include <cmath>
 
 import qchem.Lattice_3D.Imposition;
+import qchem.Symmetry.OperationsOf;
 import qchem.Symmetry.Lattice_3D.Internal.Fold;   // MapsMeshOntoItself (the density face's mesh restriction)
 import qchem.Symmetry.Lattice_3D.Internal.BZReduction;   // ReduceToIBZ: the k points a fold leaves
 import qchem.Types;
@@ -25,7 +26,19 @@ bool Same(const rvec3_t& a, const rvec3_t& b) {return std::fabs(a.x-b.x)+std::fa
 //! \a group has the operations \a ops, in their order, the action on the spin included.
 bool Has(const Symmetry::StructureSymmetryPtr& group, const Lattice_3D& lat, const std::vector<Symmetry::SymOp>& ops)
 {
-    return group && group->SameOperations(*lat.SymmetryUnder(ops));
+    std::vector<int> Z; std::vector<rvec3_t> f;
+    for (const Site& s : lat.GetUnitCell().Sites()) {Z.push_back(s.Z); f.push_back(lat.GetUnitCell().ToFractional(s.R));}
+    return group && group->SameOperations(*Symmetry::StructureSymmetry::Detect(lat.GetUnitCell().GetCellMatrix(), Z, f, ops, lat.GetSymmetryTol()).TakeValue());
+}
+bool NoTranslation(const rvec3_t& t) {return std::fabs(t.x)<1e-9 && std::fabs(t.y)<1e-9 && std::fabs(t.z)<1e-9;}
+bool Holds(const std::vector<Matrix3D<double>>& v, const Matrix3D<double>& m) {for (const auto& e : v) if (Same(e,m)) return true; return false;}
+//! What a density without currents makes equal among the k points: (W^-1)^T, and its negative, of every operation that has no translation and keeps the spin.
+std::vector<Matrix3D<double>> OnK(const std::vector<Symmetry::SymOp>& ops)
+{
+    std::vector<Matrix3D<double>> onK;
+    for (const auto& op : ops) if (op.sigma==Symmetry::SpinAction::None && NoTranslation(op.tau))
+        for (const double s : {1.0,-1.0}) if (const auto u=s*Transpose(Invert(op.W)); !Holds(onK, u)) onK.push_back(u);
+    return onK;
 }
 //! The fold leaves the k points that the matrices \a onK leave: the same points, in the same order, with the same weights.
 void ExpectFoldsAs(const CrystalImposition& imp, const Lattice_3D& lat, const rvec3_t& shift, const std::vector<Matrix3D<double>>& onK)
@@ -70,7 +83,7 @@ TEST(Imposition, AFreeRunImposesNothingAndKeepsTheDetectedMeshGroup)
     EXPECT_TRUE(imp.options==o);
     EXPECT_TRUE(!imp.kFold && !imp.densityGroup && imp.directDensity.empty() && !imp.pairGroup);
     EXPECT_FALSE(imp.averagedGroup);
-    EXPECT_TRUE(Has(imp.meshGroup, lat, lat.GetSpaceGroup().Ops()));
+    EXPECT_TRUE(imp.meshGroup && imp.meshGroup->SameOperations(*lat.DetectSymmetry()));
     const CrystalImposition plain=ResolveImposition(lat, {.imposeSymmetry=false, .freeMeshInvariant=false});
     EXPECT_TRUE(!plain.meshGroup && !plain.averagedGroup) << "the plain mesh: no invariance group";
 }
@@ -83,15 +96,15 @@ TEST(Imposition, GreyImpositionIsTheDetectedGroupRestrictedToTheMesh)
     {
         const Lattice_3D lat(SiDiamond(), ivec3_t(2,2,2));
         const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .kShift=shift});
-        const SL::SpaceGroup& sg=lat.GetSpaceGroup();
+        const std::vector<Symmetry::SymOp>& ops=OperationsOf(*lat.DetectSymmetry());
         EXPECT_TRUE(imp.Imposes());
         EXPECT_FALSE(imp.pairGroup);
-        ExpectFoldsAs(imp, lat, shift, sg.ReciprocalPointOps(true, true));
-        size_t symmorphic=0; for (const auto& op : sg.Ops()) if (Same(op.tau, rvec3_t(0,0,0))) symmorphic++;
+        ExpectFoldsAs(imp, lat, shift, OnK(ops));
+        size_t symmorphic=0; for (const auto& op : ops) if (Same(op.tau, rvec3_t(0,0,0))) symmorphic++;
         EXPECT_EQ(imp.kFold->NumOps(), symmorphic) << "the fold is not cut to the mesh";
         // The density faces: exactly the detected ops that map the mesh onto itself, in detection order; the density GROUP holds the same set.
         size_t kept=0;
-        for (const auto& op : sg.Ops())
+        for (const auto& op : ops)
         {
             if (!SL::MapsMeshOntoItself(Transpose(op.W), lat.GetLimits(), shift)) continue;
             ASSERT_LT(kept, imp.directDensity.size());
@@ -103,7 +116,7 @@ TEST(Imposition, GreyImpositionIsTheDetectedGroupRestrictedToTheMesh)
         EXPECT_TRUE(Has(imp.averagedGroup, lat, imp.directDensity));
         ASSERT_TRUE(imp.densityGroup) << "the density is averaged under the group";
         EXPECT_EQ(imp.densityGroup->size(), kept);
-        if (shift==rvec3_t(0,0,0)) EXPECT_EQ(kept, sg.Ops().size()) << "a Γ-centred mesh respects the whole group";
+        if (shift==rvec3_t(0,0,0)) EXPECT_EQ(kept, ops.size()) << "a Γ-centred mesh respects the whole group";
     }
 }
 
@@ -120,7 +133,7 @@ TEST(Imposition, TheFoldIsTheSymmorphicGroupAboutABondCentredOrigin)
     {
         SCOPED_TRACE("decoration of size "+std::to_string(spins.size()));
         const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .siteSpins=spins});
-        ExpectFoldsAs(imp, lat, rvec3_t(0,0,0), lat.GetSpaceGroup().ReciprocalPointOps(true, true));
+        ExpectFoldsAs(imp, lat, rvec3_t(0,0,0), OnK(OperationsOf(*lat.DetectSymmetry())));
         EXPECT_EQ(imp.kFold->NumOps(), 12u) << "D3d about the bond centre";
     }
 }
@@ -156,7 +169,7 @@ TEST(Imposition, AStaggeringImposesTheShubnikovGroupAndItsSigmaNoneDensity)
     const Lattice_3D lat(MnO_AFM2(), ivec3_t(1,1,1));
     const std::vector<int> afm{+1,-1,0,0};
     const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .siteSpins=afm});
-    const auto shub=lat.ShubnikovOps(afm);
+    const std::vector<Symmetry::SymOp>& shub=OperationsOf(*lat.DetectSymmetry(afm));
     EXPECT_TRUE(Has(imp.meshGroup,     lat, shub));
     EXPECT_TRUE(Has(imp.averagedGroup, lat, shub)) << "the pair of spins is averaged under the flips too";
     size_t nFlip=0, nNone=0;
@@ -174,22 +187,18 @@ TEST(Imposition, AStaggeringImposesTheShubnikovGroupAndItsSigmaNoneDensity)
     ASSERT_TRUE(imp.pairGroup);
     EXPECT_EQ(imp.pairGroup->size(), shub.size()) << "one block at the zone centre: the pair is projected under the whole group";
     // The fold: every σ=None, τ=0 op W, as (W^-1)^T and its negative; nothing else.
-    auto has=[](const std::vector<Matrix3D<double>>& v, const Matrix3D<double>& m){ for (const auto& e : v) if (Same(e,m)) return true; return false; };
-    auto tau0=[](const rvec3_t& t){ return std::fabs(t.x)<1e-9 && std::fabs(t.y)<1e-9 && std::fabs(t.z)<1e-9; };
     std::vector<Matrix3D<double>> W;
-    for (const auto& op : shub) if (op.sigma==Symmetry::SpinAction::None && tau0(op.tau) && !has(W, op.W)) W.push_back(op.W);
+    for (const auto& op : shub) if (op.sigma==Symmetry::SpinAction::None && NoTranslation(op.tau) && !Holds(W, op.W)) W.push_back(op.W);
     ASSERT_FALSE(W.empty()) << "the identity at least";
     ASSERT_TRUE(imp.kFold);
     EXPECT_EQ(imp.kFold->NumOps(), W.size());
     for (const auto& w : W) EXPECT_TRUE(imp.kFold->Contains({w, rvec3_t(0,0,0)}));
     const Lattice_3D folded(MnO_AFM2(), ivec3_t(2,2,2));
-    std::vector<Matrix3D<double>> onK;
-    for (const auto& w : W) for (const double s : {1.0,-1.0}) if (const auto u=s*Transpose(Invert(w)); !has(onK, u)) onK.push_back(u);
-    ExpectFoldsAs(ResolveImposition(folded, {.imposeSymmetry=true, .siteSpins=afm}), folded, rvec3_t(0,0,0), onK);
+    ExpectFoldsAs(ResolveImposition(folded, {.imposeSymmetry=true, .siteSpins=afm}), folded, rvec3_t(0,0,0), OnK(shub));
 
     const CrystalImposition grey=ResolveImposition(lat, {.imposeSymmetry=true, .siteSpins={0,0,0,0}});
     EXPECT_FALSE(grey.pairGroup);
-    EXPECT_EQ(grey.directDensity.size(), lat.GetSpaceGroup().Ops().size()) << "no staggering: the grey group";
+    EXPECT_EQ(grey.directDensity.size(), lat.DetectSymmetry()->NumOps()) << "no staggering: the grey group";
 }
 
 //! An inversion that exchanges the two sublattices has no translation when the origin lies between them (in MnO about a manganese atom every flip has one).  It is imposed, and it is
@@ -229,7 +238,7 @@ TEST(Imposition, AShubnikovImpositionIsRestrictedToTheMeshToo)
     {
         const Lattice_3D lat(MnO_AFM2(), m.N);
         const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .siteSpins=afm, .kShift=m.shift});
-        const auto shub=lat.ShubnikovOps(afm);
+        const std::vector<Symmetry::SymOp>& shub=OperationsOf(*lat.DetectSymmetry(afm));
         std::vector<Symmetry::SymOp> kept;
         size_t nNone=0, nFlip=0;
         for (const auto& op : shub)
