@@ -2,7 +2,6 @@
 module qchem.Response.LittleGroup;
 import std.compat;
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
-import qchem.Symmetry.Group;   // RequireClosedGroup
 import qchem.Blaze;
 import qchem.FormatGuard;   // FormatGuard
 
@@ -27,10 +26,7 @@ std::ostream& OrbitalImages::Write(std::ostream& os) const
     os << std::endl;
     for (const auto& r : rejected)
     {
-        os << std::defaultfloat << "[little group]   rejected  W=";
-        for (size_t i=0;i<3;i++) {os << (i>0 ? "," : "["); for (size_t j=0;j<3;j++) os << (j>0 ? " " : "") << std::lround(r.op.W(i,j));}
-        os << "]  tau=(" << std::setprecision(4) << r.op.tau.x << "," << r.op.tau.y << "," << r.op.tau.z << ")"
-           << (r.op.sigma==Symmetry::SpinAction::Flip ? " sigma" : "") << "  " << std::scientific << std::setprecision(3) << r.resid
+        os << "[little group]   rejected  " << r.op << "  " << std::scientific << std::setprecision(3) << r.resid
            << " on " << r.test << " (block " << r.block << ")" << std::endl;
     }
     return os;
@@ -70,10 +66,12 @@ LittleGroupReduction::LittleGroupReduction(const Reference& ref, const OrbitalIm
         itsOps.push_back(g);
         itsChi.push_back(chi/std::abs(chi));
     }
+    if (itsOps.empty()) throw std::logic_error("LittleGroupReduction: not even the identity keeps the perturbation: it is zero");
     {
-        std::vector<Symmetry::SymOp> ops;
+        std::vector<size_t> ops;
         for (const auto& g : itsOps) ops.push_back(g.op);
-        Symmetry::RequireClosedGroup(ops, "the little group of a response perturbation");
+        const auto group=images.symmetry->Subgroup(ops);
+        if (!group) throw std::logic_error("LittleGroupReduction: the ops that keep the perturbation: "+group.Error());
     }
     // The orbits, in reference order: the first unplaced block is a representative.
     itsRepOf.assign(nb, nb); itsOpOf.assign(nb, 0);

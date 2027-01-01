@@ -180,6 +180,9 @@ public:
     //! \copydoc ρ::Project -- the MOLECULAR lineage: contract my D into the block's forward.
     virtual Projections Project(const BasisSet::PairProjector<double>&) const override;
     using IrrepCD_Core<double>::Project;   // the periodic overload
+    //! \brief The density at a point, and at many.  A molecule's block may hold the electrons of several partners, and then it is that of \a D on the unsorted functions.
+    virtual double operator()(const rvec3_t&) const override;
+    virtual rvec_t operator()(const rvec3vec_t&) const override;
     //! \f$\nabla\rho\f$ from the density matrix (the molecular contraction).
     virtual rvec3_t  Gradient  (const rvec3_t&) const override; // No UT coverage
 

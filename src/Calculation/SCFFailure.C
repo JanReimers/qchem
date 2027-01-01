@@ -47,6 +47,9 @@ struct SCFFailure
         //! full disk): a run that asked for a state must not read green without it (doc/OpenWork.md "state.save into a missing
         //! directory", 2026-11-22).  \c details names the path and the writer's reason; the converged answer is still in memory.
         StateNotSaved,
+        //! the SCF converged to a state that fills a level of the imposed WHOLE group only partly (user ruling 2027-01-01, "Yes build R3."): its equal orbitals share
+        //! the electrons, which Hartree-Fock charges for.  \c details names the level.  A smaller group, or none, lets the level split.
+        PartlyFilledLevel,
         //! a RUN CONTROL command (qchem.RunControl: runctl stop / save-and-stop, SIGTERM/SIGUSR1/Ctrl-C, a ctest TIMEOUT's signal) ended
         //! the SCF at an iteration boundary.  Not a failure of the physics: a deliberate, RESUMABLE end.  \c details names the iteration,
         //! the stage and where the state was saved (or that none was); rundeck exits 75 (EX_TEMPFAIL) on it.

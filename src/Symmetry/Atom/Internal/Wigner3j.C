@@ -1,7 +1,4 @@
-// File: BasisSet/Radial/Evaluators/Internal/Wigner3j.C  Compile-time Wigner 3j symbols (home-grown).
-//! \file BasisSet/Radial/Evaluators/Internal/Wigner3j.C
-//! \brief Compile-time Wigner 3j symbols (home-grown).
-//! \ingroup qcRadial_BS
+// File: Symmetry/Atom/Internal/Wigner3j.C  Compile-time Wigner 3j symbols (home-grown).
 //
 // The Wigner 3j / Clebsch-Gordan symbols for the angular ERI integrals are computed from the Racah single-
 // sum formula -- no wignerSymbols submodule, no runtime "Initializing..." pass, no mutable global table.
@@ -13,7 +10,13 @@
 // rationals/integers, computable at compile time from the constexpr factorial table.  We store {(3j)^2,
 // sign} and reconstruct the signed value as sign*sqrt(sq) at lookup (the exchange angular terms consume
 // (3j)^2 directly, with no sqrt at all).
-export module qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j;
+
+//! \brief qchem.Symmetry.Atom.Internal.Wigner3j: the 3j symbols, for whole and half-integer angular momenta.
+//! \ingroup qcSymmetry
+//!
+//! \c Wigner::wigner3j computes any of them.  \c Wigner3j::w3j looks up those with whole numbers and \f$l\le4\f$ in a table that the compiler makes.
+//! \ref SymmetryAngularCoupling_usage "AngularCoupling" is what other libraries ask.
+export module qchem.Symmetry.Atom.Internal.Wigner3j;
 import std.compat;
 import qchem.Factorials;   // qchem::Fact (constexpr factorial table)
 
@@ -125,10 +128,10 @@ public:
     double sq(int la, int lb, int k) const {return sq(la,lb,k,0,0);}
     double sq(int la, int lb, int k, int ma, int mb) const;
 
-    //! The table holds l <= LMax (k <= 2*LMax).  The lookups above check their indices by assert only (they
-    //! sit inside the angular loops); the bound is checked ONCE here, at the evaluator's construction
-    //! (NR_Angular, RKB_Angular), and THROWS std::out_of_range naming l and LMax (CLAUDE.md "Where to check,
-    //! and with what").  Without it an l=5 (h) basis reads past the table silently in Release.
+    //! \brief Throws \c std::out_of_range, naming l and LMax, when the table does not hold l.
+    //!
+    //! The lookups check their indices by assert only, so whoever starts a loop over them calls this first.
+    // Without it an l=5 (h) basis reads past the table silently in Release.
     static void CheckL(int l);
     static constexpr int LMax=w3j_detail::LMax;
 private:

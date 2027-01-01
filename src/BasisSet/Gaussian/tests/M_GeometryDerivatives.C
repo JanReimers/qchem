@@ -741,7 +741,7 @@ TEST(GeometryDerivatives, SALCBlocksFoldTheirPointSetPullbackIntoOneRawPass)
     compare("LDA", B[0]->AdjointFolded(pts, c, terms, h2o.get()), [&](size_t k){return B[k]->Adjoint(pts, c, D[k], h2o.get());});
     compare("GGA", B[0]->AdjointGGAFolded(pts, c, b, terms, h2o.get()), [&](size_t k){return B[k]->AdjointGGA(pts, c, b, D[k], h2o.get());});
     // The one-of-N record: a SALC block's transform is SALC, and asking it for Bloch phases throws; a D that is not real is refused.
-    EXPECT_EQ(&B[1]->FoldTransform().SALC(), &B[1]->GetO());
+    EXPECT_EQ(&B[1]->FoldTransform().SALC(), &B[1]->Columns());
     EXPECT_THROW((void)B[1]->FoldTransform().Bloch(), std::logic_error);
     chmat_t bad=Dc[0]; if (bad.rows()>1) bad(0,1)=dcmplx(bad(0,1).real(), 0.25);
     std::vector<BasisSet::IrrepFoldTerm> badTerms{{B[0], &bad}};

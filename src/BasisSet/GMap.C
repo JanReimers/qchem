@@ -5,7 +5,7 @@
 //
 // The ΔG_Map container and the 3-centre tensor now live in qchem.BasisSet.PairProjection (V1.1: one
 // PairProjection<T> type serves the molecular dense and the reciprocal-space realizations); this module keeps the
-// SYMMETRY operations on a G-space field -- star averages, reduced evaluation, per-op defect diagnostics --
+// SYMMETRY operations on a G-space field -- star averages, reduced evaluation --
 // which need the Lattice_3D space-group vocabulary that the structure-neutral PairProjection module must not import.
 module;
 // ★ IT IS DELIBERATELY *NOT* `.Internal.` (V1.20b, user ruling 2026-09-09) -- and the name is the whole
@@ -178,83 +178,6 @@ inline ΔG_Map SymmetrizeGMap(const ΔG_Map& rg, const std::vector<Symmetry::Sym
         }
     }
     return out;
-}
-
-//! \brief Per-op ORDER-PARAMETER diagnostic for FREE (un-imposed) runs (doc/SymmetryUpgradePlan.md §3):
-//! how well the G-space density carries each candidate op.  Invariance under \f$\{U|\tau\}\f$ means
-//! \f$\tilde\rho(Um)=e^{+2\pi i\,m\cdot\tau}\tilde\rho(m)\f$ (the \c SymmetrizeGMap projector fixes
-//! \f$\tilde\rho\f$ exactly when every per-op defect vanishes), so per op
-//! \f[ d_{op} = \sqrt{\sum_{m\ne0}\big|\tilde\rho[Um]-e^{+2\pi i\,m\cdot\tau}\tilde\rho[m]\big|^2
-//!             \Big/ \sum_{m\ne0}|\tilde\rho[m]|^2}, \f]
-//! with missing map entries read as 0 and \f$m=0\f$ excluded (\f$\tilde\rho(0)=N_e/\Omega\f$ is invariant
-//! under every op and would only dilute the relative defect).  A converged symmetric density scores
-//! ~SCF-tolerance on every op; a symmetry-lowered (SSB) density scores O(order parameter) on exactly the
-//! broken ops -- WHICH ops broke is the readout.  CANNOT audit an IMPOSED run: the star-average projects
-//! every iterate, so the defect vanishes by construction precisely where imposition might hide a broken
-//! ground state -- the §3 release-check is that audit.
-inline std::vector<double> SymmetryDefects(const ΔG_Map& rg,
-                                           const std::vector<Symmetry::SymOp>& ops)
-{
-    double norm2 = 0.0;
-    for (const auto& [m, val] : rg)
-        if (m.x || m.y || m.z) norm2 += std::norm(val);
-
-    std::vector<double> defects;
-    defects.reserve(ops.size());
-    for (const auto& op : ops)
-    {
-        double d2 = 0.0;
-        for (const auto& [m, val] : rg)
-        {
-            if (!(m.x || m.y || m.z)) continue;
-            const Symmetry::GIndexImage img=Symmetry::ImageOfGIndex(op, m);
-            auto it = rg.find(img.m);
-            dcmplx rot = (it == rg.end()) ? dcmplx(0.0) : it->second;
-            d2 += std::norm(rot - img.phase*val);
-        }
-        defects.push_back(norm2 > 0.0 ? sqrt(d2/norm2) : 0.0);
-    }
-    return defects;
-}
-
-//! \brief The MAGNETIC per-op diagnostic for a CHANNEL PAIR -- the S4 instrument (plan §7 step 7):
-//! how well \f$(\tilde\rho_\uparrow,\tilde\rho_\downarrow)\f$ carries each Shubnikov op.  Invariance
-//! under \f$\{U|\tau,\sigma\}\f$ means \f$\tilde\rho_c[Um]=e^{+2\pi i\,m\cdot\tau}\,
-//! \tilde\rho_{\sigma(c)}[m]\f$ with \f$\sigma(c)\f$ = the channel the op maps INTO \f$c\f$ (itself
-//! for \c None, the other for \c Flip) -- so a \c Flip op compares ACROSS the channels: exactly the
-//! sublattice mirror \f$m_1=-m_2\f$ when the op is the anti-translation.  Defect normalised by the
-//! pair's total \f$m\ne0\f$ weight; the GREY diagnostic (\c SymmetryDefects) remains the per-channel
-//! spatial instrument -- this one answers "did the MAGNETIC order survive", op by op.
-inline std::vector<double> MagneticSymmetryDefects(const ΔG_Map& up, const ΔG_Map& dn,
-                                                   const std::vector<Symmetry::SymOp>& ops)
-{
-    double norm2 = 0.0;
-    for (const ΔG_Map* c : {&up, &dn})
-        for (const auto& [m, val] : *c)
-            if (m.x || m.y || m.z) norm2 += std::norm(val);
-
-    std::vector<double> defects;
-    defects.reserve(ops.size());
-    for (const auto& op : ops)
-    {
-        const bool flip = (op.sigma==Symmetry::SpinAction::Flip);
-        double d2 = 0.0;
-        for (const ΔG_Map* c : {&up, &dn})
-        {
-            const ΔG_Map& src = *c;                                  // the channel the op maps FROM
-            const ΔG_Map& dst = flip ? (c==&up ? dn : up) : src;     // ...INTO its sigma-image channel
-            for (const auto& [m, val] : src)
-            {
-                if (!(m.x || m.y || m.z)) continue;
-                const Symmetry::GIndexImage img=Symmetry::ImageOfGIndex(op, m);
-                auto it = dst.find(img.m);
-                dcmplx rot = (it == dst.end()) ? dcmplx(0.0) : it->second;
-                d2 += std::norm(rot - img.phase*val);
-            }
-        }
-        defects.push_back(norm2 > 0.0 ? sqrt(d2/norm2) : 0.0);
-    }
-    return defects;
 }
 
 } // namespace qchem

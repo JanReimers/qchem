@@ -23,10 +23,10 @@ export class Irrep
     : public virtual qchem::Symmetry::Symmetry
 {
 public:
-    //! \brief Throws \c std::invalid_argument for a group that is no finite point group.
+    //! \brief Throws \c std::invalid_argument for a group that is no point group.
     //! \param label    The irrep's usual name, "B1g".
     //! \param index    Its place among the irreps of its group.
-    //! \param group    The group's Schoenflies symbol, "D2h".
+    //! \param group    The group's Schoenflies symbol, "D2h"; "D∞h" or "C∞v" for a linear molecule.
     //! \param partners The irrep's dimension: how many orbitals share one level, spin not counted.
     Irrep(const std::string& label, size_t index, const std::string& group, size_t partners=1);
 

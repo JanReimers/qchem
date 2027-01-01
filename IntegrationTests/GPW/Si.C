@@ -94,7 +94,7 @@ import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;         // GPW_IBS (build a conc
 import qchem.Tests.GPW_TestBlock;   // a bare GPW block WITH the ladder its fits come from (S4c step 3: a block holds none)
 using qchem::tests::gpw::GpwTestBlock;
 using qchem::tests::gpw::tGpwTestBlock;
-import qchem.BasisSet.GMap;              // PairProjection<dcmplx> (the collocation weight tensor); SymmetryDefects (§3 diagnostic)
+import qchem.BasisSet.GMap;              // PairProjection<dcmplx> (the collocation weight tensor)
 import qchem.Pseudopotential.GTH_Potentials;      // GetGTH, GTH_PP (the PP model, for the matrix-trace probe)
 import qchem.Types;
 import qchem.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)

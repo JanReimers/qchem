@@ -2,7 +2,7 @@
 //
 // The arithmetic is the derivative walks' own of 2026-12-18, operation for operation, so moving the weight into the density moved no
 // number: the lattice walks formed Re[conj(dcmplx(A_PQ)) phase(n)], the molecular walks read A_PQ, a SALC block folded up as
-// SymCopy(O D Oᵀ) (SymmetryAdapted_IBS::FoldUp), and the GPW short-PP virial traced Re Tr(D† S) over the upper triangle.
+// IrrepColumns::Unsorted (SymmetryAdapted_IBS::FoldUp), and the GPW short-PP virial traced Re Tr(D† S) over the upper triangle.
 module qchem.BasisSet.PairWeights;
 import std.compat;
 import qchem.Blaze;   // trans, zero (the SALC fold)
@@ -17,14 +17,6 @@ void NoImage(const ivec3_t& n, const char* who)
     if (n.x!=0 || n.y!=0 || n.z!=0)
         throw std::logic_error(std::string(who)+": a weight object with no lattice images was asked for image ("+std::to_string(n.x)+","
                                +std::to_string(n.y)+","+std::to_string(n.z)+")");
-}
-//! The symmetric part of a (numerically near-symmetric) square matrix, as SymmetryAdapted_IBS's SymCopy.
-hmat_t<double> SymCopy(const rmat_t& P)
-{
-    const size_t n=P.rows();
-    hmat_t<double> S(n);
-    for (size_t i=0;i<n;i++) for (size_t j=0;j<=i;j++) S(i,j)=0.5*(P(i,j)+P(j,i));
-    return S;
 }
 } // namespace
 
@@ -57,13 +49,8 @@ template <class T> void BlochPairWeights<T>::Fill(size_t i0, size_t ni, size_t j
     for (size_t p=0;p<ni;p++) for (size_t q=0;q<nj;q++) W[p*nj+q]=dcmplx(itsD(i0+p,j0+q));
 }
 
-// --- SALCPairWeights: O D Oᵀ on the raw basis ------------------------------------------------------------------------------------
-SALCPairWeights::SALCPairWeights(const hmat_t<double>& D, const rmat_t& O) : itsD(D), itsDao(O.rows(), 0.0)
-{
-    if (O.columns()!=D.rows())
-        throw std::logic_error("SALCPairWeights: "+std::to_string(O.columns())+" SALC columns for a "+std::to_string(D.rows())+"-square D");
-    itsDao+=SymCopy(O*D*blazem::trans(O));
-}
+// --- SALCPairWeights: D folded up to the raw basis ---------------------------------------------------------------------------------
+SALCPairWeights::SALCPairWeights(const hmat_t<double>& D, const Symmetry::IrrepColumns<double>& columns) : itsD(D), itsDao(columns.Unsorted(D)) {}
 void SALCPairWeights::Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const
 {
     NoImage(n, "SALCPairWeights");

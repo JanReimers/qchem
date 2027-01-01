@@ -15,12 +15,10 @@ SymmetryAdaptedBasisSet::SymmetryAdaptedBasisSet(const ::qchem::BasisSet::Orbita
 {
     for (const auto& [i, irrep] : std::views::enumerate(group.Irreps()))
     {
-        if (irrep.partners!=1)
-            throw std::logic_error("SymmetryAdaptedBasisSet: irrep "+irrep.name+" of "+group.Name()+" has "+std::to_string(irrep.partners)+" partners, and a block holds one");
-        const rmat_t& O=sorted.Partners(i).at(0);
-        if (O.columns()==0) continue;                        // an irrep without functions in this basis
+        const Symmetry::IrrepColumns<double>& columns=sorted.Columns(i);
+        if (columns.NumFunctions()==0) continue;        // an irrep without functions in this basis
         sym_t sym(new Symmetry::Molecule::Irrep(irrep.name, i, group.Name(), irrep.partners));
-        this->Insert(new ::qchem::BasisSet::SymmetryAdapted_IBS(this->BlockCache(), raw, rawS, rawT, O, irrep.name, sym, group.KeepsTheBlocks()));
+        this->Insert(new ::qchem::BasisSet::SymmetryAdapted_IBS(this->BlockCache(), raw, rawS, rawT, columns, irrep.name, sym, group.KeepsTheBlocks()));
     }
 }
 

@@ -1,4 +1,4 @@
-// Water with seven functions, sorted into the irreps of C2v; then a smaller group by request.
+// Water with seven functions, sorted into the irreps of C2v; then a smaller group by request, and the whole group of a linear molecule.
 import std;
 import qchem.Symmetry.Molecule.SortingGroup;
 import qchem.Symmetry.Molecule.LMultipletRep;
@@ -25,7 +25,7 @@ int main()
     std::size_t largest = 0;
     for (std::size_t i=0; i<blocks.NumBlocks(); i++)
     {
-        const std::size_t n = blocks.Partners(i)[0].columns();
+        const std::size_t n = blocks.Columns(i).NumFunctions();
         std::println("{} of {}: a {}x{} block instead of 7x7", group.Irreps()[i].name, group.Name(), n, n);
         largest = std::max(largest, n);
     }
@@ -33,5 +33,7 @@ int main()
     std::println("{}: {} irreps", mirrorOnly->Name(), mirrorOnly->Irreps().size());
     const auto refused = SortingGroup::Stated({.name="D2h", .z={}, .x={}}, Z, R, 1e-4);
     std::println("D2h is refused: {}", refused.Error());
-    return group.Name()=="C2v" && largest==4 && mirrorOnly->Irreps().size()==2 && !refused ? 0 : 1;
+    const auto line = SortingGroup::Stated({.name="Cinfv", .z={}, .x={}, .highestL=1}, {6, 8}, {{0,0,0}, {0,0,2.13}}, 1e-4);   // CO with s and p functions
+    for (const auto& irrep : line->Irreps()) std::println("{} of {}: {} equal orbitals in a level", irrep.name, line->Name(), irrep.partners);
+    return line->Irreps()[2].partners==2 && group.Name()=="C2v" && largest==4 && mirrorOnly->Irreps().size()==2 && !refused ? 0 : 1;
 }

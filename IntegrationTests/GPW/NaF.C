@@ -58,7 +58,7 @@ import qchem.Symmetry.Irrep;                     // Irrep
 import qchem.Symmetry.Spin;                      // Spin
 import qchem.LASolver;                           // qchem::Ortho (Cholesky | Eigen | SVD -- basis orthogonalisation)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;         // GPW_IBS (build a concrete block for the collocation diagnostic)
-import qchem.BasisSet.GMap;              // PairProjection<dcmplx> (the collocation weight tensor); SymmetryDefects (§3 diagnostic)
+import qchem.BasisSet.GMap;              // PairProjection<dcmplx> (the collocation weight tensor)
 import qchem.Deck;                                // deck::Run -- the eps gate runs the path rundeck and the GUI run
 import qchem.Reporting;                           // the eps gate reads the run's XC-mesh policy row
 import qchem.FormatGuard;   // FormatGuard

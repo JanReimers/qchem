@@ -282,6 +282,8 @@ private:
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return "molecule";}
     StateSummary            MakeStateSummary() const override;
+    //! The base's answer, and after it: does the converged state fill a level of an imposed whole group only partly?  (\c SCFFailure::Why::PartlyFilledLevel)
+    std::optional<SCFFailure> MakeFailure() const override;
     //!@}
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{

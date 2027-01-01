@@ -87,8 +87,11 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                           //   atom; user ruling 2026-12-17): C1, Ci, Cs, C2, C2h, C2v, D2, D2h, or {"group":"D2h","z":[0,0,1],"x":[1,0,0]}
                                           //   with its principal (z) and secondary (x) axes; unstated, a molecule takes its own frame, a solid the
                                           //   Cartesian axes.  Refused (policy ImposedGroup) when it is not a subgroup.  A polarized solid states spins.
+                                          //   A MOLECULE also takes its WHOLE group by name, "Td", "C3v", or "Dinfh" / "Cinfv" when it is linear (user
+                                          //   ruling 2027-01-01): Hartree-Fock only so far, no save, restart, geometry step or minimum check (policy
+                                          //   WholeGroup), and a run that ends with a level partly filled FAILS (policy PartlyFilledLevel)
   "occupations": [{"irrep":"B3u","up":1,"down":0}, ...],   // the fill STATED per irrep and spin, HELD (never re-ranked across irreps;
-                                          //   policy StatedOccupations): a molecule's Mulliken labels of its imposed group; an atom's blocks
+                                          //   policy StatedOccupations): a molecule's Mulliken labels of its imposed group (Σg+, Πu, ... on a line; whole levels only); an atom's blocks
                                           //   "s", "p", "p{1,0}" (an m set; the m left out form an empty block); counts add up to the run's
                                           //   electrons.  NOT on a solid yet (its k-blocks have no irrep blocks).  A kT = 0 integer fill that
                                           //   splits a degenerate level WARNS and advises these two keys (policy DegenerateIntegerFill).

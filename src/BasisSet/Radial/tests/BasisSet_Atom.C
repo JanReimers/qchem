@@ -318,7 +318,7 @@ TEST_F(BasisSet_SL,HF_ERIs)
     }
 }
 
-std::string angularIDs[]={"0 {}","1 {}","2 {}","3 {}"};
+std::string angularIDs[]={"s","p","d","f"};
 TEST_F(BasisSet_SL,IDs)
 {
     size_t index=0;
@@ -576,4 +576,15 @@ TEST(BasisSet_Atom, EachExponentSetAnnouncesTheExponentsItWasGiven)
         }
         qchem::report::End();
     }
+}
+
+//! A block whose l has no angular factors is refused where it is made, not in the first Fock matrix.
+TEST(BasisSet_Atom, ABlockBeyondTheAngularFactorsIsRefused)
+{
+    struct Block : BasisSet::Radial::IrrepBasisSetImp<Gaussian::NR_Evaluator>, Gaussian::NR_Evaluator
+    {
+        explicit Block(const sym_t& ir) : BasisSet::Radial::IrrepBasisSetImp<Gaussian::NR_Evaluator>(std::make_shared<BasisSet::BasisCache>(), ir), Gaussian::NR_Evaluator(rvec_t{0.5,1.0}, ir) {}
+    };
+    EXPECT_NO_THROW(Block(Symmetry::YFactory(3)));
+    EXPECT_THROW   (Block(Symmetry::YFactory(5)), std::out_of_range);
 }

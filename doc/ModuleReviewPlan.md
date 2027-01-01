@@ -126,7 +126,7 @@ every comment answered.
 | qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcMath.md |
 | qcAutoDiff | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcAD.md |
 | qcOptimize | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcOptimize.md |
-| qcSymmetry | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcSymmetry.md; OOD REOPENED 2026-12-29, its last rounds (R1, R2) built 2027-01-01, `SymmetryClientsPlan.md`; what it left goes on as feature work |
+| qcSymmetry | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcSymmetry.md; **OPEN** (user 2027-01-01: *"we are just getting started with refactoring"*).  OOD reopened 2026-12-29; its first rounds are on main (land205).  Under way: hiding the symmetry operations, `SymmetryClientsPlan.md`.  Next: the `Irrep` class, which the user wants to rethink |
 | qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |

@@ -20,13 +20,13 @@
 //     full mesh (in exact arithmetic), and its residual means the same thing.  A representative with a non-trivial
 //     stabilizer is PROJECTED onto the stabilizer-invariant subspace on every pack (rounding would otherwise drift out).
 //
-// ⚠ COLLINEAR ONLY: a spin-flip op (sigma) is applied as a relabel of the up/down BLOCKS, with the spatial U_g.  Non-collinear
+// ⚠ COLLINEAR ONLY: a spin-flip op (sigma) is applied as a relabel of the up/down BLOCKS (Symmetry::SymmetryRelatedOrbitals), with the spatial U_g.  Non-collinear
 // magnetism needs the SU(2) rep on a spinor block (M (x) U(g)), which changes the image construction (MakeOrbitalImages) and
 // this unfolding.
 export module qchem.Response.LittleGroup;
 import std.compat;
 export import qchem.Response.Reference;
-export import qchem.Symmetry.SymOp;
+export import qchem.Symmetry.StructureSymmetry;
 
 export namespace qchem::Response
 {
@@ -35,7 +35,7 @@ export namespace qchem::Response
 //! \c U[b] (target orbitals x source orbitals).
 struct OrbitalOp
 {
-    Symmetry::SymOp     op;
+    size_t              op;             //!< its number in OrbitalImages::symmetry
     std::vector<size_t> target;
     std::vector<cmat_t> U;
 };
@@ -43,19 +43,21 @@ struct OrbitalOp
 //! The ground state's group as measured on the reference (ruling 1): the ops kept, and what each rejected op missed by.
 struct OrbitalImages
 {
+    Symmetry::StructureSymmetryPtr symmetry;   //!< the group whose ops were tried
     std::vector<OrbitalOp> ops;           //!< the KEPT ops (the identity among them)
     size_t                 tried=0;       //!< ops offered
     double                 worstKept=0;   //!< the largest residual among the kept ops
     //! One rejected op: what it missed by, on which test and source block (inf = an image block that is not stored, or an op the
     //! basis cannot image) -- named so a systematic split (e.g. every op with a fractional translation) is readable off the log.
-    struct Rejection { Symmetry::SymOp op; double resid; const char* test; size_t block; };
+    struct Rejection { std::string op; double resid; const char* test; size_t block; };
     std::vector<Rejection> rejected;
     double                 tol=1e-6;
     std::ostream& Write(std::ostream&) const;
 };
 
 //! \brief The little group of ONE perturbation \a V (on \a rule's pairs, orbital basis) and the k-blocks it reduces to.
-//! THROWS (std::logic_error) if the kept ops are not a group -- the measured group of a symmetric state always is.
+//! THROWS (std::logic_error) if the kept ops are not a group -- the measured group of a symmetric state always is -- or if not even
+//! the identity keeps \a V: it is zero.
 class LittleGroupReduction
 {
 public:

@@ -28,6 +28,7 @@
 export module qchem.BasisSet.PairWeights;
 import std.compat;
 export import qchem.Types;                 // hmat_t, rmat_t, ivec3_t, dcmplx
+export import qchem.Symmetry.IrrepColumns;   // a SALC block's columns
 export import qchem.BasisSet.KFoldable;    // the Bloch realization's phase provider
 
 export namespace qchem::BasisSet
@@ -126,19 +127,19 @@ private:
     const hmat_t<T>& itsD;
     const KFoldable& itsPhases;
 };
-//! \brief THE WEIGHTS OF A SALC BLOCK: its D folded up to the raw basis, \f$O_\Gamma D_\Gamma O_\Gamma^T\f$ (built ONCE, here: a weight object
+//! \brief THE WEIGHTS OF A SALC BLOCK: its D folded up to the raw basis, over the partners of its irrep (\c IrrepColumns::Unsorted; built ONCE, here: a weight object
 //! lives for one derivative call), at the one image n = 0.  No complex fill (the parent is not the block).
 class SALCPairWeights : public PairWeights
 {
 public:
-    SALCPairWeights(const hmat_t<double>& D, const rmat_t& O);
+    SALCPairWeights(const hmat_t<double>& D, const Symmetry::IrrepColumns<double>& columns);
     size_t NumFunctions() const override {return itsDao.rows();}
     void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override;
     void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const override;
     FoldBlockD Lend() const override {return FoldBlockD(itsD);}
 private:
     const hmat_t<double>& itsD;
-    hmat_t<double>        itsDao;   //!< O D Oᵀ on the raw basis
+    hmat_t<double>        itsDao;   //!< D on the raw basis
 };
 
 //! \brief THE FOLD OF SEVERAL BLOCKS' WEIGHTS ON ONE PARENT (V-BLOCK-DENSITY-SEAL step 2, user rulings 2026-12-19): \f$w=\sum_b w_b\f$, each

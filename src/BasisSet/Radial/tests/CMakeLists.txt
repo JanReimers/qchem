@@ -3,7 +3,6 @@
 add_executable(UTRadial_BS gtestmain.C
    A_Cache4.C
    A_Pool.C
-   Angular.C 
    BasisSet_Atom.C
    BasisSet_DHF.C 
    BSplines.C 
@@ -15,7 +14,6 @@ add_executable(UTRadial_BS gtestmain.C
    GaussianIntegral.C 
    GaussianRk.C          # the Gaussian RkEngine reads Math::Rk_Gaussian
 #    GaussianERIIntegral.C
-   RelAngular.C 
 #    OpenMP.C
    SlaterIntegral.C 
    SlaterRk.C            # the Slater RkEngine reads Math::Rk_Slater

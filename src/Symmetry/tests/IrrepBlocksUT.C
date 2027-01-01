@@ -49,11 +49,11 @@ template <class T> Misses Check(const std::vector<mat_t<T>>& M, const IrrepBlock
     std::vector<const mat_t<T>*> all;
     for (size_t b=0;b<sorted.NumBlocks();b++)
     {
-        const auto& O=sorted.Partners(b);
-        const mat_t<T> first=blazem::ctrans(O[0])*F*O[0];
-        for (const auto& o : O)
+        const IrrepColumns<T>& O=sorted.Columns(b);
+        const mat_t<T> first=blazem::ctrans(O.Partner(0))*F*O.Partner(0);
+        for (size_t m=0;m<O.NumPartners();m++)
         {
-            EXPECT_EQ(o.columns(), O[0].columns());
+            const mat_t<T>& o=O.Partner(m);
             miss.columns+=o.columns();
             miss.partners=NanMax(miss.partners, Largest<T>(mat_t<T>(blazem::ctrans(o)*F*o)-first)/scale);
             all.push_back(&o);
@@ -122,10 +122,10 @@ TEST(IrrepBlocks, AMoleculesPartnersHaveEqualBlocksAndDifferentIrrepsDoNotMix)
         size_t most=0, pairs=0;
         for (size_t b=0;b<sorted.NumBlocks();b++)
         {
-            most=std::max(most, sorted.Partners(b).size());
+            most=std::max(most, sorted.Columns(b).NumPartners());
             const rvec_t& chi=sorted.Characters(b);
             pairs+= blazem::dot(chi,chi)>1.5*double(M.size());
-            const rmat_t& O=sorted.Partners(b)[0];
+            const rmat_t& O=sorted.Columns(b).Partner(0);
             EXPECT_LT(Largest<double>(blazem::trans(O)*O-blazem::IdentityMatrix<double>(O.columns())), 1e-12) << s.group;
         }
         EXPECT_EQ(most,  s.group=="Td" || s.group=="Oh" ? 3u : s.group=="C3h" || s.group=="C4" ? 1u : 2u) << s.group;
@@ -150,8 +150,8 @@ TEST(IrrepBlocks, TheIrrepsGivenDecideTheBlocks)
     const size_t width[]={4,0,1,2};
     for (size_t b=0;b<4;b++)
     {
-        EXPECT_EQ(sorted.Partners(b).at(0).columns(), width[b]);
-        EXPECT_EQ(sorted.Partners(b).at(0).rows(), 7u);
+        EXPECT_EQ(sorted.Columns(b).NumFunctions(), width[b]);
+        EXPECT_EQ(sorted.Columns(b).NumUnsorted(), 7u);
         EXPECT_EQ(sorted.Characters(b), table[b].characters);
     }
     EXPECT_EQ(IrrepBlocks<double>(M).NumBlocks(), 3u) << "the irreps found are those that have functions";
@@ -190,7 +190,7 @@ TEST(IrrepBlocks, ACrystalsBlochFunctionsAtSeveralK)
         EXPECT_LT(miss.between,  1e-12) << c.name;
         if (c.blocks.empty()) continue;
         std::multiset<std::pair<size_t,size_t>> found;
-        for (size_t b=0;b<sorted.NumBlocks();b++) found.insert({sorted.Partners(b).size(), sorted.Partners(b)[0].columns()});
+        for (size_t b=0;b<sorted.NumBlocks();b++) found.insert({sorted.Columns(b).NumPartners(), sorted.Columns(b).NumFunctions()});
         EXPECT_EQ(found, (std::multiset<std::pair<size_t,size_t>>(c.blocks.begin(), c.blocks.end()))) << c.name;
     }
 }

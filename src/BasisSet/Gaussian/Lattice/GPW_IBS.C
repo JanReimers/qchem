@@ -30,7 +30,7 @@ export import qchem.BasisSet;                      // Real_BS (the molecular Gau
 export import qchem.BasisSet.AoLMultipletSource;          // the LMultiplet-layout face this block forwards to its molecular block
 export import qchem.BasisSet.PointImages;            // BlochImageSource: my images, shared by every k-block over my molecular basis (shared Φ)
 export import qchem.BasisSet.RasterDensityProjector; // RasterPairCollocation: my pair products collocate RAW on a fit raster (R1.0n/o)
-export import qchem.BasisSet.OrbitalImageSource;     // the image of this block's orbitals under a crystal op (KAxisPlan P4)
+export import qchem.Symmetry.SymmetryRelatedOrbitals; // OrbitalImageSource: the image of this block's orbitals under a crystal op (KAxisPlan P4)
 export import qchem.BasisSet.BareCoulombSource;      // the ACBN0 face it forwards too (+U increment 3, 2026-09-21)
 export import qchem.BasisSet.AtomCentredSet;       // the +U projector functions' overlap face (HubbardProjectorPlan D2)
 export import qchem.BasisSet.Transition_DFT_IBS;     // the (k+q, k) transition pair (LinearResponsePlan B2)
@@ -71,7 +71,7 @@ template <class T> class tGPW_IBS
     , public GPW_Evaluator                          // the shared Gaussian evaluator (Cast() target for the mixins)
     , public virtual AoLMultipletSource        // built from the molecular block's LMultiplets, same order (+U, 2026-09-19)
     , public virtual AoLMultipletLabels        // its functions' labels ARE those LMultiplets' (a Bloch sum per AO; the usage heat map)
-    , public virtual OrbitalImageSource   // C_{gk} = M C_k under a crystal op (KAxisPlan P4)
+    , public virtual Symmetry::OrbitalImageSource   // C_{gk} = M C_k under a crystal op (KAxisPlan P4)
     , public virtual BlochImageSource     // the k-independent images of my functions on a point set (the δ fit's shared Φ)
     , public virtual RasterPairCollocation   // my pair products collocate RAW on a fit raster: the raw XC/mixer route (R1.0n/o)
     , public virtual BareCoulombSource    // the molecular block's bare (m1m2|m3m4): central cell only (ACBN0, 2026-09-21)
@@ -110,7 +110,7 @@ public:
         const auto& src=RequireFace<AoLMultipletSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS::MolecularBlock", "its molecular block");
         return src.GetAoLMultiplets();
     }
-    //! \copydoc BasisSet::OrbitalImageSource::OrbitalImage
+    //! \copydoc Symmetry::OrbitalImageSource::OrbitalImage
     //! The Bloch sum keeps the molecular block's LMultiplets, so the image is that LMultiplet list's, on this block's cell and k.
     virtual mat_t<dcmplx> OrbitalImage(const Symmetry::SymOp& g) const override;
     //! \name BasisSet::BlochImageSource: the evaluator's split of \c EvalMany at the phase (the molecular block's images, my k's phases).

@@ -3,8 +3,8 @@
 # doc/SymmetryClientsPlan.md section 3, question 3).
 #
 # Symmetry::StructureSymmetry keeps its operations to itself and answers what they DO: which atoms, points, k points or orbitals they relate, what
-# is kept, what the mean is.  Two readers still take the list, until each is redesigned: the stream fold of the collocation (through the
-# imposition) and the images of the orbitals.  They get it from qchem.Symmetry.OperationsOf.  Another reader is a question that
+# is kept, what the mean is.  One reader still takes the list, until it is redesigned: the stream fold of the collocation (through the
+# imposition).  It gets it from qchem.Symmetry.OperationsOf.  Another reader is a question that
 # StructureSymmetry should answer: ask it there, or bring the case to the user.
 # FAILS when, outside tests/ and examples/:
 #   - a file imports qchem.Symmetry.OperationsOf and is not on the list, or re-exports it, or a listed one no longer imports it;
@@ -18,7 +18,6 @@ import re, sys, glob, os
 root = sys.argv[1]
 READERS = {
     "src/Structure/Lattice_3D/Imp/Imposition.C",    # CrystalImposition::directDensity: the stream fold (case 12)
-    "src/Calculation/Imp/SolidCalculation.C",       # MakeOrbitalImages (case 14)
 }
 DECLARES = "src/Symmetry/StructureSymmetry.C"       # OperationsIn
 DOOR     = "src/Symmetry/Imp/OperationsOf.C"        # the one caller of it
@@ -41,7 +40,7 @@ for d, exts in (("src", ("C", "H")), ("CLIapps", ("C", "H")), ("IntegrationTests
                 if m.group(1): problems.append(f"{rel}: re-exports qchem.Symmetry.OperationsOf")
 if not door: problems.append(f"{DOOR}: does not call OperationsIn (did the module move?  update this audit)")
 for rel in sorted(readers - READERS):
-    problems.append(f"{rel}: takes the list of operations and is not one of the two readers ruled")
+    problems.append(f"{rel}: takes the list of operations and is not the reader ruled")
 for rel in sorted(READERS - readers):
     problems.append(f"{rel}: listed here, and no longer a reader: take it off the list")
 if problems:

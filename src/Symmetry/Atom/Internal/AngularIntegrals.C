@@ -1,9 +1,10 @@
-// File: BasisSet/Radial/Evaluators/Internal/AngularIntegrals.C  Handle the angular part of 2-electron ERIs
-//! \file BasisSet/Radial/Evaluators/Internal/AngularIntegrals.C
-//! \brief Handle the angular part of 2-electron ERIs
-//! \ingroup qcRadial_BS
-module;
-export module qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
+// File: Symmetry/Atom/Internal/AngularIntegrals.C  Handle the angular part of 2-electron ERIs
+
+//! \brief qchem.Symmetry.Atom.Internal.AngularIntegrals: the angular factors \f$A_k\f$ of two whole levels \f$l\f$, or of one \f$m_l\f$ in each.
+//! \ingroup qcSymmetry
+//!
+//! \ref SymmetryAngularCoupling_usage "AngularCoupling" takes the means over lists of \f$m_l\f$, and is what other libraries ask.
+export module qchem.Symmetry.Atom.Internal.AngularIntegrals;
 import qchem.Types;
 
 export namespace qchem::AngularIntegrals

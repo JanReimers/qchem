@@ -1788,24 +1788,6 @@ TEST(GPW, ShubnikovGMapOddFixesStaggeredMagnetizationAndGreyKillsIt)
     EXPECT_LT(MapDiff(proj, want), 1e-12);
 }
 
-TEST(GPW, MagneticSymmetryDefectsSeparateMirrorKeepersFromBreakers)
-{
-    auto rops = MnOShubnikovOps();
-
-    // The EXACT magnetic pair: rho_up = a at f1 + b at f2, rho_dn = the swap (b at f1 + a at f2).
-    ΔG_Map up = PointPairMap(1.0, 0.3), dn = PointPairMap(0.3, 1.0);
-    auto d0 = MagneticSymmetryDefects(up, dn, rops);
-    for (double d : d0) EXPECT_LT(d, 1e-12) << "the exact AFM pair must carry EVERY Shubnikov op";
-
-    // BREAK the mirror (the run-31 disease: one sublattice's moment shrinks): flip ops must fire,
-    // sublattice-preserving (None) ops must stay clean -- WHICH ops broke is the readout.
-    ΔG_Map dnB = PointPairMap(0.3, 0.8);       // the f2 moment lost 0.2
-    auto dB = MagneticSymmetryDefects(up, dnB, rops);
-    for (size_t i=0;i<rops.size();++i)
-        if (rops[i].sigma==qchem::Symmetry::SpinAction::Flip) EXPECT_GT(dB[i], 1e-3);
-        else                                                  EXPECT_LT(dB[i], 1e-12);
-}
-
 // ============ The DIFFUSE-d V_long ORACLE gate (probes 55-57, doc/SphericalLatticePlan.md) ============
 // Probes 55A/B/D bisected the v2-span MnO collapse to the DIFFUSE Mn d (0.18); the 55B breakdown put
 // the -13.3 Ha in E_loc; probe 56 (GPW_LONG_SWEEP) exonerated the LEVEL ROUTING (both paths agree);

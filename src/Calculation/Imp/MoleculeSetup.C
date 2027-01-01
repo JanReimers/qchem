@@ -392,12 +392,26 @@ MoleculeSetup::Point MoleculeSetup::MakePoint(const std::vector<rvec3_t>& R) con
     return p;
 }
 
+std::string MoleculeSetup::WholeGroupImposed() const
+{
+    return itsImposedGroup && !Symmetry::Molecule::IsSortingGroup(itsImposedGroup->Name()) ? itsImposedGroup->Name() : std::string();
+}
+void MoleculeSetup::RefuseUnderAWholeGroup(const std::string& what) const
+{
+    if (const std::string group=WholeGroupImposed(); !group.empty())
+        policy::Refuse("WholeGroup", what+" with the whole group "+group+" imposed",
+                       "it is not built yet for the blocks of such a group, where one block stands for several equal orbitals -- To fix this, please state one of the abelian "
+                       "groups (C1, Ci, Cs, C2, C2h, C2v, D2, D2h) as the subgroup, or imposeSymmetry true, which takes the largest of them, or impose none");
+}
+
 Symmetry::Molecule::SortingGroup MoleculeSetup::ImposedGroupAt(const Structure& point) const
 {
     using Symmetry::Molecule::SortingGroup;
     const SortingGroup&         reference=*itsImposedGroup;
     const Molecule              atoms(point);
-    Symmetry::Molecule::StatedGroup asked{reference.Name(), {}, {}};
+    std::optional<int> highestL;
+    if (reference.TurnsOfALine()) highestL=(*reference.TurnsOfALine()-1)/2;   // the highest l that the reference's group holds for
+    Symmetry::Molecule::StatedGroup asked{reference.Name(), {}, {}, highestL};
     if (opts.subgroup) {asked.z=opts.subgroup->z; asked.x=opts.subgroup->x;}
     auto here=BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, asked, opts.symmetryTol);
     if (!here)
@@ -407,7 +421,7 @@ Symmetry::Molecule::SortingGroup MoleculeSetup::ImposedGroupAt(const Structure& 
     auto along=[](const rvec3_t& a, const rvec3_t& b) {return std::fabs(a*b)>1.0-1e-6;};
     const bool OnOtherAxesThanTheReference = !along(here.Value().AxisZ(), reference.AxisZ()) || !along(here.Value().AxisX(), reference.AxisX());
     if (OnOtherAxesThanTheReference)
-        if (auto same=BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, {reference.Name(), reference.AxisZ(), reference.AxisX()}, opts.symmetryTol)) return same.TakeValue();
+        if (auto same=BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, {reference.Name(), reference.AxisZ(), reference.AxisX(), highestL}, opts.symmetryTol)) return same.TakeValue();
     return here.TakeValue();
 }
 
@@ -427,30 +441,35 @@ struct GroupNames
     }
 };
 
-// POLICY ImposedGroup (user ruling 2026-12-17, "(A) build both keys, for all kinds"): a STATED subgroup must be one -- an abelian group whose
-// every operation, in its frame, maps the molecule onto itself -- or the run is REFUSED, naming the operation that fails and the detected group.
+// POLICY ImposedGroup (user ruling 2026-12-17, "(A) build both keys, for all kinds"; 2027-01-01, "Yes build R3."): a STATED group must be one -- an abelian
+// group whose every operation, in its frame, maps the molecule onto itself, or the molecule's whole group -- or the run is REFUSED, naming the operation that
+// fails and the detected group.  \a highestL: of the basis, which the whole group of a linear molecule needs; empty when no file says it.
 // An imposed run reports which group it imposes, stated or detected, and its frame.  Returns that group; none on a free run.
 static std::optional<Symmetry::Molecule::SortingGroup> ImposedGroupPolicy(const RunOptions& opts, const Molecule& atoms, const GroupNames& pg,
-                                                                          const Symmetry::Molecule::SortingGroup& largest, bool imposed)
+                                                                          const Symmetry::Molecule::SortingGroup& largest, bool imposed, std::optional<int> highestL)
 {
     if (!imposed) return std::nullopt;   // a stated subgroup imposes, so none is stated here
     Symmetry::Molecule::SortingGroup H=largest;
     if (opts.subgroup)
     {
-        auto stated=BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, {opts.subgroup->group, opts.subgroup->z, opts.subgroup->x}, opts.symmetryTol);
+        auto stated=BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, {opts.subgroup->group, opts.subgroup->z, opts.subgroup->x, highestL}, opts.symmetryTol);
         if (!stated)
             policy::Refuse("ImposedGroup", "the stated subgroup "+opts.subgroup->group+" is not a subgroup of the molecule's group "+pg.symbol,
-                           stated.Error()+" -- To fix this, please state an abelian subgroup of "+pg.symbol+" (its largest is "+pg.abelian+"), with its "
+                           stated.Error()+" -- To fix this, please state the whole group "+pg.symbol+", or an abelian subgroup of it (its largest is "+pg.abelian+"), with its "
                            "principal axis z (and secondary axis x) when the frame taken from the molecule is not the one meant");
         H=stated.TakeValue();
     }
-    std::string irreps; for (const auto& i : H.Irreps()) irreps+=(irreps.empty()?"":", ")+i.name;
+    std::string irreps;
+    for (const auto& i : H.Irreps()) irreps+=(irreps.empty()?"":", ")+i.name+(i.partners>1 ? " x"+std::to_string(i.partners) : "");
+    const bool IsTheWholeGroup = !Symmetry::Molecule::IsSortingGroup(H.Name());
+    const std::string turns = H.TurnsOfALine() ? " (by turns of 2pi/"+std::to_string(*H.TurnsOfALine())+", exact for l up to "+std::to_string((*H.TurnsOfALine()-1)/2)+")" : std::string();
     const rvec3_t z=H.AxisZ(), x=H.AxisX();
-    policy::Report("ImposedGroup", "impose "+H.Name()+(opts.subgroup ? " (STATED)" : " (the detected group "+pg.symbol+"'s D2h-type subgroup)")
+    policy::Report("ImposedGroup", "impose "+H.Name()+turns+(opts.subgroup ? " (STATED)" : " (the detected group "+pg.symbol+"'s D2h-type subgroup)")
                    +std::format(", frame z=({:.4g},{:.4g},{:.4g}) x=({:.4g},{:.4g},{:.4g})",z.x,z.y,z.z,x.x,x.y,x.z),
                    policy::Verdict::Choose,
-                   "the orbital basis is blocked into the irreps of the imposed group ("+irreps+"); "+(opts.subgroup
-                       ? std::string("a stated subgroup lets levels the full group holds degenerate split (each irrep's fill can be stated: `occupations`)")
+                   "the orbital basis is blocked into the irreps of the imposed group ("+irreps+"); "+(IsTheWholeGroup
+                       ? std::string("the whole group: the equal orbitals of a level (x2, x3, ...) share one block, and a run whose converged state fills a level partly fails")
+                       : opts.subgroup ? std::string("a stated subgroup lets levels the full group holds degenerate split (each irrep's fill can be stated: `occupations`)")
                        : std::string("the detected group's largest abelian subgroup, the one with irrep blocks")));
     return H;
 }
@@ -708,15 +727,23 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         const Molecule atoms(*point);
         const auto     largest=BasisSet::Gaussian::PG_Cart::DetectSortingGroup(atoms, opts.symmetryTol);
         const GroupNames pg(*atoms.DetectSymmetry(opts.symmetryTol), largest);
-        s->itsImposedGroup=ImposedGroupPolicy(opts, atoms, pg, largest, s->imposed);   // policy ImposedGroup: refuse a stated subgroup that is not one; report what is imposed
+        std::optional<int> highestL;
+        if (!basisFile.empty()) highestL=HighestL(basisFile, ElementsOf(*point));
+        s->itsImposedGroup=ImposedGroupPolicy(opts, atoms, pg, largest, s->imposed, highestL);   // policy ImposedGroup: refuse a stated subgroup that is not one; report what is imposed
+        // POLICY WholeGroup: what the blocks of a whole group cannot do yet (doc/SymmetryGroupTheory.md F5).
+        const bool NeedsAnXCMesh = dft || opts.exactExchange.value_or(0.0)!=0.0;
+        if (NeedsAnXCMesh)                     s->RefuseUnderAWholeGroup("the density functional or hybrid "+Hamiltonian::Name(*opts.model));
+        if (!opts.saveStateTo.empty())         s->RefuseUnderAWholeGroup("saving the state (saveStateTo)");
+        if (opts.minimumCheck.value_or(false)) s->RefuseUnderAWholeGroup("the minimum check (minimumCheck)");
+        if (opts.lambdaMinColumn)              s->RefuseUnderAWholeGroup("the column of the orbital Hessian's lowest eigenvalue (lambdaMinColumn)");
         if (!opts.occupations.empty())                    // policy StatedOccupations: the stated fill, judged against the imposed group's irreps
         {
             if (!s->imposed)
                 policy::Refuse("StatedOccupations", "occupations stated per irrep on a molecule run that imposes no symmetry",
                                "a free run has one block (irrep A), so there is no irrep to hold a fill in -- To fix this, please state imposeSymmetry "
                                "true, or a subgroup, e.g. \"subgroup\": \""+pg.abelian+"\"");
-            std::vector<std::string> irreps;
-            for (const auto& irrep : s->itsImposedGroup->Irreps()) irreps.push_back(irrep.name);
+            std::vector<policy::IrrepToFill> irreps;
+            for (const auto& irrep : s->itsImposedGroup->Irreps()) irreps.push_back({irrep.name, irrep.equalPairs ? 2 : int(irrep.partners)});
             for (const auto& [l,c] : policy::ResolveStatedOccupations(opts.occupations, irreps, s->itsImposedGroup->Name(), s->nUp, s->nDown,
                                                                        s->Polarized(), "molecule"))
                 s->statedFill[l]={c.up,c.down};

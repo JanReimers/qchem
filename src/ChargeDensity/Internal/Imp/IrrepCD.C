@@ -13,6 +13,7 @@ import qchem.Blaze;
 import qchem.Parallel;                         // InnerThreads(): the batch op() threads over its point chunks
 import qchem.BasisSet.Orbital_DFT_IBS;   // cast the basis UP to the G-space capability (dcmplx path)
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
+import qchem.BasisSet.IrrepFold;         // IrrepFoldForward: the density of a block with partners is its parent's
 import qchem.BasisSet.IrrepFoldRecord;   // MakePairWeights + the IrrepFold face: a block's D as pair weights (V-BLOCK-DENSITY-SEAL)
 
 namespace qchem::ChargeDensity
@@ -707,6 +708,48 @@ template <class T> double IrrepCD_Core<T>::SquaredDistanceTo(const tMixableDensi
 //
 //  Real space function stuff.
 //
+// A BLOCK WHOSE D HOLDS SEVERAL PARTNERS (doc/SymmetryGroupTheory.md F6): its own functions are the first partner's, so phi^T D phi puts all
+// electrons there.  The density is that of D on the parent's functions.  A finite block's question only: the degeneracy of a k block counts its star.
+namespace
+{
+const BasisSet::IrrepFoldForward<double>* FoldOfSeveralPartners(const tobs_t<double>* bs)
+{
+    const auto* fold=dynamic_cast<const BasisSet::IrrepFoldForward<double>*>(bs);   // abstract -> abstract cross-cast
+    return fold && bs->GetSymmetry().GetDegeneracy()>1 ? fold : nullptr;   // an atom's l block has no parent
+}
+
+//! \a rho, the density at \a pts; returns its gradient there when asked for, else nothing.
+rvec3vec_t ParentDensity(const BasisSet::IrrepFoldForward<double>& fold, const rsmat_t& D, const rvec3vec_t& pts, rvec_t& rho, bool gradient)
+{
+    const auto   w=fold.FoldTransform().Weights(D);
+    const size_t n=w->NumFunctions(), nq=pts.size();
+    mat_t<double> Dp(n,n);
+    for (size_t i=0; i<n; i++)
+    {
+        std::vector<double> row(n);
+        w->Fill(i, 1, 0, n, ivec3_t(0,0,0), row.data());
+        for (size_t j=0; j<n; j++) Dp(i,j)=row[j];
+    }
+    const auto parent=fold.ParentRows(pts, false);
+    const mat_t<double>& P=parent[0].DenseRows();
+    const mat_t<double>  PD=P*Dp;
+    rho.resize(nq);
+    for (size_t q=0; q<nq; q++) {double s=0; for (size_t i=0; i<n; i++) s+=PD(q,i)*P(q,i); rho[q]=s;}
+    rvec3vec_t grad;
+    if (!gradient) return grad;
+    grad.resize(nq);
+    const auto parentGradient=fold.ParentRows(pts, true);
+    for (size_t q=0; q<nq; q++)
+    {
+        std::array<double,3> g{};
+        for (size_t a=0; a<3; a++) {const mat_t<double>& G=parentGradient[a].DenseRows(); for (size_t i=0; i<n; i++) g[a]+=2.0*PD(q,i)*G(q,i);}
+        grad[q]=rvec3_t(g[0],g[1],g[2]);
+    }
+    return grad;
+}
+constexpr size_t kPointsAtOnce=256;   //!< of one parent table, in the batch below
+} // namespace
+
 template <class T> double IrrepCD_Core<T>::operator()(const rvec3_t& r) const
 {
     vec_t<T> phir=(*itsBasisSet)(r);
@@ -727,9 +770,34 @@ template <class T> rvec_t IrrepCD_Core<T>::operator()(const rvec3vec_t& rs) cons
     return out;
 }
 
+double FiniteIrrepCD::operator()(const rvec3_t& r) const
+{
+    const auto* fold=FoldOfSeveralPartners(this->itsBasisSet);
+    if (!fold) return IrrepCD_Core<double>::operator()(r);
+    rvec_t rho;
+    ParentDensity(*fold, this->itsDensityMatrix, rvec3vec_t{r}, rho, false);
+    return rho[0];
+}
+
+rvec_t FiniteIrrepCD::operator()(const rvec3vec_t& rs) const
+{
+    const auto* fold=FoldOfSeveralPartners(this->itsBasisSet);
+    if (!fold) return IrrepCD_Core<double>::operator()(rs);
+    rvec_t out(rs.size());
+    for (size_t first=0; first<rs.size(); first+=kPointsAtOnce)
+    {
+        rvec3vec_t some(std::min(kPointsAtOnce, rs.size()-first));
+        for (size_t q=0; q<some.size(); q++) some[q]=rs[first+q];
+        rvec_t rho;
+        ParentDensity(*fold, this->itsDensityMatrix, some, rho, false);
+        for (size_t q=0; q<some.size(); q++) out[first+q]=rho[q];
+    }
+    return out;
+}
+
 rvec3_t FiniteIrrepCD::Gradient(const rvec3_t& r) const
 {
-    // No UT coverage
+    if (const auto* fold=FoldOfSeveralPartners(this->itsBasisSet)) {rvec_t rho; return ParentDensity(*fold, this->itsDensityMatrix, rvec3vec_t{r}, rho, true)[0];}
     rvec_t phir=(*this->itsBasisSet)(r);
     vec_t<rvec3_t > gphir=this->itsBasisSet->Gradient(r);
     return GradientContraction(gphir,phir,this->itsDensityMatrix);

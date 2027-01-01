@@ -43,7 +43,6 @@ template<size_t K> using spline_t = bspline::Spline<double, K>;
 
 template <size_t K> Evaluator<K>::Evaluator(size_t Ngrid, double rmin, double rmax,const sym_t& ylm)
 : Internal::EvaluatorCommon<K>(Ngrid,rmin,rmax,ylm)
-, NR_Angular(ylm)
 {
     // The s..f boundary fix: the last splines have B(R) != 0, which violates the B(R)=0 boundary condition for the 1/r prefactor;
     // drop 4-l of them for l <= 3 and NONE for l >= 4 (a g LMultiplet: user 2026-12-03, "we want the loop not to run at all if l>3").

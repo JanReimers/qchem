@@ -43,7 +43,6 @@ import qchem.SolidCalculation;                        // the converged GPW solid
 import qchem.Lattice_3D;
 import qchem.BasisSet.Lattice.BasisSet;                             // the converged H2O the FD-driven polarisability runs on
 import qchem.Symmetry.StructureSymmetry;
-import qchem.Symmetry.OperationsOf;
 import qchem.Response;                                // Reference / frame / probe / LinearResponse
 import qchem.Orbitals;                                // the ground-state density blocks the FD kernel displaces
 import qchem.SCFParams;
@@ -55,8 +54,6 @@ import qchem.SCFAccelerator.Factory;                    // SCFAccelerators::Type
 import qchem.Parallel;                                 // ScopedWorkerThreads (the serial-vs-threaded bit gate)
 import qchem.SCFCap;                                   // BoundedSCF (SiState: a deliberately bounded reference)
 import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;   // the d-augmented Si (orbital-resolved gate)
-import qchem.BasisSet.OrbitalImageSource;               // OrbitalImage (KAxisPlan P4: the converged-state gate)
-import qchem.Symmetry.Lattice_3D.BlochOperationRep;      // ImageOfK
 import qchem.Symmetry.Lattice_3D.BlochQN;                // Getk (a block's fractional k)
 import qchem.BasisSet.Gaussian.Point.BasisFiles;           // BasisFile: the data path of sipp_sr.bsd
 import qchem.MeshFactory;   // MakeMeshMaker (the factory doors take the mesh maker and the meshes' symmetry)
@@ -2015,8 +2012,8 @@ CarryOver SiK222BeckeCarryOver(bool impose)
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});
     Lattice_3D lat(cell, ivec3_t(2,2,2));
-    const auto ops=OperationsOf(*lat.DetectSymmetry());
-    if (ops.size()!=48u) throw std::runtime_error("Si: expected the 48 ops of Fd-3m");
+    const auto symmetry=lat.DetectSymmetry();
+    if (symmetry->NumOps()!=48u) throw std::runtime_error("Si: expected the 48 ops of Fd-3m");
     auto mol=std::shared_ptr<const BasisSet::Real_BS>(
         BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell,
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
@@ -2030,8 +2027,9 @@ CarryOver SiK222BeckeCarryOver(bool impose)
     auto& H=ResponseFacadeTests::Ham(*calc);
     const auto cd=wf.MakeChargeDensity();
     H.RefreshForDensity(&calc->Basis(), cd.get());
-    struct Block { rvec3_t k; const BasisSet::OrbitalImageSource* img; mat_t<dcmplx> F, D; };
+    struct Block { mat_t<dcmplx> F, D; };
     std::vector<Block> blocks;
+    std::vector<Symmetry::SymmetryRelatedOrbitals::Block> functions;
     for (const auto& [ir, blk] : wf.OrbitalBlocks())
     {
         const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&blk);
@@ -2045,31 +2043,22 @@ CarryOver SiK222BeckeCarryOver(bool impose)
             if (f==0.0) continue;
             for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) D(i,j)+=f*c[i]*std::conj(c[j]);
         }
-        blocks.push_back({Symmetry::Lattice_3D::Getk(ir.sym), dynamic_cast<const BasisSet::OrbitalImageSource*>(bs),
-                          mat_t<dcmplx>(H.MakeMatrix(bs, ir.ms, cd.get(), &calc->Basis())), D});
-        if (!blocks.back().img) throw std::runtime_error("a GPW block must answer OrbitalImage");
+        blocks.push_back({mat_t<dcmplx>(H.MakeMatrix(bs, ir.ms, cd.get(), &calc->Basis())), D});
+        functions.push_back({ir, dynamic_cast<const Symmetry::OrbitalImageSource*>(bs)});   // without its functions a block is refused
     }
-    auto stored=[&](const rvec3_t& k)->const Block*          // the IBZ of an imposed run: an image may not be stored
-    {
-        for (const auto& b : blocks)
-        {
-            const rvec3_t d=b.k-k;
-            if (std::abs(d.x-std::round(d.x))<1e-9 && std::abs(d.y-std::round(d.y))<1e-9 && std::abs(d.z-std::round(d.z))<1e-9) return &b;
-        }
-        return nullptr;
-    };
+    const auto related=symmetry->RelatedOrbitals(functions);
     auto maxAbs=[](const mat_t<dcmplx>& A)
     { double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m, std::abs(A(i,j))); return m; };
     double dF=0, dD=0;
     size_t checked=0;
-    for (const auto& b : blocks)
-        for (const auto& g : ops)
+    for (size_t b=0;b<blocks.size();b++)
+        for (size_t g=0;g<related->NumOps();g++)
         {
-            const Block* bp=stored(Symmetry::Lattice_3D::ImageOfK(g, b.k));
-            if (!bp) continue;
-            const mat_t<dcmplx> M=b.img->OrbitalImage(g);
-            dF=std::max(dF, maxAbs(mat_t<dcmplx>(blazem::ctrans(M)*bp->F*M-b.F)));
-            dD=std::max(dD, maxAbs(mat_t<dcmplx>(bp->D-M*b.D*blazem::ctrans(M))));
+            const auto to=related->ImageOf(g, b);
+            if (!to) continue;                               // the IBZ of an imposed run: an image may not be stored
+            const mat_t<dcmplx> M=related->Matrix(g, b).TakeValue();
+            dF=std::max(dF, maxAbs(mat_t<dcmplx>(blazem::ctrans(M)*blocks[*to].F*M-blocks[b].F)));
+            dD=std::max(dD, maxAbs(mat_t<dcmplx>(blocks[*to].D-M*blocks[b].D*blazem::ctrans(M))));
             checked++;
         }
     return {blocks.size(), checked, dF, dD};

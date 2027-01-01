@@ -22,6 +22,7 @@ import qchem.BasisSet.Internal.Cache4;   // Cache4 / Cacheable4: the parent's Rk
 import qchem.BasisSet.Radial.Evaluators;
 import qchem.BasisSet.Internal.Cache4;
 import qchem.Symmetry.Factory;
+import qchem.Symmetry.Atom.AngularCoupling;   // the angular factors of the repulsion between two blocks
 import qchem.Constants;
 import qchem.Blaze;
 import qchem.BasisSet.CoulombMetricSolver;   // the factored Coulomb metric
@@ -75,7 +76,8 @@ template <isOpr_Evaluator E> class IrrepBasisSetImp
 {
 public:
     IrrepBasisSetImp(const std::shared_ptr<BasisCache>& cache, const sym_t& yl) : ::qchem::BasisSet::IrrepBasisSetImp<double>(yl, cache)
-        , Symmetry::IdentityRepresentation<double>(Symmetry::Stabiliser::FixingPoint(rvec3_t(0,0,0))) {}
+        , Symmetry::IdentityRepresentation<double>(Symmetry::Stabiliser::FixingPoint(rvec3_t(0,0,0)))
+        {Symmetry::Atom::RequireCoupling(*yl);}   // an l without angular factors is refused here, once
 
     virtual size_t GetNumFunctions() const override {return Cast().size();}
     // using statements in the final class don't seem to work, so we need to function forward.
@@ -90,7 +92,7 @@ public:
     virtual rvec_t RadialValues(double r) const override {return Cast().operator()(rvec3_t(r,0,0));}
    
     virtual std::string RadialID () const override {return Cast().RadialID();}
-    virtual std::string AngularID() const override {return Cast().AngularID();}
+    virtual std::string AngularID() const override {return GetSymmetry().GetLabel();}
     virtual std::string Name     () const override {return Cast().Name();}
 protected:
     //! A SIDECAST to the sibling evaluator, not CRTP: the leaf derives from this mixin AND from E, so static_cast cannot reach E
@@ -393,6 +395,12 @@ public:
 
 
 
+//! The irrep of a block that is at hand as its four-centre face.
+inline const Symmetry::Symmetry& LabelOf(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& block)
+{
+    return RequireFace<::qchem::BasisSet::IrrepBasisSet<double>>(block, "Radial LabelOf", "a block with an irrep").GetSymmetry();
+}
+
 template <isHF_Evaluator E> ERI4 Orbital_ERI4_IBS<E>::MakeDirect(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& _c) const 
 {
     auto& a=dynamic_cast<const E&>(*this);
@@ -401,7 +409,7 @@ template <isHF_Evaluator E> ERI4 Orbital_ERI4_IBS<E>::MakeDirect(const ::qchem::
     assert(a.RadialType()==c.RadialType());
     size_t spanab=a.maxSpan(),spancd=c.maxSpan();
     size_t Na=a.size(), Nc=c.size();
-    rvec11_t Akac=a.DirectAk(c);
+    rvec11_t Akac=Symmetry::Atom::DirectCoupling(LabelOf(*this), LabelOf(_c));
     const Cache4* Rk_cache=&this->Cache().GetCache4(a.RadialType());   // the parent's (S5a); c is a block of the same parent
     ERI4 J(Na,Nc);
 
@@ -446,7 +454,7 @@ template <isHF_Evaluator E> ERI4 Orbital_ERI4_IBS<E>::MakeExchange(const ::qchem
     size_t spanab=a.maxSpan(),spancd=c.maxSpan();
     size_t Na=a.size(), Nc=c.size();
     int la=a.Getl(), lc=c.Getl();
-    rvec11_t Akac=a.ExchangeAk(c);
+    rvec11_t Akac=Symmetry::Atom::ExchangeCoupling(LabelOf(*this), LabelOf(_c));
     const Cache4* Rk_cache=&this->Cache().GetCache4(a.RadialType());   // the parent's (S5a); c is a block of the same parent
 
     ERI4 K(Na,Nc);

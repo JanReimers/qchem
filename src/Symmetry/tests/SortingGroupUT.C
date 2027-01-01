@@ -28,7 +28,7 @@ static std::map<std::string,size_t> Widths(const SortingGroup& g, const std::vec
 {
     const auto sorted=g.Sort(basis);
     std::map<std::string,size_t> w;
-    for (size_t b=0;b<sorted.NumBlocks();b++) w[g.Irreps().at(b).name]=sorted.Partners(b).at(0).columns();
+    for (size_t b=0;b<sorted.NumBlocks();b++) w[g.Irreps().at(b).name]=sorted.Columns(b).NumFunctions();
     return w;
 }
 
@@ -54,13 +54,52 @@ static std::vector<AoLMultiplet> WaterLMultiplets()
     };
 }
 
+namespace
+{
+struct WholeCase {const char* stated; const char* name; std::vector<SymPoint> pts; std::vector<std::string> irreps;};
+const double kHalf=1/std::sqrt(3.0), kS3=std::sqrt(3.0);
+//! Each with s and p functions on every atom, and d on the first.
+std::vector<AoLMultiplet> SPD(const std::vector<SymPoint>& pts, int highest=2)
+{
+    std::vector<AoLMultiplet> basis;
+    size_t at=0;
+    auto add=[&](int type, const rvec3_t& c, std::vector<qchem::Math::Monomial> mon, rvec_t norm)
+    {
+        const size_t n=mon.size();
+        basis.push_back(Cart(type, c, std::move(mon), std::move(norm), at)); at+=n;
+    };
+    for (const SymPoint& p : pts)
+    {
+        add(3*p.species,   p.r, {{0,0,0}}, {1.0});
+        add(3*p.species+1, p.r, {{1,0,0},{0,1,0},{0,0,1}}, {1.0,1.0,1.0});
+        if (highest>1 && p.species==pts.front().species) add(3*p.species+2, p.r, {{2,0,0},{1,1,0},{1,0,1},{0,2,0},{0,1,1},{0,0,2}}, {1.0,kS3,kS3,1.0,kS3,1.0});
+    }
+    return basis;
+}
+std::vector<WholeCase> WholeCases()
+{
+    const double c=kHalf, h=0.5*kS3;
+    return {
+        {"Td",    "Td",  {{6,{0,0,0}}, {1,{c,c,c}}, {1,{c,-c,-c}}, {1,{-c,c,-c}}, {1,{-c,-c,c}}}, {"A1","A2","E","T1","T2"}},
+        {"C3v",   "C3v", {{7,{0,0,0.1}}, {1,{1,0,-0.3}}, {1,{-0.5,h,-0.3}}, {1,{-0.5,-h,-0.3}}},   {"A1","A2","E"}},
+        {"C3h",   "C3h", {{5,{0,0,0}}, {8,{1,0,0}}, {8,{-0.5,h,0}}, {8,{-0.5,-h,0}}, {1,{1.2,0.5,0}}, {1,{-0.6-0.5*h,1.2*h-0.25,0}}, {1,{-0.6+0.5*h,-1.2*h-0.25,0}}},
+                         {"A'","E'","A''","E''"}},
+        {"D2d",   "D2d", {{6,{0,0,0.6}}, {6,{0,0,-0.6}}, {1,{1,0,1.2}}, {1,{-1,0,1.2}}, {1,{0,1,-1.2}}, {1,{0,-1,-1.2}}}, {"A1","A2","B1","B2","E"}},
+        {"Oh",    "Oh",  {{16,{0,0,0}}, {9,{1.5,0,0}}, {9,{-1.5,0,0}}, {9,{0,1.5,0}}, {9,{0,-1.5,0}}, {9,{0,0,1.5}}, {9,{0,0,-1.5}}},
+                         {"A1g","A2g","Eg","T1g","T2g","A1u","A2u","Eu","T1u","T2u"}},
+        {"Dinfh", "D∞h", {{6,{0,0,1.1}}, {6,{0,0,-1.1}}, {1,{0,0,3.1}}, {1,{0,0,-3.1}}}, {"Σg+","Σg-","Σu+","Σu-","Πg","Πu","Δg","Δu"}},
+        {"Cinfv", "C∞v", {{6,{0,0,0}}, {8,{0,0,2.1}}},                                   {"Σ+","Σ-","Π","Δ"}},
+    };
+}
+}
+
 TEST(SortingGroup, WatersBlocksTakeUpItsFunctions)
 {
     const SortingGroup g=Detect(WaterPts(), 1e-6);
     EXPECT_EQ(g.Name(), "C2v");
     const auto sorted=g.Sort(WaterLMultiplets());
     ASSERT_EQ(sorted.NumBlocks(), 4u) << "an irrep with no functions has a block too, of width 0";
-    for (size_t b=0;b<4;b++) {EXPECT_EQ(sorted.Partners(b).size(), 1u); EXPECT_EQ(sorted.Partners(b)[0].rows(), 6u); EXPECT_EQ(g.Irreps()[b].partners, 1u);}
+    for (size_t b=0;b<4;b++) {EXPECT_EQ(sorted.Columns(b).NumPartners(), 1u); EXPECT_EQ(sorted.Columns(b).NumUnsorted(), 6u); EXPECT_EQ(g.Irreps()[b].partners, 1u);}
     auto width=Widths(g, WaterLMultiplets());
     EXPECT_EQ(width["A1"], 3u);          // O s, O pz, H1+H2
     EXPECT_EQ(width["A2"], 0u);
@@ -82,7 +121,7 @@ TEST(SortingGroup, AnOperationMultipliesAColumnByItsCharacter)
         const rmat_t M=BuildOperationRep(WaterLMultiplets(), ops[k].W, Centroid(WaterPts()), 1e-6);
         for (size_t b=0;b<sorted.NumBlocks();b++)
         {
-            const rmat_t& O=sorted.Partners(b)[0];
+            const rmat_t& O=sorted.Columns(b).Partner(0);
             const rmat_t off=M*O-sorted.Characters(b)[k]*O;
             for (size_t i=0;i<off.rows();i++) for (size_t j=0;j<off.columns();j++) EXPECT_NEAR(off(i,j), 0.0, 1e-12) << g.Irreps()[b].name << " " << ops[k].name;
         }
@@ -200,7 +239,7 @@ TEST(SortingGroup, AMoleculeInAnyOrientationHasBlocksThatSpanItsBasis)
                 double off=0; size_t columns=0;
                 for (size_t a=0;a<sorted.NumBlocks();a++) for (size_t b=0;b<sorted.NumBlocks();b++)
                 {
-                    const rmat_t one=blazem::trans(sorted.Partners(a)[0])*sorted.Partners(b)[0];
+                    const rmat_t one=blazem::trans(sorted.Columns(a).Partner(0))*sorted.Columns(b).Partner(0);
                     if (a==b) columns+=one.rows();
                     for (size_t i=0;i<one.rows();i++) for (size_t j=0;j<one.columns();j++) off=std::max(off, std::fabs(one(i,j)-(a==b && i==j)));
                 }
@@ -259,12 +298,110 @@ TEST(SortingGroup, StatedAxesThatAreNearlyPerpendicularStillMakeAGroup)
     EXPECT_EQ(n, 6u);
 }
 
+//! \brief The molecule's whole group: its irreps by name, blocks that take up every function, and matrices that show the symmetry.
+//!
+//! A matrix made invariant under the operations must have nothing between two blocks or between two partners, and the same matrix in each partner.
+TEST(SortingGroup, TheWholeGroupSortsEveryFunctionOnceForEachPartner)
+{
+    for (const WholeCase& c : WholeCases())
+    {
+        const auto basis=SPD(c.pts);
+        const auto g=Stated({c.stated,{},{},2}, c.pts, 1e-6);
+        ASSERT_TRUE(g) << c.stated << ": " << g.Error();
+        EXPECT_EQ(g.Value().Name(), c.name);
+        std::vector<std::string> names; for (const auto& i : g.Value().Irreps()) names.push_back(i.name);
+        EXPECT_EQ(names, c.irreps) << c.name;
+        const size_t n=basis.back().offset+basis.back().nComponents();
+        const auto blocks=g.Value().Sort(basis);
+
+        rmat_t F(n,n,0.0);   // any symmetric matrix, averaged over the operations
+        {
+            std::mt19937 gen(5); std::normal_distribution<double> draw;
+            rmat_t X(n,n); for (size_t i=0;i<n;i++) for (size_t j=0;j<=i;j++) X(i,j)=X(j,i)=draw(gen);
+            const auto& W=g.Value().Symmetry()->Rotations();
+            for (const rmat3_t& w : W) {const rmat_t M=BuildOperationRep(basis, w, Centroid(c.pts), 1e-5); F+=blazem::trans(M)*X*M;}   // as the matrix of an operator turns; the Cartesian d are not orthogonal, so the order matters
+            F/=double(W.size());
+        }
+        std::vector<std::pair<std::string,rmat_t>> columns;   // one for each block and partner
+        size_t found=0;
+        for (size_t b=0;b<blocks.NumBlocks();b++)
+        {
+            const auto& irrep=g.Value().Irreps()[b];
+            EXPECT_EQ(blocks.Columns(b).NumPartners(), irrep.partners) << c.name << " " << irrep.name;
+            const size_t width=blocks.Columns(b).NumFunctions();
+            if (irrep.equalPairs) {EXPECT_EQ(width%2, 0u) << irrep.name << ": a pair of complex irreps in one real block";}
+            found+=irrep.partners*width;
+            for (size_t m=0;m<irrep.partners && width>0;m++) columns.emplace_back(irrep.name, blocks.Columns(b).Partner(m));
+        }
+        EXPECT_EQ(found, n) << c.name << ": every function is in one block, the partners counted";
+        double between=0, unequal=0;
+        for (size_t a=0;a<columns.size();a++) for (size_t b=0;b<columns.size();b++)
+        {
+            const rmat_t ab=blazem::trans(columns[a].second)*F*columns[b].second;
+            if (a!=b) for (size_t i=0;i<ab.rows();i++) for (size_t j=0;j<ab.columns();j++) between=std::max(between, std::fabs(ab(i,j)));
+            if (a>0 && b==a && columns[a-1].first==columns[a].first)
+            {
+                const rmat_t before=blazem::trans(columns[a-1].second)*F*columns[a-1].second;
+                for (size_t i=0;i<ab.rows();i++) for (size_t j=0;j<ab.columns();j++) unequal=std::max(unequal, std::fabs(ab(i,j)-before(i,j)));
+            }
+        }
+        EXPECT_LT(between, 1e-10) << c.name;
+        EXPECT_LT(unequal, 1e-10) << c.name;
+    }
+}
+
+//! For a line the turns grow with the functions, and the places and names of the irreps do not: a stated fill or a listed block means the same in every basis.
+TEST(SortingGroup, TheWholeGroupOfALineIsNamedTheSameForEveryBasis)
+{
+    const std::vector<SymPoint> co={{6,{0,0,0}}, {8,{0,0,2.1}}};
+    EXPECT_NE(Stated({"Cinfv",{},{}}, co, 1e-6).Error().find("needs the highest l"), std::string::npos);
+    const auto small=Stated({"Cinfv",{},{},1}, co, 1e-6), large=Stated({"C∞v",{},{},4}, co, 1e-6);
+    ASSERT_TRUE(small); ASSERT_TRUE(large);
+    EXPECT_EQ(small.Value().TurnsOfALine(), 6); EXPECT_EQ(large.Value().TurnsOfALine(), 10);
+    EXPECT_EQ(Stated({"C2v",{},{}}, WaterPts(), 1e-6).Value().TurnsOfALine(), std::nullopt);
+    ASSERT_LT(small.Value().Irreps().size(), large.Value().Irreps().size());
+    for (size_t i=0;i<small.Value().Irreps().size();i++) EXPECT_EQ(small.Value().Irreps()[i].name, large.Value().Irreps()[i].name);
+    EXPECT_EQ(large.Value().Irreps().back().name, "Γ");
+    EXPECT_EQ(Widths(small.Value(), SPD(co,1)).at("Π"), 2u) << "one p pair on each atom";
+    const auto f=Cart(0, co[0].r, {{3,0,0},{2,1,0},{2,0,1},{1,2,0},{1,1,1},{1,0,2},{0,3,0},{0,2,1},{0,1,2},{0,0,3}}, rvec_t(10,1.0), 0);
+    try {(void)small.Value().Sort({f}); ADD_FAILURE() << "f functions in a group made for p";}
+    catch (const std::invalid_argument& e) {EXPECT_NE(std::string(e.what()).find("was made for turns by"), std::string::npos) << e.what();}
+}
+
+//! \brief The axes of a whole group: z of highest order, and of the axes across it the one with the most atoms, which decides B1 and B2.
+TEST(SortingGroup, TheAxesOfAWholeGroup)
+{
+    auto along=[](const rvec3_t& a, const rvec3_t& b) {return std::fabs(a*b)/norm(b)>1-1e-9;};
+    const std::vector<SymPoint> square={{6,{0,0,0}}, {1,{1,1,0}}, {1,{-1,1,0}}, {1,{-1,-1,0}}, {1,{1,-1,0}}};
+    const auto d4h=Stated({"D4h",{},{}}, square, 1e-6);
+    ASSERT_TRUE(d4h);
+    EXPECT_TRUE(along(d4h.Value().AxisZ(), {0,0,1}));
+    EXPECT_TRUE(along(d4h.Value().AxisX(), {1,1,0}) || along(d4h.Value().AxisX(), {1,-1,0})) << "through the atoms, not between them";
+    const auto other=Stated({"D4h",{},rvec3_t(1,0,0)}, square, 1e-6);
+    ASSERT_TRUE(other);
+    EXPECT_TRUE(along(other.Value().AxisX(), {1,0,0})) << "unless it is stated";
+    EXPECT_NE(Stated({"D4h",rvec3_t(1,0,0),{}}, square, 1e-6).Error().find("not the group's axis of highest order"), std::string::npos);
+    EXPECT_NE(Stated({"D4h",{},rvec3_t(1,0.2,0)}, square, 1e-6).Error().find("neither a two-fold axis"), std::string::npos);
+    for (int turn=0;turn<3;turn++)   // whichever of its axes is found first
+    {
+        auto moved=[turn](rvec3_t r) {for (int i=0;i<turn;i++) r=rvec3_t(r.z,r.x,r.y); return r;};
+        std::vector<SymPoint> allene=WholeCases()[3].pts;
+        for (SymPoint& p : allene) p.r=moved(p.r);
+        EXPECT_TRUE(along(Stated({"D2d",{},{}}, allene, 1e-6).Value().AxisZ(), moved({0,0,1}))) << "of its three two-fold axes, the one that carries the S4; turn " << turn;
+        for (const rvec3_t& a : {rvec3_t(1,1,0), rvec3_t(1,-1,0)})
+            EXPECT_NE(Stated({"D2d",moved(a),{}}, allene, 1e-6).Error().find("not the group's axis of highest order"), std::string::npos) << "a two-fold axis without the S4";
+    }
+    const auto nh3=Stated({"C3v",{},{}}, WholeCases()[1].pts, 1e-6);
+    const rvec3_t x=nh3.Value().AxisX();
+    EXPECT_NEAR(std::fabs(std::cos(3*std::atan2(x.y, x.x))), 1.0, 1e-9) << "no axis across z: x lies in a mirror plane";
+}
+
 //! What a stated group is refused for, by name.
 TEST(SortingGroup, AStatedGroupThatTheAtomsDoNotHaveIsRefusedByName)
 {
     auto why=[](const StatedGroup& g) {const auto s=Stated(g, WaterPts(), 1e-4); return s ? std::string() : s.Error();};
     const rvec3_t x(1,0,0), z(0,0,1);
-    EXPECT_NE(why({"Td",{},{}}).find("not one of the abelian groups"), std::string::npos);
+    EXPECT_NE(why({"Td",{},{}}).find("neither the molecule's whole group, C2v, nor one of the abelian groups"), std::string::npos) << why({"Td",{},{}});
     EXPECT_NE(why({"D2h",{},{}}).find("whose group is C2v"), std::string::npos) << why({"D2h",{},{}});
     EXPECT_NE(why({"C2v",x,z}).find("its operation C2z"), std::string::npos) << why({"C2v",x,z});
     EXPECT_NE(why({"C2v",z,rvec3_t(1,0,1)}).find("not perpendicular"), std::string::npos);
@@ -306,7 +443,13 @@ TEST(SortingGroup, RoundedCoordinatesNeverRefuseAMolecule)
             ASSERT_NO_THROW({
                 const SortingGroup g=Detect(pts, c.tol);
                 for (const rmat3_t& W : g.Symmetry()->Rotations()) EXPECT_TRUE(IsSymmetryOf({W, rvec3_t(0,0,0)}, pts, Centroid(pts), c.tol));
-                EXPECT_GE(GroupOf(pts, c.tol)->NumOps(), 1u) << "the whole group, or as much of it as the rounding leaves";
+                const auto whole=GroupOf(pts, c.tol);   // or as much of it as the rounding leaves
+                if (IsSortingGroup(whole->PointGroupName())) continue;
+                const auto sorted=Stated({whole->PointGroupName(),{},{},2}, pts, c.tol);
+                ASSERT_TRUE(sorted) << whole->PointGroupName() << ": " << sorted.Error();
+                size_t n=0; const auto blocks=sorted.Value().Sort(SPD(pts));
+                for (size_t b=0;b<blocks.NumBlocks();b++) n+=blocks.Columns(b).NumPartners()*blocks.Columns(b).NumFunctions();
+                EXPECT_EQ(n, SPD(pts).back().offset+SPD(pts).back().nComponents()) << whole->PointGroupName();
             }) << c.name << " to " << c.decimals << " decimals at " << c.tol << ", turn " << turn;
         }
 }

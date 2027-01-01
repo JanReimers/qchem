@@ -1,13 +1,13 @@
-// File: Symmetry/OperationsOf.C  A structure's operations as a list, for the two readers that still take one.
+// File: Symmetry/OperationsOf.C  A structure's operations as a list, for the one reader that still takes it.
 //
-// User 2026-12-31, "Small audited module" (doc/SymmetryClientsPlan.md section 3, question 3).  The two are the stream fold of the collocation (case 12) and the images of the
-// orbitals (case 14).  scripts/audit-operations-of fails when any other production file imports this module.  Ask StructureSymmetry what the operations DO instead; the module
-// goes when both cases are redesigned.
+// User 2026-12-31, "Small audited module" (doc/SymmetryClientsPlan.md section 3, question 3).  It is the stream fold of the collocation (case 12); the images of the orbitals
+// (case 14) were the other until 2027-01-01.  scripts/audit-operations-of fails when any other production file imports this module.  Ask StructureSymmetry what the operations DO instead; the module
+// goes when that case is redesigned.
 module;
 //! \brief qchem.Symmetry.OperationsOf: the operations of a \c StructureSymmetry as a list.
 //! \ingroup qcSymmetry
 //!
-//! For two readers that are to be redesigned; no other code may import this module.  \ref SymmetryStructureSymmetry_usage "StructureSymmetry" answers what the operations do.
+//! For one reader that is to be redesigned; no other code may import this module.  \ref SymmetryStructureSymmetry_usage "StructureSymmetry" answers what the operations do.
 //!
 //! \anchor SymmetryOperationsOf_usage
 //! \par Usage

@@ -74,7 +74,7 @@ TEST(SALCRepresentation, WaterSALCBlocksAreIdentityExactlyWhereTheRawDenseRepSay
     {
         const auto* blk=dynamic_cast<const ::qchem::BasisSet::SymmetryAdapted_IBS*>(oi);
         ASSERT_NE(blk, nullptr);
-        const rmat_t& O=blk->GetO();
+        const rmat_t& O=blk->Columns().Partner(0);
         const rsmat_t Ab=blazem::declsym(blazem::trans(O)*rmat_t(A)*O);
         const Symmetry::Representation<double>& rep=*oi;
         for (const auto& op : ops)
