@@ -1,6 +1,8 @@
 # libcint as the default engine for molecules: what the switch needs
 
-**STATUS: not decided.  The user, 2027-01-01: "Leave it for now".  Our engine stays the default; nothing below is started.**
+**STATUS: done, 2027-01-01.  A molecule that states no engine runs on libcint.**  The user, 2027-01-01: "Leave it for now", then, the same day: "default to libCint is fine for now ...
+as long as our MnD is well unit tested (I think it already is) and we have few SCF runs also exercising MnD.  Another option is to make MnD the default once a week and do a full sweep."
+Sections 1 to 7 are the note written before the switch; section 8 is what was built and found.
 
 Lane H, 2027-01-01, read on main 8a248aadd. No code written, nothing run. "Expected" marks what I concluded by reading only.
 
@@ -98,3 +100,47 @@ molecules will change route, and their energies by up to about the accuracy targ
 3. Full short tier, long tier and panel, movers compared with main. The long tier holds the heavy all-electron molecules.
 4. Time two cases never timed: an all-electron heavy molecule with exact J (TeF6), and a force run. So far only five small decks were timed; libcint was faster on all five.
 5. Separately: recalibrate the route policy; point charges on libcint.
+
+## 8. What was built
+
+- `RunOptions::Molecule::engine` is optional. Unstated, a molecule gets `kMoleculeDefaultEngine` (MoleculeSetup.C), and the KindDefaults row says so. `EngineChoice`'s own default is
+  unchanged, so solids and the library's tests stay on our engine.
+- The policy row IntegralEngines says "basis.engine stated" or "no basis.engine stated, so the default". So does the refusal.
+- Solver Analytic with no engine stated is refused at setup, and the message names the fix. Our engine for the point charges alone is enough.
+- A basis with a contraction longer than an engine the run uses can take (64 primitives on libcint) is refused at setup, naming the basis, the limit and the fix.
+- A test name leaves libcint out and carries `MnD` for our engine.
+
+**Whole runs on our engine** (each short; the energy is that of the libcint run):
+
+| what | test |
+|---|---|
+| HF | `DZVP_H2O.MnD_HF_eqLibCint` |
+| HF, spherical | `DZVP_H2O.MnD_Sph_HF_eqLibCint` |
+| HF in symmetry blocks | `DZVP_H2O.MnD_HF_Imp_eqLibCint`, and spherical `MnD_Sph_HF_Imp_eqLibCint` |
+| a hybrid on a fitted Hartree term: two-, three- and four-centre integrals in one run | `DZVP_H2O.RIJ_LDA_TheHybridIsTheMnDRun` (both engines) |
+| a pseudopotential with the generated fit, Cartesian and spherical | `MOLOPT_H2O.GeneratedRIJ_LDA_eqMnD`, `MOLOPT_H2O.Sph_GeneratedRIJ_LDA_eqMnD` (both engines) |
+| the same in symmetry blocks, a molecule larger than water | `MOLOPT_CH4.GeneratedRIJ_LDA_Imp_eqMnD` (both engines) |
+| the HF force | `HamiltonianForces.OnMnDTheHFForceIsTheFiniteDifferenceOfTheReconvergedEnergy` |
+| each term's force under a pseudopotential | `HamiltonianForces.OnMnDUnderAPseudopotentialEachTermsForceAtFixedDIsItsEnergysFiniteDifference` |
+
+**Our engine's unit tests that do not rest on libcint.** PySCF takes its integrals from libcint, so a comparison with PySCF does not count here. gbasis is a separate Python code.
+
+| group | checked against | test | reaches |
+|---|---|---|---|
+| one-electron | gbasis | `M_PG_Oracle.overlap`, `kinetic`, `nuclear` | l = 3 |
+| three-centre | gbasis | `M_PG_Oracle.overlap3c`, `repulsion3c` | l = 3 |
+| two-centre Coulomb | the three-centre kernel above (new with the switch) | `M_PG_Oracle.repulsion2c_IsTheThreeCentreKernelWithAConstant` | l = 3 |
+| four-centre | gbasis | `M_PG_Oracle.eri` | l = 2 |
+| pseudopotential | quadrature on a fine mesh | `PP_ClosedForm.CartesianEqualsFineMesh`, `SphericalEqualsFineMesh` | l = 2 |
+| point charges | the nuclear matrix | `PointCoulomb.PG_CartsChargesAtPointsAreTheNuclearMatrixAndTheForwardIsTheAdjointsTranspose` | the DZVP basis |
+| one-electron gradients | finite differences | `GeometryDerivatives.PG_CartsPullbacksAreTheFiniteDifferenceOfItsOwnMatricesAndTranslationInvariant` | the DZVP basis |
+| two- and three-centre gradients | finite differences | `GeometryDerivatives.PG_CartsCoulombFitPullbacksAreTheFiniteDifferenceOfItsOwnIntegralsAndTranslationInvariant` | the DZVP basis and its fit |
+| four-centre gradients | finite differences | `GeometryDerivatives.PG_CartsERI4PullbacksAreTheFiniteDifferenceOfItsOwnContractionsAndTranslationInvariant` | the DZVP basis |
+| pseudopotential gradients | finite differences | `PP_ClosedForm.CartesianPullbacksAreTheFiniteDifferenceOfItsOwnMatricesAndTranslationInvariant` | l = 2 |
+
+The gradient kernels also have finite-difference tests of their own, pair by pair through l = 2 (`M_KetGradient.C`).
+
+The gbasis numbers check the primitive kernels one element at a time. The fast block kernels are checked against those element by element (`M_ERI4Blocks`, `M_ThreeCBlocks`).
+
+Above the l in the last column, only the comparison with libcint checks the values (`IntegralEngine.LibcintsIntegralsAreOursToTheHighestL`, `LibcintsDerivativesAreOursToHighL`). It is a check
+against an independent code all the same, and it runs in every short tier.
