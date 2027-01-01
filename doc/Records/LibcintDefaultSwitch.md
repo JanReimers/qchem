@@ -1,0 +1,100 @@
+# libcint as the default engine for molecules: what the switch needs
+
+**STATUS: not decided.  The user, 2027-01-01: "Leave it for now".  Our engine stays the default; nothing below is started.**
+
+Lane H, 2027-01-01, read on main 8a248aadd. No code written, nothing run. "Expected" marks what I concluded by reading only.
+
+## 1. The change itself
+
+One line: `RunOptions::Molecule::engine` (RunOptions.C:383) gets the default `Engine::LibCint`.
+
+Do NOT change the default inside `EngineChoice` (Point/Factory.C:83). Every `Factory(...)` call that names no engine uses it, including the solids' Gaussian Vxc fit
+(SolidCalculation.C:1051) and many unit tests. Solids otherwise state our engine themselves, so they stay as they are. Atoms use neither.
+
+Side effects of the one line:
+- A deck with a mix but no "default" changes meaning: `{"fourCentre":"LibCint"}` today leaves the rest on ours, afterwards everything is libcint. No deck in the repo does this.
+- Text to update: InputDeck.md:66, RunOptions.C:65 and 380, IntegralEngineDesign.md.
+
+## 2. What stays on our engine, and why
+
+| what | why | who needs it |
+|---|---|---|
+| point-charge Coulomb | not built on libcint | only `coulomb.solver` "Analytic", which is never chosen automatically (20-500 times slower than the default solver) |
+| all solids | the lattice sums are built on our engine | every solid run |
+
+Everything else a molecule uses is on libcint: five integral groups and their five gradient groups. libcint also gives gradients of spherical functions, which ours does not. A spherical
+DFT force is refused with either engine, because of the exchange-correlation term, not the integrals.
+
+## 3. What a run does when libcint lacks something
+
+- **A missing group:** refused at setup, before any integral, by policy IntegralEngines. It names the group, what needs it, and the fix (`basis.engine` MnD, for all or for that group).
+  Nothing switches engine by itself.
+  Consequence: a deck that states solver Analytic and no engine runs today and would be refused after the switch.
+  **Ruling needed:** keep the refusal (fits "a mix is only what the user states"), or build point charges on libcint first.
+- **l too high:** a generated Coulomb fit has the same limit on both engines, l = 6. Orbitals: ours stops at 6, libcint at 15. So the switch loses nothing.
+- **More than 64 primitives in one contraction:** libcint's limit; ours has none that I found. It throws a plain exception while the basis is used, not a refusal with a fix. The longest
+  contraction my search of the shipped basis files found is 7, so only a user's own file can meet it. It is reachable by a user, so it should become a setup refusal with the switch.
+
+## 4. Tests that pin the default
+
+Expected to fail, five tests:
+
+| test | why | fix |
+|---|---|---|
+| `DZVP_H2O.HF_Imp_ReportsItsBasisSchema` | expects `engine` "mnd" in the report | expect "libcint" |
+| `DZVP_H2O.HF_ReportsItsCacheSchema` | expects our primitive table to have grown; libcint does not use it | state our engine |
+| the analytic solver test (M_DFT.C:373) | the refusal of section 3 | state our engine |
+| `MoleculeSession.RefusalsAreOutcomesAndAWrongCountThrows` | the same | the same |
+| the analytic solver's missing-force test (ForceFacade.C:536) | the same | the same |
+
+Test names: the default is left out of a name, so the `LibCint_` tests lose the token and our engine needs one, here and in `scripts/testgrid`.
+
+Coverage turns round. By a rough text count about 250 tests involve a molecule and 14 name an engine, so nearly all whole molecule runs move to libcint. Our engine's two-, three- and
+four-centre integrals would then be checked end to end only by the few tests that compare the engines, because solids use mainly its one-electron and pseudopotential integrals. Worth
+adding: our-engine twins for HF, a generated fit, and a force.
+
+The fixed-density canaries are all solids. They guard our engine before and after the switch, and no canary guards libcint.
+
+## 5. Saved states, records and reports
+
+- **Saved states** do not name the engine, by the ruling of 2026-12-03: the density is a matrix over the functions, not over the code. A state from our engine resumes exactly on libcint;
+  two tests check it, Cartesian and spherical. The one vendored molecule state, TeF6_LDA_dzvp.h5, needs no refresh (its gates are 1e-7 Ha and wider).
+- **Old spherical libcint states** (before 2026-12-03) are refused, as today.
+- **Run records** always write the engine, stated or not. So re-running an old record stays on our engine, and re-running its original deck moves to libcint.
+- **Reports** name it twice: `basis.engine` and the policy row IntegralEngines. That row's reason should say whether the engine was stated or the default; today it does not.
+- I did not look at the GUI's own code. `pybind/` does not mention the engine.
+
+## 6. Largest number change expected
+
+**Measured, converged energy, libcint minus ours:**
+
+| run | change (Ha) |
+|---|---|
+| H2O, generated fit | 1.4e-13 |
+| H2O, generated fit, spherical | 1.9e-13 |
+| CH4, generated fit | 2e-15 |
+| TeF6, generated fit, pseudopotential | 1.3e-12 |
+
+Same iteration counts in all four. Forces agree to 1e-11 of the largest force.
+
+**Cause:** roundoff. The two codes reach the same integral by different formulas and sum in a different order. I found no cutoff in either molecular path that could do more.
+
+**Expected, not measured:**
+- All-electron heavy atoms move most, because the energy is a small difference of large terms. TeF6 all-electron is -7203 Ha: I expect 1e-10 to 1e-9 Ha. So some tests will show up as
+  movers at the 1e-10 comparison, far inside their gates.
+- A run may stop one iteration earlier or later. Then the energy moves by what the last iteration was worth, which is below the run's own accuracy target but can be well above roundoff.
+- A case with two nearby solutions could land in the other one. That is a basin question, tested by nudging our own engine's run by 1e-12.
+- The generated fit keeps functions by a threshold, so a last-digit difference could in principle give another set. Both engines gave the same sets for every element and setting tested
+  (`BothEnginesMakeTheSameSet`, thresholds 1e-3 to 1e-6).
+
+**The one way to move numbers by more: the Coulomb route policy.** It picks exact J or the mesh solver by predicted cost, and its constants do not know the engine. So the switch alone
+changes no route. But its cost of building a four-centre integral is a placeholder (3, marked uncalibrated), and libcint changes the true value. If someone recalibrates it, some
+molecules will change route, and their energies by up to about the accuracy target. Keep that a separate step with its own movers.
+
+## 7. Suggested order, if the answer is yes
+
+1. The one line, the texts, the five tests, the renames, the refusal above 64 primitives.
+2. Twins that keep our engine covered, and a libcint run among the fixed-density checks.
+3. Full short tier, long tier and panel, movers compared with main. The long tier holds the heavy all-electron molecules.
+4. Time two cases never timed: an all-electron heavy molecule with exact J (TeF6), and a force run. So far only five small decks were timed; libcint was faster on all five.
+5. Separately: recalibrate the route policy; point charges on libcint.
