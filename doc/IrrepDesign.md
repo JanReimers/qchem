@@ -1,6 +1,6 @@
 # The irrep: one class without spin inside, its numbers, and the analytic seed
 
-DESIGN, for the user's review (lane B, 2027-01-01).  Nothing of it is built.  User the same day: *"Yes write the design page."*  Row: V-IRREP-LABELS in `OOD-SOLID-Cleanup.md`.  The evidence (who reads which
+DESIGN (lane B, 2027-01-01), **approved by the user the same day**: *"The plan looks very good."*  What was decided is in section 7.  Nothing of it is built yet.  Row: V-IRREP-LABELS in `OOD-SOLID-Cleanup.md`.  The evidence (who reads which
 number, and why) is in [Records/IrrepSurvey.md](Records/IrrepSurvey.md).  The file retires to `doc/Records/` when its steps are built or dropped.
 
 ## 1. In short
@@ -33,17 +33,24 @@ What qcSymmetry does with a seed is what the taxonomy page calls construction:
 So the interface is four questions:
 
 ```cpp
+//! Which seeds may be exchanged.  A number that the basis gives out as it is built; only equality means anything.
+enum class SeedKind : int {};
+
 //! \brief Functions on one centre that turn among themselves: a radial function times angular ones.  What the radial function is, the symmetry never asks.
 class AnalyticSeed
 {
 public:
     virtual ~AnalyticSeed() = default;
     virtual rvec3_t              Centre () const=0;
-    virtual int                  Kind   () const=0;   //!< an operation may take a seed only to one of the same kind: the same radial function, on an atom of the same element
+    virtual SeedKind             Kind   () const=0;   //!< an operation may take a seed only to one of the same kind: the same l and the same radial function
     virtual const LMultipletRep& Angular() const=0;   //!< how the functions turn
     virtual const rvec_t&        Norms  () const=0;
 };
 ```
+
+**Why `SeedKind` is an enum without names.**  The user asked: *"is int the correct return type for AnalyticSeed::Kind?  Is this a known closed set?  If so would a class enum be safer?"*  The set is not closed.  The basis numbers the
+different radial functions it meets (oxygen's first s, its second s, ...), so how many kinds there are depends on the molecule and the basis set, and no list of names can be written down.  But a bare `int` is not safe either: it can be mixed up
+with an l or with a position in the basis.  An `enum class` without names is a type of its own.  It can be compared, and that is all: no arithmetic, and no silent conversion from or to `int`.
 
 **What we gain.**  `AoLMultiplet` also carries `exponents` and `coefficients`.  Nothing in qcSymmetry reads them, and its samples have to write `.exponents={}, .coefficients={}`.  They are there for two clients elsewhere, the raster
 ladder and the saved state, which get at the radial function through a symmetry type.  With the class, the Gaussian seed in qcBasisSet has them, and those two ask it there.
@@ -72,8 +79,13 @@ rvec11_t ExchangeCoupling(const Irrep& a, const Irrep& b);
 - The evaluator keeps **l as the power in r^l exp(-a r²)** and **κ in its small component**, read once when it is built.  That is the radial function's own number, not group theory.
 - `AngularID`, part of a cache key, becomes the irrep's own key.
 
-**One thing to check on the way.**  The exchange of two relativistic levels has two formulas: one for whole levels, one summed over listed m_j.  The second divides by the number of terms that are not zero, where the non-relativistic one
-divides by all pairs, and a complete list of m_j does not take the first formula.  I have not computed whether the two agree for a complete list.  The test is simple, and it comes before the move.
+**Checked first, and it is a defect** (2027-01-01, in Python, against the exact jj formula, itself confirmed by summing the amplitudes).  The exchange of two relativistic levels has two formulas.
+
+- **Whole levels: right.**  The formula equals the exact mean over all pairs of m_j, for the eight pairs of κ tried, s½ to d₅/₂.  (It is twice that mean, because each channel holds half of a level today.)
+- **Listed m_j: wrong**, except between s levels.  For one pair of m_j the two spin components must be added first and then squared.  `RelAngularIntegrals::Exchange(κa,κb,mja,mjb)` squares each and adds the squares.  Then `ExchangeAk` divides by
+  the number of pairs that are not zero, where all pairs count.  For a complete p½ level with itself this gives 0.28 for k = 0, where 1 is right, and 0.04 for k = 2, where there is nothing.  For p₃/₂ it is 0.22 in place of 0.50.
+- **Who is hit**: a Dirac-Hartree-Fock atom with a partly filled level of j = 3/2 or more, such as carbon or the transition metals.  Closed shells and boron do not use it, and those are the atoms that have tests.  So nothing has shown it.
+- **The repair goes with I5.**  How the sum must be weighted depends on how a level is split into two channels, and I5 removes that split.  The row is in `OpenWork.md` §3.
 
 ## 4. The irrep
 
@@ -93,12 +105,14 @@ using irrep_t=std::shared_ptr<const Irrep>;    // sym_t of today
 
 | class | is today | dimension | accessor for its numbers |
 |---|---|---|---|
-| `SphericalIrrep` | `Spherical` (`Yl`, `Ylm`) | 2l+1, or as many m_l as it lists | l, the m_l |
-| `SpinorIrrep` | `SphericalSpinor` (`Ωκ`, `Ωκmj`) | **2j+1**, or as many m_j as it lists | κ, j, l, the m_j |
-| `PointIrrep` | `Molecule::Irrep` | its partners | the axial number (section 5) |
-| `BlochIrrep` | `BlochQN` | the k points of its star | k |
-| `SpinIrrep` | the value `Spin` | 2 for the doublet, 1 for up or down | the channel |
-| `SpaceSpinIrrep` | the struct `Irrep` | the product of the two | the spatial irrep, the spin irrep |
+| `IrrepSpherical` | `Spherical` (`Yl`, `Ylm`) | 2l+1, or as many m_l as it lists | l, the m_l |
+| `IrrepSpinor` | `SphericalSpinor` (`Ωκ`, `Ωκmj`) | **2j+1**, or as many m_j as it lists | κ, j, l, the m_j |
+| `IrrepPoint` | `Molecule::Irrep` | its partners | the axial number (section 5) |
+| `IrrepBloch` | `BlochQN` | the k points of its star | k |
+| `IrrepSpin` | the value `Spin` | 2 for the doublet, 1 for up or down | the channel |
+| `IrrepSpaceSpin` | the struct `Irrep` | the product of the two | the spatial irrep, the spin irrep |
+
+**The names** all start with `Irrep`, so that files and classes sort together (user: *"I am starting to prefer the old military way of naming things (with the commas implied): IrrepSpherical, IrrepSpinor .. etc."*).
 
 **Why this is neutral to relativity.**  A wave function, an occupation or an accelerator sees an `Irrep` and its dimension.  Whether that came from a product or from one spinor label, it does not know.
 
@@ -121,13 +135,13 @@ cannot be put to a spinor.  And κ = 0, which is no level, is refused where the 
 
 `CarriesSpin` goes: no production code calls it.
 
-**Two kinds of product, kept apart.**  Irreps of two *different* groups make one irrep, and the dimensions multiply: that is `SpaceSpinIrrep`, and g or u inside a point group's label.  Two irreps of the *same* group fall apart into a sum: that is
+**Two kinds of product, kept apart.**  Irreps of two *different* groups make one irrep, and the dimensions multiply: that is `IrrepSpaceSpin`, and g or u inside a point group's label.  Two irreps of the *same* group fall apart into a sum: that is
 `DirectCoupling` above, and `SelectionRule` (k and q give k+q).  The three directions of a lattice would be of the first kind for translations alone.  As soon as rotations join, a star of k points is one irrep and no direction stands alone.
-So there is no general product class.  If a second client turns up, `SpaceSpinIrrep` is where to start.
+So there is no general product class.  If a second client turns up, `IrrepSpaceSpin` is where to start.
 
 ## 5. Molecules with an axis: Λ, and m modulo n
 
-The user: *"ok but eventually we need to handle those cases."*  They fit in as the numbers of a `PointIrrep`:
+The user: *"ok but eventually we need to handle those cases."*  They fit in as the numbers of a `IrrepPoint`:
 
 ```cpp
 //! \brief How an irrep turns about the group's main axis: as exp(±iΛφ).
@@ -155,11 +169,11 @@ std::optional<AxialNumber> AxialNumberOf(const Irrep&);   // empty for the cubic
 
 | | What | Hub change? | Numbers |
 |---|---|---|---|
-| I1 | The angular factors into qcSymmetry, after the check of section 3 | no | none move |
+| I1 | The angular factors into qcSymmetry, as they are | no | none move |
 | I2 | `AnalyticSeed` in place of `AoLMultiplet`; the radial function back to qcBasisSet | no: `AoLMultipletSource` is not a hub | none move |
 | I3 | The axial number and its clients 1 to 3 | no | none; names of linear molecules |
-| I4 | The rename: `Symmetry` to `Irrep`, and today's struct to `SpaceSpinIrrep`, each family's label to its name in section 4 | **yes** | none move |
-| I5 | The Dirac atom as one level; `ChannelOf` and `Dimension` in place of `.ms` and the hand-written 2 | maybe | open-shell Dirac atoms can move |
+| I4 | The rename: `Symmetry` to `Irrep`, and today's struct to `IrrepSpaceSpin`, each family's label to its name in section 4 | **yes** | none move |
+| I5 | The Dirac atom as one level, with the exchange of section 3 repaired; `ChannelOf` and `Dimension` in place of `.ms` and the hand-written 2 | maybe | open-shell Dirac atoms can move |
 | I6 | The three bookkeeping questions off the class | maybe | none move |
 
 - **Order.**  I1 to I3 are small and do not depend on each other.  I4 is wide and mechanical: 115 production files name `Irrep` and 57 name `Symmetry` or `sym_t`.  It should go in alone, on a day when the other lanes have merged.
@@ -167,8 +181,10 @@ std::optional<AxialNumber> AxialNumberOf(const Irrep&);   // empty for the cubic
 - **Saved states** find their blocks by the label's text and a spin number.  Both stay as they are, except in I5, where a Dirac atom has one block for two.
 - **Speed.**  Maps keyed by an irrep are searched often, and the order of comparison was measured (69 to 82 ns).  I4 measures it again.
 
-## 7. What the user decides
+## 7. What the user decided
 
-1. Section 2: `AnalyticSeed` replaces `AoLMultiplet`, and a radial atom's evaluators do not derive from it.
-2. Section 4: the names, and the Dirac atom as one level.
-3. Section 6: the order, with I4's hub diff to follow.
+2027-01-01, *"The plan looks very good."*
+
+1. Section 2, *"I agree with your recommendations"*: `AnalyticSeed` replaces `AoLMultiplet`, and a radial atom's evaluators do not derive from it.  Its `Kind` gets a type of its own.
+2. Section 4: the names start with `Irrep`.  The Dirac atom becomes one level of 2j+1.
+3. Section 6, *"you can decide the order that makes sense to you"*: I1 to I6 as listed.  The hub diff of I4 still comes to the user before it is built.

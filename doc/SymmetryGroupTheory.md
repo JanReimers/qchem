@@ -1,7 +1,7 @@
 # The group theory behind the mesh, and the classes it gives
 
 Lane B, 2026-12-30.  **Reviewed by the user the same day**: *"OK I read the whole SymmetryGroupTheory.md doc.  Very nice work and planning."*  Route 1 (K = G for molecules) is the direction; the order is at the end.
-Built since: step 3a, M1 to M3, R1 and R2 ([SymmetryClientsPlan.md](SymmetryClientsPlan.md)).  **Part F is the design of R3, approved by the user (2027-01-01, *"Yes build R3"*) and being built.**
+Built since: step 3a, M1 to M3, R1 and R2 ([SymmetryClientsPlan.md](SymmetryClientsPlan.md)).  **Part F is the design of R3, approved by the user (2027-01-01, *"Yes build R3"*), and it is built** (F14).
 
 User, 2026-12-30: *"I suspect if you can couch what you just wrote in the language of formal group theory [...] I suspect the correct design will then emerge."* and *"\"our molecules D2h type\" this sounds like
 a historical accident.  We need to handle any molecule, including \"C2v inside Td\"."*
@@ -271,7 +271,7 @@ For a symmetric F_raw one partner would do on the way down.  The mean over partn
 |---|---|---|---|---|
 | R1 ✅ 2026-12-31, built as design 3 of [SymmetryClientsPlan.md](SymmetryClientsPlan.md); n is stated by `WithAxisOrder(n)` | **The group itself**: every operation of any point group, from the axes and planes that `DetectPointGroup` finds; linear molecules with n from the basis | qcSymmetry | a `StructureSymmetry` of the whole group for any molecule | unit tests on all groups of D2 |
 | R2 ✅ 2027-01-01, built as design 4 of [SymmetryClientsPlan.md](SymmetryClientsPlan.md): `SortingGroup` and `IrrepBlocks` | **The blocks**: columns per partner, copies × partners, the names of the irreps | qcSymmetry: a general builder in place of `BuildSALCs`, written so that a crystal can use it (C5); `Molecule::Irrep` gets d and an id for any group | nothing yet for a run | unit tests: the blocks fill the basis; partners give equal matrices; the C₃h pair |
-| R3, designed in part F | **Hartree-Fock, every level full or empty in each spin**: the density up, the Fock matrix down, filling d levels at once, energies, labels, and the forces | `SymmetryAdapted_IBS` (`AddAODensity`, `AddSlice`, `Transform`), `IrrepFoldTransform::SALC` and `SALCPairWeights` (hub), the block's convergence measures.  The deck asks for it; the default stays | NH₃, CH₄, SF₆ in HF with true irreps, exact degeneracies, smaller matrices | imposed = free, energy and force; the force against the finite difference |
+| R3 ✅ 2027-01-01, designed in part F, as built in F14 | **Hartree-Fock, every level full or empty in each spin**: the density up, the Fock matrix down, filling d levels at once, energies, labels, and the forces | `SymmetryAdapted_IBS` (`AddAODensity`, `AddSlice`, `Transform`), `IrrepFoldTransform::SALC` and `SALCPairWeights` (hub), the block's convergence measures.  The deck asks for it; the default stays | NH₃, CH₄, SF₆ in HF with true irreps, exact degeneracies, smaller matrices | imposed = free, energy and force; the force against the finite difference |
 | R4 | **Density functionals on the full mesh**: the orbital table gets d columns per point, no fold | `ParentRows` / `FromParent`, the δ fits | LDA, PBE and hybrids for any group, at today's mesh cost | the same, and H against dE/dD |
 | R5 | **The mesh with the whole symmetry, and its fold**: sites inside O_h first, then D₃h, C₅v and linear | 3b and 3c, `FoldedMesh` out, `MeshPerGroup` | the saving of section E; folded forces | folded = unfolded, energy, matrices, force |
 | R6 | **Open shells**: fractional filling of a degenerate level, and stated fills per irrep | `Molecule_EC`, the policy `StatedOccupations`, the report that says a level is shared | O₂, CH₄⁺; the atom's rule, now for molecules | O₂ triplet = today's D₂h result; CH₄⁺ says that it is shared |
@@ -825,9 +825,21 @@ It touches these files of qcBasisSet: `SymmetryAdapted_IBS`, `SymmetryAdaptedBas
 2. Asking for the whole group with `"subgroup": "Td"`, until it becomes the default in R8?  I recommend it: no key is added that R8 would have to take away.
 3. A converged level that is partly filled: the run fails, as in F4?  The other way is to share and warn.  I recommend failing, because in Hartree-Fock the shared state is not the one that today's runs give.
 
-### F13. Not checked
+### F13. Not checked when the design was written
 
-Nothing here is compiled.  The forces, the GDM with partners in a molecule, and the starting density are read from the code, not run.  The Python runs used DIIS only.
+Nothing here was compiled.  The forces, the GDM with partners in a molecule, and the starting density are read from the code, not run.  The Python runs used DIIS only.
+
+### F14. As built
+
+Built as designed, in the two steps of F11.  What the design did not say or had wrong:
+
+- **Linear molecules carry the names of the infinite group** from the start: Σg+, Πu, Δ, the same for every basis.  The reported turns are by 2π/n with n = 2 l_max + 2, and at least 6.
+- **B(OH)₃'s pairs need a flag.**  Its E levels are two equal levels of one block, so each is full or empty by itself and a per-level check sees nothing.  The run counts the electrons of the block, and a stated fill of such an irrep must be even.
+- **The symmetric state can be a saddle.**  The O₂ triplet under a pseudopotential converges with D∞h to -31.3099453627 Ha, where PySCF's plain UHF also stops.  A free run goes on to a less symmetric state 0.235 mHa lower, which its minimum check finds.
+  With the whole group there is no such check before R7, and the MinimumCheck row of the run says so.
+- **Rounded coordinates.**  The whole group is sorted with its exact operations, which may miss an atom by twice the tolerance.
+- **Forces came free**, as read from the code: NH₃ and CH₄ equal the free run, and CH₄ the slope of the energy.  GDM runs too.
+- Measured: whole group = free run within 1e-8 Ha, and every level within 1e-5 Ha, for NH₃, CH₄, B(OH)₃, C₂H₂ and the O₂ triplet.
 
 ---
 
