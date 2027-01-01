@@ -4,7 +4,7 @@ LIVE (lane B, 2026-12-29) for the cases still open; decided case by case with th
 
 **Built**: cases 1 to 5 and 9; steps 1 and 2 of the design below (one object that holds the operations, and its subgroups); landings 3a and 3b of step 3, the mesh; two rounds of clean-ups; the four designs at the end (R1 and R2 among them).
 
-**Open**: cases 6 to 8 and 10 to 15, and landing 3c.  Their row is V-SYM-SEQUESTER-OPS in `OOD-SOLID-Cleanup.md`.  The whole point group in a molecule's run goes on in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (B4; R3's design is part F).
+**Open**: cases 12, 14 and 15, landing 3c, and one clean-up; see [What is left](#what-is-left-2027-01-01).  Their row is V-SYM-SEQUESTER-OPS in `OOD-SOLID-Cleanup.md`.  The whole point group in a molecule's run goes on in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (B4; R3's design is part F).
 This file retires to `doc/Records/` when the last case is decided.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
@@ -60,6 +60,19 @@ The dependency stays qcMesh, qcStructure, qcBasisSet -> qcSymmetry, never back.
 | 15 | reads operations from a CIF file, expands the atoms, finds the centring | `CrystalFiles.C` | the text | MOVE the operation's part |
 
 `Image(g, ...)`, `MakeRepMatrix(g)` and `OrbitalImage(g)` on the basis sets are not cases: they hand the operation to qcSymmetry's own code unopened.
+
+## What is left, 2027-01-01
+
+Checked in the code.  Cases 6, 8, 10 and 13 went with the landings of step 3 and the four designs: nobody compares two lists, holds a list only to hand it on, or opens an operation to make a mesh or a star of q points.  Outside qcSymmetry, production
+code takes the list of operations out of a group (`OperationsOf`) at two places: for the stream fold (case 12) and for the orbital images of the response (case 14).
+
+| # | who still opens an operation | proposal | order |
+|---|---|---|---|
+| 15 | `CrystalFiles.C` has its own `SymOp`.  It reads "x,1/2+y,-z+1/2", expands the file's atoms with it, and finds the centring | qcSymmetry reads the text and gives a `StructureSymmetry`'s worth of operations as an object that answers two questions: the places of an atom, and the centring translations.  `CrystalFiles` keeps the file format and its refusals | **first**: small, alone in its file, no numbers can move |
+| 7, 14 | `MakeOrbitalImages` takes the crystal's list.  `Response/LittleGroup` collects the operations it kept, only to check that they are a group.  `Response.C` looks at the spin flip | the check becomes a question to the group they came from ("is this selection of yours a subgroup?"); the flip becomes one too, and the images are made from the group | second |
+| - | `GMap.C`: `SymmetryDefects` and `MagneticSymmetryDefects` are called only by tests | delete them, and the tests use the group's own answer | with the second |
+| 12 | `MakeStreamFold` in the Gaussian evaluator: about 90 lines find, for each operation, which function goes to which, with which sign and into which cell | This is the same question that a seed answers.  After step I2 of [IrrepDesign.md](IrrepDesign.md) qcSymmetry can give the list "function i goes to j, sign, cell" for any basis of seeds, and the evaluator keeps only its fold of the pairs.  Then `directDensity` goes | third, after I2 |
+| 3c | the mesh's own folded weights | as designed in step 3 | last |
 
 ## Cases 1 and 2, built: `SymmetryRelatedAtoms`
 
