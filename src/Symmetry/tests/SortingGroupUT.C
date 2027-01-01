@@ -363,7 +363,9 @@ TEST(SortingGroup, TheWholeGroupOfALineIsNamedTheSameForEveryBasis)
     for (size_t i=0;i<small.Value().Irreps().size();i++) EXPECT_EQ(small.Value().Irreps()[i].name, large.Value().Irreps()[i].name);
     EXPECT_EQ(large.Value().Irreps().back().name, "Γ");
     EXPECT_EQ(Widths(small.Value(), SPD(co,1)).at("Π"), 2u) << "one p pair on each atom";
-    EXPECT_THROW((void)Stated({"Cinfv",{},{},0}, co, 1e-6).Value().Sort({Cart(0, co[0].r, {{3,0,0}}, {1.0}, 0)}), std::invalid_argument) << "f functions in a group made for s";
+    const auto f=Cart(0, co[0].r, {{3,0,0},{2,1,0},{2,0,1},{1,2,0},{1,1,1},{1,0,2},{0,3,0},{0,2,1},{0,1,2},{0,0,3}}, rvec_t(10,1.0), 0);
+    try {(void)small.Value().Sort({f}); ADD_FAILURE() << "f functions in a group made for p";}
+    catch (const std::invalid_argument& e) {EXPECT_NE(std::string(e.what()).find("was made for turns by"), std::string::npos) << e.what();}
 }
 
 //! \brief The axes of a whole group: z of highest order, and of the axes across it the one with the most atoms, which decides B1 and B2.
@@ -380,8 +382,13 @@ TEST(SortingGroup, TheAxesOfAWholeGroup)
     EXPECT_TRUE(along(other.Value().AxisX(), {1,0,0})) << "unless it is stated";
     EXPECT_NE(Stated({"D4h",rvec3_t(1,0,0),{}}, square, 1e-6).Error().find("not the group's axis of highest order"), std::string::npos);
     EXPECT_NE(Stated({"D4h",{},rvec3_t(1,0.2,0)}, square, 1e-6).Error().find("neither a two-fold axis"), std::string::npos);
-    const auto allene=WholeCases()[3].pts;
-    EXPECT_TRUE(along(Stated({"D2d",{},{}}, allene, 1e-6).Value().AxisZ(), {0,0,1})) << "of its three two-fold axes, the one that carries the S4";
+    for (int turn=0;turn<3;turn++)   // whichever of its axes is found first
+    {
+        auto moved=[turn](rvec3_t r) {for (int i=0;i<turn;i++) r=rvec3_t(r.z,r.x,r.y); return r;};
+        std::vector<SymPoint> allene=WholeCases()[3].pts;
+        for (SymPoint& p : allene) p.r=moved(p.r);
+        EXPECT_TRUE(along(Stated({"D2d",{},{}}, allene, 1e-6).Value().AxisZ(), moved({0,0,1}))) << "of its three two-fold axes, the one that carries the S4; turn " << turn;
+    }
     const auto nh3=Stated({"C3v",{},{}}, WholeCases()[1].pts, 1e-6);
     const rvec3_t x=nh3.Value().AxisX();
     EXPECT_NEAR(std::fabs(std::cos(3*std::atan2(x.y, x.x))), 1.0, 1e-9) << "no axis across z: x lies in a mirror plane";

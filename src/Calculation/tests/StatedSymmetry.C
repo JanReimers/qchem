@@ -9,6 +9,7 @@
 #include <string>
 #include <nlohmann/json.hpp>
 import qchem.MoleculeCalculation;
+import qchem.BasisCoverage;   // HighestL
 import qchem.Policy;   // policy::Refused
 import qchem.AtomCalculation;
 import qchem.SolidCalculation;
@@ -121,6 +122,16 @@ TEST(StatedSymmetry, AMoleculesWholeGroupIsAdmittedForHartreeFockAndNamesWhatItC
     }
     try {const MoleculeSession moves(*s, {}); ADD_FAILURE() << "moving the atoms";}
     catch (const policy::Refused& r) {EXPECT_EQ(r.Name(), "WholeGroup") << r.what();}
+}
+
+//! The turns of a linear molecule's group follow the highest l of its basis, which is read from the file for the molecule's own elements.
+TEST(StatedSymmetry, TheHighestLOfABasisIsThatOfTheElementsAskedFor)
+{
+    EXPECT_EQ(HighestL("dzvp.bsd", {1}),                  0);
+    EXPECT_EQ(HighestL("dzvp.bsd", {1,8}),                2);
+    EXPECT_EQ(HighestL("dzvp_molopt_sr_gth.bsd", {74}),    3) << "tungsten, f functions";
+    EXPECT_EQ(HighestL("dzvp_molopt_sr_gth.bsd", {74,92}), 4) << "uranium, g functions";
+    EXPECT_EQ(HighestL("dzvp.bsd", {118}),                0) << "an element without a block";
 }
 
 //! A level of several equal orbitals is stated whole.

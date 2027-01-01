@@ -1226,7 +1226,7 @@ std::optional<SCFFailure> MoleculeCalculation::MakeFailure() const
     {
         const double room=double(orbital->GetQNs().GetDegeneracy());
         if (level.occupation>kWholeElectron && level.occupation<room-kWholeElectron)
-            add(std::format("{}{} at {:.6f} Ha holds {:.4g} of {:.4g} electrons", level.label, channel(level.spin), level.e, level.occupation, room));
+            add(std::format("{} at {:.6f} Ha holds {:.4g} of {:.4g} electrons", level.label, level.e, level.occupation, room));   // the label has the spin
         if (const std::string name=orbital->GetQNs().sym->GetLabel(); pairs.contains(name)) inThePairs[{name, level.spin}]+=level.occupation;
     }
     for (const auto& [block, electrons] : inThePairs)

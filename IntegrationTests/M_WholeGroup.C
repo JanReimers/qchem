@@ -177,7 +177,7 @@ TEST(DZVP_CH4_q1, HF_Sub_M2_APartlyFilledLevelFails)
     const auto r=Prepared(m, Options("Td", 2))->Converge();
     ASSERT_FALSE(r);
     EXPECT_EQ(r.Error().why, SCFFailure::Why::PartlyFilledLevel) << r.Error().details;
-    EXPECT_NE(r.Error().details.find("T2"), std::string::npos) << r.Error().details;
+    EXPECT_NE(r.Error().details.find("1T2↓ at "), std::string::npos) << r.Error().details;
     EXPECT_NE(r.Error().details.find("2 of 3"), std::string::npos) << r.Error().details;
 }
 
@@ -190,6 +190,7 @@ TEST(DZVP_BO3H3_q1, HF_Sub_M2_APartlyFilledPairFails)
     const auto r=Prepared(m, Options("C3h", 2))->Converge();
     ASSERT_FALSE(r);
     EXPECT_EQ(r.Error().why, SCFFailure::Why::PartlyFilledLevel) << r.Error().details;
+    EXPECT_NE(r.Error().details.find(" (down) holds "), std::string::npos) << r.Error().details;
     EXPECT_NE(r.Error().details.find("come in equal pairs"), std::string::npos) << r.Error().details;
 }
 
