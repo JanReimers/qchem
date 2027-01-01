@@ -286,3 +286,41 @@ User-mode instructions of a whole serial run, from the counts of section 5b (`~/
 - The ceiling is not reachable: a stored offset is still loaded, and the distance to the point is per point.  And a point's own cell changes from
   direction to direction near an atom, so the store needs a table per cell and a scratch object through the gather's three callers.
 - Not worth its code.  The rescans are three times larger; whether they can be cut with the same bits is not tried.
+
+## 11. For the user's decision: judge the SUM of the two axes' estimates (replayed 2026-12-31 under the tabulated rules; not built)
+Today each axis must meet the target alone, so a settled mesh may be off by up to twice the target.  The rule replayed: the radial axis is read first, the
+angular axis must fit in what it leaves, and where only the sum is over, the axis with the larger estimate is raised.
+
+**How.**  The real climb engine with a measurement patch (never committed), on tables of E_xc at one converged D per system and every ladder rung: 22
+systems, one climb each, no second round.  Error = against the finest mesh of the table (molecules 180/65, plain solids and NaF imposed 140/65, MnO
+imposed 140/53).  Files: `~/Code/qchem6-runs/Q2/stageC/leb/` (`Climb.sum.C`, `climbreplay.C`, `sumreplay.py`, `sumhalf.py`, `tab_*.txt`).  Without
+the rule the replay stops where the real runs of section 7 did (H2O multipole, O2, free MnO, Si k222).
+
+**At the default target (1e-5 Ha per atom) 18 of 22 settle on the same mesh.**  The rows that move, cost more, or are over target:
+
+| system | today | error / target | sum rule | error / target | climb points | final mesh |
+|---|---|---|---|---|---|---|
+| Xe2 | 80/29 | **1.26** | 100/29 | 0.35 | x1.67 | x1.25 |
+| MnO imposed k222 | 80/35 | 0.84 | 80/41 | 0.39 | x1.15 | x1.36 |
+| NaF, Gamma, plain | 40/29 | 0.75 | 60/35 | 0.12 | x3.52 | x2.16 |
+| LiF, Gamma, plain | 60/35 | 0.30 | 80/35 | 0.18 | x1.79 | x1.33 |
+| NaF imposed | 40/29 | **1.03** | the same | **1.03** | x2.14 | x1 |
+| WF6 | 80/29 | 0.23 | the same | 0.23 | x1.53 | x1 |
+| O2 triplet | 100/35 | **1.003** | the same | **1.003** | x1 | x1 |
+
+Unmoved at no cost, and inside the target: H2O (three Coulomb routes), CH4, I2, TiCl4, P4, SF6, TeF6, C5H12, Al k222, MnO imposed Gamma, Si k222, MnO
+free, NiO k222.
+
+**At three targets, and against the blunt alternative of halving the target per axis** (geometric means over the 22 systems):
+
+| target | over target: today | sum rule | halved | climb points: sum / halved | final mesh: sum / halved |
+|---|---|---|---|---|---|
+| default | 3 (worst 1.26) | 2 (1.03) | 0 | x1.18 / x1.46 | x1.07 / x1.24 |
+| half | 2 (1.13) | 2 (1.13) | 1 (1.11) | x1.08 / x1.20 | x1.06 / x1.14 |
+| a tenth | 4 (5.6) | 2 (4.1) | 2 (4.1) | x1.13 / x1.21 | x1.11 / x1.18 |
+
+- **What the rule cannot cure is an estimate that reads low**: in the misses it leaves, the two estimates already add up to less than the target (O2
+  1.5e-5 read, 2.0e-5 true; NaF imposed 1.97e-5, 2.05e-5; Al k222 at a tenth 3.5e-7, 4.1e-6), or the radial ladder has ended (I2 at a tenth).
+- The cost is in the climb and the audit; the SCF iterations pay only the final-mesh factor.
+- Points, not seconds.  Imposed MnO at a tenth asked for one rung outside its table, so its cost there is a lower bound.
+- **Not measured:** LiCoO2 k222, UF6, C10H22, the `MeshPilot` geometry test (judged on matrix elements), and how many test anchors would move.
