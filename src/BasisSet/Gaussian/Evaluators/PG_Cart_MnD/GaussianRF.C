@@ -502,10 +502,8 @@ public:
     // primitives, a fill's scratch for keys that reach another owner (an image clone, a fit basis's primitive).
     double Overlap2C  (const PrimitiveStore& s, rf_t& rb, po_t& pa, po_t& pb                ) const;
     double Repulsion2C(const PrimitiveStore& s, rf_t& rb, po_t& pa, po_t& pb                ) const;
-    //! \brief A whole component block of \c Repulsion2C, STORE-FREE: \a out[a*nb+b] = (this pa[a] | rb pb[b]), radial coefficients applied, norms
-    //! not.  \c Repulsion2CGroupBlock with one member on each side.  CLIENT: the atomic Cholesky fit generator.
-    void   Repulsion2CBlock(rf_t& rb, const Polarization* pa, size_t na, const Polarization* pb, size_t nb, double* out) const;
-    //! \brief The same for two GROUPS whose members share their primitives (\c SharesPrimitivesWith): \a out[m*n+q], m=ia*mb+ib the member pair
+    //! \brief The component blocks of \c Repulsion2C, STORE-FREE, radial coefficients applied and norms not, for two GROUPS whose members share
+    //! their primitives (\c SharesPrimitivesWith): \a out[m*n+q], m=ia*mb+ib the member pair
     //! and q=a*nb+b the component pair (n=na*nb).  Each primitive pair's integrals are computed ONCE for every member pair.  Nothing is
     //! kept, so its memory does not grow with the number of primitive pairs (a store keeps one Ω each).  \c PairRepulsion2C's formula, equal to
     //! it to roundoff.  On ONE centre a component pair of unlike parity along any axis is zero by symmetry and is not evaluated.  Worker-safe.

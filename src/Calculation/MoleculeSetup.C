@@ -19,7 +19,7 @@ export import qchem.Symmetry.Spin; // SpinGroup -- the imposed spin subgroup, a 
 import qchem.Mesh;                 // qcMesh::MeshParams (the DFT integration grid)
 export import qchem.MeshFactory.Maker;    // qcMesh::MeshMaker: a geometry point carries the maker over its own structure (V-MESH-FACTORY)
 import qchem.ChargeDensity.Seed;   // SeedStrategy
-import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSet::Gaussian::Angular -- the ONE angular option, shared with SolidSetup
+import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSet::Gaussian::Angular -- the ONE angular option, shared with SolidSetup; IntegralHandles
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type (the resolved accelerator)
 export import qchem.RunOptions;        // RunOptions: the one options tree (V-FACADE-PARITY P0b-2)
 export import qchem.SetupDecisions;   // AcceleratorOptions (the accelerator block, every structure), the spin rule
@@ -85,6 +85,9 @@ struct MoleculeSetup : Setup
     //! \c Ne / \c nUp / \c nDown, \c seedKey, and \c quadratureMesh: \c *opts.quadratureMesh with an unstated axis at the entry rung
     //! (\c kMolecularMeshEntryRadial / \c kMolecularMeshEntryDegree), or the rung a pilot settled on (\c MoleculeCalculation::SizedSetup).
     //! Every Hamiltonian of a point is built on \c quadratureMesh, never on \c opts.quadratureMesh.
+    //! The engines' integrals, made once from \c opts.molecule.engine: every basis and fit of the run computes with these.
+    BasisSet::Gaussian::IntegralHandles integrals;
+    std::string vxcFitFile;      //!< the file an Auxiliary Vxc fit is read from, by its stem (policy VxcFitSet); empty on every other fit
     bool meshStated   = false;   //!< the caller stated \c *opts.quadratureMesh (either number): audited against eps, never raised (pin 31 rule 3)
     bool meshResolved = false;   //!< a pilot settled \c quadratureMesh already (a session's later points): no climb, no audit
 

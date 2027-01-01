@@ -259,7 +259,7 @@ rmesh_t MolecularNonlinearMesh(const st_t& st, const rbs_t* bs, MolecularTermCon
             if (!built) qchem::report::Set("sharedWith", "Vee_Fit");
             return d;
         }
-        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(orbitals.CreateVxcFitBasisSet(st.get(), resolved, {.quad=&quad, .raster={.cover=mp.relCutoff}}));
+        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(orbitals.CreateVxcFitBasisSet(st.get(), resolved, {.quad=&quad, .raster={.cover=mp.relCutoff}, .fitFile=xc.auxBasis}));
     });
     const auto points=quad.GetMesh();   // held past the move: the point set answers for itself
     // THE METRIC picks the sampler (R1.0, a visitor: no type test).  Diagonal: the fit's points ARE the sampling (δ singles).  A solve:
@@ -313,7 +313,8 @@ constexpr double kExactHartreeTolerance=1e-7;
 
 //! THE MOLECULAR / ATOM HARTREE TERM.  This is where a δ-fit route's fit basis and operator are paired, so nothing below knows
 //! which it got.  An unresolved \c Auto is the Gaussian fit; the δ route is one stated choice away (\c CoulombFit::Delta).
-//! \a coulombFit: the run's Coulomb-fit slot (S2b): filled here on the first build, read on every later one.
+//! \a coulombFit: the run's Coulomb-fit slot (S2b).  A molecule's is filled before, by the caller that names its fit set; an atom's here, on the first
+//! build, with the radial basis's own fit.  A molecule's empty slot THROWS: its basis has no fit set of its own.
 rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, const CoulombFitSlot<double>& coulombFit)
 {
     if (coulomb.route==HartreeRoute::Auto)   // a broken invariant: the policy layer resolves the route, never this library

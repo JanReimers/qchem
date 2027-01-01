@@ -1,42 +1,52 @@
-// File: BasisSet/Gaussian/PG_Cart/Imp/AtomicCholeskyFit.C  The atomic Cholesky fit generator.
-module qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit;
+// File: BasisSet/Gaussian/Imp/AtomicCholeskyFit.C  The atomic Cholesky fit generator.
+module qchem.BasisSet.Gaussian.AtomicCholeskyFit;
 import std.compat;
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1::LMax: the generator's own Coulomb integrals' l limit
 import qchem.Constants;   // π
 import qchem.Factorials;   // DoubleFactorial
+import qchem.IntPow;
+import qchem.Math.SolidHarmonics;   // Monomial
 import qchem.Blaze;
 
-namespace qchem::BasisSet::Gaussian::PG_Cart
+namespace qchem::BasisSet::Gaussian
 {
-using Evaluators::PG_Cart_MnD::GaussianRF;
-using Evaluators::PG_Cart_MnD::Polarization;
+using Math::Monomial;
 
 namespace
 {
 const std::string theName="Atomic Cholesky fit set: ";   // opens every refusal
 
-std::vector<Polarization> ComponentsOf(int l)
+int Degree(const Monomial& p) {return p.n+p.l+p.m;}
+Monomial Product(const Monomial& p, const Monomial& q) {return {p.n+q.n, p.l+q.l, p.m+q.m};}
+std::vector<Monomial> ComponentsOf(int l)
 {
-    std::vector<Polarization> ps;
-    for (int n=l; n>=0; n--) for (int k=l-n; k>=0; k--) ps.push_back(Polarization(n,k,l-n-k));
+    std::vector<Monomial> ps;
+    for (int n=l; n>=0; n--) for (int k=l-n; k>=0; k--) ps.push_back({n,k,l-n-k});
     return ps;
 }
 
 //! 1/sqrt of the self-overlap of the component \a p of the radial sum_i c_i e^{-a_i r^2} (\a c on the raw primitives).
-double UnitNorm(const rvec_t& a, const rvec_t& c, const Polarization& p)
+double UnitNorm(const rvec_t& a, const rvec_t& c, const Monomial& p)
 {
     double s=0.0;
     for (size_t i=0;i<a.size();i++) for (size_t j=0;j<a.size();j++)
     {
         const double q=a[i]+a[j];
-        s+=c[i]*c[j]*std::pow(π/q,1.5)/std::pow(2.0*q,p.GetTotalL());
+        s+=c[i]*c[j]*std::pow(π/q,1.5)/std::pow(2.0*q,Degree(p));
     }
     return 1.0/std::sqrt(s*DoubleFactorial(2*p.n-1)*DoubleFactorial(2*p.l-1)*DoubleFactorial(2*p.m-1));
 }
 
-rvec_t RawCoefficients(const ElementLMultiplet& s) {return GaussianRF(s.coefficients, s.exponents, rvec3_t(0,0,0), s.l).GetCoeffs();}
+//! The factor that gives x^l e^{-a r^2} unit self-overlap.
+double PrimitiveNorm(double a, int l)
+{
+    return std::sqrt(intpow(4*a,l)/(std::pow(π/(2*a),1.5)*DoubleFactorial(2*l-1)));
+}
+rvec_t RawCoefficients(const ElementLMultiplet& s)
+{
+    rvec_t c(s.coefficients);
+    for (size_t i=0;i<c.size();i++) c[i]*=PrimitiveNorm(s.exponents[i],s.l);
+    return c;
+}
 
 //! The product of two LMultiplets on one centre: the LMultiplet of degree la+lb on the exponents a_i+b_j (\a ca, \a cb raw).
 ElementLMultiplet ProductOf(const ElementLMultiplet& A, const rvec_t& ca, const ElementLMultiplet& B, const rvec_t& cb)
@@ -53,7 +63,7 @@ ElementLMultiplet ProductOf(const ElementLMultiplet& A, const rvec_t& ca, const 
     for (size_t k=0;k<merged.size();k++)
     {
         P.exponents[k]=merged[k].first;
-        P.coefficients[k]=merged[k].second/GaussianRF(P.exponents[k], rvec3_t(0,0,0), P.l).GetNormalization(Polarization(P.l,0,0));
+        P.coefficients[k]=merged[k].second/PrimitiveNorm(P.exponents[k],P.l);
     }
     return P;
 }
@@ -62,8 +72,7 @@ ElementLMultiplet ProductOf(const ElementLMultiplet& A, const rvec_t& ca, const 
 struct Candidate
 {
     ElementLMultiplet         product;
-    GaussianRF                radial;
-    std::vector<Polarization> components;
+    std::vector<Monomial>     components;
     std::vector<double>       scale;
     size_t                    first;    //!< its first component's row in the Cholesky
 };
@@ -117,21 +126,17 @@ std::string Malformed(const std::vector<ElementLMultiplet>& orbital, const Atomi
     return {};
 }
 
-//! \f$(\mu\nu|\lambda\sigma)\f$ over the candidates' components, the functions at unit self-overlap.
-rmat_t CoulombOf(const std::vector<Candidate>& cs, size_t n)
+//! The candidates' components as an engine reads them, on one centre: the norm of each is the norm product it stands for.
+FunctionList FunctionsOf(const std::vector<Candidate>& cs)
 {
-    rmat_t V(n,n,0.0);
-    std::vector<double> block;
-    for (size_t s=0;s<cs.size();s++) for (size_t t=s;t<cs.size();t++)
+    std::vector<FunctionList::Input> in;
+    for (const Candidate& c : cs)
     {
-        const Candidate &A=cs[s], &B=cs[t];
-        const size_t na=A.components.size(), nb=B.components.size();
-        block.resize(na*nb);
-        A.radial.Repulsion2CBlock(B.radial, A.components.data(), na, B.components.data(), nb, block.data());
-        for (size_t a=0;a<na;a++) for (size_t b=0;b<nb;b++)
-            V(A.first+a,B.first+b)=V(B.first+b,A.first+a)=block[a*nb+b]*A.scale[a]*B.scale[b];
+        FunctionList::Input x{rvec3_t(0,0,0), c.product.exponents, RawCoefficients(c.product), c.product.l, c.components, {}, rvec_t(c.scale.size())};
+        std::ranges::copy(c.scale, x.norms.begin());
+        in.push_back(std::move(x));
     }
-    return V;
+    return FunctionList(std::move(in));
 }
 } //anonymous namespace
 
@@ -145,14 +150,31 @@ std::vector<ElementLMultiplet> PolarizedParent(const std::vector<ElementLMultipl
     return parent;
 }
 
-int GeneratorLMax() {return Evaluators::PG_Cart_MnD::Hermite1::LMax;}
+std::vector<ElementLMultiplet> ElementLMultipletsAt(const FunctionList& orbitals, const rvec3_t& site)
+{
+    std::vector<ElementLMultiplet> out;
+    for (const auto& [k, m] : std::views::enumerate(orbitals.LMultiplets()))
+    {
+        const rvec3_t C=orbitals.Centre(size_t(k));
+        if (C.x!=site.x || C.y!=site.y || C.z!=site.z) continue;
+        std::vector<int> degrees;   // in the monomials' order
+        for (const Monomial& p : m.monomials) if (degrees.empty() || degrees.back()!=Degree(p)) degrees.push_back(Degree(p));
+        for (int l : degrees)
+        {
+            ElementLMultiplet s{l, orbitals.Exponents(size_t(k)), m.coefficients};
+            for (size_t i=0;i<s.exponents.size();i++) s.coefficients[i]/=PrimitiveNorm(s.exponents[i],l);
+            out.push_back(std::move(s));
+        }
+    }
+    return out;
+}
 
 Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe& recipe,
-                                                                        int integralLMax)
+                                                                        const TwoCentreIntegrals& coulomb, int maxL)
 {
     using R=Outcome<std::vector<ElementLMultiplet>,std::string>;
     const std::string who=theName;
-    const int limit=std::min(integralLMax,GeneratorLMax());
+    const int limit=std::min(maxL,coulomb.MaxL());
     if (const std::string why=Malformed(orbital,recipe,limit); !why.empty()) return R::Fail(who+why);
 
     const std::vector<ElementLMultiplet> parent=PolarizedParent(orbital,recipe.addedL);
@@ -170,18 +192,17 @@ Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const 
             return R::Fail(who+"the product of "+Name(A)+" and "+Name(B)+" has l="+std::to_string(l)+", and the Coulomb integrals stop at l="
                            +std::to_string(limit)+"; ask for fit functions to l="+std::to_string(limit)+" at most");
         ElementLMultiplet P=ProductOf(A,raw[i],B,raw[j]);
-        GaussianRF radial(P.coefficients, P.exponents, rvec3_t(0,0,0), l);
-        Candidate c{std::move(P), std::move(radial), ComponentsOf(l), {}, n};
+        Candidate c{std::move(P), ComponentsOf(l), {}, n};
         // Several function pairs can share a component (xx*yy and xy*xy).  They are one function up to scale, so the Cholesky needs only the
         // largest: it is met first, and the others are then spanned.
         c.scale.assign(c.components.size(),0.0);
-        const std::vector<Polarization> pas=ComponentsOf(A.l), pbs=ComponentsOf(B.l);
+        const std::vector<Monomial> pas=ComponentsOf(A.l), pbs=ComponentsOf(B.l);
         std::vector<double> na, nb;
-        for (const Polarization& p : pas) na.push_back(UnitNorm(A.exponents,raw[i],p));
-        for (const Polarization& p : pbs) nb.push_back(UnitNorm(B.exponents,raw[j],p));
+        for (const Monomial& p : pas) na.push_back(UnitNorm(A.exponents,raw[i],p));
+        for (const Monomial& p : pbs) nb.push_back(UnitNorm(B.exponents,raw[j],p));
         for (size_t a=0;a<pas.size();a++) for (size_t b=0;b<pbs.size();b++)
         {
-            const auto at=std::find(c.components.begin(), c.components.end(), pas[a]+pbs[b]);
+            const auto at=std::find(c.components.begin(), c.components.end(), Product(pas[a],pbs[b]));
             double& s=c.scale[size_t(at-c.components.begin())];
             s=std::max(s,na[a]*nb[b]);
         }
@@ -201,7 +222,9 @@ Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const 
     std::vector<size_t> owner(n);
     for (size_t s=0;s<cs.size();s++) for (size_t a=0;a<cs[s].components.size();a++) owner[cs[s].first+a]=s;
 
-    const rmat_t V=CoulombOf(cs,n);
+    rsmat_t V;
+    try {V=coulomb.Coulomb2C(FunctionsOf(cs));}
+    catch (const std::invalid_argument& e) {return R::Fail(who+e.what());}   // a product this engine cannot take: its longest contractions
     rvec_t d(n);
     for (size_t k=0;k<n;k++) d[k]=V(k,k);
     const auto largest=[&]{return size_t(std::max_element(d.begin(),d.end())-d.begin());};
@@ -231,13 +254,17 @@ Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const 
     return R::Ok(std::move(fit));
 }
 
-Outcome<AtomicCholeskyFits::Set,std::string> AtomicCholeskyFits::Get(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe& recipe,
-                                                                     int integralLMax) const
+AtomicCholeskyFits::AtomicCholeskyFits(std::shared_ptr<const TwoCentreIntegrals> coulomb, int maxL) : itsCoulomb(std::move(coulomb)), itsMaxL(maxL)
+{
+    (void)Provided(itsCoulomb, "a generated Coulomb fit set");
+}
+
+Outcome<AtomicCholeskyFits::Set,std::string> AtomicCholeskyFits::Get(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe& recipe) const
 {
     using R=Outcome<Set,std::string>;
     // BEFORE the lookup: a NaN compares equivalent to anything in the map's order, so an unchecked key could find another recipe's set.
-    if (const std::string why=Malformed(orbital,recipe,std::min(integralLMax,GeneratorLMax())); !why.empty()) return R::Fail(theName+why);
-    Key key{recipe.tau, double(recipe.lMax), double(recipe.addedL), double(integralLMax)};
+    if (const std::string why=Malformed(orbital,recipe,std::min(itsMaxL,itsCoulomb->MaxL())); !why.empty()) return R::Fail(theName+why);
+    Key key{recipe.tau, double(recipe.lMax), double(recipe.addedL)};
     for (const ElementLMultiplet& s : orbital)
     {
         key.push_back(double(s.l));
@@ -248,7 +275,7 @@ Outcome<AtomicCholeskyFits::Set,std::string> AtomicCholeskyFits::Get(const std::
     }
     const std::lock_guard<std::mutex> lock(itsLock);
     if (const auto it=itsSets.find(key); it!=itsSets.end()) return R::Ok(it->second);
-    auto made=MakeAtomicCholeskyFit(orbital,recipe,integralLMax);
+    auto made=MakeAtomicCholeskyFit(orbital,recipe,*itsCoulomb,itsMaxL);
     if (!made) return R::Fail(made.Error());
     return R::Ok(itsSets.emplace(std::move(key), std::make_shared<const std::vector<ElementLMultiplet>>(made.TakeValue())).first->second);
 }

@@ -12,7 +12,7 @@
 //      "basis set" a chemist names; it says nothing about how the functions are represented or integrated.
 //   2. Engine       -- HOW the integrals over that basis are computed: MnD (McMurchie-Davidson, our native
 //      code) or LibCint (the external library).  Same functions, same numbers, different machinery -- a cross-check /
-//      performance axis.  (LibCint has no pseudopotential, point-charge and gradient integrals: IntegralsProvided says so.)
+//      performance axis.  (LibCint has no pseudopotential, point-charge and gradient integrals: \c IntegralHandles::Engines says so.)
 //   3. Angular      -- the ANGULAR representation of the in-code basis functions: Cartesian Gaussians
 //      ((l+1)(l+2)/2 per LMultiplet, carrying l>0 contaminants) or real Spherical harmonics (2l+1 per LMultiplet).
 //
@@ -87,9 +87,9 @@ export namespace qchem::BasisSet::Gaussian
         bool operator==(const EngineChoice&) const = default;
     };
 
-    //! \brief The groups of integrals a basis on \a engine provides, each with the name of the engine that computes it.  The setup asks before anything is
-    //! computed (policy IntegralEngines).
-    std::map<IntegralGroup,std::string> IntegralsProvided(const EngineChoice& engine);
+    //! \brief THE ONE FUNCTION THAT TURNS A CHOICE INTO INTEGRALS: the record a run's setup makes once and hands to everything it builds.  What a group's
+    //! engine does not provide stays null, and \c IntegralHandles answers what is there and how far it reaches.
+    IntegralHandles MakeIntegrals(const EngineChoice& engine);
 
     // Axis 3 -- the angular representation of the in-code basis functions (orthogonal to the other two).
     enum class Angular { Cartesian, Spherical };
@@ -97,6 +97,10 @@ export namespace qchem::BasisSet::Gaussian
     // C++ entry point (compile-time typo-proof).  The three axes are independent; all combinations are valid.
     //! \a trim: LMultiplets to read the file WITHOUT (doc/Pins.md pin 22's vet-stage trim) -- empty = the file as
     //! written.  Applied by a Reader decorator, so every engine/angular combination honours it alike.
+    //! The basis, its blocks and its fits compute with \a integrals.
+    Real_BS* Factory(BasisSetData data, const Structure* cl, const IntegralHandles& integrals, Angular angular = Angular::Cartesian,
+                     const LMultipletTrim& trim = {});
+    //! For a basis on its own, outside a run: with integrals of its own.
     Real_BS* Factory(BasisSetData data, const Structure* cl,
                      const EngineChoice& engine = {}, Angular angular = Angular::Cartesian,
                      const LMultipletTrim& trim = {});
@@ -109,15 +113,9 @@ export namespace qchem::BasisSet::Gaussian
     //! The same, from a basis FILE rather than a registered \c BasisSetData: \a bsdFile is a bare name in the shipped
     //! BasisSetData directory, or any path (contains a '/') -- the deck's \c basis.file override, so a new .bsd can be
     //! tried without touching the registry or rebuilding.  \c Factory(BasisSetData,...) is this with the registered name.
+    Real_BS* FactoryFromFile(const std::string& bsdFile, const Structure* cl, const IntegralHandles& integrals, Angular angular = Angular::Cartesian,
+                             const LMultipletTrim& trim = {});
     Real_BS* FactoryFromFile(const std::string& bsdFile, const Structure* cl,
                              const EngineChoice& engine = {}, Angular angular = Angular::Cartesian,
                              const LMultipletTrim& trim = {});
-
-    //! The Coulomb (Dunlap) fit basis read from \a bsdFile (a bare name in the shipped BasisSetData directory, e.g. "A1_coul.bsd", or a
-    //! path), in the angular form of the orbital basis it pairs with and on the run's \a engine.  MECHANISM only: WHICH file is the setup's policy
-    //! (\c MoleculeSetup, policy \c CoulombFit), never chosen here.  \a name is the fit basis's reported name.
-    rFIT_CD_ABS* CoulombFitFromFile(const std::string& bsdFile, const std::string& name, const Structure* cl, const EngineChoice& engine, Angular angular);
-
-    //! The highest l of \a engine's Coulomb integrals: the highest a Coulomb fit function of its may have.
-    int CoulombIntegralLMax(const EngineChoice& engine);
 }

@@ -164,10 +164,10 @@ It is not part of steps 1-6; it is an unscheduled row in `doc/OpenWork.md` §4 (
 ## 3. Who makes it, who holds it
 
 - The record is made once, in the molecule's setup (step 5).  The enum is then seen by the deck reader and that one function only.
-- `Factory` / `FactoryFromFile` take the record instead of the enum.
+- `Factory` / `FactoryFromFile` take the record.  A second form of each takes the enum and makes a record for that one basis: a basis outside a run (tests, probes, the solid's cell basis).
 - `CreateCDFitBasisSet` and `CreateVxcFitBasisSet` build their fit **with the set's own engine**, for every fit: read from a file, generated, or any later kind.  A fit on
   another engine than its orbitals cannot be written.  Their signatures do not change.  A symmetry-adapted set forwards to its raw set, as today.
-- `CoulombFitFromFile(engine, ...)` leaves the public factory.  `ProvidesDFTIntegrals` and `CoulombIntegralLMax` become questions to the record.
+- `CoulombFitFromFile(engine, ...)` has left the public factory; so have `IntegralsProvided` and `CoulombIntegralLMax`, which are the record's `Engines()` and `MaxCoulombFitL()`.
 
 **What goes away**: the block, fit and set classes under `PG_LibCint` (libcint itself becomes one engine class); `PG_Spherical::CartesianEFit_IBS`; the evaluator template arguments and concepts; the casts to an evaluator; the
 `kMnD` branches (they become MnD's answers).  `PG_Cart` and `PG_Spherical` stay, as the two families of functions.
@@ -185,7 +185,8 @@ the unit tests that pass `{}` name their file.  **This is a HUB CHANGE** (`Fit_T
 ## 5. Hub changes
 
 - The engine itself: **none**.  No tier-1 face gains, loses or changes a method.
-- Section 4: one member on `FitRecipe_CD` and one on `FitRecipe_Vxc`.  Approved 2026-12-30; the commit that updates the hub snapshot (step 5) cites it.
+- Section 4: one member, `fitFile`, on `FitRecipe_CD` and one on `FitRecipe_Vxc`.  Approved 2026-12-30; the commit that updates the hub snapshot (step 5) cites it.
+- Found in step 5: `XCRoute::auxBasis`, the partner of `CoulombRoute::auxBasis`.  A molecule's Vxc fit is made by the Hamiltonian's term factory, so the name the setup chose must reach it.  Approved 2026-12-31 (user: *"Yes, add it"*).
 
 ## 6. Speed
 
@@ -278,7 +279,18 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
    - **libcint against ours**, user instructions of whole runs, one thread, no optimizer passed yet, same energy and iterations: CH4 Hartree-Fock (TZVP) 1.95e9 against 3.90e9; CH4 with the
      generated fit, everything but the pseudopotential on libcint, 3.8e10 against 1.36e11.  Two decks, instructions and not time.
    - Left for step 6: `Evaluators/PG_LibCint` keeps libcint's Cartesian gradients, used by tests only.  A libcint run gets forces when the gradient groups are stated for MnD (tested against the MnD run).
-5. The Calculation level makes the engine once; the set makes every fit; the recipe of section 4.  (Density-functional runs on libcint opened in step 4.)
+5. The Calculation level makes the engine once; the set makes every fit; the recipe of section 4.  **BUILT 2026-12-31** (branch `lane-h-engine-once`).
+   - `MakeIntegrals(EngineChoice)` is the one function from the deck's choice to the record.  `MoleculeSetup::integrals` holds it: the setup asks it what is there and how far it reaches, and
+     every basis and fit of the run, at every geometry, computes with it.
+   - A Gaussian set asked for a fit reads the file the recipe names, or generates the set; a recipe that names neither, or both, throws.  Families that read no file refuse one.
+   - The names are the molecule's setup's: policy `CoulombFit` as before, and the new policy `VxcFitSet` (always DGauss A1, as before), which also refuses an element A1 does not have (it
+     ends at Te) before anything is built.
+   - The generator is `qchem.BasisSet.Gaussian.AtomicCholeskyFit`.  It takes the orbital functions as a `FunctionList` and its integrals from the engine it is given.
+   - **The two engines generate the same sets**: same functions, same order, for every element of the fifteen molecules, at τ 1e-3 and 1e-5 with l ≤ 3 and τ 1e-5 and 1e-6 with l ≤ 4.  No
+     threshold defect found.  The shipped bases are tested (`AtomicCholeskyFit.BothEnginesMakeTheSameSet`, `...WhenTight`); the sets in bases we do not ship (I₂, H₂O cc-pVTZ,
+     OH⁻ aug-cc-pVDZ) were checked once by the same test body.
+   - User instructions, one thread, our engine, against step 4: H2O -6.4 %, CH4 -2.3 %, TeF6 -0.4 %, H2O spherical -5.9 %, CH4 Hartree-Fock and the force test 0.0 %.  The gain is the
+     generator's: its (P|Q) come from the engine's `Coulomb2C`, which works on groups that share their primitives, where it used to go pair by pair (H2O: 10.0 % of the run, now 3.8 %).
 6. Later: libcint's pseudopotential integrals, then its gradients, then its speed.
 
 Steps 1-3 touch the files lane S works in, so step 1 starts when lane S's parity skip is on main.

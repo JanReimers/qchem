@@ -84,7 +84,7 @@ TEST(FitterBlockKeys, ABlockOfAnotherSetIsRefusedByAFitter)
     std::shared_ptr<const BasisSet::FIT_SF_ABS<double>> delta(qchem::BasisSet::RequireDFT(&*bs1, "test").CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, {.quad=&quad}));
     const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(delta, "the test"),
                                                                              qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), Symmetry::UnitFactory());
-    const std::shared_ptr<const BasisSet::rFIT_CD_ABS> gauss(qchem::BasisSet::RequireDFT(&*bs1, "test").CreateCDFitBasisSet(&mol1, {}));
+    const std::shared_ptr<const BasisSet::rFIT_CD_ABS> gauss(qchem::BasisSet::RequireDFT(&*bs1, "test").CreateCDFitBasisSet(&mol1, {.fitFile="A1_coul"}));
 
     // Each maker builds a fresh fitter; the fitter is held through its forward face.
     struct Case {std::string name; std::function<std::shared_ptr<const BasisSet::PairProjector<double>>()> make;};

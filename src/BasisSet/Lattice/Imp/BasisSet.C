@@ -142,22 +142,24 @@ qcMesh::RasterRecipe PW_BasisSet::WithRasterGrids(const qcMesh::RasterRecipe& ra
 }
 FIT_CD_ABS<dcmplx>* GPW_BasisSet::CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const
 {
-    RefuseGeneratedFit(recipe, "GPW_BasisSet::CreateCDFitBasisSet");
+    RefuseGaussianFit(recipe, "GPW_BasisSet::CreateCDFitBasisSet");
     return Gaussian::MakeGpwDensityFit(itsLadder, recipe, "GPW_BasisSet::CreateCDFitBasisSet");
 }
 FIT_SF_ABS<dcmplx>* GPW_BasisSet::MakeLineageVxcFit(const Structure*, const FitRecipe_Vxc& recipe) const
 {
+    RefuseGaussianFit(recipe, "GPW_BasisSet::CreateVxcFitBasisSet");
     return Gaussian::MakeGpwVxcFit(itsLadder, recipe, "GPW_BasisSet::CreateVxcFitBasisSet");
 }
 FIT_CD_ABS<dcmplx>* PW_BasisSet::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const
 {
-    RefuseGeneratedFit(recipe, "PW_BasisSet::CreateCDFitBasisSet");
+    RefuseGaussianFit(recipe, "PW_BasisSet::CreateCDFitBasisSet");
     FitRecipe_CD r=recipe;
     r.raster=WithRasterGrids(recipe.raster);
     return itsFirstBlock->CreateCDFitBasisSet(cl, r);
 }
 FIT_SF_ABS<dcmplx>* PW_BasisSet::MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const
 {
+    RefuseGaussianFit(recipe, "PW_BasisSet::CreateVxcFitBasisSet");
     FitRecipe_Vxc r=recipe;
     r.raster=WithRasterGrids(recipe.raster);
     return itsFirstBlock->CreateVxcFitBasisSet(cl, r);

@@ -127,12 +127,13 @@ public:
     BasisSet(const IntegralHandles& integrals, Reader*, const Structure*);
     virtual void Insert(obs_t* bs);
     //! With \a recipe.generated: the set generated from this basis's own orbital functions, whole Cartesian products (\c PG_Cart::EFit_IBS); THROWS
-    //! \c FitNotGenerated with the reason when that fails.  Without: the A1 Coulomb set on \a cl's sites (Z = 1-54).
+    //! \c FitNotGenerated with the reason when that fails.  With \a recipe.fitFile: that file's set, read
+    //! spherically.  THROWS on a recipe that states neither or both.
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const override;
 private:
     IntegralHandles itsIntegrals;   //!< handed on to its blocks and fits, each its own part
     const Orbital_IBS* itsReadBlock=nullptr;   //!< the block the reader built: a generated fit is made from its functions; owned by the base
-    //! The A1 exchange set on \a cl's sites, projecting on \a recipe.quad (REQUIRED).
+    //! The set of \a recipe.fitFile (REQUIRED) on \a cl's sites, projecting on \a recipe.quad (REQUIRED).
     virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
 };
 

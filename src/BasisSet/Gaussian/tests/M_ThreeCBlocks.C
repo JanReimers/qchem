@@ -67,8 +67,8 @@ void GroupedIsElementwise(const char* what, const std::string& file, bool expect
         const auto* e=dynamic_cast<const MnD*>(ibs);   // a test may cheat: the block IS its evaluator
         ASSERT_TRUE(e) << what;
         if (expectGroups) EXPECT_LT(e->LContractionGroups().size(), e->LMultipletRanges().size()) << what << ": no general contraction to group";
-        std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&mol, {}));
-        std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Auxiliary, {.quad=&quad}));
+        std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&mol, {.fitFile="A1_coul"}));
+        std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Auxiliary, {.quad=&quad, .fitFile="A1_exch"}));
         const auto* ecd=dynamic_cast<const MnD*>(cd.get());
         const auto* esf=dynamic_cast<const MnD*>(sf.get());
         ASSERT_TRUE(ecd && esf) << what;
@@ -114,8 +114,8 @@ void ThreadedIsSerial(const char* what, const std::string& file, int workers)
         {
             qchem::ScopedWorkerThreads scope(n);
             EXPECT_EQ(MnD::GroupBlockThreads(), n) << what << ": the fill would not run at " << n << " workers (a vacuous gate)";
-            std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&mol, {}));   // fresh instances: a MISS, built in this scope
-            std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Auxiliary, {.quad=&quad}));
+            std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&mol, {.fitFile="A1_coul"}));   // fresh instances: a MISS, built in this scope
+            std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Auxiliary, {.quad=&quad, .fitFile="A1_exch"}));
             const auto t0=std::chrono::steady_clock::now();
             std::pair<std::vector<rsmat_t>,std::vector<rsmat_t>> RO{Repulsion3COf(*ibs, *cd)->dense, Overlap3COf(*ibs, *sf)->dense};   // copies
             sec=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
@@ -211,8 +211,8 @@ void SphericalBlocksAreElementwise(const char* what, const std::string& file)
     {
         const auto* e=dynamic_cast<const Sph*>(ibs);
         ASSERT_TRUE(e) << what << ": not the spherical MnD evaluator";
-        std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&mol, {}));
-        std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Auxiliary, {.quad=&quad}));
+        std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&mol, {.fitFile="A1_coul"}));
+        std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Auxiliary, {.quad=&quad, .fitFile="A1_exch"}));
         const auto* ecd=dynamic_cast<const Sph*>(cd.get());
         const auto* esf=dynamic_cast<const Sph*>(sf.get());
         ASSERT_TRUE(ecd && esf) << what;

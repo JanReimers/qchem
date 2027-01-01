@@ -227,6 +227,20 @@ TEST(MoleculeSetup, ACoulombFitFileTheRunCannotUseIsRefusedByName)
 
 // PBE0 carries its own a (ModelToXC: 0.25): Resolve writes it into xc.exactExchange, so the ERI4 policy and the Hamiltonian read ONE a; a
 // stated a that agrees is admitted.  A GGA with a stated a is a GGA hybrid of the user's own making (the refusal that stood before PBE0).
+// The auxiliary Vxc fit's file is the setup's choice; every other fit names none, and an element the file lacks is refused before anything is built.
+TEST(MoleculeSetup, TheVxcFitFileIsNamedByTheSetup)
+{
+    const auto resolve=[](int Z, BasisSet::VxcFit fit) {return MoleculeSetup::Resolve(OneAtom(Z), {.model=Model::LDA, .vxcFit=fit, .molecule={.basis="dzvp"}});};
+    EXPECT_EQ(resolve(8, BasisSet::VxcFit::Auxiliary)->vxcFitFile, "A1_exch");
+    EXPECT_TRUE(resolve(8, BasisSet::VxcFit::Delta)->vxcFitFile.empty());
+    try
+    {
+        (void)MoleculeSetup::Resolve(OneAtom(92), {.model=Model::LDA, .pp="gth-lda-valence", .vxcFit=BasisSet::VxcFit::Auxiliary, .molecule={.basis="dzvp_molopt_sr_gth"}});
+        ADD_FAILURE() << "accepted: no A1 block for uranium";
+    }
+    catch (const policy::Refused& e) {EXPECT_EQ(e.Name(), "VxcFitSet") << e.what();}
+}
+
 TEST(MoleculeSetup, PBE0ResolvesItsOwnExactExchangeAndAGGAAdmitsAStatedOne)
 {
     const auto pbe0=MoleculeSetup::Resolve(OneAtom(8), {.model=Model::PBE0, .molecule={.basis="dzvp"}});

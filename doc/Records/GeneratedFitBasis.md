@@ -259,7 +259,7 @@ says the same).
 - **Spherical decks** use the same Cartesian integrals through the solid-harmonic transform, which is generated for l ≥ 4.  Not gated at l = 6 here.
 - An orbital basis with d needs degree-4 products (d·d); one with f needs 6.
 
-**Why the Coulomb fit refuses the libcint engine.**  `CoulombFitFromFile` throws because `PG_LibCint` was built for Hartree-Fock only: its orbital block does
+**Why the Coulomb fit refused the libcint engine** (until 2026-12-31, `IntegralEngineDesign.md` step 4).  `CoulombFitFromFile` throws because `PG_LibCint` was built for Hartree-Fock only: its orbital block does
 not derive the DFT face, and there is no libcint fit block.  The integrals are not the obstacle.  Lifting it takes:
 
 1. `PG_LibCint::Orbital_IBS` derives `Gaussian::Orbital_DFT_IBS<evaluator>`.  That mixin already has the branch for an evaluator that
@@ -280,13 +280,13 @@ Our own ladder cut to l ≤ 3 and l ≤ 4, at r5:
 
 ## 5a. The generator in the library
 
-`qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit` (`src/BasisSet/Gaussian/PG_Cart/AtomicCholeskyFit.C`), 2026-12-26.  Input: one element's
+`qchem.BasisSet.Gaussian.AtomicCholeskyFit` (`src/BasisSet/Gaussian/AtomicCholeskyFit.C`), 2026-12-26; since 2026-12-31 it computes with the run's engine and makes the same sets with either.  Input: one element's
 orbital LMultiplets, τ and the l cap.  Output: fit LMultiplets, in the convention of a basis file.  It knows no molecule, density, SCF or deck; a run reaches it through the fit factory (section 12).
 
 - **The integrals.**  The product of two contracted functions on one centre is itself a Cartesian contracted function, so the four-centre
   (μν|λσ) of one atom IS our two-centre fit metric over the candidate products.  No four-centre code is involved.
 - **The memory.**  Our element-wise (k|l) keeps every primitive pair in a store.  Products carry many primitives (up to 28 each in molopt), so the
-  generator uses a new block of the same formula that keeps nothing, `GaussianRF::Repulsion2CBlock`.
+  generator uses a block of the same formula that keeps nothing (since 2026-12-31 the engine's `Coulomb2C`, on `GaussianRF::Repulsion2CGroupBlock`).
 - **How many l the parent adds is a field of the recipe**, `AtomicCholeskyRecipe::addedL`, beside τ and the l cap (2026-12-29; user: *"I think this should be and advanced user knob, as
   opposed to hard coded"*).  1 by default, today's rule; 0 fits the products of the deck's own functions only; 2 is §3b's "shells+2".
   - It is to be an EXPERT deck key.  The key comes with the wiring; there is none yet.

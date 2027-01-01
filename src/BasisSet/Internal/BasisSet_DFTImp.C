@@ -34,7 +34,8 @@ private:
     FIT_SF_ABS<T>* MakeDeltaVxcFit(const FitRecipe_Vxc& recipe) const;
 };
 
-//! A family that cannot generate its Coulomb fit set refuses \c FitRecipe_CD::generated, naming itself (\a who): it never substitutes.
-void RefuseGeneratedFit(const FitRecipe_CD& recipe, std::string_view who);
+//! A fit that is not a Gaussian auxiliary set refuses the recipe's Gaussian part (\c generated, \c fitFile), naming itself (\a who): it never substitutes.
+void RefuseGaussianFit(const FitRecipe_CD&  recipe, std::string_view who);
+void RefuseGaussianFit(const FitRecipe_Vxc& recipe, std::string_view who);
 
 } //namespace

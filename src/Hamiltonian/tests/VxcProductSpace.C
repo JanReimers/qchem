@@ -233,7 +233,8 @@ std::optional<Symmetry::GroupPtr> BuiltFitForces(Kind k, const std::shared_ptr<c
             : BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get(), BasisSet::Gaussian::Engine::MnD,
                                           BasisSet::Gaussian::Angular::Cartesian));
         const BasisSet::FitQuadrature q=MeshMakerFor(*st)->Make(becke, qcMesh::NoSymmetry());
-        std::unique_ptr<const BasisSet::rFIT_SF_ABS> fit(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), f, {.quad=&q}));
+        const bool readsAFile = f==VxcFit::Auxiliary && k!=Kind::Atom;
+        std::unique_ptr<const BasisSet::rFIT_SF_ABS> fit(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), f, {.quad=&q, .fitFile=readsAFile ? "A1_exch" : ""}));
         return fit->Forces();
     }
     catch (const std::logic_error&) {return std::nullopt;}   // "no realization on this lineage": the library cannot build it here
@@ -339,8 +340,14 @@ TEST(VxcProductSpace, TheProductionsBuildTheOneTerm)
             : BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get(), BasisSet::Gaussian::Engine::MnD,
                                           BasisSet::Gaussian::Angular::Cartesian));
         Hamiltonian::CoulombFitSlot<double> coulombFit;
+        Hamiltonian::XCRoute xc(fit);
+        if (!dynamic_cast<const Atom*>(st.get()))   // a molecule's fits are named, as its setup does; an atom's are its own
+        {
+            (void)coulombFit.GetOrFill([&]{return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(st.get(), {.fitFile="A1_coul"}));});
+            if (fit==VxcFit::Auxiliary) xc.auxBasis="A1_exch";
+        }
         std::unique_ptr<Hamiltonian::rHamiltonian> ham(Hamiltonian::Factory(Hamiltonian::Model::LDA, SpinGroup::UnPolarized, st, mesh, *MeshMakerFor(*st), qcMesh::NoSymmetry(), bs.get(),
-                                                                              coulombFit, 0.0, Hamiltonian::XCRoute(fit),
+                                                                              coulombFit, 0.0, xc,
                                                                               Hamiltonian::CoulombRoute{.route=Hamiltonian::HartreeRoute::Fit}));   // STATED: a library factory refuses HartreeRoute::Auto
         EXPECT_TRUE(HoldsTheOneTerm(*ham)) << name;
     }
@@ -383,7 +390,7 @@ TEST(VxcProductSpace, EveryFitClassForcesTheGroupItImposesInItsOwnFrame)
         std::shared_ptr<const BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get(),
                                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
         const BasisSet::FitQuadrature q=MeshMakerFor(*st)->Make(becke, qcMesh::NoSymmetry());   // an A1 fit projects on the run's quadrature
-        std::unique_ptr<const BasisSet::rFIT_SF_ABS> a1(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), VxcFit::Auxiliary, {.quad=&q}));
+        std::unique_ptr<const BasisSet::rFIT_SF_ABS> a1(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), VxcFit::Auxiliary, {.quad=&q, .fitFile="A1_exch"}));
         EXPECT_TRUE(trivial->Contains(*a1->Forces())) << a1->Forces()->Describe();
     }
     {
@@ -410,6 +417,24 @@ TEST(VxcProductSpace, EveryFitClassForcesTheGroupItImposesInItsOwnFrame)
         EXPECT_FALSE(trivial->Contains(*H));
         EXPECT_TRUE (cell.MakeSymmetry(Symmetry::GroupTolerance{.length=1e-6, .angle=1e-8})->Contains(*H));
     }
+}
+
+//! Only a Gaussian set reads a fit file; a set that makes its fit another way refuses one rather than ignoring it.
+TEST(VxcProductSpace, ASetThatReadsNoFitFileRefusesOne)
+{
+    const auto st=TheAtom();
+    std::shared_ptr<const BasisSet::Real_BS> bs(BasisSet::Radial::Factory(BasisSet::Radial::BasisSetAccuracy::Low, BasisSet::Radial::Type::Gaussian, 7));
+    const auto& atom=qchem::BasisSet::RequireDFT(&*bs, "test");
+    const BasisSet::FitQuadrature q=MeshMakerFor(*st)->Make(PointsFor(Points::Becke), qcMesh::NoSymmetry());
+    EXPECT_THROW((void)atom.CreateCDFitBasisSet(st.get(), {.fitFile="A1_coul"}), std::invalid_argument);
+    for (VxcFit fit : {VxcFit::Auxiliary, VxcFit::Delta})
+        EXPECT_THROW((void)atom.CreateVxcFitBasisSet(st.get(), fit, {.quad=&q, .fitFile="A1_exch"}), std::invalid_argument) << Name(fit);
+    UnitCell cell(8.0); cell.AddAtom(14, {0.5,0.5,0.5});
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    std::unique_ptr<BasisSet::Complex_BS> pw(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
+    const auto& waves=qchem::BasisSet::RequireDFT(&*pw, "test");
+    EXPECT_THROW((void)waves.CreateCDFitBasisSet(&cell, {.fitFile="A1_coul"}), std::invalid_argument);
+    EXPECT_THROW((void)waves.CreateVxcFitBasisSet(&cell, VxcFit::PlaneWave, {.fitFile="A1_exch"}), std::invalid_argument);
 }
 
 //! A REFUSAL is an Outcome that names the imposed group H_R and the structure's G (pin 30), and the factory, handed a refused
@@ -591,7 +616,7 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         const qcMesh::MeshParams mesh=PointsFor(Points::Becke);
         BasisSet::FitQuadrature quad=MeshMakerFor(*st)->Make(mesh, qcMesh::NoSymmetry());
         std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), VxcFit::Delta, {.quad=&quad}));
-        std::shared_ptr<const BasisSet::rFIT_SF_ABS> a1(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), VxcFit::Auxiliary, {.quad=&quad}));
+        std::shared_ptr<const BasisSet::rFIT_SF_ABS> a1(qchem::BasisSet::RequireDFT(&*bs, "test").CreateVxcFitBasisSet(st.get(), VxcFit::Auxiliary, {.quad=&quad, .fitFile="A1_exch"}));
         const BasisSet::Orbital_1E_IBS<double>* orb=nullptr;
         for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) {orb=ibs; break;}
         ASSERT_TRUE(orb);

@@ -479,11 +479,6 @@ double GaussianRF::Repulsion2C(const PrimitiveStore& store, rf_t& rb, po_t& pa, 
                  * PrimGaussian::Repulsion2C(store, itsPrims[i].get(), rb.itsPrims[j].get(), pa, pb);
     return s;
 }
-void GaussianRF::Repulsion2CBlock(rf_t& rb, const Polarization* pa, size_t na, const Polarization* pb, size_t nb, double* out) const
-{
-    const GaussianRF *A=this, *B=&rb;
-    Repulsion2CGroupBlock(&A,1, &B,1, pa,na, pb,nb, out);
-}
 double GaussianRF::Grad2(const PrimitiveStore& store, rf_t& rb, po_t& pa, po_t& pb) const
 {
     double s = 0.0;
