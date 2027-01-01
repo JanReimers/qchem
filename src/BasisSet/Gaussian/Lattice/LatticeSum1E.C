@@ -608,7 +608,7 @@ public:
     //! call: that pairing is the exact derivative of \f$E[P\rho]\f$, the §6b adjoint).  IMPOSES §3: exact
     //! iff \f$D\f$ (and hence \f$V\f$) actually has the group -- policy-gated by the caller, never default.
     //! GENERAL k (T3.4): \a kFrac is the block's fractional crystal momentum; \a ops must be (a subset of)
-    //! the LITTLE GROUP of \a kFrac (\c SpaceGroup::LittleGroup -- the star bookkeeping stays with
+    //! the LITTLE GROUP of \a kFrac (those that keep it, up to a reciprocal lattice vector -- the star bookkeeping stays with
     //! the group), and the implementation drops any op that moves \f$k\f$.  For little-group ops the replay
     //! multiplicities stay plain integers; \f$k\f$ enters only the edge factors
     //! \f$\zeta=\sigma\,e^{2\pi ik\cdot(L_j-L_i)}\f$ (the dead-pair rule and the \f$h_{i'j'}=\zeta h_{ij}\f$

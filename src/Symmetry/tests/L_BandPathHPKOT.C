@@ -12,7 +12,6 @@
 #include <string>
 #include <vector>
 import qchem.Symmetry.Lattice_3D.BandPathHPKOT;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.Symmetry.Lattice_3D.CrystalIdentifier;
 
 using namespace qchem;
@@ -39,12 +38,14 @@ Outcome<HPKOTPath, std::string> MakeHPKOTPath(const Matrix3D<double>& A, const s
 //! Is \a k one of \a target's star partners modulo G: U k - target integer for some reciprocal point op U of the crystal?
 bool Equivalent(const rvec3_t& k, const rvec3_t& target, const Matrix3D<double>& A, const std::vector<AtomSite>& basis)
 {
-    const SpaceGroup sg=SpaceGroup::DetectWithin(A, basis, 1e-5);
-    for (const auto& U : sg.ReciprocalPointOps(true))
-    {
-        const rvec3_t d=U*k-target;
-        if (std::abs(d.x-std::round(d.x))<1e-8 && std::abs(d.y-std::round(d.y))<1e-8 && std::abs(d.z-std::round(d.z))<1e-8) return true;
-    }
+    const auto ours=MakeOwnIdentifier()->Identify(A, basis, 1e-5);
+    if (!ours) throw std::runtime_error(ours.Error().details);
+    for (const auto& op : ours->operations)
+        for (double timeReversal : {1.0, -1.0})
+        {
+            const rvec3_t d=timeReversal*(Transpose(Invert(op.W))*k)-target;
+            if (std::abs(d.x-std::round(d.x))<1e-8 && std::abs(d.y-std::round(d.y))<1e-8 && std::abs(d.z-std::round(d.z))<1e-8) return true;
+        }
     return false;
 }
 

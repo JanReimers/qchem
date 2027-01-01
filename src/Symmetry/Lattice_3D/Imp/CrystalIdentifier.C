@@ -2,6 +2,7 @@
 // invariant, the operation-set comparison).  No spglib here: that is Imp/SpglibIdentifier.C alone.
 module qchem.Symmetry.Lattice_3D.CrystalIdentifier;
 import std.compat;
+import qchem.Symmetry.Lattice_3D.Internal.SpaceGroup;   // DetectSpaceGroup
 
 namespace qchem::Symmetry::Lattice_3D
 {
@@ -30,16 +31,18 @@ bool SameOperations(const CrystalIdentity& a, const CrystalIdentity& b, double t
 
 namespace
 {
-//! Ours: \c SpaceGroup::DetectWithin's operations.  It cannot yet NAME the group (no Hall-symbol table) or Niggli-reduce a lattice (no
+//! Ours: the operations that \c StructureSymmetry::Detect starts from, as the search at one tolerance finds them.  It cannot yet NAME the group (no Hall-symbol table) or Niggli-reduce a lattice (no
 //! Krivy-Gruber): both are refused by name, so a client keyed on a standard setting says why it has none.
 class OwnIdentifier final : public CrystalIdentifier
 {
 public:
-    std::string Name() const override {return "qchem SpaceGroup::DetectWithin";}
+    std::string Name() const override {return "qchem's own search";}
     Outcome<CrystalIdentity, IdentifyRefusal> Identify(const Matrix3D<double>& cell, const std::vector<AtomSite>& atoms, double tolerance) const override
     {
         CrystalIdentity id;
-        id.operations=SpaceGroup::DetectWithin(cell, atoms, tolerance).Ops();
+        std::vector<int> species; std::vector<rvec3_t> places;
+        for (const AtomSite& a : atoms) {species.push_back(a.species); places.push_back(a.f);}
+        id.operations=DetectSpaceGroup(cell, species, places, tolerance);
         id.whyNoStandard="qchem's own identifier finds the operations but cannot name the group yet (no Hall-symbol table)";
         return Outcome<CrystalIdentity, IdentifyRefusal>::Ok(std::move(id));
     }

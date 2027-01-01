@@ -17,7 +17,7 @@ module;
 //! \include Symmetry/examples/SymmetryAxes.C
 export module qchem.Symmetry.Molecule.SymmetryAxes;
 import std.compat;
-export import qchem.Symmetry.Molecule.PointGroup;      // SymPoint, SymOp, Matrix3D
+export import qchem.Symmetry.Molecule.AbelianGroup;    // SymPoint, SymOp
 export import qchem.Symmetry.StructureSymmetry;
 export import qchem.Outcome;
 

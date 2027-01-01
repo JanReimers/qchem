@@ -1,8 +1,10 @@
 // File: src/Structure/tests/CrystalFilesUT.C  qchem.CrystalFiles: CIF / POSCAR / extended xyz <-> one materials.json entry.
 // The gates the ruling names (OpenWork §2, 2026-11-09): round trips entry -> file -> entry, a known COD rocksalt CIF, the refusals.
+#include <filesystem>
 #include "gtest/gtest.h"
 #include <cmath>
 #include <fstream>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -156,6 +158,32 @@ TEST(CrystalFiles, ACIFThatUnderStatesItsGroupIsWarnedNotRefused)
     EXPECT_EQ(e["atoms"].size(), 8u) << "no centring listed: the cell as given";
     EXPECT_FALSE(e["provenance"]["spaceGroup"]["agrees"].get<bool>());
     EXPECT_EQ(e["provenance"]["warnings"].size(), 1u) << "the warning rides in the entry too";
+}
+
+// How far the check may read past the digits is an option of the import, in Å.  Rocksalt with one oxygen 0.02 Å off its place keeps one mirror, which the file states: right at the
+// default 0.01 Å, and less than the crystal has at 0.05 Å.  The entry's atoms are the file's either way.
+TEST(CrystalFiles, TheSymmetryCheckHasAStatedTolerance)
+{
+    const std::string cif=std::string(kRocksaltHead)+"_symmetry_space_group_name_H-M 'P 1 1 m'\n"
+        +"loop_\n_symmetry_equiv_pos_as_xyz\nx,y,z\nx,y,-z\n"
+        +"loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n"
+        +"Mg1 Mg2+ 0 0 0\nMg2 Mg2+ 0 0.5 0.5\nMg3 Mg2+ 0.5 0 0.5\nMg4 Mg2+ 0.5 0.5 0\nO1 O2- 0.504 0.502 0.5\nO2 O2- 0.5 0 0\nO3 O2- 0 0.5 0\nO4 O2- 0 0 0.5\n";
+    const auto strict=CF::Read(cif, CF::Format::CIF, "t.cif", "2026-12-31");
+    EXPECT_TRUE(strict.warnings.empty()) << strict.warnings[0];
+    const auto loose=CF::Read(cif, CF::Format::CIF, "t.cif", "2026-12-31", {.symmetryToleranceAngstrom=0.05});
+    ASSERT_EQ(loose.warnings.size(), 1u);
+    EXPECT_NE(loose.warnings[0].find("detects MORE symmetry than 'P 1 1 m' states (48 point operations against 2)"), std::string::npos) << loose.warnings[0];
+    EXPECT_EQ(json::parse(loose.entry)["atoms"], json::parse(strict.entry)["atoms"]);
+    const std::string path=(std::filesystem::temp_directory_path()/("qchem_import_tolerance_"+std::to_string(std::random_device{}())+".cif")).string();
+    { std::ofstream(path) << cif; }
+    EXPECT_EQ(CF::ReadFile(path, "2026-12-31").warnings.size(), 0u);
+    EXPECT_EQ(CF::ReadFile(path, "2026-12-31", {.symmetryToleranceAngstrom=0.05}).warnings.size(), 1u) << "a file is read with the same option";
+    std::filesystem::remove(path);
+    for (const double bad : {0.0, -0.01})
+    {
+        try {CF::Read(cif, CF::Format::CIF, "t.cif", "2026-12-31", {.symmetryToleranceAngstrom=bad}); ADD_FAILURE() << "not refused: " << bad;}
+        catch (const std::invalid_argument& x) {EXPECT_NE(std::string(x.what()).find("t.cif: the import's symmetry tolerance must be positive"), std::string::npos) << x.what();}
+    }
 }
 
 // Extended xyz: the columns that are not structure are ignored and SAID; a magnetic column points at the site spins.

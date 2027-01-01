@@ -108,7 +108,7 @@ static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
                        "shell's axis: the Si atom-in-box triplet converged in 23 iterations) and/or starting moments (\"spins\"), and leave occupations unstated");
     if (!o.subgroup)
     {
-        if (s.imposed) policy::Report("ImposedGroup", "impose the detected space group (its "+std::to_string(lat.GetSpaceGroup().Order())+" ops)",
+        if (s.imposed) policy::Report("ImposedGroup", "impose the detected space group (its "+std::to_string(lat.DetectSymmetry()->NumOps())+" ops)",
                                       policy::Verdict::Choose, "imposeSymmetry: the whole group the cell's geometry has (a stated subgroup would keep fewer)");
         return;
     }
@@ -148,7 +148,7 @@ static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
         policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+"'s axes", "its z and x are not perpendicular -- To fix this, please "
                        "state perpendicular axes (z the principal axis, x the secondary one)");
     const SM::CharacterTable t=SM::AbelianCharacterTable(o.subgroup->group);
-    const std::string cellGroup="the cell's space group ("+std::to_string(lat.GetSpaceGroup().Order())+" ops)";
+    const std::string cellGroup="the cell's space group ("+std::to_string(lat.DetectSymmetry()->NumOps())+" ops)";
     const Matrix3D<double> A=lat.GetUnitCell().GetCellMatrix(), Ai=Invert(A);
     std::vector<Matrix3D<double>> W;
     for (const auto& op : SM::AbelianOpsInFrame(t, z, x)) W.push_back(Ai*op.W*A);   // fractional: W_f = A^-1 R A
@@ -1587,13 +1587,13 @@ std::shared_ptr<const BasisSet::Real_BS> GaussianBasisRecipe::Make(const Structu
 
 Symmetry::StructureSymmetryPtr SolidSetup::KeptSymmetry(const Lattice_3D& at) const
 {
-    if (!imposed) return at.SymmetryUnder({Symmetry::SymOp{Matrix3D<double>(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}});
+    if (!imposed) return at.WithoutSymmetry();
     return DetectedSymmetry(at);
 }
 
 Symmetry::StructureSymmetryPtr SolidSetup::DetectedSymmetry(const Lattice_3D& at) const
 {
-    const Symmetry::StructureSymmetryPtr detected=at.SymmetryUnder(spins.empty() ? at.GetSpaceGroup().Ops() : at.ShubnikovOps(spins));
+    const Symmetry::StructureSymmetryPtr detected=at.DetectSymmetry(spins);
     if (subgroupW.empty()) return detected;
     auto stated=detected->Only(subgroupW);   // as every imposition keeps
     if (!stated) throw std::invalid_argument("SolidSetup::DetectedSymmetry: this geometry does not have the stated subgroup "+subgroupName+": "+stated.Error());

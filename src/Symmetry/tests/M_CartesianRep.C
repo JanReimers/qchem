@@ -5,7 +5,7 @@
 #include <memory>
 import qchem.Symmetry.Molecule.LMultipletRep;   // CartesianRepFactory, SphericalRepFactory
 import qchem.Symmetry.Molecule.OperationRep;   // AoLMultiplet + BuildOperationRep
-import qchem.Symmetry.Molecule.PointGroup;   // SymOp, to obtain operation matrices
+import qchem.Symmetry.Molecule.Internal.PointGroup;   // SymOp, to obtain operation matrices
 import qchem.Blaze; // matrix operator* in this (non-module) TU
 using namespace qchem;
 using namespace qchem::Symmetry;

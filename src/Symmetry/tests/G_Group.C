@@ -7,8 +7,8 @@
 #include <vector>
 import qchem.Symmetry.Group;
 import qchem.Symmetry.Internal.Generator;   // Generator: one operation or a family, to ask a group about
-import qchem.Symmetry.Lattice_3D.SpaceGroup;
-import qchem.Symmetry.Molecule.PointGroup;
+import qchem.Symmetry.StructureSymmetry;
+import qchem.Symmetry.Molecule.Internal.PointGroup;   // Op
 using namespace qchem;
 using namespace qchem::Symmetry;
 using Mat=Matrix3D<double>;
@@ -45,9 +45,7 @@ GroupPtr Meet(const GroupPtr& a, const GroupPtr& b)
     return r ? *r : GroupPtr();
 }
 //! Simple cubic, one atom at the origin: Pm-3m, order 48.
-Lattice_3D::SpaceGroup SimpleCubic(double a) {return Lattice_3D::SpaceGroup::Detect(Diag(a,a,a), {{1, rvec3_t(0,0,0)}});}
-//! The group of a detected space group.
-GroupPtr GroupOf(const Lattice_3D::SpaceGroup& sg) {return CrystalGroup(sg.Ops(), sg.CellMatrix(), tol);}
+GroupPtr SimpleCubic(double a, const rvec3_t& at=rvec3_t(0,0,0)) {return StructureSymmetry::Detect(Diag(a,a,a), {1}, {at}, 1e-6)->MakeGroup(tol);}
 } //anon
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -118,6 +116,46 @@ TEST(Group, ALatticeMeetsARotationGroupOnlyAtTheIdentity)
     ExpectEqual(m, FiniteGroup(std::vector<SymOp>{}, tol));
 }
 
+//! D∞h holds C∞v and what exchanges the ends, and meets every other kind in what a look at single operations says it must.
+TEST(Group, TheGroupOfALineWithEqualEnds)
+{
+    const rvec3_t c(0.1,0.2,0.3), n(1,2,2), z(0,0,1), x(1,0,0), y(0,1,0), o(0,0,0);
+    const GroupPtr both=SymmetricLineGroup(c, n, tol), one=LineRotationGroup(c, n, tol);
+    EXPECT_TRUE (both->Contains(*one));
+    EXPECT_FALSE(one->Contains(*both));
+    EXPECT_TRUE (Has(both, About(Inversion(), c)));
+    EXPECT_TRUE (Has(both, About(MirrorNormal(n), c)));
+    EXPECT_TRUE (Has(both, About(C2(rvec3_t(2,-1,0)), c)))               << "a half turn across the axis";
+    EXPECT_FALSE(Has(both, About(Inversion(), c+n)))                     << "about another point of the line";
+    EXPECT_FALSE(Has(both, About(C4(rvec3_t(2,-1,0)), c)));
+    EXPECT_FALSE(both->Contains(Generator::FullRotations(c)));
+    EXPECT_NE(both->Describe().find("D∞h"), std::string::npos);
+    EXPECT_THROW(SymmetricLineGroup(c, o, tol), std::invalid_argument);
+
+    ExpectEqual(Meet(both, both), both);
+    ExpectEqual(Meet(both, one), one);
+    ExpectEqual(Meet(both, PointRotationGroup(c, tol)), both);
+    ExpectEqual(Meet(both, PointRotationGroup(c-2.0*n, tol)), one);   // a second point of the line fixes its direction
+    ExpectEqual(Meet(both, SymmetricLineGroup(c+n, n, tol)), one);
+    ExpectEqual(Meet(both, SymmetricLineGroup(c, -1.0*n, tol)), both);
+    ExpectEqual(Meet(SymmetricLineGroup(o, z, tol), LineRotationGroup(rvec3_t(0,0,4), z, tol)), LineRotationGroup(o, z, tol));
+
+    // Two lines that cross at a right angle, and at another one: D2h, and what is left of it.
+    auto finite=[&](std::vector<SymOp> ops) {return FiniteGroup(ops, tol);};
+    const GroupPtr line=SymmetricLineGroup(o, z, tol);
+    ExpectEqual(Meet(line, SymmetricLineGroup(o, x, tol)), finite({About(MirrorNormal(x),o), About(MirrorNormal(y),o), About(MirrorNormal(z),o)}));
+    ExpectEqual(Meet(line, SymmetricLineGroup(o, rvec3_t(1,0,1), tol)), finite({About(Inversion(),o), About(MirrorNormal(y),o)}));
+    ExpectEqual(Meet(line, LineRotationGroup(o, x, tol)), finite({About(MirrorNormal(y),o), About(MirrorNormal(z),o)}));
+    ExpectEqual(Meet(line, LineRotationGroup(o, rvec3_t(1,0,1), tol)), finite({About(MirrorNormal(y),o)}));
+    // Two parallel lines, and a point beside the line.
+    ExpectEqual(Meet(line, SymmetricLineGroup(x, z, tol)), finite({About(MirrorNormal(y),o), About(MirrorNormal(z),o)}));
+    ExpectEqual(Meet(line, PointRotationGroup(x, tol)), finite({About(MirrorNormal(y),o), About(MirrorNormal(z),o)}));
+    ExpectEqual(Meet(line, PointRotationGroup(rvec3_t(1,0,1), tol)), finite({About(MirrorNormal(y),o)}));
+    // A cube about the same point keeps the sixteen of its operations that keep the axis.
+    const GroupPtr m=Meet(line, SimpleCubic(5.0));
+    ExpectEqual(m, finite({About(C4(z),o), About(MirrorNormal(x),o), About(MirrorNormal(z),o)}));
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------
 //  T(L1) ∩ T(L2) = T(L1 ∩ L2): exact, by integer arithmetic.
 TEST(Group, TwoLatticesMeetInTheirCommonSublattice)
@@ -164,19 +202,20 @@ TEST(Group, IncommensurateLatticesAreARefusalNotAnApproximation)
 TEST(Group, ACrystalMeetsO3AtAPointInItsSiteStabiliser)
 {
     const double a=2.0;
-    const auto sg=SimpleCubic(a);
-    ASSERT_EQ(sg.Order(), 48u);
-    const GroupPtr G=GroupOf(sg);
+    const auto cube=StructureSymmetry::Detect(Diag(a,a,a), {1}, {rvec3_t(0,0,0)}, 1e-6);
+    ASSERT_EQ(cube->NumOps(), 48u);
+    const GroupPtr G=cube->MakeGroup(tol);
     for (const rvec3_t f:{rvec3_t(0,0,0), rvec3_t(0.5,0.5,0.5), rvec3_t(0.5,0,0), rvec3_t(0.1,0.2,0.3)})
     {
         const rvec3_t c=a*f;
         const GroupPtr m=Meet(G, PointRotationGroup(c, tol));
         ASSERT_TRUE(m);
-        std::vector<SymOp> expected;
-        for (const auto& op:sg.SiteStabilizer(f)) expected.push_back({op.W, a*op.tau, SpinAction::None});   // cubic: A W A^-1 = W
-        // SiteStabilizer's ops map f to f mod 1; about c they are {W | c - W c}
-        std::vector<SymOp> aboutC;
-        for (const SymOp& g:expected) aboutC.push_back(About(g.W, c));
+        std::vector<SymOp> aboutC;   // the rotations of the cube that take f to itself or to a lattice translation of it, about c
+        for (const Mat& R:cube->Rotations())
+        {
+            const rvec3_t d=R*f-f;
+            if (std::fabs(d.x-std::round(d.x))+std::fabs(d.y-std::round(d.y))+std::fabs(d.z-std::round(d.z))<1e-9) aboutC.push_back(About(R, c));
+        }
         ExpectEqual(m, FiniteGroup(aboutC, tol));
     }
     const GroupPtr edge=Meet(G, PointRotationGroup(rvec3_t(a/2,0,0), tol));
@@ -187,7 +226,7 @@ TEST(Group, ACrystalMeetsO3AtAPointInItsSiteStabiliser)
 TEST(Group, ACrystalMeetsASupercellsTranslationsInThoseTranslations)
 {
     const double a=1.5;
-    const GroupPtr G=GroupOf(SimpleCubic(a));
+    const GroupPtr G=SimpleCubic(a);
     ExpectEqual(Meet(G, TranslationGroup(Diag(2*a,2*a,2*a), tol)), TranslationGroup(Diag(2*a,2*a,2*a), tol));
     ExpectEqual(Meet(G, TranslationGroup(Diag(a/2,a/2,a/2), tol)), TranslationGroup(Diag(a,a,a), tol));
     EXPECT_TRUE (G->Contains(Generator::Translations(Diag(2*a,a,3*a))));
@@ -197,14 +236,14 @@ TEST(Group, ACrystalMeetsASupercellsTranslationsInThoseTranslations)
 TEST(Group, ACrystalMeetsItsSupercellsGroupInTheSupercellsGroup)
 {
     const double a=1.0;
-    const GroupPtr G=GroupOf(SimpleCubic(a)), G2=GroupOf(SimpleCubic(2*a));
+    const GroupPtr G=SimpleCubic(a), G2=SimpleCubic(2*a);
     ExpectEqual(Meet(G, G2), G2);
     EXPECT_TRUE (Has(G2, About(C4(rvec3_t(0,0,1)), rvec3_t(0,0,0))));
     EXPECT_FALSE(G2->Contains(Generator::Translations(Diag(a,a,a))));
     EXPECT_TRUE (G->Contains(*G2));
     EXPECT_FALSE(G2->Contains(*G));
     // shifted by half a cell: the supercell group about (a/2, 0, 0) keeps only the ops that fix the x = a/2 plane family
-    const GroupPtr shifted=GroupOf(Lattice_3D::SpaceGroup::Detect(Diag(2*a,2*a,2*a), {{1, rvec3_t(0.25,0,0)}}));
+    const GroupPtr shifted=SimpleCubic(2*a, rvec3_t(0.25,0,0));
     const GroupPtr m=Meet(G, shifted);
     ASSERT_TRUE(m);
     EXPECT_TRUE (m->Contains(Generator::Translations(Diag(2*a,2*a,2*a))));
@@ -214,11 +253,9 @@ TEST(Group, ACrystalMeetsItsSupercellsGroupInTheSupercellsGroup)
 
 TEST(Group, ACentringTranslationJoinsTheLattice)
 {
-    // bcc in its conventional cubic cell: two identical atoms, every tau enumerated (ShubnikovOps on an undecorated basis)
+    // bcc in its conventional cubic cell: two identical atoms, every tau enumerated 
     const Mat A=Diag(1,1,1);
-    const std::vector<Lattice_3D::AtomSite> basis={{26, rvec3_t(0,0,0)}, {26, rvec3_t(0.5,0.5,0.5)}};
-    const auto sg=Lattice_3D::SpaceGroup::Detect(A, basis);
-    const GroupPtr G=CrystalGroup(sg.ShubnikovOps(basis), A, tol);
+    const GroupPtr G=StructureSymmetry::Detect(A, {26,26}, {rvec3_t(0,0,0), rvec3_t(0.5,0.5,0.5)}, 1e-6)->MakeGroup(tol);
     const Mat bcc=Cols(rvec3_t(-0.5,0.5,0.5), rvec3_t(0.5,-0.5,0.5), rvec3_t(0.5,0.5,-0.5));
     EXPECT_TRUE(G->Contains(Generator::Translations(bcc)));
     EXPECT_TRUE(Has(G, Translation(rvec3_t(0.5,0.5,0.5))));
@@ -244,10 +281,8 @@ TEST(Group, AMagneticGroupPairsTheSublatticeTranslationWithAFlip)
 {
     // CsCl-type AFM: the two sublattices carry opposite moments, so {E|½½½} survives only with the flip (note §2.4)
     const Mat A=Diag(1,1,1);
-    const std::vector<Lattice_3D::AtomSite> grey={{26, rvec3_t(0,0,0)}, {26, rvec3_t(0.5,0.5,0.5)}};
-    const std::vector<Lattice_3D::AtomSite> afm ={{26, rvec3_t(0,0,0), +1}, {26, rvec3_t(0.5,0.5,0.5), -1}};
-    const auto sg=Lattice_3D::SpaceGroup::Detect(A, grey);
-    const GroupPtr G=CrystalGroup(sg.ShubnikovOps(grey), A, tol), M=CrystalGroup(sg.ShubnikovOps(afm), A, tol);
+    auto with=[&](const std::vector<int>& moments) {return StructureSymmetry::Detect(A, {26,26}, {rvec3_t(0,0,0), rvec3_t(0.5,0.5,0.5)}, 1e-6, moments)->MakeGroup(tol);};
+    const GroupPtr G=with({}), M=with({+1,-1});
     EXPECT_EQ(M->ActsOn(), Space::RSpin);
     EXPECT_TRUE (Has(M, Translation(rvec3_t(0.5,0.5,0.5), SpinAction::Flip)));
     EXPECT_FALSE(Has(M, Translation(rvec3_t(0.5,0.5,0.5))));
@@ -289,7 +324,7 @@ TEST(Group, TheTrivialGroupIsTheIdentityAlone)
     EXPECT_FALSE(Has(e, About(Inversion(), c)));
     EXPECT_FALSE(e->Contains(Generator::Translations(I3())));
     EXPECT_FALSE(e->Contains(Generator::FullRotations(c)));
-    for (const GroupPtr& g : {PointRotationGroup(c, tol), TranslationGroup(Diag(3,4,5), tol), GroupOf(SimpleCubic(5.0)), e})
+    for (const GroupPtr& g : {PointRotationGroup(c, tol), TranslationGroup(Diag(3,4,5), tol), SimpleCubic(5.0), e})
         EXPECT_TRUE(g->Contains(*e)) << g->Describe();
     EXPECT_FALSE(e->Contains(*PointRotationGroup(c, tol)));
     EXPECT_TRUE (e->Contains(*e));
@@ -300,7 +335,7 @@ TEST(Group, TheTrivialGroupIsTheIdentityAlone)
 TEST(Group, EachGroupOffersTheFrameARepresentationIsPinnedIn)
 {
     const rvec3_t c(0.2,0.1,-0.4);
-    const auto cubic=GroupOf(SimpleCubic(5.0))->MakeFrame();
+    const auto cubic=SimpleCubic(5.0)->MakeFrame();
     ASSERT_TRUE (cubic.lattice.has_value());
     EXPECT_FALSE(cubic.centre.has_value());
     EXPECT_TRUE (TranslationGroup(*cubic.lattice, tol)->Contains(Generator::Translations(Diag(5,5,5))))  << "the offered lattice is the crystal's";
@@ -322,7 +357,7 @@ TEST(Group, OnlyAGroupWithTranslationsHasALattice)
 {
     const rvec3_t c(0.2,0.1,-0.4);
     EXPECT_TRUE (TranslationGroup(Diag(3,4,5), tol)->HasLattice());
-    EXPECT_TRUE (GroupOf(SimpleCubic(5.0))->HasLattice());
+    EXPECT_TRUE (SimpleCubic(5.0)->HasLattice());
     EXPECT_FALSE(TrivialGroup()->HasLattice());
     EXPECT_FALSE(PointRotationGroup(c, tol)->HasLattice());
     EXPECT_FALSE(LineRotationGroup(c, rvec3_t(0,0,1), tol)->HasLattice());

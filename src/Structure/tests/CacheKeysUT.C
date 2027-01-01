@@ -8,7 +8,7 @@
 #include <string>
 import qchem.Structure;   // Molecule, Site, Structure::ID
 import qchem.Types;       // KeyString, rvec3_t
-import qchem.Lattice_3D;  // Lattice_3D::GetSpaceGroup (cached per tolerance)
+import qchem.Lattice_3D;  // Lattice_3D::DetectSymmetry (cached per tolerance and moments)
 using namespace qchem;
 
 TEST(CacheKeys, KeyStringSeparatesUlpNeighboursAndRoundTrips)
@@ -55,17 +55,36 @@ TEST(CacheKeys, ASpaceGroupIsCachedPerTolerance)
         cell.AddAtom(14, {0.251,0.25,0.25});
         return Lattice_3D(cell, ivec3_t(1,1,1));
     };
-    // Cartesian bohr (GetSpaceGroup's unit since 2026-11-30): the move is 1e-3 of a 7.25-bohr edge, ~7e-3 bohr, so the loose tolerance
+    // Cartesian bohr (DetectSymmetry's unit): the move is 1e-3 of a 7.25-bohr edge, ~7e-3 bohr, so the loose tolerance
     // must also close the group (a product of two near-ops moves the site by twice that).
     const double loose=5e-2, tight=1e-5;
-    const size_t nLoose=lattice().GetSpaceGroup(loose).Order(), nTight=lattice().GetSpaceGroup(tight).Order();
+    const size_t nLoose=lattice().DetectSymmetry({}, loose)->NumOps(), nTight=lattice().DetectSymmetry({}, tight)->NumOps();
     ASSERT_GT(nLoose, nTight) << "the displaced atom must separate the two tolerances, or this test proves nothing";
 
     const Lattice_3D a=lattice();
-    EXPECT_EQ(a.GetSpaceGroup(loose).Order(), nLoose);
-    EXPECT_EQ(a.GetSpaceGroup(tight).Order(), nTight) << "the loose tolerance's group came back for the tight one";
+    EXPECT_EQ(a.DetectSymmetry({}, loose)->NumOps(), nLoose);
+    EXPECT_EQ(a.DetectSymmetry({}, tight)->NumOps(), nTight) << "the loose tolerance's group came back for the tight one";
     const Lattice_3D b=lattice();
-    EXPECT_EQ(b.GetSpaceGroup(tight).Order(), nTight);
-    EXPECT_EQ(b.GetSpaceGroup(loose).Order(), nLoose) << "the tight tolerance's group came back for the loose one";
-    EXPECT_EQ(&a.GetSpaceGroup(loose), &a.GetSpaceGroup(loose)) << "and a repeated tolerance is a cache hit";
+    EXPECT_EQ(b.DetectSymmetry({}, tight)->NumOps(), nTight);
+    EXPECT_EQ(b.DetectSymmetry({}, loose)->NumOps(), nLoose) << "the tight tolerance's group came back for the loose one";
+    EXPECT_EQ(a.DetectSymmetry({}, loose), a.DetectSymmetry({}, loose)) << "and a repeated tolerance is a cache hit";
+}
+
+//! The moments are part of the key too, and moments that are all zero are none.
+TEST(CacheKeys, ASymmetryGroupIsCachedPerMoments)
+{
+    FCCUnitCell cell(10.26);
+    cell.AddAtom(14, {0,0,0});
+    cell.AddAtom(14, {0.25,0.25,0.25});
+    const Lattice_3D lat(cell, ivec3_t(1,1,1));
+    const auto plain=lat.DetectSymmetry(), magnetic=lat.DetectSymmetry({1,-1}), one=lat.DetectSymmetry({1,0});
+    EXPECT_EQ(plain->NumOps(), 48u);
+    EXPECT_EQ(magnetic->NumOps(), 48u);
+    EXPECT_EQ(magnetic->SpinPreserving()->NumOps(), 24u);
+    EXPECT_EQ(one->NumOps(), 24u) << "a moment on one of the two atoms: they no longer change places";
+    EXPECT_EQ(lat.DetectSymmetry({0,0}), plain);
+    EXPECT_EQ(lat.DetectSymmetry({1,-1}), magnetic);
+    EXPECT_EQ(lat.DetectSymmetry(), plain);
+    EXPECT_EQ(lat.WithoutSymmetry()->NumOps(), 1u);
+    EXPECT_EQ(Lattice_3D(Supercell(cell, ivec3_t(1,1,2)), ivec3_t(1,1,1)).WithoutSymmetry()->NumOps(), 1u) << "the identity with the translation inside the cell goes too";
 }

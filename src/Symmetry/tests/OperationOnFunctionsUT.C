@@ -8,10 +8,10 @@
 #include <memory>
 #include <vector>
 import qchem.Symmetry.Lattice_3D.BlochOperationRep;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;
+import qchem.Symmetry.OperationsOf;
 import qchem.Symmetry.Molecule.LMultipletRep;   // CartesianRepFactory, SphericalRepFactory
 import qchem.Symmetry.Molecule.OperationRep;
-import qchem.Symmetry.Molecule.PointGroup;
+import qchem.Symmetry.Molecule.Internal.PointGroup;   // Op
 import qchem.Constants;   // π
 import qchem.NanMax;
 import qchem.Blaze;
@@ -97,7 +97,7 @@ TEST(OperationOnFunctions, ACrystalsMatrixMovesItsBlochOrbitals)
     const double a=4.0, c=6.5;
     const Matrix3D<double> A(a,-a/2,0, 0,a*std::sqrt(3.0)/2,0, 0,0,c);
     const std::vector<rvec3_t> f={{1.0/3,2.0/3,0.25}, {2.0/3,1.0/3,0.75}};
-    const auto ops=SL::SpaceGroup::Detect(A, {{12,f[0]},{12,f[1]}}).Ops();
+    const auto ops=OperationsOf(*qchem::Symmetry::StructureSymmetry::Detect(A, {12,12}, {f[0],f[1]}, 1e-6));
     ASSERT_EQ(ops.size(), 24u);
     const auto basis=Basis({A*f[0], A*f[1]});
     size_t nAO=0; for (const auto& m : basis) nAO+=m.nComponents();

@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 import qchem.Symmetry.StructureSymmetry;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;
+import qchem.Symmetry.OperationsOf;
 import qchem.Blaze;
 import qchem.Vector3D;
 import qchem.FPTrap;   // a NaN input is one check's SUBJECT
@@ -19,16 +19,13 @@ using namespace qchem;
 using Symmetry::SymOp;
 using Symmetry::StructureSymmetry;
 using Symmetry::StructureSymmetryPtr;
-namespace SL=qchem::Symmetry::Lattice_3D;
 
 namespace
 {
 struct Crystal { rmat3_t A; std::vector<int> Z; std::vector<rvec3_t> f; std::vector<SymOp> ops; };
 Crystal Detected(const rmat3_t& A, const std::vector<int>& Z, const std::vector<rvec3_t>& f)
 {
-    std::vector<SL::AtomSite> s;
-    for (size_t a=0;a<Z.size();a++) s.push_back({Z[a], f[a]});
-    return {A, Z, f, SL::SpaceGroup::DetectWithin(A, s, 1e-6).Ops()};
+    return {A, Z, f, OperationsOf(*StructureSymmetry::Detect(A, Z, f, 1e-6))};
 }
 Crystal Diamond() {return Detected(rmat3_t(0,5.13,5.13, 5.13,0,5.13, 5.13,5.13,0), {14,14}, {rvec3_t(0,0,0), rvec3_t(0.25,0.25,0.25)});}
 Crystal Hcp()
@@ -263,6 +260,6 @@ TEST(SymmetryRelatedAtoms, ItSaysWhyTheOperationsDoNotFit)
     }
 
     EXPECT_THROW((void)StructureSymmetry::Detect({7,1}, m.r, m.ops, 1e-6), std::invalid_argument) << "one species per atom";
-    EXPECT_THROW((void)StructureSymmetry::Detect(m.Z, m.r, {}, 1e-6), std::invalid_argument);
+    EXPECT_THROW((void)StructureSymmetry::Detect(m.Z, m.r, std::vector<SymOp>{}, 1e-6), std::invalid_argument);
     EXPECT_THROW((void)StructureSymmetry::Detect(m.Z, m.r, m.ops, 0.0), std::invalid_argument);
 }

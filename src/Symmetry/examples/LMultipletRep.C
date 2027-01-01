@@ -1,7 +1,6 @@
 // The d functions of a basis, in both ways a basis can have them: six x^a y^b z^c, or five harmonics.
 import std;
 import qchem.Symmetry.Molecule.LMultipletRep;
-import qchem.Symmetry.Molecule.PointGroup;
 using namespace qchem;
 using namespace qchem::Symmetry::Molecule;
 
@@ -18,7 +17,7 @@ int main()
 {
     const lrep_t six  = CartesianRepFactory({{2,0,0},{1,1,0},{1,0,1},{0,2,0},{0,1,1},{0,0,2}});    // the exponents, in the order of the basis
     const lrep_t five = SphericalRepFactory(2);
-    const auto quarter = Op::Cn({0,0,1}, 4).W;
+    const Matrix3D<double> quarter(0,-1,0, 1,0,0, 0,0,1);                              // a quarter turn about z
     for (const lrep_t& d : {six, five})
     {
         std::print("character {:4.1f}, functions", Character(*d, quarter));

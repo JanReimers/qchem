@@ -9,7 +9,6 @@ import qchem.Structure;
 import qchem.StateSink;                   // Save
 import qchem.Matrix3D;
 import qchem.Symmetry.Group;              // GroupPtr (MakeSymmetry)
-import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup (DetectSpaceGroup)
 import qchem.Symmetry.StructureSymmetry;       // StructureSymmetryPtr (DetectSymmetry)
 
 namespace qchem {
@@ -34,7 +33,7 @@ public:
     CellGeometry(double a, double b, double c, double α, double β, double γ); //!< Lengths a.u., angles degrees.
 
     //! The cell matrix \f$A\f$ (columns are the lattice vectors \f$a_i\f$, a.u.).  Exposed for the space-group
-    //! detector (SpaceGroup::Detect wants \f$A\f$ + the fractional atom basis).
+    //! detector (Symmetry::StructureSymmetry::Detect wants \f$A\f$ + the fractional atom basis).
     Matrix3D<double> GetCellMatrix() const {return itsA;}
 
     //! Cartesian (a.u.) position of a point given in fractional cell coordinates: \f$ r = A f \f$.
@@ -125,18 +124,16 @@ public:
     //! Every G of the reciprocal lattice but G = 0, layer by layer (see the base).
     std::optional<double> SumOverReciprocalLattice(const std::function<double(const rvec3_t& G)>& g) const override;
 
-    //! The space group \c SpaceGroup::Detect finds, every coset translation included (a centred cell's centring joins the lattice).
+    //! The whole group of \c DetectSymmetry without moments, every lattice translation included (a centred cell's centring joins the lattice).
     Symmetry::GroupPtr MakeSymmetry(const Symmetry::GroupTolerance& tol) const override;
-    //! \brief The SPACE GROUP this cell carries within \a tolLength bohr (a Cartesian length: an atom within that distance of an op's
-    //! image counts as symmetric), every coset included.  Closed by construction: the detection tolerance halves until the detected set
-    //! is a group (see \c MakeSymmetry).  The closure's angle tolerance is derived from the length: \a tolLength over the longest edge
-    //! (an angular error δ moves a point a cell edge away by that edge times δ).  Spin is ignored: the SPATIAL group.
-    Symmetry::Lattice_3D::SpaceGroup DetectSpaceGroup(double tolLength) const;
-    //! \brief How the group \a ops moves this cell's atoms (\c Symmetry::StructureSymmetry::Detect), or why it is no symmetry of the cell.
+    //! \brief The SPACE GROUP this cell carries within \a tolLength bohr, together with what it does to the atoms (\c Symmetry::StructureSymmetry::Detect):
+    //! an atom within that distance of an operation's image counts as symmetric.  Always a group, near a symmetric geometry too.
     //!
-    //! The operations are fractional; every atom must land within \a tolLength bohr of one of its kind.  The atoms are numbered as \c Sites() has them.
-    Symmetry::StructureSymmetry::Detected DetectSymmetry(const std::vector<Symmetry::SymOp>& ops, double tolLength) const;
-    //! The same for the operations of \a group, which may have been detected on another cell.
+    //! \a moments, one per atom (1, -1, 0; empty for none), make it the collinear magnetic (Shubnikov) group.  A site's \c spinFlip does not enter by itself.
+    Symmetry::StructureSymmetryPtr DetectSymmetry(double tolLength, const std::vector<int>& moments={}) const;
+    //! \brief How the operations of \a group, which may have been detected on another cell, move this cell's atoms, or why they are no symmetry of it.
+    //!
+    //! Every atom must land within \a tolLength bohr of one of its kind.  The atoms are numbered as \c Sites() has them.
     Symmetry::StructureSymmetry::Detected DetectSymmetry(const Symmetry::StructureSymmetry& group, double tolLength) const;
 
     //! \brief Add an atom of nuclear charge \a Z at FRACTIONAL cell coordinates \a f (\f$r=Af\f$).
@@ -168,9 +165,7 @@ public:
 //! symmetry-inequivalent representatives, and (b) an addressable guest-site list.  Neither belongs here:
 //! (a) is a function of \a n alone, which the caller already holds, and (b) is the caller's own site set.
 //! Returning them now would be speculative API on a face we want to keep small.
-//! ⚠ Note for that future use: \c Symmetry::Lattice_3D::SpaceGroup::Detect documents *"Assumes a primitive
-//! cell (one \f$\tau\f$ coset per W)"*, so it will NOT report those internal translations -- they must be
-//! supplied by construction, not detected.
+//! The detection reports those translations too: \c DetectSymmetry keeps every \f$\tau\f$ of each W.
 //!
 //! \a n must be positive in every direction; \f$n=(1,1,1)\f$ returns a copy.  The cell matrix scales
 //! column-wise (\f$a_i \to n_i a_i\f$) and each atom's \c spinFlip decoration rides along to every
@@ -212,7 +207,7 @@ export struct LatticeParams
 //! \brief The PRIMITIVE cell matrix of a Bravais lattice (columns = the three primitive vectors, a.u.),
 //! in a fixed orientation per type.  Centred types (I, F, C) return the primitive cell, not the
 //! conventional one -- so \c CubicF at \a a is exactly what \c FCCUnitCell(a) builds.  A single atom at
-//! the origin of this cell detects the type's holohedry (\c Symmetry::Lattice_3D::SpaceGroup::Detect):
+//! the origin of this cell detects the type's holohedry (\c UnitCell::DetectSymmetry):
 //! 48 cubic, 24 hexagonal, 16 tetragonal, 12 rhombohedral, 8 orthorhombic, 4 monoclinic, 2 triclinic.
 export Matrix3D<double> BravaisCellMatrix(Bravais type, const LatticeParams& p);
 

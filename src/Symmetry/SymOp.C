@@ -20,7 +20,7 @@ module;
 //! | crystal | the lattice vectors (fractional coordinates) | a fraction of a cell for a screw axis or a glide plane |
 //! | molecule | Cartesian, about the molecule's centre | zero |
 //!
-//! Groups are made of these by \ref SymmetrySpaceGroup_usage "qchem.Symmetry.Lattice_3D.SpaceGroup" and \ref SymmetryPointGroup_usage "qchem.Symmetry.Molecule.PointGroup".
+//! A structure's group is made of these by \ref SymmetryStructureSymmetry_usage "qchem.Symmetry.StructureSymmetry".
 //!
 //! \anchor SymmetrySymOp_usage
 //! \par Usage

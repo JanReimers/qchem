@@ -10,7 +10,7 @@ import qchem.Matrix3D;
 import qchem.Types;
 import qchem.UnitCell;
 import qchem.StructureData;                      // CellFromEntry: the one parser every entry (an imported one too) goes through
-import qchem.Symmetry.Lattice_3D.SpaceGroup;     // the library's own detection, checked against a CIF's stated ops
+import qchem.Symmetry.StructureSymmetry;         // the library's own detection, checked against a CIF's stated ops
 
 namespace qchem::CrystalFiles
 {
@@ -24,10 +24,6 @@ constexpr double kAngstromPerBohr = 0.529177210903;
 //! Two expanded CIF sites closer than this (Å) are ONE site.  A CIF states 4-5 decimals: a special position written 0.3333 lands
 //! ~1e-3 Å from its partner after an op, while no two real atoms come within ~0.7 Å.  A tolerance between the two, not a calibration.
 constexpr double kSameSiteAngstrom = 0.01;
-//! SpaceGroup::Detect's position tolerance (fractional) on an imported cell: the same CIF precision, so the check is not stricter
-//! than the file's own digits.
-constexpr double kDetectTol = 2e-3;
-
 struct Site { std::string el; rvec3_t f; int spin=0; };
 
 [[noreturn]] void Refuse(const std::string& source, const std::string& what)
@@ -509,7 +505,7 @@ std::string Stated(const CifBlock& b)
     return Trim(b.Tag({"_space_group_name_h-m_alt", "_symmetry_space_group_name_h-m", "_space_group_name_hall", "_symmetry_space_group_name_hall"}).value_or(""));
 }
 
-Imported ReadCIF(const std::string& text, const std::string& source, const std::string& date)
+Imported ReadCIF(const std::string& text, const std::string& source, const std::string& date, const ImportOptions& options)
 {
     auto blocks=ParseCif(text, source);
     std::vector<CifBlock> withAtoms;
@@ -643,11 +639,17 @@ Imported ReadCIF(const std::string& text, const std::string& source, const std::
     {
         if (auto k=Integer(Pinv*o.W*P)) statedW.insert(*k); else latticeCompatible=false;
     }
-    std::vector<Symmetry::Lattice_3D::AtomSite> basis;
-    for (const Site& s : sites) basis.push_back({(int)thePeriodicTable().GetZ(s.el), s.f});
-    const auto detected=Symmetry::Lattice_3D::SpaceGroup::Detect(Ap, basis, kDetectTol);
+    std::vector<int> Z; std::vector<rvec3_t> places;
+    for (const Site& s : sites) {Z.push_back((int)thePeriodicTable().GetZ(s.el)); places.push_back(s.f);}
+    const auto detected=Symmetry::StructureSymmetry::Detect(Ap, Z, places, options.symmetryToleranceAngstrom/kAngstromPerBohr);
     std::set<IntW> detectedW;
-    for (const auto& op : detected.Ops()) if (auto k=Integer(op.W)) detectedW.insert(*k);
+    const M3 ApInv=Invert(Ap);
+    for (const M3& R : detected->Rotations())
+    {
+        const auto k=Integer(ApInv*R*Ap);
+        if (!k) throw std::logic_error(source+": an operation of the detected group does not map the lattice onto itself");
+        detectedW.insert(*k);
+    }
     const bool statedInDetected=std::includes(detectedW.begin(), detectedW.end(), statedW.begin(), statedW.end());
     const bool agrees=latticeCompatible && statedInDetected && statedW.size()==detectedW.size();
     json sg={{"stated", statedName}, {"statedPointOps", (long)statedW.size()}, {"detectedPointOps", (long)detectedW.size()}, {"agrees", agrees}};
@@ -704,24 +706,25 @@ Format FormatOf(const std::string& fileName)
     throw std::invalid_argument(fileName+": not a crystal file the import reads (.cif; .xyz / .extxyz; POSCAR / CONTCAR / .vasp / .poscar)");
 }
 
-Imported Read(const std::string& text, Format f, const std::string& source, const std::string& date)
+Imported Read(const std::string& text, Format f, const std::string& source, const std::string& date, const ImportOptions& options)
 {
+    if (!(options.symmetryToleranceAngstrom>0.0)) throw std::invalid_argument(source+": the import's symmetry tolerance must be positive (Å)");
     switch (f)
     {
-        case Format::CIF:         return ReadCIF(text, source, date);
+        case Format::CIF:         return ReadCIF(text, source, date, options);
         case Format::POSCAR:      return ReadPOSCAR(text, source, date);
         case Format::ExtendedXYZ: return ReadExtendedXYZ(text, source, date);
     }
     throw std::logic_error("CrystalFiles::Read: unknown format");
 }
 
-Imported ReadFile(const std::string& path, const std::string& date)
+Imported ReadFile(const std::string& path, const std::string& date, const ImportOptions& options)
 {
     const Format f=FormatOf(path);
     std::ifstream in(path, std::ios::binary);
     if (!in) throw std::invalid_argument(path+": cannot open");
     std::ostringstream os; os<<in.rdbuf();
-    return Read(os.str(), f, path, date);
+    return Read(os.str(), f, path, date, options);
 }
 
 std::string Write(const std::string& entryJson, Format f, const std::string& name)

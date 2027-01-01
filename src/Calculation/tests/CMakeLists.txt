@@ -24,7 +24,7 @@ add_executable(UTCalculation ../../SCFIterator/tests/gtestmainSCF.C   # the SCF-
     FixedDCanary.C      # one Hamiltonian evaluation at a vendored D per route: term energies, H probes, [F,D] (CleanCode D-FAST-TIER, lane H 2026-12-27)
     Bands.C             # e_n(k) along a path at the converged density: the mesh's own k reproduce the run to roundoff, +U included (lane G 2026-12-11)
     AtomOrbitals.C      # an atom's orbitals in 3-D: phi(|r|) Y_lm per (level, m), orthonormal, summing to the run's rho (lane G 2026-12-11)
-    SpglibCrossCheck.C  # our SpaceGroup::DetectWithin counts spglib's operations on every shipped material (user ruling 2026-12-11)
+    SpglibCrossCheck.C  # our own search finds spglib's operations on every shipped material (user ruling 2026-12-11)
     MoleculeSession.C   # the molecular potential energy surface: reference == single point, carried step == fresh (step 8)
     MolecularRelaxation.C # REAL relaxations: the optimizer over a MoleculeSession, HF/DZVP, against PySCF minima (OpenWork §2)
     SolidRelaxation.C   # REAL relaxations: the optimizer over a SolidSession on plane waves, back to the symmetric site (OpenWork §2)

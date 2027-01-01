@@ -1,7 +1,6 @@
 // The matrix of a mirror on a whole basis: two hydrogen atoms with one s and three p functions each.
 import std;
 import qchem.Symmetry.Molecule.OperationRep;
-import qchem.Symmetry.Molecule.PointGroup;
 using namespace qchem;
 using namespace qchem::Symmetry::Molecule;
 
@@ -16,7 +15,7 @@ int main()
         {.lMultipletType=0, .center=right, .norm={1.0},         .offset=4, .rep=s, .exponents={}, .coefficients={}},
         {.lMultipletType=1, .center=right, .norm={1.0,1.0,1.0}, .offset=5, .rep=p, .exponents={}, .coefficients={}}
     };
-    const rmat_t M = BuildOperationRep(basis, Op::Sigma({0,0,1}), 1e-6);      // z -> -z
+    const rmat_t M = BuildOperationRep(basis, {{1,0,0, 0,1,0, 0,0,-1}, {0,0,0}}, 1e-6);      // z -> -z
     for (int i=0; i<8; i++)
     {
         for (int j=0; j<8; j++) std::print("{:4.0f}", M(i,j));

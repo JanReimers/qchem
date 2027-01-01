@@ -14,7 +14,7 @@
 //! flags and velocities in a POSCAR are ignored too (relaxation inputs, not structure).
 //!
 //! A CIF's stated symmetry is kept as provenance and CHECKED against the library's own detection
-//! (\c SpaceGroup::Detect on the cell that is stored): a disagreement is a WARNING in \c Imported::warnings and in the
+//! (\c Symmetry::StructureSymmetry::Detect on the cell that is stored): a disagreement is a WARNING in \c Imported::warnings and in the
 //! entry's `provenance.spaceGroup`, never a refusal (the file may round its coordinates; the user decides).
 //!
 //! The first version stores `vectors_bohr` (Bravais recognition is later work).  A CENTRED CIF lattice (F, I, C, R, ...)
@@ -41,12 +41,21 @@ struct Imported
     std::vector<std::string> warnings;  //!< what the import checked and found wanting (also in the entry's provenance)
 };
 
+//! \brief How far an import may read past the digits of a file.
+struct ImportOptions
+{
+    //! Å: in the check of a CIF's stated symmetry, how far an atom may miss the image of one of its kind.  The default is the precision of a
+    //! file with four decimals.  Raise it for a file with fewer: the check then finds the symmetry its rounding hides.  It only changes the
+    //! WARNING, never the structure.  Must be positive.
+    double symmetryToleranceAngstrom=0.01;
+};
+
 //! \brief Translate \a text in format \a f into one entry.  \a source names the file in the provenance and the errors;
 //! \a date (YYYY-MM-DD) is the import date the provenance records, empty = today.  Throws \c std::invalid_argument
 //! naming what the entry cannot represent, or what the text gets wrong.
-Imported Read(const std::string& text, Format f, const std::string& source, const std::string& date="");
+Imported Read(const std::string& text, Format f, const std::string& source, const std::string& date="", const ImportOptions& options={});
 //! \brief Read the file at \a path, its format from its name (\c FormatOf).
-Imported ReadFile(const std::string& path, const std::string& date="");
+Imported ReadFile(const std::string& path, const std::string& date="", const ImportOptions& options={});
 
 //! \brief Write the entry \a entryJson (any materials.json entry: Bravais or vectors_bohr) as format \a f; \a name heads the
 //! file (CIF data block, POSCAR comment).  Site spins have no slot in POSCAR or CIF: they are written into the file's

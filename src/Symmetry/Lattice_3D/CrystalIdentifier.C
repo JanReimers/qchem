@@ -4,7 +4,7 @@
 // leaking into our main code.").
 //
 // Two implementations sit behind it.  spglib's adapter (Imp/SpglibIdentifier.C, the ONLY file that includes spglib.h; QCHEM_SPGLIB_PIN in
-// the root CMakeLists) names the group and its standard setting; ours (SpaceGroup::DetectWithin) gives the operations and refuses the
+// the root CMakeLists) names the group and its standard setting; ours (Internal.SpaceGroup) gives the operations and refuses the
 // standard setting by name until it can name the group (a Hall-symbol table) and reduce a lattice (Krivy-Gruber).  Their OVERLAP, the
 // operations, is the test that compares them through this face on every material, as an integral engine is compared with libcint.  A
 // client (the HPKOT band path, a policy that compares the two) sees only this face and our own value types.
@@ -12,7 +12,7 @@
 //! \brief qchem.Symmetry.Lattice_3D.CrystalIdentifier: the face of a program that finds a crystal's operations and names its space group.
 //! \ingroup qcSymmetry
 //!
-//! There are two: the library spglib, and our own \ref SymmetrySpaceGroup_usage "SpaceGroup", which finds the operations but cannot name the group.  Each says
+//! There are two: the library spglib, and our own search, which finds the operations but cannot name the group.  Each says
 //! which it is, and gives its answer in the same types.
 //!
 //! \anchor SymmetryCrystalIdentifier_usage
@@ -23,10 +23,17 @@ import std.compat;
 export import qchem.Types;                           // rvec3_t
 export import qchem.Matrix3D;                        // the cells
 export import qchem.Outcome;                         // a refusal with its reason
-export import qchem.Symmetry.Lattice_3D.SpaceGroup;  // AtomSite, SymOp
+export import qchem.Symmetry.SymOp;
 
 export namespace qchem::Symmetry::Lattice_3D
 {
+
+//! An atom of one cell: its kind (the atomic number, say) and its fractional position.
+struct AtomSite
+{
+    int     species;
+    rvec3_t f;
+};
 
 //! The cell and axes that the International Tables use for the crystal, which published tables refer to.
 struct StandardSetting
@@ -72,7 +79,7 @@ public:
 
 //! The library spglib.
 std::unique_ptr<CrystalIdentifier> MakeSpglibIdentifier();
-//! \c SpaceGroup::DetectWithin.  It gives no standard cell, and refuses \c NiggliReduce.
+//! Our own search.  It gives no standard cell, and refuses \c NiggliReduce.
 std::unique_ptr<CrystalIdentifier> MakeOwnIdentifier();
 
 //! \brief Do two answers hold the same operations?  \a tolerance is for the translations, in fractional units.

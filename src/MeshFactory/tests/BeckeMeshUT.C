@@ -70,7 +70,7 @@ UnitCell SiPrimitive()
 Symmetry::StructureSymmetryPtr GroupOf(const UnitCell& cell)
 {
     const Lattice_3D lat(cell, ivec3_t(1,1,1));
-    return lat.SymmetryUnder(lat.GetSpaceGroup().Ops());
+    return lat.DetectSymmetry();
 }
 
 //! \brief The offset of a WRAPPED mesh point from a centre, recovered modulo the lattice.
@@ -296,7 +296,7 @@ TEST(BeckeMesh, TheMemoOfSiteAngularSetsKeepsOneSetPerGroup)
 {
     const UnitCell cell=SiPrimitive();
     const qcMesh::MeshParams mp=Recipe();
-    const Symmetry::StructureSymmetryPtr whole=GroupOf(cell), one=Lattice_3D(cell, ivec3_t(1,1,1)).SymmetryUnder({{Matrix3D<double>(1,0,0,0,1,0,0,0,1), rvec3_t(0,0,0)}});
+    const Symmetry::StructureSymmetryPtr whole=GroupOf(cell), one=Lattice_3D(cell, ivec3_t(1,1,1)).WithoutSymmetry();
     ASSERT_GT(whole->NumOps(), one->NumOps());
     const Mesh plain=MakeMesh(cell, mp, *one, qcMesh::MeshInvariance::ImposedSymmetry);
     const auto memo=std::make_shared<CellMeshMemo>();
@@ -375,7 +375,7 @@ std::pair<long,long> ComputedAndReused(const std::function<Mesh()>& build, Mesh&
 TEST(BeckeMesh, AClimbThatKeepsItsWeightsBuildsTheSameMeshes)
 {
     const UnitCell cell=SiPrimitive();
-    const Symmetry::StructureSymmetryPtr group=GroupOf(cell), one=Lattice_3D(cell, ivec3_t(1,1,1)).SymmetryUnder({{Matrix3D<double>(1,0,0,0,1,0,0,0,1), rvec3_t(0,0,0)}});
+    const Symmetry::StructureSymmetryPtr group=GroupOf(cell), one=Lattice_3D(cell, ivec3_t(1,1,1)).WithoutSymmetry();
     std::vector<std::pair<std::string, qcMesh::MeshParams>> rungs;
     const auto rung=[&](std::string name, int nR, int L, const std::function<void(qcMesh::MeshParams&)>& edit={})
     {

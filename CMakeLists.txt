@@ -224,12 +224,12 @@ set(ChargeDensityDataPath "CHARGEDENSITY_DATA_PATH=\"${PROJECT_SOURCE_DIR}/src/C
 
 enable_language (Fortran)
 enable_testing()
-# The source audits below (HubInterfaceAudit, BasisDataCensus, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit, FoldBorrowerAudit) run python3.  Without it each one fails
+# The source audits below (HubInterfaceAudit, BasisDataCensus, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit, FoldBorrowerAudit, OperationsOfAudit) run python3.  Without it each one fails
 # in 0.01 s with "python3: command not found", a red that names no fix (stock Ubuntu 26.04 container, lane G 2026-12-06), so it is
 # refused here instead.  Not skipped: a skipped gate reads green.
 find_program(QCHEM_PYTHON3 NAMES python3)
 if(NOT QCHEM_PYTHON3)
-    message(FATAL_ERROR "The source audits ctest runs (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit, FoldBorrowerAudit) need python3, "
+    message(FATAL_ERROR "The source audits ctest runs (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit, FoldBorrowerAudit, OperationsOfAudit) need python3, "
         "and none is on the PATH.\n-- To fix this, please install python3 (Debian/Ubuntu: python3) and reconfigure.")
 endif()
 # The written module rule as a test: no PUBLIC module unit may re-export an .Internal. module (V1.20c/d).
@@ -274,6 +274,8 @@ add_test(NAME NoShellAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-no-shell 
 # V-PAIRPROJECTOR-D-BORROW, the seal (user ruling 2026-12-17, "(c) seal now, invert later"): a density's D lent to the k-fold (FoldBlockD) is
 # read only through FoldBorrower::LentD, by the borrowers ruled; a new one fails here (ask the density instead: a hub change, bring the diff).
 add_test(NAME FoldBorrowerAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-fold-borrowers ${PROJECT_SOURCE_DIR})
+# Two production files take a structure's symmetry operations as a list (user ruling 2026-12-31, "Small audited module"); every other one asks StructureSymmetry.
+add_test(NAME OperationsOfAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-operations-of ${PROJECT_SOURCE_DIR})
 # D-FAST-TIER: every name in cmake/SlowTests.txt is a test this tree has, in the short tier, once; every twin named there is in the fast tier.
 # Exit 77 = not judged: a test executable is not built, so its names cannot be checked (a partial build).
 add_test(NAME SlowTestsAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-slow-tests ${PROJECT_SOURCE_DIR}/cmake/SlowTests.txt ${PROJECT_BINARY_DIR} ${CMAKE_CTEST_COMMAND})

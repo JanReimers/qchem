@@ -8,7 +8,7 @@
 #include <array>
 #include <utility>
 import qchem.Symmetry.Molecule.LMultipletRep;   // CartesianRepFactory, SphericalRepFactory
-import qchem.Symmetry.Molecule.PointGroup;   // SymOp -> operation matrices
+import qchem.Symmetry.Molecule.Internal.PointGroup;   // SymOp -> operation matrices
 import qchem.Blaze;                  // rmat_t operator* in this (non-module) TU
 using namespace qchem;
 using namespace qchem::Symmetry;

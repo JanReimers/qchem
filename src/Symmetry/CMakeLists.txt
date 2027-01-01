@@ -10,6 +10,7 @@ target_sources(qcSymmetry PRIVATE
     Imp/Factory.C
     Internal/Imp/Unit.C
     Internal/Imp/Generator.C
+    Imp/OperationsOf.C           # the list of a group's operations, for two readers (scripts/audit-operations-of)
     Imp/StructureSymmetry.C      # a structure's group with its atoms: the images, the averages, the moves that keep the symmetry
     Imp/SymmetryRelatedAtoms.C   # the mean of one expansion in spherical harmonics per atom
     Imp/SymmetryRelatedPoints.C  # the means over the points a group takes into each other
@@ -24,9 +25,9 @@ target_sources(qcSymmetry PRIVATE
     Atom/Internal/Imp/SphericalQNs.C   # merged: was Yl.C + Ylm.C + Okmj.C (all impl units of one module)
     # --- Molecule/ ---
     Molecule/Imp/Irrep.C
-    Molecule/Imp/PointGroup.C
     Molecule/Imp/LMultipletRep.C
     Molecule/Internal/Imp/LMultipletRep.C
+    Molecule/Internal/Imp/PointGroup.C   # the search for a molecule's operations
     Molecule/Imp/OperationRep.C
     Molecule/Imp/CharacterTable.C
     Molecule/Imp/AbelianGroup.C
@@ -34,7 +35,7 @@ target_sources(qcSymmetry PRIVATE
     Molecule/Imp/SALC.C
     # --- Lattice_3D/ ---
     Lattice_3D/Imp/BlochQN.C
-    Lattice_3D/Imp/SpaceGroup.C
+    Lattice_3D/Internal/Imp/SpaceGroup.C   # the search for a crystal's operations
     Lattice_3D/Imp/IBZMesh.C
     Lattice_3D/Internal/Imp/Fold.C
     Lattice_3D/Internal/Imp/BZReduction.C
@@ -55,6 +56,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     SymmetricMoves.C         # the face: the displacements and strains that keep the symmetry (SymmetryClientsPlan case 3)
     PointIndex.C       # the nearest point of a set
     SymmetryRelatedPoints.C  # a mesh's points, sorted into sets, and the means over them
+    OperationsOf.C           # the list of a group's operations, for two readers (scripts/audit-operations-of)
     StructureSymmetry.C      # a structure's group with its atoms: both faces, and its makers
     StarGroup.C        # StarGroup + StarField: the density star-average (V-SYM-SEQUESTER-OPS, first piece)
     SpinPairGroup.C    # averages the density matrices of the two spins
@@ -72,9 +74,9 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Atom/Internal/SphericalQNs.C
     # --- Molecule/ ---
     Molecule/Irrep.C
-    Molecule/PointGroup.C
     Molecule/LMultipletRep.C
     Molecule/Internal/LMultipletRep.C   # the two kinds of functions
+    Molecule/Internal/PointGroup.C      # the search for a molecule's operations
     Molecule/OperationRep.C
     Molecule/CharacterTable.C
     Molecule/AbelianGroup.C
@@ -82,7 +84,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Molecule/SALC.C
     # --- Lattice_3D/ ---
     Lattice_3D/BlochQN.C
-    Lattice_3D/SpaceGroup.C
+    Lattice_3D/Internal/SpaceGroup.C   # the search for a crystal's operations
     Lattice_3D/IBZMesh.C
     Lattice_3D/Internal/Fold.C   # sorts points into stars
     Lattice_3D/Internal/BZReduction.C

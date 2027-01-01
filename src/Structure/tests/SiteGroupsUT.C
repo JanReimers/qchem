@@ -154,21 +154,19 @@ TEST(SiteGroups, DiamondSi_TheEnvironmentIsTd_AndAgreesWithTheCellStabiliser)
     EXPECT_EQ(lat.SiteEnvironmentRotations(0, 1).rotations.size(), 24u);
 }
 
-//! The cell hands its own atoms to the search, in the order of Sites(); a group it does not have is an error with a reason, and for the lattice's own a broken invariant.
+//! The cell hands its own atoms to the search, in the order of Sites(); a group that is not theirs is an error with a reason.
 TEST(SiteGroups, HowAGroupMovesTheCellsOwnAtoms)
 {
     const Lattice_3D lat(MnO_AFM2(), ivec3_t(1,1,1));
-    const auto ops=lat.GetSpaceGroup().Ops();
-    const auto symmetry=lat.SymmetryUnder(ops);
-    EXPECT_EQ(symmetry->NumOps(), ops.size());
+    const auto symmetry=lat.DetectSymmetry();
+    EXPECT_EQ(symmetry->NumOps(), 24u) << "twelve rotations, each with the translation between the two Mn or without it";
     ASSERT_EQ(symmetry->NumAtoms(), 4u);
     EXPECT_EQ(symmetry->RepresentativeOf(1), 0u) << "the two Mn";
     EXPECT_EQ(symmetry->RepresentativeOf(3), 2u) << "the two O";
     EXPECT_EQ(symmetry->RotationsAbout(0).size(), 12u);
 
-    const std::vector<Symmetry::SymOp> alongA{{rmat3_t(), rvec3_t(0,0,0)}, {rmat3_t(), rvec3_t(0.5,0,0)}};
-    const auto detected=lat.GetUnitCell().DetectSymmetry(alongA, 1e-6);
+    UnitCell other=MnO_AFM2(); other.MoveSites({rvec3_t(0,0,0), rvec3_t(1,0,0), rvec3_t(2,0,0), rvec3_t(3,0,0)});
+    const auto detected=other.DetectSymmetry(*symmetry, 1e-6);
     ASSERT_FALSE(detected);
     EXPECT_NE(detected.Error().find("bohr from the nearest atom"), std::string::npos) << detected.Error();
-    EXPECT_THROW((void)lat.SymmetryUnder(alongA), std::logic_error);
 }

@@ -5,6 +5,8 @@ import qchem.Vector3D;   // norm
 import qchem.Blaze;      // eigen
 import qchem.NanMax;     // a NaN miss must not read as zero
 import qchem.Symmetry.PointIndex;
+import qchem.Symmetry.Lattice_3D.Internal.SpaceGroup;    // the search in a crystal
+import qchem.Symmetry.Molecule.Internal.PointGroup;      // the search in a molecule
 import qchem.Symmetry.Lattice_3D.Internal.Fold;          // FoldPoints, MapsMeshOntoItself
 import qchem.Symmetry.Lattice_3D.Internal.BZReduction;   // ReduceToIBZ
 
@@ -33,6 +35,23 @@ public:
     std::vector<rmat3_t> Strains() const override;
     double LargestMiss(const std::vector<rvec3_t>& positions) const override;
 
+    std::string          PointGroupName    () const override;
+    GroupPtr             MakeGroup         (const GroupTolerance& tol) const override;
+    StructureSymmetryPtr WithAxisOrder     (int n) const override;
+    //! The operations that keep all moments or reverse them all, with their action on the spin.
+    StructureSymmetryPtr WithMoments       (const std::vector<int>& moments) const;
+
+    //! What a linear molecule needs to turn by another angle.
+    struct LinearMolecule
+    {
+        rvec3_t              centre, axis;
+        bool                 twoEqualEnds;
+        std::vector<int>     species;
+        std::vector<rvec3_t> positions;
+        double               tol;
+    };
+    void IsLinear(LinearMolecule molecule) {itsLinear=std::move(molecule);}
+
     Detected             At                (const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol) const override;
     bool                 SameOperations    (const StructureSymmetry& other) const override;
     StructureSymmetryPtr SpinPreserving    () const override;
@@ -47,6 +66,8 @@ public:
     WeightedPoints WithAllImages(const std::vector<rvec3_t>& points, const std::vector<double>& weights, double tol) const override;
     std::string    WhyChanged   (const Representation<double>& functions, const rsmat_t& M, double tol) const override;
 
+protected:
+    const std::vector<SymOp>& Operations() const override {return itsOps;}
 private:
     //! The operations \a keep alone, by their numbers.  They need no new search: a subgroup moves the atoms as the group does.
     Detected             Subgroup(const std::vector<size_t>& keep) const;
@@ -65,6 +86,7 @@ private:
     std::vector<std::vector<ivec3_t>> itsShift;      //!< [op][atom]
     std::vector<size_t>               itsRepresentative;
     std::vector<size_t>               itsOpFromRepresentative;
+    std::optional<LinearMolecule>     itsLinear;     //!< for the whole group of a linear molecule; a subgroup has none
 };
 
 StructureSymmetryImp::StructureSymmetryImp(const rmat3_t& A, bool periodic, const std::vector<SymOp>& ops)
@@ -188,6 +210,7 @@ StructureSymmetry::Detected StructureSymmetryImp::Subgroup(const std::vector<siz
     auto part=std::make_shared<StructureSymmetryImp>(*this);
     auto rows=[&](auto& all) {std::remove_reference_t<decltype(all)> some; for (size_t k : keep) some.push_back(all[k]); all=std::move(some);};
     rows(part->itsOps); rows(part->itsRotations); rows(part->itsImage); rows(part->itsShift);
+    if (keep.size()<NumOps()) part->itsLinear.reset();
     std::string why=part->FindRelatedAtoms();
     return why.empty() ? Detected::Ok(std::move(part)) : Detected::Fail(std::move(why));
 }
@@ -497,6 +520,148 @@ std::vector<rmat3_t> StructureSymmetryImp::Strains() const
         strains.push_back(E);
     }
     return strains;
+}
+
+//------------------------------------------------------------------------------------------------------------------------------------
+// The whole group.
+
+std::string StructureSymmetryImp::PointGroupName() const
+{
+    if (itsLinear) return itsLinear->twoEqualEnds ? "D∞h" : "C∞v";
+    std::vector<rmat3_t> distinct;   // a cell that is not primitive has each rotation several times, and in a slightly distorted one they are a little off
+    for (const rmat3_t& R : itsRotations)
+        if (std::ranges::none_of(distinct, [&](const rmat3_t& have) {return SameLinearPart(have, R, 1e-2);})) distinct.push_back(R);
+    return Molecule::SchoenfliesSymbol(distinct);
+}
+
+GroupPtr StructureSymmetryImp::MakeGroup(const GroupTolerance& tol) const
+{
+    if (itsPeriodic) return CrystalGroup(itsOps, itsA, tol);
+    if (itsLinear)   return itsLinear->twoEqualEnds ? SymmetricLineGroup(itsLinear->centre, itsLinear->axis, tol) : LineRotationGroup(itsLinear->centre, itsLinear->axis, tol);
+    return FiniteGroup(itsOps, tol, PointGroupName());
+}
+
+StructureSymmetryPtr StructureSymmetryImp::WithMoments(const std::vector<int>& moments) const
+{
+    if (std::ranges::all_of(moments, [](int m) {return m==0;})) return std::make_shared<StructureSymmetryImp>(*this);
+    StructureSymmetryImp marked(*this);
+    std::vector<size_t> keep;
+    for (size_t k=0; k<NumOps(); k++)
+    {
+        bool keeps=true, reverses=true;
+        for (size_t a=0; a<NumAtoms(); a++)
+        {
+            const int there=moments[ImageOf(k,a)];
+            keeps    = keeps    && there== moments[a];
+            reverses = reverses && there==-moments[a];
+        }
+        if (reverses) marked.itsOps[k].sigma=SpinAction::Flip;
+        if (keeps || reverses) keep.push_back(k);
+    }
+    auto magnetic=marked.Subgroup(keep);
+    if (!magnetic) throw std::logic_error("StructureSymmetry::Detect: the operations that keep or reverse all moments are no group: "+magnetic.Error());
+    return magnetic.TakeValue();
+}
+
+namespace
+{
+//! An operation \a op about \a centre as one on Cartesian positions.
+SymOp About(const SymOp& op, const rvec3_t& centre) {return {op.W, centre-op.W*centre, op.sigma};}
+
+std::shared_ptr<StructureSymmetryImp> MoleculeUnder(std::vector<SymOp> aboutCentre, const rvec3_t& centre)
+{
+    for (SymOp& op : aboutCentre) op=About(op, centre);
+    return std::make_shared<StructureSymmetryImp>(rmat3_t(), false, aboutCentre);
+}
+
+void RequireSensible(const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol)
+{
+    if (species.size()!=positions.size())
+        throw std::invalid_argument("StructureSymmetry::Detect: "+std::to_string(species.size())+" species for "+std::to_string(positions.size())+" atoms");
+    if (!(tol>0.0)) throw std::invalid_argument("StructureSymmetry::Detect: the tolerance must be positive");
+}
+
+//! \brief Calls \a attempt with \a tol, then with half of it, and so on, until it gives a symmetry; null when it gives none down to rounding.
+//!
+//! WHY: near a symmetric geometry the operations accepted one at a time need not close, for each moves a displaced atom by up to the tolerance and a product by up to twice that.
+//! MnO AFM-II with one Mn moved by 1e-4 to 3e-4 bohr gave 16 to 20 operations of a group of 12 or 24 (2026-11-29), and every solid's build comes through here.  An exact geometry
+//! closes at the first attempt.
+StructureSymmetryPtr HalvingTheTolerance(double tol, const std::function<StructureSymmetryPtr(double)>& attempt)
+{
+    for (double t=tol; ; t*=0.5)
+    {
+        if (StructureSymmetryPtr found=attempt(t)) return found;
+        if (t<kExactTolerance.length) return nullptr;
+    }
+}
+} //anon
+
+StructureSymmetryPtr StructureSymmetryImp::WithAxisOrder(int n) const
+{
+    if (!itsLinear) throw std::logic_error("StructureSymmetry::WithAxisOrder: only the whole group of a linear molecule has turns by any angle, and this is "+PointGroupName());
+    auto turned=MoleculeUnder(Molecule::LinearPointGroup(itsLinear->axis, n, itsLinear->twoEqualEnds), itsLinear->centre);
+    if (const std::string why=turned->Search(itsLinear->species, itsLinear->positions, itsLinear->tol); !why.empty()) throw std::logic_error("StructureSymmetry::WithAxisOrder: "+why);
+    return turned;
+}
+
+StructureSymmetryPtr StructureSymmetry::Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional, double tol, const std::vector<int>& moments)
+{
+    RequireSensible(species, fractional, tol);
+    if (!moments.empty() && moments.size()!=species.size())
+        throw std::invalid_argument("StructureSymmetry::Detect: "+std::to_string(moments.size())+" moments for "+std::to_string(species.size())+" atoms");
+    double longest=1.0;
+    for (int j=0;j<3;j++) longest=std::max(longest, norm(rvec3_t(A(0,j), A(1,j), A(2,j))));
+    const GroupTolerance same{.length=tol, .angle=tol/longest};   // an error in an angle moves a point one cell edge away by that edge times the error
+    std::string why;
+    const StructureSymmetryPtr found=HalvingTheTolerance(tol, [&](double t) -> StructureSymmetryPtr
+    {
+        const std::vector<SymOp> ops=Lattice_3D::DetectSpaceGroup(A, species, fractional, t);
+        // That the operations are a group is not enough: a translation that is nearly the lattice's passes there for one of the lattice's.  They must also move the ATOMS as a
+        // group does.  An atom that lands within t along each lattice vector misses by at most 3t.
+        if (const auto group=DetectedCrystalGroup(ops, A, same); !group) {why=group.Error(); return nullptr;}
+        const auto all=std::make_shared<StructureSymmetryImp>(A, true, ops);
+        why=all->Search(species, fractional, 4.0*tol);
+        return why.empty() ? all->WithMoments(moments) : nullptr;
+    });
+    if (!found) throw std::logic_error("StructureSymmetry::Detect: the operations are not a group even at the exact tolerance: "+why);
+    return found;
+}
+
+StructureSymmetryPtr StructureSymmetry::Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol)
+{
+    RequireSensible(species, positions, tol);
+    if (positions.empty()) throw std::invalid_argument("StructureSymmetry::Detect: a molecule without atoms has every operation there is");
+    std::vector<Molecule::SymPoint> pts;
+    for (size_t a=0; a<positions.size(); a++) pts.push_back({species[a], positions[a]});
+    const rvec3_t centre=Molecule::Centroid(pts);
+    // An operation is accepted when each atom's image is within the tolerance of an atom.  Its exact form maps the symmetric places onto each other, and image and atom may both
+    // be off theirs by the tolerance.
+    const double miss=2.0*tol;
+    std::string why;
+    auto fits=[&](const std::vector<SymOp>& aboutCentre)
+    {
+        auto symmetry=MoleculeUnder(aboutCentre, centre);
+        why=symmetry->Search(species, positions, miss);
+        return why.empty() ? symmetry : nullptr;
+    };
+    if (positions.size()==1) return fits(Molecule::LinearPointGroup(rvec3_t(0,0,1), 2, true));
+    const StructureSymmetryPtr found=HalvingTheTolerance(tol, [&](double t) -> StructureSymmetryPtr
+    {
+        if (const std::optional<rvec3_t> axis=Molecule::DetectLine(pts, centre, t))
+        {
+            const bool twoEqualEnds=Molecule::IsSymmetryOf(Molecule::Op::Inversion(), pts, centre, t);
+            const auto symmetry=fits(Molecule::LinearPointGroup(*axis, 2, twoEqualEnds));
+            if (symmetry) symmetry->IsLinear({centre, *axis, twoEqualEnds, species, positions, miss});
+            return symmetry;
+        }
+        const std::vector<SymOp> group=Molecule::DetectPointGroup(pts, centre, t);
+        if (group.empty()) {why="the axes and mirror planes found generate no group"; return nullptr;}
+        return fits(group);
+    });
+    if (found) return found;
+    // A ring of more equal atoms than the search has room for: the part of its group that sorts the orbitals.
+    if (const auto part=fits(Molecule::BuildAbelianGroup(pts, tol).ops)) return part;
+    throw std::logic_error("StructureSymmetry::Detect: "+why);
 }
 
 static StructureSymmetry::Detected Searched(std::shared_ptr<StructureSymmetryImp> symmetry, const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol)

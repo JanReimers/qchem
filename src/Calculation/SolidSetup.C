@@ -245,7 +245,7 @@ struct SolidSetup : Setup
     //! Empty = the whole detected group (when \c imposed).  Every imposition and \c KeptSymmetry keep only the detected ops with these W.
     std::vector<Matrix3D<double>> subgroupW;
     std::string                   subgroupName;
-    //! \brief THE GROUP A GEOMETRY STEP MUST KEEP, read at \a at: the space group detected there (\c GetSpaceGroup's \f$\{W|\tau\}\f$, or
+    //! \brief THE GROUP A GEOMETRY STEP MUST KEEP, read at \a at: the space group detected there (the space group's \f$\{W|\tau\}\f$, or
     //! the Shubnikov group under \c spins) when the setup is \c imposed, P1 (the identity alone) when it is free.  ONE rule for its two
     //! clients, so they cannot drift: \c SolidSession::ConvergeAt refuses a geometry that keeps fewer ops than the reference, and
     //! \c MakeSolidGeometryRun builds the coordinate map that keeps exactly these.  It is the DETECTED group, not the k-mesh intersection
