@@ -352,3 +352,15 @@ TEST(SortingGroup, AStatedMirrorOfALinearMoleculeHoldsItsAxis)
     EXPECT_EQ(g->Name(), "Cs");
     EXPECT_NEAR(g->AxisZ().z, 0.0, 1e-12) << "the normal of the mirror, across the molecule";
 }
+
+//! A ring of 122 atoms has 488 operations, more than the search holds.  What StructureSymmetry hands out is then the part that sorts the functions, not nothing.
+TEST(SortingGroup, AGroupTooLargeForTheSearchStillGivesItsLargestPart)
+{
+    constexpr int n=122;
+    const double radius=2.5*n/(2.0*π);
+    std::vector<rvec3_t> R;
+    for (int k=0;k<n;k++) R.push_back(rvec3_t(radius*std::cos(2.0*π*k/n), radius*std::sin(2.0*π*k/n), 0));
+    const auto symmetry=StructureSymmetry::Detect(std::vector<int>(n,6), R, 1e-4);
+    EXPECT_EQ(symmetry->PointGroupName(), "D2h");
+    EXPECT_EQ(symmetry->NumOps(), 8u);
+}
