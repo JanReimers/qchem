@@ -700,16 +700,20 @@ TEST(SolidSetup, AStatedMagneticOrderingIsTheSeedsAndOverridesTheStructuresSpins
         RunOptions o; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
         o.multiplicity=1; o.spin=SpinGroup::Polarized; o.imposeSymmetry=true; o.spins=std::move(spins);
         report::Run run(tag);
-        return SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_SR}, o)->seedKey.siteSpins;
+        return SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_SR}, o);
     };
     const std::vector<int> afm{+1,-1,0,0};
-    EXPECT_EQ(resolve(spinless, afm, "MnO spinless stated"), afm) << "the seed key carries the stated ordering";
+    const auto stated=resolve(spinless, afm, "MnO spinless stated");
+    EXPECT_EQ(stated->seedKey.siteSpins, afm) << "the seed key carries the stated ordering";
+    const auto kept=stated->KeptSymmetry(stated->lattice);
+    EXPECT_EQ(kept->NumOps(), 24u) << "a relaxation keeps the magnetic group";
+    EXPECT_EQ(kept->SpinPreserving()->NumOps(), 12u);
     const auto rows=PolicyRows("MnO spinless stated", "SeedSpins");
     ASSERT_EQ(rows.size(), 1u) << "a stated ordering whose flips differ from the structure's is reported";
     EXPECT_NE(rows[0].value("decided","").find("override"), std::string::npos) << rows[0].dump();
     EXPECT_NE(rows[0].value("decided","").find("Mn2(-)"), std::string::npos) << "it names the site that differs: " << rows[0].dump();
 
-    EXPECT_EQ(resolve(*mno.cell, afm, "MnO named stated"), afm);
+    EXPECT_EQ(resolve(*mno.cell, afm, "MnO named stated")->seedKey.siteSpins, afm);
     EXPECT_TRUE(PolicyRows("MnO named stated", "SeedSpins").empty()) << "the material's own spins agree: nothing to report";
 }
 

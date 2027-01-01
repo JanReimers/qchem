@@ -1,8 +1,10 @@
 // File: src/Structure/tests/CrystalFilesUT.C  qchem.CrystalFiles: CIF / POSCAR / extended xyz <-> one materials.json entry.
 // The gates the ruling names (OpenWork §2, 2026-11-09): round trips entry -> file -> entry, a known COD rocksalt CIF, the refusals.
+#include <filesystem>
 #include "gtest/gtest.h"
 #include <cmath>
 #include <fstream>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -172,6 +174,11 @@ TEST(CrystalFiles, TheSymmetryCheckHasAStatedTolerance)
     ASSERT_EQ(loose.warnings.size(), 1u);
     EXPECT_NE(loose.warnings[0].find("detects MORE symmetry than 'P 1 1 m' states (48 point operations against 2)"), std::string::npos) << loose.warnings[0];
     EXPECT_EQ(json::parse(loose.entry)["atoms"], json::parse(strict.entry)["atoms"]);
+    const std::string path=(std::filesystem::temp_directory_path()/("qchem_import_tolerance_"+std::to_string(std::random_device{}())+".cif")).string();
+    { std::ofstream(path) << cif; }
+    EXPECT_EQ(CF::ReadFile(path, "2026-12-31").warnings.size(), 0u);
+    EXPECT_EQ(CF::ReadFile(path, "2026-12-31", {.symmetryToleranceAngstrom=0.05}).warnings.size(), 1u) << "a file is read with the same option";
+    std::filesystem::remove(path);
     for (const double bad : {0.0, -0.01})
     {
         try {CF::Read(cif, CF::Format::CIF, "t.cif", "2026-12-31", {.symmetryToleranceAngstrom=bad}); ADD_FAILURE() << "not refused: " << bad;}
