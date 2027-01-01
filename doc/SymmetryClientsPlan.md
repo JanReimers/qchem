@@ -68,11 +68,24 @@ code takes the list of operations out of a group (`OperationsOf`) at two places:
 
 | # | who still opens an operation | proposal | order |
 |---|---|---|---|
-| 15 | `CrystalFiles.C` has its own `SymOp`.  It reads "x,1/2+y,-z+1/2", expands the file's atoms with it, and finds the centring | qcSymmetry reads the text and gives a `StructureSymmetry`'s worth of operations as an object that answers two questions: the places of an atom, and the centring translations.  `CrystalFiles` keeps the file format and its refusals | **first**: small, alone in its file, no numbers can move |
+| 15 | nobody: built 2027-01-01, `ListedOperations` (below) | - | done |
 | 7, 14 | `MakeOrbitalImages` takes the crystal's list.  `Response/LittleGroup` collects the operations it kept, only to check that they are a group.  `Response.C` looks at the spin flip | the check becomes a question to the group they came from ("is this selection of yours a subgroup?"); the flip becomes one too, and the images are made from the group | second |
 | - | `GMap.C`: `SymmetryDefects` and `MagneticSymmetryDefects` are called only by tests | delete them, and the tests use the group's own answer | with the second |
 | 12 | `MakeStreamFold` in the Gaussian evaluator: about 90 lines find, for each operation, which function goes to which, with which sign and into which cell | This is the same question that a seed answers.  After step I2 of [IrrepDesign.md](IrrepDesign.md) qcSymmetry can give the list "function i goes to j, sign, cell" for any basis of seeds, and the evaluator keeps only its fold of the pairs.  Then `directDensity` goes | third, after I2 |
 | 3c | the mesh's own folded weights | as designed in step 3 | last |
+
+## Case 15, built: `ListedOperations`
+
+`qchem.Symmetry.Lattice_3D.ListedOperations` holds the operations that a CIF file lists.  `Read` takes the texts ("x,1/2+y,-z+1/2"), or says why one of them is no operation.  The object
+answers three questions: the places to which the operations take an atom (`Places`), the translations that make the cell a multiple of the primitive one (`Centrings`), and whether a
+crystal has the rotations that are listed (`CompareRotations`).  It gives no operation out.  `CrystalFiles` keeps the format, the atoms, the choice of the primitive cell and the warnings; its interface
+did not change.
+
+- **Why not a `StructureSymmetry`**: that is a group of a known structure, checked on its atoms.  A file's operations come before the atoms, which they make, and they may be wrong: the import says so in a
+  warning, it does not refuse.
+- **No result moved.**  The reader of before and this one give the same bytes, warnings and refusals included, for 2658 files: five for each of the 530 settings in spglib's table (among them part of a
+  list, and a wrong translation), and the eight files found on the machine.
+- **New refusals**: an operation that flattens the crystal ("x,x,z"), an empty component ("x,,z"), and a division by zero ("1/0+y").  The first two were read as they stood, and the third made an infinity.
 
 ## Cases 1 and 2, built: `SymmetryRelatedAtoms`
 
