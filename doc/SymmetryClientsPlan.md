@@ -621,13 +621,21 @@ in the same order, so none should move.
 Before that: *"let's try and use the word "detect" rather than "find" in the code"*, *"if SpaceGroup group goes internal, then so should the corresponding classes for molecules and atoms"*, and *"Yes let's do molecules at the same time.  But I want get
 a clear picture of where we are going."*  This page is the design.
 
+**Built 2026-12-31**, as this page has it.  What is different or was added:
+- The moments are the LAST argument of `Detect` and of `UnitCell::DetectSymmetry(tol, moments)`, with none as the default: an empty list in the middle could also mean the overload that is given operations.
+- `Lattice_3D::WithoutSymmetry()` is the group with the identity alone, for a run that keeps no symmetry.  It took a one-entry list before.
+- `Lattice_3D` keeps what it detected, one per tolerance and moments, so two requests give the same object.
+- The tolerance of the CIF check is `CrystalFiles::ImportOptions::symmetryToleranceAngstrom`.
+- `scripts/audit-operations-of` (ctest `OperationsOfAudit`) holds the readers of the list to the two.
+- The magnetic imposition's test no longer strips the spin from a list for its grey control: the lattice's group without moments has the same 24 operations.
+
 **The end state.**
 
 | | Crystal | Molecule | Single atom |
 |---|---|---|---|
 | Who detects the operations | `StructureSymmetry`, by a crystal search out of sight | `StructureSymmetry`, by a molecule search out of sight | nobody: the group is known in advance |
 | Who keeps them | `StructureSymmetry` | `StructureSymmetry` | `Group`, as "every rotation about the nucleus" |
-| What a caller writes | `cell.DetectSymmetry(moments, tol)` | `molecule.DetectSymmetry(tol)` | `atom.MakeSymmetry(tol)`, as today |
+| What a caller writes | `cell.DetectSymmetry(tol, moments)`, `lattice.DetectSymmetry(moments)` | `molecule.DetectSymmetry(tol)` | `atom.MakeSymmetry(tol)`, as today |
 | What goes away | `SpaceGroup` | `PointGroup`, as a public class | nothing |
 | What stays public beside it | nothing | `AbelianGroup`, `CharacterTable` until R2, `SymmetryAxes` until R5 | `Spherical` and `SphericalSpinor`: labels, not groups |
 
@@ -666,7 +674,7 @@ auto name = molecule.DetectSymmetry(tol)->PointGroupName();
 ```cpp
 //! The symmetry of a crystal: every operation that takes each atom to within tol bohr of one of its species and, where there are moments, keeps or reverses them all.
 //! moments: 1, -1 or 0 per atom; empty for none.
-static StructureSymmetryPtr Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional, const std::vector<int>& moments, double tol);
+static StructureSymmetryPtr Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional, double tol, const std::vector<int>& moments={});
 //! The symmetry of a molecule: every operation about the centre of the atoms.  Of a linear one, those with half turns about the axis.
 static StructureSymmetryPtr Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol);
 

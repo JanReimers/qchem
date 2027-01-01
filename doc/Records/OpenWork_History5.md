@@ -6325,3 +6325,15 @@ read.  A user's own `.bsd` with SP contractions of one primitive, or with equal 
 
 **The gates.**  `Gaussian94Reader.AnSPContractionIsAnSAndAPMultiplet` (both kinds, and a mirror that exchanges two atoms); `CalculationFacade.AnSPContractionAndItsTwoPartsGiveTheSameTablesAndEnergy` (H2O from a file with SP and from one
 with S and P: the same `basis.functions`, the same usage to 1e-6 and the same energy to 1e-9, free and imposed).
+
+## A molecule's full point group (✅ 2026-12-31, lane B)
+
+The row, as it stood in OpenWork §2:
+
+| [G3] **A molecule's FULL point group as a `Group`** (lane H, Group-face step 2, controller ruling 2026-11-20) | `Molecule::MakeSymmetry` issues the ABELIAN subgroup of the point group (the user's 2026-11-19 ruling: a molecule's G_target is the abelian subgroup today).  The full group is out of reach: `DetectPointGroup` returns a SUMMARY (symbol, axes, counts), and the only op list is `BuildAbelianGroup`'s.  Meanwhile the issued group NAMES itself as what it is (user, 2026-11-20), e.g. "D2h (abelian subgroup of D6h)", "C2v (abelian subgroup of C∞v)", in `Describe()`, so no report passes it off as the full group.  The admission is unaffected (a finite group contains neither T nor O(3)), but the §7 symmetriser and step 6 (`IsInvariantUnder`) will want every element of C3v, Td, Oh, Ih, … | enumerate the full point group's ops in `qcSymmetry`; the linear groups are EXACT generators, not a list: C∞v = `AxialRotations` + one σv, D∞h = those + the inversion i, all already in the `Generator` record, so they can be issued exactly once this row lands, then `Molecule::MakeSymmetry` issues it; gate: |G| = the Schoenflies order for a panel (H2O, NH3, CH4, SF6, C60 fragment, CO2) · lane H Group-face design note §8 |
+
+**Done** with design 3 of `SymmetryClientsPlan.md`: `StructureSymmetry::Detect(species, positions, tol)` lists every operation of a molecule's point group, and `MakeGroup` gives the group itself.  A linear molecule's is defined by generators, C∞v or D∞h
+(`SymmetricLineGroup`).  `Molecule::MakeSymmetry` issues it, so `Describe()` says "D∞h" where it said "D2h (abelian subgroup of D∞h)": the clause of 2026-11-20 named a group that was only part of the molecule's own.  What a run IMPOSES on a molecule is still
+the abelian subgroup.
+
+**The gate**: |G| is the Schoenflies order for H2O, NH3, CH4, SF6, benzene, staggered ethane and an icosahedron (`StructureSymmetry.AMoleculesOperationsAreTheWholeGroup`); CO and CO2 against their generators (`ALinearMoleculesGroupHoldsEveryTurn`).
