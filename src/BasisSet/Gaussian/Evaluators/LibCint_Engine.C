@@ -12,12 +12,13 @@ export import qchem.BasisSet.Gaussian.IntegralEngine;
 import qchem.BasisSet.Internal.ERI4;
 import qchem.BasisSet.Gaussian.Internal.UniqueQuartets;
 import qchem.BasisSet.BareCoulombSource;   // ERI4Block
+import qchem.Math.SolidHarmonics;          // CartGaussian
 import qchem.Structure;
 import qchem.Types;
 
 export namespace qchem::BasisSet::Gaussian
 {
-//! \brief The libcint engine: one-electron, two-, three- and four-centre integrals.  It has no pseudopotential, no point-charge and no gradient integrals.
+//! \brief The libcint engine: one-electron, two-, three- and four-centre and pseudopotential integrals.  It has no point-charge and no gradient integrals.
 //!
 //! What it returns is the list's own functions, in their order, sign and norm, so its matrices equal another engine's element by element.  It uses libcint's
 //! spherical integrals where the list's harmonics are libcint's up to order and scale; other functions are made from libcint's Cartesian integrals.
@@ -29,6 +30,7 @@ class LibCint_Engine
     , public virtual TwoCentreIntegrals
     , public virtual ThreeCentreIntegrals
     , public virtual FourCentreIntegrals
+    , public virtual PseudopotentialIntegrals
 {
 public:
     virtual std::string Name() const override {return "libcint";}
@@ -48,6 +50,10 @@ public:
     virtual ERI4      Direct   (const FunctionList& a, const FunctionList& b, const PairTable& pairs) const override;
     virtual ERI4      Exchange (const FunctionList& a, const FunctionList& b, const PairTable& pairs) const override;
     virtual ERI4Block Coulomb4C(const FunctionList& a, const PairTable& pairs, const std::vector<size_t>& columns) const override;
+
+    virtual rsmat_t GaussianField  (const FunctionList& a, const std::vector<Math::CartGaussian>& g) const override;
+    virtual rsmat_t GaussianCharges(const FunctionList& a, const std::vector<CentredCharge>&      q) const override;
+    virtual rmat_t  OverlapWith    (const FunctionList& a, const std::vector<Math::CartGaussian>& g) const override;
 };
 //! One, as a basis set takes it: a handle for each group it has, the others null.
 IntegralHandles MakeLibCint_Engine();

@@ -111,6 +111,7 @@ protected:
     const TwoCentreIntegrals&   two  =*handles.twoCentre;
     const ThreeCentreIntegrals& three=*handles.threeCentre;
     const FourCentreIntegrals&  four =*handles.fourCentre;
+    const PseudopotentialIntegrals& pseudo=*handles.pseudopotential;
 };
 INSTANTIATE_TEST_SUITE_P(IntegralEngine, EitherEngine, ::testing::Values("mnd","libcint"), [](const auto& p) {return std::string(p.param);});
 }
@@ -280,9 +281,8 @@ TEST_P(EitherEngine, FourCentreTablesHaveTheSameBitsAtAnyThreadCount)
     for (size_t k=0;k<serial.size();k++) EXPECT_EQ(fnorm(serial[k], threaded[k]), 0.0) << "table " << k;
 }
 
-TEST(IntegralEngine, AFieldsGaussiansAreIntegratedWithoutANorm)
+TEST_P(EitherEngine, AFieldsGaussiansAreIntegratedWithoutANorm)
 {
-    const MnD_Engine e;
     rmat_t T;
     const FunctionList c=Cartesian(Orbitals()), h=Harmonic(Orbitals(),T);
     const rvec3_t R(0.3,0.4,-0.1), S(-0.8,0.2,0.6);
@@ -293,15 +293,15 @@ TEST(IntegralEngine, AFieldsGaussiansAreIntegratedWithoutANorm)
     const std::vector<Math::CartGaussian> field{{R,0.7,{{{1,1,0},2.0}}}, {S,1.3,{{{1,1,0},-0.5}}}};
     for (const FunctionList* a : {&c, &h})
     {
-        const auto q=e.Coulomb3C(*a,MakePairTable(),s), v=e.Overlap3C(*a,MakePairTable(),xy);
+        const auto q=three.Coulomb3C(*a,MakePairTable(),s), v=three.Overlap3C(*a,MakePairTable(),xy);
         const rmat_t wantQ=2.0*rmat_t(q.dense[0])-0.5*rmat_t(q.dense[1]), wantV=2.0*rmat_t(v.dense[0])-0.5*rmat_t(v.dense[1]);
-        EXPECT_LE(Worst(rmat_t(e.GaussianCharges(*a,charges)), wantQ), 1e-13*Largest(wantQ));
-        EXPECT_LE(Worst(rmat_t(e.GaussianField  (*a,field)),   wantV), 1e-13*Largest(wantV));
+        EXPECT_LE(Worst(rmat_t(pseudo.GaussianCharges(*a,charges)), wantQ), 1e-13*Largest(wantQ));
+        EXPECT_LE(Worst(rmat_t(pseudo.GaussianField  (*a,field)),   wantV), 1e-13*Largest(wantV));
     }
-    const rmat_t B=e.OverlapWith(c,field), want=T*B;
+    const rmat_t B=pseudo.OverlapWith(c,field), want=T*B;
     ASSERT_EQ(B.columns(), field.size());
     EXPECT_GT(Largest(B), 0.0);
-    EXPECT_LE(Worst(e.OverlapWith(h,field), want), 1e-13*Largest(want));
+    EXPECT_LE(Worst(pseudo.OverlapWith(h,field), want), 1e-13*Largest(want));
 }
 
 TEST(IntegralEngine, PointChargesOutliveTheListAndAreTheNuclearMatrix)
@@ -561,6 +561,47 @@ TEST(IntegralEngine, LibcintsIntegralsAreOursForLongGroupsSPContractionsAndShift
     ExpectSameIntegrals(HarmonicList(Orbitals()).Shifted({0.9,-0.7,0.3}), Cartesian(Fit()).Shifted({-0.2,0.5,0.1}), "shifted lists");
 }
 
+// What a pseudopotential hands over: r² to r⁶ times a Gaussian, harmonics times r², several of them on one centre and exponent, polynomials of mixed degree,
+// and more charges on one centre than libcint takes primitives.
+TEST(IntegralEngine, LibcintsPseudopotentialIntegralsAreOurs)
+{
+    using Math::CartGaussian;
+    const IntegralHandles x=MakeLibCint_Engine(), y=MakeMnD_Engine();
+    std::mt19937 rng(3);
+    std::uniform_real_distribution<double> u(-1.0,1.0);
+    std::vector<CartGaussian>  field;
+    std::vector<CentredCharge> charges;
+    for (const rvec3_t& R : {theA,theC}) for (int n=0;n<4;n++) field.push_back({R, 1.1, Math::MultiplyR2({{{0,0,0},u(rng)}}, n)});
+    std::vector<CartGaussian> projectors;
+    for (const rvec3_t& R : {theB,theC}) for (int l=0;l<=3;l++) for (int n=0;n<2;n++) for (int m=-l;m<=l;m++)
+        projectors.push_back({R, 0.8+0.1*l, Math::MultiplyR2(Math::YlmCartesian(l,m), n)});
+    const CartGaussian mixedDegrees{theB, 0.7, {{{0,0,0},0.4}, {{1,0,0},-0.3}, {{2,0,1},0.9}, {{1,0,0},0.5}}};
+    field.push_back(mixedDegrees);
+    projectors.push_back(mixedDegrees);
+    for (int k=0;k<70;k++) charges.push_back({theA, 0.3+0.05*k, u(rng)});
+    charges.push_back({theC, 2.0, -1.5});
+
+    auto check=[&](const FunctionList& a, const std::string& what)
+    {
+        ExpectSame(rmat_t(x.pseudopotential->GaussianField  (a,field)),   rmat_t(y.pseudopotential->GaussianField  (a,field)),   what+": field");
+        ExpectSame(rmat_t(x.pseudopotential->GaussianCharges(a,charges)), rmat_t(y.pseudopotential->GaussianCharges(a,charges)), what+": charges");
+        ExpectSame(x.pseudopotential->OverlapWith(a,projectors), y.pseudopotential->OverlapWith(a,projectors), what+": projectors");
+    };
+    for (const auto& [name, make] : theLists)
+    {
+        check(make(Orbitals()), name);
+        check(make(Orbitals()).Shifted({0.9,-0.7,0.3}), std::string(name)+", shifted");
+        check(make(Through(4,0.9,{theA,theB})), std::string(name)+", l to 4");
+    }
+    const FunctionList a=Cartesian(Orbitals());
+    EXPECT_EQ(Largest(rmat_t(x.pseudopotential->GaussianField(a,{}))),   0.0) << "no Gaussian, no field";
+    EXPECT_EQ(Largest(rmat_t(x.pseudopotential->GaussianCharges(a,{}))), 0.0);
+    const ScopedWorkerThreads four(4);
+    const rmat_t threaded=x.pseudopotential->OverlapWith(a,projectors);
+    const ScopedWorkerThreads single(1);
+    EXPECT_EQ(Worst(threaded, x.pseudopotential->OverlapWith(a,projectors)), 0.0) << "the same bits at any thread count";
+}
+
 TEST(IntegralEngine, LibcintRefusesWhatItCannotTake)
 {
     const LibCint_Engine e;
@@ -569,6 +610,7 @@ TEST(IntegralEngine, LibcintRefusesWhatItCannotTake)
     EXPECT_THROW(e.Overlap(FunctionList({{theA, rvec_t(65,1.0), rvec_t(65,1.0), 0, {{0,0,0}}, {}, {1.0}}}), p), std::invalid_argument) << "65 primitives";
     EXPECT_THROW(e.Overlap(FunctionList({{theA, {1.0}, {1.0}, 16, {{16,0,0}}, {}, {1.0}}}), p), std::invalid_argument) << "l=16";
     EXPECT_THROW(e.Nuclear(Cartesian(Fit()), p, nullptr), std::invalid_argument);
+    EXPECT_THROW(e.GaussianField(Cartesian(Fit()), {{theA, 1.0, {{{16,0,0},1.0}}}}), std::invalid_argument) << "a field of degree 16";
     EXPECT_EQ(MakeLibCint_Engine().Engines(), (std::map<IntegralGroup,std::string>{{IntegralGroup::OneElectron,"libcint"}, {IntegralGroup::TwoCentre,"libcint"},
-                                               {IntegralGroup::ThreeCentre,"libcint"}, {IntegralGroup::FourCentre,"libcint"}}));
+                                               {IntegralGroup::ThreeCentre,"libcint"}, {IntegralGroup::FourCentre,"libcint"}, {IntegralGroup::Pseudopotential,"libcint"}}));
 }

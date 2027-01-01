@@ -12,7 +12,7 @@
 //      "basis set" a chemist names; it says nothing about how the functions are represented or integrated.
 //   2. Engine       -- HOW the integrals over that basis are computed: MnD (McMurchie-Davidson, our native
 //      code) or LibCint (the external library).  Same functions, same numbers, different machinery -- a cross-check /
-//      performance axis.  (LibCint has no pseudopotential, point-charge and gradient integrals: \c IntegralHandles::Engines says so.)
+//      performance axis.  (LibCint has no point-charge and no gradient integrals: \c IntegralHandles::Engines says so.)
 //   3. Angular      -- the ANGULAR representation of the in-code basis functions: Cartesian Gaussians
 //      ((l+1)(l+2)/2 per LMultiplet, carrying l>0 contaminants) or real Spherical harmonics (2l+1 per LMultiplet).
 //

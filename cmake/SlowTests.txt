@@ -246,6 +246,8 @@ LatticeSeries.TheRResolvedRouteEqualsThePerKRoute_MnO | twin: LatticeSeries.TheR
 LatticeSeries.TheSetBlockedLocalGaussianEqualsThePerFunctionKernel_WaterMolopt | twin not checked
 MOLOPT_H2O.Sph_GeneratedRIJ_LDA_eqExactJAtFixedD | twin: CoulombFitCheck.IsTheErrorAgainstTheFourCentreJ
 MOLOPT_H2O.GeneratedRIJ_LDA_eqExactJAtFixedD | twin: DZVP_H2O.GeneratedRIJ_LDA_eqExactJ
+MOLOPT_H2O.LibCint_GeneratedRIJ_LDA_eqMnD | twin: IntegralEngine.LibcintsPseudopotentialIntegralsAreOurs
+MOLOPT_H2O.LibCint_Sph_GeneratedRIJ_LDA_eqMnD | twin: IntegralEngine.LibcintsPseudopotentialIntegralsAreOurs
 MOLOPT_H2O.HF_MatchesPySCF | twin not checked
 MOLOPT_H2O.Sph_HF_MatchesPySCF | twin not checked
 MOLOPT_Hydroxide.Sph_DeltaFit_LDA_KeepsItsChargeVsPySCF | twin not checked
