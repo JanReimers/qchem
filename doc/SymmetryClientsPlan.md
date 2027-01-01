@@ -519,6 +519,7 @@ Each page: what is wrong, who uses it, the face, the cost, and whether R1 or R2 
 | 1. `SphericalSpinor` | j and l of a κ are plain functions; the class is out of sight | 7 | no | do not touch it |
 | 2. The two rotation classes | three functions make one; the classes are out of sight | 4 | no | R2 uses them as they are |
 | 3. `StructureSymmetry` detects | a crystal or a molecule gives its symmetry in one step; `SpaceGroup` and `PointGroup` are out of sight | about 17 | no; a warning about a CIF file can | it does R1 |
+| 4. Sorting a molecule (proposed 2026-12-31) | `SortingGroup` and `IrrepBlocks` replace `AbelianGroup`, `CharacterTable` and `BuildSALCs`; any point group | 9 | I expect no | it IS R2 |
 
 ### 1. `SphericalSpinor`: not adopted
 
@@ -728,3 +729,94 @@ The check that a grid or a fit has no more symmetry than the structure then comp
    imports files is the GUI, so its owner adds the field.
 
 **Order**: this design, then R2.
+
+### 4. R2: one class sorts a molecule's functions, for any point group
+
+**A proposal, 2026-12-31, no code.**  It is R2 of [SymmetryGroupTheory.md](SymmetryGroupTheory.md) B4, and the last round of the qcSymmetry review.
+
+**What is wrong.**  To cut a molecule's basis into blocks, a caller goes through three public types, in the right order: `AbelianGroup` (which group, on which axes), its `CharacterTable` (eight tables typed in by hand), and `BuildSALCs`
+(the columns).  All three know only the eight groups without degenerate levels.  NH₃ is sorted by a mirror plane and CH₄ by C2v, so their e and t₂ levels fall into different blocks and are equal only to roundoff.
+
+**What the clients do with them today** (production, outside qcSymmetry):
+
+| Client | What it wants | What it takes today |
+|---|---|---|
+| `PG_Cart/Imp/SymmetryAdapt.C` | the blocks of this basis | all three, and the centre of the atoms |
+| `MoleculeSetup.C` | the group's name, axes and irreps, for the report and to check a stated filling; why a stated subgroup is refused; the operations for the mesh | `AbelianGroup` with its table |
+| `BasisMenu.C` | the group's name | `AbelianGroup` with its table |
+| `MoleculeGeometryModel.C` | does the group still hold after a step? | the names of two groups, compared |
+| `SolidSetup.C` | the operations of a stated subgroup on stated axes | the table and `AbelianOpsInFrame` |
+| `InvariantMolecularMesh.C` | the centre of the atoms | `SymPoint`, `Centroid` |
+
+**The end state.**  Two classes in place of three types.
+
+```cpp
+//! The group that sorts a molecule's functions, and the names of its irreps.
+class SortingGroup
+{
+public:
+    static SortingGroup Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol);   // the largest of the eight, as today
+    static Outcome<SortingGroup,std::string> Stated(const StatedGroup&, species, positions, tol);                     // or why it is not a subgroup
+
+    const std::string&          Name()     const;   // "C2v"
+    const std::vector<IrrepName>& Irreps() const;   // "A1", 1 partner; ... all of the group's, in a fixed order, whether or not a basis has them
+    rvec3_t                     AxisZ()    const;
+    rvec3_t                     AxisX()    const;
+    const StructureSymmetryPtr& Symmetry() const;   // its operations, encapsulated: the mesh, and "does it still hold after this step?"
+    IrrepBlocks<double>         Sort(const std::vector<AoLMultiplet>&) const;
+};
+
+//! Functions sorted by irrep: for each irrep, one matrix of columns per partner.  It knows no molecule and no group table.
+template <class T> class IrrepBlocks
+{
+public:
+    explicit IrrepBlocks(const std::vector<mat_t<T>>& M);   // the operations' matrices over the functions: all it is given
+    size_t                         NumBlocks()       const;
+    const std::vector<mat_t<T>>&   Partners(size_t b) const;   // d matrices; column i of each is the same copy
+    const cvec_t&                  Characters(size_t b) const;
+};
+```
+
+A caller then writes
+```cpp
+// before
+auto grp  = BuildAbelianGroup(pts, tol, stated);
+auto salc = BuildSALCs(lMultiplets, grp, Centroid(pts), tol);
+// after
+auto blocks = group.Sort(lMultiplets);
+```
+
+**How it works, without tables.**
+1. The group's multiplication gives one matrix per operation, h × h for h operations.  Every irrep is in them.  A random symmetric matrix is averaged over them: each set of equal eigenvalues is one irrep, and gives its matrices.  This is the
+   step that `IsotypicDecomposition` (+U) already has; both will call one function.
+2. With an irrep's matrices D(g), the sum (d/h) Σ_g D_m1(g)* M(g) takes partner 1 to partner m.  Partner 1's columns come from m = 1, orthonormalised as today; the other partners follow from them, so copy i means the same for all.
+3. The names follow from the characters by the usual rules, on the group's own axes.
+
+For a group with one-dimensional irreps, step 2 is today's formula, so today's runs should get the same columns.
+
+**A crystal can use `IrrepBlocks` as it is.**  At a k point the same step 1 runs on the matrices of the Bloch functions, and no two operations are ever multiplied, so the phases of glides and screws do no harm.
+
+**Tried in Python, not yet in our code:**
+
+| Tried | Result |
+|---|---|
+| names and order of the irreps of 55 groups: C1, Cs, Ci, all axial groups with n = 2 to 8, S4, S6, S8, the cubic and the icosahedral ones | the number of irreps and partners adds up for each; the eight of today come out with today's names in today's order.  I compared the others with the textbook tables from memory |
+| ten molecules' groups and D10h (for a linear molecule), turned to a random orientation, with s, p and Cartesian d functions | the blocks fill the basis; the matrices of the partners agree to 1e-14; different blocks do not mix, to 1e-13 |
+| diamond at Γ, X, L, W and on two lines; half of the operations at each are glides or screws | the same |
+
+**What does not change.**  Runs are sorted by the same eight groups until R3, which puts the partners into the density and the Fock matrix.  R2 gives nothing new to a user.  Saved states and stated occupations keep their irrep names.  `SymmetryAxes` stays for the mesh
+until R5.  No hub changes.
+
+**What it mends on the way.**  A geometry step compares the names of the two largest subgroups.  A run that STATES a smaller subgroup is therefore refused when a step breaks a symmetry that it never imposed.  Asking the run's own group whether it still holds removes that.
+
+**Cost.**  One landing, the full tests.
+- Goes: `CharacterTable.C`, `AbelianGroup.C`, `SALC.C`, 492 lines.  The search for the largest of the eight and its axes moves into `SortingGroup`.
+- Files outside qcSymmetry: the six clients above, two more in qcBasisSet (`SymmetryAdaptedBasisSet.C`, `SymmetryAdapt.C`; lane H's library) and one import in `PG_Cart/Symmetry.C`.  The binding asks for the subgroup's name; its owner changes that call anyway (design 3).
+- `Molecule::Irrep` gets the number of partners, and a key for any group.
+- Numbers: I expect no move.  The proof is that the columns of today's tests are bit for bit the same, checked before the old code goes.
+
+**To decide.**
+1. **Replace the three types now, or build beside them?**  I recommend replacing.  Beside them, the review would close with two ways to sort a molecule, until R8.
+2. **The names** `SortingGroup` and `IrrepBlocks`.
+3. **Groups with a turn but no mirror through it** (C₃, C₃h, T, ...) have pairs of irreps that are each other's complex conjugates.  I recommend one real block for both, twice as large: its levels come in equal pairs.  The other way is complex orbitals for
+   those molecules.  It matters for rare shapes only, such as B(OH)₃, and not before R3.
