@@ -359,8 +359,9 @@ Steps 1-3 touch the files lane S works in, so step 1 starts when lane S's parity
 
 The user, 2026-12-30: *"Solids with DFT do use the 3 center integrals.  And 4 center integrals seem to creep (hybrid Vxc, Crystal package) into solid calculation as well."*
 
-The scope does not change: the lattice code inherits the MnD evaluator (`PG_Cart::Orbital_IBS` is one) and stays so.  Solids are built with the MnD engine and nothing else, and the setup
-says so.  But the faces built now must be able to serve solids later.
+Molecules come first.  Today the lattice code inherits the MnD evaluator (`PG_Cart::Orbital_IBS` is one), and solids are built with the MnD engine and nothing else.  That inheritance
+ends: the user ruled on 2027-01-01 about the lattice sums, *"it should built on the interface, not on any specific engine."*  Collocation is not an engine question and keeps its own kernels.
+But the faces built now must be able to serve solids later.
 
 **Used by solids today** (paths under `src/BasisSet/`)
 
