@@ -295,16 +295,20 @@ int  qcb_current_report(char* out, int outlen);
 //! Drop the accumulated run record (a no-op while a run is open).
 void qcb_clear_report(void);
 
+//! The tolerance (bohr) at which a run detects its symmetry when it states none: RunOptions::symmetryTol, molecules and crystals alike.
+double qcb_default_symmetry_tol(void);
 //! The molecular point group of `nat` points (`species` labels, flat 3N bohr `pos3`) within `tol` bohr: the full Schoenflies
 //! symbol into `symbol`, the abelian subgroup the SCF blocks by into `abelian`.  Returns the group order (0 for C∞v / D∞h),
 //! -1 on failure (`symbol` holds the reason).
 int qcb_point_group(const int* species, int nat, const double* pos3, double tol,
                     char* symbol, int symlen, char* abelian, int ablen);
 //! The space group of a cell (`lattice9`: the three lattice vectors as ROWS, bohr) and a fractional basis (`species`, flat 3N
-//! `frac3`) within `tol`: writes up to `maxops` linear parts W (lattice coordinates, row-major 3x3 each) into `W9` and whether
-//! every tau is 0 into `symmorphic`.  Returns the group order (-1 on failure, the reason in `err`).
-int qcb_space_group(const double* lattice9, const int* species, int nat, const double* frac3, double tol,
-                    double* W9, int maxops, int* symmorphic, char* err, int errlen);
+//! `frac3`) within `tol` bohr.  `moments` (null for none) is 1, -1 or 0 per atom, and the answer is then the group that keeps
+//! every moment: the operations that flip the spin are left out.  Writes the crystal class (Schoenflies) into `symbol` and whether
+//! no operation has a fractional translation into `symmorphic`.  Returns the number of operations (-1 on failure, the reason in
+//! `err`); a cell that is not primitive has the translations inside it among them.
+int qcb_space_group(const double* lattice9, const int* species, int nat, const double* frac3, const int* moments, double tol,
+                    char* symbol, int symlen, int* symmorphic, char* err, int errlen);
 
 // -- crystal FILES and the MATERIALS layers (qchem.CrystalFiles, StructureData's layers; OpenWork §2, ruled 2026-11-09) --------
 
@@ -312,7 +316,9 @@ int qcb_space_group(const double* lattice9, const int* species, int nat, const d
 //! library reads no environment: the caller passes every library it layers over the shipped one, as
 //! `"libraries": [{"layer": "user"|"workspace", "path": P}, ...]` (the GUI resolves ~/.solid2/materials.json itself):
 //!   {"op":"list","libraries":L}                          -> {"materials":[{name, layer: shipped|user|workspace, file, shadowed, entry, lattice_bohr}]}
-//!   {"op":"import","path":P}                             -> {entry, name, warnings, lattice_bohr}   (CIF / POSCAR / extended xyz)
+//!   {"op":"import","path":P,"symmetryToleranceAngstrom":T} -> {entry, name, warnings, lattice_bohr}   (CIF / POSCAR / extended xyz;
+//!                                                          T is optional and changes only the warning about a CIF's stated symmetry)
+//!   {"op":"importOptions"}                               -> {symmetryToleranceAngstrom}   (the library's default)
 //!   {"op":"export","entry":E,"format":F,"name":N}        -> {text}   (F: cif | poscar | xyz)
 //!   {"op":"save","into":{layer,path},"name":N,"entry":E,"replace":B}  -> {path}   (a later layer SHADOWS an earlier one: a list's
 //!                                                          `shadowed` entry is one a later layer's same name hides)
