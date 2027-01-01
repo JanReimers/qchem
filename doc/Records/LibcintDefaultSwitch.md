@@ -144,3 +144,20 @@ The gbasis numbers check the primitive kernels one element at a time. The fast b
 
 Above the l in the last column, only the comparison with libcint checks the values (`IntegralEngine.LibcintsIntegralsAreOursToTheHighestL`, `LibcintsDerivativesAreOursToHighL`). It is a check
 against an independent code all the same, and it runs in every short tier.
+
+**Timings** (2027-01-01, 4 threads, wall seconds; energies agree to every printed digit).  The box was not quiet (lane B was building and testing); the two engines
+alternated, two or three runs each, so read the ratios, not the last digits:
+
+| run | part | ours | libcint |
+|---|---|---|---|
+| TeF6, all-electron LDA/dzvp, exact J | whole run | 50-54 | 37 |
+| SF6, HF/dzvp | SCF | 17-19 | 12-13 |
+| SF6, HF/dzvp | force | 262-300 | 8-11 |
+| CH4, HF/tzvp | force | 2.3-2.5 | 0.2 |
+| CH4, LDA/dzvp, generated fit | force | 7.4-8.2 | 0.16 |
+
+So libcint was faster in every case timed, and for a force by 12 to 50 times.
+
+**A weekly sweep on our engine: a proposal, not built.** Make the default a build setting: `-DQCHEM_MOLECULE_ENGINE=MnD` would set `kMoleculeDefaultEngine` when a separate build directory is
+configured. Nothing can change it while a program runs, and every run report names the engine. Cost, from the logs of 2027-01-01 (when our engine was the default): about 20 minutes of test time
+for the short molecule tests and 40 for the long ones, on one core, plus the build. A few tests that expect the name "libcint" would have to ask for the default's name instead.
