@@ -362,12 +362,16 @@ TEST(DZVP_H2O, DeltaFit_DirectSum_LDA_Anchor_Long)
 // to exact J than the Gaussian A1 fit does (-2.1 mHa, the PySCF A1_coul row).  RE-JUDGED 2026-11-08 (pin 10, lane B): the unstated mesh
 // now climbs to eps (GeometryOptimizationPlan §14): δ-ρ Hartree rides it and misses eps x N at (80, 29), so the pilot raises it to
 // (100, 29), and the energy moves -39.9 μHa, from +30.6 to -9.3 μHa off the exact-J oracle.
+// RE-JUDGED 2027-01-01 (pin 10, lane S; the climb judges the SUM of its two errors, GridSearchCost §11): at (100, 29) the radial 1.0e-5 and the
+// angular 2.3e-5 add up to more than 3e-5, so the mesh is (120, 35): +12.8 μHa, from -9.3 to +3.5 μHa off the exact-J oracle.  A second route
+// agrees: E_H against the exact J at the run's own D (DeltaFit_LDA_eqExactJAtFixedD) goes from -9.5 to +3.1 μHa.
+// Whole runs at stated meshes: this model at (180, 65) is +1.6 μHa off the oracle, exact J on that mesh 0.01, so the old miss was the mesh's.
 TEST(DZVP_H2O, DeltaFit_LDA_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit = Hamiltonian::CoulombFit::Delta}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
-    EXPECT_NEAR(calc->Energy(), -75.8773086479, 1e-6);   // anchor (re-judged 2026-11-08, above)
-    EXPECT_NEAR(calc->Energy(), -75.87729931, 5e-5) << "ORACLE: PySCF, exact J and XC; the gap (-9 μHa) is the mesh's, inside eps x N";
+    EXPECT_NEAR(calc->Energy(), -75.8772958409, 1e-6);   // anchor (re-judged 2027-01-01, above)
+    EXPECT_NEAR(calc->Energy(), -75.87729931, 5e-5) << "ORACLE: PySCF, exact J and XC; the gap (+3.5 μHa) is the mesh's, inside eps x N";
 }
 
 // ...and with the ANALYTIC potential (lane S 2026-11-25, the Q2 arm; coulomb.solver Analytic): ṽ_g = Σ D_kl (kl|δ_g) at the same points,

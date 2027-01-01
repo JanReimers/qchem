@@ -302,13 +302,16 @@ User-mode instructions of a whole serial run, from the counts of section 5b (`~/
   direction to direction near an atom, so the store needs a table per cell and a scratch object through the gather's three callers.
 - Not worth its code.  The rescans are three times larger; whether they can be cut with the same bits is not tried.
 
-## 11. For the user's decision: judge the SUM of the two axes' estimates (replayed 2026-12-31 under the tabulated rules; not built)
-Today each axis must meet the target alone, so a settled mesh may be off by up to twice the target.  The rule replayed: the radial axis is read first, the
+## 11. The climb judges the SUM of the two axes' estimates (replayed 2026-12-31 under the tabulated rules; user 2027-01-01, "Yes, build it")
+**Built** as `ClimbRules::Judge::Sum` (`kBeckeJudge`), the Becke climb's rule; the atom's and the density ball's climbs keep theirs.  The built engine
+reproduces all 66 rows of this replay.  A raise made by the sum alone files the policy row `QuadratureMeshErrorSum`.
+
+Before it, each axis had to meet the target alone, so a settled mesh may be off by up to twice the target.  The rule replayed: the radial axis is read first, the
 angular axis must fit in what it leaves, and where only the sum is over, the axis with the larger estimate is raised.
 
 **How.**  The real climb engine with a measurement patch (never committed), on tables of E_xc at one converged D per system and every ladder rung: 22
 systems, one climb each, no second round.  Error = against the finest mesh of the table (molecules 180/65, plain solids and NaF imposed 140/65, MnO
-imposed 140/53).  Files: `~/Code/qchem6-runs/Q2/stageC/leb/` (`Climb.sum.C`, `climbreplay.C`, `sumreplay.py`, `sumhalf.py`, `tab_*.txt`).  Without
+imposed 120/53).  Files: `~/Code/qchem6-runs/Q2/stageC/leb/` (`Climb.sum.C`, `climbreplay.C`, `sumreplay.py`, `sumhalf.py`, `tab_*.txt`).  Without
 the rule the replay stops where the real runs of section 7 did (H2O multipole, O2, free MnO, Si k222).
 
 **At the default target (1e-5 Ha per atom) 18 of 22 settle on the same mesh.**  The rows that move, cost more, or are over target:
@@ -338,4 +341,36 @@ free, NiO k222.
   1.5e-5 read, 2.0e-5 true; NaF imposed 1.97e-5, 2.05e-5; Al k222 at a tenth 3.5e-7, 4.1e-6), or the radial ladder has ended (I2 at a tenth).
 - The cost is in the climb and the audit; the SCF iterations pay only the final-mesh factor.
 - Points, not seconds.  Imposed MnO at a tenth asked for one rung outside its table, so its cost there is a lower bound.
-- **Not measured:** LiCoO2 k222, UF6, C10H22, the `MeshPilot` geometry test (judged on matrix elements), and how many test anchors would move.
+- **Not measured:** LiCoO2 k222, UF6, C10H22, the `MeshPilot` geometry test (judged on matrix elements).  The test anchors that moved are at the end of this section.
+
+**Which axis to raise** (user 2027-01-01: "We are really doing a 2D search {Nr,L or Nangular} but the cost function is non trivial: 1) error<epsilon and 2)
+minimum N=Nr * Nangular"; and "We don't need a perfect solution here.").  Replayed: raise the axis that removes the most measured error per added ln N,
+or the cheaper one where either alone brings the sum under target, at every raise, beside "the larger estimate".  N/Nmin = the settled mesh over the
+smallest table mesh that meets the target together with every finer one (geometric mean, standard direction counts; known only in hindsight).
+
+| target | over target: before / larger / per cost | N/Nmin: before / larger / per cost | climb points: larger / per cost |
+|---|---|---|---|
+| default | 3 / 2 / 1 | 1.14 / 1.22 / 1.21 | x1.18 / x1.20 |
+| half | 2 / 2 / 2 | 1.20 / 1.27 / 1.27 | x1.08 / x1.05 |
+| a tenth | 4 / 2 / 2 | 1.00 / 1.11 / 1.10 | x1.13 / x1.14 |
+
+A wash, so the simpler rule stands: the larger estimate is raised.  Per cost cures O2 (1.003 x; 140/29 for 100/35, the same size), takes NaF Gamma from 60/35 to 60/29, makes Si k222
+larger (100/41), sends imposed MnO k222 to 120/35, outside its table (not counted as over, error not measured), and moves 7 meshes instead of 4.
+Files: `raisechoice.py`, `raisechoice.patch.py`, `raisechoice.txt` in the same directory.
+
+**In the test suite** (2027-01-01: short tier, panel and periodic, eight long gates, against land204).  Twelve tests moved, and each is a run whose two
+settled estimates added up to more than its target before; no other energy or iteration count changed.  One anchor was missed (water, delta Hartree, LDA) and re-judged.
+
+| system (tests) | mesh before | now | off the reference before | now | target | reference |
+|---|---|---|---|---|---|---|
+| H2O all-electron, delta Hartree, LDA (7), LDA hybrid (1), PBE (1) | 100/29 | 120/35 | -9.3 uHa (LDA) | +3.5 | 30 | PySCF, exact J and XC |
+| MnO k222 imposed (1) | 80/35 | 80/41 | 33.6 uHa | 15.5 | 40 | 120/53 at a fixed D (`tab_MnO_imp_k222.txt`) |
+| Si k222 imposed (1) | 80/41 | 100/47 | -2.4 uHa | **-4.7** | 20 | 140/65, a run on the same rasters |
+| H2O pseudopotential, a target of 0.3 uHa (1) | 100/35 | 100/41 | moved -0.11 uHa | | 0.3 | not measured |
+
+- **Water's miss was the mesh's, not the fit's**: LDA runs at stated meshes sit -9.3 (100/29), +3.5 (120/35), +2.5 (140/65) and +1.6 uHa (180/65) off PySCF, and exact J
+  at 180/65 is 0.01 off.  The run is a near-threshold case: its estimates add up to 32.8 uHa against 30, the replay's table gave 29.6, so the replay called it unmoved.
+- **Si got slightly worse**: its two errors partly cancelled at 80/41.  The rule bounds the error, it does not make each answer better; both are far inside the target.
+- **Cost seen**: the test that re-converges water 19 times for its force (`OnTheDeltaHartree..._Long`) takes 361 SCF iterations where it took 304, and 604 s alone for
+  336 s in the nightly (the box was shared, so the seconds are rough).
+- Files: `~/Code/qchem6-runs/Q2/stageC/h2oconv/`; sweep logs `~/Code/qchem6-runs/sweeps/LastTest.{short,long6,panel,rerun}.lane-s-sumrule.log`.

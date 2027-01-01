@@ -46,6 +46,8 @@ double ClimbChainEstimate(const std::vector<double>& d)
     return std::numeric_limits<double>::infinity();
 }
 
+double ClimbErrorSum(const std::vector<double>& estimates) {return std::accumulate(estimates.begin(), estimates.end(), 0.0);}
+
 double SumRoundoff(double nTerms, double scale)
 {
     return std::sqrt(std::max(nTerms, 1.0))*std::numeric_limits<double>::epsilon()*std::fabs(scale);
@@ -154,6 +156,24 @@ struct Engine
     std::optional<Proposal> lastProposal;              // the MeasuredRate axis's last proposal (the raise it led to)
 
     std::string Name(const ClimbPoint& p) const {return client.Name(p);}
+    bool JudgesTheSum() const {return rules.judge==ClimbRules::Judge::Sum;}
+    //! The order the axes are read in.  Under Judge::Sum the axes with one reference come first: an axis that looks past decides how far to
+    //! look from what the others leave of the target.
+    std::vector<size_t> ReadingOrder(const std::vector<size_t>& active) const
+    {
+        std::vector<size_t> order=active;
+        if (JudgesTheSum()) std::stable_partition(order.begin(), order.end(), [&](size_t a){return axes[a].model!=ClimbTailModel::ChainLookPast;});
+        return order;
+    }
+    //! What \a step was judged against, as the why texts spell it.
+    std::string Allowed(const ClimbStep& step) const
+    {
+        std::ostringstream os;
+        os<<std::scientific<<std::setprecision(2);
+        if (step.allowance==rules.target) os<<"the target "<<rules.target;
+        else os<<"the "<<step.allowance<<" the other axis's estimate leaves of the target "<<rules.target;
+        return os.str();
+    }
     const std::function<void(const ClimbStep&)>* onStep=nullptr;
     void Record(const ClimbStep& step) {out.steps.push_back(step); if (onStep && *onStep) (*onStep)(out.steps.back());}
 
@@ -214,7 +234,7 @@ struct Engine
         os<<std::scientific<<std::setprecision(2)<<"the "<<axis.name<<" axis's chain of looks past "<<Name(cur)<<" is open at "<<Name(last)
           <<(stoppedBy ? " ("+stoppedBy->account+")" : std::string(" (the ladder's end)"))<<": it cannot look past "<<Name(last)
           <<", no ratio converged (the tail is OPEN), so "<<Name(cur)<<" is UNAUDITED -- its error is at least the measured sum "<<sum
-          <<" (under the target "<<rules.target<<"), and a raise could not certify either";
+          <<" (under "<<Allowed(step)<<"), and a raise could not certify either";
         return os.str();
     }
 
@@ -229,12 +249,12 @@ struct Engine
         if (!left) return std::nullopt;
         const double maxd=*std::max_element(chain.begin(), chain.end());
         const double bound=Sum(chain)+double(*left)*maxd;
-        if (!(bound<=rules.target)) return std::nullopt;
+        if (!(bound<=step.allowance)) return std::nullopt;
         step.earlyBound=bound;
         step.rungsLeft=*left;
         std::ostringstream os;
         os<<std::scientific<<std::setprecision(2)<<"the measured sum "<<Sum(chain)<<" + "<<*left<<" rung(s) left x the largest measured difference "
-          <<maxd<<" = "<<bound<<" stays under the target "<<rules.target<<" (assumed: no unmeasured rung jumps by more than that; user ruling 2026-12-13)";
+          <<maxd<<" = "<<bound<<" stays under "<<Allowed(step)<<" (assumed: no unmeasured rung jumps by more than that; user ruling 2026-12-13)";
         if (rules.earlyBound==ClimbRules::EarlyBound::Unaudited)
         {
             step.openAtEnd=true; step.measuredSum=Sum(chain); step.openLast=last; step.openFrom=rules.round;
@@ -263,11 +283,16 @@ struct Engine
             std::vector<std::optional<ClimbPoint>> up(axes.size());
             int worstAxis=-1; double worst=0.0;
             std::string ended;   // an axis that cannot be audited: it blocks Settled -- but the OTHER axes still climb
-            for (size_t a : active)
+            std::vector<double> estimates(axes.size(), 0.0);   // each audited axis's estimate at this point
+            std::vector<char> audited(axes.size(), 0);         // the axes that gave one (an unaudited axis's share of the sum is unknown)
+            for (size_t a : ReadingOrder(active))
             {
                 const ClimbAxis& axis=axes[a];
+                const double spent = JudgesTheSum() ? ClimbErrorSum(estimates) : 0.0;
                 ClimbStep step;
                 step.rung=cur; step.axis=a; step.axisName=axis.name; step.model=axis.model; step.round=rules.round;
+                step.spent=spent;
+                step.allowance = spent<=rules.target ? rules.target-spent : rules.target;   // spent over the target: that axis is raised whatever this one reads
                 const bool seeded = seed && seed->axis==a && cur==start && readings[a].empty() && axis.model==ClimbTailModel::MeasuredRate;
                 double d=0.0, est=0.0;
                 if (seeded)
@@ -320,7 +345,7 @@ struct Engine
                         if (axis.model==ClimbTailModel::ChainLookPast)
                         {
                             const bool withoutAConvergingRatio = !dBelow || d>=*dBelow;
-                            if (withoutAConvergingRatio && est<=rules.target)
+                            if (withoutAConvergingRatio && est<=step.allowance)
                                 if (const ClimbStep* p=CarriedFor(a, cur, *up[a]))
                                 {   // the previous round's other difference on this pair, re-formed with this round's d1
                                     if (p->openAtEnd)
@@ -330,7 +355,7 @@ struct Engine
                                         // ends OPEN again (rule (A)) with no look-past reference built.  A sum over the target looks past as before.
                                         double sum=d+(p->beyond ? p->beyondDelivered : 0.0);
                                         for (const auto& f : p->further) sum+=f.delivered;
-                                        if (sum<=rules.target)
+                                        if (sum<=step.allowance)
                                         {
                                             step.carried=true;
                                             if (p->beyond) {step.beyond=p->beyond; step.beyondDelivered=p->beyondDelivered; step.beyondAtRoundoff=p->beyondAtRoundoff;
@@ -342,7 +367,7 @@ struct Engine
                                             std::ostringstream os;
                                             os<<std::scientific<<std::setprecision(2)<<"the "<<axis.name<<" axis's chain of looks past "<<Name(cur)<<" is open at "
                                               <<Name(p->openLast)<<" ("<<p->openAt<<"): the open chain carried from round "<<p->openFrom<<" (no rung past it, "
-                                              <<"measured then), with this round's d1 "<<d<<", measured sum "<<sum<<" under the target "<<rules.target<<" -- "
+                                              <<"measured then), with this round's d1 "<<d<<", measured sum "<<sum<<" under "<<Allowed(step)<<" -- "
                                               <<Name(cur)<<" is UNAUDITED, and no look-past reference is built";
                                             ended=os.str();
                                             Record(step);
@@ -370,10 +395,10 @@ struct Engine
                                 }
                             // the axis would settle on a lower bound: it measures one rung past -- unless the early bound already holds
                             std::optional<bool> early;
-                            if (withoutAConvergingRatio && !step.carried && est<=rules.target) early=EarlyStop(step, axis, cur, *up[a], {d}, a, ended);
+                            if (withoutAConvergingRatio && !step.carried && est<=step.allowance) early=EarlyStop(step, axis, cur, *up[a], {d}, a, ended);
                             if (early && *early) { Record(step); continue; }   // Unaudited: the axis ends OPEN
                             if (early) est=step.tailEstimate;                  // Settles: the bound is the tail estimate
-                            if (withoutAConvergingRatio && !step.carried && est<=rules.target && !early)
+                            if (withoutAConvergingRatio && !step.carried && est<=step.allowance && !early)
                             {
                                 const auto past=Above(*up[a], a, step.skips);
                                 if (!past)
@@ -395,7 +420,7 @@ struct Engine
                                 // not a divergent tail, so look one more rung past (ClimbChainEstimate).
                                 ClimbPoint last=*past;
                                 std::optional<ClimbRungMissing> stoppedBy;   // the chain ran out on a point that cannot be built
-                                while (!std::isfinite(est) && Sum(Chain(d, step))<=rules.target)
+                                while (!std::isfinite(est) && Sum(Chain(d, step))<=step.allowance)
                                 {
                                     if (const auto stop=EarlyStop(step, axis, cur, last, Chain(d, step), a, ended); stop)
                                     {
@@ -422,7 +447,7 @@ struct Engine
                                 if (!std::isfinite(est))
                                 {
                                     const double sum=Sum(Chain(d, step));
-                                    if (sum<=rules.target)
+                                    if (sum<=step.allowance)
                                     {
                                         ended=OpenAtEnd(step, axis, cur, last, sum, stoppedBy, a);
                                         Record(step);
@@ -434,10 +459,21 @@ struct Engine
                     }
                 }
                 step.tailEstimate=est;
-                step.over=est>rules.target;
+                step.over=est>step.allowance;
+                estimates[a]=est; audited[a]=1;
                 if (axis.model==ClimbTailModel::MeasuredRate && (step.over || step.seeded)) {out.lastOver=cur[a]; out.lastOverMiss=est;}
                 Record(step);
                 if (step.over && est>worst) { worst=est; worstAxis=int(a); }
+            }
+            const bool everyAxisAudited=std::ranges::all_of(active, [&](size_t a){return audited[a]!=0;});
+            out.errorSum = everyAxisAudited ? std::optional<double>(ClimbErrorSum(estimates)) : std::nullopt;
+            const bool onlyTheSumIsOver = worstAxis>=0 && worst<=rules.target;   // each axis meets the target alone (Judge::Sum only)
+            if (onlyTheSumIsOver)
+            {   // the axis that carries most of the error is raised; a stated one is not the climb's to raise
+                int raise=-1;
+                for (size_t a : active) if (up[a] && !axes[a].stated && (raise<0 || estimates[a]>estimates[size_t(raise)])) raise=int(a);
+                if (raise>=0) worstAxis=raise;
+                out.sumOver.push_back({cur, size_t(worstAxis), estimates, !axes[size_t(worstAxis)].stated});
             }
             if (worstAxis<0)
             {
@@ -520,6 +556,7 @@ std::string NameOf(ClimbResult::End e)
 report::json ClimbStepRecord(const ClimbStep& s, const std::function<std::string(const ClimbPoint&)>& name)
 {
     report::json r={{"model", NameOf(s.model)}, {"roundoff", s.roundoff}, {"openAtEnd", s.openAtEnd}, {"measuredSum", s.measuredSum},
+                    {"allowance", s.allowance}, {"spent", s.spent},
                     {"carried", s.carried}, {"ratio", s.ratio}, {"below", s.below}, {"seeded", s.seeded}};
     if (s.model==ClimbTailModel::MeasuredRate) {r["rate"]=s.rate; r["atRoundoff"]=s.atRoundoff;}
     if (s.earlyBound>0.0) {r["earlyBound"]=s.earlyBound; r["rungsLeft"]=s.rungsLeft;}
@@ -540,6 +577,13 @@ ClimbResult Climb(ClimbClient& client, const ClimbPoint& start, const ClimbRules
     const std::vector<ClimbAxis>& axes=client.Axes();
     if (axes.empty() || start.size()!=axes.size())
         throw std::invalid_argument("Climb: the start point has "+std::to_string(start.size())+" coordinates for "+std::to_string(axes.size())+" axes");
+    if (rules.judge==ClimbRules::Judge::Sum)
+    {
+        if (rules.stop!=ClimbRules::Stop::Joint) throw std::invalid_argument("Climb: the sum of the axes' errors is judged at ONE point, so it needs the Joint stop");
+        for (const auto& a : axes)
+            if (a.model==ClimbTailModel::MeasuredRate)
+                throw std::invalid_argument("Climb: a MeasuredRate axis proposes for the whole target, so it cannot share one with another axis");
+    }
     for (const auto& a : axes)
         if (a.model==ClimbTailModel::MeasuredRate && !(rules.rateMargin>1.0 && rules.rateMargin<=2.0 && rules.rateMinStep>1.0))
             throw std::invalid_argument("Climb: a MeasuredRate axis needs rateMargin in (1, 2] (never more than one doubling past the need) "

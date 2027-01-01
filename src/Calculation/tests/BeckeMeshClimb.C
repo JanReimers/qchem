@@ -12,6 +12,7 @@
 #include <utility>
 import qchem.BeckeMeshClimb;
 import qchem.Reporting;   // report::json: the step record's audit key
+import qchem.Policy;      // policy::Rows: the QuadratureMeshErrorSum row
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
 
 using namespace qchem;
@@ -55,6 +56,14 @@ BeckeMeshClimb ClimbOn(const MeshParams& start, double target, const qcMesh::Bec
     return ClimbBeckeMesh(start, target, cal, d, maxRaises, ruleOn, before, {}, 0, ClimbRules::EarlyBound::Off);
 }
 using End=ClimbResult::End;
+
+//! The climb's first step on \a axis (the radial axis is read first: the sum rule judges the angular one on what it leaves).
+template <class C>
+auto& First(C& climb, const std::string& axis)
+{
+    for (auto& s : climb.result.steps) if (s.axisName==axis) return s;
+    throw std::logic_error("no "+axis+" step");
+}
 }
 
 TEST(BeckeMeshClimb, TheTailEstimateIsTheGeometricTailAndFallsBackToTheDifference)
@@ -84,7 +93,37 @@ TEST(BeckeMeshClimb, ItStopsWhereBothAxesEstimatesMeetTheTarget)
     EXPECT_LE(m.Rad(R.Stop().nRadial), target/(1.0-m.g));
     EXPECT_EQ(R.result.raises, AngIndex(R.Stop().angularDegree)+RadIndex(R.Stop().nRadial)) << "every raise is one rung on one axis";
     EXPECT_EQ(R.result.steps.size(), size_t(2*(R.result.raises+1))) << "two audits per rung visited, each axis against its rung above";
-    for (const auto& s : R.result.steps) EXPECT_EQ(s.over, s.tailEstimate>target);
+    for (const auto& s : R.result.steps) EXPECT_EQ(s.over, s.tailEstimate>s.allowance);
+    ASSERT_TRUE(R.result.errorSum);
+    EXPECT_LE(*R.result.errorSum, target) << "the two errors together (Judge::Sum)";
+}
+
+//! THE SUM RULE IS THE BECKE CLIMB'S DEFAULT, and it files itself: both errors planted under the target, their sum over it.  The policy row
+//! names the two errors, the sum, the target and the axis raised; a climb that settles on the sum without a raise files nothing.
+TEST(BeckeMeshClimb, TheSumOfTheTwoErrorsIsJudgedAndTheRaiseIsFiledUnderPolicy)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const Model m{.A=8e-6, .f=0.01, .B=6e-6, .g=0.01};   // the angular error is the larger
+    const auto dist=[&](const MeshParams& a, const MeshParams& b)
+        {return a.nRadial==b.nRadial ? std::fabs(m.Ang(a.angularDegree)-m.Ang(b.angularDegree)) : std::fabs(m.Rad(a.nRadial)-m.Rad(b.nRadial));};
+    const auto name=[](const MeshParams& p){return std::to_string(p.nRadial)+"/"+std::to_string(p.angularDegree);};
+    const auto rows=[&](double target, bool stated)
+    {
+        report::Begin("sum rule");
+        const BeckeMeshClimb R=ClimbOn(Rung(40,29), target, cal, dist, 0);
+        R.ReportErrorSum(target, stated, name);
+        auto r=policy::Rows(report::CurrentRunReport(), "QuadratureMeshErrorSum");
+        report::End();
+        return std::pair(name(R.Stop()), r);
+    };
+    const auto [stop, filed]=rows(1e-5, false);
+    EXPECT_EQ(stop, "40/35");
+    ASSERT_EQ(filed.size(), 1u);
+    EXPECT_NE(filed[0].dump().find("the angular axis is raised from 40/29"), std::string::npos) << filed[0].dump();
+    EXPECT_TRUE(rows(2e-5, false).second.empty()) << "the sum meets the target: nothing to decide";
+    const auto asStated=rows(1e-5, true).second;
+    ASSERT_EQ(asStated.size(), 1u);
+    EXPECT_NE(asStated[0].dump().find("never raised"), std::string::npos) << asStated[0].dump();
 }
 
 TEST(BeckeMeshClimb, TheAngularAxisLooksOneRungPastAFirstMeasurementTheRadialStillUnderReads)
@@ -101,9 +140,9 @@ TEST(BeckeMeshClimb, TheAngularAxisLooksOneRungPastAFirstMeasurementTheRadialSti
         EXPECT_EQ(R.result.raises, 1) << "one angular raise";
         EXPECT_LE(m.Error(R.Stop()), target) << "the angular tail is read whole";
         ASSERT_FALSE(R.result.steps.empty());
-        EXPECT_EQ(R.result.steps[0].axisName, "angular");
-        EXPECT_TRUE(R.result.steps[0].beyond.has_value()) << "the first angular measurement looked one rung past";
-        EXPECT_TRUE(R.result.steps[0].over);
+        EXPECT_EQ(First(R, "angular").axisName, "angular");
+        EXPECT_TRUE(First(R, "angular").beyond.has_value()) << "the first angular measurement looked one rung past";
+        EXPECT_TRUE(First(R, "angular").over);
     }
     {   // radial: the same shape on the radial axis still stops (the known, bounded under-read)
         const Model m{.A=1e-12, .f=0.1, .B=1.5e-5, .g=0.4};
@@ -127,7 +166,7 @@ TEST(BeckeMeshClimb, APlateauThenAJumpDoesNotSettleOnThePlateau)
     auto err=[&](const MeshParams& m){return ang.at(m.angularDegree)+1e-9*std::pow(0.1, RadIndex(m.nRadial));};
     const auto R=ClimbOn(Rung(100,47), target, cal, [&](const MeshParams& a, const MeshParams& b){return std::fabs(err(a)-err(b));}, 0);
     ASSERT_FALSE(R.result.steps.empty());
-    EXPECT_LT(R.result.steps[0].delivered, target) << "the trap: L47 against L53 reads under the target";
+    EXPECT_LT(First(R, "angular").delivered, target) << "the trap: L47 against L53 reads under the target";
     EXPECT_GT(R.Stop().angularDegree, 47) << "the climb does not settle on the plateau's first rung";
     EXPECT_EQ(R.result.end, End::Settled) << R.result.why;
     EXPECT_LE(err(R.Stop()), target) << "where it settles meets the target (the old rule settled at L47: 3.1e-5)";
@@ -167,7 +206,7 @@ TEST(BeckeMeshClimb, ARatioAboveOneAcrossARuleFamilySwitchLooksFurtherWhileTheMe
     ASSERT_EQ(R.result.end, End::Settled) << R.result.why;
     EXPECT_EQ(R.Stop().angularDegree, 29) << "the entry rung, 10x under the target, is kept";
     ASSERT_FALSE(R.result.steps.empty());
-    const auto& s=R.result.steps.front();
+    const auto& s=First(R, "angular");
     ASSERT_EQ(s.axisName, "angular");
     EXPECT_GT(s.ratio, 1.0) << "the family switch: r = d2/d1 >= 1";
     ASSERT_EQ(s.further.size(), 1u) << "one more rung past, L41 -> L47";
@@ -196,7 +235,7 @@ TEST(BeckeMeshClimb, AnOpenChainWithNoRungFurtherEndsUnauditedWithoutARaise)
     };
     const auto R=ClimbOn(Rung(40,29), target, cal, dist, 0, stopsAt41);
     ASSERT_FALSE(R.result.steps.empty());
-    const auto& s=R.result.steps.front();
+    const auto& s=First(R, "angular");
     EXPECT_TRUE(s.further.empty()) << "L47 cannot be built: nothing further measured";
     EXPECT_TRUE(s.openAtEnd);
     EXPECT_FALSE(s.over);
@@ -232,7 +271,7 @@ TEST(BeckeMeshClimb, AnOpenChainAtTheLaddersEndUnderTheTargetStaysAtItsRung)
     EXPECT_NE(R.result.why.find("the ladder's end"), std::string::npos) << R.result.why;
     EXPECT_FALSE(R.missingRule.has_value());
     ASSERT_FALSE(R.result.steps.empty());
-    const auto& s=R.result.steps.front();
+    const auto& s=First(R, "angular");
     ASSERT_EQ(s.axisName, "angular");
     EXPECT_TRUE(s.openAtEnd);
     EXPECT_EQ(s.further.size(), 1u) << "L77 -> L89 measured, then nothing past L89";
@@ -259,10 +298,10 @@ TEST(BeckeMeshClimb, ALookPastAtRoundoffSeesNoChangeAndSettles)
     EXPECT_EQ(R.result.end, End::Settled) << R.result.why;
     EXPECT_EQ(R.result.raises, 0) << "nothing above roundoff, nothing to raise";
     ASSERT_FALSE(R.result.steps.empty());
-    ASSERT_TRUE(R.result.steps[0].beyond.has_value()) << "the first angular difference still looks one rung past";
-    EXPECT_GT(R.result.steps[0].ratio, 1.0) << "the noise ratio the old rule read as a divergent tail";
-    EXPECT_TRUE(R.result.steps[0].beyondAtRoundoff);
-    EXPECT_DOUBLE_EQ(R.result.steps[0].tailEstimate, R.result.steps[0].delivered+R.result.steps[0].beyondDelivered);
+    ASSERT_TRUE(First(R, "angular").beyond.has_value()) << "the first angular difference still looks one rung past";
+    EXPECT_GT(First(R, "angular").ratio, 1.0) << "the noise ratio the old rule read as a divergent tail";
+    EXPECT_TRUE(First(R, "angular").beyondAtRoundoff);
+    EXPECT_DOUBLE_EQ(First(R, "angular").tailEstimate, First(R, "angular").delivered+First(R, "angular").beyondDelivered);
     // the same differences with no roundoff stated: the ratio is believed and no tail converges.  The chain runs to the ladder's end with its
     // sum far under the target, so the axis ends UNAUDITED there (ruling (A)): the roundoff is what lets it SETTLE instead
     const auto unstated=ClimbOn(Rung(80,29), 1e-5, cal, [&](const MeshParams& a, const MeshParams& b){return dist(a,b).delivered;}, 0);
@@ -320,9 +359,9 @@ TEST(BeckeMeshClimb, OneAxisAloneWouldStopEarlyBothAxesDoNot)
     const auto R=ClimbOn(Rung(40,53), 1e-5, cal, [&](const MeshParams& a, const MeshParams& b){return m.Distance(a,b);}, 0);
     ASSERT_EQ(R.result.end, End::Settled);
     ASSERT_GE(R.result.steps.size(), 2u);
-    EXPECT_EQ(R.result.steps[0].axisName, "angular");
-    EXPECT_FALSE(R.result.steps[0].over) << "the angular audit alone would accept the starting rung";
-    EXPECT_TRUE(R.result.steps[1].over) << "the radial audit refuses it";
+    EXPECT_EQ(First(R, "angular").axisName, "angular");
+    EXPECT_FALSE(First(R, "angular").over) << "the angular audit alone would accept the starting rung";
+    EXPECT_TRUE(First(R, "radial").over) << "the radial audit refuses it";
     EXPECT_GT(R.Stop().nRadial, 40);
     EXPECT_LE(m.Error(R.Stop()), 1e-5);
 }
@@ -437,7 +476,7 @@ TEST(BeckeMeshClimb, AConfirmingRoundCarriesTheRatioRoundZeroMeasuredOnTheSamePa
     ASSERT_EQ(R1.result.end, End::Settled) << R1.result.why;
     EXPECT_EQ(R1.result.raises, 0);
     ASSERT_FALSE(R1.result.steps.empty());
-    const auto& s=R1.result.steps.front();
+    const auto& s=First(R1, "angular");
     ASSERT_EQ(s.axisName, "angular");
     EXPECT_TRUE(s.carried);
     EXPECT_FALSE(s.beyond.has_value()) << "the carried difference is the one below, not a look past";
@@ -464,20 +503,20 @@ TEST(BeckeMeshClimb, ACarriedRatioTheNewDifferenceLeftIsNotUsedACarriedLookPastI
     const auto R0=ClimbOn(Rung(40,41), target, cal, dist, 0);
     ASSERT_EQ(R0.result.end, End::Settled) << R0.result.why;
     ASSERT_EQ(R0.Stop().angularDegree, 41);
-    ASSERT_TRUE(R0.result.steps.front().beyond.has_value()) << "round 0 looked past";
+    ASSERT_TRUE(First(R0, "angular").beyond.has_value()) << "round 0 looked past";
     calls.clear();
     const auto R1=ClimbOn(R0.Stop(), target, cal, dist, 1, {}, &R0);
     ASSERT_EQ(R1.result.end, End::Settled) << R1.result.why;
-    EXPECT_TRUE(R1.result.steps.front().carried);
+    EXPECT_TRUE(First(R1, "angular").carried);
     EXPECT_EQ(calls[std::make_pair(47,53)], 0) << "the look-past pair is carried, not measured again";
     EXPECT_EQ(calls[std::make_pair(41,47)], 1);
     // A carried difference the new d1 has left: a carried difference below that is SMALLER than d1 (r >= 1) forms no ratio.
     BeckeMeshClimb left=R0;
-    left.result.steps.front().beyond.reset(); left.result.steps.front().below=1e-7;
+    First(left, "angular").beyond.reset(); First(left, "angular").below=1e-7;
     calls.clear();
     const auto R2=ClimbOn(R0.Stop(), target, cal, dist, 1, {}, &left);
-    EXPECT_FALSE(R2.result.steps.front().carried) << "r = d1/below >= 1: the carry is refused";
-    EXPECT_TRUE(R2.result.steps.front().beyond.has_value()) << "so the axis looks past, measured";
+    EXPECT_FALSE(First(R2, "angular").carried) << "r = d1/below >= 1: the carry is refused";
+    EXPECT_TRUE(First(R2, "angular").beyond.has_value()) << "so the axis looks past, measured";
     EXPECT_EQ(calls[std::make_pair(47,53)], 1);
 }
 
@@ -506,7 +545,7 @@ TEST(BeckeMeshClimb, ALookPastWhoseReferenceTheMachineCannotAffordEndsTheChainOp
     EXPECT_EQ(R.result.raises, 0);
     EXPECT_EQ(R.Stop().angularDegree, 53);
     ASSERT_FALSE(R.result.steps.empty());
-    const auto& s=R.result.steps.front();
+    const auto& s=First(R, "angular");
     ASSERT_EQ(s.axisName, "angular");
     EXPECT_TRUE(s.openAtEnd) << "rule (A) at its shortest: the chain is d1 alone";
     EXPECT_DOUBLE_EQ(s.measuredSum, 1.84e-7);
@@ -540,13 +579,13 @@ TEST(BeckeMeshClimb, AConfirmingRoundCarriesAnOpenChainAndBuildsNoLookPastRefere
     };
     const BeckeMeshClimb R0=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, distOf(1.84e-7, nullptr), 0, {}, nullptr, {}, 0, ClimbRules::EarlyBound::Off);
     ASSERT_EQ(R0.result.end, End::AxisEnd);
-    ASSERT_TRUE(R0.result.steps.front().openAtEnd);
+    ASSERT_TRUE(First(R0, "angular").openAtEnd);
     std::set<int> built;
     const BeckeMeshClimb R1=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, distOf(1.848e-7, &built), 1, {}, &R0, {}, 1, ClimbRules::EarlyBound::Off);
     EXPECT_EQ(R1.result.end, End::AxisEnd);
     EXPECT_EQ(R1.result.raises, 0);
     ASSERT_FALSE(R1.result.steps.empty());
-    const auto& s=R1.result.steps.front();
+    const auto& s=First(R1, "angular");
     EXPECT_TRUE(s.carried);
     EXPECT_TRUE(s.openAtEnd);
     EXPECT_EQ(s.openFrom, 0);
@@ -556,7 +595,7 @@ TEST(BeckeMeshClimb, AConfirmingRoundCarriesAnOpenChainAndBuildsNoLookPastRefere
     EXPECT_NE(R1.result.why.find("open chain carried from round 0"), std::string::npos) << R1.result.why;
     // d1 over the target with the carried sum: not carried, the axis is judged as a first measurement (over: raised once at a cap of 1)
     const BeckeMeshClimb over=ClimbBeckeMesh(Rung(100,53), 1e-7, cal, distOf(1.5e-7, nullptr), 1, {}, &R0, {}, 1, ClimbRules::EarlyBound::Off);
-    EXPECT_FALSE(over.result.steps.front().carried);
+    EXPECT_FALSE(First(over, "angular").carried);
     EXPECT_EQ(over.result.end, End::RaiseCap);
 }
 
@@ -590,7 +629,7 @@ TEST(BeckeMeshClimb, EarlyBoundALiCoO2ShapedChainStopsAtL65WithNoLookPastBuilt)
     EXPECT_EQ(built.count(77), 0u) << "no L77 reference";
     EXPECT_EQ(built.count(89), 0u) << "no L89 reference";
     ASSERT_FALSE(R.result.steps.empty());
-    const auto& s=R.result.steps.front();
+    const auto& s=First(R, "angular");
     ASSERT_EQ(s.axisName, "angular");
     EXPECT_EQ(s.rungsLeft, 2);
     EXPECT_NEAR(s.earlyBound, 3.0*1.84e-7, 1e-12);
@@ -610,9 +649,9 @@ TEST(BeckeMeshClimb, EarlyBoundASettledByBoundStepReadsApartFromASettledByRatioO
     const BeckeMeshClimb Rr=ClimbBeckeMesh(Rung(100,53), 2e-5, cal, FromTable(ratio), 0);
     ASSERT_EQ(B.result.end, End::Settled);
     ASSERT_EQ(Rr.result.end, End::Settled) << Rr.result.why;
-    EXPECT_EQ(ClimbStepRecord(B.result.steps.front(), {})["audit"], "earlyBound");
-    EXPECT_EQ(ClimbStepRecord(Rr.result.steps.front(), {})["audit"], "lookPast") << "settled on a measured ratio";
-    EXPECT_FALSE(ClimbStepRecord(Rr.result.steps.front(), {}).contains("earlyBound"));
+    EXPECT_EQ(ClimbStepRecord(First(B, "angular"), {})["audit"], "earlyBound");
+    EXPECT_EQ(ClimbStepRecord(First(Rr, "angular"), {})["audit"], "lookPast") << "settled on a measured ratio";
+    EXPECT_FALSE(ClimbStepRecord(First(Rr, "angular"), {}).contains("earlyBound"));
 }
 
 //! NaF PBE-SHAPED (the plateau then jump, lane S 2026-12-03): L47 vs L53 reads 1.45e-5 under the 2e-5 target, but 1.45e-5 + 3 rungs x
@@ -624,8 +663,8 @@ TEST(BeckeMeshClimb, EarlyBoundANaFPlateauStillLooksPast)
     std::set<int> built;
     const BeckeMeshClimb R=ClimbBeckeMesh(Rung(100,47), 2e-5, cal, FromTable(ang, &built), 0);
     ASSERT_FALSE(R.result.steps.empty());
-    EXPECT_DOUBLE_EQ(R.result.steps.front().earlyBound, 0.0) << "the bound does not hold";
-    EXPECT_TRUE(R.result.steps.front().beyond.has_value()) << "it looked past";
+    EXPECT_DOUBLE_EQ(First(R, "angular").earlyBound, 0.0) << "the bound does not hold";
+    EXPECT_TRUE(First(R, "angular").beyond.has_value()) << "it looked past";
     EXPECT_GT(R.Stop().angularDegree, 47) << "not settled on the plateau";
     EXPECT_LE(ang.at(R.Stop().angularDegree), 2e-5) << "where it stops meets the target, measured against L65";
     EXPECT_EQ(R.result.end, End::Settled) << R.result.why;
@@ -639,6 +678,6 @@ TEST(BeckeMeshClimb, EarlyBoundAGrowingDifferenceFailsTheBound)
     const std::map<int,double> ang={{29,1e-3},{35,5e-4},{41,3.06e-5},{47,2.6e-5},{53,1.6e-5},{65,2e-6},{77,2e-7},{89,2e-8}};
     const BeckeMeshClimb R=ClimbBeckeMesh(Rung(100,41), 2e-5, cal, FromTable(ang), 0);
     ASSERT_FALSE(R.result.steps.empty());
-    EXPECT_DOUBLE_EQ(R.result.steps.front().earlyBound, 0.0);
-    EXPECT_TRUE(R.result.steps.front().beyond.has_value()) << "the growth (d2 1.0e-5 > d1 4.6e-6) is measured, not assumed away";
+    EXPECT_DOUBLE_EQ(First(R, "angular").earlyBound, 0.0);
+    EXPECT_TRUE(First(R, "angular").beyond.has_value()) << "the growth (d2 1.0e-5 > d1 4.6e-6) is measured, not assumed away";
 }
