@@ -1072,21 +1072,22 @@ namespace qchem::BasisSet {
 
 ### qchem.BasisSet.IrrepFoldRecord   (src/BasisSet/IrrepFoldRecord.C)   re-exported by qchem.BasisSet.Orbital_DFT_IBS
 export import qchem.Types;
+export import qchem.Symmetry.IrrepColumns;
 export import qchem.BasisSet.KFoldable;
 export import qchem.BasisSet.PairWeights;
 namespace qchem::BasisSet {
     class IrrepFoldTransform {
     public:
         static IrrepFoldTransform Bloch(const KFoldable& phases);
-        static IrrepFoldTransform SALC (const rmat_t& O);
+        static IrrepFoldTransform SALC (const Symmetry::IrrepColumns<double>& columns);
         const KFoldable& Bloch() const;
-        const rmat_t& SALC() const;
+        const Symmetry::IrrepColumns<double>& SALC() const;
         std::unique_ptr<PairWeights> Weights(const hmat_t<double>& D) const;
         std::unique_ptr<PairWeights> Weights(const hmat_t<dcmplx>& D) const;
     private:
         template <class T> std::unique_ptr<PairWeights> WeightsOf(const hmat_t<T>& D) const;
         const KFoldable* itsBloch=nullptr;
-        const rmat_t* itsSALC =nullptr;
+        const Symmetry::IrrepColumns<double>* itsSALC=nullptr;
     };
     class IrrepFold {
     public:
@@ -1201,6 +1202,7 @@ namespace qchem {
 
 ### qchem.BasisSet.PairWeights   (src/BasisSet/PairWeights.C)   re-exported by qchem.BasisSet.Orbital_1E_IBS, qchem.BasisSet, qchem.BasisSet.Orbital_DFT_IBS
 export import qchem.Types;
+export import qchem.Symmetry.IrrepColumns;
 export import qchem.BasisSet.KFoldable;
 namespace qchem::BasisSet {
     class FoldBorrower;
@@ -1255,7 +1257,7 @@ namespace qchem::BasisSet {
     };
     class SALCPairWeights : public PairWeights {
     public:
-        SALCPairWeights(const hmat_t<double>& D, const rmat_t& O);
+        SALCPairWeights(const hmat_t<double>& D, const Symmetry::IrrepColumns<double>& columns);
         size_t NumFunctions() const override;
         void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override;
         void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const override;

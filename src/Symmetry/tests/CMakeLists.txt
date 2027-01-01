@@ -6,6 +6,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    M_CartesianRep.C
    M_SphericalRep.C
    LMultipletRepUT.C
+   IrrepColumnsUT.C         # up from a block and down again, with several partners
    IrrepBlocksUT.C          # functions sorted into partners and blocks, of molecules and of a crystal
    PointGroupIrrepsUT.C     # the irreps of 40 groups by name
    SortingGroupUT.C         # the group that sorts a molecule's functions, its axes, its refusals and its blocks

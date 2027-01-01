@@ -31,6 +31,7 @@ import qchem.BasisSet.Internal.IrrepBasisSetImp;
 export import qchem.BasisSet.HartreeExpansion;   // the exact Hartree energy of a D, the raw basis's
 export import qchem.BasisSet.PointCoulomb;       // (ij|δ_g), the δ-projection Hartree's face the decorator forwards
 export import qchem.BasisSet.FunctionLabels;     // FunctionLabels_IBS: a SALC's label, from the AOs its column touches
+export import qchem.Symmetry.IrrepColumns;
 export import qchem.BasisSet.IrrepFold;          // IrrepFoldAdjoint<double>: the irrep blocks of one raw basis fold into one raw pass (D-IRREPFOLD-SALC)
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
 import qchem.Structure;
@@ -63,21 +64,22 @@ class SymmetryAdapted_IBS
     , public virtual IrrepFoldForward<double>   // ...and evaluate it ONCE per point chunk for every block's Φ table (D-IRREPFOLD-FORWARD)
 {
 public:
-    // raw: the whole-molecule AO basis (not owned).  Oblock: this irrep's SALC columns
-    // (nAO x dGamma).  label: Mulliken irrep label (used for the cache key + display).
+    // raw: the whole-molecule AO basis (not owned).  columns: this irrep's functions over it, for every partner.  D on the block holds the
+    // electrons of all partners, and a matrix on it is the mean over them (Symmetry::IrrepColumns).
+    // label: Mulliken irrep label (used for the cache key + display).
     // keeps: the ops the SALCs were adapted under (SortingGroup::KeepsTheBlocks), SHARED by every block of the basis; {} = {E}.
     // rawS, rawT: the raw basis's S and <p^2>, SHARES of its one cached copy (tBasisSet::GetOverlap / GetKinetic, user ruling Q1
     // 2026-12-13), read ONCE by the factory and handed to every irrep block, so the raw matrices are built once, not once per irrep.
     SymmetryAdapted_IBS(const std::shared_ptr<BasisCache>& cache, const Orbital_1E_IBS<double>* raw, ReadOnly<rsmat_t> rawS, ReadOnly<rsmat_t> rawT,
-                        const rmat_t& Oblock,
+                        Symmetry::IrrepColumns<double> columns,
                         const std::string& label, const sym_t& sym,
                         Symmetry::Stabiliser keeps={});
 
-    virtual size_t GetNumFunctions() const override {return itsO.columns();}
+    virtual size_t GetNumFunctions() const override {return itsColumns.NumFunctions();}
     //! A SALC's label from the raw block's (an abstract-to-abstract cross-cast; empty when the raw block names none): its centres are
     //! the orbit of the AOs its column touches; its l, component and exponents are theirs when they all agree (-1 / empty when mixed).
     virtual std::vector<FunctionLabel> MakeFunctionLabels() const override;
-    const rmat_t&  GetO() const [[clang::lifetimebound]] {return itsO;}        // this irrep's SALC columns
+    const Symmetry::IrrepColumns<double>& Columns() const [[clang::lifetimebound]] {return itsColumns;}   // this irrep's functions over the raw ones
 
     // 1-electron integrals in the irrep basis (O^T M_raw O).
     virtual rsmat_t MakeOverlap()                 const override;
@@ -114,7 +116,7 @@ public:
     //! ONE AO density, D_AO = Σ_Γ O_Γ D_Γ O_Γᵀ, and the raw basis walks the points ONCE: the point-set pullback is linear in D, so this is the
     //! sum of the members' \c Adjoint calls, for one raw pass instead of g (g irreps).  Each member's O_Γ is read off its fold transform.
     virtual std::array<uint64_t,2> FoldDomain() const override;
-    virtual IrrepFoldTransform     FoldTransform() const override {return IrrepFoldTransform::SALC(itsO);}
+    virtual IrrepFoldTransform     FoldTransform() const override {return IrrepFoldTransform::SALC(itsColumns);}
     virtual Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>
             AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<IrrepFoldTerm>& terms, const Structure* st) const override;
     virtual Outcome<CentreAdjoint<double>::Result,AutoDiff::NoGradient>
@@ -165,10 +167,10 @@ public:
     virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeExchangePullback(const rsmat_t& Da, const rsmat_t& Db, const Orbital_HF_IBS<double>* other, const Structure* st) const override;
 
     // --- WholeSystemFock_IBS (V1.31): the route the composite density actually takes for a SALC basis ---
-    virtual size_t  AODimension() const override {return itsO.rows();}
-    virtual void    AddAODensity(rsmat_t& Dao, const rsmat_t& D) const override;   // Dao += O D O^T
+    virtual size_t  AODimension() const override {return itsColumns.NumUnsorted();}
+    virtual void    AddAODensity(rsmat_t& Dao, const rsmat_t& D) const override;   // Dao += D folded up
     virtual rsmat_t MakeAOFock  (const rsmat_t& Dao, bool exchange) const override;// the ONE whole-AO build
-    virtual void    SliceAOFock (rsmat_t& Fab, const rsmat_t& Fao) const override; // Fab += O^T Fao O
+    virtual void    SliceAOFock (rsmat_t& Fab, const rsmat_t& Fao) const override; // Fab += my block of Fao
     virtual Outcome<rvec3vec_t,AutoDiff::NoGradient> MakeAOPullback(const rsmat_t& Dao, bool exchange, const Structure* st) const override; // ∂Tr(Dao X[Dao])/∂R
 
     // DFT 3-centre fitted Coulomb / Vxc.  The cached accessors are CachedFit3C's,
@@ -217,7 +219,7 @@ private:
     const Orbital_HF_IBS<double>*  itsRawHF;          // same object, HF interface (for the AO J/K build)
     const Orbital_DFT_IBS<double>* itsRawDFT;         // same object, DFT interface (raw 3C)
     ReadOnly<rsmat_t>             itsRawS, itsRawT;   // the raw basis's S and <p^2>: shares of its one cached copy
-    rmat_t                        itsO;               // this irrep's SALC columns (nAO x dGamma)
+    Symmetry::IrrepColumns<double> itsColumns;        // this irrep's functions over the raw ones, for every partner
     std::string                   itsLabel;           // Mulliken irrep label
 };
 

@@ -25,7 +25,7 @@ int main()
     std::size_t largest = 0;
     for (std::size_t i=0; i<blocks.NumBlocks(); i++)
     {
-        const std::size_t n = blocks.Partners(i)[0].columns();
+        const std::size_t n = blocks.Columns(i).NumFunctions();
         std::println("{} of {}: a {}x{} block instead of 7x7", group.Irreps()[i].name, group.Name(), n, n);
         largest = std::max(largest, n);
     }

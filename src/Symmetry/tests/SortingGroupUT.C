@@ -28,7 +28,7 @@ static std::map<std::string,size_t> Widths(const SortingGroup& g, const std::vec
 {
     const auto sorted=g.Sort(basis);
     std::map<std::string,size_t> w;
-    for (size_t b=0;b<sorted.NumBlocks();b++) w[g.Irreps().at(b).name]=sorted.Partners(b).at(0).columns();
+    for (size_t b=0;b<sorted.NumBlocks();b++) w[g.Irreps().at(b).name]=sorted.Columns(b).NumFunctions();
     return w;
 }
 
@@ -60,7 +60,7 @@ TEST(SortingGroup, WatersBlocksTakeUpItsFunctions)
     EXPECT_EQ(g.Name(), "C2v");
     const auto sorted=g.Sort(WaterLMultiplets());
     ASSERT_EQ(sorted.NumBlocks(), 4u) << "an irrep with no functions has a block too, of width 0";
-    for (size_t b=0;b<4;b++) {EXPECT_EQ(sorted.Partners(b).size(), 1u); EXPECT_EQ(sorted.Partners(b)[0].rows(), 6u); EXPECT_EQ(g.Irreps()[b].partners, 1u);}
+    for (size_t b=0;b<4;b++) {EXPECT_EQ(sorted.Columns(b).NumPartners(), 1u); EXPECT_EQ(sorted.Columns(b).NumUnsorted(), 6u); EXPECT_EQ(g.Irreps()[b].partners, 1u);}
     auto width=Widths(g, WaterLMultiplets());
     EXPECT_EQ(width["A1"], 3u);          // O s, O pz, H1+H2
     EXPECT_EQ(width["A2"], 0u);
@@ -82,7 +82,7 @@ TEST(SortingGroup, AnOperationMultipliesAColumnByItsCharacter)
         const rmat_t M=BuildOperationRep(WaterLMultiplets(), ops[k].W, Centroid(WaterPts()), 1e-6);
         for (size_t b=0;b<sorted.NumBlocks();b++)
         {
-            const rmat_t& O=sorted.Partners(b)[0];
+            const rmat_t& O=sorted.Columns(b).Partner(0);
             const rmat_t off=M*O-sorted.Characters(b)[k]*O;
             for (size_t i=0;i<off.rows();i++) for (size_t j=0;j<off.columns();j++) EXPECT_NEAR(off(i,j), 0.0, 1e-12) << g.Irreps()[b].name << " " << ops[k].name;
         }
@@ -200,7 +200,7 @@ TEST(SortingGroup, AMoleculeInAnyOrientationHasBlocksThatSpanItsBasis)
                 double off=0; size_t columns=0;
                 for (size_t a=0;a<sorted.NumBlocks();a++) for (size_t b=0;b<sorted.NumBlocks();b++)
                 {
-                    const rmat_t one=blazem::trans(sorted.Partners(a)[0])*sorted.Partners(b)[0];
+                    const rmat_t one=blazem::trans(sorted.Columns(a).Partner(0))*sorted.Columns(b).Partner(0);
                     if (a==b) columns+=one.rows();
                     for (size_t i=0;i<one.rows();i++) for (size_t j=0;j<one.columns();j++) off=std::max(off, std::fabs(one(i,j)-(a==b && i==j)));
                 }

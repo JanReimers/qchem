@@ -55,7 +55,7 @@ TEST(PGSymmetry, water_extract_and_SALCs)
     size_t columns=0;
     for (size_t r=0;r<sorted.NumBlocks();++r)
     {
-        const rmat_t& O=sorted.Partners(r).at(0);
+        const rmat_t& O=sorted.Columns(r).Partner(0);
         columns+=O.columns();
         for (size_t k=0;k<M.size();++k)
             for (size_t c=0;c<O.columns();++c)
@@ -88,18 +88,18 @@ TEST(PGSymmetry, decorator_blocks_real_overlap)
 
     for (size_t r=0; r<sorted.NumBlocks(); ++r)
     {
-        const rmat_t& O=sorted.Partners(r).at(0);
+        const rmat_t& O=sorted.Columns(r).Partner(0);
         if (O.columns()==0) continue;
         const std::string name=group.Irreps()[r].name;
         // The sorted functions block-diagonalize the real overlap: cross-irrep elements vanish.
         for (size_t q=0; q<r; ++q)
         {
-            const rmat_t cross=blazem::trans(O)*Sraw*sorted.Partners(q).at(0);
+            const rmat_t cross=blazem::trans(O)*Sraw*sorted.Columns(q).Partner(0);
             for (size_t i=0;i<cross.rows();i++) for (size_t j=0;j<cross.columns();j++) EXPECT_LT(fabs(cross(i,j)), 1e-8) << "cross-irrep " << name << "/" << group.Irreps()[q].name;
         }
         // Each irrep's decorator returns its block of O^T S_raw O.
         const rmat_t own=blazem::trans(O)*Sraw*O;
-        SymmetryAdapted_IBS sa(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()), ReadOnly<rsmat_t>(ibs.MakeKinetic()), O, name, ibs.GetSymt());
+        SymmetryAdapted_IBS sa(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()), ReadOnly<rsmat_t>(ibs.MakeKinetic()), sorted.Columns(r), name, ibs.GetSymt());
         EXPECT_EQ(sa.GetNumFunctions(), O.columns());
         rsmat_t Sblk = sa.MakeOverlap();
         for (size_t a=0;a<O.columns();a++) for (size_t b=0;b<O.columns();b++) EXPECT_LT(fabs(Sblk(a,b) - own(a,b)), 1e-9);
@@ -160,12 +160,12 @@ TEST(PGSymmetry, decorator_coulomb_matches_AO_slice)
     std::vector<rsmat_t> Db;
     for (size_t r=0; r<sorted.NumBlocks(); ++r)
     {
-        const rmat_t& Or=sorted.Partners(r).at(0);
+        const rmat_t& Or=sorted.Columns(r).Partner(0);
         const size_t  dG=Or.columns();
         if (dG==0) continue;
         Ob.push_back(Or);
         sad.push_back(new SymmetryAdapted_IBS(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()),
-                                              ReadOnly<rsmat_t>(ibs.MakeKinetic()), Or, group.Irreps()[r].name, ibs.GetSymt()));
+                                              ReadOnly<rsmat_t>(ibs.MakeKinetic()), sorted.Columns(r), group.Irreps()[r].name, ibs.GetSymt()));
         rsmat_t D(dG, 0.0);
         for (size_t a=0;a<dG;a++) D(a,a)=0.5;        // 0.5 * I  (symmetric, non-zero)
         Db.push_back(D);
@@ -214,10 +214,9 @@ TEST(PGSymmetry, eri4_basis_rejects_a_substrate_free_partner)
     const auto sorted=group.Sort(lMultiplets);
     const size_t nAO=ibs.GetNumFunctions();
 
-    const rmat_t& Or=sorted.Partners(0).at(0);
-    const size_t  dG=Or.columns();
+    const size_t  dG=sorted.Columns(0).NumFunctions();
     ASSERT_GT(dG,0u);
-    SymmetryAdapted_IBS sa(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()), ReadOnly<rsmat_t>(ibs.MakeKinetic()), Or, group.Irreps()[0].name, ibs.GetSymt());
+    SymmetryAdapted_IBS sa(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()), ReadOnly<rsmat_t>(ibs.MakeKinetic()), sorted.Columns(0), group.Irreps()[0].name, ibs.GetSymt());
 
     rsmat_t D(dG, 0.0);
     for (size_t a=0;a<dG;a++) D(a,a)=0.5;          // non-zero, so nothing short-circuits before the cast

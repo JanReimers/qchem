@@ -13,6 +13,7 @@ digraph qcSymmetry {
   "qchem.Symmetry.Internal.Unit" [label="Symmetry.Internal.Unit", tooltip="qchem.Symmetry.Internal.Unit"];
   "qchem.Symmetry.Irrep" [URL="\ref SymmetryIrrep_usage", label="Symmetry.Irrep", tooltip="qchem.Symmetry.Irrep"];
   "qchem.Symmetry.IrrepBlocks" [URL="\ref SymmetryIrrepBlocks_usage", label="Symmetry.IrrepBlocks", tooltip="qchem.Symmetry.IrrepBlocks"];
+  "qchem.Symmetry.IrrepColumns" [URL="\ref SymmetryIrrepColumns_usage", label="Symmetry.IrrepColumns", tooltip="qchem.Symmetry.IrrepColumns"];
   "qchem.Symmetry.IsotypicDecomposition" [URL="\ref SymmetryIsotypicDecomposition_usage", label="Symmetry.IsotypicDecomposition", tooltip="qchem.Symmetry.IsotypicDecomposition"];
   "qchem.Symmetry.Lattice_3D.BandPathHPKOT" [URL="\ref SymmetryBandPath_usage", label="Symmetry.Lattice_3D.BandPathHPKOT", tooltip="qchem.Symmetry.Lattice_3D.BandPathHPKOT"];
   "qchem.Symmetry.Lattice_3D.BlochOperationRep" [URL="\ref SymmetryBlochOperationRep_usage", label="Symmetry.Lattice_3D.BlochOperationRep", tooltip="qchem.Symmetry.Lattice_3D.BlochOperationRep"];
@@ -59,6 +60,7 @@ digraph qcSymmetry {
   "qchem.Symmetry.Internal.Unit" -> "qchem.Symmetry";
   "qchem.Symmetry.Irrep" -> "qchem.Symmetry";
   "qchem.Symmetry.Irrep" -> "qchem.Symmetry.Spin";
+  "qchem.Symmetry.IrrepBlocks" -> "qchem.Symmetry.IrrepColumns";
   "qchem.Symmetry.IsotypicDecomposition" -> "qchem.Symmetry.IrrepBlocks" [style=dashed];
   "qchem.Symmetry.Lattice_3D.BandPathHPKOT" -> "qchem.Symmetry.Lattice_3D.CrystalIdentifier";
   "qchem.Symmetry.Lattice_3D.BlochOperationRep" -> "qchem.Symmetry.Molecule.OperationRep";

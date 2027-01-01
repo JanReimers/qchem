@@ -18,6 +18,7 @@ target_sources(qcSymmetry PRIVATE
     Imp/StarGroup.C    # the G-space requests (CountGStars, EvaluateOnGStars)
     Imp/Representation.C  # the stabiliser, and the images over plane waves
     Imp/SpinPairGroup.C   # the mean of the two spins' density matrices
+    Imp/IrrepColumns.C           # the sums over an irrep's partners
     Imp/IrrepBlocks.C            # the irreps in a list of matrices, and functions sorted by them
     Imp/IsotypicDecomposition.C   # irreps by clustering, isotypic projectors, branching (V1.40, from Hubbard's ManifoldSymmetry)
     Imp/Group.C        # the Group face: realizations, factories, the intersection table (Group-face step 1)
@@ -50,6 +51,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Internal/Labels.C  # the angular labels: LLabel, JLabel, Superscript (moved from qcCommon's qchem.Strings, 2026-12-22)
     SymOp.C
     Representation.C   # Representation<T>: Image / AdjointImage, Identity / Dense / Monomial (V-BS-SYMMETRY S3)
+    IrrepColumns.C            # one block's functions, for every partner
     IrrepBlocks.C             # the irreps in a list of matrices, and functions sorted by them
     IsotypicDecomposition.C   # a rep's irreps, projectors and branching against a parent group (V1.40)
     Group.C            # the Group face (Group-face note, step 1)
