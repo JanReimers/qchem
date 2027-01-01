@@ -108,7 +108,7 @@ sharing itself.  Two gaps to close in step 1:
 | 3-centre Coulomb | one l: everything up to the contraction, on all three slots | nothing | one l |
 | 3-centre overlap | one l, the same | nothing | one l |
 | 4-centre | one l, the same, on all four slots | nothing | one l |
-| pseudopotential fields | nothing: spherical works by contraction pair, Cartesian by component pair | not there | step 6 |
+| pseudopotential fields | nothing: spherical works by contraction pair, Cartesian by component pair | not there | one l (step 6) |
 | point Coulomb | one l | not there | not planned |
 | gradients | nothing: one contraction pair, triple or quartet at a time | nothing (used by tests only) | step 6 |
 
@@ -291,7 +291,23 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
      OH⁻ aug-cc-pVDZ) were checked once by the same test body.
    - User instructions, one thread, our engine, against step 4: H2O -6.4 %, CH4 -2.3 %, TeF6 -0.4 %, H2O spherical -5.9 %, CH4 Hartree-Fock and the force test 0.0 %.  The gain is the
      generator's: its (P|Q) come from the engine's `Coulomb2C`, which works on groups that share their primitives, where it used to go pair by pair (H2O: 10.0 % of the run, now 3.8 %).
-6. Later: libcint's pseudopotential integrals, then its gradients, then its speed.
+6. libcint's pseudopotential integrals, then its gradients, then its speed.
+   **6a, the pseudopotential. BUILT 2026-12-31** (branch `lane-h-libcint-pp`).  A pseudopotential run needs no mix any more: `basis.engine` "LibCint" is enough.
+   - The field's Gaussians become extra entries of libcint's table, one for each centre, exponent and degree, and its charges one s entry for each centre.  The integrals are the 3-centre
+     overlap, the 3-centre Coulomb and the overlap, so there is no new libcint function.  Projectors of one atom, exponent and degree go over together.
+   - Tested element by element against ours: r^0 to r^6 times a Gaussian, harmonics to l = 3 with r^2, mixed degrees, 70 charges on one centre, orbitals to l = 4.  Water with the
+     generated fit gives the MnD run's energy to 2e-13 Ha, Cartesian and spherical.
+   - User instructions of whole runs, one thread, generated fit, same energies and iterations (`~/Code/qchem6-runs/Q2/engine`, rundeck.step6):
+
+   | run | MnD | libcint, pseudopotential from MnD | all libcint |
+   |---|---|---|---|
+   | H2O | 46.15e9 | 13.03e9 | 12.93e9 |
+   | H2O spherical | 50.82e9 | 18.28e9 | 17.89e9 |
+   | CH4 | 132.63e9 | 33.27e9 | 32.22e9 |
+   | TeF6 | 389.52e9 | 149.85e9 | 145.09e9 |
+
+   - Not used: libcint's own r^2, r^4, r^6 operators (`int3c1e_r2_origk`, ...), which would save the sum over the components of r^2n.
+   - Left: point charges, gradients, the optimizer.
 
 Steps 1-3 touch the files lane S works in, so step 1 starts when lane S's parity skip is on main.
 

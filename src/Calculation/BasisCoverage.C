@@ -87,6 +87,14 @@ inline void RequireBasisStated(const std::string& basis, const Structure& st)
                                     : "there is no default basis; these cover "+symbols+": "+covering);
 }
 
+//! The elements of \a st that \a bsdFile has no block for, by symbol ("I, Xe"); empty when it covers them all.
+inline std::string ElementsNotIn(const std::string& bsdFile, const Structure& st)
+{
+    std::string missing;
+    for (int Z : ElementsOf(st)) if (!BasisCovers(bsdFile, Z)) missing += (missing.empty() ? "" : ", ") + thePeriodicTable().GetSymbol(Z);
+    return missing;
+}
+
 //! Refuse \a st on the basis \a bsdFile (shown as \a basisName, the deck's own word) when some element has no block: a policy row
 //! BasisCoverage, then std::invalid_argument naming each missing element and the registered bases that cover all of them.
 inline void RequireBasisCovers(const std::string& bsdFile, const std::string& basisName, const Structure& st)

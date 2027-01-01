@@ -85,7 +85,7 @@ struct Entry
     rvec3_t             centre;
     rvec_t              exponents;
     std::vector<double> coefficients;   // member by member
-    const double*       norms=nullptr;  // the list's, from begin on
+    std::vector<double> norms;          // one for each function
     Form                cartesian;
     std::optional<Form> spherical;
     int                 id=-1;          // its place in the call's table
@@ -139,10 +139,78 @@ std::vector<Entry> Entries(const FunctionList& list)
             e.begin=contractions[k].begin+part.first; e.members=std::min(atOnce, last-k); e.width=part.last-part.first;
             e.l=part.l; e.centre=list.Centre(k); e.exponents=exponents;
             for (size_t m=k;m<k+e.members;m++) for (double c : contractions[m].coefficients) e.coefficients.push_back(c/CINTcommon_fac_sp(part.l));
-            e.norms=&list.Norms()[e.begin];
+            e.norms.assign(&list.Norms()[e.begin], &list.Norms()[e.begin]+e.size());
             e.cartesian=part.form; e.spherical=InSphericalFunctions(part.form, part.l);
             out.push_back(std::move(e));
         }
+    }
+    return out;
+}
+
+//! Gaussians that belong to no basis and share centre, exponent and degree, as one entry of norm 1.  Its function r goes to column into[r].
+struct FieldEntry
+{
+    Entry               entry;
+    std::vector<size_t> into;
+};
+//! Every Gaussian of \a gs, cut by degree.  Those for which \a columnOf gives one column are summed in one function.
+template <class ColumnOf> std::vector<FieldEntry> FieldEntries(const std::vector<Math::CartGaussian>& gs, ColumnOf columnOf)
+{
+    std::vector<FieldEntry> out;
+    for (const auto& [k, g] : std::views::enumerate(gs)) for (const auto& t : g.terms)
+    {
+        const int l=t.p.n+t.p.l+t.p.m;
+        if (l>ANG_MAX) throw std::invalid_argument("libcint engine: a field Gaussian of degree "+std::to_string(l)+"; libcint goes to "+std::to_string(ANG_MAX));
+        auto f=std::find_if(out.begin(), out.end(), [&](const FieldEntry& x)
+        {
+            const rvec3_t& C=x.entry.centre;
+            return x.entry.l==l && x.entry.exponents[0]==g.alpha && C.x==g.center.x && C.y==g.center.y && C.z==g.center.z;
+        });
+        if (f==out.end())
+        {
+            Entry e;
+            e.members=1; e.l=l; e.centre=g.center; e.exponents={g.alpha}; e.coefficients={1.0/CINTcommon_fac_sp(l)};
+            e.cartesian.numComponents=NumMonomials(l);
+            f=out.insert(out.end(), {std::move(e), {}});
+        }
+        auto&        rows  =f->entry.cartesian.rows;
+        const size_t column=columnOf(size_t(k));
+        const size_t r     =size_t(std::find(f->into.begin(), f->into.end(), column)-f->into.begin());
+        if (r==rows.size()) {rows.emplace_back(); f->into.push_back(column);}
+        auto&      row =rows[r];
+        const auto same=std::find_if(row.begin(), row.end(), [&t](const auto& x) {return x.first==Place(t.p);});
+        if (same==row.end()) row.push_back({Place(t.p),t.c}); else same->second+=t.c;
+    }
+    for (FieldEntry& f : out)
+    {
+        Entry& e=f.entry;
+        e.width=f.into.size(); e.norms.assign(e.width, 1.0); e.spherical=InSphericalFunctions(e.cartesian, e.l);
+    }
+    return out;
+}
+//! Charges that share a centre, as one s function: their sum, in as few entries as libcint's number of primitives allows.
+std::vector<FieldEntry> FieldEntries(const std::vector<CentredCharge>& qs)
+{
+    std::vector<std::vector<CentredCharge>> groups;
+    for (const CentredCharge& q : qs)
+    {
+        auto g=std::find_if(groups.begin(), groups.end(), [&q](const auto& x)
+        {
+            const rvec3_t& C=x[0].center;
+            return x.size()<NPRIM_MAX && C.x==q.center.x && C.y==q.center.y && C.z==q.center.z;
+        });
+        if (g==groups.end()) g=groups.insert(groups.end(), std::vector<CentredCharge>{});
+        g->push_back(q);
+    }
+    std::vector<FieldEntry> out;
+    for (const auto& g : groups)
+    {
+        Entry e;
+        e.members=e.width=1; e.centre=g[0].center; e.norms={1.0};
+        e.exponents=rvec_t(g.size());
+        for (const auto& [k, q] : std::views::enumerate(g)) {e.exponents[size_t(k)]=q.alpha; e.coefficients.push_back(q.weight/CINTcommon_fac_sp(0));}
+        e.cartesian={1, {{{0,1.0}}}}; e.spherical=e.cartesian;
+        out.push_back({std::move(e), {0}});
     }
     return out;
 }
@@ -154,16 +222,9 @@ public:
     explicit Table(std::initializer_list<std::vector<Entry>*> lists, const Structure* nuclei=nullptr) : itsEnv(PTR_ENV_START, 0.0)
     {
         if (nuclei) for (const Site& s : nuclei->Sites()) Atom(s.R, s.Z);
-        for (std::vector<Entry>* list : lists) for (Entry& e : *list)
-        {
-            e.id=int(itsBas.size()/BAS_SLOTS);
-            itsBas.resize(itsBas.size()+BAS_SLOTS, 0);
-            int* b=&itsBas[size_t(e.id)*BAS_SLOTS];
-            b[ATOM_OF]=AtomAt(e.centre); b[ANG_OF]=e.l; b[NPRIM_OF]=int(e.exponents.size()); b[NCTR_OF]=int(e.members);
-            b[PTR_EXP]  =int(itsEnv.size()); itsEnv.insert(itsEnv.end(), e.exponents.begin(),    e.exponents.end());
-            b[PTR_COEFF]=int(itsEnv.size()); itsEnv.insert(itsEnv.end(), e.coefficients.begin(), e.coefficients.end());
-        }
+        for (std::vector<Entry>* list : lists) for (Entry& e : *list) Add(e);
     }
+    Table(std::vector<Entry>& functions, std::vector<FieldEntry>& field) : Table({&functions}) {for (FieldEntry& f : field) Add(f.entry);}
     void Compute(CINTIntegralFunction* f, int* ids, double* out) const
     {
         // libcint's signatures lack the const: it only reads the three arrays.
@@ -171,6 +232,15 @@ public:
           const_cast<double*>(itsEnv.data()), nullptr, nullptr);
     }
 private:
+    void Add(Entry& e)
+    {
+        e.id=int(itsBas.size()/BAS_SLOTS);
+        itsBas.resize(itsBas.size()+BAS_SLOTS, 0);
+        int* b=&itsBas[size_t(e.id)*BAS_SLOTS];
+        b[ATOM_OF]=AtomAt(e.centre); b[ANG_OF]=e.l; b[NPRIM_OF]=int(e.exponents.size()); b[NCTR_OF]=int(e.members);
+        b[PTR_EXP]  =int(itsEnv.size()); itsEnv.insert(itsEnv.end(), e.exponents.begin(),    e.exponents.end());
+        b[PTR_COEFF]=int(itsEnv.size()); itsEnv.insert(itsEnv.end(), e.coefficients.begin(), e.coefficients.end());
+    }
     int Atom(const rvec3_t& R, int Z)
     {
         itsAtm.resize(itsAtm.size()+ATM_SLOTS, 0);
@@ -281,6 +351,26 @@ PairProjection<double> ThreeCentre(const FunctionList& a, const FunctionList& f,
         }
     });
     return t;
+}
+
+//! The sum over the one-function entries of \a field, between the functions of \a a.
+rsmat_t FieldMatrix(const FunctionList& a, std::vector<FieldEntry> field, const Kind& kind)
+{
+    std::vector<Entry> E=Entries(a);
+    const Table table(E, field);
+    const auto  pairs=Pairs(E.size());
+    rsmat_t V(a.size(), 0.0);
+    OuterFor(pairs.size(), [&](size_t k)
+    {
+        const Entry &x=E[pairs[k].first], &y=E[pairs[k].second];
+        for (const FieldEntry& f : field)
+        {
+            const auto v=Block<3>(table, kind, {&x,&y,&f.entry});
+            for (size_t j=0;j<y.size();j++) for (size_t i=0;i<x.size();i++)
+                if (y.begin+j>=x.begin+i) V(x.begin+i,y.begin+j)+=v[i+x.size()*j];
+        }
+    });
+    return V;
 }
 } // anonymous namespace
 
@@ -412,6 +502,29 @@ ERI4Block LibCint_Engine::Coulomb4C(const FunctionList& a, const PairTable&, con
             eri(p,q,r,s)=v[i+x.size()*(j+y.size()*(l+z.size()*m))];
     }
     return eri;
+}
+
+rsmat_t LibCint_Engine::GaussianField(const FunctionList& a, const std::vector<Math::CartGaussian>& g) const
+{
+    return FieldMatrix(a, FieldEntries(g, [](size_t) {return size_t(0);}), kOverlap3C);
+}
+rsmat_t LibCint_Engine::GaussianCharges(const FunctionList& a, const std::vector<CentredCharge>& q) const {return FieldMatrix(a, FieldEntries(q), kCoulomb3C);}
+rmat_t  LibCint_Engine::OverlapWith(const FunctionList& a, const std::vector<Math::CartGaussian>& g) const
+{
+    std::vector<Entry>      E=Entries(a);
+    std::vector<FieldEntry> G=FieldEntries(g, std::identity{});
+    const Table table(E, G);
+    rmat_t s(a.size(), g.size(), 0.0);
+    OuterFor(E.size(), [&](size_t k)   // a Gaussian of several degrees adds to its column more than once, so a task has whole rows
+    {
+        const Entry& x=E[k];
+        for (const FieldEntry& f : G)
+        {
+            const auto v=Block<2>(table, kOverlap, {&x,&f.entry});
+            for (size_t r=0;r<f.into.size();r++) for (size_t i=0;i<x.size();i++) s(x.begin+i,f.into[r])+=v[i+x.size()*r];
+        }
+    });
+    return s;
 }
 
 IntegralHandles MakeLibCint_Engine() {return HandlesOf(std::make_shared<const LibCint_Engine>());}

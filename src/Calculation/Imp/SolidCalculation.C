@@ -47,6 +47,7 @@ import qchem.XCRoutePolicy;                     // JudgeUniformXC: selector A's 
 import qchem.BeckeMeshClimb;                    // ClimbBeckeMesh: the pilot's one-round Becke climb at a fixed D (qchem.Climb's Becke client)
 import qchem.PPBasisCorePolicy;                 // SteepestExponents: which species sets the raster floor (policy RunRastersAndTablesMemory)
 import qchem.BasisSet.Gaussian.Lattice.RasterLadder;   // ExponentAtCutoff, kResolutionEps: alpha_max as the ladder reads it
+import qchem.BasisCoverage;                     // ElementsNotIn: the elements a fit file lacks
 import qchem.Policy;                            // policy::Report: a stated grid that misses eps reports itself (StatedDensityEcutMissesEps)
 import qchem.PhiTablesPolicy;                    // MakeXCOrbitalTablesChooser: the δ fit's orbital tables (dense | images | auto)
 import qchem.XCRhoPolicy;                        // RefuseGradientConsumers: the fitted-potential cell refuses GDM / the Ladder
@@ -1035,7 +1036,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
 }
 
 
-// THE PERIODIC A1 VXC FIT's real Gamma set (V-XC-ONE-TERM step 6): the molecular A1 Vxc set (A1_exch, Z = 1-54) on the cell's sites as a
+// THE PERIODIC A1 VXC FIT's real Gamma set (V-XC-ONE-TERM step 6): the molecular A1 Vxc set (A1_exch) on the cell's sites as a
 // GPW block at Gamma -- its analytic lattice-summed overlap and image-summed point values are the fit space's (ChargeDensity's
 // GaussianFitSpace).  Built HERE, the run's concrete wiring: the Hamiltonian library does not link the Gaussian factories, and the complex
 // lineage's fit-basis factory cannot return a real fit without changing a tier-1 hub (controller 2026-11-15).  Empty unless xc.fit Auxiliary.
@@ -1043,14 +1044,11 @@ static ChargeDensity::LatticeSummedSet PeriodicA1Set(const RunOptions& o, const 
 {
     if (o.vxcFit!=Hamiltonian::VxcFit::Auxiliary) return {};
     const auto& cell=RequireFace<UnitCell>(st, "SolidCalculation PeriodicA1Set", "the solid's structure");   // the facade's concrete wiring: a solid's structure IS its cell
-    std::shared_ptr<const BasisSet::Real_BS> a1mol;
-    try { a1mol.reset(BasisSet::Gaussian::FactoryFromFile("A1_exch.bsd", &cell)); }
-    catch (const std::exception& e)
-    {
-        policy::Refuse("PeriodicA1Species", "xc.fit Auxiliary (the periodic A1 Gaussian fit) on this cell",
-                       std::string("the A1_exch set covers Z = 1-54, and building it on this cell's species failed (")+e.what()+") -- state "
-                       "xc.fit Delta or PlaneWave");
-    }
+    const std::string file="A1_exch.bsd", missing=ElementsNotIn(file, cell);
+    if (!missing.empty())
+        policy::Refuse("PeriodicA1Species", "xc.fit Auxiliary (the periodic A1 Gaussian fit): the Vxc fit basis A1_exch has no block for "+missing,
+                       "To fix this, please state xc.fit Delta or PlaneWave");
+    const std::shared_ptr<const BasisSet::Real_BS> a1mol(BasisSet::Gaussian::FactoryFromFile(file, &cell));
     // The block is summed over THIS cell's lattice, so a fit space over it forces what the A1 family forces in the cell's frame (T(cell),
     // BasisSet::Forces) -- issued here, where the cell is concrete.
     return {std::make_shared<const BasisSet::Gaussian::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1),

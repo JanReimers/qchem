@@ -394,15 +394,14 @@ TEST(DZVP_H2O, ExactJ_LDA_MatchesPySCF)
 
 // The integral engines are interchangeable, all of them at once: a hybrid on a fitted Hartree term reads the one-, two-, three- and four-centre integrals.
 // The same run on our engine, on libcint and on a stated mix gives one energy after one path; only the order of sums differs.
-static void ThisEngineGivesTheMnDRun(const BasisSet::Gaussian::EngineChoice& engine, const std::string& reported)
+static void ThisEngineGivesTheMnDRun(RunOptions o, const BasisSet::Gaussian::EngineChoice& engine, const std::string& reported)
 {
     struct Ran {double E; size_t iterations; std::string engines;};
-    auto run=[](const BasisSet::Gaussian::EngineChoice& e)
+    auto run=[&o](const BasisSet::Gaussian::EngineChoice& e)
     {
         qchem::report::Begin("engines");
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
-            {.model=Model::LDA, .exactExchange=0.25, .quadratureMesh=qcMesh::MeshParams{.nRadial=40, .angularDegree=17}, .coulomb={.auxBasis="A2_coul"},
-             .molecule={.basis="dzvp", .engine=e}})).TakeValue();
+        o.molecule.engine=e;
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), o)).TakeValue();
         (void)calc->Converge();
         EXPECT_TRUE(calc->Result());
         const auto rows=policy::Rows(qchem::report::CurrentRunReport(), "IntegralEngines");
@@ -415,14 +414,32 @@ static void ThisEngineGivesTheMnDRun(const BasisSet::Gaussian::EngineChoice& eng
     EXPECT_NEAR(other.E, ours.E, 1e-10);   // a sum of terms up to 1e2 Ha to roundoff
     EXPECT_NEAR(double(other.iterations), double(ours.iterations), 1.0);   // roundoff at the last gate can move the stop by one
 }
+static RunOptions FittedHybrid()
+{
+    return {.model=Model::LDA, .exactExchange=0.25, .quadratureMesh=qcMesh::MeshParams{.nRadial=40, .angularDegree=17}, .coulomb={.auxBasis="A2_coul"}, .molecule={.basis="dzvp"}};
+}
 TEST(DZVP_H2O, LibCint_RIJ_LDA_TheHybridIsTheMnDRun)
 {
-    ThisEngineGivesTheMnDRun(Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, four-centre");
+    ThisEngineGivesTheMnDRun(FittedHybrid(), Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, four-centre");
 }
 TEST(DZVP_H2O, MixedEngines_RIJ_LDA_TheHybridIsTheMnDRun)
 {
     using enum BasisSet::Gaussian::IntegralGroup;
-    ThisEngineGivesTheMnDRun({Engine::MnD, {{TwoCentre,Engine::LibCint}, {FourCentre,Engine::LibCint}}}, "McMurchie-Davidson: one-electron, three-centre; libcint: two-centre Coulomb, four-centre");
+    ThisEngineGivesTheMnDRun(FittedHybrid(), {Engine::MnD, {{TwoCentre,Engine::LibCint}, {FourCentre,Engine::LibCint}}}, "McMurchie-Davidson: one-electron, three-centre; libcint: two-centre Coulomb, four-centre");
+}
+// Under a pseudopotential, with the generated Coulomb fit: libcint computes everything such a run reads, in Cartesian and in spherical functions.
+static RunOptions PseudizedOnTheGeneratedFit(BasisSet::Gaussian::Angular angular)
+{
+    return {.model=Model::LDA, .pp="gth-lda-valence", .quadratureMesh=qcMesh::MeshParams{.nRadial=40, .angularDegree=17}, .coulomb={.auxBasis="generated"},
+            .molecule={.basis="dzvp_molopt_gth", .angular=angular}};
+}
+TEST(MOLOPT_H2O, LibCint_GeneratedRIJ_LDA_eqMnD)
+{
+    ThisEngineGivesTheMnDRun(PseudizedOnTheGeneratedFit(BasisSet::Gaussian::Angular::Cartesian), Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, pseudopotential");
+}
+TEST(MOLOPT_H2O, LibCint_Sph_GeneratedRIJ_LDA_eqMnD)
+{
+    ThisEngineGivesTheMnDRun(PseudizedOnTheGeneratedFit(BasisSet::Gaussian::Angular::Spherical), Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, pseudopotential");
 }
 
 // THE LDA HYBRID (xc.exactExchange; V-HAM-COMPOSE step 3, the mixer term): a K_HF + (1-a) E_x^Slater + E_c^VWN5.  On the exact J, so the
@@ -542,12 +559,15 @@ TEST(MOLOPT_TeF6, GeneratedRIJ_LDA_eqExactJ_Long)
 // The multipole operator on the δ fit: δ x Poisson's unsymmetrized potential Kq (the δ route answers ½(K + Kᵀ)q since 2026-11-23, so the
 // two SCFs differ at 1e-6) and the energy's second leg.  Re-judged with the δ case above (2026-11-08): the pilot's (100, 29) moves it
 // -39.5 μHa, from +32 to -7.9 μHa off the oracle.  X-a (2026-12-06) moved it from a fit basis to an operator: the same numbers.
+// Re-judged 2026-12-31: with the degree-41 Lebedev rule (590 directions, before: Gauss-Legendre 882) the pilot's look past 35 reads 7.1 μHa,
+// not 3.6, and it settles on (100, 35), not (100, 29): +13.4 μHa, from -7.9 to +5.5 μHa off the oracle.  This model's own converged mesh
+// (140, 65) gives -75.8772978: 9.4 μHa off before, 4.0 now.
 TEST(DZVP_H2O, MultipoleJ_LDA_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit = Hamiltonian::CoulombFit::Multipole}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
-    EXPECT_NEAR(calc->Energy(), -75.8773072275, 1e-6);   // anchor (re-judged 2026-11-08, above)
-    EXPECT_NEAR(calc->Energy(), -75.87729931, 5e-5) << "ORACLE: PySCF, exact J and XC: delta's level, -8 μHa.  This rung was 530 out when rho-tilde was synthesized onto the mesh";
+    EXPECT_NEAR(calc->Energy(), -75.8772938231, 1e-6);   // anchor (re-judged 2026-12-31, above)
+    EXPECT_NEAR(calc->Energy(), -75.87729931, 5e-5) << "ORACLE: PySCF, exact J and XC: delta's level, +5.5 μHa.  This rung was 530 out when rho-tilde was synthesized onto the mesh";
 }
 
 // The multipole route's energy depends less on the l cut than δ's: at 150/35, 11 μHa between l = 12 and 16 where δ moves 35.

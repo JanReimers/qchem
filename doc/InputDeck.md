@@ -65,7 +65,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                               // AN ENERGY DIFFERENCE (a voltage, a reaction energy) needs the SAME trim in every phase: each cut costs energy (Li bcc: 0.03 to 200 mHa for one s contraction), and only the same cut can cancel
              "engine": "MnD",             // MOLECULE only: who computes the Gaussian integrals, "MnD" (ours, the default) | "LibCint", or a stated mix: {"default":"MnD", "fourCentre":"LibCint"}.
                                           //   Groups: oneElectron, twoCentre, threeCentre, fourCentre, pseudopotential, pointCoulomb, and {oneElectron,twoCentre,threeCentre,fourCentre,pseudopotential}Gradients.  Nothing is mixed
-                                          //   unless stated; a group the run needs and its engine has not is REFUSED by name (policy IntegralEngines).  libcint has the first four groups
+                                          //   unless stated; a group the run needs and its engine has not is REFUSED by name (policy IntegralEngines).  libcint has the first five groups
              "autoTrim": true },           // the pin-22 vet-stage trim at orthoTol (needs it > 0; orthoTol alone never trims).  Either trim is REFUSED (policy BasisTrim) when it takes an atom's last function of an l its (pseudo-)atom occupies.  autoTrim cuts by exponents, so it is also REFUSED when a cut would take several contractions that share them (every MOLOPT basis): the message lists them, what cutting each alone does to min eig S, and the "trim" line to state
   "Nelec": 0, "charge": 0,                // Nelec 0 = derived (Σ species valence - charge); a stated Nelec must equal that or the run is REFUSED
   "species": [["Na",9]],                  // per-element valence overrides of the pp set (empty = the material's)
@@ -104,6 +104,10 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
           // THE RUN'S QUADRATURE MESH (user 2026-12-07, "yes rename it, quadratureMesh is fine"): one recipe for every mesh the run builds --
           //   XC, a mesh-based Hartree (delta / multipole), the molecular pseudopotential, the SAD seed, the Δρ measure and the site moments.
           //   Its OLD place `xc.mesh` (earlier `solid.xcMesh`) still reads as an alias; stating both is refused; a record writes `mesh`.
+          // mesh.angular and mesh.angularDegree: "Lebedev" builds the cheapest tabulated rule of AT LEAST the stated degree, and says so when it
+          //   rounds up.  The rules from degree 29 up: 29 (302 directions), 31 (350), 35 (434), 41 (590), 47 (770), 53 (974), 65 (1454); past
+          //   65 is refused.  Since 2026-12-31 a stated 36-41 builds the degree-41 rule and 42-47 the degree-47 rule (all of them built 53
+          //   before, a denser mesh: state 53 to keep it); 48-52 still build 53.  "GaussLegendre" builds any degree as stated.
           // mesh.partition, THE SITE PARTITION (user rulings 2026-11-21 / 2026-12-08): the fuzzy cells an atom-centred mesh's weights, its
           //   weight response and every site share are made of.  Three orthogonal axes, every combination buildable:
           //     {"cell": "Becke" | "SSF", "normalisation": "Plain" | "Laqua", "shift": "None" | "BraggSlater" | "TreutlerAhlrichs",

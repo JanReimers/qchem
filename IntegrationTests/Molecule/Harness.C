@@ -210,27 +210,27 @@ inline const SCFParams kGGATight = {.NMaxIter = 80, .MinΔρPerElectron = 1e-8, 
 //! ~7x the worst measured agreement (1.4e-8, O2), and far below what the gates guard: PBE - LDA is 0.06-0.9 Ha on these systems.
 inline constexpr double kOracleTol=1e-7;
 
-//! The converged energy on the converged mesh (120 radial, Lebedev L41).  (M_GGA's `Converged`.)
+//! The converged energy on the converged mesh (120 radial, Lebedev L53).  (M_GGA's `Converged`.)
 double ConvergedGGA(const Molecule& m, Model model, int mult=1, SpinGroup spin=SpinGroup::UnPolarized)
 {
     // The Hartree is STATED as A1_coul: the oracle is PySCF's density fit with the same file (1e-7).  The δ default (user ruling 2026-11-22)
     // would move each row by the A1 fit's own residual (0.1-2.2 mHa).
     RunOptions o{.multiplicity=mult, .spin=spin, .model=model, .coulomb={.auxBasis="A1_coul"}, .scf=kGGATight, .molecule={.basis="dzvp"}};
     qcMesh::MeshParams mp=qcMesh::BeckeXCParams();
-    mp.nRadial=120; mp.angularDegree=41;
+    mp.nRadial=120; mp.angularDegree=53;   // stated 41 until 2026-12-31, which built this same 974-direction rule
     o.quadratureMesh=mp;
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(m, o)).TakeValue();
     EXPECT_TRUE(calc->Converge());
     return calc->Energy();
 }
 
-//! PBE0 on the exact J and K, converged mesh (120, L41).  Used by the *.ExactJ_*MatchesPySCF PBE0 gates in M_GGA.
+//! PBE0 on the exact J and K, converged mesh (120, L53).  Used by the *.ExactJ_*MatchesPySCF PBE0 gates in M_GGA.
 double ConvergedPBE0(const Molecule& m, int mult=1, SpinGroup spin=SpinGroup::UnPolarized)
 {
     RunOptions o{.multiplicity=mult, .spin=spin, .model=Model::PBE0, .coulomb={.route=Hamiltonian::HartreeRoute::Exact}, .scf=kGGATight,
                  .molecule={.basis="dzvp"}};
     qcMesh::MeshParams mp=qcMesh::BeckeXCParams();
-    mp.nRadial=120; mp.angularDegree=41;
+    mp.nRadial=120; mp.angularDegree=53;
     o.quadratureMesh=mp;
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(m, o)).TakeValue();
     EXPECT_TRUE(calc->Converge());
