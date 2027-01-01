@@ -156,7 +156,7 @@ The list of values that `class-chart` leaves out of Ce (qcCommon's and qcMath's)
 change about twenty times a month with their library, so a class that uses one does depend on it.
 
 
-## The OOD step, reopened and closed (2026-12-29 to 2027-01-01)
+## The OOD step, reopened: its first rounds (2026-12-29 to 2027-01-01)
 
 The user reopened step 3 after the first pass: *"I suspect we have a lot more work to on qcSymmetry before moving on. ... For every client that asks for the SymOps we should ask"* what it does with them, and why it
 does not ask qcSymmetry.  The cases, the designs and the user's rulings are in [SymmetryClientsPlan.md](../SymmetryClientsPlan.md); the group theory is in [SymmetryGroupTheory.md](../SymmetryGroupTheory.md).  In short:
@@ -175,13 +175,12 @@ does not ask qcSymmetry.  The cases, the designs and the user's rulings are in [
 **Tests of the last round (R2)**: 31 errors planted.  The tests caught 21 as they stood; tests were added for nine more.  The one left is the guard on an irrep with several partners, which no caller could reach; R3 replaces it.
 Old and new code gave the same 1.5 million column elements bit for bit, and the full tests moved none of 3267 numbers.
 
-**Not done here, and where it went**:
+**Open, and where it is kept**.  The review goes on (user 2027-01-01: *"we are just getting started with refactoring"*):
 
 | What | Where it lives |
 |---|---|
 | cases 6 to 8 and 10 to 15, and landing 3c | `OOD-SOLID-Cleanup.md` V-SYM-SEQUESTER-OPS; the cases themselves in `SymmetryClientsPlan.md` |
-| how the code gets labels such as l, m_l and j | `OOD-SOLID-Cleanup.md` V-IRREP-LABELS |
+| how the code gets labels such as l, m_l and j; the `Irrep` class, which the user wants to rethink | `OOD-SOLID-Cleanup.md` V-IRREP-LABELS |
 | the whole point group in a molecule's run (R3 to R8) | `OpenWork.md` §2; `SymmetryGroupTheory.md` B4, and R3's design in part F |
 | the hub change M4 (`Fit_Types` takes plain points) | `SymmetryGroupTheory.md` C3, H1: it needs the user's ruling |
 
-**Left to do in the review itself: the user's own reading** (the "Jan" column).

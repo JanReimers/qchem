@@ -1,7 +1,7 @@
 # The group theory behind the mesh, and the classes it gives
 
 Lane B, 2026-12-30.  **Reviewed by the user the same day**: *"OK I read the whole SymmetryGroupTheory.md doc.  Very nice work and planning."*  Route 1 (K = G for molecules) is the direction; the order is at the end.
-Built since: step 3a, M1 to M3, R1 and R2 ([SymmetryClientsPlan.md](SymmetryClientsPlan.md)), and with them the qcSymmetry review closed (2027-01-01).  **Part F is the design of R3, the next step.**
+Built since: step 3a, M1 to M3, R1 and R2 ([SymmetryClientsPlan.md](SymmetryClientsPlan.md)).  **Part F is the design of R3, approved by the user (2027-01-01, *"Yes build R3"*) and being built.**
 
 User, 2026-12-30: *"I suspect if you can couch what you just wrote in the language of formal group theory [...] I suspect the correct design will then emerge."* and *"\"our molecules D2h type\" this sounds like
 a historical accident.  We need to handle any molecule, including \"C2v inside Td\"."*
@@ -16,7 +16,7 @@ a historical accident.  We need to handle any molecule, including \"C2v inside T
 3. **No new kind of mesh is needed for degenerate orbitals, and no template on the degeneracy.**  The number of partners is a run-time count, and it already exists: `GetDegeneracy()`.
 4. **Recommended for molecules: K = G, the whole point group**, as the atom does already with the whole sphere.  Then all blocks have the same own group, one mesh serves them all, and no question of normality
    arises.  Crystals sort by the translations alone until SALCs at special k points are written; then K = G there too (A9).  The sampler and the mesh classes are the same code for all of it.
-5. **The order**: 3a, the chart, the moves M1 to M3, the review of qcSymmetry with R1 and R2 as its last rounds, and there that review closes.  The rest follows as feature work (B4, "Decisions").
+5. **The order**: 3a, the chart, the moves M1 to M3, the review of qcSymmetry with R1 and R2 as its last rounds.  (Planned then as the end of that review.  It is not: the user has more refactoring in mind, 2027-01-01.)  The rest follows as feature work (B4, "Decisions").
 6. **Four libraries** (ruled as the target, 2026-12-30): qcSymmetry and qcMesh know nothing of each other, qcStructure knows qcSymmetry, and a small library above all three makes the meshes (C2).  Both leftover uses of
    symmetry in qcMesh can go.
 
@@ -628,7 +628,7 @@ and the peak memory.  First NH₃, CH₄ and SF₆ with LDA, then NaF Γ and Li 
 
 ## F. The design of R3: Hartree-Fock with the whole group
 
-Lane B, 2027-01-01.  Not built.  It waits for the user's word on the questions at the end.
+Lane B, 2027-01-01.  **Approved by the user the same day: *"Yes build R3."***  With it the hub change of F8 and the two recommendations of F12.
 
 ### F1. In short
 
@@ -819,7 +819,7 @@ The two in bold are the reason for test 1 and for the class in F3: no energy tes
 
 It touches these files of qcBasisSet: `SymmetryAdapted_IBS`, `SymmetryAdaptedBasisSet`, `IrrepFoldRecord` and `PairWeights`.  Not the SCF loop, the accelerators or the mixers.
 
-### F12. Questions for the user
+### F12. Questions for the user (answered: yes to all three)
 
 1. The hub change of F8.
 2. Asking for the whole group with `"subgroup": "Td"`, until it becomes the default in R8?  I recommend it: no key is added that R8 would have to take away.
@@ -859,7 +859,7 @@ Not checked: anything in our own C++ code; the three cases of k → −k in A9 (
 | c | M1, M2, M3: the four libraries take their places, no result changes | M2 and M3 also make smaller what the review has to judge |
 | d | The review of qcSymmetry and its rounds of refactoring, on the classes that route 1 does not replace | |
 | e | R1 and R2, as the last rounds of that refactoring | they rewrite the molecular half (`PointGroup`, `AbelianGroup`, `CharacterTable`, `SALC`, `SymmetryAxes`, the molecule's `Irrep`), which is then reviewed once, in its new form |
-| f | **The review of qcSymmetry closes** | |
+| f | The review of qcSymmetry was to close here.  **It stays open** (user 2027-01-01): the symmetry operations first, then the `Irrep` class | |
 | g | Feature work: R3 onward, M4, 3c, and the crystals' own groups | their order is settled then |
 
 `SymmetryAxes` is the exception in (e): the molecular mesh needs it until R5, so R1 and R2 do not remove it.

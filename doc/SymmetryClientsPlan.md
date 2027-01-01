@@ -1,6 +1,6 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29) for the cases still open; decided case by case with the user.  It reopened step 3 (OOD) of the qcSymmetry review, and **that review closed on 2027-01-01** ([its record](Records/ModuleReview_qcSymmetry.md)).
+LIVE (lane B, 2026-12-29) for the cases still open; decided case by case with the user.  It is part of step 3 (OOD) of the qcSymmetry review ([its record](Records/ModuleReview_qcSymmetry.md)), and **that review is open**: user 2027-01-01: *"we are just getting started with refactoring"*.
 
 **Built**: cases 1 to 5 and 9; steps 1 and 2 of the design below (one object that holds the operations, and its subgroups); landings 3a and 3b of step 3, the mesh; two rounds of clean-ups; the four designs at the end (R1 and R2 among them).
 
