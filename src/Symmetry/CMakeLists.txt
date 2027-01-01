@@ -42,6 +42,7 @@ target_sources(qcSymmetry PRIVATE
     Lattice_3D/Internal/Imp/BZReduction.C
     Lattice_3D/Imp/BlochOperationRep.C
     Lattice_3D/Imp/CrystalIdentifier.C   # the identify-and-standardize face's own implementation and shared pieces
+    Lattice_3D/Imp/ListedOperations.C      # the operations that a file lists, as text
     Lattice_3D/Imp/SpglibIdentifier.C    # spglib behind the face: the ONLY file that includes spglib.h (user's shape 2026-12-11)
     Lattice_3D/Imp/BandPathHPKOT.C       # the HPKOT band path (Hinuma et al. 2017), seekpath's tables keyed on the face's identity
     )
@@ -92,6 +93,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Lattice_3D/Internal/BZReduction.C
     Lattice_3D/BlochOperationRep.C
     Lattice_3D/CrystalIdentifier.C
+    Lattice_3D/ListedOperations.C   # the operations that a file lists, as text
     Lattice_3D/BandPathHPKOT.C
     )
 

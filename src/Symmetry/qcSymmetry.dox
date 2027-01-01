@@ -38,6 +38,7 @@ Each name leads to a page that says what the module is for and shows a small pro
 - \ref SymmetrySortingGroup_usage "qchem.Symmetry.Molecule.SortingGroup": the part of a molecule's group that sorts its functions into blocks, and the names of the irreps
 - \ref SymmetryAxes_usage "qchem.Symmetry.Molecule.SymmetryAxes": that part's three perpendicular axes, sharpened on the atoms
 - \ref SymmetryCrystalIdentifier_usage "qchem.Symmetry.Lattice_3D.CrystalIdentifier": a crystal's operations through a face, with the group's name
+- \ref SymmetryListedOperations_usage "qchem.Symmetry.Lattice_3D.ListedOperations": the operations that a file lists, as text: where they take an atom, and whether the crystal has them
 - \ref SymmetryBandPath_usage "qchem.Symmetry.Lattice_3D.BandPathHPKOT": the usual lines for a plot of the bands
 
 <b>What an operation does to functions and matrices</b>
