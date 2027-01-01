@@ -830,3 +830,6 @@ Now the run's own group is asked whether it still holds.  Atoms that have gained
 2. **The names** `SortingGroup` and `IrrepBlocks`.
 3. **Groups with a turn but no mirror through it** (C₃, C₃h, T, ...) have pairs of irreps that are each other's complex conjugates.  I recommend one real block for both, twice as large: its levels come in equal pairs.  The other way is complex orbitals for
    those molecules.  It matters for rare shapes only, such as B(OH)₃, and not before R3.
+   *Why B(OH)₃ and not NH₃* (the user's question, 2027-01-01): both have a three-fold axis.  NH₃ also has mirrors that hold the axis, and a mirror turns the wave that runs clockwise round the axis into the one that runs the other way: two partners of one irrep.  In
+   B(OH)₃ the O-H bonds all bend the same way round, so there is no such mirror; the two waves are two irreps, equal in energy only because H is real.  With real functions, n copies of an (x, y) pair: NH₃ has F = [A 0; 0 A], one real n × n problem;
+   B(OH)₃ has F = [A B; -B A], one real 2n × 2n problem, or the complex n × n problem A + iB.
