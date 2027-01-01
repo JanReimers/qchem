@@ -64,9 +64,38 @@ void BeckeMeshClimb::ReportSettledByBound(double target, const MeshNamer& name) 
         if (step.earlyBound>0.0 && !step.over)
             policy::Report("QuadratureMeshSettledByBound", "the "+step.axisName+" axis settles "+name(Mesh(step.rung))+" by the early bound",
                            policy::Verdict::Choose, std::format("assumed: later differences <= the largest measured one; bound {:.3e} (the measured sum + {} "
-                           "rung(s) left x the largest measured difference) under the target {:.3e}, so no look-past reference is built (user ruling "
-                           "2026-12-13)", step.earlyBound, step.rungsLeft, target), std::nullopt,
+                           "rung(s) left x the largest measured difference) under {:.3e}, its share of the target {:.3e}, so no look-past reference is built (user ruling "
+                           "2026-12-13)", step.earlyBound, step.rungsLeft, step.allowance, target), std::nullopt,
                            report::json{{"bound",step.earlyBound},{"rungsLeft",step.rungsLeft},{"target",target},{"mesh",name(Mesh(step.rung))}});
+}
+
+void BeckeMeshClimb::ReportErrorSum(double target, bool stated, const MeshNamer& name) const
+{
+    static constexpr std::array<const char*, 2> axes={"angular", "radial"};   // the client's axes, in its order
+    for (const ClimbResult::SumOver& s : result.sumOver)
+    {
+        const double sum=ClimbErrorSum(s.estimates);
+        const std::string mesh=name(Mesh(s.at)), axis=axes.at(s.axis);
+        policy::Report("QuadratureMeshErrorSum", stated ? "the stated mesh "+mesh+" misses the target on the sum of its two errors"
+                                                        : "the "+axis+" axis is raised from "+mesh,
+                       stated ? policy::Verdict::Warn : policy::Verdict::Choose,
+                       std::format("the angular error {:.3e} and the radial error {:.3e} each meet the target {:.3e}, their sum {:.3e} does not (the errors "
+                                   "add; user ruling 2027-01-01){}", s.estimates.at(0), s.estimates.at(1), target, sum,
+                                   stated ? std::string("; a stated mesh is never raised") : "; the "+axis+" error is the larger"), std::nullopt,
+                       report::json{{"mesh",mesh},{"angular",s.estimates.at(0)},{"radial",s.estimates.at(1)},{"sum",sum},{"target",target},{"axis",axis},{"raised",!stated}});
+    }
+}
+
+std::string BeckeMeshClimb::ShareText(const ClimbStep& step, double target) const
+{
+    if (step.allowance==target) return {};
+    return std::format(" (judged on {:.3e}, what the other axis's {:.3e} leaves of it)", step.allowance, step.spent);
+}
+
+std::string BeckeMeshClimb::SettledText(double target) const
+{
+    if (!result.errorSum) return "both axes meet the target";
+    return std::format("both axes together meet the target: their errors add to {:.3e}, target {:.3e}", *result.errorSum, target);
 }
 
 namespace
@@ -153,13 +182,13 @@ private:
 
 BeckeMeshClimb ClimbBeckeMesh(const MeshParams& start, double target, const qcMesh::BeckeLadderCalibration& cal, const BeckeMeshDistance& distance,
                               int maxRaises, const BeckeAngularRuleQuery& ruleOn, const BeckeMeshClimb* before, const BeckeRungAffordable& affordable,
-                              int round, ClimbRules::EarlyBound early)
+                              int round, ClimbRules::EarlyBound early, ClimbRules::Judge judge)
 {
     BeckeMeshClimb out;
     if (before) out.meshes=before->meshes;   // the carried steps' points keep naming their meshes
     BeckeMeshClient client(cal, distance, ruleOn, affordable, out.meshes);
     const ClimbPoint p0=client.Register(start, true);
-    out.result=Climb(client, p0, ClimbRules{.target=target, .maxRaises=maxRaises, .round=round, .earlyBound=early},
+    out.result=Climb(client, p0, ClimbRules{.target=target, .judge=judge, .maxRaises=maxRaises, .round=round, .earlyBound=early},
                      before ? before->result.steps : std::vector<ClimbStep>{});
     if (out.result.missingAt)
     {

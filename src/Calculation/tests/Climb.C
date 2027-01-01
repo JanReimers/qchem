@@ -16,7 +16,7 @@ using namespace qchem;
 namespace
 {
 //! A ladder client: axis k's rungs are 0..top[k]; a point's error is the sum of each axis's err(k, rung); the distance between two points
-//! is |error(a) - error(b)|.  Hooks: identity (default: the point), a refusal predicate, a run-admission predicate.
+//! is |error(a) - error(b)|, summed axis by axis.  Hooks: identity (default: the point), a refusal predicate, a run-admission predicate.
 class LadderClient : public ClimbClient
 {
 public:
@@ -47,7 +47,9 @@ public:
     {
         ++calls[{a, b}];
         if (refuse && refuse(a, b)) return Outcome<ClimbDifference, ClimbRefusal>::Fail({"too big"});
-        return Outcome<ClimbDifference, ClimbRefusal>::Ok(std::fabs(Error(a)-Error(b)));
+        double d=0.0;   // axis by axis, so an axis that did not move reads the same difference to the last bit
+        for (size_t k=0;k<a.size();++k) d+=err(k, a[k])-err(k, b[k]);
+        return Outcome<ClimbDifference, ClimbRefusal>::Ok(std::fabs(d));
     }
     std::optional<ClimbRefusal> AdmitRun(const ClimbPoint& to) override
     {
@@ -102,6 +104,55 @@ TEST(Climb, ItRaisesTheAxisFurthestOverUntilBothMeetAtOnePoint)
     EXPECT_LE(c.err(0, R.point[0]), 1e-5/0.6);
     EXPECT_LE(c.err(1, R.point[1]), 1e-5/0.8);
     for (const auto& [k, n] : c.calls) EXPECT_EQ(n, 1) << "each pair once";
+}
+
+//! THE SUM RULE (Judge::Sum): each axis is planted UNDER the target and their sum over it.  Judged alone they settle with the point off by 1.4
+//! targets; together, the axis with the larger error is raised once, and what is left meets the target.
+TEST(Climb, TwoAxesUnderTheTargetWhoseSumIsOverItRaiseTheLargerOne)
+{
+    for (const bool chain : {false, true})
+    {
+        LadderClient c;
+        c.axes={{"a", chain ? ClimbTailModel::ChainLookPast : ClimbTailModel::SingleDifference}, {"b", ClimbTailModel::SingleDifference}};
+        c.top={10, 10};
+        c.err=[](size_t a, double r){return (a==0 ? 6e-6 : 8e-6)*std::pow(0.01, r);};
+        const double target=1e-5;
+        const ClimbResult alone=Climb(c, {0, 0}, {.target=target});
+        ASSERT_EQ(alone.end, ClimbResult::End::Settled) << alone.why;
+        EXPECT_EQ(alone.raises, 0);
+        EXPECT_GT(c.Error(alone.point), target) << "the defect: settled, and off by more than the target";
+        EXPECT_TRUE(alone.sumOver.empty());
+
+        const ClimbResult R=Climb(c, {0, 0}, {.target=target, .judge=ClimbRules::Judge::Sum});
+        ASSERT_EQ(R.end, ClimbResult::End::Settled) << R.why;
+        EXPECT_EQ(R.point, (ClimbPoint{0, 1})) << "b carries the larger error";
+        EXPECT_LE(c.Error(R.point), target);
+        ASSERT_EQ(R.sumOver.size(), 1u);
+        EXPECT_EQ(R.sumOver[0].axis, 1u);
+        EXPECT_TRUE(R.sumOver[0].raised);
+        EXPECT_GT(ClimbErrorSum(R.sumOver[0].estimates), target);
+        ASSERT_TRUE(R.errorSum);
+        EXPECT_LE(*R.errorSum, target);
+        for (const auto& s : R.steps) if (s.axis==0) EXPECT_DOUBLE_EQ(s.allowance, target-s.spent) << "a is judged on what b leaves";
+    }
+}
+
+//! Judge::Sum with a STATED axis: the larger error is the stated axis's, so the other one is raised; with every axis stated nothing is.
+TEST(Climb, TheSumRuleNeverRaisesAStatedAxis)
+{
+    LadderClient c;
+    c.axes={{"a", ClimbTailModel::SingleDifference}, {"b", ClimbTailModel::SingleDifference, true}};
+    c.top={10, 10};
+    c.err=[](size_t a, double r){return (a==0 ? 6e-6 : 8e-6)*std::pow(0.01, r);};
+    const ClimbResult R=Climb(c, {0, 0}, {.target=1e-5, .judge=ClimbRules::Judge::Sum});
+    EXPECT_EQ(R.end, ClimbResult::End::Settled) << R.why;
+    EXPECT_EQ(R.point, (ClimbPoint{1, 0}));
+    c.axes[0].stated=true;
+    const ClimbResult S=Climb(c, {0, 0}, {.target=1e-5, .judge=ClimbRules::Judge::Sum});
+    EXPECT_EQ(S.end, ClimbResult::End::StatedOver);
+    EXPECT_EQ(S.raises, 0);
+    ASSERT_EQ(S.sumOver.size(), 1u);
+    EXPECT_FALSE(S.sumOver[0].raised);
 }
 
 //! THE ATOM'S STOP: each axis climbs alone with the others held, one after the other; a stated axis is measured and never raised, and the
@@ -224,6 +275,8 @@ TEST(Climb, ABadArgumentThrows)
     EXPECT_THROW(Climb(c, {0, 0}, {.target=1e-5}), std::invalid_argument) << "a point per axis";
     LadderClient r=OneAxis(ClimbTailModel::MeasuredRate, 4, [](double){return 0.0;});
     EXPECT_THROW(Climb(r, {1}, {.target=1e-5, .rateMargin=2.5, .rateMinStep=1.2}), std::invalid_argument) << "never past one doubling";
+    EXPECT_THROW(Climb(c, {0}, {.target=1e-5, .stop=ClimbRules::Stop::PerAxis, .judge=ClimbRules::Judge::Sum}), std::invalid_argument) << "a sum is one point's";
+    EXPECT_THROW(Climb(r, {1}, {.target=1e-5, .judge=ClimbRules::Judge::Sum, .rateMargin=1.5, .rateMinStep=1.2}), std::invalid_argument);
 }
 
 //! THE ONE STEP SCHEMA (V-PILOT-CLIMB step 5): every pilot adds ClimbStepRecord under "climb" -- the same keys whatever the model, the rate
@@ -235,7 +288,7 @@ TEST(Climb, EveryStepRecordCarriesTheSameKeys)
     const ClimbResult R=Climb(c, {1}, {.target=1e-3});
     ASSERT_FALSE(R.steps.empty());
     const auto j=ClimbStepRecord(R.steps[0], [&](const ClimbPoint& p){return c.Name(p);});
-    for (const char* k : {"model", "roundoff", "openAtEnd", "measuredSum", "carried", "ratio", "below", "seeded", "skips"})
+    for (const char* k : {"model", "allowance", "spent", "roundoff", "openAtEnd", "measuredSum", "carried", "ratio", "below", "seeded", "skips"})
         EXPECT_TRUE(j.contains(k)) << k;
     EXPECT_EQ(j["model"], "SingleDifference");
     EXPECT_FALSE(j.contains("rate")) << "the rate is a MeasuredRate axis's";
