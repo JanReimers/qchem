@@ -17,6 +17,7 @@
 //    tier escape).  It never settles on a difference without a converging ratio; it carries a previous round's ratio; and an open chain at the
 //    ladder's end under the target ENDS it unaudited (controller ruling (A), 2026-12-11, LiCoO2).
 //  - RADIAL: \c ClimbTailModel::SingleDifference: one family (MHL counts) whose differences fall smoothly (\c BeckeLadderCalibration).
+//  - JUDGED ON THE SUM (\c kBeckeJudge): the radial axis is read first, and the angular axis must fit in what it leaves of the target.
 //  - JOINT stop: both axes at one rung.  Never one axis alone: an axis's difference cannot see the other axis's error (LiF nR 30: angular d
 //    1.1e-6 against a true 1.8e-3, which the radial axis's d 1.4e-3 catches).
 // The calibrated part (where the climb STARTS, \c BeckeEntryRung's \c BeckeLadderCalibration) lives in qchem.Mesh.XCPolicy, and changes only
@@ -47,6 +48,11 @@ constexpr int BeckePilotMaxRaises(BeckePilotRole role, int round) {return (role=
 //! gives: SETTLED (user ruling 2026-12-13, "Settled by the bound (Recommended)"): the bound is the audit, its assumption -- no unmeasured
 //! rung jumps by more than the largest measured difference -- named in the step and in the QuadratureMeshSettledByBound policy row.
 inline constexpr ClimbRules::EarlyBound kBeckeEarlyBound=ClimbRules::EarlyBound::Settles;
+
+//! \brief THE SUM RULE for the Becke mesh (user ruling 2027-01-01, "Yes, build it"): the radial and the angular error TOGETHER meet the target.
+//! Judging each axis alone let a settled mesh be off by up to twice the target.  MEASURED on 22 systems at the default target (one climb each,
+//! doc/Records/GridSearchCost.md section 11): over the target 3 -> 2, the worst 1.26 x -> 1.03 x, the final mesh x1.07, the climb x1.18.
+inline constexpr ClimbRules::Judge kBeckeJudge=ClimbRules::Judge::Sum;
 
 //! \brief Can the mesh be built at this angular degree?  The site-adapted (invariant) builder's answer per site (\c MeshMaker::AngularRuleOn);
 //! an empty query means every degree can (a plain mesh).
@@ -89,6 +95,13 @@ struct BeckeMeshClimb
     //! POLICY QuadratureMeshSettledByBound (user ruling 2026-12-13): every step that settles on the early bound files it, with the bound's
     //! assumption named, against \a target.
     void ReportSettledByBound(double target, const MeshNamer& name) const;
+    //! POLICY QuadratureMeshErrorSum (user ruling 2027-01-01): every rung where each axis met \a target alone and only their sum was over files
+    //! what was done about it: the axis raised, or (\a stated, or a climb that may not raise it) the mesh kept.
+    void ReportErrorSum(double target, bool stated, const MeshNamer& name) const;
+    //! The console's note on a step judged against less than the whole target, " (judged on ...)" (empty when it had all of it).
+    std::string ShareText(const ClimbStep& step, double target) const;
+    //! The console's words for a settled climb: the two errors' sum against \a target.
+    std::string SettledText(double target) const;
     //!@}
 };
 
@@ -101,6 +114,6 @@ struct BeckeMeshClimb
 BeckeMeshClimb ClimbBeckeMesh(const qcMesh::MeshParams& start, double target, const qcMesh::BeckeLadderCalibration& cal,
                               const BeckeMeshDistance& distance, int maxRaises, const BeckeAngularRuleQuery& ruleOn={},
                               const BeckeMeshClimb* before=nullptr, const BeckeRungAffordable& affordable={}, int round=0,
-                              ClimbRules::EarlyBound early=kBeckeEarlyBound);
+                              ClimbRules::EarlyBound early=kBeckeEarlyBound, ClimbRules::Judge judge=kBeckeJudge);
 
 } // namespace qchem

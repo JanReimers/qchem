@@ -3492,18 +3492,19 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                                                    <<step.earlyBound<<", assumed no unmeasured rung jumps by more (user ruling 2026-12-13)]";
                 std::cout<<"  ";
                 if (step.openAtEnd) std::cout<<"OPEN at the ladder's end: measured sum "<<step.measuredSum<<" (a lower bound) under "<<xcTarget<<", UNAUDITED, not raised"<<std::endl;
-                else if (!step.over) std::cout<<"meets "<<xcTarget<<std::endl;
+                else if (!step.over) std::cout<<"meets "<<xcTarget<<climbed.ShareText(step, xcTarget)<<std::endl;
                 else if (stated)
                 {
-                    std::cout<<"OVER, and the mesh is STATED: honoured (state mesh Auto to let the pilot size it)"<<std::endl;
-                    xcStatedOver=true; xcStatedMiss=std::max(xcStatedMiss, step.tailEstimate);
+                    std::cout<<"OVER"<<climbed.ShareText(step, xcTarget)<<", and the mesh is STATED: honoured (state mesh Auto to let the pilot size it)"<<std::endl;
+                    xcStatedOver=true; xcStatedMiss=std::max(xcStatedMiss, step.ErrorSum());
                 }
-                else             std::cout<<"OVER"<<std::endl;
+                else             std::cout<<"OVER"<<climbed.ShareText(step, xcTarget)<<std::endl;
                 std::cout<<std::defaultfloat<<std::setprecision(prec0);
                 terms.push_back(climbed.StepRecord(step, beckeName));
                 terms.back()["term"]="XC Becke mesh"; terms.back()["measure"]=measure; terms.back()["maxAbsΔH"]=hStep;   // the solid's own keys
             }
             climbed.ReportSettledByBound(xcTarget, beckeName);   // POLICY QuadratureMeshSettledByBound (user ruling 2026-12-13)
+            climbed.ReportErrorSum(xcTarget, stated, beckeName); // POLICY QuadratureMeshErrorSum (user ruling 2027-01-01)
             const char* end = climb.end==ClimbResult::End::Settled ? "settled"
                             : climb.end==ClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
             if (stated)
@@ -3547,13 +3548,14 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                 std::cout<<tag<<"round "<<round<<"  XC mesh "<<(round==routeRound0 ? "climb" : "confirming audit")<<" at this D: "<<BeckeName(xcCur);
                 if (climb.raises>0) std::cout<<" -> "<<BeckeName(climbed.Stop())<<" in "<<climb.raises<<" raise(s)";
                 std::cout<<", "<<built<<" reference(s) built beyond the round's two; "
-                         <<(climb.end==ClimbResult::End::Settled  ? std::string("both axes meet the target")
+                         <<(climb.end==ClimbResult::End::Settled  ? climbed.SettledText(xcTarget)
                           : climb.end==ClimbResult::End::AxisEnd  ? climb.why
                           :                                                      std::string("one raise, audited at the next round's D"))<<std::endl;
             }
             terms.push_back({{"term","XC Becke climb"},{"from",BeckeName(xcCur)},{"to",BeckeName(climbed.Stop())},{"raises",climb.raises},
                              {"referencesBuilt",built},{"end",end},{"stated",stated},{"confirming",round>routeRound0},
                              {"climbEnd",NameOf(climb.end)},{"climbRaises",climb.raises}});
+            if (climb.errorSum) terms.back()["errorSum"]=*climb.errorSum;
         }
         // THE DENSITY BALL (2026-11-02, OpenWork F "density ball unjudged"): the G-ball the density is collocated into is NOT a raster --
         // the x + 8 reference above keeps the run's ball, so its truncation sat on BOTH sides and cancelled (lane B: H2O MOLOPT O, auto
@@ -3975,7 +3977,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
         const std::string name   = settled ? "SolidQuadratureMeshSettled" : "SolidQuadratureMeshNotSettled";
         const std::string decided= settled ? "the Becke XC mesh "+mesh+" (entered at "+entered+")" : "the Becke XC mesh stops at "+mesh+" (entered at "+entered+")";
         const std::string reason = settled
-            ? "the mesh is unstated, so the pilot sizes it from eps: climbed at the converged density until both axes meet the target "+tg.str()+" Ha on "+measure+" (each axis against its next rung)"
+            ? "the mesh is unstated, so the pilot sizes it from eps: climbed at the converged density until both axes together meet the target "+tg.str()+" Ha on "+measure+" (each axis against its next rung, the two errors added)"
             : "the pilot ended NOT SETTLED (its round lines say which term); the XC mesh's delivered error may be over the target "+tg.str()+" Ha on "+measure;
         std::cout<<tag<<"policy "<<name<<": "<<decided<<" -- "<<reason<<std::endl;   // the console's copy of the row (rundeck's record does not carry the report)
         policy::Report(name, decided, settled ? policy::Verdict::Choose : policy::Verdict::Warn, reason);

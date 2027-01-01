@@ -18,7 +18,8 @@
 //    \c End calls for.  The engine decides nothing a user could want reported: it returns the End and its reason.
 //
 // THE THREE PARTS, kept apart (CLAUDE.md, rigorous vs empirical):
-//  - RIGOROUS: none.  A grid ladder has no error bound here; every number is MEASURED (a point against the point above, at one D).
+//  - RIGOROUS: one step, \c ClimbErrorSum (the errors of several axes add, by the triangle inequality), with no factor on it.  A grid
+//    ladder has no error bound of its own here: every difference is MEASURED (a point against the point above, at one D).
 //  - THE MODELS: the geometric tail (\c ClimbTailEstimate, \c ClimbChainEstimate) and the exponential tail with a rate measured on the run
 //    (\c RateTail).  Shapes, not calibrated constants.
 //  - THE CALIBRATIONS: none here.  The client's pilot passes them in \c ClimbRules (the rate model's margin, step and quantum; the raise
@@ -53,6 +54,12 @@ double ClimbLookAheadEstimate(double d1, double d2);
 //! k = 1 is \c ClimbLookAheadEstimate.  A chain exists because a ladder may switch rule FAMILIES (Becke's Lebedev L35 -> GL L41 on NaF),
 //! where r >= 1 says "not geometric YET", not "divergent" (lane A 2026-12-08).  \f$+\infty\f$ when no ratio converges: the chain is OPEN.
 double ClimbChainEstimate(const std::vector<double>& d);
+
+//! \brief RIGOROUS: the error of a point that is off on several axes at once is at most the SUM of the axes' errors, \f$|E(a,b)-E|\le
+//! |E(a,b)-E(\infty,b)|+|E(\infty,b)-E|\f$ (the triangle inequality; the second term is read at the run's a instead of at infinity, a
+//! difference of second order).  No calibration enters.  Its INPUTS are the models' estimates, so the sum is as good as they are: an estimate that
+//! reads low stays low in the sum (doc/Records/GridSearchCost.md section 11: O2, imposed NaF).
+double ClimbErrorSum(const std::vector<double>& estimates);
 
 //! One reading on a MeasuredRate axis: the distance \a d between the points \a c1 < \a c2 (the axis's coordinate), and whether \a d is at
 //! its roundoff (a difference at roundoff measured nothing, so no rate is fitted through it).
@@ -200,6 +207,12 @@ struct ClimbRules
         Joint,   //!< every axis meets at ONE point; raise the axis furthest over (Becke: one axis's difference cannot see the other's error)
         PerAxis  //!< each axis in turn climbs alone, the others held (the atom: each axis moves only its own term)
     } stop=Stop::Joint;
+    //! \brief What a Joint climb holds against the target (user ruling 2027-01-01, "Yes, build it"; doc/Records/GridSearchCost.md section 11).
+    //! EachAxis: every axis's estimate alone, so a settled point may be off by the target times the number of axes.  Sum: the axes' estimates
+    //! TOGETHER (\c ClimbErrorSum): an axis is judged against what the axes read before it leave of the target, and where each meets the target
+    //! alone but their sum does not, the axis with the larger estimate is raised (\c ClimbResult::sumOver).  Sum THROWS with the PerAxis stop
+    //! or a MeasuredRate axis.
+    enum class Judge { EachAxis, Sum } judge=Judge::EachAxis;
     //! 0 = no cap.  Joint: raises per climb; PerAxis: raises per axis.  At the cap the climb stops on the raised point UNMEASURED (RaiseCap):
     //! a pilot's confirming round, at its re-converged D, raises once and stops.
     int maxRaises=0;
@@ -240,7 +253,10 @@ struct ClimbStep
     double      delivered=0.0;      //!< the measured difference
     double      roundoff=0.0;       //!< its roundoff (0: not stated)
     double      tailEstimate=0.0;   //!< the axis's model's estimate of the rung's error
-    bool        over=false;         //!< the estimate is above the target
+    double      spent=0.0;          //!< Judge::Sum: the estimates of the axes read before this one at this point (0: EachAxis, or the first)
+    double      allowance=0.0;      //!< what the estimate was judged against: the target less \c spent (the whole target when \c spent is over it)
+    double      ErrorSum() const {return spent+tailEstimate;}   //!< the point's error with this axis and those before it
+    bool        over=false;         //!< the estimate is above \c allowance
     //! ChainLookPast: the rung past \c reference, measured against it (none: no look past)
     std::optional<ClimbPoint> beyond;
     double      beyondDelivered=0.0;
@@ -287,6 +303,16 @@ struct ClimbResult
     End                    end=End::Settled;
     std::string            why;              //!< AxisEnd: the axis that ran out; MeasuredRate: why \c point (the last proposal's reason)
     std::vector<End>       axisEnd;          //!< PerAxis: each axis's own end, in axis order (Joint: one entry, the climb's)
+    //! \brief Judge::Sum: the points where every axis met the target alone and only the sum was over, with what was done.
+    struct SumOver
+    {
+        ClimbPoint          at;
+        size_t              axis=0;        //!< the axis raised (the largest estimate), or the stated one that is over
+        std::vector<double> estimates;     //!< per axis
+        bool                raised=true;   //!< false: only stated axes were left, so nothing is raised
+    };
+    std::vector<SumOver>  sumOver;
+    std::optional<double> errorSum;          //!< the axes' estimates summed at the last point measured (none: an axis is unaudited there)
     //! The axis and point that could not be built when the climb ended on a missing rule (not the ladder's end)
     std::optional<std::pair<size_t, ClimbPoint>> missingAt;
     std::optional<ClimbRefusal> refusal;     //!< Refused / RefusedRun: the client's refusal
@@ -302,8 +328,8 @@ std::string NameOf(ClimbTailModel m);
 //! The end's name, as the round rows spell it ("Settled", "AxisEnd", "RaiseCap", "StatedOver", "Refused", "RefusedRun").
 std::string NameOf(ClimbResult::End e);
 //! \brief THE STEP RECORD every pilot adds to its own step row, under the key "climb" (V-PILOT-CLIMB step 5; lane G told first): the
-//! engine's fields, one schema for every pilot -- model, roundoff, openAtEnd and measuredSum, carried, ratio, below, the rate and its
-//! roundoff on a MeasuredRate axis, seeded, the skipped rungs (\a name spells a point), the early bound and its rungs left when it fired,
+//! engine's fields, one schema for every pilot -- model, allowance and spent (what the estimate was judged
+//! against), roundoff, openAtEnd and measuredSum, carried, ratio, below, the rate and its roundoff on a MeasuredRate axis, seeded, the skipped rungs (\a name spells a point), the early bound and its rungs left when it fired,
 //! and "audit": how the rung was judged (earlyBound | openAtEnd | lookPast | carriedLookPast | ratioBelow | carriedRatio | singleDifference).  A pilot's own keys stay as they were.
 report::json ClimbStepRecord(const ClimbStep& s, const std::function<std::string(const ClimbPoint&)>& name);
 

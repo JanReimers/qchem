@@ -1118,15 +1118,17 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             if (step.openAtEnd) std::cout<<"  OPEN at the ladder's end: measured sum "<<step.measuredSum<<" (a lower bound), UNAUDITED, not raised;";
             std::cout<<"  "
                      <<(!step.over ? "meets " : stated ? "OVER, and the mesh is STATED: honoured, " : "OVER ")<<(onE ? "|ΔE| " : "max|ΔH| ")<<"target "
-                     <<target<<std::endl<<std::defaultfloat<<std::setprecision(prec0);
+                     <<target<<climbed.ShareText(step, target)<<std::endl<<std::defaultfloat<<std::setprecision(prec0);
             steps.push_back(climbed.StepRecord(step, MeshName));
         }
         climbed.ReportSettledByBound(target, MeshName);   // POLICY QuadratureMeshSettledByBound (user ruling 2026-12-13)
+        climbed.ReportErrorSum(target, stated, MeshName); // POLICY QuadratureMeshErrorSum (user ruling 2027-01-01)
         const char* end = climb.end==ClimbResult::End::Settled ? "settled"
                         : climb.end==ClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
         rpt::Set("round", round); rpt::Set("from", MeshName(itsSetup->quadratureMesh)); rpt::Set("to", MeshName(climbed.Stop()));
         rpt::Set("raises", climb.raises); rpt::Set("end", end); rpt::Set("steps", steps);
         rpt::Set("climbEnd", NameOf(climb.end)); rpt::Set("climbRaises", climb.raises);
+        if (climb.errorSum) rpt::Set("errorSum", *climb.errorSum);
         if (climb.end==ClimbResult::End::AxisEnd) endWhy=climb.why;
         if (stated)
         {
@@ -1136,7 +1138,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         }
         std::cout<<tag<<"round "<<round<<"  "<<(round==0 ? "climb" : "confirming audit")<<" at this D: "<<MeshName(itsSetup->quadratureMesh);
         if (climb.raises>0) std::cout<<" -> "<<MeshName(climbed.Stop())<<" in "<<climb.raises<<" raise(s)";
-        std::cout<<"; "<<(climb.end==ClimbResult::End::Settled ? std::string("both axes meet the target")+FitCaveat(target)
+        std::cout<<"; "<<(climb.end==ClimbResult::End::Settled ? climbed.SettledText(target)+FitCaveat(target)
                        : climb.end==ClimbResult::End::AxisEnd ? climb.why : std::string("one raise, audited at the next round's D"))<<std::endl;
         if (climb.raises==0) { itsPilotCost.settled = climb.end==ClimbResult::End::Settled; break; }
         if (round+1>=kPilotRounds) { itsPilotCost.settled=false; endWhy="the pilot's round cap ("+std::to_string(kPilotRounds)+")"; break; }
@@ -1173,7 +1175,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     }
     else if (!stated && itsPilotCost.settled)
         policy::Report("MolecularQuadratureMeshSettled", "the Becke XC mesh "+MeshName(itsSetup->quadratureMesh)+" (entered at "+MeshName(entry)+")", policy::Verdict::Choose,
-                       "climbed at the converged density until both axes meet the target "+std::to_string(target)+" on "+(onE ? "|ΔE|" : "max|ΔH_ij|")
+                       "climbed at the converged density until both axes together meet the target "+std::to_string(target)+" on "+(onE ? "|ΔE|" : "max|ΔH_ij|")
                        +FitCaveat(target)+"; "+cost);
     else if (!stated)
     {
