@@ -22,10 +22,10 @@ int main()
     std::vector<double> levels;
     for (std::size_t i=0; i<blocks.NumBlocks(); i++)
     {
-        const rmat_t& O = blocks.Partners(i)[0];                      // the first partner gives all the levels
+        const rmat_t& O = blocks.Columns(i).Partner(0);               // the first partner gives all the levels
         const rmat_t  h = blazem::trans(O)*H*O;                       // here a 1x1 block
-        std::println("{} level(s) at {:.2f}", blocks.Partners(i).size(), h(0,0));
+        std::println("{} level(s) at {:.2f}", blocks.Columns(i).NumPartners(), h(0,0));
         levels.push_back(h(0,0));
     }
-    return blocks.NumBlocks()==2 && blocks.Partners(1).size()==2 && std::abs(levels[0]-(E+2*t))<1e-12 && std::abs(levels[1]-(E-t))<1e-12 ? 0 : 1;
+    return blocks.NumBlocks()==2 && blocks.Columns(1).NumPartners()==2 && std::abs(levels[0]-(E+2*t))<1e-12 && std::abs(levels[1]-(E-t))<1e-12 ? 0 : 1;
 }

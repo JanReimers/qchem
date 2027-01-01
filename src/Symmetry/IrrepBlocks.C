@@ -25,6 +25,7 @@
 export module qchem.Symmetry.IrrepBlocks;
 import std.compat;
 export import qchem.Types;   // mat_t, vec_t
+export import qchem.Symmetry.IrrepColumns;
 
 export namespace qchem::Symmetry
 {
@@ -49,7 +50,7 @@ template <class T> struct IrrepMatrices
 //! them as complex ones.
 template <class T> std::vector<IrrepMatrices<T>> FindIrreps(const std::vector<mat_t<T>>& M);
 
-//! \brief Functions sorted by irrep: for each irrep, one matrix of columns per partner.
+//! \brief Functions sorted by irrep: for each irrep, the columns of its partners.
 //!
 //! Column \f$i\f$ means the same in every partner of an irrep.  The columns of the first partner are orthonormal as lists of numbers, whatever the functions' overlap is.
 template <class T> class IrrepBlocks
@@ -62,15 +63,15 @@ public:
     //! Throws \c std::logic_error when they do not take up all the functions, or the matrices are not those of a group.
     IrrepBlocks(const std::vector<mat_t<T>>& M, const std::vector<IrrepMatrices<T>>& irreps);
 
-    size_t NumBlocks() const {return itsPartners.size();}
-    //! The columns of each partner, over the functions.  A pair of conjugate irreps is one block with one partner.
-    const std::vector<mat_t<T>>& Partners(size_t block) const [[clang::lifetimebound]] {return itsPartners.at(block);}
+    size_t NumBlocks() const {return itsColumns.size();}
+    //! The block's columns over the functions, for each partner.  A pair of conjugate irreps is one block with one partner.
+    const IrrepColumns<T>& Columns(size_t block) const [[clang::lifetimebound]] {return itsColumns.at(block);}
     //! The irrep's characters, one per operation.
     const vec_t<T>& Characters(size_t block) const [[clang::lifetimebound]] {return itsCharacters.at(block);}
 
 private:
-    std::vector<std::vector<mat_t<T>>> itsPartners;
-    std::vector<vec_t<T>>              itsCharacters;
+    std::vector<IrrepColumns<T>> itsColumns;
+    std::vector<vec_t<T>>        itsCharacters;
 };
 
 } //namespace

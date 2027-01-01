@@ -9,22 +9,6 @@ import qchem.FaceMissing;   // FaceMissing: the HF partner fold needs the raw ba
 namespace qchem::BasisSet
 {
 
-// Symmetrize a (numerically near-symmetric) square matrix into an rsmat_t.
-static rsmat_t SymCopy(const rmat_t& P)
-{
-    size_t n = P.rows();
-    rsmat_t S(n);
-    for (size_t i=0;i<n;i++) for (size_t j=0;j<=i;j++) S(i,j) = 0.5*(P(i,j)+P(j,i));
-    return S;
-}
-
-// Fab += O^T Mao O (symmetrized): slice an AO matrix down to this irrep's block.
-static void AddSlice(rsmat_t& Fab, const rmat_t& O, const rsmat_t& Mao)
-{
-    rmat_t B = blazem::trans(O) * Mao * O;
-    for (size_t i=0;i<B.rows();++i) for (size_t j=0;j<=i;++j) Fab(i,j) += 0.5*(B(i,j)+B(j,i));
-}
-
 // --- WholeSystemFock_IBS (V1.31) -----------------------------------------------------------------
 // The three primitives the composite density drives instead of the per-irrep-pair loop.  Between them they
 // say the whole physics of this class's 2-electron path: fold each block's density up to AO, build ONCE,
@@ -32,13 +16,13 @@ static void AddSlice(rsmat_t& Fab, const rmat_t& O, const rsmat_t& Mao)
 // approximation -- sum(J_AO(O_C D_C O_C^T)) == J_AO(sum(O_C D_C O_C^T)).
 void SymmetryAdapted_IBS::AddAODensity(rsmat_t& Dao, const rsmat_t& D) const
 {
-    Dao += SymCopy(itsO * D * blazem::trans(itsO));
+    Dao += itsColumns.Unsorted(D);
 }
 
 rsmat_t SymmetryAdapted_IBS::MakeAOFock(const rsmat_t& Dao, bool exchange) const
 {
     assert(itsRawHF);
-    rsmat_t M(itsO.rows(), 0.0);
+    rsmat_t M(AODimension(), 0.0);
     if (blazem::max(blazem::abs(Dao)) > 0.0)          // pre-screen (the raw basis asserts non-zero)
     {
         if (exchange) itsRawHF->AccumulateExchange(M, Dao, itsRawHF);
@@ -49,11 +33,11 @@ rsmat_t SymmetryAdapted_IBS::MakeAOFock(const rsmat_t& Dao, bool exchange) const
 
 void SymmetryAdapted_IBS::SliceAOFock(rsmat_t& Fab, const rsmat_t& Fao) const
 {
-    AddSlice(Fab, itsO, Fao);
+    Fab += itsColumns.Block(Fao);
 }
 
 SymmetryAdapted_IBS::SymmetryAdapted_IBS(const std::shared_ptr<BasisCache>& cache, const Orbital_1E_IBS<double>* raw,
-                                         ReadOnly<rsmat_t> rawS, ReadOnly<rsmat_t> rawT, const rmat_t& Oblock,
+                                         ReadOnly<rsmat_t> rawS, ReadOnly<rsmat_t> rawT, Symmetry::IrrepColumns<double> columns,
                                          const std::string& label, const sym_t& sym,
                                          Symmetry::Stabiliser keeps)
     : IrrepBasisSetImp<double>(sym, cache)
@@ -62,16 +46,15 @@ SymmetryAdapted_IBS::SymmetryAdapted_IBS(const std::shared_ptr<BasisCache>& cach
     , itsRawHF (dynamic_cast<const Orbital_HF_IBS <double>*>(raw))  // same object, HF  face
     , itsRawDFT(dynamic_cast<const Orbital_DFT_IBS<double>*>(raw))  // same object, DFT face
     , itsRawS(std::move(rawS)), itsRawT(std::move(rawT))
-    , itsO(Oblock), itsLabel(label)
+    , itsColumns(std::move(columns)), itsLabel(label)
 {
     if (itsRawS.Ref().rows()!=raw->GetNumFunctions() || itsRawT.Ref().rows()!=raw->GetNumFunctions())
         throw std::logic_error("SymmetryAdapted_IBS: the raw S/T handed in are not the raw block's");
 }
 
-// O^T Mraw O, explicitly symmetrized (the product is symmetric only up to roundoff).
 rsmat_t SymmetryAdapted_IBS::Transform(const rsmat_t& Mraw) const
 {
-    return SymCopy(blazem::trans(itsO) * Mraw * itsO);   // dGamma x dGamma
+    return itsColumns.Block(Mraw);   // dGamma x dGamma
 }
 
 // Transform each fit-function matrix of a 3C tensor: O^T m O (linear in the AO 3C, like J/K).
@@ -215,9 +198,9 @@ rsmat_t SymmetryAdapted_IBS::FoldUp(const std::vector<IrrepFoldTerm>& terms) con
         if (!t.member || !t.D) throw std::logic_error("SymmetryAdapted_IBS::AdjointFolded: a fold term without its member or its D");
         if (t.member->FoldDomain()!=FoldDomain())
             throw std::logic_error("SymmetryAdapted_IBS::AdjointFolded: a fold member over another raw basis than "+Name()+"'s");
-        const rmat_t& O=t.member->FoldTransform().SALC();   // THROWS for a member of another family
+        const Symmetry::IrrepColumns<double>& theirs=t.member->FoldTransform().SALC();   // THROWS for a member of another family
         const chmat_t& Dc=*t.D;
-        if (O.rows()!=AODimension() || O.columns()!=Dc.rows())
+        if (theirs.NumUnsorted()!=AODimension() || theirs.NumFunctions()!=Dc.rows())
             throw std::logic_error("SymmetryAdapted_IBS::AdjointFolded: a member's SALC columns and its D disagree in size");
         rsmat_t D(Dc.rows());   // the member's D, widened onto the complex face by the sampler: real by construction, so the imaginary part is 0
         for (size_t r=0;r<D.rows();r++) for (size_t s=r;s<D.rows();s++)
@@ -225,7 +208,7 @@ rsmat_t SymmetryAdapted_IBS::FoldUp(const std::vector<IrrepFoldTerm>& terms) con
             if (Dc(r,s).imag()!=0.0) throw std::logic_error("SymmetryAdapted_IBS::AdjointFolded: a SALC block's D is not real");
             D(r,s)=Dc(r,s).real();
         }
-        Dao += SymCopy(O * D * blazem::trans(O));
+        Dao += theirs.Unsorted(D);
     }
     return Dao;
 }
@@ -383,15 +366,15 @@ std::string SymmetryAdapted_IBS::Name()       const {return itsRaw->Name() + "["
 
 rvec_t SymmetryAdapted_IBS::operator()(const rvec3_t& r) const
 {
-    return blazem::trans(itsO) * (*itsRaw)(r);     // dGamma SALC values from nAO AO values
+    return blazem::trans(itsColumns.Partner(0)) * (*itsRaw)(r);     // the first partner's functions: dGamma SALC values from nAO AO values
 }
 
 mat_t<double> SymmetryAdapted_IBS::FromRaw(const mat_t<double>& rawRows) const
 {
-    if (rawRows.columns()!=itsO.rows())
+    if (rawRows.columns()!=AODimension())
         throw std::logic_error("SymmetryAdapted_IBS::FromRaw: "+std::to_string(rawRows.columns())+" raw columns for a block of "
-                               +std::to_string(itsO.rows())+" raw functions ("+Name()+")");
-    return rawRows*itsO;   // (rows x nAO)(nAO x dGamma)
+                               +std::to_string(AODimension())+" raw functions ("+Name()+")");
+    return rawRows*itsColumns.Partner(0);   // the first partner's functions: (rows x nAO)(nAO x dGamma)
 }
 std::array<FoldParentRows,3> SymmetryAdapted_IBS::ParentRows(const rvec3vec_t& pts, bool gradient) const
 {
@@ -411,12 +394,13 @@ std::array<mat_t<double>,3> SymmetryAdapted_IBS::Gradients(const rvec3vec_t& rs)
 rvec3vec_t SymmetryAdapted_IBS::Gradient(const rvec3_t& r) const
 {
     rvec3vec_t g = itsRaw->Gradient(r);            // nAO gradients
-    size_t nAO = itsO.rows(), dG = itsO.columns();
+    const rmat_t& O=itsColumns.Partner(0);         // the first partner's functions
+    size_t nAO = O.rows(), dG = O.columns();
     rvec3vec_t out(dG);
     for (size_t a=0;a<dG;a++)
     {
         rvec3_t s(0,0,0);
-        for (size_t i=0;i<nAO;i++) s += itsO(i,a)*g[i];
+        for (size_t i=0;i<nAO;i++) s += O(i,a)*g[i];
         out[a] = s;
     }
     return out;
@@ -427,17 +411,18 @@ std::vector<FunctionLabel> SymmetryAdapted_IBS::MakeFunctionLabels() const
     const auto* rawLabels=dynamic_cast<const FunctionLabels_IBS*>(itsRaw);
     if (!rawLabels) return {};
     const std::vector<FunctionLabel> ao=rawLabels->MakeFunctionLabels();
-    if (ao.size()!=itsO.rows())
+    if (ao.size()!=AODimension())
         throw std::logic_error("SymmetryAdapted_IBS::MakeFunctionLabels: the raw block names "+std::to_string(ao.size())
-                               +" functions but the SALC transform has "+std::to_string(itsO.rows())+" AO rows");
-    std::vector<FunctionLabel> labels(itsO.columns());
-    for (size_t c=0;c<itsO.columns();c++)
+                               +" functions but the SALC transform has "+std::to_string(AODimension())+" AO rows");
+    std::vector<FunctionLabel> labels(GetNumFunctions());
+    for (size_t c=0;c<GetNumFunctions();c++)
     {
         FunctionLabel& f=labels[c];
         bool first=true;
-        for (size_t a=0;a<itsO.rows();a++)
+        for (size_t m=0;m<itsColumns.NumPartners();m++)      // the partners are one level: its centres are those of all of them
+        for (size_t a=0;a<AODimension();a++)
         {
-            if (std::fabs(itsO(a,c))<1e-10) continue;          // not in this SALC
+            if (std::fabs(itsColumns.Partner(m)(a,c))<1e-10) continue;          // not in this SALC
             const FunctionLabel& g=ao[a];
             for (const rvec3_t& r : g.centres)
             {

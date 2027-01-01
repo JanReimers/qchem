@@ -28,6 +28,7 @@ export import qchem.Symmetry.Group;                     // GroupPtr, GroupTolera
 export import qchem.Symmetry.SymmetryRelatedAtoms;
 export import qchem.Symmetry.SymmetricMoves;
 export import qchem.Symmetry.SymmetryRelatedPoints;     // SymmetryRelatedPoints, PointsMissed
+export import qchem.Symmetry.SymmetryRelatedOrbitals;   // SymmetryRelatedOrbitals, OrbitalImageSource
 export import qchem.Symmetry.StarGroup;                 // StarGroup (MakeStarGroup)
 export import qchem.Symmetry.SpinPairGroup;             // SpinPairGroup (MakeSpinPairGroup)
 export import qchem.Symmetry.Representation;            // Representation (WhyChanged)
@@ -129,6 +130,11 @@ public:
     //! The matrices act on positions as \c Detect received them.  It fails, with the reason, when the group lacks one of them, and when they are not a group.
     //! Throws \c std::invalid_argument for an empty list.
     virtual Detected Only(const std::vector<rmat3_t>& matrices) const=0;
+    //! \brief The operations with the numbers \a operations, in that order.
+    //!
+    //! For code that has measured which operations something keeps.  It fails, with the reason, when they are not a group.  Throws \c std::invalid_argument for an empty list, and
+    //! for a number that is too large or is listed twice.
+    virtual Detected Subgroup(const std::vector<size_t>& operations) const=0;
     //!@}
 
     //! \brief Is \a op one of the operations?  A lattice vector in the translation makes no difference; the action on the spin does.
@@ -149,6 +155,11 @@ public:
     //! are.  The points are given as for \c RelatedPoints; those of a crystal come back between 0 and 1.
     virtual WeightedPoints WithAllImages(const std::vector<rvec3_t>& points, const std::vector<double>& weights, double tol) const=0;
 
+    //! \brief Which of a crystal's \a blocks of orbitals the operations take into each other, and with which matrices.
+    //!
+    //! Throws \c std::logic_error for a molecule.
+    virtual std::shared_ptr<const SymmetryRelatedOrbitals> RelatedOrbitals(const std::vector<SymmetryRelatedOrbitals::Block>& blocks) const=0;
+
     //! \brief Empty when every operation leaves the matrix \a M over \a functions as it is, to \a tol in each element.  Else which operation does not, and why.
     //!
     //! For a molecule, \a functions must know the operations without a translation, about the centre of the atoms.
@@ -164,7 +175,7 @@ public:
     virtual Lattice_3D::IBZMesh IrreducibleKPoints(const ivec3_t& N, const rvec3_t& shift) const=0;
 
 protected:
-    //! The operations as \c Detect found or received them.  For \c OperationsOf alone, whose two readers scripts/audit-operations-of names.
+    //! The operations as \c Detect found or received them.  For \c OperationsOf alone, whose one reader scripts/audit-operations-of names.
     virtual const std::vector<SymOp>& Operations() const=0;
     static  const std::vector<SymOp>& OperationsIn(const StructureSymmetry& s) {return s.Operations();}
 };

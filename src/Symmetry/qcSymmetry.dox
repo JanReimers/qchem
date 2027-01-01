@@ -20,6 +20,7 @@ Each name leads to a page that says what the module is for and shows a small pro
 - \ref SymmetryOrbital_usage "qchem.Symmetry.Orbital": one level of a block
 - \ref SymmetryFactory_usage "qchem.Symmetry.Factory": makes labels, the one of no symmetry included
 - \ref SymmetrySpherical_usage "qchem.Symmetry.Atom.Spherical": \f$l\f$, \f$m\f$, \f$\kappa\f$ and \f$m_j\f$ of an atom's label
+- \ref SymmetryAngularCoupling_usage "qchem.Symmetry.Atom.AngularCoupling": the angular factors of the repulsion between two levels of an atom
 - \ref SymmetryMoleculeIrrep_usage "qchem.Symmetry.Molecule.Irrep": a molecule's label
 - \ref SymmetryBlochQN_usage "qchem.Symmetry.Lattice_3D.BlochQN": a crystal's label, a k point
 - \ref SymmetrySelectionRule_usage "qchem.Symmetry.SelectionRule": which blocks a perturbation couples
@@ -30,14 +31,16 @@ Each name leads to a page that says what the module is for and shows a small pro
 <b>Operations and groups</b>
 - \ref SymmetrySymOp_usage "qchem.Symmetry.SymOp": one operation
 - \ref SymmetryStructureSymmetry_usage "qchem.Symmetry.StructureSymmetry": detects the symmetry of a molecule or a crystal, and says what it does to the atoms
-- \ref SymmetryOperationsOf_usage "qchem.Symmetry.OperationsOf": its operations as a list, for two readers
+- \ref SymmetryOperationsOf_usage "qchem.Symmetry.OperationsOf": its operations as a list, for one reader
 - \ref SymmetryRelatedAtoms_usage "qchem.Symmetry.SymmetryRelatedAtoms": which atom each operation takes each atom to
 - \ref SymmetryRelatedPoints_usage "qchem.Symmetry.SymmetryRelatedPoints": which points of a mesh go into each other, and means over them
+- \ref SymmetryRelatedOrbitals_usage "qchem.Symmetry.SymmetryRelatedOrbitals": which of a crystal's blocks of orbitals go into each other, and with which matrices
 - \ref SymmetrySymmetricMoves_usage "qchem.Symmetry.SymmetricMoves": the moves of the atoms and the cell that keep the symmetry
 - \ref SymmetryGroup_usage "qchem.Symmetry.Group": any group, asked what it contains
 - \ref SymmetrySortingGroup_usage "qchem.Symmetry.Molecule.SortingGroup": the part of a molecule's group that sorts its functions into blocks, and the names of the irreps
 - \ref SymmetryAxes_usage "qchem.Symmetry.Molecule.SymmetryAxes": that part's three perpendicular axes, sharpened on the atoms
 - \ref SymmetryCrystalIdentifier_usage "qchem.Symmetry.Lattice_3D.CrystalIdentifier": a crystal's operations through a face, with the group's name
+- \ref SymmetryListedOperations_usage "qchem.Symmetry.Lattice_3D.ListedOperations": the operations that a file lists, as text: where they take an atom, and whether the crystal has them
 - \ref SymmetryBandPath_usage "qchem.Symmetry.Lattice_3D.BandPathHPKOT": the usual lines for a plot of the bands
 
 <b>What an operation does to functions and matrices</b>
@@ -45,6 +48,7 @@ Each name leads to a page that says what the module is for and shows a small pro
 - \ref SymmetryLMultipletRep_usage "qchem.Symmetry.Molecule.LMultipletRep": to the functions of one \f$l\f$ on one atom
 - \ref SymmetryOperationRep_usage "qchem.Symmetry.Molecule.OperationRep": to a whole basis of a molecule
 - \ref SymmetryBlochOperationRep_usage "qchem.Symmetry.Lattice_3D.BlochOperationRep": to the Bloch orbitals of a crystal
+- \ref SymmetryIrrepColumns_usage "qchem.Symmetry.IrrepColumns": one block's functions, for every partner; takes an operator to the block and a density matrix back
 - \ref SymmetryIrrepBlocks_usage "qchem.Symmetry.IrrepBlocks": combines functions so that each belongs to one irrep, given what the operations do to them
 - \ref SymmetryIsotypicDecomposition_usage "qchem.Symmetry.IsotypicDecomposition": the irreps of an atom's site, for the occupations of its d or f functions
 

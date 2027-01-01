@@ -1,7 +1,7 @@
-// File: src/BasisSet/Radial/Evaluators/Internal/Imp/Wigner3j.C
+// File: Symmetry/Atom/Internal/Imp/Wigner3j.C
 module;
 #include <cassert>
-module qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j;
+module qchem.Symmetry.Atom.Internal.Wigner3j;
 import std.compat;
 
 namespace qchem {

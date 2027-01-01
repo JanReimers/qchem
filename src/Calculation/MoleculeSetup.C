@@ -127,6 +127,12 @@ struct MoleculeSetup : Setup
         //! The group the run imposes, on this point's atoms: the basis is sorted into its irreps.  Empty on a free run.
         std::optional<Symmetry::Molecule::SortingGroup> imposedGroup;
     };
+    //! \brief The name of the imposed group when it is the molecule's whole group and not one of the eight abelian ones, "Td"; else empty.
+    //!
+    //! The blocks of such a group can hold several equal orbitals for each level, and not everything downstream knows that yet.
+    std::string WholeGroupImposed() const;
+    //! \brief POLICY WholeGroup: REFUSES (\c policy::Refused) \a what, which is not built yet for the blocks of a whole group, when the run imposes one.
+    void RefuseUnderAWholeGroup(const std::string& what) const;
     Point MakePoint() const;                                //!< at the reference geometry
     //! \brief The reference's sites moved to \a R (one position per atom, atom order).
     //!

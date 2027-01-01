@@ -8,7 +8,6 @@ export module qchem.BasisSet.Radial.Evaluators.BSpline.IBS_r;
 import std.compat;
 import qchem.Constants;   // Fourπ
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.Common;
-import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.GLQuadrature;
 import qchem.BasisSet.Radial.Evaluators;
 import qchem.BasisSet.Internal.Cache4;
@@ -21,7 +20,7 @@ using namespace bspline::operators;
 //
 //  This version is for phi(r) = 1/r*sum(Bi(r),i).
 // 
-template <size_t K> class Evaluator_r : public Internal::EvaluatorCommon<K>, public NR_Angular
+template <size_t K> class Evaluator_r : public Internal::EvaluatorCommon<K>
 {
     using spline_t=Internal::EvaluatorCommon<K>::spline_t;
     using Internal::EvaluatorCommon<K>::splines;
@@ -31,7 +30,7 @@ template <size_t K> class Evaluator_r : public Internal::EvaluatorCommon<K>, pub
 public: 
     Evaluator_r(size_t Ngrid, double rmin, double rmax, const sym_t& ylm);
 
-    virtual int Getl() const override {return NR_Angular::Getl();}
+    using Internal::EvaluatorCommon<K>::Getl;
 
     double Overlap(size_t i,size_t j) const 
     {

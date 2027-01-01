@@ -1,9 +1,8 @@
-// File: BasisSet/Radial/Evaluators/Internal/RelWigner3j.C  Wigner 3j symbols with half-integer arguments.
-//! \file BasisSet/Radial/Evaluators/Internal/RelWigner3j.C
-//! \brief Wigner 3j symbols with half-integer arguments.
-//! \ingroup qcRadial_BS
-module;
-export module qchem.BasisSet.Radial.Evaluators.Internal.RelWigner3j;
+// File: Symmetry/Atom/Internal/RelWigner3j.C  Wigner 3j symbols with half-integer arguments.
+
+//! \brief qchem.Symmetry.Atom.Internal.RelWigner3j: the 3j symbols of two relativistic levels, asked with their \f$\kappa\f$.
+//! \ingroup qcSymmetry
+export module qchem.Symmetry.Atom.Internal.RelWigner3j;
 
 namespace qchem {
 

@@ -8,8 +8,6 @@ export module qchem.BasisSet.Radial.Evaluators.Slater.IBS;
 import std.compat;
 import qchem.Constants;   // Fourπ2
 import qchem.BasisSet.Radial.Evaluators.Internal.ExponentialEvaluator;   // a base, not vocabulary: plain import like the Gaussian sibling (V1.20d)
-import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
-import qchem.BasisSet.Radial.Evaluators.Internal.RKBL_Angular;
 import qchem.BasisSet.Radial.Evaluators.Slater.Internal.Integrals;
 import qchem.BasisSet.Radial.Evaluators.Slater.Internal.Rk;
 import qchem.BasisSet.Radial.Evaluators.Internal.Grouper;
@@ -147,6 +145,7 @@ public:
         return cd.ExchangeRk(la,lc,Ak); // contract over k Rk*Ak, exchange version is more complicated
     }
 
+    virtual int Getl() const override {return l;}
     int l;
     std::vector<int> ms;   //!< a power-m fit block's half-powers (empty: a classic block, every function r^l e^{-zeta r})
 
@@ -167,23 +166,19 @@ private:
     static rvec_t exponents(size_t N, double emin, double emax, const sym_t& ir);
 };
 
-// NR HF evaluator: Slater radial + NR angular.
-class NR_Evaluator : public Radial, public NR_Angular
+// NR HF evaluator.
+class NR_Evaluator : public Radial
 {
 public:
     NR_Evaluator(const rvec_t& es, const sym_t& ir, size_t ltrim=0)
-        : Radial(es,ir,ltrim)
-        , NR_Angular(ir) {}
+        : Radial(es,ir,ltrim) {}
     NR_Evaluator(size_t N, double emin, double emax, const sym_t& ir, size_t ltrim=0)
-        : Radial(N,emin,emax,ir,ltrim)
-        , NR_Angular(ir) {}
+        : Radial(N,emin,emax,ir,ltrim) {}
     //! A power-m Coulomb-fit block (\c Radial's power-m constructor): spherical, \a ir an s irrep.
     NR_Evaluator(const rvec_t& es, const std::vector<int>& ms, const sym_t& ir)
-        : Radial(es,ms,ir)
-        , NR_Angular(ir) {}
+        : Radial(es,ms,ir) {}
 
     NR_Evaluator Rescale(double scale_factor, sym_t s) const { return NR_Evaluator(scale_factor*es,s); }
-    virtual int Getl() const override {return NR_Angular::Getl();}
     using Radial::l;
 };
 
@@ -197,19 +192,21 @@ static_assert( isHF_Evaluator<NR_Evaluator>);
 
 // RKB small-component evaluator: shares Slater radial with NR Evaluator.
 
-class RKBL_Evaluator : public RKB_Angular, public Radial
+class RKBL_Evaluator : public Radial
 {
 public:
     RKBL_Evaluator(size_t N, double emin, double emax, const sym_t& ir)
-        : RKB_Angular(ir)
-        , Radial(N,emin,emax,ir)
+        : Radial(N,emin,emax,ir)
+        , κ(Symmetry::Atom::Getκ(ir))
         {}
     RKBL_Evaluator(const rvec_t& es, const sym_t& ir, size_t ltrim=0)
-        : RKB_Angular(ir)
-        , Radial(es,ir,ltrim)
+        : Radial(es,ir,ltrim)
+        , κ(Symmetry::Atom::Getκ(ir))
         {}
     
-    virtual int Getl() const override {return RKB_Angular::Getl();}
+    int Getκ() const {return κ;}
+private:
+    int κ;   // in the small component's radial function
 };
 
 static_assert(isOpr_Evaluator<RKBL_Evaluator>);

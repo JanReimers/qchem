@@ -6,16 +6,17 @@ import qchem.Reporting;   // report::json (a row's detail)
 namespace qchem::policy
 {
 
-StatedFill ResolveStatedOccupations(const std::vector<RunOptions::IrrepOccupation>& stated, const std::vector<std::string>& irreps,
+StatedFill ResolveStatedOccupations(const std::vector<RunOptions::IrrepOccupation>& stated, const std::vector<IrrepToFill>& irreps,
                                     const std::string& group, int nUp, int nDown, bool polarized, const std::string& kind)
 {
-    std::string legal; for (const auto& i : irreps) legal+=(legal.empty()?"":", ")+i;
+    std::string legal; for (const auto& i : irreps) legal+=(legal.empty()?"":", ")+i.name;
     StatedFill fill;
     int up=0, down=0;
     std::string held;
     for (const auto& o : stated)
     {
-        if (std::find(irreps.begin(), irreps.end(), o.irrep)==irreps.end())
+        const auto irrep=std::ranges::find(irreps, o.irrep, &IrrepToFill::name);
+        if (irrep==irreps.end())
             Refuse("StatedOccupations", "a stated occupation of irrep \""+o.irrep+"\", which the "+kind+"'s imposed group "+group+" does not have",
                    "its irreps are "+legal+" -- To fix this, please state occupations of those irreps (or impose the group that has \""+o.irrep+"\")");
         if (fill.count(o.irrep))
@@ -27,6 +28,14 @@ StatedFill ResolveStatedOccupations(const std::vector<RunOptions::IrrepOccupatio
         if (!polarized && o.up!=o.down)
             Refuse("StatedOccupations", "an unpolarized run stating different up and down counts for irrep \""+o.irrep+"\"",
                    "an unpolarized run holds one density for both channels -- To fix this, please state spin Polarized, or equal up and down counts");
+        for (const auto& [count, spin] : {std::pair(o.up,"up"), std::pair(o.down,"down")})
+            if (const int n=irrep->equalOrbitals; count%n!=0)
+            {
+                const int below=count/n*n;
+                Refuse("StatedOccupations", std::to_string(count)+" "+spin+" electrons in irrep \""+o.irrep+"\" of "+group+", whose levels have "+std::to_string(n)
+                       +" equal orbitals", "that leaves a level partly filled, and the block of the whole group cannot say which of the equal orbitals is filled -- To fix this, "
+                       "please state "+(below>0 ? std::to_string(below)+" or " : std::string())+std::to_string(below+n)+" "+spin+", or a smaller group that splits the level");
+            }
         fill[o.irrep]={o.up,o.down};
         up+=o.up; down+=o.down;
         held+=(held.empty()?"":", ")+o.irrep+" "+std::to_string(o.up)+"↑ "+std::to_string(o.down)+"↓";

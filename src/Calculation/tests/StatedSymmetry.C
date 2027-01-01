@@ -9,6 +9,8 @@
 #include <string>
 #include <nlohmann/json.hpp>
 import qchem.MoleculeCalculation;
+import qchem.BasisCoverage;   // HighestL
+import qchem.Policy;   // policy::Refused
 import qchem.AtomCalculation;
 import qchem.SolidCalculation;
 import qchem.Lattice_3D;
@@ -83,16 +85,69 @@ TEST(StatedSymmetry, AMoleculesLevelsCarryTheStatedGroupsIrreps)
     }
 }
 
-TEST(StatedSymmetry, AMoleculeRefusesANonAbelianOrForeignSubgroup)
+TEST(StatedSymmetry, AMoleculeRefusesAGroupItDoesNotHaveAndOneBetweenTheAbelianOnesAndTheWhole)
 {
     RunOptions o=O2Options(3);
     o.subgroup=RunOptions::StatedSubgroup{"D4h"};
-    ExpectRefused(MoleculeSetup::Admit(O2(), o), "ImposedGroup", "not one of the abelian groups");
+    ExpectRefused(MoleculeSetup::Admit(O2(), o), "ImposedGroup", "neither the molecule's whole group, D∞h, nor one of the abelian groups");
     // A C2 about an axis the molecule does not have (x is perpendicular to O2's axis: a C2 there IS a symmetry; a tilted one is not).
     o.subgroup=RunOptions::StatedSubgroup{"C2", rvec3_t(1,0,1)};
     ExpectRefused(MoleculeSetup::Admit(O2(), o), "ImposedGroup", "is not a symmetry");
     o.subgroup=RunOptions::StatedSubgroup{"D2", rvec3_t(0,0,1), rvec3_t(1,0,1)};
     ExpectRefused(MoleculeSetup::Admit(O2(), o), "ImposedGroup", "not perpendicular");
+}
+
+//! The molecule's whole group: what runs with it, and one refusal for each thing that is not built for its blocks yet.
+TEST(StatedSymmetry, AMoleculesWholeGroupIsAdmittedForHartreeFockAndNamesWhatItCannotDo)
+{
+    RunOptions o=O2Options(3);
+    o.model=Model::HF;
+    o.subgroup=RunOptions::StatedSubgroup{"Dinfh"};
+    const auto s=MoleculeSetup::Admit(O2(), o);
+    ASSERT_TRUE(s) << s.Error().reason;
+    EXPECT_EQ((*s)->WholeGroupImposed(), "D∞h");
+    {RunOptions d2h=o; d2h.subgroup=RunOptions::StatedSubgroup{"D2h"}; EXPECT_EQ(MoleculeSetup::Admit(O2(), d2h).Value()->WholeGroupImposed(), "");}
+
+    auto refused=[&](auto&& change, const std::string& phrase) {RunOptions r=o; change(r); ExpectRefused(MoleculeSetup::Admit(O2(), r), "WholeGroup", phrase);};
+    refused([](RunOptions& r) {r.model=Model::LDA;},         "density functional or hybrid");
+    refused([](RunOptions& r) {r.model=Model::PBE0;},        "density functional or hybrid");
+    refused([](RunOptions& r) {r.saveStateTo="state.h5";},   "saving the state");
+    refused([](RunOptions& r) {r.minimumCheck=true;},        "the minimum check");
+    refused([](RunOptions& r) {r.lambdaMinColumn=true;},     "lowest eigenvalue");
+    for (const char* axis : {"x","z"})
+    {
+        RunOptions r=o;
+        (axis[0]=='z' ? r.subgroup->z : r.subgroup->x)=rvec3_t(1,0,1);
+        ExpectRefused(MoleculeSetup::Admit(O2(), r), "ImposedGroup", std::string("its axis ")+axis);
+    }
+    try {const MoleculeSession moves(*s, {}); ADD_FAILURE() << "moving the atoms";}
+    catch (const policy::Refused& r) {EXPECT_EQ(r.Name(), "WholeGroup") << r.what();}
+}
+
+//! The turns of a linear molecule's group follow the highest l of its basis, which is read from the file for the molecule's own elements.
+TEST(StatedSymmetry, TheHighestLOfABasisIsThatOfTheElementsAskedFor)
+{
+    EXPECT_EQ(HighestL("dzvp.bsd", {1}),                  0);
+    EXPECT_EQ(HighestL("dzvp.bsd", {1,8}),                2);
+    EXPECT_EQ(HighestL("dzvp_molopt_sr_gth.bsd", {74}),    3) << "tungsten, f functions";
+    EXPECT_EQ(HighestL("dzvp_molopt_sr_gth.bsd", {74,92}), 4) << "uranium, g functions";
+    EXPECT_EQ(HighestL("dzvp.bsd", {118}),                0) << "an element without a block";
+}
+
+//! A level of several equal orbitals is stated whole.
+TEST(StatedSymmetry, AFillOfTheWholeGroupIsStatedInWholeLevels)
+{
+    RunOptions o=O2Options(3);
+    o.model=Model::HF;
+    o.subgroup=RunOptions::StatedSubgroup{"Dinfh"};
+    o.occupations={Occ("Σg+",3,3), Occ("Σu+",2,2), Occ("Πu",2,2), Occ("Πg",2,0)};
+    const auto s=MoleculeSetup::Admit(O2(), o);
+    ASSERT_TRUE(s) << s.Error().reason;
+    EXPECT_EQ((*s)->statedFill.at("Πg"), std::make_pair(2,0));
+    o.occupations={Occ("Σg+",3,3), Occ("Σu+",2,2), Occ("Πu",3,2), Occ("Πg",1,0)};
+    ExpectRefused(MoleculeSetup::Admit(O2(), o), "StatedOccupations", "please state 2 or 4 up");
+    o.occupations={Occ("Σg+",3,3), Occ("Σu+",2,2), Occ("Πu",2,1), Occ("Πg",2,1)};
+    ExpectRefused(MoleculeSetup::Admit(O2(), o), "StatedOccupations", "please state 2 down");
 }
 
 TEST(StatedSymmetry, AMoleculeRefusesAFillThatDoesNotAddUpOrNamesAMissingIrrep)

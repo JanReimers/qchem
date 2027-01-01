@@ -135,6 +135,12 @@ TEST(CrystalFiles, WhatAnEntryCannotRepresentIsRefusedByName)
             +"loop_\n_atom_site_label\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nMg1 0 0 0\nO1 0.5 0.5 0.5\n",
             CF::Format::CIF, "lists no symmetry operations");
     refused(std::string(kRocksaltHead)+kFccOps+atoms+"Mg1 0 0 0 1\nO1 0.0001 0 0 1\n", CF::Format::CIF, "fall on one point");
+    const std::string rocksalt="loop_\n_atom_site_label\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nMg1 0 0 0\nO1 0.5 0.5 0.5\n";
+    auto operations=[&](const std::string& ops) {return std::string(kRocksaltHead)+"loop_\n_space_group_symop_operation_xyz\n"+ops+rocksalt;};
+    refused(operations("x,y,z\nx,w,z\n"), CF::Format::CIF, "t: symmetry operation 'x,w,z': cannot read 'w'");
+    refused(operations("x,y,z\nx,1/0+y,z\n"), CF::Format::CIF, "t: symmetry operation 'x,1/0+y,z': '1/0' is not a number");
+    refused(operations("x,y,z\nx,x,z\n"), CF::Format::CIF, "t: symmetry operation 'x,x,z' does not keep the volume");
+    refused(operations("-x,-y,-z\n"), CF::Format::CIF, "t: its symmetry operations do not include x,y,z");
     refused("Si\n1.0\n0 2.7 2.7\n2.7 0 2.7\n2.7 2.7 0\n2\nDirect\n0 0 0\n0.25 0.25 0.25\n", CF::Format::POSCAR, "VASP 4 POSCAR names no species");
     refused(std::string(kRocksaltHead)+kFccOps+atoms+"Mg1 0 0 0 1\nO1 0.5 nan 0.5 1\n", CF::Format::CIF, "is not a number: 'nan'");   // stod reads the word
     refused("2\nwater\nO 0 0 0\nH 0 0 1\n", CF::Format::ExtendedXYZ, "a plain xyz is a MOLECULE");
@@ -142,6 +148,39 @@ TEST(CrystalFiles, WhatAnEntryCannotRepresentIsRefusedByName)
     EXPECT_THROW(CF::FormatOf("structure.pdb"), std::invalid_argument);
     EXPECT_EQ(CF::FormatOf("/x/POSCAR"), CF::Format::POSCAR);
     EXPECT_EQ(CF::FormatOf("NaCl.CIF"), CF::Format::CIF);
+}
+
+// A rhombohedral crystal in hexagonal axes, grey arsenic: the six atoms of the file's cell are stored as the two of the primitive one,
+// a third of the size.  Its edges are the three shortest that make the lattice: two of the hexagon's, and one that joins it to the next layer.
+TEST(CrystalFiles, ARhombohedralCIFIsStoredAsItsPrimitiveCell)
+{
+    std::string ops;
+    for (const char* w : {"x,y,z", "-y,x-y,z", "-x+y,-x,z", "y,x,-z", "x-y,-y,-z", "-x,-x+y,-z", "-x,-y,-z", "y,-x+y,-z", "x-y,x,-z", "-y,-x,z", "-x+y,y,z", "x,x-y,z"})
+        for (const auto& t : std::vector<std::array<std::string,3>>{{"", "", ""}, {"2/3+", "1/3+", "1/3+"}, {"1/3+", "2/3+", "2/3+"}})
+        {
+            std::istringstream is(w);
+            std::string c;
+            for (int i=0;i<3;i++) { std::getline(is, c, ','); ops+=(i ? "," : "'")+t[i]+c; }
+            ops+="'\n";
+        }
+    const double a=3.7598, c=10.5475;
+    const auto imp=CF::Read("data_As\n_cell_length_a 3.7598\n_cell_length_b 3.7598\n_cell_length_c 10.5475\n_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 120\n"
+                            "_symmetry_space_group_name_H-M 'R -3 m :H'\nloop_\n_symmetry_equiv_pos_as_xyz\n"+ops
+                            +"loop_\n_atom_site_label\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nAs1 0 0 0.2271\n", CF::Format::CIF, "As.cif", "2027-01-01");
+    EXPECT_TRUE(imp.warnings.empty()) << imp.warnings.front();
+    const json e=json::parse(imp.entry);
+    EXPECT_EQ(e["atoms"].size(), 2u);
+    const Matrix3D<double> A=CellOf(e);
+    std::array<double,3> edges{Len(A,0), Len(A,1), Len(A,2)};
+    std::sort(edges.begin(), edges.end());
+    EXPECT_NEAR(edges[0], a/0.529177210903, 1e-9);
+    EXPECT_NEAR(edges[1], a/0.529177210903, 1e-9);
+    EXPECT_NEAR(edges[2], std::sqrt(a*a/3+c*c/9)/0.529177210903, 1e-9);
+    EXPECT_NEAR(std::abs(Determinant(A)), a*a*c*std::sqrt(3.0)/2/3/std::pow(0.529177210903, 3), 1e-6);
+    const json& group=e["provenance"]["spaceGroup"];
+    EXPECT_EQ(group["statedPointOps"], 12);
+    EXPECT_EQ(group["detectedPointOps"], 12);
+    EXPECT_TRUE(group["agrees"].get<bool>());
 }
 
 // THE CHECK warns, never refuses: a rocksalt CIF that states only P -1 under-states the group the library finds.
@@ -158,6 +197,16 @@ TEST(CrystalFiles, ACIFThatUnderStatesItsGroupIsWarnedNotRefused)
     EXPECT_EQ(e["atoms"].size(), 8u) << "no centring listed: the cell as given";
     EXPECT_FALSE(e["provenance"]["spaceGroup"]["agrees"].get<bool>());
     EXPECT_EQ(e["provenance"]["warnings"].size(), 1u) << "the warning rides in the entry too";
+}
+
+// Operations that the crystal does not have are the other warning: a third of a turn in a cube's axes.
+TEST(CrystalFiles, ACIFWhoseOperationsTheCrystalLacksIsWarned)
+{
+    const auto imp=CF::Read(std::string(kRocksaltHead)+"_symmetry_space_group_name_H-M 'P 3'\nloop_\n_symmetry_equiv_pos_as_xyz\nx,y,z\n-y,x-y,z\n-x+y,-x,z\n"
+                            +"loop_\n_atom_site_label\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nPo1 0 0 0\n", CF::Format::CIF, "t.cif", "2027-01-01");
+    ASSERT_EQ(imp.warnings.size(), 1u);
+    EXPECT_NE(imp.warnings[0].find("'P 3' lists operations the library does NOT find in the expanded structure (3 stated, 48 detected point operations)"), std::string::npos) << imp.warnings[0];
+    EXPECT_FALSE(json::parse(imp.entry)["provenance"]["spaceGroup"]["agrees"].get<bool>());
 }
 
 // How far the check may read past the digits is an option of the import, in Å.  Rocksalt with one oxygen 0.02 Å off its place keeps one mirror, which the file states: right at the

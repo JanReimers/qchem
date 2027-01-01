@@ -133,14 +133,14 @@ struct HubbardProbe
 HubbardProbe MakeHubbardProbe(const Reference& ref, const WaveFunction::cWaveFunction& wf,
                               const Hamiltonian::HubbardChannels& hub, HubbardResolution res);
 
-//! \brief THE GROUND STATE'S GROUP, MEASURED on \a wf's orbitals (doc/KAxisPlan.md §5 ruling 1, P5): each of \a ops is tried on
-//! every block -- the image block \f$k'=W^{-T}k\f$ (spin flipped by a σ op), \f$U=C_{k'}^\dagger S_{k'}M_g(k)C_k\f$ from the basis's
-//! \c OrbitalImage -- and KEPT only if U maps orbitals onto orbitals of the same eigenvalue and occupation and is unitary, each
+//! \brief THE GROUND STATE'S GROUP, MEASURED on \a wf's orbitals (doc/KAxisPlan.md §5 ruling 1, P5): each op of \a symmetry is tried on
+//! every block -- it goes to the block \f$k'\f$ with the matrix \f$M_g(k)\f$ of \c Symmetry::SymmetryRelatedOrbitals, and \f$U=C_{k'}^\dagger S_{k'}M_g(k)C_k\f$
+//! -- and KEPT only if U maps orbitals onto orbitals of the same eigenvalue and occupation and is unitary, each
 //! to \a tol.  Measurement, not imposition: a state that broke an op loses it here.  \a ref must be \a wf's reference.
 //! THROWS on a real (TRIM) block (the response serves complex blocks only) or a block basis without the \c OrbitalImage face.
 //! \a S: the run's whole-basis overlap (\c tBasisSet::GetOverlap), read per block.
 OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveFunction& wf, const SpatialBlockedMatrix& S,
-                                const std::vector<Symmetry::SymOp>& ops, double tol=1e-6);
+                                Symmetry::StructureSymmetryPtr symmetry, double tol=1e-6);
 
 //! \brief FEED \a est the occupied orbitals of every block of \a wf (coefficients, physical occupations, BZ weight, spin) -- ACBN0's
 //! input (doc/LinearResponsePlan.md ruling D4: the orbital walk lives here, beside \c MakeReference, which walks the same blocks).

@@ -1,10 +1,11 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 5 are built, and steps 1 and 2 of the design below (one object that holds the operations, and its subgroups), landings 3a and 3b of step 3, the mesh, two rounds of clean-ups (at the end), and the four designs of 2026-12-31, the last one 2027-01-01 (R1 and R2).  The others are open.
+LIVE (lane B, 2026-12-29) for the cases still open; decided case by case with the user.  It is part of step 3 (OOD) of the qcSymmetry review ([its record](Records/ModuleReview_qcSymmetry.md)), and **that review is open**: user 2027-01-01: *"we are just getting started with refactoring"*.
 
-**The plan's end point, reached 2027-01-01 with R2** (order decided 2026-12-30, [SymmetryGroupTheory.md](SymmetryGroupTheory.md) "Decisions"): the qcSymmetry review CLOSES after its last rounds, R1 and R2, which rewrote the molecular half of the library.  Before them come
-the chart, the moves M1 to M3 (M2 is landing 3b in its new form) and the rounds on the other classes.  What is left then, 3c and the cases that call back into a basis, goes on as feature work with rows of its own, and this file
-retires to `doc/Records/`.
+**Built**: cases 1 to 5 and 9; steps 1 and 2 of the design below (one object that holds the operations, and its subgroups); landings 3a and 3b of step 3, the mesh; two rounds of clean-ups; the four designs at the end (R1 and R2 among them).
+
+**Open**: cases 12, 14 and 15, landing 3c, and one clean-up; see [What is left](#what-is-left-2027-01-01).  Their row is V-SYM-SEQUESTER-OPS in `OOD-SOLID-Cleanup.md`.  The whole point group in a molecule's run goes on in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (B4; R3's design is part F).
+This file retires to `doc/Records/` when the last case is decided.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
 should ask: 1) What operations are you going to do with those SymOps? 2) Why not ask qcSymmetry to do those operations?  What we often find is that operations in question need the SymOps \*and\* some
@@ -23,7 +24,7 @@ Production code outside `src/Symmetry` (tests and samples left out), by grep, on
   component by itself.
 - "Which operations keep this atom in place" is written out **4 times**.  `SpaceGroup::SiteStabilizer` answers it and no production code calls it.  The same holds for `SpaceGroup::LittleGroup`.
 - The Cartesian rotation A W A^-1 is formed in 8 places.
-- `GMap.C` has three functions over operation lists that only tests call: `SymmetrizeGMap` (both forms), `SymmetryDefects`, `MagneticSymmetryDefects`.
+- `GMap.C` has functions over operation lists that only tests call: `SymmetrizeGMap` (both forms) and one form of `EvaluateSymmetricGMap`.
 
 **What the chart does and does not show.**  `SymOp`, `Fold`, `AbelianGroup` are plain structs, so `class-chart` draws no dot for them: the most exposed type of the library is not on the picture.  Hiding
 operations would take users away from `SpaceGroup`, `Stabiliser`, `PointIndex` and `Generator`.  It would not move `Irrep` (90 users), the blocked matrices (18 and 21) or `Orbital_QNs`: those are
@@ -48,17 +49,80 @@ The dependency stays qcMesh, qcStructure, qcBasisSet -> qcSymmetry, never back.
 | 4 ✅ | rebuilds a molecule's symmetry axes from its operations, sharpens them on the atoms, moves them to the centre | `MeshFactory`, about 250 lines | positions and species | MOVE: `AbelianGroup` had the axes, the list of operations lost them |
 | 5 ✅ | picks a subgroup: spin-preserving, without translation, the stated one, those that keep the k mesh | `Imposition.C`, `SolidSetup` (the stated one again), `Lattice/BasisSet` | the k mesh's size and shift | MOVE |
 | 6 | asks whether two groups are the same, or makes a key of one | `Hamiltonians.C`, `MeshFactory`, `Lattice/BasisSet` | nothing | MOVE |
-| 7 | checks that a list is a group | `Imposition.C`, `WyckoffMap`, `MeshFactory`, `Response/LittleGroup` | nothing | MOVE: a group object is checked once, when it is made.  Built but for the mesh factory and the little group |
+| 7 | checks that a list is a group | - | nothing | MOVED: a group object is checked once, when it is made; a selection of its operations, by `Subgroup` |
 | 8 | holds a list only to hand it on, or to print its length | `SymmetrySource::MeshOps` and its 11 files, `XCQuadrature`, `DeckRun`, `DeckRelax` | nothing | hold the group instead |
 | 9 ✅ | folds mesh points; averages values, spin densities and gradients over the stars | `MeshFactory::FoldOrbits`, `FoldedMesh` | points, values | ASK for the fold; the averages follow it: `SymmetryRelatedPoints` |
 | 10 | makes a mesh or a set of directions invariant | `SymmetrizeMesh.C` | points, weights | ASK for a point's images; the quadrature stays |
 | 11 | averages a density on the FFT grid | `PlaneWaveFit_IBS` | grid size; the FFT for a fractional glide | CALL BACK, built; the voxel map MOVED, built (`GridIndexSpace`) |
 | 12 | sorts products of basis functions into stars | `MakeStreamFold` (MnD evaluator, handed through three layers) | centres, exponents, polarizations | CALL BACK; the hardest (OpenWork §3, "The stream fold's ops list") |
 | 13 | sorts q points into stars with the response channels | `QStars` | channels | case 1, then ASK as for k points |
-| 14 | measures which operations the orbitals keep | `Response.C`, `Response/LittleGroup` | orbitals, energies | CALL BACK, built (`OrbitalImageSource`); its last look inside is the spin flip |
+| 14 | measures which operations the orbitals keep | `Response.C`, `Response/LittleGroup` | orbitals, energies | CALL BACK, built (`SymmetryRelatedOrbitals`) |
 | 15 | reads operations from a CIF file, expands the atoms, finds the centring | `CrystalFiles.C` | the text | MOVE the operation's part |
 
 `Image(g, ...)`, `MakeRepMatrix(g)` and `OrbitalImage(g)` on the basis sets are not cases: they hand the operation to qcSymmetry's own code unopened.
+
+## What is left, 2027-01-01
+
+Checked in the code.  Cases 6, 8, 10 and 13 went with the landings of step 3 and the four designs: nobody compares two lists, holds a list only to hand it on, or opens an operation to make a mesh or a star of q points.  Cases 7, 14 and 15 are built
+since.  Outside qcSymmetry, production code takes the list of operations out of a group (`OperationsOf`) at one place: for the stream fold (case 12).
+
+| # | who still opens an operation | proposal | order |
+|---|---|---|---|
+| 15 | nobody: built 2027-01-01, `ListedOperations` (below) | - | done |
+| 7, 14 | nobody: built 2027-01-01, `SymmetryRelatedOrbitals` (below) | - | done |
+| - | nobody: `SymmetryDefects` and `MagneticSymmetryDefects` are deleted | - | done |
+| 12 | `MakeStreamFold` in the Gaussian evaluator: about 90 lines find, for each operation, which function goes to which, with which sign and into which cell | This is the same question that a seed answers.  After step I2 of [IrrepDesign.md](IrrepDesign.md) qcSymmetry can give the list "function i goes to j, sign, cell" for any basis of seeds, and the evaluator keeps only its fold of the pairs.  Then `directDensity` goes | third, after I2 |
+| 16 | `SolidSetup`, `ResolveStatedSubgroup`: a deck may state a subgroup of a crystal by name and axes ("D2h").  The setup builds its rotations, turns them to the lattice vectors, checks that they fit the lattice and picks an unstated x axis, all with the matrices in hand.  Found 2027-01-01 by a fresh search; the survey had missed it | the group picks its own subgroup by name and axes, or says which operation it lacks; the setup keeps the wording of its refusals | open, the user decides |
+| 3c | the mesh's own folded weights | as designed in step 3 | last |
+
+## Case 15, built: `ListedOperations`
+
+`qchem.Symmetry.Lattice_3D.ListedOperations` holds the operations that a CIF file lists.  `Read` takes the texts ("x,1/2+y,-z+1/2"), or says why one of them is no operation.  The object
+answers three questions: the places to which the operations take an atom (`Places`), the translations that make the cell a multiple of the primitive one (`Centrings`), and whether a
+crystal has the rotations that are listed (`CompareRotations`).  It gives no operation out.  `CrystalFiles` keeps the format, the atoms, the choice of the primitive cell and the warnings; its interface
+did not change.
+
+- **Why not a `StructureSymmetry`**: that is a group of a known structure, checked on its atoms.  A file's operations come before the atoms, which they make, and they may be wrong: the import says so in a
+  warning, it does not refuse.
+- **No result moved.**  The reader of before and this one give the same bytes, warnings and refusals included, for 2658 files: five for each of the 530 settings in spglib's table (among them part of a
+  list, and a wrong translation), and the eight files found on the machine.
+- **New refusals**: an operation that flattens the crystal ("x,x,z"), an empty component ("x,,z"), and a division by zero ("1/0+y").  The first two were read as they stood, and the third made an infinity.
+
+**Looked at and left** (2027-01-01): a field that is averaged over a group gets the operations one at a time (`StarField::AddImage`).  `GMapStarField` and the raster of `PlaneWaveFit_IBS` read the translation there, to shift themselves.  That is the
+callback as it was designed: the field knows how it transforms, the group knows with what.
+
+## The chart before the Irrep work (2027-01-01)
+
+User: *"All I wanted to was to get a snapshot of AI diagram after the SymOp work and before we start the IrrepDesign work."*
+
+![qcSymmetry before the Irrep work: abstractness against instability](diagrams/qcSymmetry_before_Irrep_main_sequence.svg)
+
+Drawn after cases 7, 14 and 15 and without step I1, which is on a branch of its own.  This file stays as it is; `qcSymmetry_main_sequence.svg` is the one that is redrawn.  Cases 12, 16 and 3c are still to come: 12 will take nothing off the chart,
+3c may take `PointIndex` off it.  52 classes; the chart before was of 2026-12-31, when `StructureSymmetry` took over the searches.
+
+- **New since then**: `IrrepColumns` (5, 0), `IrrepBlocks` (4, 1) and `SortingGroup` (10, 4), the blocks of a molecule (R1 to R3); `ListedOperations` (1, 2), the CIF file; `SymmetryRelatedOrbitals` (3, 2) with its face `OrbitalImageSource` (3, 0), the response.
+- **`StructureSymmetry` (29, 10)**, from (26, 7): each question it learns to answer adds a class that it makes.  It is a pure face, so it stays near the line.
+- **The labels are what is left**: `Symmetry` (164, 0) at A = 0.5, `Irrep` (91, 1), `SphericalSpinor` and the two classes named `Irrep`.  That is the subject of [IrrepDesign.md](IrrepDesign.md).
+
+## Cases 7 and 14, built: `SymmetryRelatedOrbitals`
+
+The user, 2027-01-01: *"Yes please proceed."*
+
+The linear response measures which operations the converged orbitals keep.  For that it took the crystal's list, worked out the image of k and the exchange of the spins itself, and handed each operation to the
+basis.  Now it gives its blocks (k point, spin, functions) to the group, `StructureSymmetry::RelatedOrbitals`, and the object that comes back answers by number:
+
+- `ImageOf(op, block)`: the block to which the operation takes this one, or nothing when the set lacks it.  The exchange of the spins is in here, and nowhere outside.
+- `Matrix(op, block)`: the matrix on the orbitals, or the reason why the functions do not have the operation.
+- `Describe(op)`: the operation in words, for the log of those that were rejected.
+
+What the response keeps is a list of numbers.  `StructureSymmetry::Subgroup(numbers)` says whether they are a group; `RequireClosedGroup` had no other caller and is deleted.
+
+- **The face `OrbitalImageSource` moved** from qcBasisSet to qcSymmetry: a basis set implements it, and only qcSymmetry asks it.  The same arrangement as `Representation`.
+- **A perturbation that is zero is refused by name.**  Not even the identity keeps its phase, so the list was empty and the mean over it was 0/0.
+- **No number moved**: the seven tests of this path (silicon, five at k222 and two at Γ) print the same text before and after, each rejected operation and its residual included; only times and memory differ.  No run with a magnetic order
+  uses this path in the tests; the exchange of the spins is tested on the class itself.
+- **Deleted with it**: `SymmetryDefects` and `MagneticSymmetryDefects` in `GMap.C`.  Only their own three tests called them.  What those tests said about the density is said by the tests of the averages: a symmetric
+  density is its own average, glides and spin flips included, and a broken one is not.
 
 ## Cases 1 and 2, built: `SymmetryRelatedAtoms`
 

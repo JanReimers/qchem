@@ -1,7 +1,7 @@
 # The group theory behind the mesh, and the classes it gives
 
 Lane B, 2026-12-30.  **Reviewed by the user the same day**: *"OK I read the whole SymmetryGroupTheory.md doc.  Very nice work and planning."*  Route 1 (K = G for molecules) is the direction; the order is at the end.
-Nothing here is built but step 3a of [SymmetryClientsPlan.md](SymmetryClientsPlan.md).
+Built since: step 3a, M1 to M3, R1 and R2 ([SymmetryClientsPlan.md](SymmetryClientsPlan.md)).  **Part F is the design of R3, approved by the user (2027-01-01, *"Yes build R3"*), and it is built** (F14).
 
 User, 2026-12-30: *"I suspect if you can couch what you just wrote in the language of formal group theory [...] I suspect the correct design will then emerge."* and *"\"our molecules D2h type\" this sounds like
 a historical accident.  We need to handle any molecule, including \"C2v inside Td\"."*
@@ -16,7 +16,7 @@ a historical accident.  We need to handle any molecule, including \"C2v inside T
 3. **No new kind of mesh is needed for degenerate orbitals, and no template on the degeneracy.**  The number of partners is a run-time count, and it already exists: `GetDegeneracy()`.
 4. **Recommended for molecules: K = G, the whole point group**, as the atom does already with the whole sphere.  Then all blocks have the same own group, one mesh serves them all, and no question of normality
    arises.  Crystals sort by the translations alone until SALCs at special k points are written; then K = G there too (A9).  The sampler and the mesh classes are the same code for all of it.
-5. **The order**: 3a, the chart, the moves M1 to M3, the review of qcSymmetry with R1 and R2 as its last rounds, and there that review closes.  The rest follows as feature work (B4, "Decisions").
+5. **The order**: 3a, the chart, the moves M1 to M3, the review of qcSymmetry with R1 and R2 as its last rounds.  (Planned then as the end of that review.  It is not: the user has more refactoring in mind, 2027-01-01.)  The rest follows as feature work (B4, "Decisions").
 6. **Four libraries** (ruled as the target, 2026-12-30): qcSymmetry and qcMesh know nothing of each other, qcStructure knows qcSymmetry, and a small library above all three makes the meshes (C2).  Both leftover uses of
    symmetry in qcMesh can go.
 
@@ -271,7 +271,7 @@ For a symmetric F_raw one partner would do on the way down.  The mean over partn
 |---|---|---|---|---|
 | R1 ✅ 2026-12-31, built as design 3 of [SymmetryClientsPlan.md](SymmetryClientsPlan.md); n is stated by `WithAxisOrder(n)` | **The group itself**: every operation of any point group, from the axes and planes that `DetectPointGroup` finds; linear molecules with n from the basis | qcSymmetry | a `StructureSymmetry` of the whole group for any molecule | unit tests on all groups of D2 |
 | R2 ✅ 2027-01-01, built as design 4 of [SymmetryClientsPlan.md](SymmetryClientsPlan.md): `SortingGroup` and `IrrepBlocks` | **The blocks**: columns per partner, copies × partners, the names of the irreps | qcSymmetry: a general builder in place of `BuildSALCs`, written so that a crystal can use it (C5); `Molecule::Irrep` gets d and an id for any group | nothing yet for a run | unit tests: the blocks fill the basis; partners give equal matrices; the C₃h pair |
-| R3 | **Hartree-Fock, closed shell**: the density up, the Fock matrix down, filling d levels at once, energies, labels, and the forces | `SymmetryAdapted_IBS` (`AddAODensity`, `AddSlice`, `Transform`), `IrrepFoldTransform::SALC` and `SALCPairWeights` (hub), the block's convergence measures.  The deck asks for it; the default stays | NH₃, CH₄, SF₆ in HF with true irreps, exact degeneracies, smaller matrices | imposed = free, energy and force; the force against the finite difference |
+| R3 ✅ 2027-01-01, designed in part F, as built in F14 | **Hartree-Fock, every level full or empty in each spin**: the density up, the Fock matrix down, filling d levels at once, energies, labels, and the forces | `SymmetryAdapted_IBS` (`AddAODensity`, `AddSlice`, `Transform`), `IrrepFoldTransform::SALC` and `SALCPairWeights` (hub), the block's convergence measures.  The deck asks for it; the default stays | NH₃, CH₄, SF₆ in HF with true irreps, exact degeneracies, smaller matrices | imposed = free, energy and force; the force against the finite difference |
 | R4 | **Density functionals on the full mesh**: the orbital table gets d columns per point, no fold | `ParentRows` / `FromParent`, the δ fits | LDA, PBE and hybrids for any group, at today's mesh cost | the same, and H against dE/dD |
 | R5 | **The mesh with the whole symmetry, and its fold**: sites inside O_h first, then D₃h, C₅v and linear | 3b and 3c, `FoldedMesh` out, `MeshPerGroup` | the saving of section E; folded forces | folded = unfolded, energy, matrices, force |
 | R6 | **Open shells**: fractional filling of a degenerate level, and stated fills per irrep | `Molecule_EC`, the policy `StatedOccupations`, the report that says a level is shared | O₂, CH₄⁺; the atom's rule, now for molecules | O₂ triplet = today's D₂h result; CH₄⁺ says that it is shared |
@@ -451,22 +451,8 @@ A run whose blocks have different own groups makes one such fit basis per differ
 +        virtual Symmetry::StructureSymmetryPtr OwnGroup() const=0;
 ```
 
-**H3. `qchem.BasisSet.IrrepFoldRecord` and `qchem.BasisSet.PairWeights`, with R3.**  The columns of all partners instead of one.  Real, as today: the raw functions of a molecule are real.  A crystal's SALCs at k are complex columns over Bloch
-functions, which carry the phases themselves.  They will need a template on the scalar, or a member beside these two; that is for their own ruling, and `SALC` stays the name for both.
-
-```diff
-     class IrrepFoldTransform {
--        static IrrepFoldTransform SALC (const rmat_t& O);
-+        static IrrepFoldTransform SALC (const std::vector<rmat_t>& partners);
--        const rmat_t& SALC() const;
-+        const std::vector<rmat_t>& SALC() const;
--        const rmat_t* itsSALC =nullptr;
-+        const std::vector<rmat_t>* itsSALC =nullptr;
-...
-     class SALCPairWeights : public PairWeights {
--        SALCPairWeights(const hmat_t<double>& D, const rmat_t& O);
-+        SALCPairWeights(const hmat_t<double>& D, const std::vector<rmat_t>& partners);
-```
+**H3. `qchem.BasisSet.IrrepFoldRecord` and `qchem.BasisSet.PairWeights`, with R3.**  The columns of all partners instead of one: the diff is in F8.  Real, as today: the raw functions of a molecule are real.  A crystal's SALCs at k are
+complex columns over Bloch functions, which carry the phases themselves.  They will need a template on the scalar, or a member beside these two; that is for their own ruling, and `SALC` stays the name for both.
 
 **H4. `qchem.Symmetry.Representation`, later.**  For k → −k; saves up to a factor 2.
 
@@ -640,6 +626,225 @@ and the peak memory.  First NH₃, CH₄ and SF₆ with LDA, then NaF Γ and Li 
 
 ---
 
+## F. The design of R3: Hartree-Fock with the whole group
+
+Lane B, 2027-01-01.  **Approved by the user the same day: *"Yes build R3."***  With it the hub change of F8 and the two recommendations of F12.
+
+### F1. In short
+
+- **Today** a run that imposes symmetry on NH₃ sorts its orbitals by one mirror, and on CH₄ by C₂ᵥ.  The two E levels of NH₃ land in different blocks.  They are equal only as far as the run converged.
+- **After R3** a Hartree-Fock run can sort by the molecule's whole group.  The E level is one level with two partners.  One block gives it, and its degeneracy is exact.
+- **Nothing changes for a run that does not ask for it.**  The eight groups of today have one partner everywhere, and there the new formulas are the old ones, multiplied by 1.
+- **One hub change**, at two places (F8).
+- R3 covers Hartree-Fock where each degenerate level is either full or empty, in each spin.  Other runs with the whole group are refused, with the reason.
+
+### F2. The rule, tried in Python
+
+The rule is the one of B4.  A block's density matrix D holds the electrons of all d partners:
+
+    up:    D_raw = Σ_blocks (1/d) Σ_m O_m D O_mᵀ          down:   F_block = (1/d) Σ_m O_mᵀ F_raw O_m
+
+A level with d partners takes d electrons per spin.  I ran this with PySCF's integrals, in a random orientation, with the same solver for the free and the blocked run.  "Free" is one block with every function.
+
+| Molecule | Group | Functions | Blocks (size × partners) | Σ n³, free → whole | Energy, whole − PySCF (Ha) | Iterations, free / whole |
+|---|---|---|---|---|---|---|
+| NH₃ | C₃ᵥ | 21 | A1 9×1, E 6×2 | 9261 → 945 | 1e-14 | 14 / 14 |
+| CH₄ | T_d | 23 | A1 6×1, E 1×2, T2 5×3 | 12167 → 342 | 1e-14 or less | 12 / 12 |
+| B(OH)₃ | C₃ₕ | 66 | A′ 18, E′ 32, A″ 6, E″ 10, all ×1 | 287496 → 39816 | 7e-13 | 15 / 15 |
+| C₂H₂ | D₈ₕ for D∞ₕ | 34 | 2 of 9×1, 2 of 3×2, 2 of 1×2 | 39304 → 1514 | 1e-13 | 13 / 13 |
+| O₂, triplet | D₈ₕ for D∞ₕ | 30 | 2 of 7×1, 2 of 3×2, 2 of 1×2 | 27000 → 742 | 3e-13 | 14 / 14 |
+| SF₆ | O_h | 39 | six, up to 6×3 | 59319 → 462 | 2e-12 | 11 / 11 |
+| He₁₂ | I_h | 60 | eight, up to 4×5 | 216000 → 186 | 6e-14 | 7 / 7 |
+
+The density matrices agree with PySCF's to 2e-9 or better, which is the convergence of the runs.  The Σ n³ column is the cost of the diagonalisations only.  Building the integrals dominates a run, and R3 does not touch that (E2).
+
+Two more things came out of it:
+- **O₂ works.**  B4 says "closed shell" for R3.  The real condition is weaker: every level full or empty **in each spin channel**.  The two π* electrons of the triplet fill one spin-up level of two partners.  So R3 takes polarized runs too.
+- **B(OH)₃ must keep one partner.**  Its pairs are one block of double size with equal levels in twos (to 8e-13).  Counted as two partners, the same run converges quietly, 86 Ha too low.
+
+### F3. What changes in the classes
+
+| Class | Library | Change |
+|---|---|---|
+| `IrrepColumns<T>`, new, module of its own | qcSymmetry | the columns of one block, for all its partners.  It owns the sum and the factor 1/d, in both directions |
+| `IrrepBlocks<T>` | qcSymmetry | `Partners(b)` becomes `Columns(b)` and returns an `IrrepColumns<T>` |
+| `SortingGroup` | qcSymmetry | takes the molecule's whole group as well as the eight.  The irreps and their names of any group are there since R2, and the exact operations since R1 |
+| `SymmetryAdapted_IBS` | qcBasisSet | its one matrix of columns becomes an `IrrepColumns`.  Today the product with that matrix is written in about six places: the density up, the Fock matrix down, the one-electron matrices, the three-centre tables and the two sums for the forces |
+| `SymmetryAdaptedBasisSet` | qcBasisSet | hands over every partner; the check that refuses more than one goes |
+| `IrrepFoldTransform`, `SALCPairWeights` | qcBasisSet, **hub** | take the same object (F8) |
+| `IrrepCD` | qcChargeDensity | the density at a point (F6) |
+| `MoleculeSetup`, `MoleculeCalculation` | policy | which groups may be asked for, and what is refused (F5) |
+
+```cpp
+//! \brief The functions of one irrep's block: the same combinations once per partner, as columns over the functions they are made of.
+template <class T> class IrrepColumns
+{
+public:
+    explicit IrrepColumns(std::vector<mat_t<T>> partners);   // throws for an empty list, and for partners of different shapes
+    size_t NumFunctions() const;     //!< of the block: the columns of one partner
+    size_t NumUnsorted () const;     //!< the functions they are made of: the rows
+    size_t NumPartners () const;
+    const mat_t<T>& OfFirstPartner() const;             //!< the block's own functions, for their values at points
+    hmat_t<T> Unsorted(const hmat_t<T>& D) const;       //!< the density of a block that holds the electrons of all partners
+    hmat_t<T> Block   (const hmat_t<T>& F) const;       //!< a block of an operator: the mean over the partners
+};
+```
+
+**Why a class and not a list of matrices.**  Two of the errors I planted in Python give the right energy (F7).  With a list, the sum and the factor are written in each of those places, and each could go wrong in that quiet way.  With the class they are written
+once and tested once.  Point 6 of C5 asked for this class too, so that a crystal can use it later; that is why it is a template.
+
+**What needs no change**, because it already asks the irrep for its degeneracy: the filling, the Fermi level, the convergence measure [F,D], DIIS, the GDM's capacity, the charge check, and the energy-weighted density of the forces.  Atoms have used all
+of these with 2l + 1 partners.  What changes is that the setup lets a molecule's irrep say 2 or 3.
+
+**Forces** come with it: every derivative of a block already goes up to the raw functions through the places listed above.  The report and the level list show a level once, with its degeneracy, as for an atom; the orbital they offer is the first partner's.
+
+### F4. Occupation and stated fills
+
+1. **A level is filled whole.**  An E level takes 4 electrons in an unpolarized run, and 2 per spin in a polarized one.
+2. **A partly filled level cannot be "orbital by orbital".**  Hartree-Fock runs do that today: they put an electron into one of the equal orbitals, and the symmetry breaks.  A block with partners has no way to say which partner got the electron.  It can
+   only share, and for Hartree-Fock that is a worse state: CH₄⁺ comes out **148 mHa higher** shared than with the electron in one orbital (6-31G*, the T_d geometry).
+   So R3 does not decide it silently.  During the iterations a level may be partly filled.  **When the converged state has such a level, the run fails**, names the level, and says what to do: state a smaller group, or impose none.  R6 then makes sharing a
+   choice that one can state.
+3. **Stated fills.**  `occupations` keeps its meaning: electrons per irrep and spin, over all partners, as "p" holds for an atom.  For NH₃ that is A1 3 up and 3 down, E 2 up and 2 down.  In R3 each count must be a multiple of the partners.  Anything else is refused
+   at setup, with the nearest counts that fit.
+
+### F5. What one can ask for, and what is refused
+
+**No new deck key.**  `"subgroup": "C3v"` for NH₃ or `"subgroup": "Td"` for CH₄ states the whole group.  Today these names are refused.  `"imposeSymmetry": true` alone keeps its meaning, the small group, until R8.
+
+- **A linear molecule** is stated as `"Dinfh"` or `"Cinfv"`.  The run takes the turns by 2π/n, with n the smallest even number above 2 l_max of the basis, and reports it.  Then the blocks are exactly those of the infinite group, for these functions.
+- **Groups between the two**, such as C₃ᵥ inside T_d, are refused by name: not one of the eight and not the whole group.  Nothing in the classes stands against them.
+
+| Refused with a group outside the eight | Where | Until |
+|---|---|---|
+| a density functional or a hybrid | setup | R4, R5 |
+| a converged level that is partly filled | end of the run | R6 |
+| a stated fill that is not whole levels | setup | R6 |
+| saving, restarting from, or viewing a saved state | setup for the key that asks for it; a save asked for during the run fails with the reason | R7 |
+| geometry steps | setup of the optimisation | R7 |
+| the minimum check | on by default, so it is not refused: the row says "not checked" and why.  Asked for by name, it is refused | R7 |
+| the static polarizability | the call | R7 |
+
+All of these are policies, so they live in the setup and the facade and write a `policy` row.  The libraries refuse nothing but what they cannot do.
+
+### F6. The density at a point
+
+A block gives the density at a point from its own functions: ρ(r) = φ(r)ᵀ D φ(r).  With partners that is only the first partner's share, counted d times.  For CH₄ it is wrong by up to 33 % of the largest density.  Nothing in the
+Hartree-Fock energy uses it, so no energy would show it, but the plots and cubes do.
+
+So in R3 the block sends D up to the raw functions and evaluates there.  The interfaces it needs are there (`IrrepFoldForward`), and no hub changes.  Blocks with one partner keep today's formula.
+
+### F7. Saved states with the blocks of today
+
+- **Old files stay valid, for the runs they are valid for today.**  A file holds the blocks of a small group.  Runs with the small group write and read the same files, unchanged.
+- **The names alone cannot tell two groups apart**: C₃ᵥ and D₃ both have A1, A2 and E.  A file says only that its blocks are symmetry blocks (`basis.blocks` = "SALC"), not of which group.  As long as only small groups are saved, their own risk is the known row in `OpenWork.md` §3
+  ("A molecule's irrep NAMES depend on its frame").  So R3 refuses to save or read with any other group, and no wrong file can come to exist.
+- **In R7** the file also names the group and its axes.  An old file is then read through the raw functions: blocks of the small group → raw density matrix → blocks of the whole group.  Tried on CH₄: a C₂ᵥ state carried over to T_d comes back with an error of 1e-12,
+  and its electrons fall on A1 4 and T2 6.
+
+### F8. The hub change
+
+Two hub modules, one change of type.  It replaces H3 of C3, which had a list of matrices there.  Not compiled yet.
+
+```diff
+ ### qchem.BasisSet.IrrepFoldRecord
++export import qchem.Symmetry.IrrepColumns;
+     class IrrepFoldTransform {
+-        static IrrepFoldTransform SALC (const rmat_t& O);
++        static IrrepFoldTransform SALC (const Symmetry::IrrepColumns<double>& columns);
+-        const rmat_t& SALC() const;
++        const Symmetry::IrrepColumns<double>& SALC() const;
+-        const rmat_t* itsSALC =nullptr;
++        const Symmetry::IrrepColumns<double>* itsSALC =nullptr;
+
+ ### qchem.BasisSet.PairWeights
++export import qchem.Symmetry.IrrepColumns;
+     class SALCPairWeights : public PairWeights {
+-        SALCPairWeights(const hmat_t<double>& D, const rmat_t& O);
++        SALCPairWeights(const hmat_t<double>& D, const Symmetry::IrrepColumns<double>& columns);
+```
+
+**Why.**  This record tells the forces and the energy-weighted density how a block goes up to the raw functions.  It holds one matrix of columns, and a block with partners has d of them.
+
+**Why not without it.**  Passing the first partner alone compiles and gives wrong forces.  Putting the partners side by side in one matrix needs a density matrix d times as large, which the caller does not have.
+
+**Who sees it.**  In production code one class, `SymmetryAdapted_IBS`, makes the record and reads its columns back.  Everyone else asks the record for its weights, and that call stays as it is.  One test compares addresses of the old matrix and changes with it.
+
+`WholeSystemFock_IBS`, which carries the density up and the Fock matrix down, is not a hub and keeps its signatures.
+
+### F9. Which numbers move
+
+| Runs | Move? | Why |
+|---|---|---|
+| free runs, atoms, crystals | no | they have no such blocks |
+| molecules with one of the eight groups, all of today's imposed runs | no, to the last bit | d = 1: a sum of one term, divided by 1 |
+| runs that state the whole group | new | today they are refused |
+
+The check on the second line: the full numbers of the landing sweep against those of main, tolerance 1e-10, and the block matrices of water and CH₄ bit for bit.  Any mover is a defect.
+
+Three tests change on purpose.  Two assert the words of a refusal, "not one of the abelian groups": `SortingGroup.AStatedGroupThatTheAtomsDoNotHaveIsRefusedByName`, and `StatedSymmetry.AMoleculeRefusesANonAbelianOrForeignSubgroup`, where
+D₄ₕ stays refused for O₂, as a group between the small ones and the whole.  The third is the address test in `M_GeometryDerivatives.C`.  The tests and samples that call `Partners(b)` follow its new name.  For crystals nothing changes: a stated group is still one of the eight.
+
+### F10. Tests and planted errors
+
+**The tests.**  Each SCF claim is made once; the rest is at a fixed density.
+
+1. `IrrepColumns`, without a basis: the two directions are mirror images, Tr(Block(X)·Y) = Tr(X·Unsorted(Y)), **for an X without any symmetry**; and a block of a symmetric matrix is the same for every partner.
+2. Each group of D2, on the real basis, for a random density with the symmetry: up and down again gives it back; the Fock matrix in blocks has the levels of the free one, each d times.
+3. SCF, whole group = free: NH₃, CH₄, B(OH)₃, C₂H₂, and O₂ as a triplet.  SF₆ and He₁₂ at a fixed density.
+4. Force, whole group = free for NH₃ and CH₄, and equal to the finite difference of the energy.
+5. The density of CH₄ at 200 points, whole group = free.
+6. Stated fills: NH₃ with A1 3/3 and E 2/2 gives the same state; E 1/1 is refused.  CH₄⁺ fails at the end and names T2.
+7. One test per refusal of F5.
+
+**The planted errors**, and what I found for them in Python:
+
+| Planted error | Converged energy | What catches it |
+|---|---|---|
+| up: one partner gets all the electrons | wrong by 0.8 to 1.8 Ha | tests 1 and 3 |
+| up: 1/d left out | wrong by 0.3 to 11 Ha, too many electrons | the charge check of the run |
+| a level with d partners filled as if d were 1 | wrong by 1 to 3 Ha | test 3 |
+| a conjugate pair counted as two partners | wrong by 86 Ha, and it converges | test 3, B(OH)₃ |
+| **down: the first partner alone** | **right, to 2e-12** | **only test 1**, with an X without symmetry (error 7 against 5e-15) |
+| **down: 1/d left out** | **right, to 2e-12; the levels are d times too large** | tests 1 and 2 |
+| the density at a point from the first partner | right | test 5 |
+| the energy-weighted density with the first partner | right | test 4 |
+
+The two in bold are the reason for test 1 and for the class in F3: no energy test sees them.  The first of them does no harm in Hartree-Fock.  It would on a mesh (R4): there the mean over the partners is what keeps the matrix the exact derivative of the energy.
+
+### F11. How it would be built
+
+1. `IrrepColumns`, with `SortingGroup` still at its eight groups and the hub change in place.  Nothing can move, and a landing can prove that.
+2. The whole group in `SortingGroup`, the setup with its refusals, the density at a point, and the SCF and force tests.
+
+It touches these files of qcBasisSet: `SymmetryAdapted_IBS`, `SymmetryAdaptedBasisSet`, `IrrepFoldRecord` and `PairWeights`.  Not the SCF loop, the accelerators or the mixers.
+
+### F12. Questions for the user (answered: yes to all three)
+
+1. The hub change of F8.
+2. Asking for the whole group with `"subgroup": "Td"`, until it becomes the default in R8?  I recommend it: no key is added that R8 would have to take away.
+3. A converged level that is partly filled: the run fails, as in F4?  The other way is to share and warn.  I recommend failing, because in Hartree-Fock the shared state is not the one that today's runs give.
+
+### F13. Not checked when the design was written
+
+Nothing here was compiled.  The forces, the GDM with partners in a molecule, and the starting density are read from the code, not run.  The Python runs used DIIS only.
+
+### F14. As built
+
+Built as designed, in the two steps of F11.  What the design did not say or had wrong:
+
+- **Linear molecules carry the names of the infinite group** from the start: Σg+, Πu, Δ, the same for every basis.  The reported turns are by 2π/n with n = 2 l_max + 2, and at least 6.
+- **B(OH)₃'s pairs need a flag.**  Its E levels are two equal levels of one block, so each is full or empty by itself and a per-level check sees nothing.  The run counts the electrons of the block, and a stated fill of such an irrep must be even.
+- **The symmetric state can be a saddle.**  The O₂ triplet under a pseudopotential converges with D∞h to -31.3099453627 Ha, where PySCF's plain UHF also stops.  A free run goes on to a less symmetric state 0.235 mHa lower, which its minimum check finds.
+  With the whole group there is no such check before R7, and the MinimumCheck row of the run says so.
+- **Rounded coordinates.**  The whole group is sorted with its exact operations, which may miss an atom by twice the tolerance.
+- **Forces came free**, as read from the code: NH₃ and CH₄ equal the free run, and CH₄ the slope of the energy.  GDM runs too.
+- **One planted error is quieter than F10 says.**  "Up: one partner gets all the electrons" leaves the energy and the levels right here, because the Fock matrix on the way down is the mean over the partners.  The forces, the density at a point and the two fixed-density tests catch it.
+- **The density at a point belongs to the molecule's density class.**  A first version asked every block whose irrep has more than one partner, and a crystal's k block counts its star there.
+- Measured: whole group = free run within 1e-8 Ha, and every level within 1e-5 Ha, for NH₃, CH₄, B(OH)₃, C₂H₂ and the O₂ triplet.
+
+---
+
 ## What was checked, and how
 
 Small Python models with the real group operations, a random mesh made complete under G, and a random density matrix without any symmetry:
@@ -668,13 +873,13 @@ Not checked: anything in our own C++ code; the three cases of k → −k in A9 (
 | c | M1, M2, M3: the four libraries take their places, no result changes | M2 and M3 also make smaller what the review has to judge |
 | d | The review of qcSymmetry and its rounds of refactoring, on the classes that route 1 does not replace | |
 | e | R1 and R2, as the last rounds of that refactoring | they rewrite the molecular half (`PointGroup`, `AbelianGroup`, `CharacterTable`, `SALC`, `SymmetryAxes`, the molecule's `Irrep`), which is then reviewed once, in its new form |
-| f | **The review of qcSymmetry closes** | |
+| f | The review of qcSymmetry was to close here.  **It stays open** (user 2027-01-01): the symmetry operations first, then the `Irrep` class | |
 | g | Feature work: R3 onward, M4, 3c, and the crystals' own groups | their order is settled then |
 
 `SymmetryAxes` is the exception in (e): the molecular mesh needs it until R5, so R1 and R2 do not remove it.
 
 **Open, each when its step comes**
-1. When a molecule's G is not one of the eight: does "impose symmetry" mean the whole group from then on, or must the deck ask for it?  It matters only for open shells (A7).
+1. (Proposed for R3 in F5: the deck states it, until R8.)  When a molecule's G is not one of the eight: does "impose symmetry" mean the whole group from then on, or must the deck ask for it?  It matters only for open shells (A7).
 2. The four hub changes (C3).  H1 decides whether `FoldedMesh` can go.
 3. Crystals: K = G, or averages over the own group?  Decided after R2 and before either is coded (C5).  I recommend K = G.
 4. The order inside (g).  The crystals' own groups gain the most time.  They need M4 and 3c, and with K = G also R3 and R4.

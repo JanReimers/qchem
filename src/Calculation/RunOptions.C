@@ -243,7 +243,8 @@ struct RunOptions
     bool snapToSymmetry = true;
     //! A STATED SUBGROUP of the detected group, imposed instead of the whole group (user ruling 2026-12-17, "(A) build both keys, for all
     //! kinds"; the Si atom-in-box triplet: the cubic box's full group holds the p levels degenerate, a D2h subgroup lets them split).  The
-    //! abelian groups only (C1, Ci, Cs, C2, C2h, C2v, D2, D2h): they are the groups with irrep blocks in the code.  \c z is the principal
+    //! abelian groups (C1, Ci, Cs, C2, C2h, C2v, D2, D2h), and for a molecule also its WHOLE group by name ("Td", "C3v"; "Dinfh" and "Cinfv" for
+    //! a linear one; user ruling 2027-01-01, "Yes build R3."), in Hartree-Fock only so far (policy WholeGroup).  \c z is the principal
     //! axis, \c x the secondary one (Cartesian, bohr-free directions); unstated, a molecule takes the frame its detected group gives and a
     //! solid the Cartesian axes.  Stating one IMPOSES it (no \c imposeSymmetry needed); it is refused when it is not a subgroup.
     struct StatedSubgroup

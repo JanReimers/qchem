@@ -186,7 +186,7 @@ template <class T> IrrepBlocks<T>::IrrepBlocks(const std::vector<mat_t<T>>& M, c
         std::vector<mat_t<T>> partners{one};
         for (size_t m=1; m<d; m++) partners.push_back(mat_t<T>(projector(m)*one));
         found+=rank*d;
-        itsPartners  .push_back(std::move(partners));
+        itsColumns   .emplace_back(std::move(partners));
         itsCharacters.push_back(irrep.characters);
     }
     if (found!=n) throw std::logic_error("IrrepBlocks: "+std::to_string(found)+" columns for "+std::to_string(n)+" functions: the irreps are not all, or the operations no group");

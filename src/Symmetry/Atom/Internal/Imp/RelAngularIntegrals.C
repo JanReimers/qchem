@@ -1,12 +1,12 @@
-// File: BasisSet/Radial/Evaluators/Internal/Imp/RelAngularIntegrals.C
+// File: Symmetry/Atom/Internal/Imp/RelAngularIntegrals.C
 module;
 #include <cassert>
 
-module qchem.BasisSet.Radial.Evaluators.Internal.RelAngularIntegrals;
+module qchem.Symmetry.Atom.Internal.RelAngularIntegrals;
 import std.compat;
 import qchem.Constants;   // Fourπ2
-import qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
-import qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j; //Wigner::wigner3j / clebschGordan (home-grown)
+import qchem.Symmetry.Atom.Internal.AngularIntegrals;
+import qchem.Symmetry.Atom.Internal.Wigner3j; //Wigner::wigner3j / clebschGordan (home-grown)
 import qchem.Symmetry.Atom.Spherical; //SphericalSpinor::j, l
 import qchem.Blaze;
 

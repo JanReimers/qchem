@@ -37,6 +37,7 @@ protected:
 public: 
     EvaluatorCommon(size_t Ngrid, double rmin, double rmax, const sym_t& ylm);
     virtual void   Register(Grouper*) override; //Set up unique spline or exponent indexes.
+    virtual int    Getl    () const override {return l;}
     virtual size_t maxSpan () const override {return size_t(Getl())<=K ? K-Getl() : 0;}  //assume no overlap for indices separated by > maxSpan
     virtual size_t size    () const override { return ns.size(); }
     virtual size_t es_index(size_t i     ) const {return es_indices[i];}
@@ -64,6 +65,7 @@ public:
 protected:
     std::vector<double> MakeLogKnots(size_t NGrid, double rmin, double rmax, int l);
 
+    int    l;
     double rmin,rmax; //This might be needed for creating fit basis sets.
     std::vector<double>   knots;
     std::vector<spline_t> splines;
