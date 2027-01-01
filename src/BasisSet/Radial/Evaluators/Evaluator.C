@@ -16,12 +16,12 @@ export namespace qchem::BasisSet::Radial::Evaluators
 //
 //  Abstract inteface for all evaluators.  We need to use mixins when creating the final (concrete) evaluators in order to support
 //  Any combination of:
-//      {Radial basis: BS,SG,SL}*{Physics: NR(radial)+Spherical(Angluar),RKB(radial)+SphericalSpiner(angular)}*{Hamiltonian: 1E,DFT,HF}
+//      {Radial basis: BS,SG,SL}*{Physics: NR,RKB}*{Hamiltonian: 1E,DFT,HF}
 //  This gives a total of 3x2x3=18 combinations.  In practice it is not that bad. For each of the 6 radial/physics combinations we
 //  just need final evaluators that support as much as possible out of set {1E,DFT,HF}.
 //  The mixin flexiblity is important when working a new basis set type.  You ar not force the implement everything required for all
-//  18 combinations.  A good starting point is the just implement Physics: NR(radial)+Spherical(Angluar) for Hamiltonian:1E and then add
-//  support for more integrals later. Spherical(Angluar) is independent Radial basis so it is already implemented.
+//  18 combinations.  A good starting point is the just implement Physics: NR for Hamiltonian:1E and then add support for more integrals later.
+//  An evaluator knows its radial functions only.  The angular factors come from the symmetry of the two blocks (qchem.Symmetry.Atom.AngularCoupling).
 //
 //  We use these abstract interfaces to define what virtual functions are required for various evaluators.  These virtual
 //    functions only get used outside hot loops.
@@ -55,16 +55,6 @@ public:
     virtual void    Register(Grouper*)=0;
     virtual Cache4* MakeCache4() const=0;
 };
-
-class Angular
-{
-public:
-    virtual std::string AngularID () const=0; // For creating keys into cache database.
-    // These are only required for HF and DHF ERI calculations. And fully implemented for HF and DHF.
-    virtual rvec11_t DirectAk  (const Evaluator& other) const = 0;
-    virtual rvec11_t ExchangeAk(const Evaluator& other) const = 0;
-};
-
 
 // Now define and concepts for all the inline functions
 

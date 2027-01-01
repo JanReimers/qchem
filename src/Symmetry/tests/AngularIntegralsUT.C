@@ -2,7 +2,7 @@
 
 #include "gtest/gtest.h"
 #include <iostream>
-import qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
+import qchem.Symmetry.Atom.Internal.AngularIntegrals;
 import qchem.Blaze;
 using namespace qchem;
 

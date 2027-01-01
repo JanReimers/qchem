@@ -3,10 +3,10 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
-import qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j;        //Wigner::wigner3j (home-grown core)
-import qchem.BasisSet.Radial.Evaluators.Internal.RelWigner3j;
-import qchem.BasisSet.Radial.Evaluators.Internal.RelAngularIntegrals;
-import qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
+import qchem.Symmetry.Atom.Internal.Wigner3j;        //Wigner::wigner3j (home-grown core)
+import qchem.Symmetry.Atom.Internal.RelWigner3j;
+import qchem.Symmetry.Atom.Internal.RelAngularIntegrals;
+import qchem.Symmetry.Atom.Internal.AngularIntegrals;
 import qchem.Types;                                              // rvec11_t
 using namespace qchem;
 
@@ -126,7 +126,7 @@ TEST_F(RelAngularIntegralsTests, CombinedLMultipletsEqualNR)
 
 // The fixed-size 3j tables THROW beyond their bound at the entry point (CLAUDE.md "Where to check, and with what";
 // OpenWork row "Fixed-size tables ... guarded by ASSERT only", 2026-11-04).  Wigner3j's table holds l <= LMax and is
-// checked once at the angular evaluators' construction (NR_Angular, RKB_Angular call CheckL); RelWigner3j checks its
+// checked once where a loop over it starts (AngularCoupling calls CheckL); RelWigner3j checks its
 // κ/k bounds (the Racah core's Fact-table reach) at each lookup, which sits outside any hot loop.
 TEST_F(RelWigner3jTests, TablesRefuseBeyondTheirBound)
 {

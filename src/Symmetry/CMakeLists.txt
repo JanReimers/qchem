@@ -24,6 +24,11 @@ target_sources(qcSymmetry PRIVATE
     Imp/Group.C        # the Group face: realizations, factories, the intersection table (Group-face step 1)
     # --- Atom/ ---
     Atom/Imp/Spherical.C
+    Atom/Imp/AngularCoupling.C         # the angular factors of the repulsion between two levels
+    Atom/Internal/Imp/Wigner3j.C
+    Atom/Internal/Imp/RelWigner3j.C
+    Atom/Internal/Imp/AngularIntegrals.C
+    Atom/Internal/Imp/RelAngularIntegrals.C
     Atom/Internal/Imp/SphericalQNs.C   # merged: was Yl.C + Ylm.C + Okmj.C (all impl units of one module)
     # --- Molecule/ ---
     Molecule/Imp/Irrep.C
@@ -75,7 +80,12 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Internal/Generator.C  # one operation or a family of them, as groups compare them
     # --- Atom/ ---
     Atom/Spherical.C
+    Atom/AngularCoupling.C          # the angular factors of the repulsion between two levels
     Atom/Internal/SphericalQNs.C
+    Atom/Internal/Wigner3j.C        # whole and half-integer angular momenta, from one formula
+    Atom/Internal/RelWigner3j.C     # the same, asked with kappa
+    Atom/Internal/AngularIntegrals.C
+    Atom/Internal/RelAngularIntegrals.C
     # --- Molecule/ ---
     Molecule/Irrep.C
     Molecule/LMultipletRep.C
