@@ -148,15 +148,21 @@ against an independent code all the same, and it runs in every short tier.
 **Timings** (2027-01-01, 4 threads, wall seconds; energies agree to every printed digit).  The box was not quiet (lane B was building and testing); the two engines
 alternated, two or three runs each, so read the ratios, not the last digits:
 
-| run | part | ours | libcint |
-|---|---|---|---|
-| TeF6, all-electron LDA/dzvp, exact J | whole run | 50-54 | 37 |
-| SF6, HF/dzvp | SCF | 17-19 | 12-13 |
-| SF6, HF/dzvp | force | 262-300 | 8-11 |
-| CH4, HF/tzvp | force | 2.3-2.5 | 0.2 |
-| CH4, LDA/dzvp, generated fit | force | 7.4-8.2 | 0.16 |
+| run | part | ours | libcint | iterations, both | energy, both (Ha) |
+|---|---|---|---|---|---|
+| TeF6, all-electron LDA/dzvp, exact J | whole run | 50-54 | 37 | 9 | -7203.36477993 |
+| SF6, HF/dzvp | SCF | 17-19 | 12-13 | 20 | -993.9865166561 |
+| SF6, HF/dzvp | force | 262-300 | 8-11 | | |
+| CH4, HF/tzvp | SCF | 0.29-0.35 | 0.26-0.29 | 16 | -40.2088730171 |
+| CH4, HF/tzvp | force | 2.3-2.5 | 0.2 | | |
+| CH4, LDA/dzvp, generated fit | SCF | 1.3-1.5 | 1.2-1.3 | 6 | -40.1052918180 |
+| CH4, LDA/dzvp, generated fit | force | 7.4-8.2 | 0.16 | | |
 
-So libcint was faster in every case timed, and for a force by 12 to 50 times.
+So libcint was faster in every case timed, and for a force by 11 to 50 times.
+
+**Why our force is so much slower: two causes, about equal.** (1) Our gradient code uses one thread: on 1 and on 4 threads CH4 takes the same 2.4 s, while libcint's goes from 0.87 s to 0.2 s.
+(2) On one thread ours still takes 6.8 times as long for SF6 (251 s against 37 s) and 2.8 times for CH4. From reading the code, not measured apart: our kernel differentiates each
+quartet of primitives by automatic differentiation and sums its function components one by one, where libcint does whole blocks. Neither engine skips small integrals in a gradient.
 
 **A weekly sweep on our engine: a proposal, not built.** Make the default a build setting: `-DQCHEM_MOLECULE_ENGINE=MnD` would set `kMoleculeDefaultEngine` when a separate build directory is
 configured. Nothing can change it while a program runs, and every run report names the engine. Cost, from the logs of 2027-01-01 (when our engine was the default): about 20 minutes of test time
