@@ -709,13 +709,13 @@ template <class T> double IrrepCD_Core<T>::SquaredDistanceTo(const tMixableDensi
 //  Real space function stuff.
 //
 // A BLOCK WHOSE D HOLDS SEVERAL PARTNERS (doc/SymmetryGroupTheory.md F6): its own functions are the first partner's, so phi^T D phi puts all
-// electrons there.  The density is that of D on the parent's functions.
+// electrons there.  The density is that of D on the parent's functions.  A finite block's question only: the degeneracy of a k block counts its star.
 namespace
 {
 const BasisSet::IrrepFoldForward<double>* FoldOfSeveralPartners(const tobs_t<double>* bs)
 {
     const auto* fold=dynamic_cast<const BasisSet::IrrepFoldForward<double>*>(bs);   // abstract -> abstract cross-cast
-    return fold && bs->GetSymmetry().GetDegeneracy()>1 ? fold : nullptr;   // only a molecule's sorted block is both: an atom's l block has no parent, a k-block one partner
+    return fold && bs->GetSymmetry().GetDegeneracy()>1 ? fold : nullptr;   // an atom's l block has no parent
 }
 
 //! \a rho, the density at \a pts; returns its gradient there when asked for, else nothing.
@@ -752,8 +752,6 @@ constexpr size_t kPointsAtOnce=256;   //!< of one parent table, in the batch bel
 
 template <class T> double IrrepCD_Core<T>::operator()(const rvec3_t& r) const
 {
-    if constexpr (std::is_same_v<T,double>)
-        if (const auto* fold=FoldOfSeveralPartners(itsBasisSet)) {rvec_t rho; ParentDensity(*fold, itsDensityMatrix, rvec3vec_t{r}, rho, false); return rho[0];}
     vec_t<T> phir=(*itsBasisSet)(r);
     return std::real(blazem::trans(phir)*itsDensityMatrix*blazem::conj(phir));
 }
@@ -765,23 +763,35 @@ template <class T> double IrrepCD_Core<T>::operator()(const rvec3_t& r) const
 template <class T> rvec_t IrrepCD_Core<T>::operator()(const rvec3vec_t& rs) const
 {
     rvec_t out(rs.size());
-    if constexpr (std::is_same_v<T,double>)
-        if (const auto* fold=FoldOfSeveralPartners(itsBasisSet))
-        {
-            for (size_t first=0; first<rs.size(); first+=kPointsAtOnce)
-            {
-                rvec3vec_t some(std::min(kPointsAtOnce, rs.size()-first));
-                for (size_t q=0; q<some.size(); q++) some[q]=rs[first+q];
-                rvec_t rho;
-                ParentDensity(*fold, itsDensityMatrix, some, rho, false);
-                for (size_t q=0; q<some.size(); q++) out[first+q]=rho[q];
-            }
-            return out;
-        }
 #ifdef QCHEM_OPENMP
     #pragma omp parallel for schedule(dynamic, 256) num_threads(qchem::InnerThreads())
 #endif
     for (size_t q=0; q<rs.size(); q++) out[q]=(*this)(rs[q]);
+    return out;
+}
+
+double FiniteIrrepCD::operator()(const rvec3_t& r) const
+{
+    const auto* fold=FoldOfSeveralPartners(this->itsBasisSet);
+    if (!fold) return IrrepCD_Core<double>::operator()(r);
+    rvec_t rho;
+    ParentDensity(*fold, this->itsDensityMatrix, rvec3vec_t{r}, rho, false);
+    return rho[0];
+}
+
+rvec_t FiniteIrrepCD::operator()(const rvec3vec_t& rs) const
+{
+    const auto* fold=FoldOfSeveralPartners(this->itsBasisSet);
+    if (!fold) return IrrepCD_Core<double>::operator()(rs);
+    rvec_t out(rs.size());
+    for (size_t first=0; first<rs.size(); first+=kPointsAtOnce)
+    {
+        rvec3vec_t some(std::min(kPointsAtOnce, rs.size()-first));
+        for (size_t q=0; q<some.size(); q++) some[q]=rs[first+q];
+        rvec_t rho;
+        ParentDensity(*fold, this->itsDensityMatrix, some, rho, false);
+        for (size_t q=0; q<some.size(); q++) out[first+q]=rho[q];
+    }
     return out;
 }
 

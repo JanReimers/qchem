@@ -388,6 +388,8 @@ TEST(SortingGroup, TheAxesOfAWholeGroup)
         std::vector<SymPoint> allene=WholeCases()[3].pts;
         for (SymPoint& p : allene) p.r=moved(p.r);
         EXPECT_TRUE(along(Stated({"D2d",{},{}}, allene, 1e-6).Value().AxisZ(), moved({0,0,1}))) << "of its three two-fold axes, the one that carries the S4; turn " << turn;
+        for (const rvec3_t& a : {rvec3_t(1,1,0), rvec3_t(1,-1,0)})
+            EXPECT_NE(Stated({"D2d",moved(a),{}}, allene, 1e-6).Error().find("not the group's axis of highest order"), std::string::npos) << "a two-fold axis without the S4";
     }
     const auto nh3=Stated({"C3v",{},{}}, WholeCases()[1].pts, 1e-6);
     const rvec3_t x=nh3.Value().AxisX();
