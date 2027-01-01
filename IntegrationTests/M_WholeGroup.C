@@ -181,6 +181,18 @@ TEST(DZVP_CH4_q1, HF_Sub_M2_APartlyFilledLevelFails)
     EXPECT_NE(r.Error().details.find("2 of 3"), std::string::npos) << r.Error().details;
 }
 
+//! In C3h the two orbitals of an E level are two levels of ONE block, so each is full or empty by itself: the run counts the block's electrons.
+TEST(DZVP_BO3H3_q1, HF_Sub_M2_APartlyFilledPairFails)
+{
+    const Molecule neutral=MakeBO3H3();
+    Molecule m;
+    for (const Site& s : neutral.Sites()) m.Insert(s.Z==5 ? Site{5, s.R, 1.0} : s);
+    const auto r=Prepared(m, Options("C3h", 2))->Converge();
+    ASSERT_FALSE(r);
+    EXPECT_EQ(r.Error().why, SCFFailure::Why::PartlyFilledLevel) << r.Error().details;
+    EXPECT_NE(r.Error().details.find("come in equal pairs"), std::string::npos) << r.Error().details;
+}
+
 //! The direct minimizer fills by whole electrons, and a level of a block with partners takes several at once.
 TEST(DZVP_NH3, HF_Sub_GDM_eqFree)
 {

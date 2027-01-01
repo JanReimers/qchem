@@ -54,6 +54,45 @@ static std::vector<AoLMultiplet> WaterLMultiplets()
     };
 }
 
+namespace
+{
+struct WholeCase {const char* stated; const char* name; std::vector<SymPoint> pts; std::vector<std::string> irreps;};
+const double kHalf=1/std::sqrt(3.0), kS3=std::sqrt(3.0);
+//! Each with s and p functions on every atom, and d on the first.
+std::vector<AoLMultiplet> SPD(const std::vector<SymPoint>& pts, int highest=2)
+{
+    std::vector<AoLMultiplet> basis;
+    size_t at=0;
+    auto add=[&](int type, const rvec3_t& c, std::vector<qchem::Math::Monomial> mon, rvec_t norm)
+    {
+        const size_t n=mon.size();
+        basis.push_back(Cart(type, c, std::move(mon), std::move(norm), at)); at+=n;
+    };
+    for (const SymPoint& p : pts)
+    {
+        add(3*p.species,   p.r, {{0,0,0}}, {1.0});
+        add(3*p.species+1, p.r, {{1,0,0},{0,1,0},{0,0,1}}, {1.0,1.0,1.0});
+        if (highest>1 && p.species==pts.front().species) add(3*p.species+2, p.r, {{2,0,0},{1,1,0},{1,0,1},{0,2,0},{0,1,1},{0,0,2}}, {1.0,kS3,kS3,1.0,kS3,1.0});
+    }
+    return basis;
+}
+std::vector<WholeCase> WholeCases()
+{
+    const double c=kHalf, h=0.5*kS3;
+    return {
+        {"Td",    "Td",  {{6,{0,0,0}}, {1,{c,c,c}}, {1,{c,-c,-c}}, {1,{-c,c,-c}}, {1,{-c,-c,c}}}, {"A1","A2","E","T1","T2"}},
+        {"C3v",   "C3v", {{7,{0,0,0.1}}, {1,{1,0,-0.3}}, {1,{-0.5,h,-0.3}}, {1,{-0.5,-h,-0.3}}},   {"A1","A2","E"}},
+        {"C3h",   "C3h", {{5,{0,0,0}}, {8,{1,0,0}}, {8,{-0.5,h,0}}, {8,{-0.5,-h,0}}, {1,{1.2,0.5,0}}, {1,{-0.6-0.5*h,1.2*h-0.25,0}}, {1,{-0.6+0.5*h,-1.2*h-0.25,0}}},
+                         {"A'","E'","A''","E''"}},
+        {"D2d",   "D2d", {{6,{0,0,0.6}}, {6,{0,0,-0.6}}, {1,{1,0,1.2}}, {1,{-1,0,1.2}}, {1,{0,1,-1.2}}, {1,{0,-1,-1.2}}}, {"A1","A2","B1","B2","E"}},
+        {"Oh",    "Oh",  {{16,{0,0,0}}, {9,{1.5,0,0}}, {9,{-1.5,0,0}}, {9,{0,1.5,0}}, {9,{0,-1.5,0}}, {9,{0,0,1.5}}, {9,{0,0,-1.5}}},
+                         {"A1g","A2g","Eg","T1g","T2g","A1u","A2u","Eu","T1u","T2u"}},
+        {"Dinfh", "D∞h", {{6,{0,0,1.1}}, {6,{0,0,-1.1}}, {1,{0,0,3.1}}, {1,{0,0,-3.1}}}, {"Σg+","Σg-","Σu+","Σu-","Πg","Πu","Δg","Δu"}},
+        {"Cinfv", "C∞v", {{6,{0,0,0}}, {8,{0,0,2.1}}},                                   {"Σ+","Σ-","Π","Δ"}},
+    };
+}
+}
+
 TEST(SortingGroup, WatersBlocksTakeUpItsFunctions)
 {
     const SortingGroup g=Detect(WaterPts(), 1e-6);
@@ -259,45 +298,6 @@ TEST(SortingGroup, StatedAxesThatAreNearlyPerpendicularStillMakeAGroup)
     EXPECT_EQ(n, 6u);
 }
 
-namespace
-{
-struct WholeCase {const char* stated; const char* name; std::vector<SymPoint> pts; std::vector<std::string> irreps;};
-const double kHalf=1/std::sqrt(3.0), kS3=std::sqrt(3.0);
-//! Each with s and p functions on every atom, and d on the first.
-std::vector<AoLMultiplet> SPD(const std::vector<SymPoint>& pts, int highest=2)
-{
-    std::vector<AoLMultiplet> basis;
-    size_t at=0;
-    auto add=[&](int type, const rvec3_t& c, std::vector<qchem::Math::Monomial> mon, rvec_t norm)
-    {
-        const size_t n=mon.size();
-        basis.push_back(Cart(type, c, std::move(mon), std::move(norm), at)); at+=n;
-    };
-    for (const SymPoint& p : pts)
-    {
-        add(3*p.species,   p.r, {{0,0,0}}, {1.0});
-        add(3*p.species+1, p.r, {{1,0,0},{0,1,0},{0,0,1}}, {1.0,1.0,1.0});
-        if (highest>1 && p.species==pts.front().species) add(3*p.species+2, p.r, {{2,0,0},{1,1,0},{1,0,1},{0,2,0},{0,1,1},{0,0,2}}, {1.0,kS3,kS3,1.0,kS3,1.0});
-    }
-    return basis;
-}
-std::vector<WholeCase> WholeCases()
-{
-    const double c=kHalf, h=0.5*kS3;
-    return {
-        {"Td",    "Td",  {{6,{0,0,0}}, {1,{c,c,c}}, {1,{c,-c,-c}}, {1,{-c,c,-c}}, {1,{-c,-c,c}}}, {"A1","A2","E","T1","T2"}},
-        {"C3v",   "C3v", {{7,{0,0,0.1}}, {1,{1,0,-0.3}}, {1,{-0.5,h,-0.3}}, {1,{-0.5,-h,-0.3}}},   {"A1","A2","E"}},
-        {"C3h",   "C3h", {{5,{0,0,0}}, {8,{1,0,0}}, {8,{-0.5,h,0}}, {8,{-0.5,-h,0}}, {1,{1.2,0.5,0}}, {1,{-0.6-0.5*h,1.2*h-0.25,0}}, {1,{-0.6+0.5*h,-1.2*h-0.25,0}}},
-                         {"A'","E'","A''","E''"}},
-        {"D2d",   "D2d", {{6,{0,0,0.6}}, {6,{0,0,-0.6}}, {1,{1,0,1.2}}, {1,{-1,0,1.2}}, {1,{0,1,-1.2}}, {1,{0,-1,-1.2}}}, {"A1","A2","B1","B2","E"}},
-        {"Oh",    "Oh",  {{16,{0,0,0}}, {9,{1.5,0,0}}, {9,{-1.5,0,0}}, {9,{0,1.5,0}}, {9,{0,-1.5,0}}, {9,{0,0,1.5}}, {9,{0,0,-1.5}}},
-                         {"A1g","A2g","Eg","T1g","T2g","A1u","A2u","Eu","T1u","T2u"}},
-        {"Dinfh", "D∞h", {{6,{0,0,1.1}}, {6,{0,0,-1.1}}, {1,{0,0,3.1}}, {1,{0,0,-3.1}}}, {"Σg+","Σg-","Σu+","Σu-","Πg","Πu","Δg","Δu"}},
-        {"Cinfv", "C∞v", {{6,{0,0,0}}, {8,{0,0,2.1}}},                                   {"Σ+","Σ-","Π","Δ"}},
-    };
-}
-}
-
 //! \brief The molecule's whole group: its irreps by name, blocks that take up every function, and matrices that show the symmetry.
 //!
 //! A matrix made invariant under the operations must have nothing between two blocks or between two partners, and the same matrix in each partner.
@@ -434,7 +434,13 @@ TEST(SortingGroup, RoundedCoordinatesNeverRefuseAMolecule)
             ASSERT_NO_THROW({
                 const SortingGroup g=Detect(pts, c.tol);
                 for (const rmat3_t& W : g.Symmetry()->Rotations()) EXPECT_TRUE(IsSymmetryOf({W, rvec3_t(0,0,0)}, pts, Centroid(pts), c.tol));
-                EXPECT_GE(GroupOf(pts, c.tol)->NumOps(), 1u) << "the whole group, or as much of it as the rounding leaves";
+                const auto whole=GroupOf(pts, c.tol);   // or as much of it as the rounding leaves
+                if (IsSortingGroup(whole->PointGroupName())) continue;
+                const auto sorted=Stated({whole->PointGroupName(),{},{},2}, pts, c.tol);
+                ASSERT_TRUE(sorted) << whole->PointGroupName() << ": " << sorted.Error();
+                size_t n=0; const auto blocks=sorted.Value().Sort(SPD(pts));
+                for (size_t b=0;b<blocks.NumBlocks();b++) n+=blocks.Columns(b).NumPartners()*blocks.Columns(b).NumFunctions();
+                EXPECT_EQ(n, SPD(pts).back().offset+SPD(pts).back().nComponents()) << whole->PointGroupName();
             }) << c.name << " to " << c.decimals << " decimals at " << c.tol << ", turn " << turn;
         }
 }
