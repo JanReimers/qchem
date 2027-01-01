@@ -46,8 +46,8 @@ import qchem.MoleculeCalculation;    // MoleculeCalculation, MoleculeSetup, RunO
 import qchem.AtomCalculation;        // AtomCalculation, AtomSetup: the radial atom (qcb_start_atom, qcb_view_atom)
 import qchem.SolidCalculation;  // SolidCalculation (what deck::PrepareAs answers for a cell)
 import qchem.Deck;           // deck::RunSpec, FromJson, PrepareAs, ScheduleToRun
-import qchem.Symmetry.Molecule.PointGroup;      // DetectPointGroup
-import qchem.Symmetry.Lattice_3D.SpaceGroup;    // SpaceGroup::Detect
+import qchem.Symmetry.StructureSymmetry;         // StructureSymmetry::Detect: a molecule's or a crystal's symmetry
+import qchem.Symmetry.Molecule.AbelianGroup;     // BuildAbelianGroup: the group whose irreps block the SCF
 import qchem.FPTrap;                             // FPTrapRecording: a run's first invalid operation ends the run, not the session
 import qchem.Reporting;                          // report::GlobalReport (the run record the library keeps)
 import qchem.CrystalFiles;                       // CIF / POSCAR / extended xyz <-> one materials.json entry
@@ -1289,43 +1289,48 @@ void qcb_clear_report() { if (qchem::report::Depth()==0) qchem::report::ClearGlo
 
 // -- detected symmetry -----------------------------------------------------------------------------------------------
 
+double qcb_default_symmetry_tol() { return qchem::RunOptions{}.symmetryTol; }
+
 int qcb_point_group(const int* species, int nat, const double* pos3, double tol,
                     char* symbol, int symlen, char* abelian, int ablen)
 {
     try
     {
+        std::vector<int> kinds(species, species+nat);
+        std::vector<rvec3_t> places;
         std::vector<qchem::Symmetry::Molecule::SymPoint> pts;
         for (int a = 0; a < nat; ++a)
-            pts.push_back({species[a], rvec3_t(pos3[3*a], pos3[3*a+1], pos3[3*a+2])});
-        const auto g = qchem::Symmetry::Molecule::DetectPointGroup(pts, tol);
-        write_error(g.symbol.c_str(), symbol, symlen);
-        write_error(g.abelian.c_str(), abelian, ablen);
-        return g.order;
+        {
+            places.emplace_back(pos3[3*a], pos3[3*a+1], pos3[3*a+2]);
+            pts.push_back({species[a], places.back()});
+        }
+        const auto whole = qchem::Symmetry::StructureSymmetry::Detect(kinds, places, tol);
+        const std::string name = whole->PointGroupName();
+        write_error(name.c_str(), symbol, symlen);
+        write_error(qchem::Symmetry::Molecule::BuildAbelianGroup(pts, tol).table.symbol.c_str(), abelian, ablen);
+        const bool everyTurnAboutTheAxis = name.find("∞") != std::string::npos;   // NumOps() counts the half turn alone there
+        return everyTurnAboutTheAxis ? 0 : int(whole->NumOps());
     }
     catch (const std::exception& e) { write_error(e.what(), symbol, symlen); }
     catch (...)                     { write_error("qchem_py: unknown failure", symbol, symlen); }
     return -1;
 }
 
-int qcb_space_group(const double* L, const int* species, int nat, const double* frac3, double tol,
-                    double* W9, int maxops, int* symmorphic, char* err, int errlen)
+int qcb_space_group(const double* L, const int* species, int nat, const double* frac3, const int* moments, double tol,
+                    char* symbol, int symlen, int* symmorphic, char* err, int errlen)
 {
     try
     {
-        using namespace qchem::Symmetry::Lattice_3D;
         // the cell matrix's COLUMNS are the lattice vectors; the caller's rows are
         const qchem::Matrix3D<double> A(L[0], L[3], L[6], L[1], L[4], L[7], L[2], L[5], L[8]);
-        std::vector<AtomSite> basis;
-        for (int a = 0; a < nat; ++a)
-            basis.push_back({species[a], rvec3_t(frac3[3*a], frac3[3*a+1], frac3[3*a+2])});
-        const SpaceGroup g = SpaceGroup::Detect(A, basis, tol);
-        const auto& ops = g.Ops();
-        for (size_t k = 0; k < ops.size() && int(k) < maxops; ++k)
-            for (size_t i = 0; i < 3; ++i)
-                for (size_t j = 0; j < 3; ++j)
-                    W9[9*k + 3*i + j] = ops[k].W(i, j);
-        *symmorphic = g.isSymmorphic() ? 1 : 0;
-        return int(ops.size());
+        const std::vector<int> kinds(species, species+nat);
+        std::vector<rvec3_t> places;
+        for (int a = 0; a < nat; ++a) places.emplace_back(frac3[3*a], frac3[3*a+1], frac3[3*a+2]);
+        const std::vector<int> signs = moments ? std::vector<int>(moments, moments+nat) : std::vector<int>();
+        const auto g = qchem::Symmetry::StructureSymmetry::Detect(A, kinds, places, tol, signs)->SpinPreserving();   // no moments: all of it
+        write_error(g->PointGroupName().c_str(), symbol, symlen);
+        *symmorphic = g->WithoutTranslation()->NumOps() == g->NumOps() ? 1 : 0;
+        return int(g->NumOps());
     }
     catch (const std::exception& e) { write_error(e.what(), err, errlen); }
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
@@ -1371,9 +1376,12 @@ nlohmann::ordered_json MaterialsAnswer(const std::string& req)
     }
     if (op=="import")
     {
-        const auto imp=CF::ReadFile(r.at("path").get<std::string>());
+        CF::ImportOptions options;
+        options.symmetryToleranceAngstrom=r.value("symmetryToleranceAngstrom", options.symmetryToleranceAngstrom);
+        const auto imp=CF::ReadFile(r.at("path").get<std::string>(), "", options);
         return {{"entry", json::parse(imp.entry)}, {"name", imp.name}, {"warnings", imp.warnings}, {"lattice_bohr", LatticeRows(imp.entry)}};
     }
+    if (op=="importOptions") return {{"symmetryToleranceAngstrom", CF::ImportOptions{}.symmetryToleranceAngstrom}};
     if (op=="export")
     {
         const std::string f=r.at("format").get<std::string>();
@@ -1388,7 +1396,7 @@ nlohmann::ordered_json MaterialsAnswer(const std::string& req)
         return {{"path", into.path}};
     }
     if (op=="cell") return {{"lattice_bohr", LatticeRows(r.at("entry").dump())}};
-    throw std::invalid_argument("materials op '"+op+"' (known: list, import, export, save, cell)");
+    throw std::invalid_argument("materials op '"+op+"' (known: list, import, importOptions, export, save, cell)");
 }
 } // namespace
 
