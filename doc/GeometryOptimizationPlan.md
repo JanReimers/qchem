@@ -854,8 +854,7 @@ Every run converged under the ε-derived rule and lands on PySCF's minimum: ener
    iteration): H₂O₂ cold 13 DIIS iterations + 35 linear, a carried step of 2.5e-4 bohr 30 linear.  Floor off (svTol 1e-20): DIIS keeps a
    near-singular history and stalls at [F,D] ~4e-8 (cap hit).  The Ladder (DIIS→GDM at ΔE/E < 1e-6, the CLAUDE.md restart rule) halves the
    points' SCF iterations (Σ 483 → 275) but moves the wall only 150 → 140 s, because of 1.
-3. **The libcint engine has no pullbacks**: a forces request on `.engine=LibCint` is refused by name (Kinetic, Ven: "gives no kinetic /
-   nuclear pullback"), correctly, but a geometry run cannot use the faster engine.
+3. **The libcint engine has no pullbacks** (FIXED 2026-12-31, engine step 6b, `Records/IntegralEngineDesign.md`): a geometry run can use either engine.
 
 **Tests** (the user's budget, 2026-11-10): `UTCalculation` `MoleculeSession.AForcesRequestOnHFCarriesTheForceAtEveryPoint` (the wiring,
 against the session's own FD at two points), `MoleculeSession.RefusalsAreOutcomesAndAWrongCountThrows` (LDA refused by name with no point

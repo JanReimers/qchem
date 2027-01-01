@@ -110,7 +110,7 @@ sharing itself.  Two gaps to close in step 1:
 | 4-centre | one l, the same, on all four slots | nothing | one l |
 | pseudopotential fields | nothing: spherical works by contraction pair, Cartesian by component pair | not there | one l (step 6) |
 | point Coulomb | one l | not there | not planned |
-| gradients | nothing: one contraction pair, triple or quartet at a time | nothing (used by tests only) | step 6 |
+| gradients | nothing: one contraction pair, triple or quartet at a time | nothing | one l (step 6) |
 
 - **Between different l nothing is shared, in any row.**  Not in the primitive caches either: their key contains l, because an R table built to a higher order differs in its last bits
   (`PrimitiveStore::KeyOf`).  One exception: an SP block read as one contraction (one coefficient list for s and p) is computed at once by MnD.
@@ -307,7 +307,17 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
    | TeF6 | 389.52e9 | 149.85e9 | 145.09e9 |
 
    - Not used: libcint's own r^2, r^4, r^6 operators (`int3c1e_r2_origk`, ...), which would save the sum over the components of r^2n.
-   - Left: point charges, gradients, the optimizer.
+
+   **6b, the gradients. BUILT 2026-12-31** (branch `lane-h-libcint-gradients`).  libcint's engine has all five gradient groups, for any list of functions.
+   - One libcint function for each integral: the gradient of its first function.  The last centre's part is minus the sum of the others', because an integral does not change when all its
+     centres move together; the other functions' parts follow from the symmetry of the integral and the weights.
+   - **Forces over spherical functions are new**: ours has gradients of Cartesian lists only.  They reach every term but the exchange-correlation term, whose functions' own derivatives on
+     the mesh are still Cartesian only.  So a spherical Hartree-Fock force is complete on libcint, and a spherical DFT force is still refused, naming that term.
+   - Tested against ours for every gradient method: Cartesian lists, harmonics, reordered harmonics and general combinations (for these ours is taken over the monomials, with the weights
+     carried over), the DZVP blocks, a fit function of l 6.  They agree to 1e-11 of the largest force.  And as forces of whole runs on spherical DZVP water against finite differences:
+     each term of an LDA run with a pseudopotential and a Coulomb fit (all but exchange-correlation), and the whole Hartree-Fock force.
+   - `Evaluators/PG_LibCint` is deleted.  Its tests against libcint are now the engine tests.
+   - Left: point charges, the optimizer.
 
 Steps 1-3 touch the files lane S works in, so step 1 starts when lane S's parity skip is on main.
 
