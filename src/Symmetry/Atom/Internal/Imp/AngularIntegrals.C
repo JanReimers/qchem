@@ -1,14 +1,11 @@
-// File: BasisSet/Radial/Evaluators/Internal/Imp/AngularIntegrals.C  Handle the angular part of 2-electron ERIs
+// File: Symmetry/Atom/Internal/Imp/AngularIntegrals.C  Handle the angular part of 2-electron ERIs
 module;
 #include <cassert>
-module qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
+module qchem.Symmetry.Atom.Internal.AngularIntegrals;
 import std.compat;
 import qchem.Constants;   // Fourπ2
 import qchem.IntPow;   // intpow
-import qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j;
-
-using std::cout;
-using std::endl;
+import qchem.Symmetry.Atom.Internal.Wigner3j;
 
 namespace qchem::AngularIntegrals
 {
@@ -29,8 +26,6 @@ double Direct  (int k,int la,int lc,int ma,int mc)
     double w3c=Wigner3j::w3j(lc,lc,k);
     double w3am=Wigner3j::w3j(la,la,k,ma,-ma);
     double w3cm=Wigner3j::w3j(lc,lc,k,mc,-mc);
-//    if ((la==2 || lc==2) && (fabs(w3a) != fabs(w3am)))
-//        cout << "la,lc,k,w3a,w3c,w3am,w3cm=" << la << " " << lc << " " << k << " " <<  w3a << " " << w3c << " " << w3am << " " << w3cm << endl;
 
     return Fourπ2*phase*w3a*w3am*w3c*w3cm;
 }

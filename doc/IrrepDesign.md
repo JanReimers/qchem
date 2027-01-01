@@ -87,6 +87,14 @@ rvec11_t ExchangeCoupling(const Irrep& a, const Irrep& b);
 - **Who is hit**: a Dirac-Hartree-Fock atom with a partly filled level of j = 3/2 or more, such as carbon or the transition metals.  Closed shells and boron do not use it, and those are the atoms that have tests.  So nothing has shown it.
 - **The repair goes with I5.**  How the sum must be weighted depends on how a level is split into two channels, and I5 removes that split.  The row is in `OpenWork.md` §3.
 
+**I1, as built** (2027-01-01).  `qchem.Symmetry.Atom.AngularCoupling` has `DirectCoupling` and `ExchangeCoupling`, and `RequireCoupling`, which refuses l > 4 once, where a block is made.
+
+- They take two labels (`Symmetry`).  After I4 that type is called `Irrep`.
+- The four modules below them are Internal to qcSymmetry.  `RelWigner3j` has no user but its tests: the repair of I5 needs exactly its two symbols.
+- The mixins and the `Angular` face are gone.  A radial evaluator knows l, a small component knows κ, and no evaluator reads an m_l or m_j.
+- The part of a block's cache key that said "1 {-1 0 1 }" is the label's own text now.  No two labels have one text, and a saved state relies on that already.
+- **Same bits** from the old evaluators and the new functions for 48040 pairs of labels, whole and listed, without and with spin-orbit coupling.  The wrong exchange of listed m_j is among them, and the module's page warns of it.
+
 ## 4. The irrep
 
 ```cpp
@@ -169,7 +177,7 @@ std::optional<AxialNumber> AxialNumberOf(const Irrep&);   // empty for the cubic
 
 | | What | Hub change? | Numbers |
 |---|---|---|---|
-| I1 | The angular factors into qcSymmetry, as they are | no | none move |
+| I1 ✅ | The angular factors into qcSymmetry, as they are (built 2027-01-01, end of section 3) | no | none moved |
 | I2 | `AnalyticSeed` in place of `AoLMultiplet`; the radial function back to qcBasisSet | no: `AoLMultipletSource` is not a hub | none move |
 | I3 | The axial number and its clients 1 to 3 | no | none; names of linear molecules |
 | I4 | The rename: `Symmetry` to `Irrep`, and today's struct to `IrrepSpaceSpin`, each family's label to its name in section 4 | **yes** | none move |

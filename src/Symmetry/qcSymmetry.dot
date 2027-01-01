@@ -2,7 +2,12 @@
 digraph qcSymmetry {
   rankdir=TB; nodesep=0.15; node [shape=box, fontname="Helvetica", fontsize=10, style=filled, fillcolor="#e8eef8"];
   "qchem.Symmetry" [URL="\ref SymmetryLabel_usage", label="Symmetry", tooltip="qchem.Symmetry"];
+  "qchem.Symmetry.Atom.AngularCoupling" [URL="\ref SymmetryAngularCoupling_usage", label="Symmetry.Atom.AngularCoupling", tooltip="qchem.Symmetry.Atom.AngularCoupling"];
+  "qchem.Symmetry.Atom.Internal.AngularIntegrals" [label="Symmetry.Atom.Internal.AngularIntegrals", tooltip="qchem.Symmetry.Atom.Internal.AngularIntegrals"];
+  "qchem.Symmetry.Atom.Internal.RelAngularIntegrals" [label="Symmetry.Atom.Internal.RelAngularIntegrals", tooltip="qchem.Symmetry.Atom.Internal.RelAngularIntegrals"];
+  "qchem.Symmetry.Atom.Internal.RelWigner3j" [label="Symmetry.Atom.Internal.RelWigner3j", tooltip="qchem.Symmetry.Atom.Internal.RelWigner3j"];
   "qchem.Symmetry.Atom.Internal.SphericalQNs" [label="Symmetry.Atom.Internal.SphericalQNs", tooltip="qchem.Symmetry.Atom.Internal.SphericalQNs"];
+  "qchem.Symmetry.Atom.Internal.Wigner3j" [label="Symmetry.Atom.Internal.Wigner3j", tooltip="qchem.Symmetry.Atom.Internal.Wigner3j"];
   "qchem.Symmetry.Atom.Spherical" [URL="\ref SymmetrySpherical_usage", label="Symmetry.Atom.Spherical", tooltip="qchem.Symmetry.Atom.Spherical"];
   "qchem.Symmetry.BlockedMatrix" [URL="\ref SymmetryBlockedMatrix_usage", label="Symmetry.BlockedMatrix", tooltip="qchem.Symmetry.BlockedMatrix"];
   "qchem.Symmetry.Factory" [URL="\ref SymmetryFactory_usage", label="Symmetry.Factory", tooltip="qchem.Symmetry.Factory"];
@@ -46,6 +51,17 @@ digraph qcSymmetry {
   "qchem.Symmetry.SymmetryRelatedAtoms" [URL="\ref SymmetryRelatedAtoms_usage", label="Symmetry.SymmetryRelatedAtoms", tooltip="qchem.Symmetry.SymmetryRelatedAtoms"];
   "qchem.Symmetry.SymmetryRelatedOrbitals" [URL="\ref SymmetryRelatedOrbitals_usage", label="Symmetry.SymmetryRelatedOrbitals", tooltip="qchem.Symmetry.SymmetryRelatedOrbitals"];
   "qchem.Symmetry.SymmetryRelatedPoints" [URL="\ref SymmetryRelatedPoints_usage", label="Symmetry.SymmetryRelatedPoints", tooltip="qchem.Symmetry.SymmetryRelatedPoints"];
+  "qchem.Symmetry.Atom.AngularCoupling" -> "qchem.Symmetry";
+  "qchem.Symmetry.Atom.AngularCoupling" -> "qchem.Symmetry.Atom.Internal.AngularIntegrals" [style=dashed];
+  "qchem.Symmetry.Atom.AngularCoupling" -> "qchem.Symmetry.Atom.Internal.RelAngularIntegrals" [style=dashed];
+  "qchem.Symmetry.Atom.AngularCoupling" -> "qchem.Symmetry.Atom.Internal.Wigner3j" [style=dashed];
+  "qchem.Symmetry.Atom.AngularCoupling" -> "qchem.Symmetry.Atom.Spherical" [style=dashed];
+  "qchem.Symmetry.Atom.Internal.AngularIntegrals" -> "qchem.Symmetry.Atom.Internal.Wigner3j" [style=dashed];
+  "qchem.Symmetry.Atom.Internal.RelAngularIntegrals" -> "qchem.Symmetry.Atom.Internal.AngularIntegrals" [style=dashed];
+  "qchem.Symmetry.Atom.Internal.RelAngularIntegrals" -> "qchem.Symmetry.Atom.Internal.Wigner3j" [style=dashed];
+  "qchem.Symmetry.Atom.Internal.RelAngularIntegrals" -> "qchem.Symmetry.Atom.Spherical" [style=dashed];
+  "qchem.Symmetry.Atom.Internal.RelWigner3j" -> "qchem.Symmetry.Atom.Internal.Wigner3j" [style=dashed];
+  "qchem.Symmetry.Atom.Internal.RelWigner3j" -> "qchem.Symmetry.Atom.Spherical" [style=dashed];
   "qchem.Symmetry.Atom.Internal.SphericalQNs" -> "qchem.Symmetry.Atom.Spherical";
   "qchem.Symmetry.Atom.Internal.SphericalQNs" -> "qchem.Symmetry.Internal.Labels" [style=dashed];
   "qchem.Symmetry.Atom.Spherical" -> "qchem.Symmetry";

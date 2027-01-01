@@ -1,9 +1,9 @@
-// File: BasisSet/Radial/Evaluators/Internal/Imp/RelWigner3j.C
+// File: Symmetry/Atom/Internal/Imp/RelWigner3j.C
 module;
 #include <cassert>
-module qchem.BasisSet.Radial.Evaluators.Internal.RelWigner3j;
+module qchem.Symmetry.Atom.Internal.RelWigner3j;
 import std.compat;
-import qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j; //Wigner::wigner3j (home-grown half-integer 3j)
+import qchem.Symmetry.Atom.Internal.Wigner3j; //Wigner::wigner3j (home-grown half-integer 3j)
 import qchem.Symmetry.Atom.Spherical;
 import qchem.Factorials;                          //SphericalSpinor::j(κ)
 
