@@ -297,7 +297,7 @@ TEST(SiteAdaptedBeckeMesh, TheAngularSchemeNeverReachesAnImposedMesh)
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
+    const Symmetry::StructureSymmetryPtr group=lat.DetectSymmetry();
     for (int degree : {41, 47})
     {
         qcMesh::MeshParams lebedev;
