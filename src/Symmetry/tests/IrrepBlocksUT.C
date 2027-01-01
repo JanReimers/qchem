@@ -211,4 +211,6 @@ TEST(IrrepBlocks, MatricesThatAreNoGroupAreRefused)
     EXPECT_NO_THROW(IrrepBlocks<double>({one,half},    {A,B}));
     EXPECT_THROW   (IrrepBlocks<double>({one,quarter}, {A,B}), std::logic_error);
     EXPECT_THROW   (IrrepBlocks<double>({one},         {A,B}), std::invalid_argument);
+    // Nor is (1+M)/2 here, by little: its trace and the number of its long columns are right.
+    EXPECT_THROW   (IrrepBlocks<double>({one, rmat_t{{1-2e-4,0},{0,-1+2e-4}}}, {A,B}), std::logic_error);
 }

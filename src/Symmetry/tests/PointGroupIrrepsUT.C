@@ -152,6 +152,42 @@ TEST(PointGroupIrreps, TheNamesBelongToTheGroupsOwnAxes)
     EXPECT_EQ(c2v[2].name, "B1"); EXPECT_EQ(c2v[2].matrices.characters, (rvec_t{1,-1,1,-1}));
 }
 
+//! The usual tables' signs, typed in by hand: a name that stood for another irrep would make a saved state's blocks change places.  An irrep of one dimension has 1 and -1
+//! exactly, without roundoff.
+TEST(PointGroupIrreps, EachNameStandsForTheIrrepOfTheUsualTables)
+{
+    using V=std::vector<double>;
+    const Axes a{{1,0,0},{0,1,0},{0,0,1}};
+    const rmat3_t E=Op::E().W, i=Op::Inversion().W, c2x=Op::Cn(a.x,2).W, c2y=Op::Cn(a.y,2).W, c2z=Op::Cn(a.z,2).W, c3=Op::Cn(a.z,3).W, c4=Op::Cn(a.z,4).W,
+                  sxy=Op::Sigma(a.z).W, sxz=Op::Sigma(a.y).W, syz=Op::Sigma(a.x).W;
+    struct Table {std::string group; std::vector<rmat3_t> on; std::map<std::string,V> signs;};
+    const std::vector<Table> tables
+    {
+        {"Cs",  {E,sxy},         {{"A'",{1,1}}, {"A''",{1,-1}}}},
+        {"Ci",  {E,i},           {{"Ag",{1,1}}, {"Au", {1,-1}}}},
+        {"C2",  {E,c2z},         {{"A", {1,1}}, {"B",  {1,-1}}}},
+        {"C2v", {E,c2z,sxz,syz}, {{"A1",{1,1,1,1}}, {"A2",{1,1,-1,-1}}, {"B1",{1,-1,1,-1}}, {"B2",{1,-1,-1,1}}}},
+        {"C2h", {E,c2z,i,sxy},   {{"Ag",{1,1,1,1}}, {"Bg",{1,-1,1,-1}}, {"Au",{1,1,-1,-1}}, {"Bu",{1,-1,-1,1}}}},
+        {"D2",  {E,c2z,c2y,c2x}, {{"A", {1,1,1,1}}, {"B1",{1,1,-1,-1}}, {"B2",{1,-1,1,-1}}, {"B3",{1,-1,-1,1}}}},
+        {"D2h", {E,c2z,c2y,c2x,i,sxy,sxz,syz},
+                {{"Ag",{1,1,1,1, 1, 1, 1, 1}}, {"B1g",{1,1,-1,-1, 1, 1,-1,-1}}, {"B2g",{1,-1,1,-1, 1,-1, 1,-1}}, {"B3g",{1,-1,-1,1, 1,-1,-1, 1}},
+                 {"Au",{1,1,1,1,-1,-1,-1,-1}}, {"B1u",{1,1,-1,-1,-1,-1, 1, 1}}, {"B2u",{1,-1,1,-1,-1, 1,-1, 1}}, {"B3u",{1,-1,-1,1,-1, 1, 1,-1}}}},
+        {"D3h", {E,c3,c2x,sxy,sxz}, {{"A1'",{1,1,1,1,1}}, {"A2'",{1,1,-1,1,-1}}, {"A1''",{1,1,1,-1,-1}}, {"A2''",{1,1,-1,-1,1}}}},
+        {"C4v", {E,c4,c2z,sxz},  {{"A1",{1,1,1,1}}, {"A2",{1,1,1,-1}}, {"B1",{1,-1,1,1}}, {"B2",{1,-1,1,-1}}}},
+        {"D4h", {E,c4,c2x,i},    {{"A1g",{1,1,1,1}}, {"A2g",{1,1,-1,1}}, {"B1g",{1,-1,1,1}}, {"B2g",{1,-1,-1,1}}, {"A1u",{1,1,1,-1}}, {"A2u",{1,1,-1,-1}}, {"B1u",{1,-1,1,-1}}, {"B2u",{1,-1,-1,-1}}}},
+    };
+    for (const auto& [group, on, signs] : tables)
+    {
+        const std::vector<rmat3_t> G=Group(group,a);
+        std::map<std::string,V> found;
+        for (const NamedIrrep& irrep : PointGroupIrreps(G, a.z, a.x))
+            if (irrep.matrices.Dimension()==1)
+                for (const rmat3_t& W : on)
+                    found[irrep.name].push_back(irrep.matrices.characters[size_t(std::ranges::find_if(G, [&](const rmat3_t& g) {return Apart(g,W)<1e-6;})-G.begin())]);
+        EXPECT_EQ(found, signs) << group;
+    }
+}
+
 TEST(PointGroupIrreps, WhatIsNoGroupOrNotItsAxesIsRefused)
 {
     const rvec3_t x(1,0,0), y(0,1,0), z(0,0,1);

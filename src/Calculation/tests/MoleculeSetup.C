@@ -405,6 +405,15 @@ TEST(MoleculeSetup, AMoleculesMeshIsInvariantUnderItsD2hTypeSubgroupAndSaysSo)
     EXPECT_NE(PolicyRows("MeshSymmetry imposed", "MeshSymmetry")[0].dump().find("FOLDED"), std::string::npos)
         << "an imposed δ-fit DFT run samples XC once per orbit (OpenWork §3, the per-orbit consumer)";
     EXPECT_TRUE(imposed->MakePoint().meshSymmetry.density);
+    // A run that states a smaller group folds its mesh over that one: its density need not have the rest.  A later point with the same group has nothing to report.
+    std::shared_ptr<const MoleculeSetup> plane;
+    { report::Run run("MeshSymmetry Cs"); plane=MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .subgroup=RunOptions::StatedSubgroup{.group="Cs", .z={}, .x={}}, .molecule={.basis="dzvp"}}); }
+    MoleculeSetup::Point c;
+    { report::Run run("MeshSymmetry Cs later"); c=plane->MakePoint(); }
+    ASSERT_TRUE(c.meshSymmetry.mesh && c.meshSymmetry.density);
+    EXPECT_EQ(c.meshSymmetry.mesh->NumOps(), size_t(2)) << "the plane, not C2v";
+    EXPECT_EQ(PolicyRows("MeshSymmetry Cs",       "MeshSymmetry").size(), size_t(1));
+    EXPECT_EQ(PolicyRows("MeshSymmetry Cs later", "MeshSymmetry").size(), size_t(0));
     std::shared_ptr<const MoleculeSetup> a1;
     { report::Run run("MeshSymmetry imposed A1"); a1=MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Auxiliary,
                                                                                        .imposeSymmetry=true, .molecule={.basis="dzvp"}}); }
@@ -476,6 +485,11 @@ TEST(MoleculeSetup, AGeometryStepIsHeldToTheGroupTheRunImposes)
     ASSERT_TRUE(moved.imposedGroup) << "the C2 axis that the step breaks was never imposed";
     EXPECT_EQ(moved.imposedGroup->Name(), "Cs");
     EXPECT_NEAR(std::fabs(moved.imposedGroup->AxisZ().x), 1.0, 1e-12);
+
+    // The other plane, which exchanges the two H, goes with the step.  That the molecule keeps a plane does not help.
+    const auto across=with(false, RunOptions::StatedSubgroup{.group="Cs", .z=rvec3_t(0,1,0), .x={}});
+    EXPECT_NEAR(std::fabs(across->MakePoint().imposedGroup->AxisZ().y), 1.0, 1e-12);
+    EXPECT_THROW((void)across->MakePoint(oneHMoved), std::invalid_argument);
 
     const auto whole=with(true, {});
     const MoleculeSetup::Point reference=whole->MakePoint();
