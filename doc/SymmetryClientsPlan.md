@@ -1,10 +1,11 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 5 are built, and steps 1 and 2 of the design below (one object that holds the operations, and its subgroups), landings 3a and 3b of step 3, the mesh, two rounds of clean-ups (at the end), and the four designs of 2026-12-31, the last one 2027-01-01 (R1 and R2).  The others are open.
+LIVE (lane B, 2026-12-29) for the cases still open; decided case by case with the user.  It reopened step 3 (OOD) of the qcSymmetry review, and **that review closed on 2027-01-01** ([its record](Records/ModuleReview_qcSymmetry.md)).
 
-**The plan's end point, reached 2027-01-01 with R2** (order decided 2026-12-30, [SymmetryGroupTheory.md](SymmetryGroupTheory.md) "Decisions"): the qcSymmetry review CLOSES after its last rounds, R1 and R2, which rewrote the molecular half of the library.  Before them come
-the chart, the moves M1 to M3 (M2 is landing 3b in its new form) and the rounds on the other classes.  What is left then, 3c and the cases that call back into a basis, goes on as feature work with rows of its own, and this file
-retires to `doc/Records/`.
+**Built**: cases 1 to 5 and 9; steps 1 and 2 of the design below (one object that holds the operations, and its subgroups); landings 3a and 3b of step 3, the mesh; two rounds of clean-ups; the four designs at the end (R1 and R2 among them).
+
+**Open**: cases 6 to 8 and 10 to 15, and landing 3c.  Their row is V-SYM-SEQUESTER-OPS in `OOD-SOLID-Cleanup.md`.  The whole point group in a molecule's run goes on in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (B4; R3's design is part F).
+This file retires to `doc/Records/` when the last case is decided.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
 should ask: 1) What operations are you going to do with those SymOps? 2) Why not ask qcSymmetry to do those operations?  What we often find is that operations in question need the SymOps \*and\* some

@@ -126,7 +126,7 @@ every comment answered.
 | qcMath | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcMath.md |
 | qcAutoDiff | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcAD.md |
 | qcOptimize | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcOptimize.md |
-| qcSymmetry | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcSymmetry.md; OOD REOPENED 2026-12-29, its last rounds (R1, R2) built 2027-01-01, `SymmetryClientsPlan.md`; what it left goes on as feature work |
+| qcSymmetry | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ModuleReview_qcSymmetry.md; OOD reopened 2026-12-29 and CLOSED 2027-01-01 (land205); what it left has rows of its own, listed at the end of the record |
 | qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |

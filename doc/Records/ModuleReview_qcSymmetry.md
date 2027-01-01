@@ -155,3 +155,33 @@ The classes stand where they stood: this review mended behaviour and dependencie
 The list of values that `class-chart` leaves out of Ce (qcCommon's and qcMath's) is not extended: `Irrep`, `SymOp` and `BlockedMatrix` are widely used values too, but they speak of physics and
 change about twenty times a month with their library, so a class that uses one does depend on it.
 
+
+## The OOD step, reopened and closed (2026-12-29 to 2027-01-01)
+
+The user reopened step 3 after the first pass: *"I suspect we have a lot more work to on qcSymmetry before moving on. ... For every client that asks for the SymOps we should ask"* what it does with them, and why it
+does not ask qcSymmetry.  The cases, the designs and the user's rulings are in [SymmetryClientsPlan.md](../SymmetryClientsPlan.md); the group theory is in [SymmetryGroupTheory.md](../SymmetryGroupTheory.md).  In short:
+
+| Before | After |
+|---|---|
+| lists of operations travelled to the clients, which worked out images, stabilisers, subgroups and folds themselves | `StructureSymmetry` detects the symmetry and keeps its operations.  It answers through `SymmetryRelatedAtoms`, `SymmetricMoves`, `SymmetryRelatedPoints` and its subgroups |
+| `SpaceGroup` and the molecule's `PointGroup` were public, each with a search of its own | both are internal; one `Detect` serves crystals and molecules |
+| the list could be taken anywhere | it leaves only through `qchem.Symmetry.OperationsOf`, and ctest `OperationsOfAudit` holds the list of who may ask |
+| a molecule's blocks took three types in the right order: `AbelianGroup`, `CharacterTable`, `BuildSALCs`, for eight groups | `SortingGroup` and `IrrepBlocks`, for any point group, without a table of characters |
+| a linear molecule had no whole group | its group comes from generators, and the turns about the axis are taken to the order asked for (`WithAxisOrder`) |
+| qcMesh knew symmetry | qcSymmetry and qcMesh do not know each other; a small library above both makes the meshes |
+
+**Built**: cases 1 to 5 and 9 of the 15, steps 1 and 2 of the design, landings 3a and 3b of step 3, two rounds on the other classes, designs 1 to 4.  The last landings are land195, 202, 203 and 205 (`QueueCampaignPlan.md`).
+
+**Tests of the last round (R2)**: 31 errors planted.  The tests caught 21 as they stood; tests were added for nine more.  The one left is the guard on an irrep with several partners, which no caller could reach; R3 replaces it.
+Old and new code gave the same 1.5 million column elements bit for bit, and the full tests moved none of 3267 numbers.
+
+**Not done here, and where it went**:
+
+| What | Where it lives |
+|---|---|
+| cases 6 to 8 and 10 to 15, and landing 3c | `OOD-SOLID-Cleanup.md` V-SYM-SEQUESTER-OPS; the cases themselves in `SymmetryClientsPlan.md` |
+| how the code gets labels such as l, m_l and j | `OOD-SOLID-Cleanup.md` V-IRREP-LABELS |
+| the whole point group in a molecule's run (R3 to R8) | `OpenWork.md` §2; `SymmetryGroupTheory.md` B4, and R3's design in part F |
+| the hub change M4 (`Fit_Types` takes plain points) | `SymmetryGroupTheory.md` C3, H1: it needs the user's ruling |
+
+**Left to do in the review itself: the user's own reading** (the "Jan" column).
