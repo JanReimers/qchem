@@ -60,8 +60,7 @@ namespace
 {
 // The valence Si Gaussian basis (SIPP, Cartesian) on ANY structure -- the L_PP builder.  The Engine argument
 // is the integral-engine switch point (see Gaussian::LatticeSum1E): Engine::MnD here (its AtCenter + analytic
-// 2C kernels make the periodic sum exact/trivial); Engine::LibCint would be the faster path once PG_LibCint
-// realises LatticeSum1E -- GPW itself is unchanged either way.
+// 2C kernels make the periodic sum exact/trivial).  libcint has no lattice sums.
 std::unique_ptr<Real_BS> MakeBasis(const Structure& st)
 {
     return std::unique_ptr<Real_BS>(

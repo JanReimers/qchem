@@ -11,8 +11,8 @@
 //      radial) exponents + contraction coefficients, shipped as a data file (DZVP, TZVP, ...).  This is the
 //      "basis set" a chemist names; it says nothing about how the functions are represented or integrated.
 //   2. Engine       -- HOW the integrals over that basis are computed: MnD (McMurchie-Davidson, our native
-//      code) or LibCint (the external library).  Same physics, different machinery -- a cross-check /
-//      performance axis.  (LibCint is HF-only today: no DFT 3-centre fit.)
+//      code) or LibCint (the external library).  Same functions, same numbers, different machinery -- a cross-check /
+//      performance axis.  (LibCint has no pseudopotential, point-charge and gradient integrals: IntegralsProvided says so.)
 //   3. Angular      -- the ANGULAR representation of the in-code basis functions: Cartesian Gaussians
 //      ((l+1)(l+2)/2 per LMultiplet, carrying l>0 contaminants) or real Spherical harmonics (2l+1 per LMultiplet).
 //
@@ -75,14 +75,21 @@ export namespace qchem::BasisSet::Gaussian
 
     // Axis 2 -- the integral engine (orthogonal to the data set and the angular representation).
     enum class Engine { MnD, LibCint };
-    //! \brief Does a basis on \a engine provide the DFT integrals (\c BasisSet_DFT: a density fit and its three-centre integrals)?  libcint's is
-    //! Hartree-Fock only.  The policy layer asks before it builds (policy MoleculeBasisDFT), as \c Radial::ProvidesDFTIntegrals is asked for
-    //! an atom.  Answered from the class \c Factory builds.
-    bool ProvidesDFTIntegrals(Engine engine);
+    //! \brief The engine of every group of integrals: one for all of them, and another for each group stated in \c groups.
+    //!
+    //! A mix is only ever what the user states; nothing in the code makes one.  \c Engine converts to it, so naming one engine is enough where one is meant.
+    struct EngineChoice
+    {
+        Engine                         everything = Engine::MnD;
+        std::map<IntegralGroup,Engine> groups;   //!< the groups another engine computes
+        EngineChoice() = default;
+        EngineChoice(Engine all, std::map<IntegralGroup,Engine> others = {}) : everything(all), groups(std::move(others)) {}
+        bool operator==(const EngineChoice&) const = default;
+    };
 
     //! \brief The groups of integrals a basis on \a engine provides, each with the name of the engine that computes it.  The setup asks before anything is
     //! computed (policy IntegralEngines).
-    std::map<IntegralGroup,std::string> IntegralsProvided(Engine engine);
+    std::map<IntegralGroup,std::string> IntegralsProvided(const EngineChoice& engine);
 
     // Axis 3 -- the angular representation of the in-code basis functions (orthogonal to the other two).
     enum class Angular { Cartesian, Spherical };
@@ -91,29 +98,26 @@ export namespace qchem::BasisSet::Gaussian
     //! \a trim: LMultiplets to read the file WITHOUT (doc/Pins.md pin 22's vet-stage trim) -- empty = the file as
     //! written.  Applied by a Reader decorator, so every engine/angular combination honours it alike.
     Real_BS* Factory(BasisSetData data, const Structure* cl,
-                     Engine engine = Engine::MnD, Angular angular = Angular::Cartesian,
+                     const EngineChoice& engine = {}, Angular angular = Angular::Cartesian,
                      const LMultipletTrim& trim = {});
     //! The retired json door (OOD-SOLID V-JSON-AT-THE-EDGE, lane B 2026-12-03) fails to COMPILE: nlohmann::json converts implicitly to any
     //! enum, so a leftover \c Factory(json, cl) would otherwise bind to the \c BasisSetData overload and throw a json type_error at RUN
     //! time (two ResponseKernel tests did, on the first sweep).  Any first argument but a \c BasisSetData lands here, deleted.
     template <class Arg> requires (!std::is_same_v<std::remove_cvref_t<Arg>, BasisSetData>)
-    Real_BS* Factory(const Arg&, const Structure*, Engine = Engine::MnD, Angular = Angular::Cartesian, const LMultipletTrim& = {}) = delete;
+    Real_BS* Factory(const Arg&, const Structure*, const EngineChoice& = {}, Angular = Angular::Cartesian, const LMultipletTrim& = {}) = delete;
 
     //! The same, from a basis FILE rather than a registered \c BasisSetData: \a bsdFile is a bare name in the shipped
     //! BasisSetData directory, or any path (contains a '/') -- the deck's \c basis.file override, so a new .bsd can be
     //! tried without touching the registry or rebuilding.  \c Factory(BasisSetData,...) is this with the registered name.
     Real_BS* FactoryFromFile(const std::string& bsdFile, const Structure* cl,
-                             Engine engine = Engine::MnD, Angular angular = Angular::Cartesian,
+                             const EngineChoice& engine = {}, Angular angular = Angular::Cartesian,
                              const LMultipletTrim& trim = {});
 
     //! The Coulomb (Dunlap) fit basis read from \a bsdFile (a bare name in the shipped BasisSetData directory, e.g. "A1_coul.bsd", or a
-    //! path), in the family an orbital basis of \a engine / \a angular pairs with: MnD Cartesian -> PG_Cart, MnD spherical -> PG_Spherical
-    //! (the families' own \c CreateCDFitBasisSet read the same files the same way).  MECHANISM only: WHICH file is the setup's policy
-    //! (\c MoleculeSetup, policy \c CoulombFit), never chosen here.  \a name is the fit basis's reported name.  THROWS for \c LibCint, whose
-    //! orbital blocks have no DFT face, so no Coulomb fit pairs with them.
-    rFIT_CD_ABS* CoulombFitFromFile(const std::string& bsdFile, const std::string& name, const Structure* cl, Engine engine, Angular angular);
+    //! path), in the angular form of the orbital basis it pairs with and on the run's \a engine.  MECHANISM only: WHICH file is the setup's policy
+    //! (\c MoleculeSetup, policy \c CoulombFit), never chosen here.  \a name is the fit basis's reported name.
+    rFIT_CD_ABS* CoulombFitFromFile(const std::string& bsdFile, const std::string& name, const Structure* cl, const EngineChoice& engine, Angular angular);
 
-    //! The highest l of \a engine's Coulomb integrals: the highest a Coulomb fit function of its may have.  THROWS for \c LibCint, which pairs
-    //! with no Coulomb fit yet.
-    int CoulombIntegralLMax(Engine engine);
+    //! The highest l of \a engine's Coulomb integrals: the highest a Coulomb fit function of its may have.
+    int CoulombIntegralLMax(const EngineChoice& engine);
 }

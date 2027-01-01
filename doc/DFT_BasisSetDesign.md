@@ -99,7 +99,7 @@ and, to the controller's answer on question 4: *"Yes that sounds really good.  P
 
 - `BasisSet_DFT<T>` sits in `qchem.BasisSet`, with the two factories only.  Its parameter is the FIT's scalar, which is the set's own.
 - `BasisSet::RequireDFT(set, who)` is the one cast.  It throws `FaceMissing` on a set without the face, which no user reaches: the setups
-  refuse that choice by name first, `AtomBasisDFT` (existing) and `MoleculeBasisDFT` (new: the libcint engine under a density functional, or
+  refuse that choice by name first, `AtomBasisDFT` (existing) and `MoleculeBasisDFT` (new; gone again 2026-12-31 with the libcint engine class, which has the integrals: the libcint engine under a density functional, or
   under a Hartree-Fock run seeded from atomic densities, both of which used to throw inside the first Fock build).
 - `BasisSet_DFTImp<T>` (internal) holds the one choice of the Vxc fit's representation and builds the delta fit over the set's blocks; a family
   supplies its Coulomb fit and its own Vxc fit.

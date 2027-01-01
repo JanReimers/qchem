@@ -45,20 +45,16 @@ TEST(DZVP_H2O, HF_SAD_eqCoreGuess)
 }
 
 // --- The Cartesian basis integrated by libcint through the same SCF --------------------------------
-// engine=LibCint selects the PG_LibCint matrix-delivery evaluator (same dzvp data, same Cartesian
-// component set as the M&D path).  Since libcint's integrals match M&D to <1e-10 element-wise (M_LibCint
-// guard), the converged HF energy must equal the Cartesian anchor -- the end-to-end cross-check of the
-// external engine through a real SCF.
+// engine=LibCint integrates the same functions, in the same order and norms, with the libcint library (element by element in
+// M_IntegralEngine.C), so the converged HF energy must equal the Cartesian anchor -- the end-to-end cross-check of the external engine
+// through a real SCF.
 TEST(DZVP_H2O, LibCint_HF_eqMnD)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.022903)), 1e-5);  // same converged E as the M&D path
 }
 
-// libcint with native real-spherical functions (engine=libcint + spherical) -- the INDEPENDENT spherical
-// oracle PG_Spherical lacked.  The HF energy is basis-ordering invariant, so even though libcint's harmonic
-// order/convention differs from PG_Spherical's it must converge to the same -76.020277 (the M&D spherical
-// value), validating the spherical basis end-to-end against a second engine.
+// The same with real-spherical functions, which libcint integrates in its own order: the block sees its own.
 TEST(DZVP_H2O, LibCint_Sph_HF_eqMnD)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::LibCint, .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();

@@ -31,6 +31,16 @@ int IntegralHandles::MaxCoulombFitL() const
 {
     return std::min(Provided(twoCentre, "the highest l of a Coulomb fit").MaxL(), Provided(threeCentre, "the highest l of a Coulomb fit").MaxL());
 }
+void IntegralHandles::Take(IntegralGroup group, const IntegralHandles& from)
+{
+    auto take=[group]<class Face>(std::shared_ptr<const Face>& handle, const std::shared_ptr<const Face>& other) {if (Face::Group==group) handle=other;};
+    take(oneElectron, from.oneElectron);         take(oneElectronGradients, from.oneElectronGradients);
+    take(twoCentre, from.twoCentre);             take(twoCentreGradients, from.twoCentreGradients);
+    take(threeCentre, from.threeCentre);         take(threeCentreGradients, from.threeCentreGradients);
+    take(fourCentre, from.fourCentre);           take(fourCentreGradients, from.fourCentreGradients);
+    take(pseudopotential, from.pseudopotential); take(pseudopotentialGradients, from.pseudopotentialGradients);
+    take(pointCoulomb, from.pointCoulomb);
+}
 std::map<IntegralGroup,std::string> IntegralHandles::Engines() const
 {
     std::map<IntegralGroup,std::string> r;

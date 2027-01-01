@@ -31,8 +31,7 @@ class FunctionLabels_IBS
 {
 public:
     virtual ~FunctionLabels_IBS() = default;
-    //! One label per function of this block, in the block's own order -- or EMPTY when this block cannot name them after all (a
-    //! libcint-spherical block, whose component convention is not ours; a SALC over such a block): filed "none", like a block without
+    //! One label per function of this block, in the block's own order -- or EMPTY when this block cannot name them after all: filed "none", like a block without
     //! the face.  A \c Make: it computes, nothing is cached.
     virtual std::vector<FunctionLabel> MakeFunctionLabels() const = 0;
 };

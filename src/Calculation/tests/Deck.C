@@ -444,6 +444,12 @@ TEST(Deck, TheStructureDecidesTheKindAndEachKindReadsItsOwnKeys)
     // the molecule's `basis` is the solid's key, read into RunOptions::Molecule; the record reloads to the same spec
     const deck::RunSpec m=read({{"structure","H2O"},{"basis",{{"data","dzvp"},{"engine","LibCint"}}},{"symmetryTol",1e-3}});
     EXPECT_EQ(m.opts.molecule.basis,"dzvp"); EXPECT_EQ(m.opts.molecule.engine,Engine::LibCint); EXPECT_EQ(m.opts.symmetryTol,1e-3);
+    // a stated mix of integral engines: a default, and the groups another engine computes
+    const json mixed={{"structure","H2O"},{"basis",{{"data","dzvp"},{"engine",{{"default","MnD"},{"fourCentre","LibCint"}}}}}};
+    const BasisSet::Gaussian::EngineChoice fourCentreOnLibcint(Engine::MnD, {{BasisSet::Gaussian::IntegralGroup::FourCentre,Engine::LibCint}});
+    EXPECT_EQ(read(mixed).opts.molecule.engine, fourCentreOnLibcint);
+    EXPECT_EQ(read(deck::ToJson(read(mixed))).opts.molecule.engine, fourCentreOnLibcint) << "the record states the same mix";
+    EXPECT_THROW(read({{"structure","H2O"},{"basis",{{"data","dzvp"},{"engine",{{"fourCenter","LibCint"}}}}}}), std::runtime_error) << "an unknown group";
     const json mj=deck::ToJson(m);
     EXPECT_EQ(mj.at("model"),"PBE0") << "the molecule's record writes ITS default model";
     EXPECT_EQ(mj.at("pp"),"") << "...and all-electron";

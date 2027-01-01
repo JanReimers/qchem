@@ -7,6 +7,7 @@
 #include <cmath>
 #include <iomanip>
 #include <iostream>
+#include <ranges>
 #include <regex>
 #include <string>
 #include <memory>
@@ -552,6 +553,27 @@ TEST(HamiltonianForces, MissingdE_dRNamesTheTermsWithoutAForce)
     for (const auto& m : missing) std::cout << "[forces] missing: " << m << std::endl;
     ASSERT_EQ(missing.size(), 1u) << "exactly the analytic delta Hartree refuses";
     EXPECT_NE(missing[0].find("Hartree"), std::string::npos) << missing[0];
+}
+
+// libcint's engine has no gradients yet.  Stating those groups for our engine gives a libcint run its forces, and they are our engine's; unstated, the
+// terms without one name themselves.
+TEST(HamiltonianForces, ALibcintRunTakesItsGradientsFromTheEngineStatedForThem)
+{
+    using BasisSet::Gaussian::Engine;
+    using enum BasisSet::Gaussian::IntegralGroup;
+    auto run=[](const BasisSet::Gaussian::EngineChoice& engine)
+    {
+        auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .scf=Tight(), .molecule={.basis="dzvp", .engine=engine}})).TakeValue();
+        (void)c->Converge();
+        EXPECT_TRUE(c->IsConverged());
+        return c;
+    };
+    EXPECT_FALSE(ForceFacadeTests::MissingdE_dR(*run(Engine::LibCint)).empty()) << "a missing gradient is said, never taken from the other engine";
+    const auto mixed=run({Engine::LibCint, {{OneElectronGradients,Engine::MnD}, {FourCentreGradients,Engine::MnD}}});
+    ASSERT_TRUE(ForceFacadeTests::MissingdE_dR(*mixed).empty());
+    const rvec3vec_t F=ForceFacadeTests::Forces(*mixed), ours=ForceFacadeTests::Forces(*run(Engine::MnD));
+    ASSERT_EQ(F.size(), ours.size());
+    for (const auto& [f,g] : std::views::zip(F,ours)) EXPECT_LT(norm(f-g), 1e-6);   // first order in the density's convergence
 }
 
 //! NO SILENT INCOMPLETE FORCE ON A GPW BLOCK (controller request 2026-11-09, from lane H's factory wiring).  The danger is a term WITHOUT a

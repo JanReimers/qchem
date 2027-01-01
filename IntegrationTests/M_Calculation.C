@@ -270,11 +270,8 @@ TEST(DZVP_H2O, LDA_eqRotated)
 // (The imposed-vs-free water HF claim lives in M_Sym.C as DZVP_H2O.HF_Imp_eqFree: in process, at 1e-6, with its virial.  The facade
 // copy here, against the stored anchor at 1e-5, was the same point and claim: deleted 2026-12-15, lane G, the test grammar.)
 
-// engine=LibCint + {.imposeSymmetry=true}: the libcint-Cartesian orbital IBS is ALSO symmetry-adaptable (it
-// implements GetAoLMultiplets via Gaussian::Orbital_1E_IBS, like the MnD bases), so this must converge to the
-// same energy as the MnD/un-blocked run.  Guards the {engine=libcint}x{symmetry} combination, previously
-// untested -- a symmetry-adaptation refactor once silently regressed it (libcint adapted via the old PGData
-// cast); this test locks it in.
+// engine=LibCint + {.imposeSymmetry=true}: the symmetry-adapted blocks are combinations of the raw block's functions, whichever engine integrates
+// those, so this converges to the energy of the un-blocked run on our own engine.
 TEST(DZVP_H2O, LibCint_HF_Imp_eqMnD)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
@@ -282,6 +279,11 @@ TEST(DZVP_H2O, LibCint_HF_Imp_eqMnD)
     const double E_ref = -76.022903;                       // the MnD anchor, DZVP_H2O.HF_Anchor
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
     EXPECT_GT(calc->IterationCount(), 0u);
+}
+TEST(DZVP_H2O, LibCint_Sph_HF_Imp_eqMnD)
+{
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp", .engine=Engine::LibCint, .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
+    EXPECT_LT(std::fabs(calc->Energy()/-76.020277-1.0), 1e-5);   // DZVP_H2O.Sph_HF_Anchor's
 }
 
 // The caller's Molecule is deep-copied: it survives being passed in and may be used afterwards.
@@ -942,14 +944,13 @@ TEST(DZVP_H2O, LDA_Imp_AnExactResumeStartsAtTheSavedAnswer)
 }
 
 // CLAIM (ruled 2026-12-03, OOD row "fingerprint entries that classify REPRESENTATION"): the ENGINE is not the basis.  A saved D is a
-// matrix over the functions in their order and convention, and libcint's Cartesian components are permuted into PG's order, so a state
-// saved under MnD resumes EXACTLY under libcint (basis.componentConvention "pg-cartesian" both): the first iterate is the saved answer.
-// (The spherical crossing refuses by the same key; no libcint-spherical state can be written yet -- its GetAoLMultiplets is not wired, S3b.)
-TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)
+// matrix over the functions in their order and convention, which are the block's own under either engine, so a state saved under MnD resumes
+// EXACTLY under libcint, Cartesian and spherical alike: the first iterate is the saved answer.
+static void AnMnDStateResumesUnderLibcint(Angular angular)
 {
     qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
     const std::string path=scratch.File("h2o_hf_mnd.h5");
-    const auto setup=[](Engine e){ return MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=qchem::Model::HF, .molecule={.basis="dzvp", .engine=e}}); };
+    const auto setup=[angular](Engine e){ return MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=qchem::Model::HF, .molecule={.basis="dzvp", .engine=e, .angular=angular}}); };
     auto calc=MoleculeCalculation::Prepare(setup(Engine::MnD)).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
     calc->SaveState(path);
@@ -958,13 +959,15 @@ TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)
     std::filesystem::remove(path);
     ASSERT_TRUE(r) << r.Error().details;
     ASSERT_TRUE((*r)->RestartedFrom());
-    EXPECT_TRUE((*r)->RestartedFrom()->exact) << "an engine switch on a Cartesian basis is the same D";
+    EXPECT_TRUE((*r)->RestartedFrom()->exact) << "an engine switch is the same D";
     ASSERT_TRUE((*r)->Result());
     ASSERT_FALSE(it.E.empty());
     EXPECT_NEAR(it.E.front(), calc->Energy(), 1e-9) << "the first iterate left the saved answer: the engines' D layouts differ";
     EXPECT_NEAR((*r)->Energy(), calc->Energy(), 1e-9);
     EXPECT_LE((*r)->IterationCount(), 2u);
 }
+TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)     {AnMnDStateResumesUnderLibcint(Angular::Cartesian);}
+TEST(DZVP_H2O, LibCint_Sph_HF_Saved_AnMnDStateResumesExactly) {AnMnDStateResumesUnderLibcint(Angular::Spherical);}
 
 // CLAIM (lane A, 2026-11-10): a SALC state identifies its basis by its LMultiplets, as an AO state does.  A SALC block is a combination of
 // the LMultiplets and cannot report them, so the state used to record only the basis name, irreps and sizes: a .bsd edited under the same
