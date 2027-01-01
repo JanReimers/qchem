@@ -402,6 +402,48 @@ TEST(Mesh_AngularDegree, LebedevOrdersMeetTheirClaimedDegree)
     }
 }
 
+// The degree a second way, with no monomial in it.  By the addition theorem the field
+//     F_l(v) = sum_i w_i P_l(u_i.v) / (4 pi) = sum_m Y_lm(v) [sum_i w_i Y_lm(u_i)] / (2l+1)
+// is zero for every direction v iff the rule integrates all 2l+1 harmonics of degree l exactly, whatever the axes; more than 2l+1 generic
+// directions v decide it.  Linear in a table's error, so a mistyped digit shows at its own size; and unlike the monomial scan (whose high
+// moments are small) it also says that the rule STOPS at its degree: the first degree above is missed by O(0.01) or more.
+TEST(Mesh_AngularDegree, LebedevKillsEveryHarmonicToItsDegreeAndNotTheNext)
+{
+    const int nv=200;                                  // a Fibonacci spiral: no symmetry of the octahedron's
+    for (const auto& r : qcMesh::LebedevMenu())
+    {
+        if (r.nDir<86) continue;                       // the canonical Lebedev-Laikov orders (16-digit constants)
+        ASSERT_GT(nv, 2*(r.degree+1)+1);
+        const AngularMesh a=LebedevAngular(r.nDir);
+        std::vector<double> worst(r.degree+2, 0.0);    // max over v of |F_l(v)|
+        for (int k=0;k<nv;k++)
+        {
+            const double z=1.0-(2.0*k+1.0)/nv, s=std::sqrt(1.0-z*z), phi=2.399963229728653*k;
+            const rvec3_t v(s*std::cos(phi), s*std::sin(phi), z);
+            std::vector<double> F(r.degree+2, 0.0);
+            for (size_t i=0;i<a.size();i++)
+            {
+                const rvec3_t& u=a.Dirs()[i];
+                const double x=u.x*v.x+u.y*v.y+u.z*v.z, w=a.W()[i]/Fourπ;
+                double below=1.0, here=x;
+                F[0]+=w;
+                for (int l=1;l<=r.degree+1;l++)
+                {
+                    F[l]+=w*here;
+                    const double above=((2*l+1)*x*here-l*below)/(l+1);
+                    below=here; here=above;
+                }
+            }
+            F[0]-=1.0;                                 // the weights sum to 4 pi
+            for (size_t l=0;l<F.size();l++) worst[l]=qchem::NanMax(worst[l], std::fabs(F[l]));
+        }
+        for (int l=0;l<=r.degree;l++) EXPECT_LT(worst[l], 1e-13) << "Lebedev " << r.nDir << " misses harmonics of degree " << l;
+        EXPECT_GT(worst[r.degree+1], 1e-3) << "Lebedev " << r.nDir << " is exact past its stated degree " << r.degree;
+        std::cout << "[angular degree] Lebedev " << r.nDir << ": worst miss to degree " << r.degree << " "
+                  << *std::max_element(worst.begin(), worst.end()-1) << ", at degree " << r.degree+1 << " " << worst.back() << std::endl;
+    }
+}
+
 // The same-degree tie the user flagged: 6 and 8 both deliver degree 3 and are NOT interchangeable --
 // they occupy DIFFERENT high-symmetry directions.  Pinned because the resolver picks the cheaper one,
 // and that choice must be explainable as "cheapest at this degree", never as "the other is redundant".
@@ -428,7 +470,11 @@ TEST(Mesh_AngularDegree, ResolveRoundsUpAcrossTheGaps)
     }
     EXPECT_EQ(qcMesh::ResolveLebedev(25).nDir, 302) << "degree 25 falls in a gap -> the degree-29 rule";
     EXPECT_EQ(qcMesh::ResolveLebedev(29).nDir, 302);
-    EXPECT_EQ(qcMesh::ResolveLebedev(36).nDir, 974) << "degrees 37-51 are not tabulated -> the degree-53 rule";
+    EXPECT_EQ(qcMesh::ResolveLebedev(36).nDir, 590) << "degrees 36-40 are not tabulated -> the degree-41 rule";
+    EXPECT_EQ(qcMesh::ResolveLebedev(41).nDir, 590);
+    EXPECT_EQ(qcMesh::ResolveLebedev(42).nDir, 770) << "degrees 42-46 are not tabulated -> the degree-47 rule";
+    EXPECT_EQ(qcMesh::ResolveLebedev(47).nDir, 770);
+    EXPECT_EQ(qcMesh::ResolveLebedev(48).nDir, 974) << "degrees 48-52 are not tabulated -> the degree-53 rule";
     EXPECT_THROW(qcMesh::ResolveLebedev(66), std::runtime_error) << "past the menu must THROW, not clamp";
 }
 

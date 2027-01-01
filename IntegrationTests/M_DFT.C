@@ -507,12 +507,15 @@ TEST(MOLOPT_TeF6, GeneratedRIJ_LDA_eqExactJ_Long)
 // The multipole operator on the δ fit: δ x Poisson's unsymmetrized potential Kq (the δ route answers ½(K + Kᵀ)q since 2026-11-23, so the
 // two SCFs differ at 1e-6) and the energy's second leg.  Re-judged with the δ case above (2026-11-08): the pilot's (100, 29) moves it
 // -39.5 μHa, from +32 to -7.9 μHa off the oracle.  X-a (2026-12-06) moved it from a fit basis to an operator: the same numbers.
+// Re-judged 2026-12-31: with the degree-41 Lebedev rule (590 directions, before: Gauss-Legendre 882) the pilot's look past 35 reads 7.1 μHa,
+// not 3.6, and it settles on (100, 35), not (100, 29): +13.4 μHa, from -7.9 to +5.5 μHa off the oracle.  This model's own converged mesh
+// (140, 65) gives -75.8772978: 9.4 μHa off before, 4.0 now.
 TEST(DZVP_H2O, MultipoleJ_LDA_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit = Hamiltonian::CoulombFit::Multipole}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
-    EXPECT_NEAR(calc->Energy(), -75.8773072275, 1e-6);   // anchor (re-judged 2026-11-08, above)
-    EXPECT_NEAR(calc->Energy(), -75.87729931, 5e-5) << "ORACLE: PySCF, exact J and XC: delta's level, -8 μHa.  This rung was 530 out when rho-tilde was synthesized onto the mesh";
+    EXPECT_NEAR(calc->Energy(), -75.8772938231, 1e-6);   // anchor (re-judged 2026-12-31, above)
+    EXPECT_NEAR(calc->Energy(), -75.87729931, 5e-5) << "ORACLE: PySCF, exact J and XC: delta's level, +5.5 μHa.  This rung was 530 out when rho-tilde was synthesized onto the mesh";
 }
 
 // The multipole route's energy depends less on the l cut than δ's: at 150/35, 11 μHa between l = 12 and 16 where δ moves 35.
