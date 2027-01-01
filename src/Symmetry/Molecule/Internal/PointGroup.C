@@ -1,19 +1,29 @@
 // File: Symmetry/Molecule/Internal/PointGroup.C  The search for a molecule's operations.
 //
-// StructureSymmetry::Detect and BuildAbelianGroup ask it, and are what everyone else asks (user 2026-12-31, doc/SymmetryClientsPlan.md section 3).
+// StructureSymmetry::Detect and SortingGroup ask it, and are what everyone else asks (user 2026-12-31, doc/SymmetryClientsPlan.md section 3).
 
 //! \brief qchem.Symmetry.Molecule.Internal.PointGroup: the search for the rotations and reflections that map a molecule onto itself.
 //! \ingroup qcSymmetry
 //!
-//! \ref SymmetryStructureSymmetry_usage "StructureSymmetry" makes a group of what this finds, and \ref SymmetryAbelianGroup_usage "BuildAbelianGroup" takes its axes and
+//! \ref SymmetryStructureSymmetry_usage "StructureSymmetry" makes a group of what this finds, and \ref SymmetrySortingGroup_usage "SortingGroup" takes its axes and
 //! mirror planes.  All operations act about a point that the caller holds, the centre of the atoms.
 export module qchem.Symmetry.Molecule.Internal.PointGroup;
 import std.compat;
-export import qchem.Symmetry.Molecule.AbelianGroup;   // SymPoint
+export import qchem.Types;                            // rvec3_t
 export import qchem.Symmetry.SymOp;                   // SymOp {W|tau}
 
 export namespace qchem::Symmetry::Molecule
 {
+
+//! An atom: its kind (the atomic number, say) and its position.  An operation may exchange atoms of one kind only.
+struct SymPoint
+{
+    int     species;
+    rvec3_t r;
+};
+
+//! The mean position, each point counted once.  Every symmetry operation leaves it in place.
+rvec3_t Centroid(const std::vector<SymPoint>& pts);
 
 //! \brief The usual operations by name, with \f$\tau=0\f$ and \f$W\f$ Cartesian.
 //!

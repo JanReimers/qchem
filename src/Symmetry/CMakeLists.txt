@@ -18,6 +18,7 @@ target_sources(qcSymmetry PRIVATE
     Imp/StarGroup.C    # the G-space requests (CountGStars, EvaluateOnGStars)
     Imp/Representation.C  # the stabiliser, and the images over plane waves
     Imp/SpinPairGroup.C   # the mean of the two spins' density matrices
+    Imp/IrrepBlocks.C            # the irreps in a list of matrices, and functions sorted by them
     Imp/IsotypicDecomposition.C   # irreps by clustering, isotypic projectors, branching (V1.40, from Hubbard's ManifoldSymmetry)
     Imp/Group.C        # the Group face: realizations, factories, the intersection table (Group-face step 1)
     # --- Atom/ ---
@@ -29,10 +30,9 @@ target_sources(qcSymmetry PRIVATE
     Molecule/Internal/Imp/LMultipletRep.C
     Molecule/Internal/Imp/PointGroup.C   # the search for a molecule's operations
     Molecule/Imp/OperationRep.C
-    Molecule/Imp/CharacterTable.C
-    Molecule/Imp/AbelianGroup.C
     Molecule/Imp/SymmetryAxes.C
-    Molecule/Imp/SALC.C
+    Molecule/Internal/Imp/PointGroupIrreps.C   # every irrep of a point group, with its usual name
+    Molecule/Imp/SortingGroup.C   # the group that sorts a molecule's functions
     # --- Lattice_3D/ ---
     Lattice_3D/Imp/BlochQN.C
     Lattice_3D/Internal/Imp/SpaceGroup.C   # the search for a crystal's operations
@@ -50,6 +50,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Internal/Labels.C  # the angular labels: LLabel, JLabel, Superscript (moved from qcCommon's qchem.Strings, 2026-12-22)
     SymOp.C
     Representation.C   # Representation<T>: Image / AdjointImage, Identity / Dense / Monomial (V-BS-SYMMETRY S3)
+    IrrepBlocks.C             # the irreps in a list of matrices, and functions sorted by them
     IsotypicDecomposition.C   # a rep's irreps, projectors and branching against a parent group (V1.40)
     Group.C            # the Group face (Group-face note, step 1)
     SymmetryRelatedAtoms.C   # the face: which atom each operation takes each atom to (SymmetryClientsPlan cases 1, 2)
@@ -78,10 +79,9 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Molecule/Internal/LMultipletRep.C   # the two kinds of functions
     Molecule/Internal/PointGroup.C      # the search for a molecule's operations
     Molecule/OperationRep.C
-    Molecule/CharacterTable.C
-    Molecule/AbelianGroup.C
     Molecule/SymmetryAxes.C
-    Molecule/SALC.C
+    Molecule/Internal/PointGroupIrreps.C
+    Molecule/SortingGroup.C
     # --- Lattice_3D/ ---
     Lattice_3D/BlochQN.C
     Lattice_3D/Internal/SpaceGroup.C   # the search for a crystal's operations

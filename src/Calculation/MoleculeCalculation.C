@@ -32,6 +32,7 @@ import qchem.Mesh;                 // qcMesh::MeshParams (the DFT integration gr
 import qchem.ElectronConfiguration;// ElectronConfiguration
 import qchem.SCFIterator;          // SCFIterator, SCFParams, IterationRow, EnergyBreakdown
 import qchem.Symmetry.Irrep;       // Irrep
+import qchem.Symmetry.Molecule.SortingGroup;   // the group the basis is sorted by
 export import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix / BlockedMatrix: the carry's and W's blocks, keyed by irrep (MakeEnergyWeightedDensity)
 import qchem.ChargeDensity;        // rDM_CD
 import qchem.ChargeDensity.Seed;   // SeedStrategy
@@ -323,6 +324,7 @@ private:
     std::shared_ptr<const Structure>     itsStructure;  //!< the point's structure (valence-charged under a PP); the Hamiltonian shares it
     std::shared_ptr<const qcMesh::MeshMaker> itsMeshMaker;  //!< builds meshes over \c itsStructure (StructureMeshMaker of its concrete type)
     qcMesh::MeshSymmetry itsMeshSymmetry;  //!< what \c itsStructure's meshes respect (the point's, policy MeshSymmetry)
+    std::optional<Symmetry::Molecule::SortingGroup> itsImposedGroup;   //!< the group the basis is sorted by (the point's); empty on a free run
     ElectronConfiguration*               itsEC    = nullptr;  //!< owned
     //! The run's ONE Coulomb (Dunlap) fit on \c BasisView() (doc/IntegralCacheOwnershipPlan.md S2b): the Hartree term of the first Hamiltonian
     //! fills it and every later one (the pilot ladder's rungs, the final build, an audit reference) reads it, so they share its metric

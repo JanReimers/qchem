@@ -126,7 +126,7 @@ public:
     //! \a tol.  MAKE, not Get: it computes, and the result depends on \a tol (a later cache must key on it).  Each kind issues its own:
     //! an \c Atom O(3) about its site (the atom path imposes it by spherically averaging its open shell); a \c Molecule its whole point
     //! group, C∞v or D∞h when it is linear; a \c UnitCell its space group, lattice and every coset included.  What a run IMPOSES is
-    //! another question: the molecular path imposes the largest abelian subgroup (\c Symmetry::Molecule::BuildAbelianGroup).
+    //! another question: the molecular path imposes the largest abelian subgroup (\c Symmetry::Molecule::SortingGroup).
     //! The group is SPATIAL (Space::R): a site's spinFlip does not enter (the magnetic factor is migration step 8).
     virtual Symmetry::GroupPtr MakeSymmetry(const Symmetry::GroupTolerance& tol) const=0;
 

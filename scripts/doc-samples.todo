@@ -31,7 +31,6 @@ qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD
 qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF
 qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData
 qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization
-qchem.BasisSet.Gaussian.Evaluators.PG_LibCint
 qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD
 qchem.BasisSet.Gaussian.ExponentSets
 qchem.BasisSet.Gaussian.Lattice.CellImages

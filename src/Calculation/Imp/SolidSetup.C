@@ -27,7 +27,7 @@ import qchem.BasisKindPolicy;                  // JudgeBasisKind: the KIND the b
 import qchem.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4); kMeshGeometryTol
 import qchem.Lattice_3D.SymmetrySnap; // SnapToSpaceGroup: the symmetry snap policy
 import qchem.Lattice_3D.Imposition;    // WhyNotSubgroupOf: a stated subgroup (policy ImposedGroup)
-import qchem.Symmetry.Molecule.AbelianGroup;   // AbelianOpsInFrame, IsAbelianGroupName: a stated subgroup's ops
+import qchem.Symmetry.Molecule.SortingGroup;   // IsSortingGroup, OperationsOnAxes, IrrepsOf: a stated subgroup by name
 
 namespace qchem
 {
@@ -116,18 +116,17 @@ static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
         policy::Refuse("ImposedGroup", "a stated subgroup "+o.subgroup->group+" on a run whose policy forbids symmetry imposition",
                        "the run policy (cp2kCompat) imposes no symmetry -- To fix this, please drop the subgroup, or the policy that forbids imposition");
     namespace SM=Symmetry::Molecule;
-    if (!SM::IsAbelianGroupName(o.subgroup->group))
+    if (!SM::IsSortingGroup(o.subgroup->group))
         policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+" on a cell",
                        "\""+o.subgroup->group+"\" is not one of the abelian groups C1, Ci, Cs, C2, C2h, C2v, D2, D2h (the groups whose irreps have blocks) "
                        "-- To fix this, please state an abelian subgroup (D2h, C2v, ...), with its axes z and x when the Cartesian frame is not the one meant");
     const rvec3_t z=o.subgroup->z.value_or(rvec3_t(0,0,1));
     // An unstated x: the first of the cell's axes and face diagonals perpendicular to z whose frame gives a lattice symmetry (the
     // checks below refuse a stated frame that does not).
-    const SM::CharacterTable t0=SM::AbelianCharacterTable(o.subgroup->group);
     const Matrix3D<double> A0=lat.GetUnitCell().GetCellMatrix(), A0i=Invert(A0);
     auto latticeFrame=[&](const rvec3_t& xx)
     {
-        for (const auto& op : SM::AbelianOpsInFrame(t0, z, xx))
+        for (const auto& op : SM::OperationsOnAxes(o.subgroup->group, z, xx))
         {
             const Matrix3D<double> w=A0i*op.W*A0;
             for (int a=0;a<3;a++) for (int b=0;b<3;b++) if (std::fabs(w(a,b)-std::round(w(a,b)))>1e-6) return false;
@@ -147,16 +146,16 @@ static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
     if (std::fabs(z*x)>1e-3*std::sqrt((z*z)*(x*x)))
         policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+"'s axes", "its z and x are not perpendicular -- To fix this, please "
                        "state perpendicular axes (z the principal axis, x the secondary one)");
-    const SM::CharacterTable t=SM::AbelianCharacterTable(o.subgroup->group);
+    const std::vector<SM::NamedOperation> ops=SM::OperationsOnAxes(o.subgroup->group, z, x);
     const std::string cellGroup="the cell's space group ("+std::to_string(lat.DetectSymmetry()->NumOps())+" ops)";
     const Matrix3D<double> A=lat.GetUnitCell().GetCellMatrix(), Ai=Invert(A);
     std::vector<Matrix3D<double>> W;
-    for (const auto& op : SM::AbelianOpsInFrame(t, z, x)) W.push_back(Ai*op.W*A);   // fractional: W_f = A^-1 R A
+    for (const auto& op : ops) W.push_back(Ai*op.W*A);   // fractional: W_f = A^-1 R A
     for (size_t i=0;i<W.size();i++)
         for (int a=0;a<3;a++) for (int b=0;b<3;b++)
             if (std::fabs(W[i](a,b)-std::round(W[i](a,b)))>1e-6)
                 policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+" on this cell",
-                               "its operation "+t.opTags[i]+" does not map the lattice onto itself -- To fix this, please state a subgroup of "
+                               "its operation "+ops[i].name+" does not map the lattice onto itself -- To fix this, please state a subgroup of "
                                +cellGroup+", with its axes z and x along the cell's symmetry axes");
     for (auto& w : W) for (int a=0;a<3;a++) for (int b=0;b<3;b++) w(a,b)=std::round(w(a,b));
     if (const std::string why=WhyNotSubgroupOf(lat, W, s.spins); !why.empty())
@@ -164,7 +163,7 @@ static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
                        why+" -- To fix this, please state a subgroup of "+cellGroup+", with its axes z and x along the cell's symmetry axes");
     s.subgroupW=W;
     s.subgroupName=o.subgroup->group;
-    std::string irreps; for (const auto& i : t.irreps) irreps+=(irreps.empty()?"":", ")+i;
+    std::string irreps; for (const auto& i : SM::IrrepsOf(o.subgroup->group)) irreps+=(irreps.empty()?"":", ")+i.name;
     policy::Report("ImposedGroup", "impose the STATED subgroup "+o.subgroup->group+std::format(" (frame z=({:.4g},{:.4g},{:.4g}) x=({:.4g},{:.4g},{:.4g}))",
                    z.x,z.y,z.z,x.x,x.y,x.z)+", "+std::to_string(W.size())+" of "+cellGroup,
                    policy::Verdict::Choose, "a stated subgroup lets levels the whole group holds degenerate split (its irreps: "+irreps+")");

@@ -6,7 +6,7 @@ module;
 //! \brief qchem.Symmetry.Molecule.SymmetryAxes: three perpendicular axes on which every operation of a molecule's group only changes signs.
 //! \ingroup qcSymmetry
 //!
-//! The groups that sort a molecule's orbitals (\ref SymmetryCharacterTable_usage "qchem.Symmetry.Molecule.CharacterTable") have three perpendicular axes such that every operation
+//! The groups that sort a molecule's orbitals (\ref SymmetrySortingGroup_usage "qchem.Symmetry.Molecule.SortingGroup") have three perpendicular axes such that every operation
 //! keeps or reverses each of the coordinates along them.  A set of points that has the symmetry of a cube, turned into these axes, therefore has the molecule's symmetry too.
 //!
 //! \c SymmetryAxes::Detect gets the operations as a search for the group found them, exact only to that search's tolerance.  It takes the axes from the atoms again, so the axes
@@ -17,7 +17,6 @@ module;
 //! \include Symmetry/examples/SymmetryAxes.C
 export module qchem.Symmetry.Molecule.SymmetryAxes;
 import std.compat;
-export import qchem.Symmetry.Molecule.AbelianGroup;    // SymPoint, SymOp
 export import qchem.Symmetry.StructureSymmetry;
 export import qchem.Outcome;
 
@@ -31,21 +30,21 @@ class SymmetryAxes
 {
 public:
     using Detected=Outcome<SymmetryAxes,std::string>;
-    //! \brief The axes of the group \a ops of the atoms \a pts.
+    //! \brief The axes of the group \a ops of the atoms: a number for each, of which only equality counts, and their Cartesian positions.
     //!
     //! The operations are Cartesian, have no translation, and act about the centre of the atoms.  Fails, and says why, when some operation does more than change signs on
     //! three perpendicular axes (a turn by 120 or 90 degrees), or is no operation of a molecule.  How far the atoms are from the symmetry is for the caller to judge: \c LargestMiss.
     //!
-    //! Throws \c std::invalid_argument for an empty list.
+    //! Throws \c std::invalid_argument for an empty list of operations, and when \a species and \a positions differ in length.
     //!
     //! An axis that no operation fixes is taken from x, y, z.  The axes are numbered and pointed so that each lies close to x, y, z: a molecule that is lined up with those
     //! gets exactly them.
-    static Detected Detect(const std::vector<SymPoint>& pts, const std::vector<SymOp>& ops);
+    static Detected Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, const std::vector<SymOp>& ops);
 
-    //! \brief The axes of \a group on the atoms \a pts, which may have moved since the group was detected.
+    //! \brief The axes of \a group on the atoms, which may have moved since the group was detected.
     //!
     //! Fails as above, and when an operation acts on the spin.
-    static Detected Detect(const std::vector<SymPoint>& pts, const StructureSymmetry& group);
+    static Detected Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, const StructureSymmetry& group);
 
     //! The axes, as the columns of an orthogonal matrix.  They may be left-handed.
     const Matrix3D<double>& Axes() const [[clang::lifetimebound]] {return itsAxes;}
@@ -57,18 +56,21 @@ public:
     const StructureSymmetryPtr& Symmetry() const [[clang::lifetimebound]] {return itsSymmetry;}
     //! The group before its operations were made exact: with the very matrices that \c Detect received.
     const StructureSymmetryPtr& AsGiven() const [[clang::lifetimebound]] {return itsGiven;}
+    //! The centre of the atoms, which every operation leaves in place.
+    const rvec3_t& Centre() const [[clang::lifetimebound]] {return itsCentre;}
     //! The largest distance, in bohr, between the image of an atom and the atom it should land on.
     double LargestMiss() const {return itsMiss;}
 
 private:
     SymmetryAxes(const Matrix3D<double>& axes, std::vector<Matrix3D<double>> signs, std::vector<SymOp> ops, StructureSymmetryPtr symmetry, StructureSymmetryPtr given,
-                 double miss);
+                 const rvec3_t& centre, double miss);
 
     Matrix3D<double>              itsAxes;
     std::vector<Matrix3D<double>> itsSigns;
     std::vector<SymOp>            itsOps;
     StructureSymmetryPtr          itsSymmetry;
     StructureSymmetryPtr          itsGiven;
+    rvec3_t                       itsCentre;
     double                        itsMiss;
 };
 

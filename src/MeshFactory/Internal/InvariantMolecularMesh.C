@@ -24,7 +24,7 @@ struct InvariantMolecularBuild
 //! A molecule's group is taken again from the MAKER's own atoms (Symmetry::Molecule::SymmetryAxes): its rotations act about their
 //! CENTROID, the unweighted mean of the sites -- so a group resolved at one geometry never places the ops of
 //! another (V-MESH-FACTORY's rule: the maker owns the geometry).  The group handled is of D2H TYPE: every op an
-//! orthogonal involution diagonal in one common frame (the abelian subgroup the SALC blocking uses, Symmetry::Molecule::BuildAbelianGroup).
+//! orthogonal involution diagonal in one common frame (the abelian subgroup the SALC blocking uses, Symmetry::Molecule::SortingGroup).
 //! In that frame the one shared Lebedev set is invariant under every such op (a Lebedev rule is octahedrally invariant in its own frame),
 //! so the mesh is invariant with NO new rule and no site adaptation; a group beyond D2h type (a C3, a C6) is refused by name -- the full
 //! point group is the follow-up the design note lists, through the site-adapted builder the solid uses.

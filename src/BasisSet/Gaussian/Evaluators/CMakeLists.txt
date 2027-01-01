@@ -23,8 +23,6 @@ target_sources(qcGaussian_BS PRIVATE
     PG_Cart_MnD/Internal/Imp/Hermite2.C
     # PG_Spherical_MnD (reuses PG_Cart_MnD + a cart->spherical transform)
     PG_Spherical_MnD/Imp/Evaluator.C
-    # PG_LibCint: libcint's geometry gradients, the tests' check of ours
-    PG_LibCint/Imp/Evaluator.C
 )
 target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Evaluator.C
@@ -51,8 +49,6 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     PG_Cart_MnD/Internal/Hermite.C     # Hermite1/2/3 (Imp split below)
 
     PG_Spherical_MnD/Evaluator.C
-
-    PG_LibCint/Evaluator.C
 )
 target_include_directories(qcGaussian_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_include_directories(qcGaussian_BS PRIVATE ${PROJECT_SOURCE_DIR}/src)   # forward.H (the collocation-route tests' friend, E-b)

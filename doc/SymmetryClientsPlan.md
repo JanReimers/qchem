@@ -1,8 +1,8 @@
 # Who handles symmetry operations outside qcSymmetry, and should they?
 
-LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 5 are built, and steps 1 and 2 of the design below (one object that holds the operations, and its subgroups), landings 3a and 3b of step 3, the mesh, and two rounds of clean-ups (at the end).  The others are open.
+LIVE (lane B, 2026-12-29), decided case by case with the user.  It reopens step 3 (OOD) of the qcSymmetry review.  Cases 1 to 5 are built, and steps 1 and 2 of the design below (one object that holds the operations, and its subgroups), landings 3a and 3b of step 3, the mesh, two rounds of clean-ups (at the end), and the four designs of 2026-12-31, the last one 2027-01-01 (R1 and R2).  The others are open.
 
-**The plan's end point** (order decided 2026-12-30, [SymmetryGroupTheory.md](SymmetryGroupTheory.md) "Decisions"): the qcSymmetry review CLOSES after its last rounds, R1 and R2, which rewrite the molecular half of the library.  Before them come
+**The plan's end point, reached 2027-01-01 with R2** (order decided 2026-12-30, [SymmetryGroupTheory.md](SymmetryGroupTheory.md) "Decisions"): the qcSymmetry review CLOSES after its last rounds, R1 and R2, which rewrote the molecular half of the library.  Before them come
 the chart, the moves M1 to M3 (M2 is landing 3b in its new form) and the rounds on the other classes.  What is left then, 3c and the cases that call back into a basis, goes on as feature work with rows of its own, and this file
 retires to `doc/Records/`.
 
@@ -459,12 +459,12 @@ mended.
 | `Stabiliser` (4, 0) | which operations leave a set's functions unchanged; `IdentityRepresentation` and three kinds of basis set | stay; `OwnGroup` on the hub would answer the same | M4 (a hub ruling) |
 | `StarTable` (5, 0) | the coefficients of a star average; `StarGroup` and two fields | stay: it is how a field averages its own values without seeing an operation | |
 | `StarGroup` (15, 3) | averages a field over a group; densities and their fitters | stay: it answers a question and shows no operation | |
-| `IsotypicDecomposition` (2, 0) | finds irreps in a list of matrices; +U only | stay until R2, which needs the same clustering and either grows this class or shares its core | R2 |
+| `IsotypicDecomposition` (2, 0) | finds irreps in a list of matrices; +U only | stays; since R2 it shares `FindIrreps` with `IrrepBlocks` | |
 | `Irrep` (90, 1), `Orbital_QNs` (9, 2) | keys: the name of a block, of a level | stay: values, with nothing to hide | |
 | `tBlockedMatrix` (18, 0), `BlockedMatrixOf` (23, 1), `tBlockedMatrixBuilder` (8, 1) | a matrix stored by block | stay: values | |
 | `Symmetry` (148, 0) | the face of a label.  Half its functions have a default | stay: the defaults hold for most families | |
 | `UnitQN` (6, 1) | the label of no symmetry; six places in the basis sets and the Hamiltonian's factory write `new UnitQN` | **Internal**: `UnitFactory()` makes the same label already | |
-| `Molecule::Irrep` (1, 1) | a molecule's label; one basis set | leave alone now | R1, R2 |
+| `Molecule::Irrep` (1, 1) | a molecule's label; one basis set | stays; since R2 it holds its number of partners and a key for any finite group | |
 | `CartesianLMultipletRep`, `SphericalLMultipletRep` | how the functions of one l mix under a rotation | **Internal** since 2026-12-31: `CartesianRepFactory` and `SphericalRepFactory` make them behind the face `LMultipletRep` | |
 | `SphericalSpinor` (6, 1) | the face of a relativistic label.  Outside the library most use only its arithmetic, j and l from κ | **split**: the arithmetic becomes free functions, the face stays | |
 | `IdentityRepresentation` (11, 2) | for sets that the operations leave unchanged; most basis sets | stay.  With partners it is no longer true of every molecular block | R3, R4 |
@@ -479,7 +479,7 @@ mended.
 | `Lattice_3D.Fold` | three imports are left over since 3a: `PWTerms.C`, `DensitySampler.C`, and `Fit_Types.C`, which hands it on to 16 files.  None of the three names anything of it any more (read, not yet compiled).  **Delete them first**; an edit of `Fold` recompiled 527 files.  **Internal** after 3c, when the little group of the response (case 7) also asks the symmetry | 3c |
 | `Lattice_3D.BZReduction` | **split**: its result `IBZMesh` stays public, `ReduceToIBZ` becomes Internal; only `StructureSymmetry` calls it | |
 | `Labels` | **Internal**: outside the library only tests use it | |
-| `CharacterTable`, `AbelianGroup`, `PointGroup`, `SALC` | leave alone now | R1, R2 |
+| `CharacterTable`, `AbelianGroup`, `SALC` | gone with R2, for `SortingGroup` and `IrrepBlocks`; `PointGroup` is **Internal** since R1 | |
 | `SymOp`, `Spin`, `Factory`, `OperationRep`, `BlochOperationRep`, `BandPathHPKOT` | stay | |
 
 **Decided** (user, 2026-12-30: *"Yes, all of them"*, to: *"Shall lane B do the small qcSymmetry clean-ups as the first review round"*).  After M1 to M3: the three imports go; `Labels`, `UnitQN` and `Generator` become Internal;
@@ -519,6 +519,7 @@ Each page: what is wrong, who uses it, the face, the cost, and whether R1 or R2 
 | 1. `SphericalSpinor` | j and l of a κ are plain functions; the class is out of sight | 7 | no | do not touch it |
 | 2. The two rotation classes | three functions make one; the classes are out of sight | 4 | no | R2 uses them as they are |
 | 3. `StructureSymmetry` detects | a crystal or a molecule gives its symmetry in one step; `SpaceGroup` and `PointGroup` are out of sight | about 17 | no; a warning about a CIF file can | it does R1 |
+| 4. Sorting a molecule ✅ 2027-01-01 | `SortingGroup` and `IrrepBlocks` replace `AbelianGroup`, `CharacterTable` and `BuildSALCs`; any point group | 9 | I expect no | it IS R2 |
 
 ### 1. `SphericalSpinor`: not adopted
 
@@ -728,3 +729,107 @@ The check that a grid or a fit has no more symmetry than the structure then comp
    imports files is the GUI, so its owner adds the field.
 
 **Order**: this design, then R2.
+
+### 4. R2: one class sorts a molecule's functions, for any point group
+
+**Built 2027-01-01** (user: *"Yes, build it"*, with the three recommendations below).  It is R2 of [SymmetryGroupTheory.md](SymmetryGroupTheory.md) B4, and the last round of the qcSymmetry review.
+
+**What was wrong.**  To cut a molecule's basis into blocks, a caller went through three public types, in the right order: `AbelianGroup` (which group, on which axes), its `CharacterTable` (eight tables typed in by hand), and `BuildSALCs`
+(the columns).  All three knew only the eight groups without degenerate levels.  NH₃ is sorted by a mirror plane and CH₄ by C2v, so their e and t₂ levels fall into different blocks and are equal only to roundoff.
+
+**What the clients did with them** (production, outside qcSymmetry):
+
+| Client | What it wants | What it took |
+|---|---|---|
+| `PG_Cart/Imp/SymmetryAdapt.C` | the blocks of this basis | all three, and the centre of the atoms |
+| `MoleculeSetup.C` | the group's name, axes and irreps, for the report and to check a stated filling; why a stated subgroup is refused; the operations for the mesh | `AbelianGroup` with its table |
+| `BasisMenu.C` | the group's name | `AbelianGroup` with its table |
+| `MoleculeGeometryModel.C` | does the group still hold after a step? | the names of two groups, compared |
+| `SolidSetup.C` | the operations of a stated subgroup on stated axes | the table and `AbelianOpsInFrame` |
+| `InvariantMolecularMesh.C` | the centre of the atoms | `SymPoint`, `Centroid` |
+
+**What the code has** (2027-01-01).  The page below is the proposal; the code differs from it in these points:
+- `IrrepBlocks` has a second constructor that is given the irreps, so a group's empty ones keep their place.  `Characters` is real for real matrices.
+- `SortingGroup::KeepsTheBlocks()` gives the operations under which a block's matrices stay as they are.  The blocks of the basis hold it, as they held the list before.
+- `OperationsOnAxes(name, z, x)` and `IsSortingGroup(name)` serve the stated subgroup of a CRYSTAL (`SolidSetup.C`), which needs the named operations and not the molecule's search.
+- `DetectSortingGroup(atoms, tol)` takes a `Structure` and stands beside `SymmetryAdapt` in the Gaussian library.  It is not a member of `Molecule`, whose face is protected.  A geometry point carries the group that its run imposes (`MoleculeSetup::Point::imposedGroup`), and the basis and the mesh both take it from there.
+- The names of the irreps live in `Molecule.Internal.PointGroupIrreps`.
+- `SymPoint` and `Centroid` are internal.  The mesh gets the centre from `SymmetryAxes::Centre()`.
+
+**The end state.**  Two classes in place of three types.
+
+```cpp
+//! The group that sorts a molecule's functions, and the names of its irreps.
+class SortingGroup
+{
+public:
+    static SortingGroup Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol);   // the largest of the eight, as today
+    static Outcome<SortingGroup,std::string> Stated(const StatedGroup&, species, positions, tol);                     // or why it is not a subgroup
+
+    const std::string&          Name()     const;   // "C2v"
+    const std::vector<IrrepName>& Irreps() const;   // "A1", 1 partner; ... all of the group's, in a fixed order, whether or not a basis has them
+    rvec3_t                     AxisZ()    const;
+    rvec3_t                     AxisX()    const;
+    const StructureSymmetryPtr& Symmetry() const;   // its operations, encapsulated: the mesh, and "does it still hold after this step?"
+    IrrepBlocks<double>         Sort(const std::vector<AoLMultiplet>&) const;
+};
+
+//! Functions sorted by irrep: for each irrep, one matrix of columns per partner.  It knows no molecule and no group table.
+template <class T> class IrrepBlocks
+{
+public:
+    explicit IrrepBlocks(const std::vector<mat_t<T>>& M);   // the operations' matrices over the functions: all it is given
+    size_t                         NumBlocks()       const;
+    const std::vector<mat_t<T>>&   Partners(size_t b) const;   // d matrices; column i of each is the same copy
+    const cvec_t&                  Characters(size_t b) const;
+};
+```
+
+A caller then writes
+```cpp
+// before
+auto grp  = BuildAbelianGroup(pts, tol, stated);
+auto salc = BuildSALCs(lMultiplets, grp, Centroid(pts), tol);
+// after
+auto blocks = group.Sort(lMultiplets);
+```
+
+**How it works, without tables.**
+1. The group's multiplication gives one matrix per operation, h × h for h operations.  Every irrep is in them.  A random symmetric matrix is averaged over them: each set of equal eigenvalues is one irrep, and gives its matrices.  This is the
+   step that `IsotypicDecomposition` (+U) already has; both will call one function.
+2. With an irrep's matrices D(g), the sum (d/h) Σ_g D_m1(g)* M(g) takes partner 1 to partner m.  Partner 1's columns come from m = 1, orthonormalised as today; the other partners follow from them, so copy i means the same for all.
+3. The names follow from the characters by the usual rules, on the group's own axes.
+
+For a group with one-dimensional irreps, step 2 is today's formula, so today's runs should get the same columns.
+
+**A crystal can use `IrrepBlocks` as it is.**  At a k point the same step 1 runs on the matrices of the Bloch functions, and no two operations are ever multiplied, so the phases of glides and screws do no harm.
+
+**Tried in Python first:**
+
+| Tried | Result |
+|---|---|
+| names and order of the irreps of 55 groups: C1, Cs, Ci, all axial groups with n = 2 to 8, S4, S6, S8, the cubic and the icosahedral ones | the number of irreps and partners adds up for each; the eight of today come out with today's names in today's order.  I compared the others with the textbook tables from memory |
+| ten molecules' groups and D10h (for a linear molecule), turned to a random orientation, with s, p and Cartesian d functions | the blocks fill the basis; the matrices of the partners agree to 1e-14; different blocks do not mix, to 1e-13 |
+| diamond at Γ, X, L, W and on two lines; half of the operations at each are glides or screws | the same |
+
+**What does not change.**  Runs are sorted by the same eight groups until R3, which puts the partners into the density and the Fock matrix.  R2 gives nothing new to a user.  Saved states and stated occupations keep their irrep names.  `SymmetryAxes` stays for the mesh
+until R5.  No hub changes.
+
+**What it mended on the way.**  A geometry step compared the names of the two largest subgroups.  A run that STATES a smaller subgroup was therefore refused when a step broke a symmetry that it never imposed, and any imposed run was refused when a step raised the symmetry.
+Now the run's own group is asked whether it still holds.  Atoms that have gained symmetry can offer that group on several axes; the run then keeps the reference's.
+
+**Cost.**  One landing, the full tests.
+- Goes: `CharacterTable.C`, `AbelianGroup.C`, `SALC.C`, 492 lines.  The search for the largest of the eight and its axes moves into `SortingGroup`.
+- Files outside qcSymmetry: the six clients above, two more in qcBasisSet (`SymmetryAdaptedBasisSet.C`, `SymmetryAdapt.C`; lane H's library) and one import in `PG_Cart/Symmetry.C`.  The binding asks for the subgroup's name; its owner changes that call anyway (design 3).
+- `Molecule::Irrep` gets the number of partners, and a key for any group.
+- Numbers: the columns are bit for bit the same.  Before the old code went, both were run on 12 molecules in 12 orientations, for the group found and for each of the eight stated: 1.5 million matrix elements, all equal, with equal names, axes and characters, and the same
+  words in all 685 refusals.
+
+**Decided 2027-01-01, each as recommended.**
+1. **Replace the three types now, or build beside them?**  I recommend replacing.  Beside them, the review would close with two ways to sort a molecule, until R8.
+2. **The names** `SortingGroup` and `IrrepBlocks`.
+3. **Groups with a turn but no mirror through it** (C₃, C₃h, T, ...) have pairs of irreps that are each other's complex conjugates.  I recommend one real block for both, twice as large: its levels come in equal pairs.  The other way is complex orbitals for
+   those molecules.  It matters for rare shapes only, such as B(OH)₃, and not before R3.
+   *Why B(OH)₃ and not NH₃* (the user's question, 2027-01-01): both have a three-fold axis.  NH₃ also has mirrors that hold the axis, and a mirror turns the wave that runs clockwise round the axis into the one that runs the other way: two partners of one irrep.  In
+   B(OH)₃ the O-H bonds all bend the same way round, so there is no such mirror; the two waves are two irreps, equal in energy only because H is real.  With real functions, n copies of an (x, y) pair: NH₃ has F = [A 0; 0 A], one real n × n problem;
+   B(OH)₃ has F = [A B; -B A], one real 2n × 2n problem, or the complex n × n problem A + iB.

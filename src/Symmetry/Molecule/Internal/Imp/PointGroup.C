@@ -7,6 +7,14 @@ import qchem.Matrix3D;      // Matrix3D, Eigen3 + SymEigen3 (real symmetric 3x3 
 namespace qchem::Symmetry::Molecule
 {
 
+rvec3_t Centroid(const std::vector<SymPoint>& pts)
+{
+    rvec3_t c(0,0,0);
+    if (pts.empty()) return c;
+    for (const auto& p : pts) c += p.r;
+    return c/double(pts.size());
+}
+
 static rvec3_t Normalize(const rvec3_t& a)
 {
     double n = sqrt(a*a);                       // a*a is the dot product

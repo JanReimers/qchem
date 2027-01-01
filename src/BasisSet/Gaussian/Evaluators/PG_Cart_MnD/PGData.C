@@ -50,8 +50,7 @@ struct PGData
     //! Lazily built and cached (geometry-fixed, like the radials themselves).
     //! Built EAGERLY by \c Init (never lazily): the pointwise sweep runs inside \c MakePhi 's OpenMP
     //! region when \c QCHEM_OPENMP_THREADS is set, so a lazy first call would arrive on several threads at
-    //! once and race on the resize.  Construction is single-threaded, which settles it with no flag --
-    //! and a \c std::once_flag would also make \c PGData non-assignable (PG_LibCint assigns one).
+    //! once and race on the resize.  Construction is single-threaded, which settles it with no flag.
     const rvec_t& Reaches() const [[clang::lifetimebound]] {return itsReach;}
     //! \brief THE LATTICE SCREEN (lane S 2026-12-14; user 2026-12-13: "image cutoff should be derived from ε ... this keeps things
     //! 'balanced'"): rebuild every reach from the IMAGE-TAIL bound (\c ImageTailReach) instead of the pointwise 1e-10 floor, so that

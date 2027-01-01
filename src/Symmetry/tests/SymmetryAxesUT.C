@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 import qchem.Symmetry.Molecule.SymmetryAxes;
+import qchem.Symmetry.Molecule.Internal.PointGroup;   // SymPoint, Centroid
 import qchem.Vector3D;
 
 using namespace qchem;
@@ -37,9 +38,16 @@ const std::vector<SymPoint> kWater{{8,{0,0,0.12}}, {1,{0,1.43,-0.98}}, {1,{0,-1.
 const std::vector<SymPoint> kEthylene{{6,{0,0,1.26}}, {6,{0,0,-1.26}}, {1,{0,1.75,2.33}}, {1,{0,-1.75,2.33}}, {1,{0,1.75,-2.33}}, {1,{0,-1.75,-2.33}}};
 const std::vector<SymPoint> kSF6{{16,{0,0,0}}, {9,{2.96,0,0}}, {9,{-2.96,0,0}}, {9,{0,2.96,0}}, {9,{0,-2.96,0}}, {9,{0,0,2.96}}, {9,{0,0,-2.96}}};
 
+//! By the operations, or by the group.
+template <class G> SymmetryAxes::Detected Detect(const std::vector<SymPoint>& pts, const G& group)
+{
+    std::vector<int> species; std::vector<rvec3_t> places;
+    for (const SymPoint& p : pts) {species.push_back(p.species); places.push_back(p.r);}
+    return SymmetryAxes::Detect(species, places, group);
+}
 SymmetryAxes Axes(const std::vector<SymPoint>& pts, const std::vector<SymOp>& ops)
 {
-    auto found=SymmetryAxes::Detect(pts, ops);
+    auto found=Detect(pts, ops);
     if (!found) throw std::runtime_error(found.Error());
     return found.TakeValue();
 }
@@ -143,7 +151,7 @@ TEST(SymmetryAxes, LargestMissOfADistortedMolecule)
 
 TEST(SymmetryAxes, ItSaysWhyThereAreNoAxes)
 {
-    auto why=[](const std::vector<SymOp>& ops, const std::vector<SymPoint>& pts=kSF6) {const auto f=SymmetryAxes::Detect(pts, ops); return f ? std::string() : f.Error();};
+    auto why=[](const std::vector<SymOp>& ops, const std::vector<SymPoint>& pts=kSF6) {const auto f=Detect(pts, ops); return f ? std::string() : f.Error();};
     const double pi=std::acos(-1.0);
     const Mat C3=Turn(rvec3_t(0,0,1), 2*pi/3), C4=Turn(rvec3_t(0,0,1), pi/2), mirror=Diag(-1,1,1);
     EXPECT_NE(why(Turned({kE,C3,C3*C3}, kE)).find("more than change signs"), std::string::npos) << why(Turned({kE,C3,C3*C3}, kE));
@@ -158,7 +166,7 @@ TEST(SymmetryAxes, ItSaysWhyThereAreNoAxes)
     ops=Turned(kC2v, kE); ops[3].W(0,1)=1e-6;
     EXPECT_NE(why(ops).find("operation 3 is no rotation"), std::string::npos) << why(ops);
     EXPECT_NE(why(Turned({kE, Diag(-1,1,1)}, kE), {{1,{0,0,0}}, {1,{1,0,0}}, {1,{1.2,0,0}}}), "") << "two atoms land on one";
-    EXPECT_THROW((void)SymmetryAxes::Detect(kWater, std::vector<SymOp>{}), std::invalid_argument);
+    EXPECT_THROW((void)Detect(kWater, std::vector<SymOp>{}), std::invalid_argument);
 }
 
 //! A group that was detected before is put on the atoms where they are now, and is handed on with the matrices as they came as well.
@@ -172,7 +180,7 @@ TEST(SymmetryAxes, AGroupOnAtomsThatMoved)
 
     auto wider=kWater; wider[1].r.y+=0.2; wider[2].r.y-=0.2;
     const auto pts=Placed(wider, kQ, rvec3_t(-4,0,1));
-    const auto after=SymmetryAxes::Detect(pts, *before.AsGiven());
+    const auto after=Detect(pts, *before.AsGiven());
     ASSERT_TRUE(after) << after.Error();
     const SymmetryAxes direct=Axes(pts, rough);
     EXPECT_EQ(Max(after->Axes(), direct.Axes()), 0.0);
@@ -183,7 +191,7 @@ TEST(SymmetryAxes, AGroupOnAtomsThatMoved)
     auto flip=Turned({kE, Diag(-1,1,1)}, kE); flip[1].sigma=Symmetry::SpinAction::Flip;
     const auto magnetic=Symmetry::StructureSymmetry::Detect(Z, {rvec3_t(1,0,0), rvec3_t(-1,0,0)}, flip, 1e-6);
     ASSERT_TRUE(magnetic) << magnetic.Error();
-    const auto refused=SymmetryAxes::Detect({{1,{1,0,0}}, {1,{-1,0,0}}}, **magnetic);
+    const auto refused=Detect({{1,{1,0,0}}, {1,{-1,0,0}}}, **magnetic);
     ASSERT_FALSE(refused);
     EXPECT_NE(refused.Error().find("acts on the spin"), std::string::npos) << refused.Error();
 }

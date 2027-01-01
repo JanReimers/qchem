@@ -3,7 +3,9 @@
 // The SCF claims (a stated subgroup converging the Si-box triplet, a held fill aufbau would not choose) are integration gates:
 // GPW_SiBox (Boxes.C), DZVP_O2 (M_Sym.C) and SL_C (A_PP.C).
 #include <gtest/gtest.h>
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <nlohmann/json.hpp>
 import qchem.MoleculeCalculation;
@@ -60,6 +62,25 @@ TEST(StatedSymmetry, AMoleculeAdmitsAStatedAbelianSubgroupAndItsFill)
     const auto s=MoleculeSetup::Admit(O2(), f);
     ASSERT_TRUE(s) << s.Error().reason;
     EXPECT_EQ((*s)->statedFill.at("B2g"), std::make_pair(1,0));
+}
+
+// The levels are those of the STATED group's irreps.  The energy cannot tell: the larger group's blocks give the same one.
+TEST(StatedSymmetry, AMoleculesLevelsCarryTheStatedGroupsIrreps)
+{
+    Molecule h2o;
+    h2o.Insert(Site{8, rvec3_t(0, 0,      0.2217)});
+    h2o.Insert(Site{1, rvec3_t(0, 1.4309,-0.8867)});
+    h2o.Insert(Site{1, rvec3_t(0,-1.4309,-0.8867)});
+    for (const auto& [group, expected] : std::map<std::string,std::set<std::string>>{{"Cs",{"A'","A''"}}, {"C2v",{"A1","A2","B1","B2"}}})
+    {
+        RunOptions o{.model=Model::HF, .molecule={.basis="dzvp"}};
+        o.subgroup=RunOptions::StatedSubgroup{.group=group, .z={}, .x={}};
+        const auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, o)).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+        std::set<std::string> found;
+        for (const auto& level : calc->MakeLevels()) found.insert(level.label.substr(level.label.find_first_not_of("0123456789")));   // "2A'" is the second level of A'
+        EXPECT_EQ(found, expected);
+    }
 }
 
 TEST(StatedSymmetry, AMoleculeRefusesANonAbelianOrForeignSubgroup)

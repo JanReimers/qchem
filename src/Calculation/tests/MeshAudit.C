@@ -258,7 +258,7 @@ Molecule MakeO2()   // as IntegrationTests/M_DFT.C, along z: D∞h, its D2h subg
     m.Insert(Site{8, Vector3D<double>(0, 0, -1.141)});
     return m;
 }
-Molecule MakeCH4()   // Td; H's D2h-type subgroup is the C2v BuildAbelianGroup picks (its frame 45° from these axes)
+Molecule MakeCH4()   // Td; H's D2h-type subgroup is the C2v SortingGroup picks (its frame 45° from these axes)
 {
     Molecule ch4;
     const double a=1.186;

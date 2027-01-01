@@ -2,17 +2,33 @@
 // (Doc + the dataflow diagram live on the SymmetryAdapt declaration in the module interface.)
 module qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;
 import std.compat;
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;        // StructureToSymPoints, Centroid (+ the SALC pipeline)
+import qchem.Structure;
+import qchem.Types;
 import qchem.BasisSet.Gaussian.Point.IBS;                     // Gaussian::Orbital_1E_IBS::GetAoLMultiplets
-import qchem.Symmetry.Molecule.SALC;                    // BuildSALCs
-import qchem.Symmetry.Molecule.AbelianGroup;           // BuildAbelianGroup
 
 namespace qchem::BasisSet::Gaussian::PG_Cart
 {
+using Symmetry::Molecule::SortingGroup;
+
+static std::pair<std::vector<int>,std::vector<rvec3_t>> SpeciesAndPositions(const Structure& atoms)
+{
+    std::pair<std::vector<int>,std::vector<rvec3_t>> both;
+    for (const Site& s : atoms.Sites()) {both.first.push_back(s.Z); both.second.push_back(s.R);}
+    return both;
+}
+SortingGroup DetectSortingGroup(const Structure& atoms, double tol)
+{
+    const auto [Z, R]=SpeciesAndPositions(atoms);
+    return SortingGroup::Detect(Z, R, tol);
+}
+SortingGroup::Detected DetectSortingGroup(const Structure& atoms, const Symmetry::Molecule::StatedGroup& stated, double tol)
+{
+    const auto [Z, R]=SpeciesAndPositions(atoms);
+    return SortingGroup::Stated(stated, Z, R, tol);
+}
 
 ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet*
-SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBasis, const Structure& st, double tol,
-              const std::optional<Symmetry::Molecule::AbelianChoice>& stated)
+SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBasis, const Symmetry::Molecule::SortingGroup& group)
 {
     // Iterate the evaluator-neutral molecular orbital interface directly: the iterator does the (encapsulated)
     // cast, and because Orbital_1E_IBS IS-A Real_OIBS we also get the raw IBS for the decorator with no
@@ -26,9 +42,7 @@ SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBas
         throw std::runtime_error("PG::SymmetryAdapt: the orbital basis is not symmetry-adaptable "
                                  "(no molecular orbital 1E IBS in the basis).");
 
-    auto pts    = StructureToSymPoints(st);
-    auto grp    = Symmetry::Molecule::BuildAbelianGroup(pts, tol, stated);
-    auto salc   = Symmetry::Molecule::BuildSALCs(lMultiplets, grp, Symmetry::Molecule::Centroid(pts), tol);
+    const Symmetry::IrrepBlocks<double> sorted=group.Sort(lMultiplets);
 
     // The raw S and <p^2> read ONCE, from the raw basis's one cached copy (user ruling Q1 2026-12-13), and handed to every irrep block.
     const SpatialIrrep rawSym(rawIBS->GetSymt());
@@ -36,8 +50,8 @@ SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBas
     // The adapted set serves density fits exactly when the raw one does (libcint's does not): the factory's choice of class.
     using namespace ::qchem::BasisSet::Gaussian;
     const auto* rawDFT=dynamic_cast<const ::qchem::BasisSet::BasisSet_DFT<double>*>(rawBasis.get());
-    SymmetryAdaptedBasisSet* sab = rawDFT ? new SymmetryAdaptedBasisSet_DFT(rawIBS, rawS, rawT, salc, *rawDFT)
-                                          : new SymmetryAdaptedBasisSet    (rawIBS, rawS, rawT, salc);
+    SymmetryAdaptedBasisSet* sab = rawDFT ? new SymmetryAdaptedBasisSet_DFT(rawIBS, rawS, rawT, group, sorted, *rawDFT)
+                                          : new SymmetryAdaptedBasisSet    (rawIBS, rawS, rawT, group, sorted);
     sab->KeepAlive(rawBasis);                    // self-contained: holds the raw basis alive
     return sab;
 }

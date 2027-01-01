@@ -25,8 +25,7 @@
 import qchem.BasisSet.Gaussian.Point.Factory;               // Factory(BasisSetData, cell, engine, angular)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;        // LatticeSum1E
 import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;   // MakeSphericalLatticeView
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;   // the block's own PGData (a test may cheat: the libcint twin is built on it)
-import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;           // LMultipletPairImageValue (the per-image attribution gate)
+import qchem.BasisSet.Gaussian.LibCint_Engine;                  // the per-image attribution gate
 import qchem.BasisSet;
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.UnitCell;
@@ -208,37 +207,43 @@ TEST(M_LatticePullback, OverlapAndKineticPullbacksAndVirialsAreTheirFiniteDiffer
 TEST(M_LatticePullback, OverlapAndKineticPullbacksAndVirialsAreTheirFiniteDifferences_Spherical)    {PullbacksAreTheFiniteDifference(MnO());}
 
 namespace {
+//! \a a and, after them, the same functions moved by \a R.
+FunctionList WithItsImage(const FunctionList& a, const rvec3_t& R)
+{
+    std::vector<FunctionList::Input> in;
+    for (const rvec3_t& shift : {rvec3_t(0,0,0), R})
+        for (size_t c=0;c<a.LMultiplets().size();c++)
+        {
+            const LMultiplet& m=a.LMultiplets()[c];
+            in.push_back({a.Centre(c)+shift, a.Exponents(c), m.coefficients, m.radialL, m.monomials, m.S, blazem::subvector(a.Norms(), m.begin, m.size())});
+        }
+    return FunctionList(in);
+}
 void LibcintImagesAreTheEnergyEnginesImages(const Fixture& x)
 {
-    using LC=Evaluators::PG_LibCint::NR_Evaluator;
     const UnitCell cell=CellOf(x);
     const Block b=Make(x, cell);
     ASSERT_TRUE(b.ls);
-    const auto* pg=dynamic_cast<const Evaluators::PG_Cart_MnD::PGData*>(b.ls);
-    ASSERT_TRUE(pg) << x.what << ": the Cartesian block is no PGData";
-    const LC lc(*pg, &cell);
+    const FunctionList a=dynamic_cast<const GaussianBlock&>(*b.ls).Functions();
+    const LibCint_Engine libcint;
+    const PairTable pairs=MakePairTable();
     double big=0.0, worst=0.0;
     for (const ivec3_t& n0 : {ivec3_t(0,0,0), ivec3_t(1,0,0), ivec3_t(0,1,0), ivec3_t(-1,0,1), ivec3_t(1,1,-1)})
     {
         const LatticeSum1E::cellphase_t only=[n0](const ivec3_t& n){ return (n.x==n0.x && n.y==n0.y && n.z==n0.z) ? dcmplx(1.0) : dcmplx(0.0); };
-        const rvec3_t R=cell.ToCartesian(rvec3_t(n0.x,n0.y,n0.z));
-        for (int which=0;which<2;which++)
+        const FunctionList both=WithItsImage(a, cell.ToCartesian(rvec3_t(n0.x,n0.y,n0.z)));
+        // the upper triangle: K_ij(n0), i <= j (the lower one holds conj(M_ji), the image -n0's)
+        auto compare=[&](const chmat_t& M, const rsmat_t& V)
         {
-            const chmat_t M = which==0 ? b.ls->MakeOverlap(only, cell) : b.ls->MakeKinetic(only, cell);   // the upper triangle: K_ij(n0), i <= j
-            for (size_t si=0;si<lc.NumLMultiplets();si++)
-                for (size_t sj=0;sj<lc.NumLMultiplets();sj++)
-                {
-                    const auto& P=lc.LMultipletComponents(si); const auto& Q=lc.LMultipletComponents(sj);
-                    const rmat_t V=lc.LMultipletPairImageValue(which, si, sj, R);
-                    for (size_t p=0;p<P.size();p++) for (size_t q=0;q<Q.size();q++)
-                    {
-                        if (P[p]>Q[q]) continue;   // the lower triangle holds conj(M_ji), the image -n0's
-                        const double mnd=std::real(dcmplx(M(P[p],Q[q])));
-                        big=qchem::NanMax(big,std::fabs(mnd));
-                        worst=qchem::NanMax(worst,std::fabs(mnd-V(p,q)));
-                    }
-                }
-        }
+            for (size_t i=0;i<a.size();i++) for (size_t j=i;j<a.size();j++)
+            {
+                const double mnd=std::real(dcmplx(M(i,j)));
+                big=qchem::NanMax(big,std::fabs(mnd));
+                worst=qchem::NanMax(worst,std::fabs(mnd-V(i,a.size()+j)));
+            }
+        };
+        compare(b.ls->MakeOverlap(only, cell), libcint.Overlap(both, pairs));
+        compare(b.ls->MakeKinetic(only, cell), libcint.Kinetic(both, pairs));
     }
     std::printf("  [lattice images] %-22s max|K| %.3e  max|libcint - MnD| %.2e\n", x.what, big, worst);
     ASSERT_GT(big, 1e-2) << x.what << ": no image integral to compare";

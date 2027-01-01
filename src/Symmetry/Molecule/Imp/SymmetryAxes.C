@@ -2,6 +2,7 @@
 module qchem.Symmetry.Molecule.SymmetryAxes;
 import std.compat;
 import qchem.Vector3D;   // norm, Cross
+import qchem.Symmetry.Molecule.Internal.PointGroup;   // SymPoint, Centroid
 
 namespace qchem::Symmetry::Molecule
 {
@@ -156,20 +157,23 @@ std::vector<SymOp> AboutCentre(const std::vector<SymOp>& ops, const rvec3_t& c)
 }
 
 SymmetryAxes::SymmetryAxes(const Matrix3D<double>& axes, std::vector<Matrix3D<double>> signs, std::vector<SymOp> ops, StructureSymmetryPtr symmetry,
-                           StructureSymmetryPtr given, double miss)
-    : itsAxes(axes), itsSigns(std::move(signs)), itsOps(std::move(ops)), itsSymmetry(std::move(symmetry)), itsGiven(std::move(given)), itsMiss(miss) {}
+                           StructureSymmetryPtr given, const rvec3_t& centre, double miss)
+    : itsAxes(axes), itsSigns(std::move(signs)), itsOps(std::move(ops)), itsSymmetry(std::move(symmetry)), itsGiven(std::move(given)), itsCentre(centre), itsMiss(miss) {}
 
-SymmetryAxes::Detected SymmetryAxes::Detect(const std::vector<SymPoint>& pts, const std::vector<SymOp>& ops)
+SymmetryAxes::Detected SymmetryAxes::Detect(const std::vector<int>& species, const std::vector<rvec3_t>& places, const std::vector<SymOp>& ops)
 {
+    if (species.size()!=places.size())
+        throw std::invalid_argument("SymmetryAxes: "+std::to_string(species.size())+" species for "+std::to_string(places.size())+" positions");
     for (size_t k=0; k<ops.size(); k++)
         if (const std::string why=WhyNotPointOperation(ops[k]); !why.empty()) return Detected::Fail("operation "+std::to_string(k)+" "+why);
     const auto rough=AxesOf(ops);
     if (!rough) return Detected::Fail(rough.Error());
 
+    std::vector<SymPoint> pts;
+    for (const auto& [Z, r] : std::views::zip(species, places)) pts.push_back({Z, r});
     const rvec3_t c=Centroid(pts);
-    std::vector<int>     species;
-    std::vector<rvec3_t> places, fromCentre;
-    for (const SymPoint& p : pts) {species.push_back(p.species); places.push_back(p.r); fromCentre.push_back(p.r-c);}
+    std::vector<rvec3_t> fromCentre;
+    for (const rvec3_t& r : places) fromCentre.push_back(r-c);
     // The nearest atom at ANY distance: how far off is too far is the caller's to say.
     const double any=std::numeric_limits<double>::infinity();
     const auto roughSymmetry=StructureSymmetry::Detect(species, places, AboutCentre(ops, c), any);
@@ -188,15 +192,15 @@ SymmetryAxes::Detected SymmetryAxes::Detect(const std::vector<SymPoint>& pts, co
     auto symmetry=StructureSymmetry::Detect(species, places, sharp, any);
     if (!symmetry) return Detected::Fail(symmetry.Error());
     const double miss=(*symmetry)->LargestMiss(places);
-    return Detected::Ok(SymmetryAxes(*axes, std::move(signs), std::move(sharp), symmetry.TakeValue(), roughSymmetry.Value(), miss));
+    return Detected::Ok(SymmetryAxes(*axes, std::move(signs), std::move(sharp), symmetry.TakeValue(), roughSymmetry.Value(), c, miss));
 }
 
-SymmetryAxes::Detected SymmetryAxes::Detect(const std::vector<SymPoint>& pts, const StructureSymmetry& group)
+SymmetryAxes::Detected SymmetryAxes::Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, const StructureSymmetry& group)
 {
     if (group.SpinPreserving()->NumOps()!=group.NumOps()) return Detected::Fail("an operation acts on the spin, which is not built for a molecule");
     std::vector<SymOp> ops;
     for (const Matrix3D<double>& W : group.Rotations()) ops.push_back({W, rvec3_t(0,0,0)});
-    return Detect(pts, ops);
+    return Detect(species, positions, ops);
 }
 
 } // namespace qchem::Symmetry::Molecule

@@ -16,6 +16,7 @@ import qchem.Structure;
 import qchem.SCFParams;
 import qchem.SCFIterator;
 import qchem.Types;
+import qchem.Vector3D;   // Cross
 import qchem.SCFCap;   // BoundedSCF: the SCF-failure arm
 import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
@@ -257,6 +258,22 @@ TEST(MoleculeSession, RefusalsAreOutcomesAndAWrongCountThrows)
     EXPECT_THROW((void)pes.ConvergeAt(std::nullopt, {R[0]}), std::invalid_argument);
     rmat3_t box; for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) box(i,j)= i==j ? 20.0 : 0.0;
     EXPECT_THROW((void)pes.ConvergeAt(box, R), std::invalid_argument) << "a molecule has no cell";
+}
+
+// A run that states a smaller group steps through a geometry that breaks the rest of the molecule's symmetry, and finds the energy of the run without symmetry.
+TEST(MoleculeSession, AStepMayBreakASymmetryThatTheRunDoesNotImpose)
+{
+    RunOptions free{.model=Model::HF, .molecule={.basis="dzvp"}}, stated=free;
+    MoleculeSession all(MoleculeSetup::Resolve(GetMolecule("H2O"), free), Tight());
+    std::vector<rvec3_t> R=all.Reference().R;
+    const rvec3_t across=Cross(R[1]-R[0], R[2]-R[0]);
+    stated.subgroup=RunOptions::StatedSubgroup{.group="Cs", .z=across, .x={}};   // the molecule's own plane
+    MoleculeSession plane(MoleculeSetup::Resolve(GetMolecule("H2O"), stated), Tight());
+    ASSERT_TRUE(plane.ConvergeAt(std::nullopt, R));
+    R[1]+=0.15*(R[1]-R[0]);                                                       // one bond longer: C2v -> Cs
+    const auto a=all.ConvergeAt(std::nullopt, R), p=plane.ConvergeAt(std::nullopt, R);
+    ASSERT_TRUE(a); ASSERT_TRUE(p);
+    EXPECT_NEAR(p->energy, a->energy, 1e-9);
 }
 
 // A FORCES REQUEST on HF (every term has its force): the point carries −dE/dR, at the first point and at a carried step, equal to the
