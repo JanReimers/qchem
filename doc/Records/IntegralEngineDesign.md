@@ -319,6 +319,37 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
    - `Evaluators/PG_LibCint` is deleted.  Its tests against libcint are now the engine tests.
    - Left: point charges, the optimizer.
 
+   **The engines timed, 2026-12-31 22:28-22:31, quiet box.**  Intel i7-10700 (8 cores, 16 threads), 4 threads, single-threaded BLAS; binary of step 6a (code commit 8338b314d, file sha256
+   `ee55e0b9e986dbce...`; 6b adds only gradients, which these decks do not use).  Medians of 5 runs taken alternately (min-max); load average 3.8 at the start, falling from earlier sweeps.
+   Energies and iterations are the same on both engines.  Driver `~/Code/qchem6-runs/Q2/engine/time.sh`, results `logs/quiet.out`.
+
+   | deck | engine | wall s | CPU s | peak MB |
+   |---|---|---|---|---|
+   | H2O HF | MnD | 0.08 (0.07-0.12) | 0.09 (0.08-0.11) | 30 |
+   | | libcint | 0.06 (0.06-0.08) | 0.06 (0.05-0.07) | 30 |
+   | CH4 HF | MnD | 0.34 (0.32-0.35) | 0.53 (0.48-0.54) | 60 |
+   | | libcint | 0.31 (0.31-0.33) | 0.36 (0.36-0.38) | 60 |
+   | H2O LDA | MnD | 1.74 (1.71-1.78) | 4.13 (4.06-4.21) | 171 |
+   | | libcint | 1.14 (1.12-1.16) | 1.97 (1.92-2.02) | 171 |
+   | | libcint, pseudopotential from MnD | 1.16 (1.14-1.19) | 1.95 (1.92-2.09) | 171 |
+   | CH4 LDA | MnD | 3.95 (3.94-3.96) | 11.30 (11.30-11.35) | 293 |
+   | | libcint | 2.24 (2.21-2.24) | 4.82 (4.77-4.84) | 291 |
+   | | libcint, pseudopotential from MnD | 2.34 (2.31-2.37) | 5.00 (4.95-5.05) | 292 |
+   | TeF6 LDA | MnD | 12.39 (12.34-12.47) | 38.97 (38.91-39.22) | 687 |
+   | | libcint | 8.46 (8.38-8.52) | 24.53 (24.17-24.73) | 679 |
+   | | libcint, pseudopotential from MnD | 8.84 (8.79-8.90) | 25.11 (24.98-25.28) | 681 |
+
+   The LDA decks have a pseudopotential and the generated Coulomb fit.
+
+   **Where the time is now** (the time ledgers of run 3 of each; CPU = wall x cores).  Instructions fell 2.7 to 4.1 times on the LDA decks, CPU time only 1.6 to 2.3 times.
+   - libcint did its part: the 3-centre Coulomb table of TeF6 takes 1.1 CPU s instead of 15.2, and that is nearly the whole saving.  It is 5 % of what is left (CH4 10 %, H2O 7 %).
+   - What is left is mostly work on the exchange-correlation mesh, which no integral engine touches.  TeF6: the minimum check's transition densities (38-39 kernel builds, forward and
+     adjoint) 13.0 CPU s, H_xc 3.1, the density on the mesh 1.9: 73 % of the run.  CH4: 1.2, 0.5 and 0.4.
+   - Why the two ratios differ: on TeF6 the instructions saved ran at about 17e9 for each CPU second, and the ones left run at 6e9 (one-thread counts against four-thread CPU time).  Memory
+     traffic and wide-vector matrix products would both look like this; which it is has not been measured.
+   - **Later levers**, in this order: the minimum check's transition forward and adjoint (53 % of TeF6), then H_xc.  libcint's optimizer can win at most the 5-10 % above, and what it can
+     win in the graph build (the generator's and the one-electron integrals).
+
 Steps 1-3 touch the files lane S works in, so step 1 starts when lane S's parity skip is on main.
 
 ## 8. Scope: molecules first, and what solids need
