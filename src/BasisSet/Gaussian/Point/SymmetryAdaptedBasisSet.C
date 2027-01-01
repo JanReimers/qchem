@@ -10,25 +10,26 @@ export import qchem.BasisSet;                         // tBasisSet<double>, Orbi
 export import qchem.Structure;                          // Structure (for the factory hook)
 import qchem.BasisSet.Internal.BasisSetImp;           // BasisSetImp (iteration/Insert)
 import qchem.BasisSet.Internal.BasisSet_DFTImp;       // the DFT face's common part (V-DFT-BASISSET)
-import qchem.Symmetry.Molecule.SALC;                           // SALCs (the transform O + labels)
+export import qchem.Symmetry.Molecule.SortingGroup;   // SortingGroup, IrrepBlocks (the constructor)
 
 export namespace qchem::BasisSet::Gaussian
 {
 
 //! \brief The whole-molecule basis presented as per-irrep SALC blocks (built by \c PG::SymmetryAdapt from a
-//! raw basis + its \c SALCs transform \f$O\f$).  Each block is a \c SymmetryAdapted_IBS decorating the raw
-//! basis with its irrep's slice of \f$O\f$.
+//! raw basis, the group and the functions it sorted).  Each block is a \c SymmetryAdapted_IBS decorating the raw
+//! basis with its irrep's columns \f$O_\Gamma\f$.
 class SymmetryAdaptedBasisSet
     : public virtual ::qchem::BasisSet::tBasisSet<double>
     , public ::qchem::BasisSet::BasisSetImp<double>
 {
 public:
     //! \param raw the whole-molecule AO basis -- REFERENCED by the per-irrep decorators (not owned here), so
-    //! it must outlive this object.  \param salc the SALC transform \f$O\f$ + irrep labels from \c BuildSALCs.
+    //! it must outlive this object.  \param group the group, for the irreps' names; \param sorted its \c Sort
+    //! of the raw basis's functions.  THROWS for a group with an irrep of more than one partner: a block here holds the density of one.
     //! \param rawS, rawT the raw block's S and <p^2>: shares of the raw basis's one cached copy (\c tBasisSet::GetOverlap / \c GetKinetic),
     //! handed to every irrep block.
     SymmetryAdaptedBasisSet(const ::qchem::BasisSet::Orbital_1E_IBS<double>* raw, ReadOnly<rsmat_t> rawS, ReadOnly<rsmat_t> rawT,
-                            const Symmetry::Molecule::SALCs& salc);
+                            const Symmetry::Molecule::SortingGroup& group, const Symmetry::IrrepBlocks<double>& sorted);
 
     //! Optionally hold the raw basis alive (used by \c SymmetryAdapt so the returned object is self-contained
     //! and the caller need not manage the raw basis lifetime separately).
@@ -48,7 +49,7 @@ class SymmetryAdaptedBasisSet_DFT
 public:
     //! \a rawDFT is the DFT face of the raw set \a raw is a block of -- REFERENCED, as \a raw is (\c KeepAlive holds the set).
     SymmetryAdaptedBasisSet_DFT(const ::qchem::BasisSet::Orbital_1E_IBS<double>* raw, ReadOnly<rsmat_t> rawS, ReadOnly<rsmat_t> rawT,
-                                const Symmetry::Molecule::SALCs& salc, const ::qchem::BasisSet::BasisSet_DFT<double>& rawDFT);
+                                const Symmetry::Molecule::SortingGroup& group, const Symmetry::IrrepBlocks<double>& sorted, const ::qchem::BasisSet::BasisSet_DFT<double>& rawDFT);
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const override;
 private:
     virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;

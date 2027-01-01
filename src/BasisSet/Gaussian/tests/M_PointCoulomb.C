@@ -20,10 +20,11 @@ import qchem.BasisSet.PointCoulomb;
 import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFile (the contracted dzvp)
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;           // ExtractAoLMultiplets, StructureToSymPoints (the SALC gate)
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;           // ExtractAoLMultiplets (the SALC gate)
+import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // DetectSortingGroup
 import qchem.BasisSet.Internal.SymmetryAdapted_IBS;
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
-import qchem.Symmetry.Molecule.SALC;                        // BuildAbelianGroup, BuildSALCs
+import qchem.Symmetry.Molecule.SortingGroup;                    // the blocks of a symmetry-adapted basis
 import qchem.Structure;
 import qchem.Types;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
@@ -84,10 +85,9 @@ TEST(PointCoulomb, SALCBlocksChargesAtPointsAreTheirNuclearMatrixAndTheForwardIs
     using SALCBlock=BasisSet::SymmetryAdapted_IBS;
     const auto h2o=Water();
     const auto raw=Dzvp(h2o.get());
-    const auto sym=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
-    const auto grp=Symmetry::Molecule::BuildAbelianGroup(sym, 1e-4);
-    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sym), 1e-4);
-    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
+    const auto group =BasisSet::Gaussian::PG_Cart::DetectSortingGroup(*h2o, 1e-4);
+    const auto sorted=group.Sort(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw));
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), group, sorted);
     const auto pts=Points(Sites(*h2o));
     std::shared_ptr<Structure> moved=h2o->Clone(); moved->MoveSites(pts);
     size_t nblocks=0;

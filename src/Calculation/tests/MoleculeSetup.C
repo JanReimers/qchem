@@ -455,6 +455,43 @@ TEST(MoleculeSetup, AMoleculesMeshKeepsTheLabFrameWhereItMustAndSaysWhy)
     EXPECT_NE(s[1].dump().find("this geometry point"), std::string::npos) << s[1].dump();
 }
 
+// A geometry point carries the group that the run IMPOSES, asked for on the atoms there.  What the molecule has beyond it may come and go.
+TEST(MoleculeSetup, AGeometryStepIsHeldToTheGroupTheRunImposes)
+{
+    const std::vector<rvec3_t> oneHMoved{rvec3_t(0,0,0), rvec3_t(0,1.60,1.11), rvec3_t(0,-1.43,1.11)};   // in the molecule's plane: C2v goes, the plane stays
+    auto with=[](bool impose, std::optional<RunOptions::StatedSubgroup> g)
+    {
+        RunOptions o{.model=Model::HF, .molecule={.basis="dzvp"}};
+        o.imposeSymmetry=impose; o.subgroup=std::move(g);
+        return MoleculeSetup::Resolve(Water(), o);
+    };
+    const auto free=with(false, {});
+    EXPECT_FALSE(free->MakePoint().imposedGroup);
+    EXPECT_FALSE(free->MakePoint(oneHMoved).imposedGroup);
+
+    const auto plane=with(false, RunOptions::StatedSubgroup{.group="Cs", .z=rvec3_t(1,0,0), .x={}});
+    ASSERT_TRUE(plane->MakePoint().imposedGroup);
+    EXPECT_EQ(plane->MakePoint().imposedGroup->Name(), "Cs");
+    const auto moved=plane->MakePoint(oneHMoved);
+    ASSERT_TRUE(moved.imposedGroup) << "the C2 axis that the step breaks was never imposed";
+    EXPECT_EQ(moved.imposedGroup->Name(), "Cs");
+    EXPECT_NEAR(std::fabs(moved.imposedGroup->AxisZ().x), 1.0, 1e-12);
+
+    const auto whole=with(true, {});
+    const MoleculeSetup::Point reference=whole->MakePoint();
+    ASSERT_TRUE(reference.imposedGroup);
+    EXPECT_EQ(reference.imposedGroup->Name(), "C2v");
+    try {(void)whole->MakePoint(oneHMoved); ADD_FAILURE() << "the step breaks the imposed C2v";}
+    catch (const std::invalid_argument& e) {EXPECT_NE(std::string(e.what()).find("no longer have the imposed group C2v"), std::string::npos) << e.what();}
+
+    // Straightened out, the molecule has D2h, and C2v on several axes.  The run keeps its own.
+    const auto straight=whole->MakePoint({rvec3_t(0,0,0), rvec3_t(0,1.80,0), rvec3_t(0,-1.80,0)});
+    ASSERT_TRUE(straight.imposedGroup);
+    EXPECT_EQ(straight.imposedGroup->Name(), "C2v");
+    EXPECT_NEAR(std::fabs(straight.imposedGroup->AxisZ()*reference.imposedGroup->AxisZ()), 1.0, 1e-9);
+    EXPECT_NEAR(std::fabs(straight.imposedGroup->AxisX()*reference.imposedGroup->AxisX()), 1.0, 1e-9);
+}
+
 // THE PARTITION'S POLICIES (user rulings 2026-12-08).  PartitionForces: Laqua's normalisation has a kink at R_ij = R_cut, so a forces
 // request is an Outcome NoGradient naming it, refused before any SCF, with its row; an unshifted energy run is untouched.  PartitionRadii:
 // a size-adjusted partition on a molecule holding an element without a Bragg-Slater radius (Ar) is refused at setup, naming it.

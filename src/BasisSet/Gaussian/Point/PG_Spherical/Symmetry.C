@@ -18,8 +18,7 @@ using Evaluators::PG_Spherical_MnD::SphData;
 //! \brief The AO-LMultiplet layout of a (flattened) spherical-Gaussian basis: one \c AoLMultiplet per LMultiplet,
 //! its components the real solid harmonics.  Its \c LMultipletRep is built from each harmonic's Cartesian
 //! expansion (in the basis's own \f$m\f$-ordering) with per-component normalization, so \c BuildOperationRep
-//! produces the correct spherical operation rep.  (Point set reuses \c PG_Cart::StructureToSymPoints --
-//! basis-independent.)
+//! produces the correct spherical operation rep.
 std::vector<Symmetry::Molecule::AoLMultiplet> ExtractAoLMultiplets(const SphData&);
 
 } //namespace

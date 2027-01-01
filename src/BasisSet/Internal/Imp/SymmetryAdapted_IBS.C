@@ -55,9 +55,9 @@ void SymmetryAdapted_IBS::SliceAOFock(rsmat_t& Fab, const rsmat_t& Fao) const
 SymmetryAdapted_IBS::SymmetryAdapted_IBS(const std::shared_ptr<BasisCache>& cache, const Orbital_1E_IBS<double>* raw,
                                          ReadOnly<rsmat_t> rawS, ReadOnly<rsmat_t> rawT, const rmat_t& Oblock,
                                          const std::string& label, const sym_t& sym,
-                                         std::shared_ptr<const std::vector<Symmetry::SymOp>> group)
+                                         Symmetry::Stabiliser keeps)
     : IrrepBasisSetImp<double>(sym, cache)
-    , Symmetry::IdentityRepresentation<double>(group ? Symmetry::Stabiliser::OpList(std::move(group)) : Symmetry::Stabiliser())
+    , Symmetry::IdentityRepresentation<double>(std::move(keeps))
     , itsRaw(raw)
     , itsRawHF (dynamic_cast<const Orbital_HF_IBS <double>*>(raw))  // same object, HF  face
     , itsRawDFT(dynamic_cast<const Orbital_DFT_IBS<double>*>(raw))  // same object, DFT face

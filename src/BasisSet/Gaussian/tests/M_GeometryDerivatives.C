@@ -37,11 +37,12 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;          // NR_Evaluator: the PP primitives' pullbacks (the IBS IS-A one)
 import qchem.Math.SolidHarmonics;                              // CartGaussian, YlmCartesian, MultiplyR2 (the PP field Gaussians)
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets, StructureToSymPoints (the SALC gate)
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets (the SALC gate)
+import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // DetectSortingGroup
 import qchem.BasisSet.Internal.SymmetryAdapted_IBS;
 import qchem.BasisSet.IrrepFoldRecord;                          // MakePairWeights: a SALC block's D folded up (V-BLOCK-DENSITY-SEAL)
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
-import qchem.Symmetry.Molecule.SALC;                            // BuildAbelianGroup, BuildSALCs
+import qchem.Symmetry.Molecule.SortingGroup;                    // the blocks of a symmetry-adapted basis
 import qchem.BasisSet.DeltaFit_IBS;                             // the folded Φ tables' gate: a hand-built UNFOLDED δ basis beside the factory's
 import qchem.MeshFactory;                             // MakeMeshMaker: that gate's quadrature
 import qchem.Symmetry.Factory;   // UnitFactory: the label of no symmetry
@@ -802,16 +803,15 @@ TEST(GeometryDerivatives, SALCPullbacksAreTheFiniteDifferenceOfTheirOwnBlocksWit
     const auto h2o=Water();
     const auto R=Sites(*h2o);
     const auto raw=Dzvp(h2o.get());
-    const auto pts=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
-    const auto grp=Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);
-    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(pts), 1e-4);
+    const auto group =BasisSet::Gaussian::PG_Cart::DetectSortingGroup(*h2o, 1e-4);
+    const auto sorted=group.Sort(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw));
     auto blocks=[&](const BasisSet::Gaussian::SymmetryAdaptedBasisSet& sab)
     {
         std::vector<const SALCBlock*> b;
         for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) b.push_back(dynamic_cast<const SALCBlock*>(oi));   // a test may cheat
         return b;
     };
-    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), group, sorted);
     const auto B=blocks(sab);
     ASSERT_GE(B.size(), 2u);
     std::mt19937 rng(23); std::uniform_real_distribution<double> U(-1,1);
@@ -847,7 +847,7 @@ TEST(GeometryDerivatives, SALCPullbacksAreTheFiniteDifferenceOfTheirOwnBlocksWit
     auto contractions=[&](const Structure* st)
     {
         const auto r1=Dzvp(st);
-        const BasisSet::Gaussian::SymmetryAdaptedBasisSet s1(r1.get(), ReadOnly<rsmat_t>(r1->MakeOverlap()), ReadOnly<rsmat_t>(r1->MakeKinetic()), salc);   // the SAME columns
+        const BasisSet::Gaussian::SymmetryAdaptedBasisSet s1(r1.get(), ReadOnly<rsmat_t>(r1->MakeOverlap()), ReadOnly<rsmat_t>(r1->MakeKinetic()), group, sorted);   // the SAME columns
         const auto B1=blocks(s1);
         std::array<double,5> t{0,0,0,0,0};
         for (size_t k=0;k<B1.size();k++)
@@ -901,10 +901,9 @@ TEST(GeometryDerivatives, SALCBlocksFoldTheirPointSetPullbackIntoOneRawPass)
     const auto h2o=Water();
     const auto R=Sites(*h2o);
     const auto raw=Dzvp(h2o.get());
-    const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
-    const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
-    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
-    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
+    const auto group =BasisSet::Gaussian::PG_Cart::DetectSortingGroup(*h2o, 1e-4);
+    const auto sorted=group.Sort(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw));
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), group, sorted);
     std::vector<const SALCBlock*> B;
     for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(dynamic_cast<const SALCBlock*>(oi));   // a test may cheat
     ASSERT_EQ(B.size(), 4u) << "C2v: four irreps";
@@ -976,10 +975,9 @@ TEST(GeometryDerivatives, EveryPointGaussianFamilysGradientIsTheFiniteDifference
     blocks.emplace_back("PG_Spherical spdfg", std::make_unique<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{1.3, 0.35}, 4, h2o.get()));
     blocks.emplace_back("PG_Spherical DZVP",  std::make_unique<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, h2o.get()));
     const auto raw=Dzvp(h2o.get());
-    const auto pts=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
-    const auto grp=Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);
-    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(pts), 1e-4);
-    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
+    const auto group =BasisSet::Gaussian::PG_Cart::DetectSortingGroup(*h2o, 1e-4);
+    const auto sorted=group.Sort(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw));
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), group, sorted);
     std::vector<std::pair<std::string, const BasisSet::Orbital_1E_IBS<double>*>> all;
     for (const auto& [n,b] : blocks) all.emplace_back(n, b.get());
     for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) all.emplace_back("SALC "+oi->Name(), dynamic_cast<const BasisSet::Orbital_1E_IBS<double>*>(oi));
@@ -1023,11 +1021,10 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
     {
         const auto mol=std::make_unique<Molecule>(StructureData::GetMolecule(name));
         const auto raw=Dzvp(mol.get());
-        const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*mol);
-        const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
-        const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
+        const auto group =BasisSet::Gaussian::PG_Cart::DetectSortingGroup(*mol, 1e-4);
+        const auto sorted=group.Sort(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw));
         const auto rawSet=DzvpSet(mol.get());   // the raw set's DFT face, which the adapted set refers to
-        const BasisSet::Gaussian::SymmetryAdaptedBasisSet_DFT sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc, *rawSet);
+        const BasisSet::Gaussian::SymmetryAdaptedBasisSet_DFT sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), group, sorted, *rawSet);
         std::vector<const SALCBlock*> B;
         for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(dynamic_cast<const SALCBlock*>(oi));   // a test may cheat
         ASSERT_GE(B.size(), 4u) << name << ": blocked";
@@ -1112,11 +1109,10 @@ TEST(GeometryDerivatives, AMoleculesRealTransitionPairIsTheGroundStateTensorAtQZ
 {
     const auto mol=std::make_unique<Molecule>(StructureData::GetMolecule("H2O"));
     const auto raw=Dzvp(mol.get());
-    const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*mol);
-    const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
-    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
+    const auto group =BasisSet::Gaussian::PG_Cart::DetectSortingGroup(*mol, 1e-4);
+    const auto sorted=group.Sort(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw));
     const auto rawSet=DzvpSet(mol.get());   // the raw set's DFT face, which the adapted set refers to
-    const BasisSet::Gaussian::SymmetryAdaptedBasisSet_DFT sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc, *rawSet);
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet_DFT sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), group, sorted, *rawSet);
     std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*> B;
     for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(&dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>&>(*oi));
     ASSERT_GE(B.size(), 2u);

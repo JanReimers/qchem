@@ -10,7 +10,6 @@ namespace qchem::BasisSet::Gaussian::PG_Cart
 {
 using namespace ::qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD;  // Cartesian glue moved out to PG_Cart_MnD
 using Symmetry::Molecule::AoLMultiplet;
-using Symmetry::Molecule::SymPoint;
 
 // A center-independent id for an LMultiplet (l + L + exponents + coefficients): symmetry-
 // equivalent LMultiplets on different atoms share it, so the center permutation can match them.
@@ -54,13 +53,6 @@ std::vector<AoLMultiplet> ExtractAoLMultiplets(const PGData& pg)
         i = j;
     }
     return lMultiplets;
-}
-
-std::vector<SymPoint> StructureToSymPoints(const Structure& atoms)
-{
-    std::vector<SymPoint> pts;
-    for (const Site& atom : atoms.Sites()) pts.push_back(SymPoint{atom.Z, atom.R});
-    return pts;
 }
 
 } //namespace

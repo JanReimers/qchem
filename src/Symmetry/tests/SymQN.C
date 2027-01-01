@@ -406,7 +406,15 @@ TEST(IrrepKey, EqualIndicesInTwoSpacesAreTwoKeys)
     }
     EXPECT_TRUE(same(Irrep(Spin::Up,c2v1), Irrep(Spin::Up,std::make_shared<const Molecule::Irrep>("B1",1,"C2v"))));
     EXPECT_EQ(c2v1->IndexSpace(), "PointGroup C2v");
-    EXPECT_THROW(Molecule::Irrep("E",1,"C3v"), std::invalid_argument);   // not an abelian group: no key
+    for (const char* no : {"", "C", "C0v", "C1v", "D", "Dhh", "C3vh", "D∞h", "P1", "Ohh"}) EXPECT_THROW(Molecule::Irrep("A",0,no), std::invalid_argument) << no;
+    // Every finite point group has a key of its own.
+    std::set<sym_t, SymmetryOrder> keys; size_t groups=0;
+    auto add=[&](const std::string& g) {keys.insert(std::make_shared<const Molecule::Irrep>("A",0,g)); groups++;};
+    for (const char* g : {"C1","Cs","Ci","T","Th","Td","O","Oh","I","Ih"}) add(g);
+    for (int n=2;n<=24;n++) for (const char* g : {"C","Cv","Ch","D","Dh","Dd","S"}) add(std::string(1,g[0])+std::to_string(n)+(g+1));
+    EXPECT_EQ(keys.size(), groups);
+    EXPECT_EQ(Molecule::Irrep("E",2,"C3v",2).GetDegeneracy(), 2);
+    EXPECT_EQ(Molecule::Irrep("B1",2,"C2v").GetDegeneracy(), 1);
 
     using Lattice_3D::BlochQN;
     const auto k=[](ivec3_t N, ivec3_t ik, rvec3_t s={0,0,0}){ return Irrep(Spin::None, std::make_shared<const BlochQN>(N,ik,1.0,s)); };

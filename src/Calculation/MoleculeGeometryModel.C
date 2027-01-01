@@ -3,7 +3,7 @@
 //! \brief THE MOLECULE'S MODEL: one fixed MoleculeSetup with the atoms as its degrees of freedom.
 //! \ingroup qchem
 // V-PES-ISP step 2a (lane B 2026-12-17): the geometry half of MoleculeSession, moved here unchanged (the point at R through the setup's
-// typed point builder, the imposed abelian group's check, the frozen mesh sizing).  The session keeps the SCF, the carry and the forces
+// typed point builder, the frozen mesh sizing).  The session keeps the SCF, the carry and the forces
 // preflight.
 export module qchem.MoleculeGeometryModel;
 import std.compat;
@@ -16,7 +16,7 @@ export namespace qchem
 
 //! \brief THE MOLECULE MODEL: the setup with R as its degree of freedom; a molecule has no cell.
 //!
-//! What THROWS (a wiring defect no driver can act on): a cell, the wrong number of positions, positions that change the abelian point
+//! What THROWS (a wiring defect no driver can act on): a cell, the wrong number of positions, positions that break the imposed point
 //! group the SALC blocks are built on when the setup imposes one (ruling Q4).  The molecular basis is neither trimmed nor given an ortho
 //! tolerance by this facade, so a geometry has no conditioning window to leave (Q3 is solid-only today).
 class MoleculeGeometryModel : public virtual GeometryModel
