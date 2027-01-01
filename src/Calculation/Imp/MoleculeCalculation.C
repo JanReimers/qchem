@@ -272,7 +272,7 @@ void MoleculeCalculation::BuildHamiltonian()
             rpt::Set("file",     opts.molecule.basisFile);
             rpt::Set("checksum", BasisSet::Gaussian::BasisFileChecksum(opts.molecule.basisFile));
         }
-        rpt::Set("engine",     EngineName(opts.molecule.engine));
+        rpt::Set("engine",     EngineName(*opts.molecule.engine));
         rpt::Set("angular",    opts.molecule.angular == Angular::Spherical ? "spherical" : "cartesian");
         rpt::Set("nFunctions", (long)BasisView()->GetNumFunctions());
         qchem::BasisSet::ReportConditioning(*BasisView(), policy::UniformOrthoFloor(FramesOrthoFloor()));
@@ -808,7 +808,7 @@ std::shared_ptr<const BasisSet::rFIT_CD_ABS> MoleculeCalculation::MakeCoulombFit
     catch (const G::FitNotGenerated& e)
     {
         policy::Refuse("GeneratedCoulombFit", "coulomb.auxBasis \"generated\"", std::string(e.what())+" -- To fix this, please change the named setting "
-                       "under coulomb.generated, or state a fit file");
+                       "under coulomb.generated, state a fit file, or, where the integrals cannot take a contraction, state basis.engine MnD");
     }
 }
 

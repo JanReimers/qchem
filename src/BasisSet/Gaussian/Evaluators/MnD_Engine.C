@@ -37,6 +37,7 @@ class MnD_Engine
 {
 public:
     virtual std::string Name() const override {return "McMurchie-Davidson";}
+    virtual size_t MaxPrimitives() const override {return std::numeric_limits<size_t>::max();}
 
     virtual rsmat_t Overlap(const FunctionList& a, const PairTable& pairs) const override;
     virtual rsmat_t Kinetic(const FunctionList& a, const PairTable& pairs) const override;

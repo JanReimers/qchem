@@ -98,7 +98,7 @@ TEST(DZVP_H2O, HF_Imp_ReportsItsBasisSchema)
     ASSERT_NE(basis, nullptr) << "no run emitted a basis section";
 
     EXPECT_EQ((*basis)["name"].get<std::string>(), "dzvp");
-    EXPECT_EQ((*basis)["engine"].get<std::string>(), "mnd");
+    EXPECT_EQ((*basis)["engine"].get<std::string>(), "libcint");
     EXPECT_EQ((*basis)["angular"].get<std::string>(), "cartesian");
     EXPECT_GT((*basis)["nFunctions"].get<int>(), 0);
 
@@ -129,10 +129,11 @@ TEST(DZVP_H2O, HF_Imp_ReportsItsBasisSchema)
 // table reports its OWN bytes as it is filled, under `cache` at whatever scope its caller had open (the run-report rule: the callee writes one
 // level in, as it runs).  So the check walks the run's tree for every `cache` object and requires, for HF over dzvp: the ERI4 Coulomb and
 // exchange bytes, the overlap and the primitive store's growth, each a positive number, with a positive entry count beside each table kind.
-TEST(DZVP_H2O, HF_ReportsItsCacheSchema)
+// On our own engine: libcint keeps no primitive store.
+TEST(DZVP_H2O, MnD_HF_ReportsItsCacheSchema)
 {
     report::ClearGlobal();
-    { report::Run run("H2O"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge(); }
+    { report::Run run("H2O"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::MnD}})).TakeValue(); (void)calc->Converge(); }
 
     std::map<std::string,double> total;   // every key of every `cache` object in the run, summed over the scopes it landed in
     size_t nCache=0;
@@ -270,19 +271,19 @@ TEST(DZVP_H2O, LDA_eqRotated)
 // (The imposed-vs-free water HF claim lives in M_Sym.C as DZVP_H2O.HF_Imp_eqFree: in process, at 1e-6, with its virial.  The facade
 // copy here, against the stored anchor at 1e-5, was the same point and claim: deleted 2026-12-15, lane G, the test grammar.)
 
-// engine=LibCint + {.imposeSymmetry=true}: the symmetry-adapted blocks are combinations of the raw block's functions, whichever engine integrates
-// those, so this converges to the energy of the un-blocked run on our own engine.
-TEST(DZVP_H2O, LibCint_HF_Imp_eqMnD)
+// Our engine + {.imposeSymmetry=true}: the symmetry-adapted blocks are combinations of the raw block's functions, whichever engine integrates
+// those, so this converges to the energy of the un-blocked run.
+TEST(DZVP_H2O, MnD_HF_Imp_eqLibCint)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp", .engine=Engine::MnD}})).TakeValue(); (void)calc->Converge();
 
-    const double E_ref = -76.022903;                       // the MnD anchor, DZVP_H2O.HF_Anchor
+    const double E_ref = -76.022903;                       // DZVP_H2O.HF_Anchor's
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
     EXPECT_GT(calc->IterationCount(), 0u);
 }
-TEST(DZVP_H2O, LibCint_Sph_HF_Imp_eqMnD)
+TEST(DZVP_H2O, MnD_Sph_HF_Imp_eqLibCint)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp", .engine=Engine::LibCint, .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp", .engine=Engine::MnD, .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(std::fabs(calc->Energy()/-76.020277-1.0), 1e-5);   // DZVP_H2O.Sph_HF_Anchor's
 }
 
@@ -399,7 +400,7 @@ TEST(DZVP_H2O, HF_GDM_eqDIIS)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::GDM, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
-    const double E_ref = -76.022903;                       // the MnD anchor, DZVP_H2O.HF_Anchor
+    const double E_ref = -76.022903;                       // DZVP_H2O.HF_Anchor's
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
 }
 
@@ -966,8 +967,8 @@ static void AnMnDStateResumesUnderLibcint(Angular angular)
     EXPECT_NEAR((*r)->Energy(), calc->Energy(), 1e-9);
     EXPECT_LE((*r)->IterationCount(), 2u);
 }
-TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)     {AnMnDStateResumesUnderLibcint(Angular::Cartesian);}
-TEST(DZVP_H2O, LibCint_Sph_HF_Saved_AnMnDStateResumesExactly) {AnMnDStateResumesUnderLibcint(Angular::Spherical);}
+TEST(DZVP_H2O, HF_Saved_AnMnDStateResumesExactly)     {AnMnDStateResumesUnderLibcint(Angular::Cartesian);}
+TEST(DZVP_H2O, Sph_HF_Saved_AnMnDStateResumesExactly) {AnMnDStateResumesUnderLibcint(Angular::Spherical);}
 
 // CLAIM (lane A, 2026-11-10): a SALC state identifies its basis by its LMultiplets, as an AO state does.  A SALC block is a combination of
 // the LMultiplets and cannot report them, so the state used to record only the basis name, irreps and sizes: a .bsd edited under the same

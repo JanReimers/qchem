@@ -238,7 +238,7 @@ TEST(DZVP_TeF6, LDA_eqCoreGuess_Long)
 // -7203.364776534, 200x590 -7203.364768833: converged < 1 uHa); ~/Code/pyscf-runs/TeF6/tef6_lda_dzvp_grid.py.  Ours -7203.3647798, -3.4 uHa,
 // inside eps = 1e-5 (the run's own target; its mesh pilot sized the XC mesh for it).
 // LONG, not short: 131 s, most of it the exact-J ERI4 tensor build (75 s), and exact J is what PySCF's number is (the delta Hartree misses
-// eps on all-electron TeF6, OpenWork §3); the libcint engine, which builds ERI4 faster, has no DFT face (Orbital_DFT_IBS).  Still 2.6x
+// eps on all-electron TeF6, OpenWork §3).  The times are our own engine's.  Still 2.6x
 // cheaper than its cold owner (337 s), and it needs no SCF: one iteration at the restored D.
 TEST(DZVP_TeF6, LDA_Saved_MatchesPySCF_Long)
 {
@@ -377,9 +377,9 @@ TEST(DZVP_H2O, DeltaFit_LDA_MatchesPySCF)
 // ...and with the ANALYTIC potential (lane S 2026-11-25, the Q2 arm; coulomb.solver Analytic): ṽ_g = Σ D_kl (kl|δ_g) at the same points,
 // E = ½(ρ|ρ̃), so the operator's error is gone and one leg of the mesh's is left, in the charges.  Same oracle as the Poisson twin.
 // A SAD seed has no D, so the term RequiresDensityMatrix and the SCF's matrix-free-seed bootstrap (the HF path) hands it D0.
-TEST(DZVP_H2O, DeltaFit_Analytic_LDA_MatchesPySCF_Long)   // 90 s alone: every iteration builds (kl|delta_g) on all mesh points (the Q2 cost)
+TEST(DZVP_H2O, MnD_DeltaFit_Analytic_LDA_MatchesPySCF_Long)   // 90 s alone: every iteration builds (kl|delta_g) on all mesh points (the Q2 cost)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit = Hamiltonian::CoulombFit::Delta, .solver = Hamiltonian::CoulombSolver::Analytic}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit = Hamiltonian::CoulombFit::Delta, .solver = Hamiltonian::CoulombSolver::Analytic}, .molecule={.basis="dzvp", .engine=Engine::MnD}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
     EXPECT_NEAR(calc->Energy(), -75.8772909692, 1e-6);   // anchor (lane S 2026-11-25; the SAD seed reaches it through the D0 bootstrap)
     EXPECT_NEAR(calc->Energy(), -75.87729931, 5e-5) << "ORACLE: PySCF, exact J and XC: +8.3 μHa (the Poisson twin -9.3), the mesh's charges";
@@ -398,14 +398,14 @@ TEST(DZVP_H2O, ExactJ_LDA_MatchesPySCF)
 
 // The integral engines are interchangeable, all of them at once: a hybrid on a fitted Hartree term reads the one-, two-, three- and four-centre integrals.
 // The same run on our engine, on libcint and on a stated mix gives one energy after one path; only the order of sums differs.
-static void ThisEngineGivesTheMnDRun(RunOptions o, const BasisSet::Gaussian::EngineChoice& engine, const std::string& reported)
+static void ThisEngineGivesTheMnDRun(RunOptions o, const BasisSet::Gaussian::EngineChoice& engine, const std::string& reported, const std::string& molecule="H2O")
 {
     struct Ran {double E; size_t iterations; std::string engines;};
-    auto run=[&o](const BasisSet::Gaussian::EngineChoice& e)
+    auto run=[&o,&molecule](const BasisSet::Gaussian::EngineChoice& e)
     {
         qchem::report::Begin("engines");
         o.molecule.engine=e;
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), o)).TakeValue();
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule(molecule), o)).TakeValue();
         (void)calc->Converge();
         EXPECT_TRUE(calc->Result());
         const auto rows=policy::Rows(qchem::report::CurrentRunReport(), "IntegralEngines");
@@ -422,7 +422,7 @@ static RunOptions FittedHybrid()
 {
     return {.model=Model::LDA, .exactExchange=0.25, .quadratureMesh=qcMesh::MeshParams{.nRadial=40, .angularDegree=17}, .coulomb={.auxBasis="A2_coul"}, .molecule={.basis="dzvp"}};
 }
-TEST(DZVP_H2O, LibCint_RIJ_LDA_TheHybridIsTheMnDRun)
+TEST(DZVP_H2O, RIJ_LDA_TheHybridIsTheMnDRun)
 {
     ThisEngineGivesTheMnDRun(FittedHybrid(), Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, four-centre");
 }
@@ -437,13 +437,20 @@ static RunOptions PseudizedOnTheGeneratedFit(BasisSet::Gaussian::Angular angular
     return {.model=Model::LDA, .pp="gth-lda-valence", .quadratureMesh=qcMesh::MeshParams{.nRadial=40, .angularDegree=17}, .coulomb={.auxBasis="generated"},
             .molecule={.basis="dzvp_molopt_gth", .angular=angular}};
 }
-TEST(MOLOPT_H2O, LibCint_GeneratedRIJ_LDA_eqMnD)
+TEST(MOLOPT_H2O, GeneratedRIJ_LDA_eqMnD)
 {
     ThisEngineGivesTheMnDRun(PseudizedOnTheGeneratedFit(BasisSet::Gaussian::Angular::Cartesian), Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, pseudopotential");
 }
-TEST(MOLOPT_H2O, LibCint_Sph_GeneratedRIJ_LDA_eqMnD)
+TEST(MOLOPT_H2O, Sph_GeneratedRIJ_LDA_eqMnD)
 {
     ThisEngineGivesTheMnDRun(PseudizedOnTheGeneratedFit(BasisSet::Gaussian::Angular::Spherical), Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, pseudopotential");
+}
+// A larger molecule, in symmetry blocks.
+TEST(MOLOPT_CH4, GeneratedRIJ_LDA_Imp_eqMnD)
+{
+    RunOptions o=PseudizedOnTheGeneratedFit(BasisSet::Gaussian::Angular::Cartesian);
+    o.imposeSymmetry=true;
+    ThisEngineGivesTheMnDRun(o, Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, pseudopotential", "CH4");
 }
 
 // THE LDA HYBRID (xc.exactExchange; V-HAM-COMPOSE step 3, the mixer term): a K_HF + (1-a) E_x^Slater + E_c^VWN5.  On the exact J, so the

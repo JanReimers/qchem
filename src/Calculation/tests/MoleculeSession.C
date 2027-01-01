@@ -243,7 +243,7 @@ TEST(MoleculeSession, RefusalsAreOutcomesAndAWrongCountThrows)
     // NAME before any point is built or converged.  (PBE was the refused model until GGA stage 5b gave its XC term a force, lane S
     // 2026-11-27; LDA before that, until lane B 2026-11-22.)
     MoleculeSession pes(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit=Hamiltonian::CoulombFit::Delta, .solver=Hamiltonian::CoulombSolver::Analytic},
-                                                                   .imposeSymmetry=true, .molecule={.basis="dzvp"}}), Tight());
+                                                                   .imposeSymmetry=true, .molecule={.basis="dzvp", .engine=BasisSet::Gaussian::Engine::MnD}}), Tight());   // libcint has no point charges
     const std::vector<rvec3_t> R=pes.Reference().R;
     auto F=pes.ConvergeAt(std::nullopt, R, {.forces=true});
     ASSERT_FALSE(F); EXPECT_EQ(F.Error().why, PESFailure::Why::NoGradient);

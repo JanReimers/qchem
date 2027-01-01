@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <cmath>
 #include <functional>
+#include <vector>
 
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;   // GaussianRF named kernels
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization; // Polarization
@@ -173,4 +174,26 @@ TEST(M_PG_Oracle, repulsion3c)
             [](const GaussianRF& c, const GaussianRF& a, const GaussianRF& b,
                const Polarization& pa, const Polarization& pb, const Polarization& pc)
               {return c.Repulsion3C(TestStore(),a,b,pa,pb,pc);});
+}
+
+// The two-centre Coulomb kernel has no section in the reference file.  It is checked through the three-centre one, which has: (a 1|c) with a constant for
+// the second function (an s function whose exponent is next to zero) is (a|c).
+TEST(M_PG_Oracle, repulsion2c_IsTheThreeCentreKernelWithAConstant)
+{
+    const Polarization s(0,0,0);
+    const GaussianRF one(1e-14, rvec3_t(0,0,0), 0);
+    double worst=0.0;
+    for (int la=0;la<=3;la++) for (int lc=0;lc<=3;lc++) for (const rvec3_t& C : {rvec3_t(0,0,0), rvec3_t(0.3,-0.8,1.5)}) for (double alpha : {0.3,4.0})
+    {
+        const GaussianRF a(alpha, rvec3_t(0,0,0), la), c(0.9, C, lc);
+        auto components=[](int l){ std::vector<Polarization> p; for (int x=l;x>=0;x--) for (int y=l-x;y>=0;y--) p.push_back({x,y,l-x-y}); return p; };
+        for (const Polarization& pa : components(la)) for (const Polarization& pc : components(lc))
+        {
+            const double norm=a.GetNormalization(pa)*c.GetNormalization(pc);
+            const double two=norm*a.Repulsion2C(TestStore(),c,pa,pc), three=norm*c.Repulsion3C(TestStore(),a,one,pa,s,pc);
+            worst=std::max(worst, std::fabs(two-three));
+            EXPECT_NEAR(two, three, 1e-10) << "l " << la << "," << lc << " exponent " << alpha;
+        }
+    }
+    std::cout << "[oracle] repulsion2c: worst difference from the three-centre kernel " << worst << std::endl;
 }

@@ -148,7 +148,7 @@ TEST(GeneratedFitPolicy, TheSetupsRefuseWhatHasNoGeneratedFit)
     EXPECT_TRUE(MoleculeSetup::Admit(h2o,spherical)) << "either angular form of the orbitals has one";
     RunOptions o=named; o.generatedFit.lMax=4; o.coulomb.auxBasis="A2_coul";
     EXPECT_NE(refused(o).find("GeneratedCoulombFit"),std::string::npos);
-    o=named; o.molecule.engine=BasisSet::Gaussian::Engine::LibCint;
+    o=named; o.molecule.engine=BasisSet::Gaussian::Engine::MnD;
     EXPECT_TRUE(MoleculeSetup::Admit(h2o,o)) << "either engine makes one";
     o=named; o.coulomb.auxBasis.clear(); o.generatedFit.tau=1e-6; o.coulomb.fit=Hamiltonian::CoulombFit::Delta;
     EXPECT_NE(refused(o),"") << "the delta route has no fit basis";

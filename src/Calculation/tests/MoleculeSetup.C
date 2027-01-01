@@ -688,6 +688,7 @@ TEST(MoleculeSetup, AtAccuracy0AStatedMeshIsTakenAsIsAndAnUnstatedOneIsRefused)
 TEST(MoleculeSetup, AnIntegralGroupTheEngineLacksIsRefusedByNameAndTheEnginesAreReported)
 {
     using enum BasisSet::Gaussian::IntegralGroup;
+    using BasisSet::Gaussian::EngineChoice;
     const RunOptions hf{.model=Model::HF, .seed=ChargeDensity::SeedStrategy::CoreGuess, .molecule={.basis="dzvp", .engine=Engine::LibCint}};
     RunOptions fitted=hf; fitted.coulomb.auxBasis="A2_coul";
     auto refused=[](const RunOptions& o, const std::string& reason)
@@ -698,11 +699,17 @@ TEST(MoleculeSetup, AnIntegralGroupTheEngineLacksIsRefusedByNameAndTheEnginesAre
         EXPECT_NE(r.Error().reason.find(reason), std::string::npos) << r.Error().reason;
     };
     RunOptions pseudized=hf; pseudized.pp="gth-lda-valence"; pseudized.molecule.basis="dzvp_molopt_gth";
-    RunOptions wrong=hf; wrong.molecule.engine={Engine::MnD, {{PointCoulomb,Engine::LibCint}}};
+    RunOptions wrong=hf; wrong.molecule.engine=EngineChoice(Engine::MnD, {{PointCoulomb,Engine::LibCint}});
     refused(wrong, "that engine computes no point-charge Coulomb integrals");
     RunOptions analytic{.model=Model::LDA, .molecule={.basis="dzvp", .engine=Engine::LibCint}};
     analytic.coulomb.fit=Hamiltonian::CoulombFit::Delta; analytic.coulomb.solver=Hamiltonian::CoulombSolver::Analytic;
     refused(analytic, "needs the point-charge Coulomb integrals");
+    refused(analytic, "basis.engine stated");
+    analytic.molecule.engine.reset();   // the default engine has none either: the message says whose choice it was, and the fix
+    refused(analytic, "no basis.engine stated, so the default");
+    refused(analytic, "please state basis.engine MnD");
+    analytic.molecule.engine={kMoleculeDefaultEngine, {{PointCoulomb,Engine::MnD}}};
+    EXPECT_TRUE(MoleculeSetup::Admit(Water(), analytic)) << "our engine for that group alone is enough";
 
     auto engines=[](const std::string& run, const RunOptions& o)
     {
@@ -720,6 +727,50 @@ TEST(MoleculeSetup, AnIntegralGroupTheEngineLacksIsRefusedByNameAndTheEnginesAre
     EXPECT_EQ(engines("IntegralEngines MnD", ours), "McMurchie-Davidson: one-electron, two-centre Coulomb, three-centre, four-centre") << "the groups the run uses, no others";
 
     // Several engines: each with its groups.
-    ours.molecule.engine={Engine::MnD, {{FourCentre,Engine::LibCint}}};
+    ours.molecule.engine=EngineChoice(Engine::MnD, {{FourCentre,Engine::LibCint}});
     EXPECT_EQ(engines("IntegralEngines mixed", ours), "McMurchie-Davidson: one-electron, two-centre Coulomb, three-centre; libcint: four-centre");
+
+    // The row says whether the engine was stated or is the default.
+    auto reason=[](const RunOptions& o)
+    {
+        qchem::report::Begin("IntegralEngines origin");
+        const auto s=MoleculeSetup::Admit(Water(), o);
+        const auto rows=policy::Rows(qchem::report::CurrentRunReport(), "IntegralEngines");
+        qchem::report::End();
+        EXPECT_TRUE(s && rows.size()==1);
+        return rows.empty() ? std::string() : rows.front().at("reason").get<std::string>();
+    };
+    RunOptions unstated=hf; unstated.molecule.engine.reset();
+    EXPECT_TRUE(reason(unstated).starts_with("no basis.engine stated, so the default")) << reason(unstated);
+    EXPECT_TRUE(reason(hf).starts_with("basis.engine stated")) << reason(hf);
+    EXPECT_EQ(engines("IntegralEngines default", unstated), "libcint: one-electron, four-centre");
+}
+
+// ...and so is a contraction longer than an engine takes, before any integral is made.
+TEST(MoleculeSetup, AContractionLongerThanTheEngineTakesIsRefusedAtSetup)
+{
+    const qchem::testsupport::ScratchDir scratch;
+    const std::string file=scratch.File("long.bsd");
+    auto writeBasis=[&file](size_t primitives)
+    {
+        std::ofstream f(file);
+        f << "long\nKIND all-electron\n\n!\nBASIS=\"long\"\n";
+        for (const char* element : {"H", "O"})
+        {
+            f << " " << element << "   0\n S   " << primitives << "  1.00\n";
+            for (size_t i=0;i<primitives;i++) f << "      " << 0.1*std::pow(1.15,double(i)) << "      1.0\n";
+            f << " ****\n";
+        }
+    };
+    const RunOptions o{.model=Model::HF, .seed=ChargeDensity::SeedStrategy::CoreGuess, .molecule={.basis="long", .basisFile=file}};
+    writeBasis(64);
+    { const auto r=MoleculeSetup::Admit(Water(), o); EXPECT_TRUE(r) << (r ? "" : r.Error().reason); }
+    writeBasis(65);
+    const auto r=MoleculeSetup::Admit(Water(), o);
+    ASSERT_FALSE(r);
+    EXPECT_EQ(r.Error().policy, "IntegralEngines");
+    for (const char* part : {"65 primitives", "takes 64", "please state basis.engine MnD"})
+        EXPECT_NE(r.Error().reason.find(part), std::string::npos) << part << " | " << r.Error().reason;
+    RunOptions ours=o; ours.molecule.engine=Engine::MnD;
+    { const auto a=MoleculeSetup::Admit(Water(), ours); EXPECT_TRUE(a) << "our engine has no such limit" << (a ? "" : a.Error().reason); }
 }

@@ -539,7 +539,7 @@ TEST(HamiltonianForces, MissingdE_dRNamesTheTermsWithoutAForce)
     // TheGGAXCForceAndVirialOnAGPWBasis...), so the refusal this gate holds is the ANALYTIC (ij|δ_g) Hartree's: its fitter has no repulsion
     // pullback yet.  It is the ONLY entry on that water run, and it names its term.
     auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA,
-        .coulomb={.fit=Hamiltonian::CoulombFit::Delta, .solver=Hamiltonian::CoulombSolver::Analytic}, .molecule={.basis="dzvp"}})).TakeValue();
+        .coulomb={.fit=Hamiltonian::CoulombFit::Delta, .solver=Hamiltonian::CoulombSolver::Analytic}, .molecule={.basis="dzvp", .engine=BasisSet::Gaussian::Engine::MnD}})).TakeValue();   // libcint has no point charges
     // No SCF: MissingdE_dR reads the built Hamiltonian and basis only (a converged water here cost 160 s on this solver).
     const auto missing=ForceFacadeTests::MissingdE_dR(*c);
     for (const auto& m : missing) std::cout << "[forces] missing: " << m << std::endl;
@@ -1600,11 +1600,11 @@ static void PseudopotentialForcesAreTheFiniteDifference(const RunOptions::Molecu
         EXPECT_LT(norm(sum), 1e-8) << Et[t].label << ": translation invariance";
     }
 }
-TEST(HamiltonianForces, UnderAPseudopotentialEachTermsForceAtFixedDIsItsEnergysFiniteDifference) {PseudopotentialForcesAreTheFiniteDifference({.basis="dzvp"}, {});}
+TEST(HamiltonianForces, OnMnDUnderAPseudopotentialEachTermsForceAtFixedDIsItsEnergysFiniteDifference) {PseudopotentialForcesAreTheFiniteDifference({.basis="dzvp", .engine=BasisSet::Gaussian::Engine::MnD}, {});}
 // The functions' own derivatives on the mesh are still Cartesian only, so the XC term has no force over harmonics.
-TEST(HamiltonianForces, OnLibcintUnderAPseudopotentialEachSphericalTermsForceAtFixedDIsItsEnergysFiniteDifference)
+TEST(HamiltonianForces, UnderAPseudopotentialEachSphericalTermsForceAtFixedDIsItsEnergysFiniteDifference)
 {
-    PseudopotentialForcesAreTheFiniteDifference({.basis="dzvp", .engine=BasisSet::Gaussian::Engine::LibCint, .angular=BasisSet::Gaussian::Angular::Spherical}, {"Exc"});
+    PseudopotentialForcesAreTheFiniteDifference({.basis="dzvp", .angular=BasisSet::Gaussian::Angular::Spherical}, {"Exc"});
 }
 
 static void DunlapForceIsTheFiniteDifference(const Hamiltonian::CoulombRoute& coulomb, const GeneratedFitOptions& generated={})
@@ -2139,10 +2139,10 @@ static void HFForceIsTheFiniteDifference(const RunOptions::Molecule& molecule)
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small (a sign would show)";
     EXPECT_LT(norm(sum), 1e-8) << "translation invariance";
 }
-TEST(HamiltonianForces, TheHFForceIsTheFiniteDifferenceOfTheReconvergedEnergy) {HFForceIsTheFiniteDifference({.basis="dzvp"});}
-TEST(HamiltonianForces, OnLibcintTheSphericalHFForceIsTheFiniteDifferenceOfTheReconvergedEnergy)
+TEST(HamiltonianForces, OnMnDTheHFForceIsTheFiniteDifferenceOfTheReconvergedEnergy) {HFForceIsTheFiniteDifference({.basis="dzvp", .engine=BasisSet::Gaussian::Engine::MnD});}
+TEST(HamiltonianForces, TheSphericalHFForceIsTheFiniteDifferenceOfTheReconvergedEnergy)
 {
-    HFForceIsTheFiniteDifference({.basis="dzvp", .engine=BasisSet::Gaussian::Engine::LibCint, .angular=BasisSet::Gaussian::Angular::Spherical});
+    HFForceIsTheFiniteDifference({.basis="dzvp", .angular=BasisSet::Gaussian::Angular::Spherical});
 }
 
 // ============================================================================================================================
