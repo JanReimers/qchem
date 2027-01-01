@@ -111,7 +111,22 @@ One serial run each, user-mode instructions by function (perf, 2e7 per sample; s
 - Kept at most: MnO 1.9 MB, Si 5.9 MB (the run report's `keptWeightsMB`).  The MnO estimate before coding was 1-2 MB.
 - The three meshes MnO's confirming round and raise build again now compute no weight at all.
 - Angular sets counts only the functions named for them (the NNLS and its set-up); the maker's saving on the whole run is larger, 90e9.
-- Wall times of a confirming pair on a quiet box: not taken yet.
+
+**Wall seconds on a quiet box** (2026-12-31 22:32-22:54, serial, load 1.0-1.4, order alternating; frozen binaries: section 5's code, which landed as
+land195, against both commits of this section, which landed in land199; `pair.sh`, `pair.out`, `maker/`):
+
+| | before | after | ratio |
+|---|---|---|---|
+| Si k222 plain: mesh builds (mean of 3; spread 0.3 / 1.6) | 72.7 | 59.9 | 0.82 |
+| Si k222 plain: whole run (spread 0.7 / 1.6) | 84.9 | 72.0 | 0.85 |
+| MnO k222 imposed: angular sets (1 pair) | 20.7 | 8.3 | 0.40 |
+| MnO k222 imposed: mesh builds | 22.8 | 21.2 | 0.93 |
+| MnO k222 imposed: whole run | 423.4 | 413.0 | 0.98 |
+
+- Energies (all printed digits) and iteration counts equal before and after.
+- **MnO's mesh builds save less than the instruction counts said (213 -> 140), because the box was quiet**: 11 builds, not 14.  On the busy box the pilot
+  released the kept point sets three times to avoid swapping and built those meshes again, and those rebuilds are where its kept weights save most.  So
+  on imposed MnO the single maker is the gain when memory is free, and the kept weights are one when it is short.
 
 ## 6. The free (plain-mesh) oxide
 MnO AFM-II free, Gamma, `decks/MnO_AFM2_free.json` with `mesh {"cellKind":"Becke"}`, serial under perf, target 4e-5 Ha, converged in 19 iterations.
