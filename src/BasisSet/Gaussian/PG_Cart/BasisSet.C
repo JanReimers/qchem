@@ -300,11 +300,14 @@ private:
     std::string itsName;
     FitIntegrals itsIntegrals;
 };
-//! One orbital LMultiplet as a fit generator reads it: its radial function (borrowed) and its l.
-struct OrbitalRadial { const GaussianRF* radial; int l; };
 //! \brief The Coulomb fit set generated from \a orbitals (\c AtomicCholeskyFits), element by element, on \a cl's sites: whole Cartesian LMultiplets,
 //! whatever the angular form of the orbitals, each atom's in order of l.  Writes what it made (`elements` rows) at the report cursor.  THROWS \c FitNotGenerated with the reason.
-std::unique_ptr<EFit_IBS> MakeGeneratedCoulombFit(const IntegralHandles& integrals, const Structure& cl, const std::vector<OrbitalRadial>& orbitals, const AtomicCholeskyRecipe& recipe);
+std::unique_ptr<EFit_IBS> MakeGeneratedCoulombFit(const IntegralHandles& integrals, const Structure& cl, const FunctionList& orbitals, const AtomicCholeskyRecipe& recipe);
+//! \brief The name of the file \a recipe states, empty for a generated Coulomb set.  THROWS, naming \a who, when it does not state exactly one source: a Gaussian
+//! basis has no fit set of its own to take instead.
+std::string RequireOneFitSource(const FitRecipe_CD& recipe, std::string_view who);
+//! The same for a Vxc fit, which can only be read from a file; \a recipe.quad is REQUIRED too.
+std::string RequireOneFitSource(const FitRecipe_Vxc& recipe, std::string_view who);
 
 class BasisSet 
     : public virtual ::qchem::BasisSet::tBasisSet<double>
@@ -318,15 +321,15 @@ public:
     BasisSet(const IntegralHandles& integrals, Reader*, const Structure*);
     virtual void Insert(obs_t* bs);
     //! With \a recipe.generated: the set generated from this basis's OWN orbital functions (after any trim), element by element, on \a cl's sites;
-    //! THROWS \c FitNotGenerated with the reason when that fails.  Writes what it made (`elements` rows) at the report cursor.  Without: the A1
-    //! Coulomb set (Z = 1-54).
+    //! THROWS \c FitNotGenerated with the reason when that fails.  Writes what it made (`elements` rows) at the report cursor.  With \a recipe.fitFile: that
+    //! file's set.  THROWS on a recipe that states neither or both.
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const override;
     virtual void BindTolerances(const GPWTolerances& t) override;   //!< each block that can take them
     virtual void BindImageScreen(const CellGeometry& cell, double tau) override;   //!< each block that can take it
 private:
     IntegralHandles itsIntegrals;   //!< handed on to its blocks and fits, each its own part
     const Orbital_IBS* itsReadBlock=nullptr;   //!< the block the reader built: a generated fit is made from its functions; owned by the base
-    //! The A1 exchange set on \a cl's sites, projecting on \a recipe.quad (REQUIRED).
+    //! The set of \a recipe.fitFile (REQUIRED) on \a cl's sites, projecting on \a recipe.quad (REQUIRED).
     virtual rFIT_SF_ABS* MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
 };
 

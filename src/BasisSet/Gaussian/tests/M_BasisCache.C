@@ -143,7 +143,7 @@ TEST(M_BasisCache, ABlockOfAnotherSetIsRefusedByASetsTables)
     BasisSet::FitQuadrature quad=MakeMeshMaker(mol1)->Make(mesh, qcMesh::NoSymmetry());
     const auto& set1=qchem::BasisSet::RequireDFT(&*bs1, "test");
     const std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(set1.CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, {.quad=&quad}));
-    const std::shared_ptr<const BasisSet::rFIT_CD_ABS> gauss(set1.CreateCDFitBasisSet(&mol1, {}));
+    const std::shared_ptr<const BasisSet::rFIT_CD_ABS> gauss(set1.CreateCDFitBasisSet(&mol1, {.fitFile="A1_coul"}));
     const auto overlap=set1.Overlap3C(delta), repulsion=set1.Repulsion3C(gauss);
     for (const auto* tables : {&overlap, &repulsion})
     {

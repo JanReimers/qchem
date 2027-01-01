@@ -28,7 +28,7 @@ int main()
     water.Insert(Site{1, rvec3_t(0,-1.43, 1.11)});
     const auto orbitals = Orbitals(water), others = Orbitals(water);
     const auto& set = RequireDFT(&*orbitals, "the sample");
-    const std::shared_ptr<const rFIT_CD_ABS> fit(set.CreateCDFitBasisSet(&water, {}));
+    const std::shared_ptr<const rFIT_CD_ABS> fit(set.CreateCDFitBasisSet(&water, {.fitFile="A1_coul"}));
 
     const auto tables = set.Repulsion3C(fit);                                // one table per irrep; copies share them
     const auto& block = FirstBlock(*orbitals);                               // no symmetry imposed, so this is the only block

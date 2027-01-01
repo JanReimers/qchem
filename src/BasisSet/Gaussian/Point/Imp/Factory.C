@@ -20,14 +20,12 @@ static IntegralHandles HandlesOfEngine(Engine engine)
     }
     throw std::invalid_argument("BasisSet::Gaussian: an unknown Engine");
 }
-//! The integrals the sets built below are given.
-static IntegralHandles HandlesFor(const EngineChoice& choice)
+IntegralHandles MakeIntegrals(const EngineChoice& choice)
 {
     IntegralHandles r=HandlesOfEngine(choice.everything);
     for (const auto& [group, engine] : choice.groups) r.Take(group, HandlesOfEngine(engine));
     return r;
 }
-std::map<IntegralGroup,std::string> IntegralsProvided(const EngineChoice& engine) {return HandlesFor(engine).Engines();}
 
     // The registries -- the single place each axis' names live.
     // THE ONE REGISTRATION of a C++ handle: enum -> file stem (the name everywhere else; the file is <stem>.bsd).
@@ -125,27 +123,25 @@ std::map<IntegralGroup,std::string> IntegralsProvided(const EngineChoice& engine
     tBasisSet<double>* Factory(BasisSetData data, const Structure* cl, const EngineChoice& engine, Angular angular,
                                const LMultipletTrim& trim)
     {
-        return FactoryFromFile(BasisName(data)+".bsd", cl, engine, angular, trim);
+        return Factory(data, cl, MakeIntegrals(engine), angular, trim);
+    }
+    tBasisSet<double>* Factory(BasisSetData data, const Structure* cl, const IntegralHandles& integrals, Angular angular, const LMultipletTrim& trim)
+    {
+        return FactoryFromFile(BasisName(data)+".bsd", cl, integrals, angular, trim);
     }
 
     tBasisSet<double>* FactoryFromFile(const std::string& bsdFile, const Structure* cl, const EngineChoice& engine, Angular angular,
                                        const LMultipletTrim& trim)
     {
+        return FactoryFromFile(bsdFile, cl, MakeIntegrals(engine), angular, trim);
+    }
+    tBasisSet<double>* FactoryFromFile(const std::string& bsdFile, const Structure* cl, const IntegralHandles& integrals, Angular angular,
+                                       const LMultipletTrim& trim)
+    {
         Gaussian94Reader file(BasisFile(bsdFile));
         TrimmingReader reader(file, trim);   // pin 22: the vet-stage trim applied AS the file is read
-        const IntegralHandles integrals=HandlesFor(engine);
         if (angular==Angular::Spherical) return new PG_Spherical::BasisSet(integrals, &reader, cl);
         return new PG_Cart::BasisSet(integrals, &reader, cl);
-    }
-
-    int CoulombIntegralLMax(const EngineChoice& engine) {return HandlesFor(engine).MaxCoulombFitL();}
-
-    rFIT_CD_ABS* CoulombFitFromFile(const std::string& bsdFile, const std::string& name, const Structure* cl, const EngineChoice& engine, Angular angular)
-    {
-        Gaussian94Reader reader(BasisFile(bsdFile));
-        const FitIntegrals integrals=HandlesFor(engine).ForFit();
-        if (angular==Angular::Spherical) return new PG_Spherical::EFit_IBS(std::make_shared<BasisCache>(), integrals, &reader, cl, name);
-        return new PG_Cart::EFit_IBS(std::make_shared<BasisCache>(), integrals, &reader, cl, name);   // a fit basis gets its OWN cache (S3a)
     }
 
 }

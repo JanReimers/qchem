@@ -12,6 +12,11 @@ add_library(qcGaussian_BS)
 # The module file set is declared HERE (base dir = this directory) so the Evaluators/ Point/ Lattice/
 # subdirectories can all contribute to it; the first declaration fixes the base directory.
 target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR})
+target_sources(qcGaussian_BS PRIVATE Imp/AtomicCholeskyFit.C)
+target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
+    AtomicCholeskyFit.C   # a Coulomb fit set generated from one element's orbital LMultiplets, on any engine
+)
+target_include_directories(qcGaussian_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_include_directories(qcGaussian_BS PRIVATE 
     ${QCHEM_JSON_INCLUDE}
 )
@@ -36,5 +41,6 @@ add_subdirectory(Evaluators)
 add_subdirectory(PG_Cart)     # the raw Cartesian AO block: the G=1 SEED (untagged; step 3 ruling)
 add_subdirectory(Point)
 add_subdirectory(Lattice)
+add_subdirectory(examples)
 add_subdirectory(tests)
 add_subdirectory(bench)

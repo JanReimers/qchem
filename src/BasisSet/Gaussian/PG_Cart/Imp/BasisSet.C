@@ -6,10 +6,9 @@ module;
 module qchem.BasisSet.Gaussian.PG_Cart;
 import std.compat;
 import qchem.BasisSet.Gaussian.Point.Reader;
-import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;   // the auto fit-basis reader
-import qchem.BasisSet.Gaussian.Point.BasisFiles;           // the auto fit-basis files (path owned by BasisFiles)
-import qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit;   // the generated Coulomb fit set
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
+import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;   // a fit file's reader
+import qchem.BasisSet.Gaussian.Point.BasisFiles;           // where the fit files are
+import qchem.BasisSet.Gaussian.AtomicCholeskyFit;   // the generated Coulomb fit set
 import qchem.PeriodicTable;   // element symbols, for the report and a failure
 import qchem.Reporting;
 import qchem.Structure;
@@ -48,22 +47,6 @@ void BasisSet::Insert(obs_t* bs)
 
 namespace
 {
-// The LMultiplets of \a orbitals centred at \a R, in a basis file's convention: each l divides the radial's raw coefficients by its own
-// primitives' norms (a block of several l on one radial, SP, comes as one entry per l).
-std::vector<ElementLMultiplet> OrbitalLMultipletsAt(const std::vector<OrbitalRadial>& orbitals, const rvec3_t& R)
-{
-    std::vector<ElementLMultiplet> out;
-    for (const auto& [r, l] : orbitals)
-    {
-        const rvec3_t C=r->GetCenter();
-        if (C.x!=R.x || C.y!=R.y || C.z!=R.z) continue;
-        ElementLMultiplet s{l, r->GetExponents(), r->GetCoeffs()};
-        for (size_t i=0;i<s.exponents.size();i++)
-            s.coefficients[i]/=GaussianRF(s.exponents[i], rvec3_t(0,0,0), l).GetNormalization(Polarization(l,0,0));
-        out.push_back(std::move(s));
-    }
-    return out;
-}
 // "5s 4p 3d" and the function count of one atom's set.
 std::pair<std::string,size_t> CountPerL(const std::vector<ElementLMultiplet>& set)
 {
@@ -80,10 +63,9 @@ std::pair<std::string,size_t> CountPerL(const std::vector<ElementLMultiplet>& se
 }
 } //anonymous namespace
 
-std::unique_ptr<EFit_IBS> MakeGeneratedCoulombFit(const IntegralHandles& integrals, const Structure& cl, const std::vector<OrbitalRadial>& orbitals, const AtomicCholeskyRecipe& recipe)
+std::unique_ptr<EFit_IBS> MakeGeneratedCoulombFit(const IntegralHandles& integrals, const Structure& cl, const FunctionList& orbitals, const AtomicCholeskyRecipe& recipe)
 {
-    const int maxL=integrals.MaxCoulombFitL();
-    const AtomicCholeskyFits fits;   // every atom of an element shares one set
+    const AtomicCholeskyFits fits(integrals.twoCentre, integrals.MaxCoulombFitL());   // every atom of an element shares one set
     std::vector<ContractedLMultiplet> placed;
     std::map<int,size_t> atoms;
     for (const Site& site : cl.Sites()) ++atoms[site.Z];
@@ -91,7 +73,7 @@ std::unique_ptr<EFit_IBS> MakeGeneratedCoulombFit(const IntegralHandles& integra
     for (const Site& site : cl.Sites())
     {
         const std::string symbol=thePeriodicTable().GetSymbol(site.Z);
-        const auto made=fits.Get(OrbitalLMultipletsAt(orbitals, site.R), recipe, maxL);
+        const auto made=fits.Get(ElementLMultipletsAt(orbitals, site.R), recipe);
         if (!made) throw FitNotGenerated("no Coulomb fit set could be generated for "+symbol+": "+made.Error());
         // In order of l: the three-centre kernel shares its primitive work between consecutive functions of one l on one exponent list.
         std::vector<ElementLMultiplet> byL=*made.Value();
@@ -110,32 +92,38 @@ std::unique_ptr<EFit_IBS> MakeGeneratedCoulombFit(const IntegralHandles& integra
     return std::make_unique<EFit_IBS>(std::make_shared<BasisCache>(), integrals.ForFit(), placed, "generated");   // a fit basis gets its OWN cache from its factory (S3a)
 }
 
+std::string RequireOneFitSource(const FitRecipe_CD& recipe, std::string_view who)
+{
+    if (recipe.generated.has_value()==!recipe.fitFile.empty())
+        throw std::invalid_argument(std::string(who)+": the recipe names "+(recipe.generated ? "a fit file ("+recipe.fitFile+") and a generated set" : "no Coulomb fit set")
+                                    +".  To fix: state exactly one of FitRecipe_CD::fitFile (a file's stem, \"A2_coul\") and FitRecipe_CD::generated");
+    return recipe.fitFile;
+}
+std::string RequireOneFitSource(const FitRecipe_Vxc& recipe, std::string_view who)
+{
+    if (!recipe.quad)
+        throw std::invalid_argument(std::string(who)+": an Auxiliary Vxc fit projects on the run's quadrature, and none was handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
+    if (recipe.fitFile.empty())
+        throw std::invalid_argument(std::string(who)+": the recipe names no Vxc fit set.  To fix: state FitRecipe_Vxc::fitFile (a file's stem, \"A1_exch\")");
+    return recipe.fitFile;
+}
+
 rFIT_CD_ABS* BasisSet::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const
 {
+    const std::string file=RequireOneFitSource(recipe, "PG_Cart::BasisSet::CreateCDFitBasisSet");
     if (recipe.generated)
     {
         if (!itsReadBlock) throw FitNotGenerated("no Coulomb fit set could be generated: this basis was not read from a basis file");
-        const PGData& pg=*itsReadBlock;
-        std::vector<OrbitalRadial> orbitals;
-        for (const auto& [r, p] : std::views::zip(pg.radials, pg.pols))   // one entry per LMultiplet, not per component
-            if (orbitals.empty() || orbitals.back().radial!=r || orbitals.back().l!=p.GetTotalL()) orbitals.push_back({r, p.GetTotalL()});
-        return MakeGeneratedCoulombFit(itsIntegrals, *cl, orbitals, *recipe.generated).release();
+        return MakeGeneratedCoulombFit(itsIntegrals, *cl, itsReadBlock->Functions(), *recipe.generated).release();
     }
-    // PLACEHOLDER (OpenWork "The Coulomb-fit default is a hidden policy"): reached by TESTS only.  A molecular run's Hartree is delta or exact by
-    // default, and a stated Auxiliary is named in MoleculeSetup (policy CoulombFit) and pre-filled into the run's CoulombFitSlot.
-    // The A1 files support Z=1-54 (H-Te)  A2 version only go up to Zn
-    Gaussian94Reader reader(BasisFile("A1_coul.bsd"));
-    return new EFit_IBS(std::make_shared<BasisCache>(),itsIntegrals.ForFit(),&reader,cl,"A1_coul");   // a fit basis gets its OWN cache from its factory (S3a)
+    Gaussian94Reader reader(BasisFile(file+".bsd"));
+    return new EFit_IBS(std::make_shared<BasisCache>(),itsIntegrals.ForFit(),&reader,cl,file);   // a fit basis gets its OWN cache from its factory (S3a)
 }
 rFIT_SF_ABS* BasisSet::MakeLineageVxcFit(const Structure* cl, const FitRecipe_Vxc& recipe) const
 {
-    const FitQuadrature* quad=recipe.quad;
-    // PLACEHOLDER until G2 (the same OpenWork rows as CreateCDFitBasisSet above): reached by tests and by a deck stating xc.fit
-    // Auxiliary (the default Vxc route is delta).  G2 derives it from the set's own exponents instead.
-    // The A1 files support Z=1-54 (H-Te)  A2 version only go up to Zn
-    if (!quad) throw std::invalid_argument("PG_Cart::BasisSet::CreateVxcFitBasisSet: an Auxiliary Vxc fit projects on the run's quadrature, and none was handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
-    Gaussian94Reader reader(BasisFile("A1_exch.bsd"));
-    return new EFit_IBS(std::make_shared<BasisCache>(),itsIntegrals.ForFit(),&reader,cl,quad->GetMesh(),"A1_exch");
+    const std::string file=RequireOneFitSource(recipe, "PG_Cart::BasisSet::CreateVxcFitBasisSet");
+    Gaussian94Reader reader(BasisFile(file+".bsd"));
+    return new EFit_IBS(std::make_shared<BasisCache>(),itsIntegrals.ForFit(),&reader,cl,recipe.quad->GetMesh(),file);
 }
 
 } //namespace

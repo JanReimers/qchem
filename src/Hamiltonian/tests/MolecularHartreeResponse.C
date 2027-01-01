@@ -64,7 +64,7 @@ struct Rig
         bs.reset(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, &mol,
                                              BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
         block=dynamic_cast<const BasisSet::Orbital_1E_IBS<double>*>((*bs)[0]);
-        fit.reset(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&mol, {}));
+        fit.reset(qchem::BasisSet::RequireDFT(&*bs, "test").CreateCDFitBasisSet(&mol, {.fitFile="A1_coul"}));
     }
     Irrep Ir() const {return bs->GetIrreps(Spin::None)[0];}
     ReadOnly<hmat_t<double>> S() const {return bs->GetOverlap().Of<double>()[SpatialIrrep(block->GetSymt())];}

@@ -11,6 +11,7 @@
 #   - ctest SlowTestsAudit (scripts/audit-slow-tests) fails on a name that matches no test, a name in another tier, a duplicate, or a twin that is not fast.
 ACBN0Occupancy.GPW_Si_k222_Matrix_IsAFunctionOfTheDensity | twin not checked
 AtomOrbitals.PartnersAreOrthonormal | twin not checked
+AtomicCholeskyFit.BothEnginesMakeTheSameSetWhenTight | twin: AtomicCholeskyFit.BothEnginesMakeTheSameSet
 AtomicCholeskyFit.EveryElementsSetIsTheReferences | twin not checked
 AtomicCholeskyFit.TheFactoryMakesTheGeneratorsSetOnEveryAtom | twin: AtomicCholeskyFit.ATrimmedBasisMakesTheFitOfWhatIsLeft
 AtomicCholeskyFit.TheFixedDensityErrorsAreTheReferencesOnWaterPP | twin not checked
