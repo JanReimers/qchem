@@ -302,13 +302,16 @@ User-mode instructions of a whole serial run, from the counts of section 5b (`~/
   direction to direction near an atom, so the store needs a table per cell and a scratch object through the gather's three callers.
 - Not worth its code.  The rescans are three times larger; whether they can be cut with the same bits is not tried.
 
-## 11. For the user's decision: judge the SUM of the two axes' estimates (replayed 2026-12-31 under the tabulated rules; not built)
-Today each axis must meet the target alone, so a settled mesh may be off by up to twice the target.  The rule replayed: the radial axis is read first, the
+## 11. The climb judges the SUM of the two axes' estimates (replayed 2026-12-31 under the tabulated rules; user 2027-01-01, "Yes, build it")
+**Built** as `ClimbRules::Judge::Sum` (`kBeckeJudge`), the Becke climb's rule; the atom's and the density ball's climbs keep theirs.  The built engine
+reproduces all 66 rows of this replay.  A raise made by the sum alone files the policy row `QuadratureMeshErrorSum`.
+
+Before it, each axis had to meet the target alone, so a settled mesh may be off by up to twice the target.  The rule replayed: the radial axis is read first, the
 angular axis must fit in what it leaves, and where only the sum is over, the axis with the larger estimate is raised.
 
 **How.**  The real climb engine with a measurement patch (never committed), on tables of E_xc at one converged D per system and every ladder rung: 22
 systems, one climb each, no second round.  Error = against the finest mesh of the table (molecules 180/65, plain solids and NaF imposed 140/65, MnO
-imposed 140/53).  Files: `~/Code/qchem6-runs/Q2/stageC/leb/` (`Climb.sum.C`, `climbreplay.C`, `sumreplay.py`, `sumhalf.py`, `tab_*.txt`).  Without
+imposed 120/53).  Files: `~/Code/qchem6-runs/Q2/stageC/leb/` (`Climb.sum.C`, `climbreplay.C`, `sumreplay.py`, `sumhalf.py`, `tab_*.txt`).  Without
 the rule the replay stops where the real runs of section 7 did (H2O multipole, O2, free MnO, Si k222).
 
 **At the default target (1e-5 Ha per atom) 18 of 22 settle on the same mesh.**  The rows that move, cost more, or are over target:
@@ -339,3 +342,18 @@ free, NiO k222.
 - The cost is in the climb and the audit; the SCF iterations pay only the final-mesh factor.
 - Points, not seconds.  Imposed MnO at a tenth asked for one rung outside its table, so its cost there is a lower bound.
 - **Not measured:** LiCoO2 k222, UF6, C10H22, the `MeshPilot` geometry test (judged on matrix elements), and how many test anchors would move.
+
+**Which axis to raise** (user 2027-01-01: "We are really doing a 2D search {Nr,L or Nangular} but the cost function is non trivial: 1) error<epsilon and 2)
+minimum N=Nr * Nangular"; and "We don't need a perfect solution here.").  Replayed: raise the axis that removes the most measured error per added ln N,
+or the cheaper one where either alone brings the sum under target, at every raise, beside "the larger estimate".  N/Nmin = the settled mesh over the
+smallest table mesh that meets the target together with every finer one (geometric mean, standard direction counts; known only in hindsight).
+
+| target | over target: before / larger / per cost | N/Nmin: before / larger / per cost | climb points: larger / per cost |
+|---|---|---|---|
+| default | 3 / 2 / 1 | 1.14 / 1.22 / 1.21 | x1.18 / x1.20 |
+| half | 2 / 2 / 2 | 1.20 / 1.27 / 1.27 | x1.08 / x1.05 |
+| a tenth | 4 / 2 / 2 | 1.00 / 1.11 / 1.10 | x1.13 / x1.14 |
+
+A wash, so the simpler rule stands: the larger estimate is raised.  Per cost cures O2 (1.003 x; 140/29 for 100/35, the same size), takes NaF Gamma from 60/35 to 60/29, makes Si k222
+larger (100/41), sends imposed MnO k222 to 120/35, outside its table (not counted as over, error not measured), and moves 7 meshes instead of 4.
+Files: `raisechoice.py`, `raisechoice.patch.py`, `raisechoice.txt` in the same directory.
