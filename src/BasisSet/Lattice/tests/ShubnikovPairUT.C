@@ -13,6 +13,7 @@
 #include <complex>
 #include <algorithm>
 #include <variant>
+import qchem.Symmetry.OperationsOf;
 import qchem.UnitCell;
 import qchem.Lattice_3D;
 import qchem.Lattice_3D.Imposition;                 // CrystalImposition: the two groups it states for a mesh
@@ -227,7 +228,7 @@ TEST(ShubnikovPair, EveryLatticeBlockIsARepresentationAdjointUnderTheTracePairin
     {
         const auto* imp=bs->GetImposition();
         ASSERT_NE(imp, nullptr);
-        const auto ops=f.lat->ShubnikovOps({1,-1});
+        const auto ops=OperationsOf(*f.lat->DetectSymmetry({1,-1}));
         ASSERT_TRUE(imp->PairGroup()) << "a magnetic Γ imposition projects the pair";
         ASSERT_EQ(imp->PairGroup()->size(), ops.size());
         const auto& b=Fixture::BlockOf(*bs);

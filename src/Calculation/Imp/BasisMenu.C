@@ -6,7 +6,7 @@ import qchem.BasisSet.Gaussian.Point.BasisFiles;         // BasisNames, KindOfBa
 import qchem.BasisSet.Gaussian.Point.Factory;            // RegisteredBasis, CartesianOnlyElements
 import qchem.Symmetry.Group;                             // HasLattice, kAdmissionTolerance: is the structure periodic (the route rule)
 import qchem.PeriodicTable;
-import qchem.Symmetry.Molecule.PointGroup;               // DetectPointGroup: the molecule's SALC blocking group
+import qchem.Symmetry.Molecule.AbelianGroup;             // BuildAbelianGroup: the molecule's SALC blocking group
 
 namespace qchem
 {
@@ -107,8 +107,8 @@ std::vector<BasisOffer> MoleculeBasisOffers(const Structure& st, double symmetry
     std::vector<BasisOffer> out;
     std::vector<Symmetry::Molecule::SymPoint> pts;
     st.ForEachSite([&](int Z, const rvec3_t& R, bool){ pts.push_back({Z, R}); });
-    const auto g = Symmetry::Molecule::DetectPointGroup(pts, symmetryTol);
-    const std::string blocks = g.abelian+" when imposed (the abelian subgroup of "+g.symbol+"), else {e}";
+    const std::string blocks = Symmetry::Molecule::BuildAbelianGroup(pts, symmetryTol).table.symbol+" when imposed (the abelian subgroup of "
+                               +Molecule(st).DetectSymmetry(symmetryTol)->PointGroupName()+"), else {e}";
     const std::set<int> elements = ElementsOf(st);
     for (const std::string& name : RegisteredGaussianNames())
         out.push_back(GaussianOffer("molecule", name, elements, blocks));

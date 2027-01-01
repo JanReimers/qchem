@@ -7,7 +7,7 @@
 export module qchem.BasisSet.Gaussian.PG_Cart.Symmetry;
 import std.compat;
 export import qchem.Symmetry.Molecule.OperationRep;   // AoLMultiplet
-export import qchem.Symmetry.Molecule.PointGroup;   // SymPoint
+export import qchem.Symmetry.Molecule.AbelianGroup;   // SymPoint
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import qchem.Structure;
 

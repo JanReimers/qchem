@@ -809,28 +809,29 @@ NB_MODULE(qchem_py, mod)
         const int order = qcb_point_group(species.data(), int(species.size()), pos.data(), tol, sym, 64, ab, 64);
         if (order < 0) throw std::runtime_error(sym);
         nb::dict d; d["symbol"] = std::string(sym); d["abelian"] = std::string(ab); d["order"] = order; return d;
-    }, nb::arg("species"), nb::arg("positions"), nb::arg("tol") = 1e-3,
-       "The DETECTED molecular point group (Symmetry::Molecule::DetectPointGroup): {'symbol' (Schoenflies), 'abelian' "
+    }, nb::arg("species"), nb::arg("positions"), nb::arg("tol") = qcb_default_symmetry_tol(),
+       "The DETECTED molecular point group (Symmetry::StructureSymmetry): {'symbol' (Schoenflies), 'abelian' "
        "(the SCF's blocking subgroup), 'order' (0 for the linear groups)}.  species: one integer label per atom (Z, or Z "
-       "combined with a moment sign to see a magnetic decoration).");
+       "combined with a moment sign to see a magnetic decoration).  tol in bohr: a run's own default, so this is the group a run finds.");
     mod.def("space_group", [](const std::vector<double>& lattice, const std::vector<int>& species,
-                              const std::vector<double>& frac, double tol)
+                              const std::vector<double>& frac, double tol, const std::vector<int>& moments)
     {
+        if (!moments.empty() && moments.size() != species.size()) throw std::invalid_argument("moments must be empty or one per atom");
+        for (int m : moments) if (m < -1 || m > 1) throw std::invalid_argument("a moment is 1, -1 or 0 (its direction along the axis)");
         if (lattice.size() != 9 || frac.size() != 3*species.size())
             throw std::invalid_argument("lattice must be 9 (rows a, b, c) and frac flat 3N");
         check_numbers("lattice", lattice); check_numbers("frac", frac); check_number("tol", tol);
-        constexpr int maxops = 192;
-        std::vector<double> W(9*maxops);
         int symmorphic = 0;
+        char sym[64] = {0};
         char err[errlen] = {0};
-        const int n = qcb_space_group(lattice.data(), species.data(), int(species.size()), frac.data(), tol,
-                                      W.data(), maxops, &symmorphic, err, errlen);
+        const int n = qcb_space_group(lattice.data(), species.data(), int(species.size()), frac.data(),
+                                      moments.empty() ? nullptr : moments.data(), tol, sym, 64, &symmorphic, err, errlen);
         if (n < 0) throw std::runtime_error(err);
-        W.resize(size_t(9*std::min(n, maxops)));
-        nb::dict d; d["order"] = n; d["symmorphic"] = symmorphic == 1; d["W"] = W; return d;
-    }, nb::arg("lattice"), nb::arg("species"), nb::arg("frac"), nb::arg("tol") = 1e-4,
-       "The DETECTED space group (Symmetry::Lattice_3D::SpaceGroup::Detect) of a primitive cell: {'order', 'symmorphic', "
-       "'W' (each op's linear part in lattice coordinates, flat row-major 9 per op)}.");
+        nb::dict d; d["order"] = n; d["symmorphic"] = symmorphic == 1; d["symbol"] = std::string(sym); return d;
+    }, nb::arg("lattice"), nb::arg("species"), nb::arg("frac"), nb::arg("tol") = qcb_default_symmetry_tol(), nb::arg("moments") = std::vector<int>(),
+       "The DETECTED space group (Symmetry::StructureSymmetry) of a cell, tol in bohr (a run's own default): {'order' (a cell that is not primitive "
+       "counts its inner translations), 'symmorphic', 'symbol' (the crystal class, Schoenflies)}.  moments: 1, -1 or 0 per atom; "
+       "the answer is then the group that keeps every moment.");
 
     mod.def("materials", [](const std::string& req)
     {
@@ -841,7 +842,7 @@ NB_MODULE(qchem_py, mod)
         return out;
     }, nb::arg("request"),
        "Crystal files and the materials layers (JSON text in, JSON text out; {\"error\": ...} on a refusal): list | import | "
-       "export | save | cell -- see qcb_api.h qcb_materials (the caller passes the user / workspace library paths).");
+       "importOptions | export | save | cell -- see qcb_api.h qcb_materials (the caller passes the user / workspace library paths).");
 
     mod.def("import_basis", [](const std::string& req)
     {

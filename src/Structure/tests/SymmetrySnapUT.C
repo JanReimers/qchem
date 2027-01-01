@@ -54,12 +54,10 @@ std::vector<rvec3_t> Positions(const UnitCell& c)
 //! max |RᵀR - I| over the cell's Cartesian ops A W A⁻¹: how far its detected group is from a group of rotations.
 double OrthogonalityError(const UnitCell& c, double tol)
 {
-    const Matrix3D<double>& A=c.GetCellMatrix();
-    const Matrix3D<double> Ainv=Invert(A);
     double e=0.0;
-    for (const auto& op : c.DetectSpaceGroup(tol).Ops())
+    for (const Matrix3D<double>& R : c.DetectSymmetry(tol)->Rotations())
     {
-        const Matrix3D<double> R=A*op.W*Ainv, RtR=Transpose(R)*R;
+        const Matrix3D<double> RtR=Transpose(R)*R;
         for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) e=qchem::NanMax(e, std::abs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
     }
     return e;
@@ -78,7 +76,7 @@ TEST(SymmetrySnap, ANearlySymmetricCellAlwaysSnaps)
             {
                 SCOPED_TRACE("atom "+std::to_string(atom)+", moved by "+std::to_string(d*1e6)+"e-6 bohr along ("+std::to_string(dir.x)+","+std::to_string(dir.y)+","+std::to_string(dir.z)+")");
                 const UnitCell near=Displaced(mno, atom, d*(dir/norm(dir)));
-                EXPECT_TRUE(near.DetectSymmetry(near.DetectSpaceGroup(kDefaultSymmetryTol).Ops(), 4.0*kDefaultSymmetryTol)) << "the detected operations move the atoms as a group";
+                EXPECT_TRUE(near.DetectSymmetry(*near.DetectSymmetry(kDefaultSymmetryTol), 4.0*kDefaultSymmetryTol)) << "the detected operations move the atoms as a group";
                 SymmetrySnap s{near, 0, 0.0, 0.0};
                 ASSERT_NO_THROW(s=SnapToSpaceGroup(near, kDefaultSymmetryTol));
                 EXPECT_LT(s.maxAtomMove, 4.0*kDefaultSymmetryTol);
@@ -136,7 +134,7 @@ TEST(SymmetrySnap, ADistortionBelowTheToleranceIsSnappedAway)
     const SymmetrySnap s=SnapToSpaceGroup(bent, kDefaultSymmetryTol);
     EXPECT_EQ(s.order, 48u);
     EXPECT_NEAR(s.maxAtomMove, 0.5e-5, 1e-11);
-    EXPECT_EQ(s.cell.DetectSpaceGroup(1e-10).Order(), 48u) << "snapped exactly: Fd-3m at roundoff tolerance";
+    EXPECT_EQ(s.cell.DetectSymmetry(1e-10)->NumOps(), 48u) << "snapped exactly: Fd-3m at roundoff tolerance";
     const std::vector<rvec3_t> r=Positions(s.cell);
     const rvec3_t bond=r[1]-r[0];
     const double q=10.26/4;

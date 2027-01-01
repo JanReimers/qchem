@@ -1,7 +1,7 @@
 // File: src/Structure/tests/BravaisUT.C  The 14 Bravais lattices (doc/OpenWork.md row BL).
 //
 // Each type's PRIMITIVE cell must carry exactly its lattice system's point symmetry: one atom at the origin
-// and SpaceGroup::Detect must find the holohedry -- 48 cubic, 24 hexagonal, 16 tetragonal, 12 rhombohedral,
+// and StructureSymmetry::Detect must find the holohedry -- 48 cubic, 24 hexagonal, 16 tetragonal, 12 rhombohedral,
 // 8 orthorhombic, 4 monoclinic, 2 triclinic -- and nothing more (a wrong primitive vector lowers the count)
 // or less (a parameter choice that accidentally raises the symmetry is a test defect, hence the ugly numbers).
 // The detector is the oracle: it enumerates integer ops preserving the metric, so a correct cell cannot fail
@@ -11,19 +11,17 @@
 #include <cmath>
 #include <stdexcept>
 
-import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect, AtomSite
+import qchem.Symmetry.StructureSymmetry;
 import qchem.UnitCell;                         // Bravais, LatticeParams, BravaisCellMatrix, BravaisCell, FCCUnitCell
 import qchem.Types;
 
 using namespace qchem;
-namespace SL=qchem::Symmetry::Lattice_3D;
 
 namespace
 {
 size_t Holohedry(Bravais type, const LatticeParams& p)
 {
-    std::vector<SL::AtomSite> one = {{14, rvec3_t(0,0,0)}};
-    return SL::SpaceGroup::Detect(BravaisCellMatrix(type,p), one).Order();
+    return Symmetry::StructureSymmetry::Detect(BravaisCellMatrix(type,p), {14}, {rvec3_t(0,0,0)}, 1e-4)->NumOps();
 }
 double Volume(Bravais type, const LatticeParams& p) { return std::fabs(Determinant(BravaisCellMatrix(type,p))); }
 }
@@ -80,8 +78,7 @@ TEST(Bravais, SuperlatticeRebasingNamesTheMnOCell)
     const Matrix3D<double> hand(a, a/2, a/2,  a/2, a, a/2,  a/2, a/2, a);
     for (int i=0;i<3;i++) for (int j=0;j<3;j++) EXPECT_NEAR(mno.GetCellMatrix()(i,j), hand(i,j), 1e-14) << i << "," << j;
     EXPECT_NEAR(mno.GetCellVolume(), 2*a*a*a/4, 1e-9) << "twice the FCC primitive cell";
-    std::vector<SL::AtomSite> one = {{25, rvec3_t(0,0,0)}};
-    EXPECT_EQ(SL::SpaceGroup::Detect(mno.GetCellMatrix(), one).Order(), 12u) << "the [111]-doubled FCC cell is rhombohedral";
+    EXPECT_EQ(Symmetry::StructureSymmetry::Detect(mno.GetCellMatrix(), {25}, {rvec3_t(0,0,0)}, 1e-4)->NumOps(), 12u) << "the [111]-doubled FCC cell is rhombohedral";
     EXPECT_THROW(BravaisCell(Bravais::CubicF, {.a=a}, Matrix3D<int>(1,1,0, 1,1,0, 0,0,1)), std::invalid_argument);   // singular T
 }
 

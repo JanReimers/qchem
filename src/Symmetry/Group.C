@@ -65,7 +65,8 @@ struct Frame
 //!
 //! The answers are exact within the tolerance: nothing is sampled.
 // How Intersect works: a side that is finite modulo its translations lists its operations and the other filters them; two continuous families meet in a closed
-// table (O(3) about c with O(3) about c' is every operation that fixes the line through both); two lattices meet by whole-number arithmetic.
+// table (O(3) about c with O(3) about c' is every operation that fixes the line through both); two lattices meet by whole-number arithmetic.  D∞h with another continuous
+// family is itself or C∞v when both keep to its axis, and otherwise some of the eight operations that only change signs on three axes.
 //
 // There is NO public generator list (user 2026-11-19: "What do clients do with std::vector<Generator>?  Why not ask Group to do that operation?").  A new client
 // that wants one, or the canonical form below, asks the user first, with its reason.
@@ -100,11 +101,13 @@ protected:
 GroupPtr PointRotationGroup(const rvec3_t& c, const GroupTolerance& tol);
 //! C∞v about the line through \a c along \a n: every orthogonal op fixing the line pointwise.
 GroupPtr LineRotationGroup(const rvec3_t& c, const rvec3_t& n, const GroupTolerance& tol);
+//! D∞h: every orthogonal op that keeps the point \a c in place and the line through it along \a n on itself.  It may exchange the two ends of the line, which C∞v does not.
+GroupPtr SymmetricLineGroup(const rvec3_t& c, const rvec3_t& n, const GroupTolerance& tol);
 //! T(L): the pure lattice translations; \a A's columns are the lattice vectors (a.u.).
 GroupPtr TranslationGroup(const Matrix3D<double>& A, const GroupTolerance& tol);
 //! A finite group from Cartesian ops, CLOSED under composition here (a generating set is enough).  THROWS if the closure does not
-//! stay finite (more than \c kMaxFiniteOrder elements: the ops are not a finite group at this tolerance).
-GroupPtr FiniteGroup(const std::vector<SymOp>& cartesianOps, const GroupTolerance& tol);
+//! stay finite (more than \c kMaxFiniteOrder elements: the ops are not a finite group at this tolerance).  \a name leads the text of \c Describe.
+GroupPtr FiniteGroup(const std::vector<SymOp>& cartesianOps, const GroupTolerance& tol, const std::string& name={});
 //! A molecule's group from its operations about \a origin.  \a name leads the text of \c Describe; a molecule that gives only part of its group says so there, for
 //! example "D2h (abelian subgroup of D6h)".
 GroupPtr FiniteGroup(const std::vector<SymOp>& pointOps, const rvec3_t& origin, const GroupTolerance& tol, const std::string& name={});

@@ -32,7 +32,7 @@ target_include_directories(qcStructure SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # th
 set_property(TARGET qcStructure PROPERTY CXX_STANDARD 23)
 target_compile_definitions(qcStructure PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 target_compile_definitions(qcStructure PRIVATE ${StructureDataPath})
-# qcSymmetry: a structure asks it for its group (Lattice_3D::GetSpaceGroup, DetectSymmetry).  No mesh here: what is built over a
+# qcSymmetry: a structure asks it for its group (DetectSymmetry, MakeSymmetry).  No mesh here: what is built over a
 # structure's atoms is qcMeshFactory's (user ruling 2026-12-30, the four libraries: doc/SymmetryGroupTheory.md C2).
 # qcState (user ruling 2026-12-25): a structure writes itself into a saved state (Structure::Save).
 target_link_libraries(qcStructure PUBLIC qcSymmetry qcMath qcCommon qcState)

@@ -412,6 +412,13 @@ TEST(MoleculeSetup, AMoleculesMeshIsInvariantUnderItsD2hTypeSubgroupAndSaysSo)
     EXPECT_NE(PolicyRows("MeshSymmetry imposed A1", "MeshSymmetry")[0].dump().find("NOT folded"), std::string::npos);
     EXPECT_TRUE(PolicyRows("MeshSymmetry HF", "MeshSymmetry").empty()) << "an all-electron HF run builds no XC mesh";
     EXPECT_FALSE(hf->MakePoint().meshSymmetry.mesh);
+
+    Molecule nh3;   // a group that is not of D2h type: the row names it, and the subgroup that the mesh has
+    nh3.Insert(Site{7, {0,0,0}});
+    for (int i=0;i<3;i++) nh3.Insert(Site{1, {1.77*std::cos(2*M_PI*i/3), 1.77*std::sin(2*M_PI*i/3), 0.72}});
+    { report::Run run("MeshSymmetry NH3"); (void)MoleculeSetup::Resolve(nh3, {.model=Model::LDA, .molecule={.basis="dzvp"}}); }
+    EXPECT_NE(PolicyRows("MeshSymmetry NH3", "MeshSymmetry").at(0).dump().find("C3v (its D2h-type subgroup Cs)"), std::string::npos)
+        << PolicyRows("MeshSymmetry NH3", "MeshSymmetry")[0].dump();
 }
 
 TEST(MoleculeSetup, AMoleculesMeshKeepsTheLabFrameWhereItMustAndSaysWhy)

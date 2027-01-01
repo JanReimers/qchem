@@ -5,12 +5,10 @@ import qchem.Blaze;
 import qchem.Structure;
 import qchem.Matrix3D;
 import qchem.Vector3D;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;
-import qchem.Symmetry.StructureSymmetry;   // which atom each operation takes each atom to
+import qchem.Symmetry.StructureSymmetry;
 
 namespace qchem {
 namespace {
-namespace SL=Symmetry::Lattice_3D;
 using M3=Matrix3D<double>;
 
 M3 Zero3() {double z=0.0; return M3(z);}
@@ -59,10 +57,8 @@ struct ConstraintBlock
 SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
 {
     const Structure& st=cell;
-    const SL::SpaceGroup sg=cell.DetectSpaceGroup(tolLength);
-    std::vector<Symmetry::SymOp> ops=sg.Ops();
-    for (Symmetry::SymOp& op : ops) op.W=Rounded(op.W);   // whole numbers in fact, now to the last bit
-    const M3& A=cell.GetCellMatrix();
+    const Symmetry::StructureSymmetryPtr symmetry=cell.DetectSymmetry(tolLength);
+    const M3 A=cell.GetCellMatrix(), Ai=Invert(A);
 
     std::vector<Site>    sites;
     std::vector<int>     Z;
@@ -72,9 +68,10 @@ SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
 
     // THE METRIC: averaged over the DISTINCT linear parts (a coset's W repeats; the average over the point group is the projector).
     std::vector<M3> P;
-    for (const Symmetry::SymOp& op : ops)
+    for (const M3& R : symmetry->Rotations())
     {
-        if (std::none_of(P.begin(), P.end(), [&](const M3& Q){return MaxAbsDiff(Q, op.W)<0.5;})) P.push_back(op.W);
+        const M3 W=Rounded(Ai*R*A);   // along the lattice vectors, where it is whole numbers
+        if (std::none_of(P.begin(), P.end(), [&](const M3& Q){return MaxAbsDiff(Q, W)<0.5;})) P.push_back(W);
     }
     const M3 M=Transpose(A)*A;
     M3 Mp=Zero3();
@@ -87,7 +84,7 @@ SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
     // The detection matched every site within tolLength (on A); A' differs from A by at most about that again.
     std::vector<rvec3_t> r(N);
     for (size_t i=0;i<N;i++) r[i]=Ap*f[i];
-    const auto found=Symmetry::StructureSymmetry::Detect(Ap, Z, f, ops, 4.0*tolLength);
+    const auto found=symmetry->At(Ap, Z, f, 4.0*tolLength);
     if (!found) throw std::logic_error("SnapToSpaceGroup: the detection and the snap disagree: "+found.Error());
     const Symmetry::SymmetryRelatedAtoms& atoms=**found;
     auto shift=[&](size_t k, size_t i) {const ivec3_t n=atoms.LatticeShift(k,i); return rvec3_t(n.x, n.y, n.z);};
@@ -163,11 +160,11 @@ SymmetrySnap SnapToSpaceGroup(const UnitCell& cell, double tolLength)
 
     // CHECKED: the snapped cell carries the same group at roundoff tolerance.
     const double exactTol=1e-9*std::max(1.0, out.GetMaximumCellEdge());
-    const size_t exactOrder=out.DetectSpaceGroup(exactTol).Order();
-    if (exactOrder!=sg.Order())
+    const size_t exactOrder=out.DetectSymmetry(exactTol)->NumOps();
+    if (exactOrder!=symmetry->NumOps())
         throw std::logic_error("SnapToSpaceGroup: the snapped cell carries a group of order "+std::to_string(exactOrder)
-                               +" at roundoff tolerance, but the cell was snapped onto one of order "+std::to_string(sg.Order()));
-    return SymmetrySnap{out, sg.Order(), maxAtom, maxCell};
+                               +" at roundoff tolerance, but the cell was snapped onto one of order "+std::to_string(symmetry->NumOps()));
+    return SymmetrySnap{out, symmetry->NumOps(), maxAtom, maxCell};
 }
 
 } // namespace qchem

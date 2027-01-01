@@ -43,6 +43,7 @@ import qchem.SolidCalculation;                        // the converged GPW solid
 import qchem.Lattice_3D;
 import qchem.BasisSet.Lattice.BasisSet;                             // the converged H2O the FD-driven polarisability runs on
 import qchem.Symmetry.StructureSymmetry;
+import qchem.Symmetry.OperationsOf;
 import qchem.Response;                                // Reference / frame / probe / LinearResponse
 import qchem.Orbitals;                                // the ground-state density blocks the FD kernel displaces
 import qchem.SCFParams;
@@ -2014,7 +2015,7 @@ CarryOver SiK222BeckeCarryOver(bool impose)
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});
     Lattice_3D lat(cell, ivec3_t(2,2,2));
-    const auto ops=lat.ShubnikovOps({0,0});
+    const auto ops=OperationsOf(*lat.DetectSymmetry());
     if (ops.size()!=48u) throw std::runtime_error("Si: expected the 48 ops of Fd-3m");
     auto mol=std::shared_ptr<const BasisSet::Real_BS>(
         BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell,
@@ -2107,7 +2108,7 @@ TEST(ResponseQStars, SiQ222FoldsIntoThreeStars)
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});
     Lattice_3D lat(cell, ivec3_t(2,2,2));
-    const auto symmetry=lat.SymmetryUnder(lat.ShubnikovOps({0,0}));
+    const auto symmetry=lat.DetectSymmetry();
     auto qs=Symmetry::Lattice_3D::CommensurateShifts(*Symmetry::BlochFactory(ivec3_t(2,2,2), ivec3_t(0,0,0)), ivec3_t(2,2,2));
     ASSERT_TRUE(qs.IsOk());
     const std::vector<Symmetry::Lattice_3D::MeshShift>& q=qs.Value();

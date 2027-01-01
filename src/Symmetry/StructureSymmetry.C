@@ -7,9 +7,13 @@ module;
 //! \brief qchem.Symmetry.StructureSymmetry: the symmetry group of a molecule or a crystal, together with the atoms it moves.
 //! \ingroup qcSymmetry
 //!
-//! The code that chooses a structure's group makes one \c StructureSymmetry, with \c StructureSymmetry::Detect, and hands it on instead of a list of operations.  Other code asks
-//! only the face it needs: \ref SymmetryRelatedAtoms_usage "SymmetryRelatedAtoms" for where the atoms go, \ref SymmetrySymmetricMoves_usage "SymmetricMoves" for the
+//! \c StructureSymmetry::Detect finds every operation that maps the atoms onto themselves, and gives one object that holds them.  The code that chooses a calculation's symmetry
+//! makes it and hands it on.  Other code asks only the face it needs: \ref SymmetryRelatedAtoms_usage "SymmetryRelatedAtoms" for where the atoms go, \ref SymmetrySymmetricMoves_usage "SymmetricMoves" for the
 //! moves that keep the symmetry.  The points of a mesh are related too: \c RelatedPoints sorts them into a \ref SymmetryRelatedPoints_usage "SymmetryRelatedPoints".
+//!
+//! Three of the four kinds of group are infinite.  An operation of a crystal stands for itself and every lattice translation after it.  A linear molecule may turn by any angle
+//! about its axis: the half turn stands for all of them, unless \c WithAxisOrder asks for more, and \c MakeGroup gives the whole group.  An atom has every rotation, and is not
+//! detected at all: see \ref SymmetryGroup_usage "PointRotationGroup".
 //!
 //! A calculation seldom uses the whole group everywhere: a sum over k points allows only the operations that keep the mesh, and the density of one spin only those that keep the
 //! spin.  Each such subgroup is asked of the group and is again a \c StructureSymmetry.
@@ -20,6 +24,7 @@ module;
 export module qchem.Symmetry.StructureSymmetry;
 import std.compat;
 export import qchem.Symmetry.SymOp;
+export import qchem.Symmetry.Group;                     // GroupPtr, GroupTolerance (MakeGroup)
 export import qchem.Symmetry.SymmetryRelatedAtoms;
 export import qchem.Symmetry.SymmetricMoves;
 export import qchem.Symmetry.SymmetryRelatedPoints;     // SymmetryRelatedPoints, PointsMissed
@@ -46,24 +51,60 @@ using StructureSymmetryPtr=std::shared_ptr<const StructureSymmetry>;
 //! \brief A structure's symmetry group with the atoms it moves, for the code that chooses the group.
 //!
 //! It does not give its operations out: it answers what they do.
+//!
+//! \par A structure that is nearly symmetric
+//! An operation is found when it takes every atom to within a tolerance of one of its species.  Near a symmetric geometry some operations pass this test and others do not, and
+//! those that pass need not be a group.  Then the search is repeated with half the tolerance, until they are.  The result is always a group: the higher one when it holds
+//! within the tolerance, else a smaller one.
 class StructureSymmetry : public virtual SymmetryRelatedAtoms, public virtual SymmetricMoves
 {
 public:
     using Detected=Outcome<StructureSymmetryPtr,std::string>;   //!< the symmetry, or the reason why the operations are not one of this structure
+
+    //! \brief Detects the symmetry of a crystal.
+    //!
+    //! A cell that is not primitive has the translations inside it among its operations.  Throws \c std::invalid_argument for a tolerance that is not positive, and when the
+    //! lists differ in length.
+    //! \param A          The lattice vectors, in columns, in bohr.
+    //! \param species    One number per atom.  Only equality counts.
+    //! \param fractional The atoms' positions along the lattice vectors.
+    //! \param tol        In bohr: how far an operation may leave an atom from one of its species.
+    //! \param moments    1 or -1 for an atom whose moment points along or against the common axis, 0 for one without a moment; empty when there are none.  An operation
+    //!                   that takes every moment to an equal one is kept as it is.  One that takes every moment to its opposite is kept with \c SpinAction::Flip.  Any other
+    //!                   is no symmetry of the magnetic crystal.
+    static StructureSymmetryPtr Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional, double tol,
+                                       const std::vector<int>& moments={});
+    //! \brief Detects the symmetry of a molecule: the rotations and reflections about the centre of its atoms.  The positions are Cartesian, in bohr.
+    //!
+    //! A linear molecule comes with the half turn about its axis, C2v or D2h, and so does a single atom, D2h.  Throws \c std::invalid_argument for a molecule without atoms, and
+    //! as above.
+    static StructureSymmetryPtr Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol);
 
     //! \brief Detects how the group \a ops moves the atoms of a crystal.
     //!
     //! The image of an atom is the nearest atom of its species, counting every lattice translation.  It fails, with the reason, when an atom lands farther than \a tol from
     //! that atom, when two atoms land on one, or when \a ops is not a group, its action on the spin included.  Throws \c std::invalid_argument for an empty list,
     //! for a tolerance that is not positive, and when \a species and \a fractional differ in length.
-    //! \param A          The lattice vectors, in columns, in bohr.
-    //! \param species    One number per atom.  Only equality counts.
-    //! \param fractional The atoms' positions along the lattice vectors.
-    //! \param ops        The group, along the lattice vectors.
-    //! \param tol        In bohr.
+    //!
+    //! The atoms are given as above, and \a ops along the lattice vectors.
     static Detected Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional, const std::vector<SymOp>& ops, double tol);
     //! \brief The same for a molecule: the positions (in bohr) and the operations are Cartesian, and there are no lattice translations.
     static Detected Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, const std::vector<SymOp>& ops, double tol);
+
+    //! \brief The Schoenflies symbol of the rotations and reflections: "C2v", "Td", "D∞h".  For a crystal, of its crystal class.
+    //!
+    //! A linear molecule's is that of the whole group, C∞v or D∞h.
+    virtual std::string PointGroupName() const=0;
+    //! \brief The whole group, with every lattice translation of a crystal and every turn about the axis of a linear molecule.
+    //!
+    //! \a tol says when two operations count as equal.  Throws when the operations are not a group to that tolerance, which one smaller than the tolerance of \c Detect can bring
+    //! about in a crystal.
+    virtual GroupPtr MakeGroup(const GroupTolerance& tol) const=0;
+    //! \brief A linear molecule's symmetry with the turns by \f$2\pi/n\f$ about its axis, C_nv or D_nh, in place of the half turn.
+    //!
+    //! A mean over these is the mean over all turns for whatever varies as \f$\cos m\varphi\f$ about the axis with \f$|m|<n\f$.  Throws \c std::logic_error for any other structure,
+    //! and for a subgroup.
+    virtual StructureSymmetryPtr WithAxisOrder(int n) const=0;
 
     //! \brief The same operations on other atoms: the structure after a move or a strain.
     //!
@@ -121,6 +162,11 @@ public:
     //!
     //! An operation that does not map the mesh onto itself is not used.  Throws \c std::logic_error for a molecule.
     virtual Lattice_3D::IBZMesh IrreducibleKPoints(const ivec3_t& N, const rvec3_t& shift) const=0;
+
+protected:
+    //! The operations as \c Detect found or received them.  For \c OperationsOf alone, whose two readers scripts/audit-operations-of names.
+    virtual const std::vector<SymOp>& Operations() const=0;
+    static  const std::vector<SymOp>& OperationsIn(const StructureSymmetry& s) {return s.Operations();}
 };
 
 } //namespace

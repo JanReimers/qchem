@@ -859,6 +859,7 @@ namespace qchem {
         virtual std::shared_ptr<Structure> Clone() const override;
         virtual void Insert (const Site& s);
         virtual size_t GetNumAtoms() const override;
+        Symmetry::StructureSymmetryPtr DetectSymmetry(double tolLength) const;
         virtual Symmetry::GroupPtr MakeSymmetry(const Symmetry::GroupTolerance& tol) const override;
     protected:
         virtual const Site& GetSite(size_t i) const override;

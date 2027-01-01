@@ -34,7 +34,7 @@ export namespace qchem {
 //! Symmetrize a G-space field over the crystal point group (doc/GPWPlan1.md items 3 + 5, IBZ): replace
 //! \f$\tilde\rho(G)\f$ by the star average, in SCATTER form with the non-symmorphic glide phase on the INPUT index
 //! \f[ \tilde\rho_\mathrm{sym}[U m]\mathrel{+}=\tfrac1{|ops|}\,e^{+2\pi i\,m\cdot\tau_{op}}\,\tilde\rho(m), \f]
-//! where \f$U=W^\top\f$ of the direct op \f$\{W|\tau\}\f$ (\c SpaceGroup::Ops) permutes the G-indices exactly (\f$|Um|=|m|\f$, no
+//! where \f$U=W^\top\f$ of the direct op \f$\{W|\tau\}\f$ of a crystal's group permutes the G-indices exactly (\f$|Um|=|m|\f$, no
 //! cutoff leakage).
 //! This reproduces the exact projector \f$\tilde\rho_\mathrm{sym}(G)=\tfrac1{|ops|}\sum_{op}e^{+2\pi i(W^{-\top}G)\cdot\tau}\tilde\rho(W^{-\top}G)\f$
 //! (the FFT convention here is \f$\tilde\rho(G)=\tfrac1\Omega\int\rho\,e^{-iG\cdot r}\f$, matching the structure
@@ -157,7 +157,7 @@ inline ΔG_Map EvaluateSymmetricGMap(const std::vector<ivec3_t>& gs, const std::
 //! the TOTAL \f$\tilde\rho_\uparrow+\tilde\rho_\downarrow\f$ is EVEN under \c Flip and averages with
 //! weight \f$+1\f$ under every op; the MAGNETIZATION \f$\tilde m=\tilde\rho_\uparrow-\tilde\rho_\downarrow\f$
 //! is ODD and picks up the character \f$\chi(op)=-1\f$ on \f$\sigma=\f$\c Flip ops.  Same scatter form
-//! and glide phase as \c SymmetrizeGMap; \a ops are direct, a \c SpaceGroup::ShubnikovOps set.  Unlike
+//! and glide phase as \c SymmetrizeGMap; \a ops are direct, a magnetic (Shubnikov) group.  Unlike
 //! the single-edge raster orbit mean, this scatter accumulates ALL ops, so it IS the exact projector --
 //! components a \c Flip-stabilized index forbids average to zero by themselves, no separate audit.
 //! The recombination \f$\tilde\rho_\sigma=\tfrac12(\tilde\rho_{tot}\pm\tilde m)\f$ is the caller's

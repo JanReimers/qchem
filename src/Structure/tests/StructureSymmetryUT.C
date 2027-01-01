@@ -14,7 +14,7 @@ import qchem.Matrix3D;
 import qchem.Types;
 import qchem.Symmetry.Group;    // Group::Contains, CrystalGroup
 import qchem.Symmetry.Internal.Generator;   // Generator: one operation or a family, to ask a group about
-import qchem.Symmetry.Lattice_3D.SpaceGroup;
+import qchem.Symmetry.OperationsOf;
 import qchem.StructureData;   // the MnO AFM-II cell (the displaced-site gate)
 using namespace qchem;
 using Symmetry::Generator;
@@ -43,9 +43,10 @@ TEST(StructureSymmetry, DiamondIssuesItsSpaceGroup)
     EXPECT_FALSE(G->Contains(Op(-1.0*I3, rvec3_t(0,0,0))))        << "an atom is not an inversion centre in diamond";
     EXPECT_FALSE(G->Contains(Generator::FullRotations(rvec3_t(0,0,0))));
 
-    std::vector<Symmetry::Lattice_3D::AtomSite> sites{{14,{0,0,0}}, {14,{0.25,0.25,0.25}}};
-    const auto detected=Symmetry::CrystalGroup(Symmetry::Lattice_3D::SpaceGroup::Detect(si.GetCellMatrix(), sites, tol.length).Ops(), si.GetCellMatrix(), tol);
-    EXPECT_TRUE(G->Contains(*detected) && detected->Contains(*G)) << "the cell's group IS its detected space group (a primitive cell)";
+    const auto symmetry=si.DetectSymmetry(tol.length);
+    EXPECT_EQ(symmetry->NumOps(), 48u);
+    const Mat& A=si.GetCellMatrix();
+    for (const auto& op : OperationsOf(*symmetry)) EXPECT_TRUE(G->Contains(Op(A*op.W*Invert(A), A*op.tau))) << "the group holds each operation that was detected";
 }
 
 //! A CENTRED cell (bcc in its conventional cube) keeps its centring translation: \c Detect keeps every τ coset per W, and the crystal
@@ -64,7 +65,7 @@ TEST(StructureSymmetry, ACentredCellKeepsItsCentringTranslation)
     EXPECT_TRUE (G->Contains(Op(-1.0*I3, rvec3_t(0,0,0))));
 }
 
-//! Water issues the abelian subgroup of its point group (C2v is abelian, so all of it), about its own frame: the C2 and both mirrors
+//! Water issues its point group, C2v, about its own frame: the C2 and both mirrors
 //! through the molecular axis, no inversion, and no continuous family.
 TEST(StructureSymmetry, WaterIssuesC2v)
 {
@@ -83,12 +84,32 @@ TEST(StructureSymmetry, WaterIssuesC2v)
     EXPECT_NE(G->Describe().find("C2v"), std::string::npos) << G->Describe();
 }
 
-//! A molecule's group NAMES itself as the abelian subgroup it is (user, 2026-11-20): H2 is D∞h, and it issues D2h, said so.
-TEST(StructureSymmetry, AMoleculesGroupSaysItIsTheAbelianSubgroup)
+//! A molecule issues its WHOLE point group.  A linear one has every turn about its line, and D∞h exchanges its ends as well.
+TEST(StructureSymmetry, AMoleculesGroupIsItsWholePointGroup)
 {
     Molecule h2; h2.Insert(Site{1, {0,0,0}}); h2.Insert(Site{1, {0,0,1.4}});
-    const std::string d=h2.MakeSymmetry(tol)->Describe();
-    EXPECT_NE(d.find("D2h (abelian subgroup of D∞h)"), std::string::npos) << d;
+    const auto G=h2.MakeSymmetry(tol);
+    EXPECT_NE(G->Describe().find("D∞h"), std::string::npos) << G->Describe();
+    EXPECT_TRUE (G->Contains(Generator::AxialRotations(rvec3_t(0,0,0.7), rvec3_t(0,0,1))));
+    EXPECT_FALSE(G->Contains(Generator::AxialRotations(rvec3_t(0,0,0.7), rvec3_t(1,0,0))));
+    EXPECT_TRUE (G->Contains(Op(-1.0*I3, rvec3_t(0,0,1.4)))) << "the inversion about the middle of the bond";
+    EXPECT_EQ(h2.DetectSymmetry(tol.length)->PointGroupName(), "D∞h");
+
+    Molecule hf; hf.Insert(Site{1, {0,0,0}}); hf.Insert(Site{9, {0,0,1.7}});
+    const auto H=hf.MakeSymmetry(tol);
+    EXPECT_TRUE (H->Contains(Generator::AxialRotations(rvec3_t(0,0,0), rvec3_t(0,0,1))));
+    EXPECT_FALSE(H->Contains(Op(-1.0*I3, rvec3_t(0,0,1.7))));
+    EXPECT_TRUE (G->Contains(*Symmetry::LineRotationGroup(rvec3_t(0,0,0), rvec3_t(0,0,1), tol)));
+
+    Molecule nh3;   // three-fold: the largest abelian subgroup is Cs, two operations of six
+    nh3.Insert(Site{7, {0,0,0}});
+    for (int i=0;i<3;i++) nh3.Insert(Site{1, {1.77*std::cos(2*M_PI*i/3), 1.77*std::sin(2*M_PI*i/3), 0.72}});
+    const Mat C3(-0.5,-0.5*std::sqrt(3.0),0, 0.5*std::sqrt(3.0),-0.5,0, 0,0,1);
+    EXPECT_TRUE(nh3.MakeSymmetry(tol)->Contains(Op(C3, rvec3_t(0,0,0))));
+    EXPECT_EQ(nh3.DetectSymmetry(tol.length)->NumOps(), 6u);
+    nh3.Insert(Site{1, {0.01,0.0,-1.9}});   // a fourth hydrogen, a little off the axis
+    EXPECT_EQ(nh3.DetectSymmetry(0.05)->NumOps(), 6u);
+    EXPECT_EQ(nh3.DetectSymmetry(1e-4)->NumOps(), 2u) << "the mirror through it is left";
 }
 
 //! An atom issues O(3) about ITS site, not about any other point.

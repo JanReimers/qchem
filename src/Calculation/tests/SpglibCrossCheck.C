@@ -1,5 +1,5 @@
 // File: SpglibCrossCheck.C  Our own space-group detection against spglib's, on every shipped material (the user ruling 2026-12-11 that
-// made spglib a dependency for the HPKOT band path, and the controller's gate: "our SpaceGroup::Detect agrees with spglib's number").
+// made spglib a dependency for the HPKOT band path, and the controller's gate: "our detection agrees with spglib's number").
 //
 // Both identifiers sit behind the CrystalIdentifier face (the user's shape, 2026-12-11), and their OVERLAP is the operations {W|tau}: the
 // same SET at one tolerance -- W exactly, tau modulo the lattice -- as an integral engine is compared with libcint.  (A supercell or a centred
@@ -9,7 +9,6 @@
 #include <vector>
 import qchem.Materials;
 import qchem.UnitCell;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.Symmetry.Lattice_3D.CrystalIdentifier;
 import qchem.Types;
 

@@ -19,13 +19,12 @@
 #include <vector>
 import qchem.WyckoffMap;
 import qchem.Symmetry.StructureSymmetry;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.Types;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
-using Symmetry::Lattice_3D::SpaceGroup;
-using Symmetry::Lattice_3D::AtomSite;
+using Symmetry::StructureSymmetry;
+using Symmetry::StructureSymmetryPtr;
 
 namespace
 {
@@ -134,24 +133,28 @@ std::vector<rvec3_t> RutileFrac(double u)
 const std::vector<int> RutileZ={22,22,8,8,8,8};
 std::vector<rvec3_t> Cartesian(const rmat3_t& A, const std::vector<rvec3_t>& f) {std::vector<rvec3_t> R; for (const auto& x : f) R.push_back(A*x); return R;}
 
-SpaceGroup Detect(const rmat3_t& A, const std::vector<rvec3_t>& R, const std::vector<int>& Z)
+std::vector<rvec3_t> Fractional(const rmat3_t& A, const std::vector<rvec3_t>& R)
 {
     const rmat3_t Ainv=Invert(A);
-    std::vector<AtomSite> basis;
-    for (size_t a=0;a<R.size();++a) basis.push_back({Z[a], Ainv*R[a]});
-    return SpaceGroup::Detect(A, basis);
+    std::vector<rvec3_t> f;
+    for (const rvec3_t& r : R) f.push_back(Ainv*r);
+    return f;
 }
+StructureSymmetryPtr Detect(const rmat3_t& A, const std::vector<rvec3_t>& R, const std::vector<int>& Z) {return StructureSymmetry::Detect(A, Z, Fractional(A, R), 1e-4);}
 //! How \a ops moves the atoms of \a g.  THROWS when it is not their group to 1e-6 bohr.
 Symmetry::StructureSymmetryPtr Under(const PESGeometry& g, const std::vector<Symmetry::SymOp>& ops)
 {
-    const rmat3_t Ainv=Invert(*g.cell);
-    std::vector<rvec3_t> f;
-    for (const rvec3_t& r : g.R) f.push_back(Ainv*r);
-    auto found=Symmetry::StructureSymmetry::Detect(*g.cell, g.Z, f, ops, 1e-6);
+    auto found=StructureSymmetry::Detect(*g.cell, g.Z, Fractional(*g.cell, g.R), ops, 1e-6);
     if (!found) throw std::invalid_argument(found.Error());
     return found.TakeValue();
 }
-Symmetry::StructureSymmetryPtr Under(const PESGeometry& g, const SpaceGroup& G) {return Under(g, G.Ops());}
+//! The same for the group \a G of another geometry.
+StructureSymmetryPtr Under(const PESGeometry& g, const StructureSymmetryPtr& G)
+{
+    auto found=G->At(*g.cell, g.Z, Fractional(*g.cell, g.R), 1e-6);
+    if (!found) throw std::invalid_argument(found.Error());
+    return found.TakeValue();
+}
 
 //! Golden-section minimum of a 1-d function on [lo, hi] (the independent route: it never touches the map).
 double GoldenMin(const std::function<double(double)>& E, double lo, double hi, double tol=1e-10)
@@ -202,9 +205,9 @@ TEST_P(WyckoffMapBoth, RutileHasOneFreeParameterAndTheOptimizerFindsItsMinimum)
 {
     const auto R0=Cartesian(RutileA, RutileFrac(0.28));
     PeriodicPairSurface S(RutileA, R0, RutileZ, IonPair, ivec3_t(4,4,6));
-    const SpaceGroup G=Detect(RutileA, R0, RutileZ);
-    ASSERT_EQ(G.Order(), 16u) << "P4₂/mnm";
-    ASSERT_FALSE(G.isSymmorphic());
+    const StructureSymmetryPtr G=Detect(RutileA, R0, RutileZ);
+    ASSERT_EQ(G->NumOps(), 16u) << "P4₂/mnm";
+    ASSERT_EQ(G->WithoutTranslation()->NumOps(), 8u) << "the four-fold turns are screws";
     const WyckoffMap map(S.Reference(), Under(S.Reference(), G));
     EXPECT_EQ(map.Dimension(), 1u) << "Ti 2a has no free parameter, O 4f has u";
     EXPECT_EQ(map.HeldModes(), 0u) << "P4₂/mnm is not polar";
@@ -224,7 +227,7 @@ TEST_P(WyckoffMapBoth, RutileHasOneFreeParameterAndTheOptimizerFindsItsMinimum)
     ASSERT_GT(S.visited.size(), 2u);
     for (const auto& R : S.visited)
     {
-        EXPECT_EQ(Detect(RutileA, R, RutileZ).Order(), 16u) << "every visited geometry keeps the whole group";
+        EXPECT_EQ(Detect(RutileA, R, RutileZ)->NumOps(), 16u) << "every visited geometry keeps the whole group";
         EXPECT_NEAR(R[0].x, 0.0, 1e-13) << "Ti 2a never moves";
     }
 }
@@ -243,7 +246,7 @@ TEST_P(WyckoffMapBoth, AsymmetricForceNoiseNeverLeavesTheGroup)
         PESGeometry g{RutileA, R, RutileZ};
         const WyckoffMap at(g, Under(g, Detect(RutileA, R0, RutileZ)));   // Under THROWS if R is off the group by more than 1e-6 bohr
         EXPECT_LT(at.Asymmetry(at.Start()), 1e-12);
-        EXPECT_EQ(Detect(RutileA, R, RutileZ).Order(), 16u);
+        EXPECT_EQ(Detect(RutileA, R, RutileZ)->NumOps(), 16u);
     }
     for (const auto& h : out->history) EXPECT_GE(h.maxGradient, 0.0);
 }
@@ -257,8 +260,8 @@ TEST_P(WyckoffMapBoth, WurtziteIsPolarAndItsFloatingOriginIsHeld)
     const std::vector<int> Z={30,30,8,8};
     const auto R0=Cartesian(A, frac(0.0, u0));
     PeriodicPairSurface S(A, R0, Z, IonPair, ivec3_t(6,6,4));
-    const SpaceGroup G=Detect(A, R0, Z);
-    ASSERT_EQ(G.Order(), 12u) << "P6₃mc";
+    const StructureSymmetryPtr G=Detect(A, R0, Z);
+    ASSERT_EQ(G->NumOps(), 12u) << "P6₃mc";
     const WyckoffMap map(S.Reference(), Under(S.Reference(), G));
     EXPECT_EQ(map.Dimension(), 2u) << "Zn 2b z and O 2b z";
     EXPECT_EQ(map.HeldModes(), 1u) << "the c axis is polar: the common z shift is a zero mode";
@@ -274,7 +277,7 @@ TEST_P(WyckoffMapBoth, WurtziteIsPolarAndItsFloatingOriginIsHeld)
     double z0=0, z1=0;
     for (size_t k=0;k<4;++k) {z0+=R0[k].z; z1+=out->geometry.R[k].z;}
     EXPECT_NEAR(z1, z0, 1e-10);
-    for (const auto& R : S.visited) EXPECT_EQ(Detect(A, R, Z).Order(), 12u);
+    for (const auto& R : S.visited) EXPECT_EQ(Detect(A, R, Z)->NumOps(), 12u);
 }
 
 TEST(WyckoffMap, P1HasThreeNParametersAndHoldsTheTranslations)
@@ -293,7 +296,7 @@ TEST(WyckoffMap, P1HasThreeNParametersAndHoldsTheTranslations)
 TEST(WyckoffMap, Refusals)
 {
     const auto R0=Cartesian(RutileA, RutileFrac(0.3));
-    const SpaceGroup G=Detect(RutileA, R0, RutileZ);
+    const StructureSymmetryPtr G=Detect(RutileA, R0, RutileZ);
     const auto moves=Under(PESGeometry{RutileA, R0, RutileZ}, G);
     EXPECT_THROW(WyckoffMap(PESGeometry{std::nullopt, R0, RutileZ}, moves), std::invalid_argument) << "no cell: a molecule maps Cartesian";
     EXPECT_THROW(WyckoffMap(PESGeometry{RutileA, R0, RutileZ}, nullptr), std::invalid_argument);
@@ -430,11 +433,10 @@ TEST(CellWyckoffMap, TheFreeStrainsAreTheGroups)
         {"rocksalt", fcc, {rvec3_t(0,0,0), fcc*rvec3_t(0.5,0.5,0.5)}, {11,17}, 1, 0}};
     for (const auto& c : cases)
     {
-        const SpaceGroup G=Detect(c.A, c.R, c.Z);
+        const StructureSymmetryPtr G=Detect(c.A, c.R, c.Z);
         const CellWyckoffMap map(PESGeometry{c.A, c.R, c.Z}, Under(PESGeometry{c.A, c.R, c.Z}, G));
         EXPECT_EQ(map.CellDimension(), c.cellDim) << c.name;
         EXPECT_EQ(map.InternalDimension(), c.intDim) << c.name;
-        const rmat3_t Ainv=Invert(c.A);
         const auto& E=map.StrainBasis();
         for (size_t k=0;k<E.size();++k)
         {
@@ -444,16 +446,16 @@ TEST(CellWyckoffMap, TheFreeStrainsAreTheGroups)
                 EXPECT_NEAR(f, k==l ? 1.0 : 0.0, 1e-12) << c.name << ": Frobenius-orthonormal";
             }
             for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) EXPECT_NEAR(E[k](i,j), E[k](j,i), 1e-14) << c.name << ": symmetric";
-            for (const auto& op : G.Ops())
+            for (const rmat3_t& C : G->Rotations())
             {
-                const rmat3_t C=c.A*op.W*Ainv, D=C*E[k]*Transpose(C);
+                const rmat3_t D=C*E[k]*Transpose(C);
                 for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) EXPECT_NEAR(D(i,j), E[k](i,j), 1e-12) << c.name << ": invariant";
             }
         }
         // Every free strain keeps every op: the strained crystal re-detects the whole group.
         rvec_t q=map.Start(); for (size_t k=0;k<map.CellDimension();++k) q[map.InternalDimension()+k]+=0.3*(k+1);
         const PESGeometry g=map.At(q);
-        EXPECT_EQ(Detect(*g.cell, g.R, g.Z).Order(), G.Order()) << c.name;
+        EXPECT_EQ(Detect(*g.cell, g.R, g.Z)->NumOps(), G->NumOps()) << c.name;
     }
     const PESGeometry rutile{RutileA, Cartesian(RutileA, RutileFrac(0.3)), RutileZ};
     const CellWyckoffMap p1(rutile, Under(rutile, P1()));
@@ -513,7 +515,7 @@ TEST_P(CellWyckoffMapBoth, RutileRelaxesACAndUToTheDirectMinimum)
 {
     const auto R0=Cartesian(CellRutileA, RutileFrac(0.28));
     PeriodicPairSurface S(CellRutileA, R0, RutileZ, CellIonPair, kCutoff);
-    const SpaceGroup G=Detect(CellRutileA, R0, RutileZ);
+    const StructureSymmetryPtr G=Detect(CellRutileA, R0, RutileZ);
     const CellWyckoffMap map(S.Reference(), Under(S.Reference(), G));
     ASSERT_EQ(map.Dimension(), 3u) << "u, and the strains a and c";
 
@@ -536,7 +538,7 @@ TEST_P(CellWyckoffMapBoth, RutileRelaxesACAndUToTheDirectMinimum)
     for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) EXPECT_LT(std::fabs(sigma(i,j)), 1e-9) << "σ_" << i << j << " at the minimum";
     EXPECT_LT(out->Steps(), 40u);
     ASSERT_EQ(S.visited.size(), S.visitedCells.size());
-    for (size_t v=0;v<S.visited.size();++v) EXPECT_EQ(Detect(S.visitedCells[v], S.visited[v], RutileZ).Order(), 16u) << "visited cell " << v;
+    for (size_t v=0;v<S.visited.size();++v) EXPECT_EQ(Detect(S.visitedCells[v], S.visited[v], RutileZ)->NumOps(), 16u) << "visited cell " << v;
 }
 
 TEST_P(CellWyckoffMapBoth, WurtziteRelaxesACAndUWithItsOriginHeld)
@@ -562,7 +564,7 @@ TEST_P(CellWyckoffMapBoth, WurtziteRelaxesACAndUWithItsOriginHeld)
     double z0=0, z1=0;
     for (size_t k=0;k<4;++k) {z0+=(Invert(A0)*R0[k]).z; z1+=(Ainv*out->geometry.R[k]).z;}
     EXPECT_NEAR(z1, z0, 1e-10);
-    for (size_t v=0;v<S.visited.size();++v) EXPECT_EQ(Detect(S.visitedCells[v], S.visited[v], WurtziteZ).Order(), 12u);
+    for (size_t v=0;v<S.visited.size();++v) EXPECT_EQ(Detect(S.visitedCells[v], S.visited[v], WurtziteZ)->NumOps(), 12u);
 }
 
 TEST_P(CellWyckoffMapBoth, ATriclinicStartFindsTheRutileMinimumThroughAllSixStrains)
@@ -590,7 +592,7 @@ TEST_P(CellWyckoffMapBoth, ATriclinicStartFindsTheRutileMinimumThroughAllSixStra
     EXPECT_NEAR(Length(A, 2), x[1], 1e-4);
     const rmat3_t sigma=S.Stress(A, out->geometry.R);
     for (size_t i=0;i<3;++i) for (size_t j=0;j<3;++j) EXPECT_LT(std::fabs(sigma(i,j)), 1e-8) << "σ_" << i << j;
-    EXPECT_EQ(Detect(A, out->geometry.R, RutileZ).Order(), 16u) << "the group comes back by itself";
+    EXPECT_EQ(Detect(A, out->geometry.R, RutileZ)->NumOps(), 16u) << "the group comes back by itself";
 }
 
 INSTANTIATE_TEST_SUITE_P(CellWyckoffMap, CellWyckoffMapBoth, ::testing::Values(Algo::BFGS_RFO, Algo::L_BFGS),

@@ -7,7 +7,6 @@ import std.compat;
 
 import qchem.Blaze; //for op!= on blaze iterators (range-for over rvec3vec_t)
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
-import qchem.Symmetry.StructureSymmetry;   // SiteRotations, SymmetryUnder
 import qchem.Symmetry.Group;               // kExactTolerance: where a search for a group ends
 
 namespace qchem {
@@ -46,54 +45,26 @@ std::shared_ptr<const Structure> Lattice_3D::GetStructure() const
     return std::make_shared<UnitCell>(itsUnitCell); // deep-copies the atom basis (Cartesian a.u.)
 }
 
-const Symmetry::Lattice_3D::SpaceGroup& Lattice_3D::GetSpaceGroup(std::optional<double> tolLength) const
+Symmetry::StructureSymmetryPtr Lattice_3D::DetectSymmetry(const std::vector<int>& moments, std::optional<double> tolLength) const
 {
-    namespace SL = Symmetry::Lattice_3D;
     const double tol=tolLength.value_or(itsSymmetryTol);
-    std::shared_ptr<const SL::SpaceGroup>& sg = itsSpaceGroups[tol];   // keyed by the EXACT tolerance asked
-    if (!sg) sg = std::make_shared<const SL::SpaceGroup>(itsUnitCell.DetectSpaceGroup(tol));
-    return *sg;
+    const bool magnetic=std::ranges::any_of(moments, [](int m) {return m!=0;});
+    Symmetry::StructureSymmetryPtr& symmetry=itsSymmetries[{tol, magnetic ? moments : std::vector<int>()}];
+    if (!symmetry) symmetry=itsUnitCell.DetectSymmetry(tol, moments);
+    return symmetry;
 }
 
-std::vector<Symmetry::SymOp> Lattice_3D::ShubnikovOps(const std::vector<int>& spins,
-                                                                  std::optional<double> tolLength) const
+Symmetry::StructureSymmetryPtr Lattice_3D::WithoutSymmetry() const
 {
-    const double tol=tolLength.value_or(itsSymmetryTol);
-    assert(spins.size()==itsUnitCell.GetNumAtoms() && "ShubnikovOps: one collinear label per atom, in atom order");
-    // The operations of the space group that keep every moment, or reverse them all.  Picked from the closed space group they are a group themselves; a search of their own,
-    // each operation within the tolerance by itself, gave a list that was none when an atom was a little off its symmetric place.
-    const std::vector<Symmetry::SymOp>& spatial=GetSpaceGroup(tol).Ops();
-    const Symmetry::StructureSymmetryPtr moves=SymmetryUnder(spatial, tol);
-    std::vector<Symmetry::SymOp> ops;
-    for (size_t k=0; k<spatial.size(); k++)
-    {
-        bool keeps=true, reverses=true;
-        for (size_t a=0; a<spins.size(); a++)
-        {
-            const int there=spins[moves->ImageOf(k,a)];
-            keeps    = keeps    && there== spins[a];
-            reverses = reverses && there==-spins[a];
-        }
-        if (keeps || reverses) ops.push_back({spatial[k].W, spatial[k].tau, keeps ? Symmetry::SpinAction::None : Symmetry::SpinAction::Flip});   // no moments: every one keeps them
-    }
-    return ops;
+    auto identity=DetectSymmetry()->WithoutTranslation()->Only({Matrix3D<double>()});   // a cell that is not primitive has the identity with translations too
+    if (!identity) throw std::logic_error("Lattice_3D::WithoutSymmetry: "+identity.Error());
+    return identity.TakeValue();
 }
 
 std::vector<rmat3_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<int>& spins, std::optional<double> tolLength) const
 {
-    const double tol=tolLength.value_or(itsSymmetryTol);
-    const Structure& st = itsUnitCell;
-    assert(atom<st.GetNumAtoms() && "SiteRotations: atom index outside the cell");
-    std::vector<int> sp = spins.empty() ? std::vector<int>(st.GetNumAtoms(),0) : spins;
-    return SymmetryUnder(ShubnikovOps(sp, tol), tol)->SpinPreserving()->RotationsAbout(atom);
-}
-
-Symmetry::StructureSymmetryPtr Lattice_3D::SymmetryUnder(const std::vector<Symmetry::SymOp>& ops, std::optional<double> tolLength) const
-{
-    // The detection placed every atom within tol of an atom of its species along each lattice vector: at most 3 tol in bohr.
-    auto found=itsUnitCell.DetectSymmetry(ops, 4.0*tolLength.value_or(itsSymmetryTol));
-    if (!found) throw std::logic_error("Lattice_3D::SymmetryUnder: the operations are not this lattice's: "+found.Error());
-    return found.TakeValue();
+    assert(atom<itsUnitCell.GetNumAtoms() && "SiteRotations: atom index outside the cell");
+    return DetectSymmetry(spins, tolLength)->SpinPreserving()->RotationsAbout(atom);
 }
 
 namespace

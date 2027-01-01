@@ -2,7 +2,7 @@
 // basis factory's DetectPointOps (V-BS-SYMMETRY S1).
 module qchem.Lattice_3D.Imposition;
 import std.compat;
-import qchem.Symmetry.Lattice_3D.SpaceGroup;   // the detected operations
+import qchem.Symmetry.OperationsOf;            // the list the stream fold still takes
 import qchem.Reporting;                        // the decision reports itself
 
 namespace qchem
@@ -11,19 +11,6 @@ namespace qchem
 namespace
 {
 bool IsMagnetic(const std::vector<int>& siteSpins) {return std::ranges::any_of(siteSpins, [](int s){return s!=0;});}
-
-//! What the lattice detects: the space group, or with moments the magnetic (Shubnikov) one.
-std::vector<Symmetry::SymOp> DetectedOps(const Lattice_3D& lat, const std::vector<int>& siteSpins)
-{
-    return IsMagnetic(siteSpins) ? lat.ShubnikovOps(siteSpins) : lat.GetSpaceGroup().Ops();
-}
-
-//! The operations of \a ops that \a group has, in their order: for the reader that still takes a list (the stream fold).
-std::vector<Symmetry::SymOp> InGroup(std::vector<Symmetry::SymOp> ops, const Symmetry::StructureSymmetry& group)
-{
-    std::erase_if(ops, [&](const Symmetry::SymOp& op){ return !group.Contains(op); });
-    return ops;
-}
 
 void ReportOffMesh(const ivec3_t& N, const rvec3_t& kShift, const char* group, size_t detected, size_t kept)
 {
@@ -40,7 +27,7 @@ void ReportOffMesh(const ivec3_t& N, const rvec3_t& kShift, const char* group, s
 
 std::string WhyNotSubgroupOf(const Lattice_3D& lat, const std::vector<Matrix3D<double>>& W, const std::vector<int>& siteSpins)
 {
-    const auto stated=lat.SymmetryUnder(DetectedOps(lat, siteSpins))->Only(W);
+    const auto stated=lat.DetectSymmetry(siteSpins)->Only(W);
     return stated ? std::string() : stated.Error();
 }
 
@@ -51,7 +38,7 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
     if (!imp.Imposes())
     {
         // KAxisPlan ruling 1 (user, 2026-10-27): a free run gets symmetric NUMERICS, not a symmetric answer.
-        if (o.freeMeshInvariant) imp.meshGroup=lat.SymmetryUnder(lat.GetSpaceGroup().Ops());
+        if (o.freeMeshInvariant) imp.meshGroup=lat.DetectSymmetry();
         // The decision reports itself one level into the caller's `symmetry` scope (D-REPORT-TREE-REVIEW D2: a free run left it `{}`).
         report::Set("imposed", "none (a free run)");
         report::Set("meshInvariantOps", imp.meshGroup ? imp.meshGroup->NumOps() : size_t(0));
@@ -60,8 +47,7 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
     // EVERY GROUP BELOW IS A SUBGROUP OF THE ONE ABOVE IT, each checked to be a group where it is made (qchem.Symmetry.StructureSymmetry): a star-average is a PROJECTOR only
     // over a group, and nothing checked that until a Si 2x2x2 supercell diverged from its first Fock on a set with 864 of 2304 products outside it (2026-09-07).
     const bool magnetic=IsMagnetic(o.siteSpins);
-    const std::vector<Symmetry::SymOp> detectedOps=DetectedOps(lat, o.siteSpins);
-    const Symmetry::StructureSymmetryPtr detected=lat.SymmetryUnder(detectedOps);
+    const Symmetry::StructureSymmetryPtr detected=lat.DetectSymmetry(o.siteSpins);
 
     // A STATED SUBGROUP (user ruling 2026-12-17): the detected ops whose W it lists, and no others -- the density, the fold and the mesh all see the subgroup only, so levels
     // the whole group would hold degenerate may split.  With moments its spin-flip ops leave too: a stated subgroup is spatial.
@@ -96,7 +82,7 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
     imp.kFold=(magnetic ? perChannel : stated)->WithoutTranslation();
 
     imp.meshGroup=imp.averagedGroup=imposed;
-    imp.directDensity=InGroup(detectedOps, *perChannel);
+    imp.directDensity=OperationsOf(*perChannel);
     if (magnetic)
     {
         // The PAIR projection needs every op to map the one block onto itself with no Bloch phase: a single unshifted Γ block.  A multi-k magnetic run keeps the per-channel

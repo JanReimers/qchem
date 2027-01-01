@@ -3154,7 +3154,7 @@ public:
     // adjoint of the reduced scatter (symmetrize V first; §6b item 5).  A pair fixed by an op with
     // sigma = -1 carries D_ij = 0 under the imposed group: DEAD (skipped; h = 0 is its projected value).
     // GENERAL k (T3.4): the fold takes the block's kFrac and folds under the LITTLE GROUP of k only
-    // (guarded here; SpaceGroup::LittleGroup is the caller's source).  For little-group ops
+    // (guarded here).  For little-group ops
     // e^{2πik·Wn} == e^{2πik·n} (mod 1), so the replay multiplicities stay plain integers; k enters only
     // the edge factor zeta = sigma e^{2πik·(L_j-L_i)} -- the dead rule (non-flip self-edge with zeta != 1)
     // and the h image fill h_{i'j'} = zeta h_ij.  Flip (Hermitian-twin) self-edges at k != Γ pin only the
@@ -3198,7 +3198,7 @@ public:
     //! Realises \c Gaussian::StreamFoldable::MakeStreamFold (forwarded by the host IBS): BUILD the stream fold for a block at fractional
     //! crystal momentum \a kFrac (default \f$\Gamma\f$) and return it; null when \a ops is empty or none survives.  A pure builder: the
     //! client holds the fold and passes it to every collocation call (V-SYMOPS-ON-BASIS).
-    //! T3.4: ops must lie in the LITTLE GROUP of \a kFrac (\c SpaceGroup::LittleGroup); a
+    //! T3.4: ops must lie in the LITTLE GROUP of \a kFrac (they keep it, up to a reciprocal lattice vector); a
     //! non-little-group op is DROPPED here (belt + braces -- it relates different k-blocks, not terms
     //! within this one).  For little-group ops the replay weights keep their plain integer
     //! multiplicities (the \f$e^{2\pi ik\cdot Wn}\equiv e^{2\pi ik\cdot n}\f$ cancellation); \a kFrac

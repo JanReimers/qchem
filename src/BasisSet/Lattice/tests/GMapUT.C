@@ -13,13 +13,13 @@
 #include <complex>   // std::polar
 
 import qchem.BasisSet.GMap;              // ΔG_Map, SymmetrizeGMap
-import qchem.Symmetry.Lattice_3D.SpaceGroup;      // SpaceGroup::Detect (the crystal ops)
+import qchem.Symmetry.StructureSymmetry;
+import qchem.Symmetry.OperationsOf;
 import qchem.Types;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
-using qchem::Symmetry::Lattice_3D::SpaceGroup;
-using qchem::Symmetry::Lattice_3D::AtomSite;
+using qchem::Symmetry::StructureSymmetry;
 using qchem::Symmetry::SymOp;
 
 static const double PI = std::acos(-1.0);
@@ -27,9 +27,7 @@ static const double PI = std::acos(-1.0);
 // The {W|τ} ops of a simple-cubic monatomic crystal (O_h, 48 ops; τ=0 -- symmorphic).
 static std::vector<SymOp> CubicOps()
 {
-    std::vector<AtomSite> basis = {{14, rvec3_t(0,0,0)}};
-    SpaceGroup sg = SpaceGroup::Detect(Matrix3D<double>(), basis);   // identity cell = simple cubic a=1
-    return sg.Ops();
+    return OperationsOf(*StructureSymmetry::Detect(Matrix3D<double>(), {14}, {rvec3_t(0,0,0)}, 1e-4));   // identity cell = simple cubic a=1
 }
 
 // The ops of a PRIMITIVE FCC monatomic crystal -- the actual case the GPW metal tests use.  The
@@ -38,16 +36,14 @@ static std::vector<SymOp> CubicOps()
 static std::vector<SymOp> FCCPrimitiveOps()
 {
     Matrix3D<double> A(0.0,0.5,0.5, 0.5,0.0,0.5, 0.5,0.5,0.0);   // ½a(0,1,1),(1,0,1),(1,1,0), a=1
-    std::vector<AtomSite> basis = {{13, rvec3_t(0,0,0)}};
-    return SpaceGroup::Detect(A, basis).Ops();
+    return OperationsOf(*StructureSymmetry::Detect(A, {13}, {rvec3_t(0,0,0)}, 1e-4));
 }
 
 // The {W|τ} ops of DIAMOND (Fd-3m, NON-symmorphic): FCC lattice + 2-atom basis at (0,0,0),(¼,¼,¼).
 static std::vector<SymOp> DiamondOps()
 {
     Matrix3D<double> A(0.0,0.5,0.5, 0.5,0.0,0.5, 0.5,0.5,0.0);
-    std::vector<AtomSite> basis = {{14, rvec3_t(0,0,0)}, {14, rvec3_t(0.25,0.25,0.25)}};
-    return SpaceGroup::Detect(A, basis).Ops();
+    return OperationsOf(*StructureSymmetry::Detect(A, {14,14}, {rvec3_t(0,0,0), rvec3_t(0.25,0.25,0.25)}, 1e-4));
 }
 
 // Apply the scatter matrix U (=Wᵀ) of every op to G0, collect the DISTINCT integer images (its star).

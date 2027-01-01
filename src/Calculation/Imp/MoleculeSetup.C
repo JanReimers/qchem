@@ -23,7 +23,6 @@ import qchem.ERI4MemoryPolicy;     // PredictERI4Bytes / CountERI4Bytes: the exa
 import qchem.AuditFootprint;       // QueryMemoryBudget: the deterministic RAM the exact-J tensor is judged against
 import qchem.Reporting;            // report::json: the candidates' detail
 import qchem.MeshFactory;   // StructureMeshMaker<S>: each geometry point's mesh maker, typed where S is known (V-MESH-FACTORY)
-import qchem.Symmetry.Molecule.PointGroup;     // DetectPointGroup: the point group the mesh's policy names (policy MeshSymmetry)
 import qchem.StatedOccupationPolicy;   // policy StatedOccupations: a stated per-irrep fill
 import qchem.Symmetry.Molecule.SymmetryAxes;   // how far the atoms are from that group
 import qchem.Symmetry.Molecule.AbelianGroup;   // BuildAbelianGroup: its D2h-type subgroup, the ops the mesh is made invariant under
@@ -392,11 +391,25 @@ static std::optional<Symmetry::Molecule::AbelianChoice> StatedAbelianChoice(cons
     return Symmetry::Molecule::AbelianChoice{o.subgroup->group, o.subgroup->z, o.subgroup->x};
 }
 
+//! The names of a molecule's whole group and of the largest abelian subgroup, the one with irrep blocks.
+struct GroupNames
+{
+    std::string symbol, abelian;
+    bool        trivial;           //!< does the molecule have the identity alone?
+    GroupNames(const Structure& st, const std::vector<Symmetry::Molecule::SymPoint>& pts, double tol)
+    {
+        const Symmetry::StructureSymmetryPtr whole=Molecule(st).DetectSymmetry(tol);
+        symbol=whole->PointGroupName();
+        abelian=Symmetry::Molecule::BuildAbelianGroup(pts, tol).table.symbol;
+        trivial=whole->NumOps()==1;
+    }
+};
+
 // POLICY ImposedGroup (user ruling 2026-12-17, "(A) build both keys, for all kinds"): a STATED subgroup must be one -- an abelian group whose
 // every operation, in its frame, maps the molecule onto itself -- or the run is REFUSED, naming the operation that fails and the detected group.
 // An imposed run reports which group it imposes, stated or detected, and its frame.
 static void ImposedGroupPolicy(const RunOptions& opts, const std::vector<Symmetry::Molecule::SymPoint>& pts,
-                               const Symmetry::Molecule::PointGroup& pg, bool imposed)
+                               const GroupNames& pg, bool imposed)
 {
     namespace SM=Symmetry::Molecule;
     const std::optional<SM::AbelianChoice> stated=StatedAbelianChoice(opts);
@@ -429,8 +442,8 @@ qcMesh::MeshSymmetry MoleculeSetup::MeshSymmetryAt(const Structure& point, bool 
     namespace SM=Symmetry::Molecule;
     std::vector<SM::SymPoint> pts;
     point.ForEachSite([&pts](int Z, const rvec3_t& r, bool){ pts.push_back({Z, r}); });
-    const SM::PointGroup pg=SM::DetectPointGroup(pts, opts.symmetryTol);
-    if (pg.symbol=="C1") return none;            // D3: no group, no frame to orient to
+    const GroupNames pg(point, pts, opts.symmetryTol);
+    if (pg.trivial) return none;            // D3: no group, no frame to orient to
     // A STATED subgroup (Decide refused one that is not a subgroup) is what the run imposes, so it is also what the mesh is invariant under
     // and folds over: an imposed density is invariant under the stated subgroup only.
     const std::optional<SM::AbelianChoice> stated=StatedAbelianChoice(opts);
@@ -668,7 +681,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     {
         std::vector<Symmetry::Molecule::SymPoint> pts;
         point->ForEachSite([&pts](int Z, const rvec3_t& r, bool){ pts.push_back({Z, r}); });
-        const Symmetry::Molecule::PointGroup pg=Symmetry::Molecule::DetectPointGroup(pts, opts.symmetryTol);
+        const GroupNames pg(*point, pts, opts.symmetryTol);
         ImposedGroupPolicy(opts, pts, pg, s->imposed);   // policy ImposedGroup: refuse a stated subgroup that is not one; report what is imposed
         if (!opts.occupations.empty())                    // policy StatedOccupations: the stated fill, judged against the imposed group's irreps
         {
@@ -682,7 +695,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
                 s->statedFill[l]={c.up,c.down};
         }
         (void)s->MeshSymmetryAt(*point, /*report*/true);
-        s->itsMeshGroup=pg.symbol=="C1" ? std::string() : pg.symbol+(pg.abelian==pg.symbol ? std::string() : " (its D2h-type subgroup "+pg.abelian+")");
+        s->itsMeshGroup=pg.trivial ? std::string() : pg.symbol+(pg.abelian==pg.symbol ? std::string() : " (its D2h-type subgroup "+pg.abelian+")");
     }
 
     AdmitRecipe(opts.recipe, /*kT: not read for a molecule*/0.0, /*molecule*/true);   // Auto | Insulator only (R4.1 ruling (c))

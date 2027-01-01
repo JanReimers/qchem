@@ -10,18 +10,37 @@
 //! \ingroup qcSymmetry
 //!
 //! \c BuildAbelianGroup joins a character table to the operations of one molecule, column by column.  The caller may ask for a smaller group, or for given axes;
-//! \c WhyNotSubgroup says why a request cannot be met.
+//! \c WhyNotSubgroup says why a request cannot be met.  The molecule's whole group, with its name, comes from \ref SymmetryStructureSymmetry_usage "StructureSymmetry".
+//!
+//! An atom is a \c SymPoint: a number for its kind, and a position.  All operations act about the centre of the atoms (\c Centroid).
 //!
 //! \anchor SymmetryAbelianGroup_usage
 //! \par Usage
 //! \include Symmetry/examples/AbelianGroup.C
 export module qchem.Symmetry.Molecule.AbelianGroup;
 import std.compat;
-export import qchem.Symmetry.Molecule.PointGroup;       // SymPoint, SymOp, DetectPointGroup, finders
+export import qchem.Types;                              // rvec3_t
+export import qchem.Symmetry.SymOp;                     // SymOp {W|tau}: the one operation type
 export import qchem.Symmetry.Molecule.CharacterTable;   // CharacterTable
 
 export namespace qchem::Symmetry::Molecule
 {
+
+//! An atom: its kind (the atomic number, say) and its position.  An operation may exchange atoms of one kind only.
+struct SymPoint
+{
+    int     species;
+    rvec3_t r;
+};
+
+//! The mean position, each point counted once.  Every symmetry operation leaves it in place.
+rvec3_t Centroid(const std::vector<SymPoint>& pts);
+
+//! \brief The operations of the table \a t with the principal axis along \a z and the second one along the part of \a x perpendicular to it, one per column.
+//!
+//! They are \f$\{W|0\}\f$ with \f$W\f$ Cartesian, and exactly a group, however far \a x is from perpendicular.  Whether they are symmetries of anything is for the caller to
+//! check.
+std::vector<SymOp> AbelianOpsInFrame(const CharacterTable& t, const rvec3_t& z, const rvec3_t& x);
 
 //! A character table and, column by column, the operations of one molecule.
 struct AbelianGroup
@@ -44,7 +63,8 @@ struct AbelianChoice
 //! perpendicular, or an operation that does not map the points onto themselves.
 std::string WhyNotSubgroup(const std::vector<SymPoint>& pts, double tol, const AbelianChoice& stated);
 
-//! The abelian group whose irreps block the SCF, with its operations about the centroid of \a pts: \c PointGroup::abelian, or the STATED one.
+//! The abelian group whose irreps block the SCF, with its operations about the centroid of \a pts: the STATED one, or the largest of the eight that the points have (C2v
+//! before D2 before C2h, and Cs before C2 before Ci, where a group has several of one size).
 //! The operations are exactly a group, whatever the rounding of the coordinates, and each maps the points onto themselves within \a tol.
 //! Throws \c std::invalid_argument when \a stated is not a subgroup (ask \c WhyNotSubgroup first).
 AbelianGroup BuildAbelianGroup(const std::vector<SymPoint>& pts, double tol, const std::optional<AbelianChoice>& stated=std::nullopt);

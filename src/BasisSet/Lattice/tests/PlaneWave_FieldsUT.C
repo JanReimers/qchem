@@ -30,7 +30,8 @@ import qchem.Symmetry.Irrep;                        // Irrep
 import qchem.LASolver;                              // complex Hermitian eigensolver
 import qchem.Matrix3D;                              // Matrix3D<double> (the FCC cell matrix)
 import qchem.Symmetry.StarGroup;                    // StarGroup (the density star-average)
-import qchem.Symmetry.Lattice_3D.SpaceGroup;        // SpaceGroup::Detect (the cubic ops)
+import qchem.Symmetry.StructureSymmetry;
+import qchem.Symmetry.OperationsOf;
 import qchem.BasisSet.G_RasterStarField;            // the raster as a star field
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
@@ -269,8 +270,7 @@ TEST(PlaneWaveFields, TheRasterAndGMapImagesOfAnOpAgree)
         else if (IVec3Less()(m,mm)) {v=dcmplx(rnd(),rnd()); rho[mm]=std::conj(v);}
     }
     const rvec_t raster=rt.RhoOnGrid(rho);
-    std::vector<qchem::Symmetry::Lattice_3D::AtomSite> basis={{14, rvec3_t(0,0,0)}};
-    const auto cubic=qchem::Symmetry::Lattice_3D::SpaceGroup::Detect(Matrix3D<double>(), basis).Ops();
+    const auto cubic=OperationsOf(*qchem::Symmetry::StructureSymmetry::Detect(Matrix3D<double>(), {14}, {rvec3_t(0,0,0)}, 1e-4));
     ASSERT_EQ(cubic.size(), 48u);
     double worst=0.0, scale=0.0;
     for (const auto& [m,v] : rho) scale=qchem::NanMax(scale, std::abs(v));

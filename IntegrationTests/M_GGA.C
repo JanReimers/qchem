@@ -6,8 +6,8 @@
 //     2-46 uHa ABOVE ours for that reason alone (He most: its A1 fit is four s functions; measured 2026-11-21) -- a different fit, not an
 //     error, and why the script carries its own;
 //   - libxc LDA (LDA_X + VWN5) and PBE / PBEsol / BLYP by the same ids, unrestricted for an open shell (ours: spin-native);
-//   - both grids converged: PySCF at 250 radial x 974 Lebedev per atom (its 150/590 rung agrees to <= 1.6e-7), ours at 120 radial x L41
-//     (its 80/29 rung is 1.7e-6 off on H2O PBE, which is why the gates run 120/41).
+//   - both grids converged: PySCF at 250 radial x 974 Lebedev per atom (its 150/590 rung agrees to <= 1.6e-7), ours at 120 radial x L53
+//     (its 80/29 rung is 1.7e-6 off on H2O PBE, which is why the gates run 120/53; degree 41, now a table of its own, is 5e-8 off on H2O).
 // So the two codes solve ONE model and agree to its grids' residual: measured 2026-11-21, |ours - PySCF| <= 1.4e-8 Ha on every gate.
 // An energy that moves is RE-JUDGED against the script, never refreshed (doc/Pins.md pin 10).
 #include "gtest/gtest.h"

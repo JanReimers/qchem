@@ -510,7 +510,7 @@ mended.
 
 ## Three designs for the user, one page each (2026-12-30)
 
-**Decided 2026-12-31.**  Design 1 is not adopted.  Design 2 is approved and grew by two questions.  Design 3 is with the user; its page is corrected for what landed since.
+**Decided 2026-12-31.**  Design 1 is not adopted.  Design 2 is approved and grew by two questions.  Design 3's end state is approved; its page is rewritten for it, and its four questions are decided.
 
 Each page: what is wrong, who uses it, the face, the cost, and whether R1 or R2 replaces it anyway.  They do not depend on each other.  In short:
 
@@ -518,7 +518,7 @@ Each page: what is wrong, who uses it, the face, the cost, and whether R1 or R2 
 |---|---|---|---|---|
 | 1. `SphericalSpinor` | j and l of a κ are plain functions; the class is out of sight | 7 | no | do not touch it |
 | 2. The two rotation classes | three functions make one; the classes are out of sight | 4 | no | R2 uses them as they are |
-| 3. `SpaceGroup` | a crystal gives its symmetry in one step; the class is out of sight | 10 | no; a warning about a CIF file can | do not touch it |
+| 3. `StructureSymmetry` detects | a crystal or a molecule gives its symmetry in one step; `SpaceGroup` and `PointGroup` are out of sight | about 17 | no; a warning about a CIF file can | it does R1 |
 
 ### 1. `SphericalSpinor`: not adopted
 
@@ -615,71 +615,116 @@ in the same order, so none should move.
 
 **R1, R2**: not replaced.  R2's builder takes the matrices that these classes make, through `BuildOperationRep`.  R2 will ask for them for more operations than eight, so the check and the kept inverse are worth having before it.
 
-### 3. `SpaceGroup`
+### 3. `StructureSymmetry` detects the symmetry: crystals, molecules and atoms
 
-**What it is.**  It finds the operations of a crystal from the cell and the atoms, and hands out the list.
+**Decided by the user, 2026-12-31**, for crystals and molecules in one step: *"Your StructureSymmetry plan looks good.  Regarding Infinite groups, those are defined by generators instead of trying to list sym ops."*
+Before that: *"let's try and use the word "detect" rather than "find" in the code"*, *"if SpaceGroup group goes internal, then so should the corresponding classes for molecules and atoms"*, and *"Yes let's do molecules at the same time.  But I want get
+a clear picture of where we are going."*  This page is the design.
 
-**What is wrong** (reread against the code on 2026-12-31, after the fix for displaced cells, edbe6abfa).
-1. **The caller does the library's work.**  Still so.  In a run every caller asks for the list and hands it back to the library, which then checks that it is a group and finds how it moves the atoms:
-   `at.SymmetryUnder(at.GetSpaceGroup().Ops())`, and with moments `at.SymmetryUnder(at.ShubnikovOps(spins))`.  The choice between the two is written out twice (`Imposition.C`, `SolidSetup.C`).  The fix added a twist: the detection now makes
-   the object that the callers want, to test the list with it, and throws it away.
-2. **"Which operations does this crystal have" is answered in two ways**; it was three.  The fix ended the third: a magnetic run picks its operations from the space group.  Left are `DetectWithin`, a length in bohr, which every run
-   uses, and `Detect`, a fraction of the cell's edges, which only the check of a CIF file and the GUI use.
-3. **The rule that makes the list a group is not in the library.**  Still so.  It is stronger since the fix (the list must be a group and must move the atoms as one), and stands in `UnitCell.C`.  `CrystalFiles.C`, `CrystalIdentifier` and
-   the GUI call the class directly and do not have it.
-4. **Half of it has no caller in production**: `SiteStabilizer`, `LittleGroup`, `ReciprocalPointOps`, `CommonOps`, and since the fix `SpaceGroup::ShubnikovOps` too.  Only tests and samples call them; `isSymmorphic` has the GUI.
-5. 416 files recompile when its interface changes.
+**Built 2026-12-31**, as this page has it.  What is different or was added:
+- The moments are the LAST argument of `Detect` and of `UnitCell::DetectSymmetry(tol, moments)`, with none as the default: an empty list in the middle could also mean the overload that is given operations.
+- `Lattice_3D::WithoutSymmetry()` is the group with the identity alone, for a run that keeps no symmetry.  It took a one-entry list before.
+- `Lattice_3D` keeps what it detected, one per tolerance and moments, so two requests give the same object.
+- The tolerance of the CIF check is `CrystalFiles::ImportOptions::symmetryToleranceAngstrom`.
+- `scripts/audit-operations-of` (ctest `OperationsOfAudit`) holds the readers of the list to the two.
+- The magnetic imposition's test no longer strips the spin from a list for its grey control: the lattice's group without moments has the same 24 operations.
 
-**Who uses it**, outside qcSymmetry:
+**The end state.**
 
-| Production | What for | Becomes |
+| | Crystal | Molecule | Single atom |
+|---|---|---|---|
+| Who detects the operations | `StructureSymmetry`, by a crystal search out of sight | `StructureSymmetry`, by a molecule search out of sight | nobody: the group is known in advance |
+| Who keeps them | `StructureSymmetry` | `StructureSymmetry` | `Group`, as "every rotation about the nucleus" |
+| What a caller writes | `cell.DetectSymmetry(tol, moments)`, `lattice.DetectSymmetry(moments)` | `molecule.DetectSymmetry(tol)` | `atom.MakeSymmetry(tol)`, as today |
+| What goes away | `SpaceGroup` | `PointGroup`, as a public class | nothing |
+| What stays public beside it | nothing | `AbelianGroup`, `CharacterTable` until R2, `SymmetryAxes` until R5 | `Spherical` and `SphericalSpinor`: labels, not groups |
+
+**Infinite groups are defined by generators.**  Three of the four kinds of group are infinite.  Each is kept as what generates its infinite part, exactly, and a finite list for the rest:
+
+| | Generators of the infinite part | The finite list |
 |---|---|---|
-| `UnitCell`, `Lattice_3D` | find it, keep it per tolerance, hand it on | one function that returns the `StructureSymmetry` |
-| `Imposition.C` (2 places), `SolidSetup.C`, `Lattice_3D::SiteRotations`, `SolidCalculation.C` (q stars) | the list, straight back into `StructureSymmetry` | gone |
-| `SolidSetup.C` (2 texts), `SymmetrySnap.C` | how many operations | `NumOps()` |
-| `CrystalFiles.C` | compare a CIF file's operations with those found | ask `CrystalIdentifier`, which exists and gives a list as its answer |
-| `MakeStandardBandPath` | only `AtomSite`, to call `CrystalIdentifier` | `AtomSite` moves to `CrystalIdentifier` |
-| `Imposition.C` (stream fold), `SolidCalculation.C` (images of the orbitals), `SymmetrySnap.C` | really read a list | see "What is left" |
+| Crystal | the three lattice vectors | one operation per rotation and fractional translation |
+| Atom | all rotations about the nucleus, the inversion included | nothing more |
+| Linear molecule, two different ends (CO): C∞v | all rotations about the axis | E, and one mirror through the axis |
+| Linear molecule, two equal ends (O₂, CO₂): D∞h | all rotations about the axis | those two, and each of them times the inversion |
+| Any other molecule | none | every operation of its group: 24 for CH₄, 48 for SF₆ |
 
-The binding (`qcb_space_group`) uses `Detect` and `isSymmorphic`; it can ask `CrystalIdentifier` too.  Tests: 31 files, most to get operations for a cell.  Samples: `SpaceGroup.C`, `CrystalIdentifier.C`.
+- **The library has most of this.**  `Group` keeps the crystal, the atom and C∞v this way, by the Internal record `Generator`.  D∞h is missing, and `Molecule::MakeSymmetry` uses none of it: it gives the abelian subgroup, D2h for O₂ and C2v for CH₄.  After this design
+  it gives the molecule's own group, D∞h and Td.
+- **A sum over operations needs a finite group**, for example the mean of a density over the images of a mesh point.  For a linear molecule the generators give one for any n: C_nv or D_nh.  n = 2 is the default, which is what every run uses today (C2v, D2h).
+  `WithAxisOrder(n)` gives another, without a new search.  R2 will ask for n > 2 l_max, which sorts the orbitals as the infinite group does.
+- **For the atoms n = 2 is already exact**: a half turn cancels every force and every displacement across the axis, as all the turns together do.
 
-**The design.**  No new class: `StructureSymmetry`, the object that callers want, finds the operations itself.
+**What a caller looks like.**
 ```cpp
-// StructureSymmetry, beside the Detect that is given a list
-//! The symmetry of a crystal: every operation that takes each atom to within tol bohr of one of its kind and, where there are moments, keeps or reverses them all.
-//! Near a symmetric geometry it is the largest group found by halving tol, so it is always a group.  moments: 1, -1 or 0 per atom; empty for none.
-static StructureSymmetryPtr Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional, const std::vector<int>& moments, double tol);
+// a crystal: before
+auto symmetry = at.SymmetryUnder(spins.empty() ? at.GetSpaceGroup().Ops() : at.ShubnikovOps(spins));
+// a crystal: after
+auto symmetry = at.DetectSymmetry(spins);
 
-// Lattice_3D, in place of GetSpaceGroup, ShubnikovOps and SymmetryUnder
-const Symmetry::StructureSymmetryPtr& GetSymmetry(const std::vector<int>& moments={}, std::optional<double> tolLength={}) const;
+// a molecule: before
+std::vector<SymPoint> pts;
+st.ForEachSite([&](int Z, const rvec3_t& R, bool){ pts.push_back({Z, R}); });
+auto name = DetectPointGroup(pts, tol).symbol;
+// a molecule: after
+auto name = molecule.DetectSymmetry(tol)->PointGroupName();
 ```
-- The halving of the tolerance moves from `UnitCell.C` into the library, and there is one comparison, in bohr, for all three questions.
-  Since edbe6abfa the behaviour is this design's; the place is not.
-- `SpaceGroup` becomes Internal.  The functions of point 4 go; the tests that use two of them as an independent check keep them as helpers of their own.
-- Finding and moving the atoms happen in one step, as ruled for `Detect`.
 
-**What is left.**  Three readers need a list until their own case is decided: the stream fold (case 12), the images of the orbitals (case 14), the snap onto the exact geometry.  They get it from one function in a module of its
-own, `OperationsOf(const StructureSymmetry&)`.  The importers of that module are then the list of what is still open, and an audit can hold it to three.  The other way, a getter on `StructureSymmetry` itself, is shorter, but 37 files import that class
-and any of them could start to use it.
+**What is added to `StructureSymmetry`.**
+```cpp
+//! The symmetry of a crystal: every operation that takes each atom to within tol bohr of one of its species and, where there are moments, keeps or reverses them all.
+//! moments: 1, -1 or 0 per atom; empty for none.
+static StructureSymmetryPtr Detect(const rmat3_t& A, const std::vector<int>& species, const std::vector<rvec3_t>& fractional, double tol, const std::vector<int>& moments={});
+//! The symmetry of a molecule: every operation about the centre of the atoms.  Of a linear one, those with half turns about the axis.
+static StructureSymmetryPtr Detect(const std::vector<int>& species, const std::vector<rvec3_t>& positions, double tol);
 
-**What could move a number.**  Nothing in a run any more: the one case that could, a magnetic cell near a symmetric geometry, was changed by the fix.  What can change is a warning: the check of a CIF file allows 0.002 of each cell edge
-today and would allow a length.
+virtual std::string PointGroupName() const=0;              // "C2v", "Td", "D∞h"
+virtual GroupPtr    MakeGroup(const GroupTolerance&) const=0;   // the whole group, by its generators where it is infinite
+virtual StructureSymmetryPtr WithAxisOrder(int n) const=0; // a linear molecule's finite subgroup with n turns; throws for any other structure
+```
+- **One rule for a nearly symmetric geometry.**  The tolerance is halved until the operations are a group and move the atoms as one.  Crystals have this rule today, in `UnitCell.C`; molecules get it too.
+- `Structure::MakeSymmetry` keeps its signature.  For a crystal and a molecule it becomes `DetectSymmetry` and then `MakeGroup`, so there is one search for each.
+- **The `Detect` that is given a list stays for now.**  `SymmetryAxes` and the abelian subgroup need it until R2 and R5.
+- **A molecule of one atom is still not an `Atom`.**  It keeps today's D2h: such a run is there to show shapes that break the symmetry of the sphere, and a test holds it to that.
 
-**Cost.**  Ten production files (eight in qcStructure, two in qcCalculation), none in qcBasisSet, no hub.  31 test files, most by a changed import or call.  Two landings: first `Detect` and its callers, then the class out of sight and the unused
-functions out.  An edit of `SpaceGroup` then recompiles a few files of qcSymmetry in place of 416.  The full tests, because the setup of every solid goes through it.
+**What becomes of each piece.**
 
-**The user, 2026-12-31**: *"let's try and use the word "detect" rather than "find" in the code"*, and *"if SpaceGroup group goes internal, then so should the corresponding classes for molecules and atoms."*  For a molecule those are
-`PointGroup` with its `Detect` and `Find` functions, and `AbelianGroup`.  An atom has none: `Atom::MakeSymmetry` gets a `Group` from a factory, its class is out of sight, and `Spherical` and `SphericalSpinor` are labels.
+| Today | Then |
+|---|---|
+| `SpaceGroup::Detect`, `DetectWithin` | one Internal function, in bohr |
+| `SpaceGroup::Ops`, `Order` | gone; `NumOps()` for the count |
+| `AtomSite` | moves to `CrystalIdentifier`, its other user |
+| `UnitCell::DetectSpaceGroup`, `Lattice_3D::GetSpaceGroup`, `ShubnikovOps`, `SymmetryUnder` | `DetectSymmetry` |
+| `DetectPointGroup`, `PointGroup`, `ClassifyTop`, `InertiaTensor` | Internal; callers read only the name of the group and of its abelian subgroup |
+| `FindRotationAxes`, `FindMirrorPlanes`, `FindImproperAxes` | Internal, `Detect...`; no production caller outside the library |
+| `SymPoint`, `Centroid`, `AbelianOpsInFrame` | move to `AbelianGroup`, whose callers use them |
 
-**Question 1 decided, 2026-12-31**: `StructureSymmetry` detects the operations itself, for crystals and molecules in one step.  *"Yes let's do molecules at the same time.  But I want get a clear picture of where we are going."*  So the
-page gets one picture of the end state, the same call for both, before anything is built.  `SpaceGroup` has no work left then: its search becomes an Internal function and the class goes.
+**R1 is then done.**  R1 in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) B4 is "every operation of any point group"; this design needs that list for `MakeGroup`.  What a run imposes on a molecule does not change: the abelian subgroup, until R2 and R3.
+It also closes the OpenWork row "A molecule's FULL point group as a `Group`".
 
-**What is left to decide.**
-1. Decided, above.  Next: the user looks at the picture of the end state.
-2. May the functions of point 4 go, with the tests keeping what they use as a check?
-3. Do the three readers that still need a list get it from one module whose importers an audit counts, or do they wait for their own cases?
-4. The tolerance of the CIF check: a length, as everywhere else?  Only its warning can change.
+**What could move a number.**  I expect nothing in a run.  Orbitals and meshes still take their operations from `AbelianGroup`.  What can change:
+- a molecule's group in a refusal message reads "D∞h" where it said "D2h (abelian subgroup of D∞h)";
+- a nearly symmetric molecule whose operations do not form a group gets the name of a smaller group;
+- the check of a CIF file, if question 4 is answered with a length.
 
-**R1, R2**: not replaced.  R1 is about molecules; "a crystal has its operations", and this is where they are found.  R2's builder will ask the same object for them when it is used for a crystal.
+The check that a grid or a fit has no more symmetry than the structure then compares with a larger group.  It admits what it admitted: it asks a molecule only about the identity, all rotations about a point, and a lattice.
 
-**Order**: 2, then 3, which is worth the most.
+**Cost.**  No hub, one landing, the full tests.
+- Production files outside qcSymmetry: about 10 for crystals (8 in qcStructure, 2 in qcCalculation) and about 7 for molecules (`Molecule.C`, five in qcCalculation, one import in `PG_Cart/Symmetry.C`, lane H's library).
+- Tests: about 40 files, most by a changed import or call.
+- The binding calls `DetectPointGroup` and `SpaceGroup::Detect`; its owner must change two functions.
+- New work, not only moved: the list of a molecule's operations, and D∞h in `Group`.  Proof: the number of operations is the group's order, and the list is closed, for water, NH₃, CH₄, SF₆, benzene, staggered ethane and an icosahedron; CO and CO₂ against their generators.
+- An edit of the crystal search then recompiles a few files of qcSymmetry in place of 416.
+
+**What was left to decide**, one at a time.
+1. Decided, above.
+2. Decided, 2026-12-31: *"Yes, delete them"*.  `SiteStabilizer`, `LittleGroup`, `ReciprocalPointOps`, `CommonOps` and `SpaceGroup::ShubnikovOps` have no caller in production and go.  The tests that use two of them as an independent check keep them as helpers of
+   their own.
+3. Decided, 2026-12-31: *"Small audited module"*.  Two readers still get a list, the stream fold (case 12) and the images of the orbitals (case 14), from one function in a module of its own, `OperationsOf(const StructureSymmetry&)`.  An audit fails when any other
+   production file imports it.  Each reader is redesigned when its case comes, and the module goes with the last one.  The third reader, the snap onto the exact geometry (`SymmetrySnap.C`), needs only questions that `StructureSymmetry` answers already:
+   `Rotations()`, made whole numbers along the lattice vectors, and `At` for the corrected cell.
+4. Decided, 2026-12-31: *"0.01A default is fine.  But it should also be exposed as an advanced user knob."*  The check of a CIF file allows a length, 0.01 Å unless the caller of the import states another.  That is the length by which the same import already takes two
+   sites for one (`kSameSiteAngstrom`), and equals today's 0.002 of the cell edge at 5 Å.  Shorter cells are checked a little more loosely, longer ones more strictly.  Only the warning and the detected symmetry in the entry's record can change.  The one program that
+   imports files is the GUI, so its owner adds the field.
+
+**Order**: this design, then R2.

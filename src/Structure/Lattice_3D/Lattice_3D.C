@@ -9,8 +9,7 @@ export import qchem.UnitCell;
 import qchem.StateSink;   // Save
 export import qchem.ReciprocalLattice;
 export import qchem.KMesh;
-import qchem.Symmetry.StructureSymmetry;              // StructureSymmetryPtr (SymmetryUnder)
-export import qchem.Symmetry.Lattice_3D.SpaceGroup;   // the crystal OWNS its space group (2026-08-01, plan §6a)
+export import qchem.Symmetry.StructureSymmetry;       // the crystal OWNS its symmetry (DetectSymmetry)
 
 namespace qchem {
 
@@ -91,29 +90,16 @@ public:
     KMesh       MakeKMesh(const rvec3_t& shift={0,0,0}) const {return KMesh(itsLimits,shift);}
     ivec3_t     GetLimits() const {return itsLimits;}
 
-    //! \brief The crystal's SPACE GROUP -- detected (\c UnitCell::DetectSpaceGroup, closed) from the cell matrix + fractional atom
-    //! basis at the CARTESIAN tolerance \a tolLength (bohr; the lattice's own when unstated), on first call at each \a tolLength and
-    //! cached per tolerance (geometry is immutable; a different tolerance can detect a different group).  The
-    //! UnitCell \f$\to\f$ {A, fractional sites} adapter lives HERE, common to EVERY lattice basis
-    //! flavour (PW/GPW/APW/LAPW) instead of private to one factory (doc/SymmetryUpgradePlan.md §6a:
-    //! qcStructure is where Mesh and Symmetry meet).  What a run IMPOSES from this group remains the
-    //! §3 run-level policy, owned by the driver -- the lattice only answers what the symmetry IS.
-    const Symmetry::Lattice_3D::SpaceGroup& GetSpaceGroup(std::optional<double> tolLength={}) const;
-
-    //! \brief The COLLINEAR magnetic (Shubnikov) group of this lattice under the per-atom decoration
-    //! \a spins (Shubnikov S3, doc/SymmetryUpgradePlan.md §7 step 7): the same UnitCell \f$\to\f$
-    //! {A, sites} adapter as \c GetSpaceGroup, with \c AtomSite::spin filled from \a spins (parallel to
-    //! the cell's atom order -- assemble it with \c ChargeDensity::MagneticDecoration so it follows the
-    //! seed's own species resolution).  They are the operations of \c GetSpaceGroup, every translation included, that keep all the
-    //! moments or reverse them all: a group at every geometry, because the space group is one.
-    //! \a tolLength: bohr, the lattice's own when unstated.
-    std::vector<Symmetry::SymOp> ShubnikovOps(const std::vector<int>& spins,
-                                                          std::optional<double> tolLength={}) const;
-
-    //! \brief How \a ops, a group that this lattice's detection found (or a subgroup of one), moves the cell's atoms.
+    //! \brief The crystal's SYMMETRY GROUP and what it does to the atoms: the space group, or with \a moments (1, -1 or 0 per atom, in the
+    //! cell's order; \c ChargeDensity::MagneticDecoration assembles it as the seed resolves its species) the collinear magnetic one, whose
+    //! operations keep all the moments or reverse them all.
     //!
-    //! \a tolLength is the detection's, the lattice's own when unstated.  Throws \c std::logic_error for operations that are not this lattice's.
-    Symmetry::StructureSymmetryPtr SymmetryUnder(const std::vector<Symmetry::SymOp>& ops, std::optional<double> tolLength={}) const;
+    //! Detected at the CARTESIAN tolerance \a tolLength (bohr; the lattice's own when unstated) on the first call and kept, one per
+    //! tolerance and moments: the geometry never changes, and a different tolerance can detect a different group.  Moments that are all
+    //! zero are none.  What a run IMPOSES of this group is the run's policy, not the lattice's (\c ResolveImposition).
+    Symmetry::StructureSymmetryPtr DetectSymmetry(const std::vector<int>& moments={}, std::optional<double> tolLength={}) const;
+    //! The group with the identity alone, for a run that keeps no symmetry.
+    Symmetry::StructureSymmetryPtr WithoutSymmetry() const;
 
     //! \brief THE SITE ROTATIONS of atom \a atom (cell atom order): the CARTESIAN rotation parts
     //! \f$R=AWA^{-1}\f$ of the ops of the decoration's Shubnikov group that fix the atom
@@ -177,11 +163,10 @@ private:
     UnitCell       itsUnitCell;  //Unit cell dimensions, no atoms.
     Vector3D<int>  itsLimits;    //Number of unit cell in each direction.
     double         itsTolerence; //Positions closer than this are considered the same.
-    double         itsSymmetryTol; //!< bohr: the default tolerance of every symmetry question (GetSpaceGroup, ShubnikovOps, SiteRotations)
-    //! Lazily-detected space groups, ONE PER TOLERANCE: the detection depends on \c tol, so \c tol is the cache key (EXACT, the
-    //! double itself; V-SPACEGROUP-TOL-KEY, 2026-11-21: a single slot returned the first tolerance's group for every later one).
-    //! shared_ptr values: copies of an immutable lattice share what was detected before the copy.
-    mutable std::map<double, std::shared_ptr<const Symmetry::Lattice_3D::SpaceGroup>> itsSpaceGroups;
+    double         itsSymmetryTol; //!< bohr: the default tolerance of every symmetry question (DetectSymmetry, SiteRotations)
+    //! The groups detected so far, one per tolerance (the EXACT double) and moments.  Copies of an immutable lattice share what was detected
+    //! before the copy.
+    mutable std::map<std::pair<double, std::vector<int>>, Symmetry::StructureSymmetryPtr> itsSymmetries;
 };
 
 

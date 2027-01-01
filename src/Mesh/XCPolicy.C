@@ -160,7 +160,7 @@ MeshParams BeckeRungAt(const MeshParams& from, int nRadial, int degree, const Be
 //! \brief The nested ladder's two axes, moved independently: \a mp one rung up in the angular degree, or in the radial count, every other field
 //! kept (each audited against the run at a fixed D, not the egg-box: an atom-centred mesh moves with the atoms, so a rigid translation is blind
 //! to it).  Degrees 29, 35, 41, 47, 53, 65, 77, 89; counts 40, 60, 80, 100, 120, 140.  Rule: Lebedev where the menu has one, GaussLegendre
-//! between and past it; every rung rotated by \c cal.angRot.  None past the end of the axis, which the pilot reports as not settled.  The SAME
+//! past it (77, 89); every rung rotated by \c cal.angRot.  None past the end of the axis, which the pilot reports as not settled.  The SAME
 //! ladder on a site-adapted (invariant) mesh: whether a site has a positive invariant rule at a degree is the BUILDER's answer, per site (Li's
 //! and NaF's Oh sites build L65; MnO's 12-op site has none past 53, 2026-11-05), an Outcome (\c AngularRuleMissing) the climb asks before it
 //! builds a rung, and ends that axis on, unaudited (\c ClimbBeckeLadder).  Until 2026-12-03 a fixed

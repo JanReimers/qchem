@@ -100,7 +100,8 @@ TEST(XCQuadratureHandIn, AnotherSymmetryDiffersInTheMeshOrInTheAverage)
     const Lattice_3D lat(cell, ivec3_t(1,1,1));
     const auto maker=MakeMeshMaker(cell);
     const Hamiltonian::XCRoute delta(Hamiltonian::VxcFit::Delta);
-    const auto whole=lat.SymmetryUnder(lat.GetSpaceGroup().Ops()), again=lat.SymmetryUnder(lat.GetSpaceGroup().Ops()), one=lat.SymmetryUnder({{Matrix3D<double>(1,0,0,0,1,0,0,0,1), rvec3_t(0,0,0)}});
+    const auto whole=lat.DetectSymmetry(), again=Lattice_3D(cell, ivec3_t(1,1,1)).DetectSymmetry(), one=lat.WithoutSymmetry();
+    ASSERT_NE(whole, again) << "two lattices: two objects";
     ASSERT_GT(whole->NumOps(), one->NumOps());
     const auto q=Hamiltonian::MakeXCQuadrature(Becke(), delta, {}, *maker, {.mesh=whole, .density=whole}, "the test");
     ASSERT_TRUE(q);

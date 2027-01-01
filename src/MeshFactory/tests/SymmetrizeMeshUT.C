@@ -19,7 +19,9 @@ import qchem.Mesh.Folded;                  // FoldedMesh: a mesh with its sets o
 import qchem.Symmetry.Lattice_3D.Internal.Fold;   // CountUnmapped: the misses of every operation, where RelatedPoints names the first
 import qchem.Constants;   // π
 import qchem.Factorials;   // DoubleFactorial
-import qchem.Lattice_3D;       // Lattice_3D::GetSpaceGroup + FCCUnitCell/UnitCell (the site-adapted Becke gate)
+import qchem.Symmetry.StructureSymmetry;
+import qchem.Symmetry.OperationsOf;
+import qchem.Lattice_3D;       // Lattice_3D::DetectSymmetry + FCCUnitCell/UnitCell (the site-adapted Becke gate)
 import qchem.Mesh.Angular;
 import qchem.Mesh.XCPolicy;   // BeckeXCParams -- ask for the RECIPE, never for cellKind alone     // MakeAngular (the GL direction-count baseline for the growth measure)
 import qchem.Types;
@@ -31,19 +33,8 @@ using qchem::qcMesh::Mesh;
 namespace SL = qchem::Symmetry::Lattice_3D;
 
 // Simple-cubic monatomic crystal: O_h (48 symmorphic ops), identity cell -> fractional == Cartesian.
-static SL::SpaceGroup Cubic()
-{
-    std::vector<SL::AtomSite> basis = {{14, rvec3_t(0,0,0)}};
-    return SL::SpaceGroup::Detect(Matrix3D<double>(), basis);
-}
-// The group a cell's mesh is made invariant under.
-static Symmetry::StructureSymmetryPtr GroupOf(const Lattice_3D& lat) {return lat.SymmetryUnder(lat.GetSpaceGroup().Ops());}
-// The group sg of one atom at the origin of the unit cube.
-static Symmetry::StructureSymmetryPtr GroupOf(const SL::SpaceGroup& sg)
-{
-    return Symmetry::StructureSymmetry::Detect(Matrix3D<double>(), {14}, {rvec3_t(0,0,0)}, sg.Ops(), 1e-6).TakeValue();
-}
-static Mesh MakeInvariant(const Mesh& m, const SL::SpaceGroup& sg) {return MakeInvariant(m, Matrix3D<double>(), *GroupOf(sg));}
+static Symmetry::StructureSymmetryPtr Cubic() {return Symmetry::StructureSymmetry::Detect(Matrix3D<double>(), {14}, {rvec3_t(0,0,0)}, 1e-4);}
+static Mesh MakeInvariant(const Mesh& m, const Symmetry::StructureSymmetryPtr& sg) {return MakeInvariant(m, Matrix3D<double>(), *sg);}
 static std::vector<rvec3_t> Fractional(const Mesh& m, const Matrix3D<double>& A)
 {
     const Matrix3D<double> Ainv=Invert(A);
@@ -51,15 +42,15 @@ static std::vector<rvec3_t> Fractional(const Mesh& m, const Matrix3D<double>& A)
     for (size_t i=0; i<m.size(); i++) f.push_back(Ainv*m.Points()[i]);
     return f;
 }
-// For each operation of sg, how many of m's points it takes off the mesh.
-static std::vector<int> UnmatchedCounts(const Mesh& m, const SL::SpaceGroup& sg)
+// For each operation of sg, how many of m's points it takes off the mesh.  A's columns are the lattice vectors.
+static std::vector<int> UnmatchedCounts(const Mesh& m, const Symmetry::StructureSymmetryPtr& sg, const Matrix3D<double>& A=Matrix3D<double>())
 {
-    return SL::CountUnmapped(Fractional(m, sg.CellMatrix()), sg.Ops(), kMeshMatchTol, true);
+    return SL::CountUnmapped(Fractional(m, A), OperationsOf(*sg), kMeshMatchTol, true);
 }
 // The mesh with its points in sets under all of sg (the unit cube's).
-static qcMesh::FoldedMesh Folded(const Mesh& m, const SL::SpaceGroup& sg)
+static qcMesh::FoldedMesh Folded(const Mesh& m, const Symmetry::StructureSymmetryPtr& sg)
 {
-    return qcMesh::FoldedMesh(std::make_shared<const Mesh>(m), GroupOf(sg)->RelatedPoints(Fractional(m, sg.CellMatrix()), kMeshMatchTol).TakeValue());
+    return qcMesh::FoldedMesh(std::make_shared<const Mesh>(m), sg->RelatedPoints(Fractional(m, Matrix3D<double>()), kMeshMatchTol).TakeValue());
 }
 
 // A totally symmetric (O_h-invariant, torus-periodic) test integrand.
@@ -72,7 +63,7 @@ static double SymF(const rvec3_t& r)
 //---------------------------------------------------------------------------------------
 TEST(SymmetrizeMesh, GenericPointIsNotInvariantUntilMadeInvariant)
 {
-    SL::SpaceGroup sg = Cubic();
+    const Symmetry::StructureSymmetryPtr sg = Cubic();
 
     Mesh m;
     m.Append(rvec3_t(0.30, 0.10, 0.00), 2.0);   // a generic-ish point: most O_h ops move it off-mesh
@@ -99,7 +90,7 @@ TEST(SymmetrizeMesh, GenericPointIsNotInvariantUntilMadeInvariant)
 
 TEST(SymmetrizeMesh, FoldOfInvariantMeshIsExactForSymmetricIntegrand)
 {
-    SL::SpaceGroup sg = Cubic();
+    const Symmetry::StructureSymmetryPtr sg = Cubic();
 
     // A mildly generic mesh: three seed points with distinct weights, made invariant.
     Mesh seed;
@@ -123,7 +114,7 @@ TEST(SymmetrizeMesh, SummedWeightsFoldExactlyEvenWhenUnequalInStar)
 {
     // The fold uses Sum_members w (NOT w_rep*n_star): exact for a symmetric integrand even when the
     // weights are NOT equal within a star (a builder wobble must not become an integration error).
-    SL::SpaceGroup sg = Cubic();
+    const Symmetry::StructureSymmetryPtr sg = Cubic();
     Mesh inv = MakeInvariant([&]{Mesh s; s.Append(rvec3_t(0.30,0.10,0.00),2.0); return s;}(), sg);
 
     Mesh wobbled;                                        // same points, one weight perturbed
@@ -139,7 +130,7 @@ TEST(SymmetrizeMesh, SummedWeightsFoldExactlyEvenWhenUnequalInStar)
 
 TEST(SymmetrizeMesh, PointwiseStarAverageIsTheOrbitMean)
 {
-    SL::SpaceGroup sg = Cubic();
+    const Symmetry::StructureSymmetryPtr sg = Cubic();
     Mesh inv = MakeInvariant([&]{Mesh s; s.Append(rvec3_t(0.40,0.00,0.00),1.0); return s;}(), sg);
     ASSERT_EQ(inv.size(), 6u);                           // the axis star {±0.4,0,0} etc.
 
@@ -271,10 +262,8 @@ TEST(SiteAdaptedBeckeMesh, DiamondInvariantByConstruction)
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});          // non-symmorphic: partner grids need the glide's rotation
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    const SL::SpaceGroup& sg = lat.GetSpaceGroup();
-    ASSERT_EQ(sg.Order(), 48u);
-
-    const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
+    const Symmetry::StructureSymmetryPtr group=lat.DetectSymmetry();
+    ASSERT_EQ(group->NumOps(), 48u);
 
     qcMesh::MeshParams mp;
     mp.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
@@ -286,11 +275,11 @@ TEST(SiteAdaptedBeckeMesh, DiamondInvariantByConstruction)
 
     // THE gate: every op maps every mesh point onto a mesh point -- zero unmatched (the T2
     // precondition today's shared-orientation grids fail).
-    for (int bad : UnmatchedCounts(adapted, sg))
+    for (int bad : UnmatchedCounts(adapted, group, cell.GetCellMatrix()))
         EXPECT_EQ(bad, 0);
     int nBadPlain = 0;                            // ...and the plain mesh really does fail it
     Mesh plain = MakeMesh(cell, mp);
-    for (int bad : UnmatchedCounts(plain, sg)) if (bad > 0) ++nBadPlain;
+    for (int bad : UnmatchedCounts(plain, group, cell.GetCellMatrix())) if (bad > 0) ++nBadPlain;
     EXPECT_GT(nBadPlain, 30);
 
     // Same quadrature class: both integrate 1 to the cell volume within radial-tail accuracy.
@@ -298,6 +287,40 @@ TEST(SiteAdaptedBeckeMesh, DiamondInvariantByConstruction)
     for (size_t i = 0; i < adapted.size(); ++i) wa += adapted.Weights()[i];
     for (size_t i = 0; i < plain.size();   ++i) wp += plain.Weights()[i];
     EXPECT_NEAR(wa/wp, 1.0, 0.05);
+}
+
+// An imposed cell's Becke mesh reads the DEGREE and no scheme, so a rule added to the Lebedev menu cannot move it: the same points and weights,
+// bit for bit, whether the recipe says Lebedev (590 directions at degree 41), Gauss-Legendre (882) or a rotated rule.
+TEST(SiteAdaptedBeckeMesh, TheAngularSchemeNeverReachesAnImposedMesh)
+{
+    FCCUnitCell cell(10.26);
+    cell.AddAtom(14, {0,0,0});
+    cell.AddAtom(14, {0.25,0.25,0.25});
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    const Symmetry::StructureSymmetryPtr group=lat.DetectSymmetry();
+    for (int degree : {41, 47})
+    {
+        qcMesh::MeshParams lebedev;
+        lebedev.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+        lebedev.radial=qcMesh::RadialKind::MHL; lebedev.nRadial=4; lebedev.mhl_m=2; lebedev.mhl_alpha=2.0;
+        lebedev.angular=qcMesh::AngularKind::Lebedev; lebedev.angularDegree=degree;
+        qcMesh::MeshParams legendre=lebedev; legendre.angular=qcMesh::AngularKind::GaussLegendre;
+        qcMesh::MeshParams rotated =lebedev; rotated.angRot=0.5;
+        const Mesh m=MakeMesh(cell, lebedev, *group, qcMesh::MeshInvariance::ImposedSymmetry);
+        ASSERT_GT(m.size(), 0u);
+        for (const qcMesh::MeshParams& other : {legendre, rotated})
+        {
+            const Mesh o=MakeMesh(cell, other, *group, qcMesh::MeshInvariance::ImposedSymmetry);
+            ASSERT_EQ(o.size(), m.size()) << "degree " << degree;
+            size_t moved=0;
+            for (size_t i=0; i<m.size(); ++i)
+            {
+                const rvec3_t &p=m.Points()[i], &q=o.Points()[i];
+                if (p.x!=q.x || p.y!=q.y || p.z!=q.z || m.Weights()[i]!=o.Weights()[i]) moved++;
+            }
+            EXPECT_EQ(moved, 0u) << "degree " << degree;
+        }
+    }
 }
 
 // §7 step 5 REMAINING: the PRODUCTION-L growth re-measure (plan §6a W2b close-out).  The W2b
@@ -310,13 +333,7 @@ TEST(InvariantAngularMesh, ProductionL29Growth)
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    const SL::SpaceGroup& sg = lat.GetSpaceGroup();
-
-    // Diamond's T_d site group as Cartesian ops (A W A^-1), exactly as the group-taking MakeMesh(cell, mp, group) does.
-    const Matrix3D<double>& A = cell.GetCellMatrix();
-    const Matrix3D<double> Ainv = Invert(A);
-    std::vector<Matrix3D<double>> siteOps;
-    for (const auto& op : sg.SiteStabilizer(rvec3_t(0,0,0))) siteOps.push_back(A*op.W*Ainv);
+    const std::vector<Matrix3D<double>> siteOps=lat.SiteRotations(0, {});   // diamond's T_d, in Cartesian axes
     ASSERT_EQ(siteOps.size(), 24u);
 
     const int L = 29;
@@ -478,7 +495,7 @@ TEST(SiteAdaptedBeckeMesh, LiCoO2AtTheGGADegreeBuildsInSeconds)
     cell.AddAtom(8,  {0.2396,0.2396,0.2396});
     cell.AddAtom(8,  {0.7604,0.7604,0.7604});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
+    const Symmetry::StructureSymmetryPtr group=lat.DetectSymmetry();
     ASSERT_EQ(group->NumOps(), 12u) << "R-3m";
     const BuildClock timer;
     const Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 53), *group, qcMesh::MeshInvariance::FreeSymmetricNumerics);
@@ -499,7 +516,7 @@ TEST(SiteAdaptedBeckeMesh, ALatticeExactOnlyToItsStatedDigitsFailsFastAndSaysWhy
     UnitCell cell(A);
     cell.AddAtom(27, {0.5,0.5,0.5}); cell.AddAtom(3, {0.0,0.0,0.0}); cell.AddAtom(8, {0.2396,0.2396,0.2396}); cell.AddAtom(8, {0.7604,0.7604,0.7604});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
+    const Symmetry::StructureSymmetryPtr group=lat.DetectSymmetry();
     ASSERT_EQ(group->NumOps(), 12u) << "detected R-3m at the detector's tolerance";
     const BuildClock timer;
     std::string msg;
@@ -580,8 +597,7 @@ TEST(SiteAdaptedBeckeMesh, ProductionAngularRecipeInvariantAfterTailDrop)
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    const SL::SpaceGroup& sg = lat.GetSpaceGroup();
-    const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
+    const Symmetry::StructureSymmetryPtr group=lat.DetectSymmetry();
 
     qcMesh::MeshParams mp;
     mp.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
@@ -590,7 +606,7 @@ TEST(SiteAdaptedBeckeMesh, ProductionAngularRecipeInvariantAfterTailDrop)
 
     Mesh adapted = MakeMesh(cell, mp, *group, qcMesh::MeshInvariance::ImposedSymmetry);
     ASSERT_GT(adapted.size(), 10000u);
-    for (int bad : UnmatchedCounts(adapted, sg)) EXPECT_EQ(bad, 0);
+    for (int bad : UnmatchedCounts(adapted, group, cell.GetCellMatrix())) EXPECT_EQ(bad, 0);
 }
 
 // ★ THE GROUP AXIOM NOTHING USED TO CHECK (2026-09-07).  Every star-average assumes its op set is a
@@ -608,9 +624,8 @@ TEST(SupercellSymmetry, DetectedOpSetIsAGroupOnNonPrimitiveCellsToo)
     for (ivec3_t n : {ivec3_t(1,1,1), ivec3_t(2,2,1), ivec3_t(2,2,2)})
     {
         UnitCell cell=Supercell(prim, n);
-        std::vector<SL::AtomSite> basis;
-        for (const Site& a : cell.Sites()) basis.push_back(SL::AtomSite{14, cell.ToFractional(a.R), 0});
-        SL::SpaceGroup sg=SL::SpaceGroup::Detect(cell.GetCellMatrix(), basis);
+        const Symmetry::StructureSymmetryPtr sg=cell.DetectSymmetry(1e-4);
+        const std::vector<Symmetry::SymOp>& ops=OperationsOf(*sg);
 
         auto wrap=[](double x){double r=x-floor(x); return r<1.0?r:0.0;};
         auto near0=[](double v){return fabs(v)<1e-6 || fabs(v-1.0)<1e-6;};
@@ -620,27 +635,27 @@ TEST(SupercellSymmetry, DetectedOpSetIsAGroupOnNonPrimitiveCellsToo)
             return near0(wrap(a.tau.x-b.tau.x)) && near0(wrap(a.tau.y-b.tau.y)) && near0(wrap(a.tau.z-b.tau.z));
         };
         size_t missing=0;
-        for (const auto& p1 : sg.Ops())
-        for (const auto& p2 : sg.Ops())
+        for (const auto& p1 : ops)
+        for (const auto& p2 : ops)
         {
             Symmetry::SymOp prod; prod.W=p1.W*p2.W;
             const rvec3_t t=p1.W*p2.tau;
             prod.tau=rvec3_t(wrap(t.x+p1.tau.x), wrap(t.y+p1.tau.y), wrap(t.z+p1.tau.z));
             bool found=false;
-            for (const auto& q : sg.Ops()) if (same(prod,q)) {found=true; break;}
+            for (const auto& q : ops) if (same(prod,q)) {found=true; break;}
             if (!found) missing++;
         }
         std::cout<<"[probe] "<<n.x<<"x"<<n.y<<"x"<<n.z<<"  atoms="<<cell.GetNumAtoms()
-                 <<"  |ops|="<<sg.Order()<<"  products NOT in the set: "<<missing
-                 <<" of "<<sg.Order()*sg.Order()<<std::endl;
+                 <<"  |ops|="<<sg->NumOps()<<"  products NOT in the set: "<<missing
+                 <<" of "<<sg->NumOps()*sg->NumOps()<<std::endl;
         // ★ A DETECTED OP SET MUST BE A GROUP -- FOR EVERY CELL, PRIMITIVE OR NOT.  The carve-out that
         // used to sit here (2x2x2 failing with 864 of 2304 products outside the set) WAS the acceptance
         // test for the supercell fix, and it is gone because Detect now keeps every tau coset.
         EXPECT_EQ(missing, 0u) << "detected op set is not closed under composition";
         // And the count is the physical one: a supercell describes the SAME crystal, so its group in the
         // larger setting is the primitive group TIMES the internal translations.  Si 2x2x2 = 48 x 8.
-        if (n.x==1 && n.y==1 && n.z==1) EXPECT_EQ(sg.Order(),  48u);
-        if (n.x==2 && n.y==2 && n.z==2) EXPECT_EQ(sg.Order(), 384u);
+        if (n.x==1 && n.y==1 && n.z==1) EXPECT_EQ(sg->NumOps(),  48u);
+        if (n.x==2 && n.y==2 && n.z==2) EXPECT_EQ(sg->NumOps(), 384u);
     }
 }
 
@@ -656,11 +671,7 @@ TEST(InvariantAngularMesh, StockLebedevIsAlreadyInvariantUnderSiTdSiteGroup)
     cell.AddAtom(14, {0,0,0});
     cell.AddAtom(14, {0.25,0.25,0.25});
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    const SL::SpaceGroup& sg = lat.GetSpaceGroup();
-    const Matrix3D<double>& A = cell.GetCellMatrix();
-    const Matrix3D<double> Ainv = Invert(A);
-    std::vector<Matrix3D<double>> siteOps;
-    for (const auto& op : sg.SiteStabilizer(rvec3_t(0,0,0))) siteOps.push_back(A*op.W*Ainv);
+    const std::vector<Matrix3D<double>> siteOps=lat.SiteRotations(0, {});
     ASSERT_EQ(siteOps.size(), 24u);                       // T_d
 
     qcMesh::MeshParams mp;
@@ -709,7 +720,7 @@ TEST(InvariantAngularMesh, SupercellBeckeGridIsThePrimitiveGridReplicated)
     auto build=[](const UnitCell& cell)
     {
         Lattice_3D lat(cell, ivec3_t(1,1,1));
-        const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
+        const Symmetry::StructureSymmetryPtr group=lat.DetectSymmetry();
         return std::make_pair(MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11), *group, qcMesh::MeshInvariance::ImposedSymmetry), group->NumOps());
     };
 
@@ -721,8 +732,7 @@ TEST(InvariantAngularMesh, SupercellBeckeGridIsThePrimitiveGridReplicated)
     // The SITE symmetry must be setting-independent: a translation never stabilises a point, so the
     // stabiliser of a Si site is T_d in both cells even though the SPACE groups differ by 8x.
     Lattice_3D latP(prim, ivec3_t(1,1,1)), latS(sup, ivec3_t(1,1,1));
-    EXPECT_EQ(latP.GetSpaceGroup().SiteStabilizer(rvec3_t(0,0,0)).size(),
-              latS.GetSpaceGroup().SiteStabilizer(rvec3_t(0,0,0)).size())
+    EXPECT_EQ(latP.SiteRotations(0, {}).size(), latS.SiteRotations(0, {}).size())
         << "site symmetry changed with the cell setting -- the site-adapted mesh cannot then agree";
 
     auto [meshP, nOpsP] = build(prim);

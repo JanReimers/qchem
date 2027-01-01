@@ -5,7 +5,7 @@
 // symmetry weights.  Reduction is EXACT: every k-resolved integrand obeys f(Uk)=f(k), so
 // keeping one representative per star with weight |star|/N leaves the BZ sum unchanged.
 //
-// Takes the reciprocal-space integer ops directly (from SpaceGroup::ReciprocalPointOps) so
+// Takes the reciprocal-space integer ops directly (StructureSymmetry makes them) so
 // this stays free of qcStructure -- the KMesh <-> IBZ adapter lives in the caller.
 
 //! \brief qchem.Symmetry.Lattice_3D.Internal.BZReduction: reduces a regular k mesh under a list of operations.  \c StructureSymmetry::IrreducibleKPoints calls it.
