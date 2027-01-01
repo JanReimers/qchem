@@ -24,6 +24,7 @@ static std::string FailureSummary(const SCFFailure& f)
     return (f.why==SCFFailure::Why::ResourceRefused ? "REFUSED ON RESOURCES: "
           : f.why==SCFFailure::Why::StageRefused    ? "REFUSED: "
           : f.why==SCFFailure::Why::StateNotSaved   ? "converged, STATE NOT SAVED: "
+          : f.why==SCFFailure::Why::PartlyFilledLevel ? "converged, A LEVEL PARTLY FILLED: "
           : f.why==SCFFailure::Why::StoppedByUser   ? "STOPPED (resumable): "
           : f.why==SCFFailure::Why::NoDescent       ? "STOPPED (H is not dE/dD): " : "NOT converged: ")+f.details;
 }

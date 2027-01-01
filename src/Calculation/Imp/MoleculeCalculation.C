@@ -425,6 +425,8 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     const size_t pilotIterations=itsPilotCost.reconvergeIterations-pilotBefore;
     CountPilotIterations(pilotIterations);
     if (!itsFitConfirmed && ok) { itsFitConfirmed=true; CheckCoulombFit(StageDensity(), "converged"); }   // the seed's estimate, confirmed
+    if (const auto f=MakeFailure(); f && f->why==SCFFailure::Why::PartlyFilledLevel)
+        policy::Report("PartlyFilledLevel", "the stage converged with a level partly filled: no answer", policy::Verdict::Warn, f->details);
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     return true;
 }
@@ -475,6 +477,12 @@ std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(con
     if (!Options().minimumCheck.value_or(true)) return std::nullopt;
     const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
     if (!wf || !Iterator()->Converged()) return std::nullopt;   // no stationary point: the cap's own failure already speaks
+    if (const std::string group=itsSetup->WholeGroupImposed(); !group.empty())
+    {
+        policy::ReportMinimumNotChecked("the run imposes the whole group "+group+", and the orbital Hessian is not built yet for blocks that stand for several equal orbitals.  The "
+                                        "group holds the symmetric state, and a less symmetric one can lie below it (the O2 triplet in Hartree-Fock: 0.235 mHa): a run without the group checks that");
+        return std::nullopt;
+    }
     // A term with no response kernel cannot be checked: ASK first (user ruling 2026-12-20, "Yes, add MissingδF_δD()"), and the row
     // names each such term in its own words.
     if (const Hamiltonian::TermGaps gaps=Ham()->MissingδF_δD(); !gaps.empty())
@@ -619,6 +627,7 @@ bool MoleculeCalculation::StepOffSaddle(const policy::MinimumCheckReading& r, co
 Outcome<rmat_t,Response::ResponseFailure> MoleculeCalculation::StaticPolarizability(const qcMesh::MeshParams& dipoleMesh,
                                                                             const KrylovParams& krylov) const
 {
+    itsSetup->RefuseUnderAWholeGroup("the static polarizability");
     const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
     if (!wf) throw std::logic_error("MoleculeCalculation::StaticPolarizability: no converged wave function");
     // Integer occupations (the molecular aufbau fills across irreps, per spin channel).  The eigenvalue noise is
@@ -1196,6 +1205,43 @@ std::string MoleculeModelName(const MoleculeSetup& su)
 }
 } //anonymous namespace
 
+//! How far a level's electrons may be from full or empty: an aufbau fill is whole to roundoff.
+constexpr double kWholeElectron=1e-6;
+
+// POLICY PartlyFilledLevel (doc/SymmetryGroupTheory.md F4; user ruling 2027-01-01, "Yes build R3."): the block of a whole group stands for all equal orbitals of its
+// levels, so a partly filled level SHARES its electrons among them.  In Hartree-Fock that is not the state that a run without the symmetry finds (CH4+: 148 mHa
+// higher), so the run fails and names the level.  While it iterates, a level may be partly filled.  A pure query, asked several times; RunStage files the row.
+std::optional<SCFFailure> MoleculeCalculation::MakeFailure() const
+{
+    if (auto f=CalculationImp::MakeFailure()) return f;
+    const std::string group=itsSetup->WholeGroupImposed();
+    if (group.empty() || !Iterator() || !Iterator()->GetWaveFunction()) return std::nullopt;
+    std::string found;
+    auto add=[&](const std::string& one) {found+=(found.empty() ? "" : "; ")+one;};
+    std::map<std::pair<std::string,Spin>, double> inThePairs;   // a block whose levels come in equal pairs: the pair is two levels here
+    std::set<std::string> pairs;
+    for (const auto& irrep : itsImposedGroup->Irreps()) if (irrep.equalPairs) pairs.insert(irrep.name);
+    auto channel=[](Spin s) {return std::string(s==Spin::Up ? " (up)" : s==Spin::Down ? " (down)" : "");};
+    for (const auto& [level, orbital] : WalkLevels())
+    {
+        const double room=double(orbital->GetQNs().GetDegeneracy());
+        if (level.occupation>kWholeElectron && level.occupation<room-kWholeElectron)
+            add(std::format("{}{} at {:.6f} Ha holds {:.4g} of {:.4g} electrons", level.label, channel(level.spin), level.e, level.occupation, room));
+        if (const std::string name=orbital->GetQNs().sym->GetLabel(); pairs.contains(name)) inThePairs[{name, level.spin}]+=level.occupation;
+    }
+    for (const auto& [block, electrons] : inThePairs)
+    {
+        const double pair= block.second==Spin::None ? 4.0 : 2.0;
+        if (std::fabs(std::remainder(electrons, pair))>kWholeElectron)
+            add(std::format("{}{} holds {:.4g} electrons, and its levels come in equal pairs of {:.4g}", block.first, channel(block.second), electrons, pair));
+    }
+    if (found.empty()) return std::nullopt;
+    SCFFailure f; f.why=SCFFailure::Why::PartlyFilledLevel; f.iterations=GraphIterations(); f.lastEnergy=Iterator()->GetEnergy().GetTotalEnergy();
+    f.details="the converged state fills a level of the imposed group "+group+" only partly: "+found+".  Its equal orbitals would share the electrons, which Hartree-Fock "
+              "charges for, so this is not the state that a run without the symmetry finds -- To fix this, please state a smaller group that splits the level, or impose none";
+    return f;
+}
+
 std::string MoleculeCalculation::StateFunctional() const {return MoleculeModelName(*itsSetup);}
 
 
@@ -1211,6 +1257,7 @@ StateSummary MoleculeCalculation::MakeStateSummary() const
 
 void MoleculeCalculation::RecordState(StateRecord& r, std::optional<Smearing> smearing) const
 {
+    if (r.saving) itsSetup->RefuseUnderAWholeGroup("saving the state");   // the file does not name its group: two groups with the same irrep names could not be told apart
     Calculation::RecordState(r, smearing);   // the structure, electron and block keys, and the blocks
     const RunOptions& o=itsSetup->opts;
     StateFingerprint& fp=r.fp;
@@ -1319,6 +1366,7 @@ MoleculeCalculation::PrepareRestart(const std::string& path, std::shared_ptr<con
                              .adoptRow="RestartAdoptsMesh", .adoptDecided="the restart integrates on the saved state's XC mesh, no pilot"};
     auto refused=RestoreSkeleton(path, steps, [&](SavedState state) -> std::optional<RestartRefusal>
     {
+        setup->RefuseUnderAWholeGroup("restarting from a saved state");
         c.reset(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), std::move(onIteration)));
         {
             qchem::report::Scope basis("basis");
@@ -1343,6 +1391,7 @@ MoleculeCalculation::ViewState(const std::string& path, std::shared_ptr<const Mo
                              .adopt=[&](const SavedState& s, std::string& why){ auto a=SizedBySavedState(setup, s, why); if (a) setup=std::move(a); return bool(a); }};
     auto refused=RestoreSkeleton(path, steps, [&](SavedState saved) -> std::optional<RestartRefusal>
     {
+        setup->RefuseUnderAWholeGroup("viewing a saved state");
         std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), nullptr));
         {
             qchem::report::Scope basis("basis");

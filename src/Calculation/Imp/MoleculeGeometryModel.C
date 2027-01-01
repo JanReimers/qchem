@@ -9,6 +9,7 @@ namespace qchem
 MoleculeGeometryModel::MoleculeGeometryModel(std::shared_ptr<const MoleculeSetup> setup, CarryRule carry) : itsSetup(std::move(setup)), itsCarry(carry)
 {
     if (!itsSetup) throw std::invalid_argument("MoleculeGeometryModel: no setup");
+    itsSetup->RefuseUnderAWholeGroup("moving the atoms");
 }
 
 PESGeometry MoleculeGeometryModel::Reference() const

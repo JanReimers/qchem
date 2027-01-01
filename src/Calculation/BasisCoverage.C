@@ -51,6 +51,23 @@ inline size_t CountBasisFunctions(const std::string& bsdFile, int Z, bool spheri
     catch (const std::runtime_error&) { return 0; }
 }
 
+//! The highest l of the functions that \a elements have in \a bsdFile; 0 when the file has no block for any of them.  What the whole group of a linear
+//! molecule needs to know before any basis is built.
+inline int HighestL(const std::string& bsdFile, const std::set<int>& elements)
+{
+    int highest=0;
+    for (const int Z : elements)
+    {
+        if (!BasisCovers(bsdFile, Z)) continue;
+        BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile(bsdFile));
+        const Site atom{Z};
+        reader.FindAtom(atom);
+        while (std::unique_ptr<BasisSet::Gaussian::Evaluators::PG_Cart_MnD::GaussianRF> rf{reader.ReadNext(atom)})
+            for (const int l : reader.GetLs()) highest=std::max(highest, l);
+    }
+    return highest;
+}
+
 //! The registered orbital bases (fit and test files are not suggested) that hold a block for every element of \a elements, comma
 //! separated ("" when none does).
 inline std::string BasesCovering(const std::set<int>& elements)

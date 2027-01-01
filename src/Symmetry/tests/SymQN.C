@@ -406,11 +406,11 @@ TEST(IrrepKey, EqualIndicesInTwoSpacesAreTwoKeys)
     }
     EXPECT_TRUE(same(Irrep(Spin::Up,c2v1), Irrep(Spin::Up,std::make_shared<const Molecule::Irrep>("B1",1,"C2v"))));
     EXPECT_EQ(c2v1->IndexSpace(), "PointGroup C2v");
-    for (const char* no : {"", "C", "C0v", "C1v", "D", "Dhh", "C3vh", "D∞h", "P1", "Ohh"}) EXPECT_THROW(Molecule::Irrep("A",0,no), std::invalid_argument) << no;
-    // Every finite point group has a key of its own.
+    for (const char* no : {"", "C", "C0v", "C1v", "D", "Dhh", "C3vh", "D∞", "P1", "Ohh"}) EXPECT_THROW(Molecule::Irrep("A",0,no), std::invalid_argument) << no;
+    // Every point group has a key of its own.
     std::set<sym_t, SymmetryOrder> keys; size_t groups=0;
     auto add=[&](const std::string& g) {keys.insert(std::make_shared<const Molecule::Irrep>("A",0,g)); groups++;};
-    for (const char* g : {"C1","Cs","Ci","T","Th","Td","O","Oh","I","Ih"}) add(g);
+    for (const char* g : {"C1","Cs","Ci","T","Th","Td","O","Oh","I","Ih","C∞v","D∞h"}) add(g);
     for (int n=2;n<=24;n++) for (const char* g : {"C","Cv","Ch","D","Dh","Dd","S"}) add(std::string(1,g[0])+std::to_string(n)+(g+1));
     EXPECT_EQ(keys.size(), groups);
     EXPECT_EQ(Molecule::Irrep("E",2,"C3v",2).GetDegeneracy(), 2);

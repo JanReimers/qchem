@@ -5,6 +5,10 @@
 #include <string>
 #include <map>
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <memory>
+#include <random>
 import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;  // ExtractAoLMultiplets
 import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // DetectSortingGroup
@@ -192,6 +196,75 @@ TEST(PGSymmetry, decorator_coulomb_matches_AO_slice)
             EXPECT_LT(fabs(Jg(a,b) - Jref(a,b)), 1e-8) << "irrep " << G << " (" << a << "," << b << ")";
     }
     for (auto p:sad) delete p;
+}
+
+// The WHOLE group: a block stands for all partners of its irrep.  The density goes up over all of them, the Fock matrix comes down as their mean, and the levels are
+// those of the unsorted basis, each as often as the irrep has partners.  SF6 has irreps of three partners, the icosahedron He12 of five.
+static double Trace(const rmat_t& A) {double t=0; for (size_t i=0;i<A.rows();i++) t+=A(i,i); return t;}
+TEST(PGSymmetry, the_whole_groups_blocks_give_the_raw_fock_matrix_and_its_levels)
+{
+    Molecule sf6, he12;
+    sf6.Insert(Site{16, rvec3_t(0,0,0)});
+    for (const double s : {2.95,-2.95}) for (const rvec3_t& r : {rvec3_t(s,0,0), rvec3_t(0,s,0), rvec3_t(0,0,s)}) sf6.Insert(Site{9, r});
+    const double g=0.5*(1+std::sqrt(5.0))*1.9;
+    for (const double a : {1.9,-1.9}) for (const double b : {g,-g}) for (const rvec3_t& r : {rvec3_t(0,a,b), rvec3_t(a,b,0), rvec3_t(b,0,a)}) he12.Insert(Site{2, r});
+    struct Case {const char* group; const Molecule& mol; size_t partners;};
+    for (const Case& c : {Case{"Oh",sf6,3}, Case{"Ih",he12,5}})
+    {
+        const Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{0.6}, 1, &c.mol);   // s + p on every atom
+        const auto stated=DetectSortingGroup(c.mol, {c.group,{},{}}, 1e-4);
+        ASSERT_TRUE(stated) << stated.Error();
+        const auto  sorted=stated.Value().Sort(ExtractAoLMultiplets(ibs));
+        const size_t n=ibs.GetNumFunctions();
+        const ::qchem::BasisSet::Orbital_1E_IBS<double>& raw=ibs;
+        const rsmat_t S=raw.MakeOverlap(), T=raw.MakeKinetic();
+
+        std::mt19937 gen(17); std::normal_distribution<double> draw;
+        std::vector<std::unique_ptr<SymmetryAdapted_IBS>> blocks;
+        std::vector<rsmat_t> Db;
+        std::vector<size_t>  partners;
+        rsmat_t Dao(n, 0.0);
+        double electrons=0;
+        for (size_t r=0;r<sorted.NumBlocks();r++)
+        {
+            const size_t w=sorted.Columns(r).NumFunctions();
+            if (w==0) continue;
+            partners.push_back(sorted.Columns(r).NumPartners());
+            blocks.push_back(std::make_unique<SymmetryAdapted_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, ReadOnly<rsmat_t>(rsmat_t(S)), ReadOnly<rsmat_t>(rsmat_t(T)),
+                                                                   sorted.Columns(r), stated.Value().Irreps()[r].name, ibs.GetSymt()));
+            rsmat_t D(w); for (size_t i=0;i<w;i++) for (size_t j=0;j<=i;j++) D(i,j)=0.1*draw(gen)+(i==j);
+            blocks.back()->AddAODensity(Dao, D);
+            electrons+=Trace(rmat_t(D*blocks.back()->MakeOverlap()));
+            Db.push_back(std::move(D));
+        }
+        EXPECT_EQ(std::ranges::max(partners), c.partners) << c.group;
+        EXPECT_NEAR(Trace(rmat_t(Dao*S)), electrons, 1e-10*n) << "D on a block holds the electrons of every partner";
+
+        // J and K from the blocks' densities, against those of the raw density: that one has the symmetry, or its own blocks would not add up to it.
+        rsmat_t Jao(n,0.0), Kao(n,0.0);
+        ibs.AccumulateDirect(Jao, Dao, &ibs); ibs.AccumulateExchange(Kao, Dao, &ibs);
+        const rsmat_t F=T+Jao-0.5*Kao;
+        double miss=0;
+        std::array<double,4> momentsOfBlocks{}, moments{};
+        auto add=[](std::array<double,4>& to, const rmat_t& f, const rmat_t& s, double times)   // sum over the levels of their powers
+        {
+            const rmat_t step=blazem::inv(s)*f;
+            rmat_t P=step;
+            for (size_t k=0;k<to.size();k++) {to[k]+=times*Trace(P); P=rmat_t(P*step);}
+        };
+        add(moments, rmat_t(F), rmat_t(S), 1.0);
+        for (size_t a=0;a<blocks.size();a++)
+        {
+            const size_t w=Db[a].rows();
+            rsmat_t J(w,0.0), K(w,0.0);
+            for (size_t b=0;b<blocks.size();b++) {blocks[a]->AccumulateDirect(J, Db[b], blocks[b].get()); blocks[a]->AccumulateExchange(K, Db[b], blocks[b].get());}
+            const rmat_t f=blocks[a]->MakeKinetic()+J-0.5*K, first=blazem::trans(blocks[a]->Columns().Partner(0))*F*blocks[a]->Columns().Partner(0);
+            for (size_t i=0;i<w;i++) for (size_t j=0;j<w;j++) miss=std::max(miss, std::fabs(f(i,j)-first(i,j)));
+            add(momentsOfBlocks, f, rmat_t(blocks[a]->MakeOverlap()), double(partners[a]));
+        }
+        EXPECT_LT(miss, 1e-9) << c.group;
+        for (size_t k=0;k<moments.size();k++) EXPECT_NEAR(momentsOfBlocks[k], moments[k], 1e-9*std::fabs(moments[k])) << c.group << ": the levels to the power " << k+1;
+    }
 }
 
 // R1.7 regression: an ERI4-substrate basis handed a partner that has NO ERI4 substrate must say so.

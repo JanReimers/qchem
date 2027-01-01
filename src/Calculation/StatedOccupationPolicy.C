@@ -15,11 +15,14 @@ export namespace qchem::policy
     struct IrrepCounts { int up=0, down=0; };
     using StatedFill=std::map<std::string,IrrepCounts>;
 
+    //! An irrep that a fill can name, and how many equal orbitals each of its levels has: electrons of one spin come in multiples of that.
+    struct IrrepToFill { std::string name; int equalOrbitals=1; };
+
     //! \brief POLICY StatedOccupations.  REFUSES (\c policy::Refused) a stated fill that names an irrep the imposed group lacks (\a irreps:
-    //! the labels the run's blocks print, \a group: the group's name for the message), a label stated twice, a negative count, or counts
-    //! that do not add up to the run's (\a nUp, \a nDown); and an unpolarized run whose stated fill differs between the channels.  Files a
+    //! the labels the run's blocks print, with the size of their levels, \a group: the group's name for the message), a label stated twice, a negative count, a count that leaves a
+    //! level partly filled, or counts that do not add up to the run's (\a nUp, \a nDown); and an unpolarized run whose stated fill differs between the channels.  Files a
     //! `choose` row naming the held fill otherwise.  \a kind is "molecule", "atom" or "solid" (the message's).
-    StatedFill ResolveStatedOccupations(const std::vector<RunOptions::IrrepOccupation>& stated, const std::vector<std::string>& irreps,
+    StatedFill ResolveStatedOccupations(const std::vector<RunOptions::IrrepOccupation>& stated, const std::vector<IrrepToFill>& irreps,
                                         const std::string& group, int nUp, int nDown, bool polarized, const std::string& kind);
 
     //! \brief POLICY DegenerateIntegerFill (user ruling 2026-12-17, "(b) with (c), warn not refuse ... should also advise"): the stage's
