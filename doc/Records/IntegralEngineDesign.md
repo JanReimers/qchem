@@ -317,6 +317,9 @@ Each lands alone, green, with MnD numbers unchanged except in 3a (the loops keep
      carried over), the DZVP blocks, a fit function of l 6.  They agree to 1e-11 of the largest force.  And as forces of whole runs on spherical DZVP water against finite differences:
      each term of an LDA run with a pseudopotential and a Coulomb fit (all but exchange-correlation), and the whole Hartree-Fock force.
    - `Evaluators/PG_LibCint` is deleted.  Its tests against libcint are now the engine tests.
+   - Checked on the merge with land204 (1b21b55e4), 2027-01-01: full short tier 3333 tests, no failure and no energy or iteration count moved; 108 engine and force tests with asserts on.
+     User instructions, one thread, against main 16bc11359: H2O, CH4, TeF6 on both engines, H2O spherical and CH4 HF on ours, all within 0.012 %; the force test on our engine 106.90e9 to
+     106.75e9 (`~/Code/qchem6-runs/Q2/engine/logs/count.land204-vs-6b.out`).
    - Left: point charges, the optimizer.
 
    **The engines timed, 2026-12-31 22:28-22:31, quiet box.**  Intel i7-10700 (8 cores, 16 threads), 4 threads, single-threaded BLAS; binary of step 6a (code commit 8338b314d, file sha256
