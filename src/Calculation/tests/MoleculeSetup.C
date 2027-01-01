@@ -640,12 +640,11 @@ TEST(MoleculeSetup, AnIntegralGroupTheEngineLacksIsRefusedByNameAndTheEnginesAre
         EXPECT_NE(r.Error().reason.find(reason), std::string::npos) << r.Error().reason;
     };
     RunOptions pseudized=hf; pseudized.pp="gth-lda-valence"; pseudized.molecule.basis="dzvp_molopt_gth";
-    refused(pseudized, "a pseudopotential needs the pseudopotential integrals");
     RunOptions wrong=hf; wrong.molecule.engine={Engine::MnD, {{PointCoulomb,Engine::LibCint}}};
     refused(wrong, "that engine computes no point-charge Coulomb integrals");
-    pseudized.molecule.engine={Engine::LibCint, {{Pseudopotential,Engine::MnD}}};
-    const auto mixed=MoleculeSetup::Admit(Water(), pseudized);
-    EXPECT_TRUE(mixed) << "the group it lacks stated for the other: " << (mixed ? "" : mixed.Error().reason);
+    RunOptions analytic{.model=Model::LDA, .molecule={.basis="dzvp", .engine=Engine::LibCint}};
+    analytic.coulomb.fit=Hamiltonian::CoulombFit::Delta; analytic.coulomb.solver=Hamiltonian::CoulombSolver::Analytic;
+    refused(analytic, "needs the point-charge Coulomb integrals");
 
     auto engines=[](const std::string& run, const RunOptions& o)
     {
@@ -658,6 +657,7 @@ TEST(MoleculeSetup, AnIntegralGroupTheEngineLacksIsRefusedByNameAndTheEnginesAre
     };
     EXPECT_EQ(engines("IntegralEngines libcint", hf), "libcint: one-electron, four-centre");
     EXPECT_EQ(engines("IntegralEngines libcint fitted", fitted), "libcint: one-electron, two-centre Coulomb, three-centre, four-centre");
+    EXPECT_EQ(engines("IntegralEngines libcint pseudopotential", pseudized), "libcint: one-electron, four-centre, pseudopotential");
     RunOptions ours=fitted; ours.molecule.engine=Engine::MnD;
     EXPECT_EQ(engines("IntegralEngines MnD", ours), "McMurchie-Davidson: one-electron, two-centre Coulomb, three-centre, four-centre") << "the groups the run uses, no others";
 

@@ -394,15 +394,14 @@ TEST(DZVP_H2O, ExactJ_LDA_MatchesPySCF)
 
 // The integral engines are interchangeable, all of them at once: a hybrid on a fitted Hartree term reads the one-, two-, three- and four-centre integrals.
 // The same run on our engine, on libcint and on a stated mix gives one energy after one path; only the order of sums differs.
-static void ThisEngineGivesTheMnDRun(const BasisSet::Gaussian::EngineChoice& engine, const std::string& reported)
+static void ThisEngineGivesTheMnDRun(RunOptions o, const BasisSet::Gaussian::EngineChoice& engine, const std::string& reported)
 {
     struct Ran {double E; size_t iterations; std::string engines;};
-    auto run=[](const BasisSet::Gaussian::EngineChoice& e)
+    auto run=[&o](const BasisSet::Gaussian::EngineChoice& e)
     {
         qchem::report::Begin("engines");
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
-            {.model=Model::LDA, .exactExchange=0.25, .quadratureMesh=qcMesh::MeshParams{.nRadial=40, .angularDegree=17}, .coulomb={.auxBasis="A2_coul"},
-             .molecule={.basis="dzvp", .engine=e}})).TakeValue();
+        o.molecule.engine=e;
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), o)).TakeValue();
         (void)calc->Converge();
         EXPECT_TRUE(calc->Result());
         const auto rows=policy::Rows(qchem::report::CurrentRunReport(), "IntegralEngines");
@@ -415,14 +414,32 @@ static void ThisEngineGivesTheMnDRun(const BasisSet::Gaussian::EngineChoice& eng
     EXPECT_NEAR(other.E, ours.E, 1e-10);   // a sum of terms up to 1e2 Ha to roundoff
     EXPECT_NEAR(double(other.iterations), double(ours.iterations), 1.0);   // roundoff at the last gate can move the stop by one
 }
+static RunOptions FittedHybrid()
+{
+    return {.model=Model::LDA, .exactExchange=0.25, .quadratureMesh=qcMesh::MeshParams{.nRadial=40, .angularDegree=17}, .coulomb={.auxBasis="A2_coul"}, .molecule={.basis="dzvp"}};
+}
 TEST(DZVP_H2O, LibCint_RIJ_LDA_TheHybridIsTheMnDRun)
 {
-    ThisEngineGivesTheMnDRun(Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, four-centre");
+    ThisEngineGivesTheMnDRun(FittedHybrid(), Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, four-centre");
 }
 TEST(DZVP_H2O, MixedEngines_RIJ_LDA_TheHybridIsTheMnDRun)
 {
     using enum BasisSet::Gaussian::IntegralGroup;
-    ThisEngineGivesTheMnDRun({Engine::MnD, {{TwoCentre,Engine::LibCint}, {FourCentre,Engine::LibCint}}}, "McMurchie-Davidson: one-electron, three-centre; libcint: two-centre Coulomb, four-centre");
+    ThisEngineGivesTheMnDRun(FittedHybrid(), {Engine::MnD, {{TwoCentre,Engine::LibCint}, {FourCentre,Engine::LibCint}}}, "McMurchie-Davidson: one-electron, three-centre; libcint: two-centre Coulomb, four-centre");
+}
+// Under a pseudopotential, with the generated Coulomb fit: libcint computes everything such a run reads, in Cartesian and in spherical functions.
+static RunOptions PseudizedOnTheGeneratedFit(BasisSet::Gaussian::Angular angular)
+{
+    return {.model=Model::LDA, .pp="gth-lda-valence", .quadratureMesh=qcMesh::MeshParams{.nRadial=40, .angularDegree=17}, .coulomb={.auxBasis="generated"},
+            .molecule={.basis="dzvp_molopt_gth", .angular=angular}};
+}
+TEST(MOLOPT_H2O, LibCint_GeneratedRIJ_LDA_eqMnD)
+{
+    ThisEngineGivesTheMnDRun(PseudizedOnTheGeneratedFit(BasisSet::Gaussian::Angular::Cartesian), Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, pseudopotential");
+}
+TEST(MOLOPT_H2O, LibCint_Sph_GeneratedRIJ_LDA_eqMnD)
+{
+    ThisEngineGivesTheMnDRun(PseudizedOnTheGeneratedFit(BasisSet::Gaussian::Angular::Spherical), Engine::LibCint, "libcint: one-electron, two-centre Coulomb, three-centre, pseudopotential");
 }
 
 // THE LDA HYBRID (xc.exactExchange; V-HAM-COMPOSE step 3, the mixer term): a K_HF + (1-a) E_x^Slater + E_c^VWN5.  On the exact J, so the

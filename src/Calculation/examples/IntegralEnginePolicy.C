@@ -1,4 +1,4 @@
-// Can the engine a run states compute what the run needs?  libcint's basis sets have no pseudopotential integrals.
+// Can the engine a run states compute what the run needs?  libcint's engine has no point-charge integrals.
 import std;
 import qchem.IntegralEnginePolicy;
 import qchem.BasisSet.Gaussian.Point.Factory;
@@ -8,8 +8,8 @@ int main()
 {
     using namespace qchem;
     namespace G = BasisSet::Gaussian;
-    const std::vector<policy::IntegralNeed> needs{{G::IntegralGroup::OneElectron,     "every run"},
-                                                  {G::IntegralGroup::Pseudopotential, "the pseudopotential"}};
+    const std::vector<policy::IntegralNeed> needs{{G::IntegralGroup::OneElectron,  "every run"},
+                                                  {G::IntegralGroup::PointCoulomb, "the analytic Hartree potential"}};
 
     policy::RequireIntegrals(needs, G::MakeIntegrals(G::Engine::MnD).Engines());   // it can: the run report gets a row with the engine of each group
     try
