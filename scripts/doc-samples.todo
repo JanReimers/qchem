@@ -68,7 +68,6 @@ qchem.BasisSet.Lattice.BandStructure
 qchem.BasisSet.Lattice.BasisSet
 qchem.BasisSet.Lattice.LAPW_IBS
 qchem.BasisSet.Lattice_IBS
-qchem.BasisSet.OrbitalImageSource
 qchem.BasisSet.Orbital_1E_IBS
 qchem.BasisSet.Orbital_DFT_IBS
 qchem.BasisSet.Orbital_DHF_IBS

@@ -32,7 +32,6 @@ import qchem.Symmetry.Lattice_3D.BandPathHPKOT; // MakeHPKOTPath: the standard b
 import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // the identify-and-standardize face: spglib's and ours
 import qchem.Symmetry.Group;                   // TranslationGroup: what the periodic A1 set forces (Group face step 3a)
 import qchem.Symmetry.StructureSymmetry;       // where the fold takes each +U site; the group a relaxation keeps
-import qchem.Symmetry.OperationsOf;            // the list the orbital images still take
 import qchem.ChargeDensity.DensitySampler;     // LatticeSummedSet: the periodic A1 set + its translations
 import qchem.Blaze;                            // blazem::conj (the u_bands weights)
 import qchem.PseudoAtomOrbital;                // the pseudo-atom l orbital: the +U projector (HubbardProjectorPlan D5)
@@ -4947,7 +4946,7 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
                            "measurement rejects the ops its numerics break and every (q, J) solves on the full k mesh; the answer is unchanged.  "
                            "State solid.meshSymmetric true (or, through a deck, hubbardLinearResponse.littleGroupK) when the ground state is built",
                            std::nullopt, report::json{{"kBlocks", BasisView()->GetNumIBS()}});
-        images=qchem::Response::MakeOrbitalImages(ref, *wf, BasisView()->GetOverlap(), Symmetry::OperationsOf(*itsImp->lat->DetectSymmetry(itsImp->setup->decoration)));
+        images=qchem::Response::MakeOrbitalImages(ref, *wf, BasisView()->GetOverlap(), itsImp->lat->DetectSymmetry(itsImp->setup->decoration));
         images->Write(std::cout);
     }
     auto solved=qchem::Response::LinearResponse(ref, frame, *kernel, hp.probe, Nq, krylov, resolved ? channels : perturbed,

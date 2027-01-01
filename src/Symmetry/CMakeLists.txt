@@ -10,10 +10,11 @@ target_sources(qcSymmetry PRIVATE
     Imp/Factory.C
     Internal/Imp/Unit.C
     Internal/Imp/Generator.C
-    Imp/OperationsOf.C           # the list of a group's operations, for two readers (scripts/audit-operations-of)
+    Imp/OperationsOf.C           # the list of a group's operations, for one reader (scripts/audit-operations-of)
     Imp/StructureSymmetry.C      # a structure's group with its atoms: the images, the averages, the moves that keep the symmetry
     Imp/SymmetryRelatedAtoms.C   # the mean of one expansion in spherical harmonics per atom
     Imp/SymmetryRelatedPoints.C  # the means over the points a group takes into each other
+    Imp/SymmetryRelatedOrbitals.C  # which block of orbitals an operation takes a block to, and its matrix
     Imp/PointIndex.C   # the nearest point of a set, through a sparse grid of buckets
     Imp/StarGroup.C    # the G-space requests (CountGStars, EvaluateOnGStars)
     Imp/Representation.C  # the stabiliser, and the images over plane waves
@@ -60,7 +61,8 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     SymmetricMoves.C         # the face: the displacements and strains that keep the symmetry (SymmetryClientsPlan case 3)
     PointIndex.C       # the nearest point of a set
     SymmetryRelatedPoints.C  # a mesh's points, sorted into sets, and the means over them
-    OperationsOf.C           # the list of a group's operations, for two readers (scripts/audit-operations-of)
+    SymmetryRelatedOrbitals.C  # the same for the blocks of a crystal's orbitals, and the face that gives their matrices
+    OperationsOf.C           # the list of a group's operations, for one reader (scripts/audit-operations-of)
     StructureSymmetry.C      # a structure's group with its atoms: both faces, and its makers
     StarGroup.C        # StarGroup + StarField: the density star-average (V-SYM-SEQUESTER-OPS, first piece)
     SpinPairGroup.C    # averages the density matrices of the two spins

@@ -65,13 +65,14 @@ public:
     Lattice_3D::IBZMesh  IrreducibleKPoints(const ivec3_t& N, const rvec3_t& shift) const override;
     Outcome<std::shared_ptr<const SymmetryRelatedPoints>,PointsMissed> RelatedPoints(const std::vector<rvec3_t>& points, double tol) const override;
     WeightedPoints WithAllImages(const std::vector<rvec3_t>& points, const std::vector<double>& weights, double tol) const override;
+    //! No new search: a subgroup moves the atoms as the group does.
+    Detected       Subgroup     (const std::vector<size_t>& operations) const override;
+    std::shared_ptr<const SymmetryRelatedOrbitals> RelatedOrbitals(const std::vector<SymmetryRelatedOrbitals::Block>& blocks) const override;
     std::string    WhyChanged   (const Representation<double>& functions, const rsmat_t& M, double tol) const override;
 
 protected:
     const std::vector<SymOp>& Operations() const override {return itsOps;}
 private:
-    //! The operations \a keep alone, by their numbers.  They need no new search: a subgroup moves the atoms as the group does.
-    Detected             Subgroup(const std::vector<size_t>& keep) const;
     //! The operations that \a keeps accepts, by a rule that picks a subgroup of any group.  Throws when it does not.
     StructureSymmetryPtr Subgroup(const char* which, const std::function<bool(const SymOp&)>& keeps) const;
     void                 RequireCrystal(const char* who) const;
@@ -208,6 +209,13 @@ bool StructureSymmetryImp::SameOperations(const StructureSymmetry& other) const
 
 StructureSymmetry::Detected StructureSymmetryImp::Subgroup(const std::vector<size_t>& keep) const
 {
+    if (keep.empty()) throw std::invalid_argument("StructureSymmetry::Subgroup: no operations are listed");
+    std::vector<char> listed(NumOps(), false);
+    for (size_t k : keep)
+    {
+        if (k>=NumOps() || listed[k]) throw std::invalid_argument("StructureSymmetry::Subgroup: operation "+std::to_string(k)+" of "+std::to_string(NumOps())+" is not there, or is listed twice");
+        listed[k]=true;
+    }
     auto part=std::make_shared<StructureSymmetryImp>(*this);
     auto rows=[&](auto& all) {std::remove_reference_t<decltype(all)> some; for (size_t k : keep) some.push_back(all[k]); all=std::move(some);};
     rows(part->itsOps); rows(part->itsRotations); rows(part->itsImage); rows(part->itsShift);
@@ -298,6 +306,12 @@ Lattice_3D::IBZMesh StructureSymmetryImp::IrreducibleKPoints(const ivec3_t& N, c
         add(-1.0*U);
     }
     return Lattice_3D::ReduceToIBZ(N, shift, onK);
+}
+
+std::shared_ptr<const SymmetryRelatedOrbitals> StructureSymmetryImp::RelatedOrbitals(const std::vector<SymmetryRelatedOrbitals::Block>& blocks) const
+{
+    RequireCrystal("RelatedOrbitals");
+    return std::make_shared<SymmetryRelatedOrbitals>(itsOps, blocks);
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------

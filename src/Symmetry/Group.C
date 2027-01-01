@@ -128,9 +128,6 @@ Outcome<GroupPtr,std::string> DetectedCrystalGroup(const std::vector<SymOp>& fra
 // WHY IT EXISTS (2026-09-07): a Si 2x2x2 supercell whose detection kept one translation per linear part gave 48 ops with 864 of the
 // 2304 products outside the set, and the run diverged from its first Fock.  Detect keeps every translation now.
 bool IsClosedGroup(const std::vector<SymOp>& fractionalOps, double tol=1e-6);
-//! \brief Throws \c std::runtime_error unless \c IsClosedGroup.  \a who names the caller in the message.
-// A throw, not an assert: production runs are Release, where an assert is compiled out.
-void RequireClosedGroup(const std::vector<SymOp>& fractionalOps, const char* who, double tol=1e-6);
 
 //! \brief The tolerance of a group that was built, not found: only rounding needs room.
 inline constexpr GroupTolerance kExactTolerance{.length=1e-10, .angle=1e-10};

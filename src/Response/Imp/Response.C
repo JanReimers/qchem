@@ -6,8 +6,6 @@ import qchem.Orbitals;                   // TOrbitals / TOrbital (the per-block 
 import qchem.BasisSet.Orbital_DFT_IBS;   // the block basis the projector amplitudes are asked on
 import qchem.Mesh.Quadrature;            // MatrixOverlap: <chi_a| r_i |chi_b> on a mesh (the dipole probe)
 import qchem.ScalarFunction;
-import qchem.BasisSet.OrbitalImageSource;          // M_g(k): an op on a Bloch orbital block (KAxisPlan P4)
-import qchem.Symmetry.Lattice_3D.BlochOperationRep; // ImageOfK
 import qchem.Blaze;
 import qchem.Blocked_CD;                 // tBlocked_CD: MakeRotatedDensity's whole density
 
@@ -197,11 +195,11 @@ template Reference MakeReference<double>(const WaveFunction::tWaveFunction<doubl
 template Reference MakeReference<dcmplx>(const WaveFunction::tWaveFunction<dcmplx>&, const OccupationConfig&, Reservoirs, std::optional<double>, FoldedBlocks);
 
 OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveFunction& wf, const SpatialBlockedMatrix& S,
-                                const std::vector<Symmetry::SymOp>& ops, double tol)
+                                Symmetry::StructureSymmetryPtr symmetry, double tol)
 {
-    struct Block { rvec3_t k; Spin s; const ChargeDensity::tobs_t<dcmplx>* bs; const BasisSet::OrbitalImageSource* img;
-                   cmat_t C, S; rvec_t e, f; };
+    struct Block { cmat_t C, S; rvec_t e, f; };
     std::vector<Block> blocks;
+    std::vector<Symmetry::SymmetryRelatedOrbitals::Block> functions;
     ForEachBlock(wf, [&]<class U>(const Irrep& ir, const Orbitals::TOrbitals<U>& os)
     {
         if constexpr (!std::is_same_v<U,dcmplx>)
@@ -209,46 +207,36 @@ OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveF
         else
         {
             const auto* bs=dynamic_cast<const ChargeDensity::tobs_t<dcmplx>*>(os.GetBasisSet());
-            const auto* img=dynamic_cast<const BasisSet::OrbitalImageSource*>(os.GetBasisSet());   // abstract -> abstract
+            const auto* img=dynamic_cast<const Symmetry::OrbitalImageSource*>(os.GetBasisSet());   // abstract -> abstract
             if (!bs || !img) throw std::logic_error("Response::MakeOrbitalImages: a block basis that cannot image its orbitals");
-            Block b{Symmetry::Lattice_3D::Getk(ir.sym), ir.ms, bs, img, Coefficients(os, bs->GetNumFunctions()),
+            Block b{Coefficients(os, bs->GetNumFunctions()),
                     cmat_t(S.Of<dcmplx>()[SpatialIrrep(bs->GetSymt())].Ref()), rvec_t(os.GetNumOrbitals()), rvec_t(os.GetNumOrbitals())};
             size_t i=0;
             for (const auto* o : os.Iterate()) {b.e[i]=o->GetEigenEnergy(); b.f[i]=o->GetOccupation()/o->GetDegeneracy(); i++;}
             blocks.push_back(std::move(b));
+            functions.push_back({ir, img});
         }
     });
     if (blocks.size()!=ref.NumBlocks()) throw std::invalid_argument("Response::MakeOrbitalImages: wf is not ref's wave function");
-    auto same=[](const rvec3_t& a, const rvec3_t& b)
-    {
-        const rvec3_t d=a-b;
-        return std::abs(d.x-std::round(d.x))<1e-9 && std::abs(d.y-std::round(d.y))<1e-9 && std::abs(d.z-std::round(d.z))<1e-9;
-    };
+    const auto related=symmetry->RelatedOrbitals(functions);
     OrbitalImages out;
     out.tol=tol;
-    out.tried=ops.size();
+    out.tried=related->NumOps();
     const double inf=std::numeric_limits<double>::infinity();
-    for (const auto& g : ops)
+    for (size_t g=0;g<related->NumOps();g++)
     {
         OrbitalOp image{g, {}, {}};
-        OrbitalImages::Rejection worst{g, 0.0, "", 0};
-        auto note=[&](double r, const char* test, size_t b) {if (!std::isnan(worst.resid) && !(r<=worst.resid)) worst={g, r, test, b};};   // a NaN residual sticks and rejects the op
+        OrbitalImages::Rejection worst{related->Describe(g), 0.0, "", 0};
+        auto note=[&](double r, const char* test, size_t b) {if (!std::isnan(worst.resid) && !(r<=worst.resid)) worst.resid=r, worst.test=test, worst.block=b;};   // a NaN residual sticks and rejects the op
         for (size_t b=0;b<blocks.size() && worst.resid<inf;b++)   // every block: a rejection names its WORST test
         {
             const Block& src=blocks[b];
-            // ⚠ COLLINEAR: a σ op only relabels the up/down blocks (the spatial U below serves both).  Non-collinear order needs the
-            // SU(2) rep on a spinor block here (doc/KAxisPlan.md P4).
-            Spin s=src.s;
-            if (g.sigma==Symmetry::SpinAction::Flip && s!=Spin::None) s = s==Spin::Up ? Spin::Down : Spin::Up;
-            const rvec3_t kp=Symmetry::Lattice_3D::ImageOfK(g, src.k);
-            size_t t=blocks.size();
-            for (size_t c=0;c<blocks.size();c++) if (blocks[c].s==s && same(blocks[c].k, kp)) {t=c; break;}
-            if (t==blocks.size()) {note(inf, "image k not stored", b); break;}   // the mesh does not have this op
-            const Block& dst=blocks[t];
-            cmat_t M;
-            try { M=src.img->OrbitalImage(g); }
-            catch (const std::runtime_error&) { note(inf, "basis cannot image", b); break; }   // not a symmetry of the basis
-            const cmat_t U=blazem::ctrans(dst.C)*dst.S*M*src.C;
+            const std::optional<size_t> t=related->ImageOf(g, b);
+            if (!t) {note(inf, "image k not stored", b); break;}   // the mesh does not have this op
+            const Block& dst=blocks[*t];
+            const auto M=related->Matrix(g, b);
+            if (!M) {note(inf, "basis cannot image", b); break;}   // not a symmetry of the basis
+            const cmat_t U=blazem::ctrans(dst.C)*dst.S*(*M)*src.C;
             const cmat_t UU=blazem::ctrans(U)*U;
             for (size_t i=0;i<U.rows();i++)
                 for (size_t j=0;j<U.columns();j++)
@@ -258,12 +246,13 @@ OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveF
                     note(u*std::fabs(dst.f[i]-src.f[j]), "occupation", b);
                     note(std::abs(UU(i,j)-(i==j ? 1.0 : 0.0)), "unitarity", b);
                 }
-            image.target.push_back(t);
+            image.target.push_back(*t);
             image.U.push_back(U);
         }
         if (worst.resid<=tol) {out.ops.push_back(std::move(image)); out.worstKept=std::max(out.worstKept, worst.resid);}
         else out.rejected.push_back(worst);
     }
+    out.symmetry=std::move(symmetry);
     return out;
 }
 
