@@ -156,7 +156,22 @@ These replay today's differences on another rung order; nobody has run the chang
 **Suggested order for the user's decision:** B first (no rule changes, only which directions a degree uses), then A, tested on the banked ladders
 (NaF, LiF, Si, MnO), and radial-first last.  Data, all under `~/Code/qchem6-runs/Q2/stageC/`: batchB (section 5), counts (section 5b: counts.sh, meshinstr.py), climb/MnO_free_becke.{log,data}, climb/where_MnO_free.txt, plainox.sh.
 
-## 7. For the user's decision: tabulated Lebedev rules at degrees 41 and 47 (measured 2026-12-31, NOT on main)
+## 7. Tabulated Lebedev rules at degrees 41 and 47: DECIDED (user 2026-12-31, "Yes, switch"), built on lane-s-lebedev-41-47
+**What changed.**  `LebedevMenu` holds 41 (590 directions) and 47 (770), so a climb on a plain mesh builds them in place of Gauss-Legendre, and a
+STATED Lebedev 36-41 / 42-47 builds the rule it asks for (48-52 still build 53).  Checked against two other codes' tables (PySCF, CP2K) and by
+`Mesh_AngularDegree.LebedevKillsEveryHarmonicToItsDegreeAndNotTheNext`.  Imposed solids cannot move: `TheAngularSchemeNeverReachesAnImposedMesh`.
+
+**The two climbs that settle elsewhere, against the same model on a stated (140, 65) mesh** (`~/Code/qchem6-runs/Q2/stageC/leb/land/`), Ha:
+
+| run | before | off by | after | off by | reference |
+|---|---|---|---|---|---|
+| H2O multipole J, LDA | -75.8773072 (100/29) | -9.4e-6 | -75.8772938 (100/35) | +4.0e-6 | -75.8772978 |
+| O2 triplet, LSDA | -149.2991576 (120/47) | +5.0e-6 | -149.2991446 (100/35) | +1.80e-5 | -149.2991626 |
+| O2 triplet, PBE | -150.2128385 (120/47) | +4.6e-6 | -150.2128260 (100/35) | +1.72e-5 | -150.2128432 |
+
+O2 keeps its 2e-5 target but with little left: 1.3e-5 of it is the coarser radial count (at 120 radial, degrees 47 and 65 agree to 3e-8).  The
+two axes' errors add, which is the sum rule's question.  The measurements the decision was taken on follow, as written then.
+
 Lane A's tables (590 and 770 directions; the unit test measures them exact to degree 41 and 47) in place of Gauss-Legendre (882 and 1152).  A
 measurement patch, never committed: `~/Code/qchem6-runs/Q2/stageC/leb/measurement.patch`, with decks, logs, `table.py`.
 

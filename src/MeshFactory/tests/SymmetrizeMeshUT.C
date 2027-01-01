@@ -289,6 +289,40 @@ TEST(SiteAdaptedBeckeMesh, DiamondInvariantByConstruction)
     EXPECT_NEAR(wa/wp, 1.0, 0.05);
 }
 
+// An imposed cell's Becke mesh reads the DEGREE and no scheme, so a rule added to the Lebedev menu cannot move it: the same points and weights,
+// bit for bit, whether the recipe says Lebedev (590 directions at degree 41), Gauss-Legendre (882) or a rotated rule.
+TEST(SiteAdaptedBeckeMesh, TheAngularSchemeNeverReachesAnImposedMesh)
+{
+    FCCUnitCell cell(10.26);
+    cell.AddAtom(14, {0,0,0});
+    cell.AddAtom(14, {0.25,0.25,0.25});
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    const Symmetry::StructureSymmetryPtr group=GroupOf(lat);
+    for (int degree : {41, 47})
+    {
+        qcMesh::MeshParams lebedev;
+        lebedev.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+        lebedev.radial=qcMesh::RadialKind::MHL; lebedev.nRadial=4; lebedev.mhl_m=2; lebedev.mhl_alpha=2.0;
+        lebedev.angular=qcMesh::AngularKind::Lebedev; lebedev.angularDegree=degree;
+        qcMesh::MeshParams legendre=lebedev; legendre.angular=qcMesh::AngularKind::GaussLegendre;
+        qcMesh::MeshParams rotated =lebedev; rotated.angRot=0.5;
+        const Mesh m=MakeMesh(cell, lebedev, *group, qcMesh::MeshInvariance::ImposedSymmetry);
+        ASSERT_GT(m.size(), 0u);
+        for (const qcMesh::MeshParams& other : {legendre, rotated})
+        {
+            const Mesh o=MakeMesh(cell, other, *group, qcMesh::MeshInvariance::ImposedSymmetry);
+            ASSERT_EQ(o.size(), m.size()) << "degree " << degree;
+            size_t moved=0;
+            for (size_t i=0; i<m.size(); ++i)
+            {
+                const rvec3_t &p=m.Points()[i], &q=o.Points()[i];
+                if (p.x!=q.x || p.y!=q.y || p.z!=q.z || m.Weights()[i]!=o.Weights()[i]) moved++;
+            }
+            EXPECT_EQ(moved, 0u) << "degree " << degree;
+        }
+    }
+}
+
 // §7 step 5 REMAINING: the PRODUCTION-L growth re-measure (plan §6a W2b close-out).  The W2b
 // measurement at coarse L=9/T_d was 240 dirs vs GL-9's 50 (the low-L generic-orbit premium);
 // the claim to test is the ~2x asymptote at the production recipe L=29 (GL-29 = 450 dirs).
