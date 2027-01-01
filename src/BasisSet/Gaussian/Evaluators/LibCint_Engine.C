@@ -40,6 +40,7 @@ class LibCint_Engine
 {
 public:
     virtual std::string Name() const override {return "libcint";}
+    virtual size_t MaxPrimitives() const override;
 
     virtual rsmat_t Overlap(const FunctionList& a, const PairTable& pairs) const override;
     virtual rsmat_t Kinetic(const FunctionList& a, const PairTable& pairs) const override;

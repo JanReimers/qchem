@@ -1278,9 +1278,11 @@ static json EngineJson(const BasisSet::Gaussian::EngineChoice& e)
     for (const auto& [group, engine] : e.groups) j[NameOf(group,kIntegralGroup)]=NameOf(engine,kEngine);
     return j;
 }
-static void EngineFromJson(const json& basis, Fields& f, BasisSet::Gaussian::EngineChoice& e)
+static void EngineFromJson(const json& basis, Fields& f, std::optional<BasisSet::Gaussian::EngineChoice>& stated)
 {
-    const bool several = basis.contains("engine") && basis.at("engine").is_object();
+    if (!basis.contains("engine")) return;
+    BasisSet::Gaussian::EngineChoice& e=stated.emplace(kMoleculeDefaultEngine);   // a mix that names no default has the molecule's
+    const bool several = basis.at("engine").is_object();
     if (!several) {f.GetEnum("engine",e.everything,kEngine); return;}
     Fields g(f.At("engine"),"basis.engine");
     g.GetEnum("default",e.everything,kEngine);
@@ -1297,7 +1299,7 @@ static void EngineFromJson(const json& basis, Fields& f, BasisSet::Gaussian::Eng
 //! The solid-only keys (inline, autoTrim, trim, family, ecut) are unknown here, so a molecule refuses them by name.
 static json MoleculeBasisJson(const RunOptions::Molecule& m)
 {
-    json j={{"data",m.basis},{"angular",NameOf(m.angular,kAngularForm)},{"engine",EngineJson(m.engine)}};
+    json j={{"data",m.basis},{"angular",NameOf(m.angular,kAngularForm)},{"engine",EngineJson(m.engine.value_or(kMoleculeDefaultEngine))}};
     if (!m.basisFile.empty()) j["file"]=m.basisFile;
     return j;
 }

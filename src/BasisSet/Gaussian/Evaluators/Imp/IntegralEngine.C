@@ -41,14 +41,17 @@ void IntegralHandles::Take(IntegralGroup group, const IntegralHandles& from)
     take(pseudopotential, from.pseudopotential); take(pseudopotentialGradients, from.pseudopotentialGradients);
     take(pointCoulomb, from.pointCoulomb);
 }
-std::map<IntegralGroup,std::string> IntegralHandles::Engines() const
+//! \a of(engine) for each group \a h provides.
+template <class Of> static auto ForEachGroup(const IntegralHandles& h, Of of)
 {
-    std::map<IntegralGroup,std::string> r;
-    auto add=[&r]<class Face>(const std::shared_ptr<const Face>& handle) {if (handle) r[Face::Group]=handle->Name();};
-    add(oneElectron);          add(twoCentre);          add(threeCentre);          add(fourCentre);          add(pseudopotential);
-    add(oneElectronGradients); add(twoCentreGradients); add(threeCentreGradients); add(fourCentreGradients); add(pseudopotentialGradients);
-    add(pointCoulomb);
+    std::map<IntegralGroup,std::invoke_result_t<Of,const IntegralEngine&>> r;
+    auto add=[&]<class Face>(const std::shared_ptr<const Face>& handle) {if (handle) r[Face::Group]=of(*handle);};
+    add(h.oneElectron);          add(h.twoCentre);          add(h.threeCentre);          add(h.fourCentre);          add(h.pseudopotential);
+    add(h.oneElectronGradients); add(h.twoCentreGradients); add(h.threeCentreGradients); add(h.fourCentreGradients); add(h.pseudopotentialGradients);
+    add(h.pointCoulomb);
     return r;
 }
+std::map<IntegralGroup,std::string> IntegralHandles::Engines()       const {return ForEachGroup(*this, [](const IntegralEngine& e){return e.Name();});}
+std::map<IntegralGroup,size_t>      IntegralHandles::MaxPrimitives() const {return ForEachGroup(*this, [](const IntegralEngine& e){return e.MaxPrimitives();});}
 PairTable MakePairTable() {return std::make_shared<const PrimitiveStore>();}
 } // namespace qchem::BasisSet::Gaussian

@@ -51,6 +51,29 @@ inline size_t CountBasisFunctions(const std::string& bsdFile, int Z, bool spheri
     catch (const std::runtime_error&) { return 0; }
 }
 
+//! The elements of \a st, by Z.
+inline std::set<int> ElementsOf(const Structure& st)
+{
+    std::set<int> elements;
+    st.ForEachSite([&](int Z, const auto&, bool){ elements.insert(Z); });
+    return elements;
+}
+
+//! The number of primitives in the longest contraction \a bsdFile has for an element of \a st.  0 when it has no block for any of them.
+inline size_t LongestContraction(const std::string& bsdFile, const Structure& st)
+{
+    size_t longest=0;
+    for (int Z : ElementsOf(st)) if (BasisCovers(bsdFile, Z))
+    {
+        BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile(bsdFile));
+        const Site atom{Z};
+        reader.FindAtom(atom);
+        while (std::unique_ptr<BasisSet::Gaussian::Evaluators::PG_Cart_MnD::GaussianRF> rf{reader.ReadNext(atom)})
+            longest=std::max(longest, size_t(rf->GetExponents().size()));
+    }
+    return longest;
+}
+
 //! The registered orbital bases (fit and test files are not suggested) that hold a block for every element of \a elements, comma
 //! separated ("" when none does).
 inline std::string BasesCovering(const std::set<int>& elements)
@@ -64,14 +87,6 @@ inline std::string BasesCovering(const std::set<int>& elements)
             out += (out.empty() ? "" : ", ") + name;
     }
     return out;
-}
-
-//! The elements of \a st, by Z.
-inline std::set<int> ElementsOf(const Structure& st)
-{
-    std::set<int> elements;
-    st.ForEachSite([&](int Z, const auto&, bool){ elements.insert(Z); });
-    return elements;
 }
 
 //! Refuse a run that STATES NO BASIS: there is no default (a default that cannot build is a silent trap -- RunOptions' old "sto-3g"

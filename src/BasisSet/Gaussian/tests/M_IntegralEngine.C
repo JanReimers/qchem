@@ -337,6 +337,7 @@ TEST(IntegralEngine, WhatOurEngineCannotDoWithHarmonicsItSays)
 struct OneElectronOnly : public virtual OneElectronIntegrals
 {
     virtual std::string Name() const override {return "one-electron only";}
+    virtual size_t MaxPrimitives() const override {return 3;}
     virtual rsmat_t Overlap(const FunctionList& a, const PairTable& p) const override {return MnD_Engine().Overlap(a,p);}
     virtual rsmat_t Kinetic(const FunctionList& a, const PairTable& p) const override {return MnD_Engine().Kinetic(a,p);}
     virtual rsmat_t Nuclear(const FunctionList& a, const PairTable& p, const Structure* s) const override {return MnD_Engine().Nuclear(a,p,s);}
@@ -344,6 +345,7 @@ struct OneElectronOnly : public virtual OneElectronIntegrals
 struct ThreeCentreOnly : public virtual ThreeCentreIntegrals
 {
     virtual std::string Name() const override {return "three-centre only";}
+    virtual size_t MaxPrimitives() const override {return 5;}
     virtual PairProjection<double> Overlap3C(const FunctionList& a, const PairTable& p, const FunctionList& f) const override {return MnD_Engine().Overlap3C(a,p,f);}
     virtual PairProjection<double> Coulomb3C(const FunctionList& a, const PairTable& p, const FunctionList& f) const override
     {

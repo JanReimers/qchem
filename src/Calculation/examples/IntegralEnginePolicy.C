@@ -11,10 +11,10 @@ int main()
     const std::vector<policy::IntegralNeed> needs{{G::IntegralGroup::OneElectron,  "every run"},
                                                   {G::IntegralGroup::PointCoulomb, "the analytic Hartree potential"}};
 
-    policy::RequireIntegrals(needs, G::MakeIntegrals(G::Engine::MnD).Engines());   // it can: the run report gets a row with the engine of each group
+    policy::RequireIntegrals(needs, G::MakeIntegrals(G::Engine::MnD).Engines(), policy::EngineOrigin::Stated);   // it can: the run report gets a row with the engine of each group
     try
     {
-        policy::RequireIntegrals(needs, G::MakeIntegrals(G::Engine::LibCint).Engines());
+        policy::RequireIntegrals(needs, G::MakeIntegrals(G::Engine::LibCint).Engines(), policy::EngineOrigin::Default);
     }
     catch (const policy::Refused& e)
     {

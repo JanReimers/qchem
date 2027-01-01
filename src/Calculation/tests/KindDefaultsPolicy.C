@@ -42,6 +42,7 @@ void ExpectNamesExactlyTheFilled(const report::json& row, const RunOptions& aske
     EXPECT_EQ(named("mesh"), !asked.quadratureMesh && got.quadratureMesh.has_value());
     EXPECT_EQ(named("ortho"),  !asked.ortho  && got.ortho.has_value());
     EXPECT_EQ(named("pp"),     !asked.pp     && got.pp.has_value());
+    EXPECT_EQ(named("basis.engine"), !asked.molecule.engine && got.molecule.engine.has_value());
     EXPECT_EQ(named("seed"),   asked.seed==ChargeDensity::SeedStrategy::Default && got.seed!=asked.seed);
     EXPECT_EQ(named("cutoffFactor"), !asked.solid.cutoffFactor && got.solid.cutoffFactor.has_value() && asked.solid.densityEcut<0.0)
         << "the ball factor is named only where it sets the ball (an auto densityEcut)";
@@ -64,6 +65,8 @@ TEST(KindDefaultsPolicy, EachKindNamesEveryDefaultItFills)
         ExpectNamesExactlyTheFilled(row, asked, got);
         EXPECT_EQ(*got.model, kMoleculeDefaultModel);
         EXPECT_EQ(row.at("detail").at("pp").value("value",""), "all-electron");
+        EXPECT_EQ(*got.molecule.engine, BasisSet::Gaussian::EngineChoice(kMoleculeDefaultEngine));
+        EXPECT_EQ(row.at("detail").at("basis.engine").value("value",""), "LibCint");
         EXPECT_EQ(got.seed, ChargeDensity::SeedStrategy::Default) << "the molecule's seed is the structure-neutral Auto rule, resolved by its setup";
     }
     {
