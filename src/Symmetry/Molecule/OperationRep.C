@@ -1,11 +1,7 @@
 // File: Symmetry/OperationRep.C  Representation of an orthogonal operation on a whole AO basis.
 //
-// The angular-agnostic "whole-basis" layer above the per-LMultiplet reps: it combines the center
-// permutation (an LMultiplet's center C -> R C, matched by lMultipletType) with each LMultiplet's own angular rep --
-// CartesianLMultipletRep for a Cartesian-monomial LMultiplet, SphericalLMultipletRep for a real-solid-harmonic LMultiplet --
-// plus the per-component normalization.  Living above BOTH per-LMultiplet reps is what lets one AoLMultiplet list
-// mix conventions and resolves the CartesianRep <-> SphericalRep dependency (SphericalRep reuses
-// CartesianLMultipletRep, so the dispatcher cannot live in either).
+// It combines where each LMultiplet's centre goes (matched by lMultipletType) with how its functions turn, and the norm of each function.  It does not know whether the
+// functions are x^a y^b z^c or harmonics, so one list may hold both.
 
 //! \brief qchem.Symmetry.Molecule.OperationRep: the matrix of a symmetry operation on a whole basis of atomic functions.
 //! \ingroup qcSymmetry

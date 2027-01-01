@@ -102,6 +102,27 @@ private:
     mutable std::unique_ptr<std::unordered_map<long long,int>> itsLookup;
 };
 
+//! \brief The points of a regular grid over a crystal's cell as a star index space.  Point \f$i\f$ lies at the fractions \f$i_a/N_a\f$ of the cell.
+//!
+//! Its number is \f$(xN_y+y)N_z+z\f$, the order of a Fourier transform's array.  It has no phases.
+class GridIndexSpace : public StarIndexSpace
+{
+public:
+    explicit GridIndexSpace(const ivec3_t& N);   //!< Throws \c std::invalid_argument for a division that is not positive.
+    const StarSpaceKey& Key () const [[clang::lifetimebound]] override {return itsKey;}
+    size_t              Size() const override {return size_t(itsN.x)*itsN.y*itsN.z;}
+    //! \brief The point at \f$Wx+\tau\f$ for each point \f$x\f$ (the gather direction).
+    //!
+    //! False when \f$\tau\f$ is not a whole number of steps of the grid.  Throws \c std::logic_error when \f$W\f$ does not take the grid onto itself: a field on such a grid
+    //! cannot have the symmetry.
+    bool Images(const SymOp& g, std::span<int> img, std::span<dcmplx> phase) const override;
+    //! \brief The point at \f$Wx\f$ for each point \f$x\f$, for a caller that applies the translation itself.
+    std::vector<int> Rotated(const SymOp& g) const;
+private:
+    ivec3_t      itsN;
+    StarSpaceKey itsKey;
+};
+
 //! \brief A field the group can star-average: it adds its own IMAGE under one op into an accumulator it keeps.
 //!
 //! The protocol is the group's (\c StarGroup::StarAverage): \c StartStar once, \c AddImage once per op (in the group's op

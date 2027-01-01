@@ -25,8 +25,7 @@ class AoLMultipletSource
 public:
     virtual ~AoLMultipletSource() = default;
     //! \brief This block's LMultiplets: centre, angular rep (which knows its \f$l\f$), per-component normalisation,
-    //! and the OFFSET of each LMultiplet's first component in this block's function ordering.  Deliveries that
-    //! cannot honour a correct layout THROW (libcint-spherical, S3b).
+    //! and the OFFSET of each LMultiplet's first component in this block's function ordering.
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const = 0;
     //! \brief THIS BLOCK'S LMULTIPLETS AS A SAVED STATE DESCRIBES THEM, flat and in order, one level into \a scope (doc/StateSinkDesign.md
     //! §4): the datasets "shellL", "shellComponents", "shellPrimitives" (one entry per LMultiplet), "shellCenters" (x, y, z of each) and

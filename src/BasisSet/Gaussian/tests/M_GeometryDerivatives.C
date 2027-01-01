@@ -31,7 +31,6 @@ import qchem.BasisSet.Orbital_DFT_IBS;                    // Repulsion3C + the C
 import qchem.Mesh;                                        // qcMesh::MeshParams (the fit basis's own mesh, unused by the Coulomb metric)
 import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet.Gaussian.Point.PG_Spherical;
-import qchem.BasisSet.Gaussian.Point.PG_LibCint;               // its own hand Gradient(r) (the hand-gradient audit)
 import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFile (the contracted dzvp)
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
@@ -163,7 +162,7 @@ TEST(GeometryDerivatives, PG_CartsPullbacksAgreeWithLibcintsGradientsContractedA
             EXPECT_NEAR(C((*FS)[at],k), s,  1e-11*std::max(1.0,std::fabs(s)));  worstS=qchem::NanMax(worstS,std::fabs(C((*FS)[at],k)-s));
             EXPECT_NEAR(C((*FK)[at],k), kk, 1e-11*std::max(1.0,std::fabs(kk))); worstK=qchem::NanMax(worstK,std::fabs(C((*FK)[at],k)-kk));
             // V at 1e-9, not 1e-11: the two engines' Boys F_j differ (MnD's tabulated Taylor vs libcint's own), so their nuclear VALUES agree
-            // to ~1e-10 per element (M_LibCint.matrix_1E_matches_scalar's tolerance); measured 1.6e-10 contracted.  The force's own
+            // to ~1e-10 per element (the two engines' agreement); measured 1.6e-10 contracted.  The force's own
             // correctness is the FD gate below and KetGradient.TheNuclearTwin...: it differentiates MnD's energy, Boys table included.
             EXPECT_NEAR(C((*FV)[at],k), v,  1e-9*std::max(1.0,std::fabs(v)));   worstV=qchem::NanMax(worstV,std::fabs(C((*FV)[at],k)-v));
         }
@@ -965,7 +964,7 @@ TEST(GeometryDerivatives, SALCBlocksFoldTheirPointSetPullbackIntoOneRawPass)
 
 // GATE 7, THE GRADIENT AUDIT (lane B 2026-11-09; the Cartesian families' Gradient(r) is Enzyme's since the same day): every other
 // point-Gaussian family's Gradient(r) against the central difference of its own operator()(r), every function, at points near (≈0.3 bohr),
-// far (≈3 bohr) and on the z axis through each atom (as GATE 2).  PG_Spherical (s through g uncontracted, and the contracted DZVP), PG_LibCint Cartesian and spherical (the same two), and a
+// far (≈3 bohr) and on the z axis through each atom (as GATE 2).  PG_Spherical (s through g uncontracted, and the contracted DZVP), and a
 // SALC block of water's DZVP (Oᵀ applied to the raw gradients).  Step and tolerance as GATE 2; the largest derivative probed must be
 // 0.1 or more (each family's is O(1) except the SALC A2 block, d functions only, ~0.36), so a sign or a missing factor would show.
 TEST(GeometryDerivatives, EveryPointGaussianFamilysGradientIsTheFiniteDifferenceOfItsValues)
@@ -976,12 +975,6 @@ TEST(GeometryDerivatives, EveryPointGaussianFamilysGradientIsTheFiniteDifference
     std::vector<std::pair<std::string, std::unique_ptr<BasisSet::Orbital_1E_IBS<double>>>> blocks;
     blocks.emplace_back("PG_Spherical spdfg", std::make_unique<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{1.3, 0.35}, 4, h2o.get()));
     blocks.emplace_back("PG_Spherical DZVP",  std::make_unique<BasisSet::Gaussian::PG_Spherical::Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), &reader, h2o.get()));
-    for (bool sph : {false, true})
-    {
-        const std::string tag=sph ? "PG_LibCint spherical " : "PG_LibCint Cartesian ";
-        blocks.emplace_back(tag+"spdfg", std::make_unique<BasisSet::Gaussian::PG_LibCint::Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{1.3, 0.35}, 4, h2o.get(), sph));
-        blocks.emplace_back(tag+"DZVP",  std::make_unique<BasisSet::Gaussian::PG_LibCint::Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), &reader, h2o.get(), sph));
-    }
     const auto raw=Dzvp(h2o.get());
     const auto pts=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
     const auto grp=Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);

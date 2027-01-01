@@ -195,10 +195,12 @@ struct IntegralHandles
     FitIntegrals ForFit() const {return {oneElectron, twoCentre, twoCentreGradients};}
     //! The highest l of a Coulomb fit function: the lower of the two-centre and the three-centre limit.  THROWS when either group is missing.
     int MaxCoulombFitL() const;
+    //! Take the handle of \a group from \a from, null if it has none there.  This is how a mixed record is made.
+    void Take(IntegralGroup group, const IntegralHandles& from);
     //! The groups provided, each with the name of its engine.
     std::map<IntegralGroup,std::string> Engines() const;
 };
-//! Every group \a engine provides, decided when this is compiled.  A mixed record is made by replacing handles in it.
+//! Every group \a engine provides, decided when this is compiled.
 template <std::derived_from<IntegralEngine> E> IntegralHandles HandlesOf(const std::shared_ptr<const E>& engine)
 {
     IntegralHandles h;

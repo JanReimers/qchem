@@ -300,10 +300,16 @@ static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& poi
 static void ResolveGeneratedCoulombFit(RunOptions& o)
 {
     if (!Hamiltonian::UsesCoulombFitBasis(o.coulomb) || o.coulomb.auxBasis!=kGeneratedCoulombFit) return;
-    if (o.molecule.engine==BasisSet::Gaussian::Engine::LibCint)
-        policy::Refuse("GeneratedCoulombFit", "a generated Coulomb fit set on the libcint engine",
-                       "that engine's orbital blocks have no Coulomb-fit integrals yet -- To fix this, please state basis.engine MnD");
     o.generatedFit=policy::ResolveGeneratedFit(o.generatedFit, o.accuracy.eps, BasisSet::Gaussian::CoulombIntegralLMax(o.molecule.engine));
+}
+
+//! A group stated to come from an engine that has none is refused, whether the run reads it or not (policy IntegralEngines).
+static void RequireStatedEnginesProvide(const BasisSet::Gaussian::EngineChoice& choice)
+{
+    for (const auto& [group, engine] : choice.groups)
+        if (!BasisSet::Gaussian::IntegralsProvided(engine).contains(group))
+            policy::Refuse("IntegralEngines", "the "+BasisSet::Gaussian::GroupName(group)+" integrals stated for an engine without them",
+                           "that engine computes no "+BasisSet::Gaussian::GroupName(group)+" integrals -- To fix this, please state another engine for them in basis.engine");
 }
 
 //! The groups of integrals a molecule with these RESOLVED options reads from its basis set.
@@ -570,21 +576,6 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         s->opts.seed=seed.seed;
         s->seedKey=seed.key;
         RefuseMatrixFreeSeedUnderDirac(*opts.model, seed.seed);   // policy DiracSeed: DHF has no matrix-free bootstrap
-        // POLICY MoleculeBasisDFT (V-DFT-BASISSET, the user's ruling 2026-12-29; the molecule's AtomBasisDFT): libcint's basis is Hartree-Fock
-        // only.  A density run reads the DFT integrals on every iteration, and a Hartree-Fock run started from an atom-library density reads
-        // them once, through the density-functional start that turns the seed into a density matrix.
-        if (!BasisSet::Gaussian::ProvidesDFTIntegrals(opts.molecule.engine))
-        {
-            const bool SeedNeedsADensityFunctionalStart = seed.seed==SeedStrategy::SAD || seed.seed==SeedStrategy::IonicSAD;
-            if (dft)
-                policy::Refuse("MoleculeBasisDFT", "a density-functional molecule on an integral engine without DFT integrals",
-                    "the libcint engine (basis.engine) provides Hartree-Fock integrals only, so the density cannot be fitted or sampled on its basis -- To "
-                    "fix this, please state basis.engine MnD, or model HF");
-            if (SeedNeedsADensityFunctionalStart)
-                policy::Refuse("MoleculeBasisDFT", "a Hartree-Fock molecule seeded from atomic densities on an integral engine without DFT integrals",
-                    "the atomic-density seed becomes a density matrix through one density-functional step, and the libcint engine (basis.engine) provides "
-                    "Hartree-Fock integrals only -- To fix this, please state basis.engine MnD, or seed CoreGuess");
-        }
     }
 
     // THE XC MESH (pin 31; doc/GeometryOptimizationPlan.md §14.1): an axis left at 0 is unstated and takes the entry rung's; a mesh with
@@ -650,6 +641,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         sizes.nRadial=s->quadratureMesh.nRadial; sizes.angularDegree=s->quadratureMesh.angularDegree;
         sizes.allElectron=opts.pp->empty();
         ResolveCoulombFit(s->opts.coulomb, *point, dft, sizes);   // policies CoulombFit / CoulombRoute: named here, never in a library
+        RequireStatedEnginesProvide(opts.molecule.engine);
         ResolveGeneratedCoulombFit(s->opts);
         policy::RequireIntegrals(IntegralsRead(s->opts), BasisSet::Gaussian::IntegralsProvided(opts.molecule.engine));   // policy IntegralEngines
     }

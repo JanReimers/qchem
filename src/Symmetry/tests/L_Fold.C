@@ -3,11 +3,15 @@
 #include <limits>
 #include <stdexcept>
 #include <vector>
-import qchem.Symmetry.Lattice_3D.Fold;
+import qchem.Symmetry.Lattice_3D.Internal.Fold;
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.Symmetry.Lattice_3D.Internal.BZReduction;
+import qchem.Symmetry.Group;        // IsClosedGroup
 using namespace qchem;
 using namespace qchem::Symmetry::Lattice_3D;
+using qchem::Symmetry::IsClosedGroup;
+using qchem::Symmetry::SpinAction;
+using qchem::Symmetry::SymOp;
 
 // FCC primitive cell (columns = half-face diagonals); scale is irrelevant to symmetry.
 static Matrix3D<double> FCC(double a=1.0)
@@ -303,43 +307,6 @@ TEST(Fold, SymOpSpinActionDefaultsToNone)
     EXPECT_EQ(tr.sigma, SpinAction::Flip);
 }
 
-// THE EUCLIDEAN MATCHER (lane H 2026-11-25): the nearest point within tol, through a sparse bucket grid.  A slab of points sharing one x
-// is the case the old sorted-by-x window search scanned whole; the answers must be the brute-force nearest.
-TEST(Fold, PointIndexFindsTheNearestPointWithinTol)
-{
-    using namespace qchem::Symmetry::Lattice_3D;
-    std::vector<rvec3_t> pts;
-    for (int i=0;i<40;i++) for (int j=0;j<40;j++) pts.push_back(rvec3_t(0.0, 0.1*i-2.0, 0.1*j-2.0));   // one plane, x = 0
-    pts.push_back(pts[820]);                             // coincident with point 820 (near the origin): ties keep the lowest index
-    pts.push_back(pts[820]+rvec3_t(1e-9, 1e-9, -1e-9));   // a near neighbour of it
-    const double tol=1e-8;
-    const PointIndex index(pts, tol);
-    auto brute=[&](const rvec3_t& r)
-    {
-        long best=-1; double bd=tol*tol;
-        for (size_t i=0;i<pts.size();i++)
-        {
-            const rvec3_t d=pts[i]-r; const double d2=d*d;
-            if (d2<bd || (d2==bd && best<0)) {best=long(i); bd=d2;}
-        }
-        return best;
-    };
-    for (size_t i=0;i<pts.size();i++) EXPECT_EQ(index.Find(pts[i]), brute(pts[i])) << "point " << i;
-    EXPECT_EQ(index.Find(pts[820]), 820) << "the first of two coincident points (40*20+20), not its twin";
-    EXPECT_EQ(index.Find(pts[820]+rvec3_t(0.9e-9, 1e-9, -1e-9)), long(pts.size()-1)) << "the nearer of two candidates within tol";
-    EXPECT_EQ(index.Find(rvec3_t(0.05, 0.0, 0.0)), -1) << "nothing within tol";
-    EXPECT_EQ(index.Find(rvec3_t(0.0, 0.1-2.0+0.5e-8, -2.0)), 40) << "within tol, across a bucket face";
-    EXPECT_THROW(PointIndex(pts, 0.0), std::invalid_argument);
-}
-
-//! The nearest point can lie in the next bucket while another within the tolerance lies in the query's own (buckets are 2 tol wide, from 0).
-TEST(Fold, PointIndexLooksPastItsOwnBucket)
-{
-    const std::vector<rvec3_t> pts={{0.11,0.05,0.05}, {0.21,0.05,0.05}};
-    EXPECT_EQ(PointIndex(pts, 0.1).Find(rvec3_t(0.19,0.05,0.05)), 1);
-    EXPECT_EQ(PointIndex(pts, 0.1).Find(rvec3_t(0.12,0.05,0.05)), 0);
-}
-
 //! An op whose inverse is missing maps point 1 onto point 0 but not back: the orbits {0} and {1,0} overlap, and star sizes would count
 //! point 0 twice.
 TEST(Fold, OrbitsThatOverlapAreRefused)
@@ -351,17 +318,73 @@ TEST(Fold, OrbitsThatOverlapAreRefused)
     EXPECT_EQ(FoldPoints(pts, {down, up}, 1e-8).Reps(), 1u);   // with the inverse: one orbit
 }
 
-//! A point that its star reaches by a product of operations only has no sign of its own.
-TEST(Fold, ASignedMeanNeedsAnOperationForEveryPoint)
+// ★ THE FOLD MUST NOT DEPEND ON THE INDEX THAT COMPUTES IT (2026-09-06).
+//
+// FoldPoints matches images through a bucket index whose resolution used to be a CONSTANT 64
+// per axis.  With the mesh tolerance (1e-8) the shrink loop in its ctor never ran, so every mesh -- of
+// any size, of any shape -- was indexed on a 64^3 grid.  Average occupancy looked ideal (97256 points
+// in 262144 buckets = 0.37) and was meaningless: an ATOM-CENTRED RADIAL mesh is clustered, the inner
+// RadialSpheres put thousands of points inside one bucket-edge of a nucleus, and every query near a nucleus
+// scanned all of them.  Measured on MnO: 9.5 s per fold, two folds per Hamiltonian, 38 s of a 121 s run.
+// The grid is now as fine as the tolerance allows.
+//
+// This gate holds the property that makes any such change safe: the ANSWER is a function of the points,
+// the ops and the tolerance -- never of the bucketing.  Folding the same clustered set at three
+// tolerances drives three different grids through the same orbits.
+TEST(Fold, TheStarsOfAPeriodicSetDoNotDependOnTheBucketsOnAClusteredMesh)
 {
-    // The unit vectors under the swaps (xy) and (yz): x reaches z only through y.
-    const Fold f=FoldPoints({{1,0,0}, {0,1,0}, {0,0,1}}, {{{0,1,0, 1,0,0, 0,0,1}, {}}, {{1,0,0, 0,0,1, 0,1,0}, {}}}, 1e-8);
-    ASSERT_EQ(f.Reps(), 1u);
-    using qchem::Symmetry::SpinAction;
-    std::vector<double> v={1.0, 2.0, 6.0};
-    EXPECT_THROW(SymmetrizeValuesSigned(f, {SpinAction::Flip, SpinAction::Flip}, v), std::logic_error);
-    SymmetrizeValues(f, v);                                    // the unsigned mean needs none
-    for (double x : v) EXPECT_DOUBLE_EQ(x, 3.0);
+    // Inversion on the torus: (x,y,z) -> (-x,-y,-z) mod 1.  Pairs +r with 1-r; fixes the origin.
+    Matrix3D<double> mI; mI(0,0)=mI(1,1)=mI(2,2)=-1.0;
+    Matrix3D<double> E;
+    const std::vector<SymOp> ops = {{E, rvec3_t(0,0,0)}, {mI, rvec3_t(0,0,0)}};
+
+    // A RADIALLY CLUSTERED set spanning five decades -- the shape a Becke mesh has and a uniform grid
+    // does not.  Plus one point sitting exactly on a fine-grid bucket face (3/2^20), so the query and
+    // its image can land on opposite sides of a boundary: the 3x3x3 neighbourhood is what must catch it.
+    std::vector<rvec3_t> pts = {rvec3_t(0,0,0)};
+    for (double r : {1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.1, 0.2, 3.0/1048576.0})
+    {
+        pts.push_back(rvec3_t(r,0,0));
+        pts.push_back(rvec3_t(1.0-r,0,0));     // its inversion partner, written explicitly
+    }
+    const size_t nPairs = (pts.size()-1)/2;    // every r contributes one 2-orbit; the origin is fixed
+
+    std::vector<size_t> reps;
+    std::vector<std::vector<int>> stars;
+    for (double tol : {1e-9, 1e-8, 1e-7})      // three tolerances => three different bucket grids
+    {
+        Fold f = FoldPoints(pts, ops, tol, true);
+        reps.push_back(f.Reps());
+        stars.push_back(std::vector<int>(f.starSize.begin(), f.starSize.end()));
+    }
+    EXPECT_EQ(reps[0], nPairs+1);              // the pairs, plus the self-inverse origin
+    EXPECT_EQ(reps[0], reps[1]);
+    EXPECT_EQ(reps[1], reps[2]);               // ...and the grid never enters the answer
+    EXPECT_EQ(stars[0], stars[1]);
+    EXPECT_EQ(stars[1], stars[2]);
+
+    // Every non-origin orbit really is a PAIR -- so the clustered points were resolved as distinct,
+    // not collapsed by a coarse bucket, and the partners were found, not orphaned.
+    Fold f = FoldPoints(pts, ops, 1e-8, true);
+    size_t pairs=0, fixedPts=0;
+    for (size_t o=0; o<f.Reps(); ++o) (f.starSize[o]==2 ? pairs : fixedPts)++;
+    EXPECT_EQ(pairs, nPairs);
+    EXPECT_EQ(fixedPts, 1u);
+}
+
+TEST(Fold, APeriodicSetMatchesAcrossTheCellBoundary)
+{
+    // {E|(3/4,3/4,3/4)} maps (1/2,1/2,1/2) -> (5/4,..) == (1/4,..) mod 1: only the TORUS fold merges.
+    std::vector<rvec3_t> pts = {rvec3_t(0.50,0.50,0.50), rvec3_t(0.25,0.25,0.25)};
+    Matrix3D<double> E;
+    std::vector<SymOp> ops = {{E, rvec3_t(0,0,0)}, {E, rvec3_t(0.75,0.75,0.75)}};
+
+    Fold torus = FoldPoints(pts, ops, 1e-9, true);
+    EXPECT_EQ(torus.Reps(), 1u);
+    EXPECT_EQ(torus.starSize[0], 2);
+
+    Fold plain = FoldPoints(pts, ops, 1e-9);     // no wrap: no merge
+    EXPECT_EQ(plain.Reps(), 2u);
 }
 
 TEST(SymOp, AnOperationWithANaNIsNotTheSameAsAnything)
@@ -381,7 +404,6 @@ TEST(SymOp, AnOperationWithANaNIsNotTheSameAsAnything)
 
 TEST(SymOp, TheProductActsRightFactorFirstAndCarriesTheSpin)
 {
-    using qchem::Symmetry::SpinAction;
     const SymOp C4z{Matrix3D<double>(0,-1,0, 1,0,0, 0,0,1), rvec3_t(0,0,0.25), SpinAction::Flip};
     const SymOp tx {Matrix3D<double>(), rvec3_t(0.5,0,0), SpinAction::None};
     const rvec3_t f(0.1,0.2,0.3);

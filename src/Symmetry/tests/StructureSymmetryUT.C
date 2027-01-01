@@ -176,6 +176,7 @@ TEST(StructureSymmetry, EachRulePicksItsOperationsAndTheAtomsFollow)
     EXPECT_EQ(Which(*all->KeepingKMesh(ivec3_t(4,4,1), rvec3_t(0.25,0,0)), m.ops), (Numbers{0,4}));
 
     EXPECT_EQ(all->MakeStarGroup()->size(), 8u);
+    EXPECT_EQ(all->MakeSpinPairGroup()->size(), 8u);
     EXPECT_EQ(keepSpin->MakeStarGroup()->size(), 4u);
 }
 

@@ -32,13 +32,6 @@ import qchem.Constants;        // π
 
 export namespace qchem::BasisSet::PlaneWave
 {
-//! The integer voxel map of a crystal op on an FFT grid: row \a a, column \a b holds \f$W_{ab}N_a/N_b\f$.
-using RasterVoxelMapT = std::array<std::array<long,3>,3>;
-//! \brief Where op \a W (lattice basis) sends voxel \f$i\f$ of an \a N grid: \f$m_a=\sum_b (W_{ab}N_a/N_b)\,i_b\f$ (mod \f$N_a\f$),
-//! since voxel \f$i\f$ sits at fractional \f$x_b=i_b/N_b\f$.  On an isotropic grid the map is \f$W\f$ itself.  THROWS
-//! \c std::logic_error when an entry is not an integer: the grid is not invariant under \a W, so no voxel permutation exists.
-RasterVoxelMapT RasterVoxelMap(const Matrix3D<double>& W, const ivec3_t& N);
-
 //! \brief Plane-wave auxiliary fit basis: BOTH \c cFIT_CD_ABS (density) and \c cFIT_SF_ABS (potential) over a
 //! plane-wave grid, sharing the orbital basis's PW_Evaluator.  A thin wrapper -- all evaluation comes from the
 //! evaluator via the mixin.
@@ -151,45 +144,16 @@ private:
     //! this grid (\c Symmetry::StarTable): one gather and one scatter pass, against |G| gathers with three modulos per voxel.  The
     //! FFT shift by a whole number of voxels IS that permutation (exact phases on the band-limited raster), so the two routes agree
     //! to roundoff.  A glide that is not a whole number of voxels (diamond's 1/4 on N = 15) keeps the per-op route and its FFT shift.
-    class RasterStarField : public Symmetry::StarField, public Symmetry::StarIndexSpace
+    class RasterStarField : public Symmetry::StarField
     {
     public:
         RasterStarField(const PW_Grid_Evaluator& e, rvec_t& rho) : itsE(&e), itsRho(&rho) {}
-        //! My voxels as an index space, keyed by the grid.
+        //! My voxels as an index space.
         const Symmetry::StarIndexSpace* IndexSpace() override
         {
             const ivec3_t N=itsE->FFTGrid();
             if (size_t(N.x)*N.y*N.z!=itsRho->size()) return nullptr;   // the per-op route throws with the full message
-            itsN=N;
-            itsKey=Symmetry::StarSpaceKey{"raster", {N.x, N.y, N.z}};
-            return this;
-        }
-        const Symmetry::StarSpaceKey& Key () const [[clang::lifetimebound]] override {return itsKey;}
-        size_t                        Size() const override {return size_t(itsN.x)*itsN.y*itsN.z;}
-        //! The GATHER map \f$x\mapsto Mx+\tau\odot N\f$ (phase-free: a closed group holds every inverse, StarIndexSpace::Images).
-        //! FALSE when a glide is not a whole number of voxels; a grid \a g does not map onto itself THROWS (RasterVoxelMap), as the
-        //! per-op route would.
-        bool Images(const Symmetry::SymOp& g, std::span<int> img, std::span<dcmplx> /*phase*/) const override
-        {
-            const long N[3]={itsN.x, itsN.y, itsN.z};
-            const double tau[3]={g.tau.x, g.tau.y, g.tau.z};
-            long t[3];
-            for (int a=0;a<3;++a)
-            {
-                const double v=tau[a]*double(N[a]);
-                t[a]=std::lround(v);
-                if (std::fabs(v-double(t[a]))>1e-9) return false;   // a fractional voxel: the FFT shift is the exact route
-            }
-            const RasterVoxelMapT M=RasterVoxelMap(g.W, itsN);
-            auto wrap=[](long i, long n){ return ((i%n)+n)%n; };
-            for (long ix=0; ix<N[0]; ++ix) for (long iy=0; iy<N[1]; ++iy) for (long iz=0; iz<N[2]; ++iz)
-            {
-                const long mx=wrap(M[0][0]*ix+M[0][1]*iy+M[0][2]*iz+t[0], N[0]);
-                const long my=wrap(M[1][0]*ix+M[1][1]*iy+M[1][2]*iz+t[1], N[1]);
-                const long mz=wrap(M[2][0]*ix+M[2][1]*iy+M[2][2]*iz+t[2], N[2]);
-                img[(size_t(ix)*N[1]+iy)*N[2]+iz]=int((size_t(mx)*N[1]+my)*N[2]+mz);
-            }
-            return true;
+            return &itsVoxels.emplace(N);
         }
         void AverageOn(const Symmetry::StarTable& t) override {t.Average(std::span<double>(itsRho->data(), itsRho->size()));}
         void StartStar() override
@@ -198,22 +162,15 @@ private:
             if (size_t(itsN.x)*itsN.y*itsN.z!=itsRho->size())
                 throw std::logic_error("PlaneWaveFit RasterStarField: the field has "+std::to_string(itsRho->size())+" values, the FFT grid "
                                        +std::to_string(itsN.x)+"x"+std::to_string(itsN.y)+"x"+std::to_string(itsN.z)+" holds a different count");
+            itsVoxels.emplace(itsN);
             itsAcc=rvec_t(itsRho->size(), 0.0);
             itsTaus.clear(); itsShifted.clear();
         }
         void AddImage(const Symmetry::SymOp& g) override
         {
-            const long N[3]={itsN.x, itsN.y, itsN.z};
-            const RasterVoxelMapT M=RasterVoxelMap(g.W, itsN);   // THROWS on a grid g does not map onto itself
-            auto wrap=[](long i, long n){ return ((i%n)+n)%n; };
-            const rvec_t& src=SourceFor(g.tau);                                // ρ(·+τ), pre-shifted exactly
-            for (long ix=0; ix<N[0]; ++ix) for (long iy=0; iy<N[1]; ++iy) for (long iz=0; iz<N[2]; ++iz)
-            {
-                const long mx=wrap(M[0][0]*ix+M[0][1]*iy+M[0][2]*iz, N[0]);   // W·x as an exact integer voxel map
-                const long my=wrap(M[1][0]*ix+M[1][1]*iy+M[1][2]*iz, N[1]);
-                const long mz=wrap(M[2][0]*ix+M[2][1]*iy+M[2][2]*iz, N[2]);
-                itsAcc[(size_t(ix)*N[1]+iy)*N[2]+iz] += src[(size_t(mx)*N[1]+my)*N[2]+mz];
-            }
+            const std::vector<int> image=itsVoxels->Rotated(g);   // W·x as an exact integer voxel map; THROWS on a grid g does not map onto itself
+            const rvec_t& src=SourceFor(g.tau);                   // ρ(·+τ), pre-shifted exactly
+            for (size_t i=0;i<image.size();++i) itsAcc[i]+=src[size_t(image[i])];
         }
         void FinishStar(double w) override
         {
@@ -252,7 +209,7 @@ private:
         const PW_Grid_Evaluator* itsE;      //!< the raster's engine (FFT pair, grid)
         rvec_t*                  itsRho;    //!< the field averaged in place (not owned)
         ivec3_t                  itsN{0,0,0};   //!< voxels per axis
-        Symmetry::StarSpaceKey   itsKey;    //!< my grid as a star-table key (the table route)
+        std::optional<Symmetry::GridIndexSpace> itsVoxels;   //!< how an op moves my voxels
         rvec_t                   itsAcc;    //!< the unweighted image sum
         std::vector<rvec3_t>     itsTaus;   //!< distinct nonzero τ met so far ...
         std::vector<rvec_t>      itsShifted;//!< ... and the raster shifted by each

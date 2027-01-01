@@ -45,10 +45,7 @@ std::vector<double> RowMajor(const rmat_t& M)
 //---------------------------------------------------------------------------------------------------
 //  THE BASE FINGERPRINT
 //---------------------------------------------------------------------------------------------------
-std::string ComponentConvention(bool libcint, bool spherical)
-{
-    return !spherical ? "pg-cartesian" : libcint ? "libcint-spherical" : "pg-spherical";
-}
+std::string ComponentConvention(bool spherical) {return spherical ? "pg-spherical" : "pg-cartesian";}
 
 void AddStructure(StateFingerprint& fp, const StateSource& g)
 {
@@ -519,7 +516,10 @@ void RecordOnlyLegacy(StateFingerprint& fp)
     if (auto it=fp.refuseStr.find("basis.engine"); it!=fp.refuseStr.end())
     {
         const auto ang=fp.refuseStr.find("basis.angular");
-        fp.refuseStr["basis.componentConvention"]=ComponentConvention(it->second=="libcint", ang!=fp.refuseStr.end() && ang->second=="spherical");
+        const bool spherical = ang!=fp.refuseStr.end() && ang->second=="spherical";
+        // libcint's spherical blocks of those days kept libcint's own order, so such a D is a matrix over no basis of today.
+        const bool libcintsOwnOrder = spherical && it->second=="libcint";
+        fp.refuseStr["basis.componentConvention"]=libcintsOwnOrder ? "libcint-spherical" : ComponentConvention(spherical);
         fp.refuseStr.erase("basis.engine");
     }
     // The quadratureMesh rename (user 2026-12-07, "yes rename it, quadratureMesh is fine"): a state written before it names the run's

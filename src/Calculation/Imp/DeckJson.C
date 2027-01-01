@@ -152,6 +152,13 @@ const auto kSeed   = NAMES(SeedStrategy, {"Default",SeedStrategy::Default}, {"Co
                                          {"SAD",SeedStrategy::SAD}, {"IonicSAD",SeedStrategy::IonicSAD});
 const auto kSpin   = NAMES(SpinGroup, {"UnPolarized",SpinGroup::UnPolarized}, {"Polarized",SpinGroup::Polarized});
 const auto kEngine = NAMES(BasisSet::Gaussian::Engine, {"MnD",BasisSet::Gaussian::Engine::MnD}, {"LibCint",BasisSet::Gaussian::Engine::LibCint});
+const auto kIntegralGroup = NAMES(BasisSet::Gaussian::IntegralGroup, {"oneElectron",BasisSet::Gaussian::IntegralGroup::OneElectron},
+    {"twoCentre",BasisSet::Gaussian::IntegralGroup::TwoCentre}, {"threeCentre",BasisSet::Gaussian::IntegralGroup::ThreeCentre},
+    {"fourCentre",BasisSet::Gaussian::IntegralGroup::FourCentre}, {"pseudopotential",BasisSet::Gaussian::IntegralGroup::Pseudopotential},
+    {"pointCoulomb",BasisSet::Gaussian::IntegralGroup::PointCoulomb}, {"oneElectronGradients",BasisSet::Gaussian::IntegralGroup::OneElectronGradients},
+    {"twoCentreGradients",BasisSet::Gaussian::IntegralGroup::TwoCentreGradients}, {"threeCentreGradients",BasisSet::Gaussian::IntegralGroup::ThreeCentreGradients},
+    {"fourCentreGradients",BasisSet::Gaussian::IntegralGroup::FourCentreGradients},
+    {"pseudopotentialGradients",BasisSet::Gaussian::IntegralGroup::PseudopotentialGradients});
 const auto kAtomType = NAMES(AtomType, {"Slater",AtomType::Slater}, {"Gaussian",AtomType::Gaussian}, {"BSpline6",AtomType::BSpline6},
                              {"BSpliner6",AtomType::BSpliner6}, {"Gaussian_RKB",AtomType::Gaussian_RKB}, {"Slater_RKB",AtomType::Slater_RKB});
 const auto kPool   = NAMES(BasisSetAccuracy, {"Low",BasisSetAccuracy::Low}, {"Medium",BasisSetAccuracy::Medium}, {"High",BasisSetAccuracy::High});
@@ -1263,12 +1270,34 @@ void BasisFromJson(const json& j, RunSpec::Basis& b)
 }
 }
 
+//! `basis.engine`: an engine's name, or {"default": a name, and a name for each group of integrals another engine computes}.
+static json EngineJson(const BasisSet::Gaussian::EngineChoice& e)
+{
+    if (e.groups.empty()) return NameOf(e.everything,kEngine);
+    json j={{"default",NameOf(e.everything,kEngine)}};
+    for (const auto& [group, engine] : e.groups) j[NameOf(group,kIntegralGroup)]=NameOf(engine,kEngine);
+    return j;
+}
+static void EngineFromJson(const json& basis, Fields& f, BasisSet::Gaussian::EngineChoice& e)
+{
+    const bool several = basis.contains("engine") && basis.at("engine").is_object();
+    if (!several) {f.GetEnum("engine",e.everything,kEngine); return;}
+    Fields g(f.At("engine"),"basis.engine");
+    g.GetEnum("default",e.everything,kEngine);
+    for (const auto& [name, group] : kIntegralGroup)
+    {
+        BasisSet::Gaussian::Engine engine=e.everything;
+        g.GetEnum(name,engine,kEngine);
+        if (basis.at("engine").contains(name)) e.groups[group]=engine;
+    }
+    g.Done();
+}
 //! A MOLECULE's `basis` (\c RunOptions::Molecule): the same deck key as the solid's, read into the molecule's home -- \c data the
 //! basis name (a file stem, checked against the data directory as the solid's is), \c file an override path, \c angular, \c engine.
 //! The solid-only keys (inline, autoTrim, trim, family, ecut) are unknown here, so a molecule refuses them by name.
 static json MoleculeBasisJson(const RunOptions::Molecule& m)
 {
-    json j={{"data",m.basis},{"angular",NameOf(m.angular,kAngularForm)},{"engine",NameOf(m.engine,kEngine)}};
+    json j={{"data",m.basis},{"angular",NameOf(m.angular,kAngularForm)},{"engine",EngineJson(m.engine)}};
     if (!m.basisFile.empty()) j["file"]=m.basisFile;
     return j;
 }
@@ -1276,7 +1305,7 @@ static void MoleculeBasisFromJson(const json& j, RunOptions::Molecule& m)
 {
     Fields f(j,"basis");
     f.Get("data",m.basis); if (!m.basis.empty()) (void)BasisSet::Gaussian::BasisFileOfName(m.basis);
-    f.Get("file",m.basisFile); f.GetEnum("angular",m.angular,kAngularForm); f.GetEnum("engine",m.engine,kEngine);
+    f.Get("file",m.basisFile); f.GetEnum("angular",m.angular,kAngularForm); EngineFromJson(j,f,m.engine);
     f.Done();
 }
 //! The shared top-level keys a MOLECULE or an ATOM consumes, filled with that kind's defaults (\c MoleculeOptions / \c AtomOptions

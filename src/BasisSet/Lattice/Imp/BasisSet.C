@@ -63,7 +63,7 @@ private:
     const PlaneWave::PlaneWave_IBS* itsFirstBlock=nullptr;   //!< makes the fits (a ball of its cutoff, whatever its k); owned by the base
     qcMesh::RasterRecipe WithRasterGrids(const qcMesh::RasterRecipe& raster) const;
     std::shared_ptr<qcMesh::RasterGridRegistry> itsRasterGrids;   //!< the point's (the facade's), shared with the run's other bases
-    // The pair projection is \c Symmetry::ProjectSpinPair over the Γ block's \c MonomialRepresentation (V-BS-SYMMETRY S3); this set
+    // The pair projection is \c Symmetry::SpinPairGroup over the Γ block's \c MonomialRepresentation (V-BS-SYMMETRY S3); this set
     // only records the imposition it built the block under (\c GetImposition).
 };
 
@@ -85,7 +85,7 @@ private:
     const Complex_BS* itsDensityBasis=nullptr;                    //!< a band path's: the run's set, whose density my fits project (GPWParams)
     std::shared_ptr<const Gaussian::GpwRasterLadder> itsLadder;   //!< the point's raster ladder: every fit this set makes carries it
     // The density star ops and the Shubnikov pair group are the imposition's (\c GetImposition, V-BS-SYMMETRY S3); the pair
-    // projection is \c Symmetry::ProjectSpinPair over each block's \c DenseRepresentation.
+    // projection is \c Symmetry::SpinPairGroup over each block's \c DenseRepresentation.
 };
 
 
@@ -358,8 +358,8 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     // EXPLICITLY (EmitGpwGrids) AFTER its conditioning pre-flight; only the legacy unbracketed console path stays here.
     if (!blocks.empty() && report::Depth() == 0) ladder->PrintGrids(std::cout, mol->GetNumFunctions(), ops.densityGroup.get());
     // The Shubnikov PAIR projection: only where every op maps the one block onto itself with no Bloch phase -- a magnetic
-    // imposition of a single Γ block.  That rule is the imposition's now (CrystalImposition::SpinPairOps), and the projection is
-    // Symmetry::ProjectSpinPair over the block's own DenseRepresentation (V-BS-SYMMETRY S3).
+    // imposition of a single Γ block.  That rule is the imposition's now (CrystalImposition::PairGroup), and the projection is
+    // Symmetry::SpinPairGroup over the block's own DenseRepresentation (V-BS-SYMMETRY S3).
 }
 
 GPW_PointBlocks::Block GPW_PointBlocks::Get(const std::string& key, const std::function<Built()>& make)

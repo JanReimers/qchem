@@ -1,4 +1,4 @@
-// File: BasisSet/Lattice/tests/ShubnikovPairUT.C  The Shubnikov PAIR projection on the Γ block (Symmetry::ProjectSpinPair over the block's Representation, V-BS-SYMMETRY S3).
+// File: BasisSet/Lattice/tests/ShubnikovPairUT.C  The Shubnikov PAIR projection on the Γ block (Symmetry::SpinPairGroup over the block's Representation, V-BS-SYMMETRY S3).
 //
 // Why it exists: a spin-flip op relates D↑ to D↓, so no per-channel star-average can impose it.  Until 2026-10-29 the
 // flip content was projected only inside the XC engine, and on β-MnO₂ a soft ferrimagnetic mode grew from a 4e-9 seed
@@ -85,7 +85,8 @@ double Rho(const BasisSet::Orbital_1E_IBS<dcmplx>& b, const chmat_t& D, const rv
 //! The production route (Blocked_WF::InsertDensities): the basis's imposition, projected over its Γ block's representation.
 void Project(const BasisSet::Complex_BS& bs, chmat_t& Du, chmat_t& Dd)
 {
-    if (const auto* imp=bs.GetImposition()) Symmetry::ProjectSpinPair(*imp, Fixture::BlockOf(bs), Du, Dd);
+    const auto* imp=bs.GetImposition();
+    if (const auto pairs= imp ? imp->PairGroup() : nullptr) pairs->Average(Fixture::BlockOf(bs), Du, Dd);
 }
 
 double MaxAbs(const chmat_t& A) { double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m,std::abs(A(i,j))); return m; }
@@ -226,14 +227,16 @@ TEST(ShubnikovPair, EveryLatticeBlockIsARepresentationAdjointUnderTheTracePairin
     {
         const auto* imp=bs->GetImposition();
         ASSERT_NE(imp, nullptr);
-        ASSERT_FALSE(imp->SpinPairOps().empty()) << "a magnetic Γ imposition projects the pair";
+        const auto ops=f.lat->ShubnikovOps({1,-1});
+        ASSERT_TRUE(imp->PairGroup()) << "a magnetic Γ imposition projects the pair";
+        ASSERT_EQ(imp->PairGroup()->size(), ops.size());
         const auto& b=Fixture::BlockOf(*bs);
         const Symmetry::Representation<dcmplx>& rep=b;   // no cast: the face IS a representation
         const chmat_t S=b.MakeOverlap();
         const size_t n=S.rows();
         const chmat_t X=RandomHermitian(n,21), O=RandomHermitian(n,22);
         auto Tr=[](const mat_t<dcmplx>& A){ dcmplx t=0; for (size_t i=0;i<A.rows();i++) t+=A(i,i); return t; };
-        for (const auto& g : imp->SpinPairOps())
+        for (const auto& g : ops)
         {
             EXPECT_LT(MaxAbs(chmat_t(blazem::declherm(0.5*(rep.Image(g,S)+blazem::ctrans(rep.Image(g,S)))))-S), 1e-10) << "M† S M = S";
             const dcmplx lhs=Tr(rep.AdjointImage(g,X)*mat_t<dcmplx>(O)), rhs=Tr(mat_t<dcmplx>(X)*rep.Image(g,O));

@@ -22,7 +22,7 @@ struct FunctionLabel
 {
     std::vector<rvec3_t> centres;    //!< the atom(s) it lives on (Cartesian a.u.): one for an AO or a Bloch sum, the orbit for a SALC
     int                  l=-1;       //!< its angular momentum; -1 = mixed (a SALC over LMultiplets of different l) or none
-    std::string          component;  //!< its angular component in the LMultiplet ("x", "xy", a spherical LMultiplet's "Y3"); "" = the block IS one l
+    std::string          component;  //!< its angular component in the LMultiplet ("x", "xy", "x2-y2"; LMultipletRep::Names says how); "" = the block IS one l
     std::vector<double>  exponents;  //!< its radial primitive exponent(s) (a contraction lists them all); empty when not exponent-built
     std::string          radial;     //!< the radial part when it is not exponents (a B-spline: "B-spline 4/15"); "" otherwise
 };
@@ -31,8 +31,7 @@ class FunctionLabels_IBS
 {
 public:
     virtual ~FunctionLabels_IBS() = default;
-    //! One label per function of this block, in the block's own order -- or EMPTY when this block cannot name them after all (a
-    //! libcint-spherical block, whose component convention is not ours; a SALC over such a block): filed "none", like a block without
+    //! One label per function of this block, in the block's own order -- or EMPTY when this block cannot name them after all: filed "none", like a block without
     //! the face.  A \c Make: it computes, nothing is cached.
     virtual std::vector<FunctionLabel> MakeFunctionLabels() const = 0;
 };

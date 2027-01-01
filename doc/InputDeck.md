@@ -63,6 +63,9 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
              "angular": "spherical",      // "cartesian" (default) | "spherical": the spherical lattice view (contaminant-free d/f); refused with VALENCE_LOWQ_SR on a transition-metal cell; the old bool "spherical": true still reads (2026-11-12)
              "trim": [{"el":"Li","l":"s","contraction":2}],   // a STATED trim (exclusive with autoTrim): drop the SECOND s contraction the basis file lists for Li, on every Li.  One entry per contraction; a number the file does not have is REFUSED with the ones it has.  {"Z":28,"l":0,"alpha":0.06} still names an uncontracted function by its exponent
                                               // AN ENERGY DIFFERENCE (a voltage, a reaction energy) needs the SAME trim in every phase: each cut costs energy (Li bcc: 0.03 to 200 mHa for one s contraction), and only the same cut can cancel
+             "engine": "MnD",             // MOLECULE only: who computes the Gaussian integrals, "MnD" (ours, the default) | "LibCint", or a stated mix: {"default":"MnD", "fourCentre":"LibCint"}.
+                                          //   Groups: oneElectron, twoCentre, threeCentre, fourCentre, pseudopotential, pointCoulomb, and {oneElectron,twoCentre,threeCentre,fourCentre,pseudopotential}Gradients.  Nothing is mixed
+                                          //   unless stated; a group the run needs and its engine has not is REFUSED by name (policy IntegralEngines).  libcint has the first four groups
              "autoTrim": true },           // the pin-22 vet-stage trim at orthoTol (needs it > 0; orthoTol alone never trims).  Either trim is REFUSED (policy BasisTrim) when it takes an atom's last function of an l its (pseudo-)atom occupies.  autoTrim cuts by exponents, so it is also REFUSED when a cut would take several contractions that share them (every MOLOPT basis): the message lists them, what cutting each alone does to min eig S, and the "trim" line to state
   "Nelec": 0, "charge": 0,                // Nelec 0 = derived (Σ species valence - charge); a stated Nelec must equal that or the run is REFUSED
   "species": [["Na",9]],                  // per-element valence overrides of the pp set (empty = the material's)
@@ -145,7 +148,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                           //   this block, even empty, implies it).  Each key is optional: tau (the Cholesky threshold, Ha) and lMax (the
                                           //   highest fit l, 0-6) are chosen from the accuracy when left out, addedL (EXPERT: how many l are added above
                                           //   each element's highest) is 1.  Policy row GeneratedCoulombFit says which were stated; the run report's
-                                          //   `generatedCoulombFit` lists the functions per element.  The MnD engine only, Cartesian or spherical;
+                                          //   `generatedCoulombFit` lists the functions per element.  Either engine, Cartesian or spherical;
                                           //   an atom and a solid refuse it.  A coulombAudit reference states all three
                "auxBasis": "A2_coul" },   // the Auxiliary route's fit file stem (A1_coul, A2_coul); empty = A2 (A1 where A2 misses an element).  An atom
                                           //   refuses it; so do the Delta / Multipole routes (on HF it selects RI-J HF).  Every Auxiliary run reports the fit's energy error,

@@ -158,7 +158,7 @@ subgroup.  The recipe for doing so is a **branching rule**.
   the five functions were re-sorted into two blocks.
 - In this code: a Gaussian LMultiplet on an atom carries \f$Y_{lm}\f$ (an \f$O(3)\f$ carrier); in a molecule it is
   subduced to the atom's **site group** \f$S_a\subseteq P\f$ (the point-group operations that leave that atom
-  in place).  That is `Symmetry::Molecule::{Cartesian,Spherical}LMultipletRep`.
+  in place).  That is `Symmetry::Molecule::LMultipletRep`.
 - Plane waves \f$e^{i\mathbf q\cdot\mathbf r}\f$ are carriers of the continuous translation group of all of
   \f$\mathbb R^3\f$; in a crystal they are subduced to the lattice translations, \f$\mathbb R^3\downarrow T\f$,
   which is precisely the \f$\mathbf q=\mathbf k+\mathbf G\f$ labelling: every wave with the same \f$\mathbf k\f$
@@ -244,7 +244,7 @@ family-agnostic and becomes its own library only when it must see two or more en
 | `qcBasisSet` | `qchem.BasisSet.*` | the role faces, the integral caches, `DeltaFit_IBS`, `PairProjection`, `Orbital_PP_IBS` (+ its species-field arguments), `GMap`, and the \f$T\f$ spec `Lattice_IBS` | `qcElConfig qcStructure qcMesh` |
 | `qcRadial_BS` | `qchem.BasisSet.Radial.*` | the \f$O(3)\f$ engine -- Slater / Gaussian / B-spline radials, the angular integrals, the container + factory.  The one place where the group IS the engine (every integral is radial) | `qcBasisSet` |
 | `qcPlaneWave_BS` | `qchem.BasisSet.PlaneWave.*` | the exponential engine: `PW_Evaluator`, the FFT/Poisson grid, `PlaneWave_IBS`, `PlaneWaveFit_IBS`.  A leaf over the core | `qcBasisSet qcSymmetry` |
-| `qcGaussian_BS` | `qchem.BasisSet.Gaussian.*` | `Gaussian.Evaluators.*` the engine (no G); `Gaussian.PG_Cart.*` the raw AO block (the seed, see below); `Gaussian.Point.*` \f$G=P\f$: PG_Spherical, PG_LibCint, the SALC container, factory, readers; `Gaussian.Lattice.*` \f$G=T\f$: `LatticeSum1E`, `LatticeScreener`, the spherical lattice view, GPW | `qcBasisSet qcPlaneWave_BS qcSymmetry cint` |
+| `qcGaussian_BS` | `qchem.BasisSet.Gaussian.*` | `Gaussian.Evaluators.*` the engine (no G); `Gaussian.PG_Cart.*` the raw AO block (the seed, see below); `Gaussian.Point.*` \f$G=P\f$: PG_Spherical, the SALC container, factory, readers; `Gaussian.Lattice.*` \f$G=T\f$: `LatticeSum1E`, `LatticeScreener`, the spherical lattice view, GPW | `qcBasisSet qcPlaneWave_BS qcSymmetry cint` |
 | `qcLattice_BS` | `qchem.BasisSet.Lattice.*` | the \f$T\f$ container: the \f$\bigoplus_{\mathbf k}\f$ `BasisSet` + factories, `BandStructure`, `APW_IBS`, `LAPW_IBS` | `qcPlaneWave_BS qcGaussian_BS qcLASolver` |
 
 <b>Why `PG_Cart` carries no G tag.</b>  The Cartesian-Gaussian AO block is the family's raw seed: it answers
@@ -264,7 +264,7 @@ groups) is a real distinction on the G axis.
 |---|---|---|---|---|---|
 | Slater / Gaussian / B-spline \f$\times\,Y_l\f$, \f$Y_{lm}\f$ | \f$O(3)\f$ | radial | A | Orbital, Fit | `qcRadial_BS` |
 | RKB{Slater, Gaussian, B-spline} \f$\times\,\Omega_{\kappa m_j}\f$ | \f$O(3)^*\f$ | radial (RKB) | A | Orbital (DHF) | `qcRadial_BS` |
-| PG_Cart / PG_Spherical / PG_LibCint | \f$P\f$ (incl. \f$1\f$) | Gaussian | \f$B\circ A\f$ | Orbital, Fit | `qcGaussian_BS` (`.Point.`) |
+| PG_Cart / PG_Spherical | \f$P\f$ (incl. \f$1\f$) | Gaussian | \f$B\circ A\f$ | Orbital, Fit | `qcGaussian_BS` (`.Point.`) |
 | GPW | \f$T\f$ (\f$T\rtimes P\f$ later) | Gaussian | \f$B_T\circ B_P\circ A\f$ | Orbital | `qcGaussian_BS` (`.Lattice.`) |
 | plane waves | \f$T\f$ | exponential | A | Orbital | `qcPlaneWave_BS` |
 | plane-wave fit | \f$T\f$ | exponential | A | Fit | `qcPlaneWave_BS` |
@@ -407,7 +407,7 @@ public:
     //! fold is that group's -- so the density built on it must be star-averaged, and its spin pair projected, under the SAME
     //! group; the composite density / wave function and the restored state receive only the basis.  The basis decides nothing
     //! (\c ResolveImposition does, from the lattice and the options) and does nothing with it: the star average is the composite
-    //! density's, the pair projection \c Symmetry::ProjectSpinPair's over each block's \c Representation.  nullptr today on every
+    //! density's, the pair projection \c Symmetry::SpinPairGroup's over each block's \c Representation.  nullptr today on every
     //! molecular / atom basis -- a STAGE (a molecule's imposed point group can realize the same interface), not a design.
     virtual const Symmetry::SymmetryImposition* GetImposition() const=0;
 
@@ -566,7 +566,7 @@ public:
 
 //! \brief THE ONE CAST from a run's basis to its density-functional face, for the factories that wire a run together (the Hamiltonian's
 //! terms, the plane-wave seed, the G-space mixer).  A set without the face THROWS \c FaceMissing naming \a who: by then it is a broken
-//! invariant, because the setups refuse a density run on such a basis (policies \c AtomBasisDFT and \c MoleculeBasisDFT).
+//! invariant, because the setup refuses a density run on such a basis (policy \c AtomBasisDFT).
 template <class T> const BasisSet_DFT<T>& RequireDFT(const tBasisSet<T>* bs, std::string_view who);
 
 

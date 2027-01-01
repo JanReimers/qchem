@@ -52,7 +52,6 @@ qchem.BasisSet.Gaussian.Point.BasisFiles
 qchem.BasisSet.Gaussian.Point.Factory
 qchem.BasisSet.Gaussian.Point.IBS
 qchem.BasisSet.Gaussian.Point.LMultipletTrim
-qchem.BasisSet.Gaussian.Point.PG_LibCint
 qchem.BasisSet.Gaussian.Point.PG_Spherical
 qchem.BasisSet.Gaussian.Point.PG_Spherical.Symmetry
 qchem.BasisSet.Gaussian.Point.Reader

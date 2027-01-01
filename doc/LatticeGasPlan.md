@@ -53,9 +53,9 @@ model needs an EXCLUSION constraint in the enumerator.  Another reason the site 
 ## 3. SYMMETRY DEDUP — THE ORDER-OF-MAGNITUDE WIN, AND WE OWN MOST OF THE MACHINERY
 
 256 decorations reduce to ~20 inequivalent, and the orbit SIZE is the multiplicity the CE and the MC both
-need.  This is `FoldPointsPeriodic` one level up: instead of folding POINTS under ops, fold OCCUPATION
+need.  This is `FoldPoints` for a cell that repeats, one level up: instead of folding POINTS under ops, fold OCCUPATION
 VECTORS under the permutation each op induces on the site list — and that permutation is exactly what
-`FoldPointsPeriodic`'s `apply` already computes.
+`FoldPoints`' `apply` already computes.
 
 ⚠ **THE ONE GAP: `SpaceGroup::Detect` documents "Assumes a primitive cell (one τ coset per W)"**, so
 pointing it at a supercell MISSES the internal pure translations that carry most of the dedup power.  The
