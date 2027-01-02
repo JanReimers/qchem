@@ -280,30 +280,37 @@ TEST(GaussianSeed, ABlockListsItsSeedsInTheOrderOfItsFunctions)
     Molecule h2o;
     h2o.Insert(Site{8,{0,0,0.2217}}); h2o.Insert(Site{1,{0,1.4309,-0.8867}}); h2o.Insert(Site{1,{0,-1.4309,-0.8867}});
     const rvec_t exps{0.3,1.1};
-    auto check=[&](const BasisSet::Real_BS& bs, size_t d, const char* what)
+    Molecule o; o.Insert(Site{8,{0,0,0}});
+    const std::vector<rmat3_t> ofWater{rmat3_t(-1.0,0,0, 0,-1.0,0, 0,0,1.0), rmat3_t(1.0,0,0, 0,-1.0,0, 0,0,1.0)}, exchange{rmat3_t(0,0,1.0, 0,1.0,0, 1.0,0,0)};
+    auto check=[&](const BasisSet::Real_BS& bs, size_t atoms, const std::vector<rmat3_t>& ops, size_t d, const char* what)
     {
-        SCOPED_TRACE(what);
+        SCOPED_TRACE(std::to_string(atoms)+" atoms, "+what);
         for (auto b : const_cast<BasisSet::Real_BS&>(bs).Iterate<BasisSet::Real_OIBS>())
         {
             const auto seeds=dynamic_cast<const BasisSet::AoLMultipletSource&>(*b).GetAoLMultiplets();
             const Symmetry::SeedList list(seeds);
-            ASSERT_EQ(list.NumSeeds(), 3*exps.size()*3);
+            ASSERT_EQ(list.NumSeeds(), atoms*exps.size()*3);
             EXPECT_EQ(list.NumFunctions(), b->GetNumFunctions());
             size_t numD=0;
             for (size_t i=0;i<seeds.size();i++) {EXPECT_EQ(seeds[i].First(), list.First(i)) << i; if (seeds[i].L()==2) {EXPECT_EQ(seeds[i].NumFunctions(), d) << i; numD++;}}
-            EXPECT_EQ(numD, 3*exps.size());
-            // The norms: a symmetry of the molecule keeps its overlap matrix, M^T S M = S.  Not so when the norms of a seed's functions are wrong relative to each other.
+            EXPECT_EQ(numD, atoms*exps.size());
+            // The norms: a symmetry of the molecule keeps its overlap matrix, M^T S M = S.  Not so when the norms of a seed's functions are wrong relative to each other, which
+            // shows only where an operation mixes functions of different norms: exchanging x and z does, on the single atom.
             const rsmat_t S=dynamic_cast<const BasisSet::Orbital_1E_IBS<double>&>(*b).MakeOverlap();
-            for (const rmat3_t& W : {rmat3_t(-1.0,0,0, 0,-1.0,0, 0,0,1.0), rmat3_t(1.0,0,0, 0,-1.0,0, 0,0,1.0)})
+            for (const rmat3_t& W : ops)
             {
                 const rmat_t M=Symmetry::Molecule::BuildOperationRep(list, W, rvec3_t(0,0,0), 1e-6), D=blazem::trans(M)*S*M-S;
                 EXPECT_LT(blazem::max(blazem::abs(D)), 1e-12);
             }
         }
     };
-    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
-    const std::shared_ptr<const BasisSet::Real_BS> bs(cart);
-    cart->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), exps, size_t(2), &h2o));
-    check(*bs, 6, "x^a y^b z^c");
-    check(*BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(bs), 5, "the harmonics made of them");
+    for (const Molecule* m : {&h2o,&o})
+    {
+        auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+        const std::shared_ptr<const BasisSet::Real_BS> bs(cart);
+        cart->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), exps, size_t(2), m));
+        const size_t atoms=m->Sites().size();
+        check(*bs, atoms, atoms==1 ? exchange : ofWater, 6, "x^a y^b z^c");
+        check(*BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(bs), atoms, atoms==1 ? exchange : ofWater, 5, "the harmonics made of them");
+    }
 }
