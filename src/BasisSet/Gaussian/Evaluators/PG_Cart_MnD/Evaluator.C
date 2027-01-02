@@ -47,7 +47,8 @@ import qchem.Blaze;                                                // rsmat_t (t
 import qchem.Reporting;                                            // fold the task-list geometry into grids.boxTasks
 import qchem.BasisSet.FoldReport;                                  // EmitFold: the pair terms announce their fold
 import qchem.Timing;      // the timing ledger
-import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
+import qchem.LatticePoints;   // LatticePointsInSphere (the image counts of the lattice-sum report)
+import qchem.BasisSet.Gaussian.Lattice.ImageWalk;                  // ForEachImage
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD;   // RNLM: PointCoulombPass's per-worker scratch (same family; never re-exported)
 
@@ -580,16 +581,12 @@ public:
         {
             if (i==0 || radials[i]!=radials[i-1]) rr=GaussReach(i,g);   // one reach per LMultiplet
             const rvec3_t ci=radials[i]->GetCenter();
-            const rvec3_t dig=ci-g.center;
             dcmplx s(0.0);
-            for (const auto& n : LatticePointsInSphere(A, rr+norm(dig)))      // exact bound (keep test centred at dig)
+            Gaussian::ForEachImage(A, ci-g.center, rr, [&](const ivec3_t& n, const rvec3_t& Roff)
             {
-                const rvec3_t Roff=A.ToCartesian(rvec3_t(double(n.x),double(n.y),double(n.z)));
-                const rvec3_t d=dig-Roff;
-                if (d.x*d.x+d.y*d.y+d.z*d.z > rr*rr) continue;       // product < eps -> series converged here
                 const PrimitiveStore scratch;
                 s += phase(n)*GaussOverlapTerm(i, g, g.center+Roff, Lg, scratch);
-            }
+            });
             b[i]=ns[i]*s;
         }
         return b;
@@ -621,15 +618,9 @@ public:
             return v*std::exp(-mu*r*r);
         };
         const double rr=ReachOf(f, std::sqrt(double(GaussDegree(g)+GaussDegree(h)+2)*(g.alpha+h.alpha)/(2.0*g.alpha*h.alpha)), kScreenEps());
-        const rvec3_t dgh=g.center-h.center;
         dcmplx s(0.0);
-        for (const auto& n : LatticePointsInSphere(A, rr+norm(dgh)))
-        {
-            const rvec3_t Roff=A.ToCartesian(rvec3_t(double(n.x),double(n.y),double(n.z)));
-            const rvec3_t d=dgh-Roff;
-            if (d.x*d.x+d.y*d.y+d.z*d.z > rr*rr) continue;
-            s += phase(n)*GaussPairTerm(g, h, h.center+Roff);
-        }
+        Gaussian::ForEachImage(A, g.center-h.center, rr, [&](const ivec3_t& n, const rvec3_t& Roff)
+            { s += phase(n)*GaussPairTerm(g, h, h.center+Roff); });
         return s;
     }
     double MakeOverlap(const Gaussian::LatticeSum1E::GaussianFunction& g, const Gaussian::LatticeSum1E::GaussianFunction& h) const
@@ -794,18 +785,8 @@ public:
         double aMinJ=radials[j]->GetExponents()[0]; for (double e:radials[j]->GetExponents()) aMinJ=std::min(aMinJ,e);
         // Screen on the product PREFACTOR exp(-aMinI aMinJ/(aMinI+aMinJ) |Delta|^2) < eps: the pair overlap
         // decays with the centre separation |Delta|=|R_i-(R_j+Roff)|, so include Roff only within this radius.
-        // The enumeration sphere is centred at Roff=0 but the KEEP test at dij, so the exact bound is
-        // rr+|dij| (triangle inequality) -- NOT rr+maxCellEdge, whose "|dij| <= cell edge" assumption FAILS
-        // for oblique cells / far in-cell pairs (the MnO rhombohedral AFM-II cell: |dij| up to ~2.1x the
-        // edge, whole image layers silently missed, indefinite Bloch overlap lambda_min ~ -0.2).
         const double rr=std::sqrt(-std::log(kScreenEps())*(1.0/aMinI+1.0/aMinJ));
-        const rvec3_t dij=Ri-Rj;
-        for (const auto& n : LatticePointsInSphere(A, rr+norm(dij)))
-        {
-            const rvec3_t Roff=A.ToCartesian(rvec3_t(double(n.x),double(n.y),double(n.z)));
-            const rvec3_t d=dij-Roff;                                 // R_i - (R_j + Roff): the centre separation
-            if (d.x*d.x+d.y*d.y+d.z*d.z <= rr*rr) cb(n, Roff);
-        }
+        Gaussian::ForEachImage(A, Ri-Rj, rr, cb);
     }
     //! The site of \a st each function sits on (its centre equals the site's position to 1e-10 bohr).  THROWS on a stray centre.
     std::vector<size_t> ComponentSites(const Structure* st, const char* who) const
@@ -955,13 +936,10 @@ public:
         {
             const size_t i0=si.begin, ni=si.end-si.begin;
             const double rr=GaussReach(i0, g);                 // MakeOverlap's per-LMultiplet reach and keep test
-            const rvec3_t ci=radials[i0]->GetCenter(), dig=ci-g.center;
+            const rvec3_t ci=radials[i0]->GetCenter();
             W.assign(ni*pt.size(), 0.0);
-            for (const auto& n : LatticePointsInSphere(A, rr+norm(dig)))
+            Gaussian::ForEachImage(A, ci-g.center, rr, [&](const ivec3_t& n, const rvec3_t& Roff)
             {
-                const rvec3_t Roff=A.ToCartesian(rvec3_t(double(n.x),double(n.y),double(n.z)));
-                const rvec3_t d=dig-Roff;
-                if (d.x*d.x+d.y*d.y+d.z*d.z > rr*rr) continue;
                 const dcmplx ph=phase(n);
                 for (size_t p=0;p<ni;p++)
                 {
@@ -974,7 +952,7 @@ public:
                 const rvec3_t x=g.center+Roff-ci;
                 const double ww[3]={gk.x,gk.y,gk.z}, xx[3]={x.x,x.y,x.z};
                 for (int a=0;a<3;a++) for (int b=0;b<3;b++) V[a][b]+=ww[a]*xx[b];
-            }
+            });
         }
         r.virial=rmat3_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
         return r;
@@ -1389,20 +1367,12 @@ public:
         itsReach.emplace(key,hi);
         return hi;
     }
-    //! The images of the ordered pair (i, j) the \a K series sums: centre separation within SeriesReach (the enumeration as
-    //! ForImageOffsets: sphere centred at Roff = 0, keep test at d_ij, bound rr + |d_ij|).  The energy series and its pullback
+    //! The images of the ordered pair (i, j) the \a K series sums: centre separation within SeriesReach.  The energy series and its pullback
     //! (LatticeOneElectronPullback, below) walk this ONE list.
     template <class F>
     void ForSeriesImages(SeriesKernel K, size_t i, size_t j, const UnitCell& A, F&& cb) const
     {
-        const double rr=SeriesReach(K,i,j);
-        const rvec3_t dij=radials[i]->GetCenter()-radials[j]->GetCenter();
-        for (const auto& n : LatticePointsInSphere(A, rr+norm(dij)))
-        {
-            const rvec3_t Roff=A.ToCartesian(rvec3_t(double(n.x),double(n.y),double(n.z)));
-            const rvec3_t d=dij-Roff;
-            if (d.x*d.x+d.y*d.y+d.z*d.z <= rr*rr) cb(n, Roff);
-        }
+        Gaussian::ForEachImage(A, radials[i]->GetCenter()-radials[j]->GetCenter(), SeriesReach(K,i,j), cb);
     }
     //! \c KernelBound of every component pair of the LMultiplets [bi,ei) x [bj,ej) at one separation, into \a out (row-major), the primitives'
     //! axis bounds shared between the components.  Equal to KernelBound to roundoff.
@@ -1478,8 +1448,7 @@ public:
             std::vector<double>& ds=it->second;
             if (isNew)
             {
-                for (const auto& c : LatticePointsInSphere(A, rMax+norm(dij)))
-                    if (const double r=norm(dij-A.ToCartesian(rvec3_t(double(c.x),double(c.y),double(c.z)))); r<=rMax) ds.push_back(r);
+                Gaussian::ForEachImage(A, dij, rMax, [&](const ivec3_t&, const rvec3_t& R){ ds.push_back(norm(dij-R)); });
                 std::sort(ds.begin(), ds.end());
             }
             const Table& t=*p.t;
@@ -3037,13 +3006,8 @@ public:
                 {
                     const size_t i0=lMultiplets[a].begin, j0=lMultiplets[b].begin;
                     const double rk=cp2k->kindRadius[cp2k->setOfLMultiplet[a]]+cp2k->kindRadius[cp2k->setOfLMultiplet[b]];
-                    const rvec3_t dij=radials[i0]->GetCenter()-radials[j0]->GetCenter();
-                    for (const auto& n : LatticePointsInSphere(A, rk+norm(dij)))
-                    {
-                        const rvec3_t Roff=A.ToCartesian(rvec3_t(double(n.x),double(n.y),double(n.z)));
-                        const rvec3_t d=dij-Roff;
-                        if (d.x*d.x+d.y*d.y+d.z*d.z <= rk*rk) t.push_back({n,Roff,PairPrefactorExp(i0,j0,Roff)});
-                    }
+                    Gaussian::ForEachImage(A, radials[i0]->GetCenter()-radials[j0]->GetCenter(), rk, [&](const ivec3_t& n, const rvec3_t& Roff)
+                        { t.push_back({n,Roff,PairPrefactorExp(i0,j0,Roff)}); });
                 }
                 else
                 ForImageOffsets(lMultiplets[a].begin,lMultiplets[b].begin,A,[&](const ivec3_t& n, const rvec3_t& Roff)
@@ -5424,15 +5388,13 @@ private:
             double homeSpan=0.0;
             for (auto i:indices()) homeSpan=std::max(homeSpan, norm(radials[i]->GetCenter()-a.R));
             const double rEnum=std::sqrt(-std::log(kScreenEps())/g.alpha)+maxOrbReach;   // operator reach + orbital reach
-            const double rKeep=rEnum+homeSpan;
-            for (const auto& n : LatticePointsInSphere(*A, rKeep + A->GetMaximumCellEdge()))
+            Gaussian::ForEachImage(*A, rvec3_t(0,0,0), rEnum+homeSpan, [&](const ivec3_t&, const rvec3_t& Roff)   // holds every image the test below keeps
             {
-                const rvec3_t Roff=A->ToCartesian(rvec3_t(double(n.x),double(n.y),double(n.z)));
                 const rvec3_t Rc=a.R+Roff;
                 bool near=false;                              // within rEnum of SOME home basis centre
                 for (auto i:indices()) if (norm(Rc-radials[i]->GetCenter())<=rEnum) {near=true; break;}
                 if (near) place(Rc);
-            }
+            });
         }
         return ops;
     }
