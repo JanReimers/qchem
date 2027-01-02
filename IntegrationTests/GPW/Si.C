@@ -1006,7 +1006,7 @@ TEST(GPW_Si, k222_Becke_Imp_eqFree)
 // against -0.0055 IBZ, the IBZ max lambda 1.377); with it, a few 1e-7.  The spectra carry the floor's density difference (~2e-6).
 struct FoldedHubbardArm { double E=0, EU=0; std::vector<rvec_t> lambda; std::vector<double> Ueff, chargeUp, chargeDn, UeffBare, chargeBare, moment; };
 static FoldedHubbardArm SiFoldedHubbardArm(double origin, bool imposed, bool ferro, bool withU=true,
-                                           qchem::Hamiltonian::ACBN0Occupancy occ=qchem::Hamiltonian::ACBN0Occupancy::Matrix)
+                                           qchem::Hamiltonian::ACBN0Occupancy occ=qchem::Hamiltonian::ACBN0Occupancy::Matrix, bool onBasisFunctions=false)
 {
     const Material si=qchem::Materials::Get("Si_diamond");
     FCCUnitCell cell(10.26);
@@ -1018,7 +1018,8 @@ static FoldedHubbardArm SiFoldedHubbardArm(double origin, bool imposed, bool fer
     o.imposeSymmetry=imposed;
     o.solid.densityEcut=20.0; o.accuracy.eps=0.0;                       // ONE stated raster, no pilot: the claim is the fold, not the grid
     SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;       // ... and one XC grid for both arms
-    if (withU) o.solid.hubbard={HubbardU(0,1,2.0), HubbardU(1,1,2.0)};
+    if (withU && onBasisFunctions) o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,2.0), HubbardU_SiteLMultiplets(1,1,2.0)};
+    else if (withU)                o.solid.hubbard={HubbardU(0,1,2.0), HubbardU(1,1,2.0)};
     else       o.label+=", U=0 control";
     SCFParams par=Gates(80, 1e-7, std::nullopt);
     if (ferro) { o.spin=SpinGroup::Polarized; o.multiplicity=3; o.spins={1,1}; par.SmearingkT=0.01; }
@@ -1105,6 +1106,24 @@ static void ExpectFoldedHubbardEqFull(bool ferro)
 TEST(GPW_Si, k222_Uni_U_Imp_eqFree)               { ExpectFoldedHubbardEqFull(false); }
 TEST(GPW_Si, k222_Uni_U_Imp_Pol_Smear_eqFree_Long)   // 74 s solo (2026-12-15); the unpolarized twin above keeps the fold claim short
 { ExpectFoldedHubbardEqFull(true); }
+//! The same when the manifolds are the basis's own p functions (several sets on each atom), whose images the completion takes from the block's seeds.  The bond-centred origin, where
+//! the operations exchange the two atoms.  The gates are the twin's floor of the U=0 pair (6e-6, factor 3): without the completion E_U is wrong by tens of mHa.
+TEST(GPW_Si, k222_Uni_U_LMult_Imp_eqFree)
+{
+    const auto occ=qchem::Hamiltonian::ACBN0Occupancy::Matrix;
+    const FoldedHubbardArm F=SiFoldedHubbardArm(-0.125, false, false, true, occ, true), I=SiFoldedHubbardArm(-0.125, true, false, true, occ, true);
+    std::cout << "[+U fold, basis functions] full " << std::setprecision(12) << F.E << " IBZ " << I.E << " gap " << I.E-F.E << "  E_U " << F.EU << " / " << I.EU << std::endl;
+    EXPECT_NEAR(I.E,  F.E,  2e-5);
+    EXPECT_NEAR(I.EU, F.EU, 2e-5);
+    EXPECT_GT(F.EU, 1e-3) << "a U that acts";
+    ASSERT_EQ(I.lambda.size(), F.lambda.size());
+    ASSERT_FALSE(F.lambda.empty());
+    for (size_t c=0;c<F.lambda.size();c++)
+    {
+        ASSERT_EQ(I.lambda[c].size(), F.lambda[c].size());
+        for (size_t i=0;i<F.lambda[c].size();i++) EXPECT_NEAR(I.lambda[c][i], F.lambda[c][i], 2e-5) << "channel x manifold " << c << ", eigenvalue " << i;
+    }
+}
 
 
 // THE IMPOSED GGA (lane S 2026-12-02; design side-session-notes lane-s-gradrho-fold-DESIGN.md): with imposed symmetry the run keeps the

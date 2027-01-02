@@ -250,7 +250,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     // handed-in one must have been resolved from THESE options -- two disagreeing statements of the policy are refused, never
     // silently reconciled.
     const ImpositionOptions want{.imposeSymmetry=p.imposeSymmetry, .siteSpins=p.siteSpins,
-                                 .freeMeshInvariant=p.freeMeshInvariant, .kShift=p.kShift, .subgroupW=p.subgroupW, .subgroupName=p.subgroupName};
+                                 .freeMeshInvariant=p.freeMeshInvariant, .kShift=p.kShift, .subgroup=p.subgroup};
     if (p.imposition && !(p.imposition->options==want))
         throw std::invalid_argument("GPW_BasisSet: GPWParams::imposition was resolved from other options than this GPWParams states "
                                     "(imposeSymmetry / siteSpins / freeMeshInvariant / kShift)");
@@ -461,20 +461,20 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                 for (size_t idx : drops)
                     for (const auto& sh : lMultiplets)
                     {
-                        if (idx<sh.offset || idx>=sh.offset+sh.nComponents()) continue;
-                        const int l=sh.rep->L();
-                        if (l>=2 && sh.nComponents()!=size_t(2*l+1))
+                        if (!sh.Holds(idx)) continue;
+                        const int l=sh.L();
+                        if (l>=2 && sh.NumFunctions()!=size_t(2*l+1))
                             throw std::runtime_error("VetStageTrim: a CARTESIAN l>=2 LMultiplet is implicated -- its l-2 "
                                 "contaminants make 'the most diffuse LMultiplet of that l' the wrong cut (doc/Pins.md pin 22 (a)); "
                                 "run the spherical view (GPW_SPHERICAL) for a vet-stage trim");
-                        const int Z=elementAt(sh.center);
+                        const int Z=elementAt(sh.Centre());
                         // The most diffuse LMultiplet of this (element, l) among ALL the block's LMultiplets.
                         Candidate best{Z,l,{},1e300};
                         for (const auto& t : lMultiplets)
                         {
-                            if (t.rep->L()!=l || elementAt(t.center)!=Z || t.exponents.size()==0) continue;
-                            double amin=t.exponents[0]; for (double a : t.exponents) amin=std::min(amin,a);
-                            if (amin<best.alphaMin) best={Z,l,t.exponents,amin};
+                            if (t.L()!=l || elementAt(t.Centre())!=Z) continue;
+                            const double amin=blazem::min(t.Exponents());
+                            if (amin<best.alphaMin) best={Z,l,t.Exponents(),amin};
                         }
                         if (best.exponents.size()) hits.push_back(best);
                         break;
@@ -570,11 +570,12 @@ ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat,
             std::map<std::tuple<double,double,double,int>,size_t> read;      // (centre, l) -> Contractions met: the basis keeps the file's order
             for (const auto& sh : src->GetAoLMultiplets())
             {
-                const int l=sh.rep->L();
-                const size_t number=++read[{sh.center.x,sh.center.y,sh.center.z,l}];
-                const size_t k=contractionIndex(elementAt(sh.center), l, sh.exponents, number);
+                const int l=sh.L();
+                const rvec3_t R=sh.Centre();
+                const size_t number=++read[{R.x,R.y,R.z,l}];
+                const size_t k=contractionIndex(elementAt(R), l, sh.Exponents(), number);
                 if (aos.size()<itsContractions.size()) aos.resize(itsContractions.size());
-                for (size_t c=0;c<sh.nComponents();++c) aos[k].push_back(sh.offset+c);
+                for (size_t c=0;c<sh.NumFunctions();++c) aos[k].push_back(sh.First()+c);
             }
             itsAOs.push_back(std::move(aos));
         }, bs.GetChild(i));

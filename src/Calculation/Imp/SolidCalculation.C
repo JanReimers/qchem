@@ -16,7 +16,8 @@ import qchem.NanMax;   // NanMax / NanMin: a gate or pilot distance must not dro
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;   // tGPW_IBS<double>: the real Gamma block over it
 import qchem.BasisSet.Fit_Types;                  // BasisSet::Forces: what the A1 family forces in the cell's frame
-import qchem.BasisSet.AoLMultipletSource;           // FunctionName: the audit's largest element, by atom, LMultiplet and l
+import qchem.BasisSet.AoLMultipletSource;           // the LMultiplets of a block, for the audit's largest element
+import qchem.GridAudit;                       // FunctionName: that element's two functions, by atom, LMultiplet and l
 import qchem.BasisSet.Conditioning;            // ReportConditioning, MinOverlapEigenvalue
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform: the XC sampler audit evaluates rho[D] at L0's own voxels
 import qchem.RasterPilotXC;                    // UniformXCDemand: the uniform XC term's two-arm demand (L0 / rho)
@@ -809,7 +810,7 @@ void ResolveGpwPoint(const Lattice_3D& lat, std::shared_ptr<const BasisSet::Real
         qchem::report::Scope sym("symmetry");
         p.imposition=std::make_shared<const CrystalImposition>(ResolveImposition(lat, ImpositionOptions{
             .imposeSymmetry=p.imposeSymmetry, .siteSpins=p.siteSpins, .freeMeshInvariant=p.freeMeshInvariant, .kShift=p.kShift,
-            .subgroupW=p.subgroupW, .subgroupName=p.subgroupName}));
+            .subgroup=p.subgroup}));
     }
     const double ppSharpness=BasisSet::Gaussian::LocalPPSharpness(st, *Pseudopotential::MakeMultiSpeciesLocal(pp.Species(st), pp.Functional()));
     // THE LADDER'S SIZES FIRST, building no level (PredictRasterLadderSizes): the XC rung feed is decided on them and the run's rasters
@@ -907,7 +908,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         L3::GPWParams p{
             .densityEcut = opts.solid.densityEcut, .cutoffFactor = opts.solid.cutoffFactor.value(),
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
-            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroupW = S.subgroupW, .subgroupName = S.subgroupName, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = tol,
+            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroup = S.subgroup, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = tol,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), BasisSet::Gaussian::DensityEps(tol)), .streamFold = S.policy.StreamFold()};
         p.rasterGrids=itsImp->rasterGrids;
         // POLICY RunRastersAndTablesMemory before the ladder (a lower bound: no blocks yet), so its G spheres are never built for a run that cannot fit.
@@ -2699,26 +2700,6 @@ qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, doub
         j["mesh"]={{"cellKind","Uniform"},{"eCut",m.eCut}};
     return j;
 }
-//! One function of a block as a human reads it: its atom, its LMultiplet and l.  The LMultiplets' order is the block's function order (\c AoLMultipletSource).
-std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const Structure& st, size_t f)
-{
-    for (size_t s=0;s<lMultiplets.size();s++)
-    {
-        const auto& sh=lMultiplets[s];
-        if (f<sh.offset || f>=sh.offset+sh.nComponents()) continue;
-        size_t atom=0, a=0; int z=0; double best=std::numeric_limits<double>::max();
-        for (const Site& site : st.Sites()) { const double d=norm(site.R-sh.center); if (d<best) {best=d; atom=a; z=site.Z;} a++; }
-        std::ostringstream os; os<<"atom "<<atom<<" Z="<<z<<" LMultiplet "<<s<<" l="<<sh.rep->L()<<" component "<<f-sh.offset;
-        if (sh.exponents.size()>0)
-        {
-            double lo=sh.exponents[0], hi=lo;
-            for (size_t p=1;p<sh.exponents.size();p++) { lo=std::min(lo,sh.exponents[p]); hi=std::max(hi,sh.exponents[p]); }
-            os<<" alpha "<<lo<<".."<<hi;
-        }
-        return os.str();
-    }
-    throw std::logic_error("GridAudit: function "+std::to_string(f)+" is in no LMultiplet");
-}
 //! The channel's D in the run's orthonormal frame: V⁻¹ D V⁻† = V†(S D S)V (V†SV = 1), the D' the SCF's [F,D] reads.
 hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const LASolver<dcmplx>& frame)
 {
@@ -2840,7 +2821,7 @@ AuditReferenceSize SolidCalculation::SizeReference(const std::string& name, cons
     const L3::GPWParams p{
         .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor.value() : opts.solid.cutoffFactor.value(),
         .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
-        .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroupW = S.subgroupW, .subgroupName = S.subgroupName, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
+        .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroup = S.subgroup, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
         .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), BasisSet::Gaussian::DensityEps(raster)), .streamFold = S.policy.StreamFold()};
     const std::shared_ptr<const Structure> held=itsImp->lat->GetStructure();
     const double ppSharpness=BasisSet::Gaussian::LocalPPSharpness(*held, *Pseudopotential::MakeMultiSpeciesLocal(S.pp->Species(*held), S.pp->Functional()));
@@ -4316,7 +4297,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         L3::GPWParams p{
             .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor.value() : opts.solid.cutoffFactor.value(),
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
-            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroupW = S.subgroupW, .subgroupName = S.subgroupName, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
+            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroup = S.subgroup, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), BasisSet::Gaussian::DensityEps(raster)), .streamFold = S.policy.StreamFold()};
         p.rasterGrids=itsImp->rasterGrids;   // the point's r-grid objects (S3b): any reference, the egg-box included, on the run's cell
         ResolveGpwPoint(latRef, molRef, *S.pp, p, S.opts.solid.xcRungFeed, S.xcFitOnRaster);   // the reference's own ladder (its rasters / ball differ), sized for the same PP

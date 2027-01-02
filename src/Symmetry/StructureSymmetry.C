@@ -49,6 +49,28 @@ struct WeightedPoints
 class StructureSymmetry;
 using StructureSymmetryPtr=std::shared_ptr<const StructureSymmetry>;
 
+//! \brief A subgroup that was asked for by name, \c StructureSymmetry::Named.
+struct NamedSubgroup
+{
+    std::string          name;
+    StructureSymmetryPtr symmetry;   //!< its operations on the structure
+    rvec3_t              z, x;       //!< the Cartesian axes it was placed on
+    //! The same name and the same operations.
+    bool operator==(const NamedSubgroup& other) const;
+};
+//! \brief Why a structure has no such subgroup.
+struct NoSuchSubgroup
+{
+    enum class Fault
+    {
+        Axes,      //!< the axes are not perpendicular, or one is the zero vector
+        Lattice,   //!< an operation does not map the lattice onto itself
+        Atoms      //!< an operation maps the lattice onto itself, and not the atoms or their moments
+    };
+    Fault       fault;
+    std::string reason;   //!< begins with "its", the subgroup's
+};
+
 //! \brief A structure's symmetry group with the atoms it moves, for the code that chooses the group.
 //!
 //! It does not give its operations out: it answers what they do.
@@ -125,11 +147,18 @@ public:
     //!
     //! A sum over the mesh has no more symmetry than this.
     virtual StructureSymmetryPtr KeepingKMesh(const ivec3_t& N, const rvec3_t& shift) const=0;
-    //! \brief The operations that do not flip the spin and whose matrix is one of \a matrices, with every translation that they have.
+    //! \brief The subgroup of a crystal with the name \a name, one of \c IsSortingGroup, on the Cartesian axes \a z and \a x.
     //!
-    //! The matrices act on positions as \c Detect received them.  It fails, with the reason, when the group lacks one of them, and when they are not a group.
-    //! Throws \c std::invalid_argument for an empty list.
-    virtual Detected Only(const std::vector<rmat3_t>& matrices) const=0;
+    //! It has the operations that do not flip the spin and whose rotation is one of the named group's, with every translation that they have.  Without a \a z the principal
+    //! axis is (0,0,1).  Without an \a x the second axis is the first across \a z, of the Cartesian axes and the diagonals between two of them, that suits the lattice.
+    //!
+    //! Throws \c std::invalid_argument for another name, and \c std::logic_error for a molecule: there \ref SymmetrySortingGroup_usage "SortingGroup" has the answer.
+    virtual Outcome<NamedSubgroup,NoSuchSubgroup> Named(std::string_view name, const std::optional<rvec3_t>& z={}, const std::optional<rvec3_t>& x={}) const=0;
+    //! \brief The operations that do not flip the spin and whose rotation is one of \a group's, with every translation that they have.
+    //!
+    //! For a subgroup that was chosen on this structure before its atoms moved.  It fails, with the reason, when a rotation is missing.  The two must use the same lattice
+    //! vectors, but for a strain.
+    virtual Detected WithRotationsOf(const StructureSymmetry& group) const=0;
     //! \brief The operations with the numbers \a operations, in that order.
     //!
     //! For code that has measured which operations something keeps.  It fails, with the reason, when they are not a group.  Throws \c std::invalid_argument for an empty list, and

@@ -1,6 +1,6 @@
 // File: Symmetry/Lattice_3D/BlochOperationRep.C  A crystal op {W|tau} on a BLOCH orbital basis (doc/KAxisPlan.md P4).
 //
-// The lattice sibling of Molecule::BuildOperationRep: the same LMultiplet permutation x per-LMultiplet angular rep x per-component
+// The lattice sibling of Molecule::BuildOperationRep: the same permutation of the seeds x angular rep of each x per-component
 // normalisation, plus what a crystal adds -- the image centre wraps back into the stored cell by a lattice vector t, and
 // the Bloch sum turns that wrap into a PHASE.  With the cell-convention Bloch functions every lattice block in this code
 // uses (GPW_Evaluator::Eval), \f$\phi_{k,a}(r)=\sum_R e^{ik\cdot R}\chi_a(r-A-R)\f$, which are periodic in k, an op
@@ -8,7 +8,7 @@
 //
 //     g phi_{k,Aa} = e^{-2 pi i k'.t} Sum_b (N_a/N_b) D_ba(W_c) phi_{k',A'b},     W A_f + tau = A'_f + t,
 //
-// with \f$k'_f=W^{-T}k_f\f$ fractional and \f$W_c=AWA^{-1}\f$.  Pure math on the LMultiplet list and the cell: no basis, no
+// with \f$k'_f=W^{-T}k_f\f$ fractional and \f$W_c=AWA^{-1}\f$.  Pure math on the list of seeds and the cell: no basis, no
 // integrals.  The spin action sigma is NOT applied here -- it swaps the spin BLOCKS, which the caller owns.
 // ⚠ That split ASSUMES COLLINEAR order: a spin op is then only a relabel of the up/down blocks.  Non-collinear support needs the
 // SU(2) rep acting on a 2n spinor block (M (x) U(g), with time reversal antiunitary), and the callers that swap blocks change.
@@ -26,7 +26,7 @@
 //! \include Symmetry/examples/BlochOperationRep.C
 export module qchem.Symmetry.Lattice_3D.BlochOperationRep;
 import std.compat;
-export import qchem.Symmetry.Molecule.OperationRep;   // AoLMultiplet (centre, angular rep, norms, offset)
+export import qchem.Symmetry.Molecule.OperationRep;   // SeedList
 export import qchem.Symmetry.SymOp;                   // SymOp {W|tau,sigma}, fractional direct frame
 export import qchem.Types;                            // mat_t<dcmplx>, rvec3_t, rmat3_t
 
@@ -45,9 +45,9 @@ rvec3_t ImageOfK(const SymOp& g, const rvec3_t& kFrac);
 
 //! \brief The matrix \f$M\f$ of an operation: \f$g\,\phi_{k,\mu}=\sum_\nu M(\nu,\mu)\,\phi_{k',\nu}\f$, so orbital coefficients go to \f$C_{k'}=MC_k\f$.
 //!
-//! \a lMultiplets are the functions of one cell with Cartesian centres, the columns of \a A the lattice vectors, and \a g uses fractional coordinates.  \a trim is as in
+//! \a seeds are the functions of one cell, the columns of \a A the lattice vectors, and \a g uses fractional coordinates.  \a trim is as in
 //! \c BlochPhase: with it the matrix at such a k point is exactly real.  \f$M^\dagger S_{k'}M=S_k\f$.  Throws when \a g is not a symmetry of the basis.
-mat_t<dcmplx> BuildBlochOperationRep(const std::vector<Molecule::AoLMultiplet>& lMultiplets, const rmat3_t& A,
+mat_t<dcmplx> BuildBlochOperationRep(const SeedList& seeds, const rmat3_t& A,
                                      const SymOp& g, const rvec3_t& kFrac, double tol=1e-6, bool trim=false);
 
 } //namespace

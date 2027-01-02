@@ -10,7 +10,7 @@ int main()
     const double a = 6;
     const Matrix3D<double> cell(a,0,0, 0,a,0, 0,0,a);
     const auto s = Symmetry::Molecule::SphericalRepFactory(0);
-    const std::vector<Symmetry::Molecule::AoLMultiplet> basis{{.lMultipletType=0, .center={0,0,a/4}, .norm={1.0}, .offset=0, .rep=s, .exponents={}, .coefficients={}}};
+    const std::vector<Symmetry::StoredSeed> basis{{{0,0,a/4}, Symmetry::SeedKind{0}, s, {1.0}}};
 
     // z -> 1/2 - z leaves the function in its place; z -> -1/2 - z puts it one cell lower.
     const Matrix3D<double> down(1,0,0, 0,1,0, 0,0,-1);

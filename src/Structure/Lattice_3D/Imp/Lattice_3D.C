@@ -56,9 +56,9 @@ Symmetry::StructureSymmetryPtr Lattice_3D::DetectSymmetry(const std::vector<int>
 
 Symmetry::StructureSymmetryPtr Lattice_3D::WithoutSymmetry() const
 {
-    auto identity=DetectSymmetry()->WithoutTranslation()->Only({Matrix3D<double>()});   // a cell that is not primitive has the identity with translations too
-    if (!identity) throw std::logic_error("Lattice_3D::WithoutSymmetry: "+identity.Error());
-    return identity.TakeValue();
+    auto identity=DetectSymmetry()->WithoutTranslation()->Named("C1");   // a cell that is not primitive has the identity with translations too
+    if (!identity) throw std::logic_error("Lattice_3D::WithoutSymmetry: "+identity.Error().reason);
+    return identity.TakeValue().symmetry;
 }
 
 std::vector<rmat3_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<int>& spins, std::optional<double> tolLength) const

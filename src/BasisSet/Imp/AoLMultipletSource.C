@@ -8,17 +8,25 @@ import qchem.StateSink;
 namespace qchem::BasisSet
 {
 
+GaussianSeed::GaussianSeed(const rvec3_t& centre, Symmetry::SeedKind kind, Symmetry::Molecule::lrep_t angular, rvec_t norms, size_t first, rvec_t exponents, rvec_t coefficients)
+    : StoredSeed(centre, kind, std::move(angular), std::move(norms)), itsFirst(first), itsExponents(std::move(exponents)), itsCoefficients(std::move(coefficients))
+{
+    if (itsExponents.size()==0 || itsCoefficients.size()!=itsExponents.size())
+        throw std::invalid_argument("GaussianSeed: "+std::to_string(itsExponents.size())+" exponents with "+std::to_string(itsCoefficients.size())+" coefficients");
+}
+
 void AoLMultipletSource::SaveLMultiplets(StateSink& scope) const
 {
     blazem::VecBuilder<double> L, components, primitives, centers, exponents, coefficients;
     for (const auto& m : GetAoLMultiplets())
     {
-        L         .Append(m.rep->L());
-        components.Append(double(m.nComponents()));
-        primitives.Append(double(m.exponents.size()));
-        for (double x : {m.center.x, m.center.y, m.center.z}) centers.Append(x);
-        for (double e : m.exponents)    exponents   .Append(e);
-        for (double c : m.coefficients) coefficients.Append(c);
+        const rvec3_t R=m.Centre();
+        L         .Append(m.L());
+        components.Append(double(m.NumFunctions()));
+        primitives.Append(double(m.Exponents().size()));
+        for (double x : {R.x, R.y, R.z}) centers.Append(x);
+        for (double e : m.Exponents())    exponents   .Append(e);
+        for (double c : m.Coefficients()) coefficients.Append(c);
     }
     scope.Write("shellL",          L.take());
     scope.Write("shellComponents", components.take());

@@ -137,15 +137,15 @@ TEST(Gaussian94Reader, AnSPContractionIsAnSAndAPMultiplet)
         ASSERT_EQ(sets.size(), 4u) << "an s and a p on each atom";
         for (size_t i=0;i<4;i++)
         {
-            EXPECT_EQ(sets[i].rep->L(), int(i%2));
-            EXPECT_EQ(sets[i].nComponents(), i%2 ? 3u : 1u);
-            EXPECT_EQ(sets[i].offset, i/2*4+i%2);
-            EXPECT_EQ(sets[i].lMultipletType==sets[0].lMultipletType, i%2==0) << "set " << i;
+            EXPECT_EQ(sets[i].L(), int(i%2));
+            EXPECT_EQ(sets[i].NumFunctions(), i%2 ? 3u : 1u);
+            EXPECT_EQ(sets[i].First(), i/2*4+i%2);
+            EXPECT_EQ(sets[i].Kind()==sets[0].Kind(), i%2==0) << "set " << i;
         }
         // The mirror z -> -z exchanges the atoms: s goes to s, pz to -pz, px and py to themselves.
         const rmat_t M=Symmetry::Molecule::BuildOperationRep(sets, rmat3_t(1.0,0,0, 0,1.0,0, 0,0,-1.0), rvec3_t(0,0,0), 1e-6);
         ASSERT_EQ(M.rows(), 8u);
-        const auto names=sets[1].rep->Names();
+        const auto names=sets[1].Angular().Names();
         for (size_t to=0;to<8;to++) for (size_t from=0;from<8;from++)
         {
             const double sign= from%4>0 && names[from%4-1]=="z" ? -1.0 : 1.0;

@@ -77,9 +77,8 @@ TEST(SiteGroups, MnOAFM2_TheCellStabiliserIsD3dEitherWayAndTheEnvironmentIsOh)
 TEST(SiteGroups, ADisplacedAtomLeavesEveryEnvironmentAGroupThatHoldsTheSitesOwn)
 {
     const std::vector<int> afm{+1,-1,0,0};
-    Symmetry::Molecule::AoLMultiplet d2{.lMultipletType=2, .center=rvec3_t(0,0,0), .norm=rvec_t{1.0, 1.0, 1.0/std::sqrt(3.0), 1.0, 0.5}, .offset=0,
-                                        .rep=Symmetry::Molecule::SphericalRepFactory(2), .exponents={}, .coefficients={}};
-    auto matrices=[&](const std::vector<rmat3_t>& G){ return Symmetry::Molecule::BuildOnSiteRep({d2}, G); };
+    const std::vector<Symmetry::StoredSeed> d2{{rvec3_t(0,0,0), Symmetry::SeedKind{2}, Symmetry::Molecule::SphericalRepFactory(2), rvec_t{1.0, 1.0, 1.0/std::sqrt(3.0), 1.0, 0.5}}};
+    auto matrices=[&](const std::vector<rmat3_t>& G){ return Symmetry::Molecule::BuildOnSiteRep(d2, G); };
     size_t smaller=0;   // environments whose group needed a smaller tolerance
     for (const rvec3_t dir : {rvec3_t(1,0,0), rvec3_t(1,1,1), rvec3_t(0.3,-0.7,0.648)})
         for (double d : {1e-7, 1e-6, 1e-5, 3e-5, 1e-4, 2e-4, 3e-4, 4e-4, 1e-3, 1e-2})

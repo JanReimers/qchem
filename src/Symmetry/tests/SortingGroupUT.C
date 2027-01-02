@@ -24,7 +24,7 @@ static std::pair<std::vector<int>,std::vector<rvec3_t>> Lists(const std::vector<
 static SortingGroup           Detect(const std::vector<SymPoint>& pts, double tol) {const auto [Z,R]=Lists(pts); return SortingGroup::Detect(Z, R, tol);}
 static SortingGroup::Detected Stated(const StatedGroup& g, const std::vector<SymPoint>& pts, double tol) {const auto [Z,R]=Lists(pts); return SortingGroup::Stated(g, Z, R, tol);}
 //! How many functions each irrep has.
-static std::map<std::string,size_t> Widths(const SortingGroup& g, const std::vector<AoLMultiplet>& basis)
+static std::map<std::string,size_t> Widths(const SortingGroup& g, const std::vector<StoredSeed>& basis)
 {
     const auto sorted=g.Sort(basis);
     std::map<std::string,size_t> w;
@@ -40,17 +40,17 @@ static std::vector<SymPoint> WaterPts()
 {
     return { {8,O_}, {1,H1_}, {1,H2_} };
 }
-static AoLMultiplet Cart(int type, rvec3_t c, std::vector<qchem::Math::Monomial> mon, rvec_t norm, size_t off)
+static StoredSeed Cart(int kind, rvec3_t c, const std::vector<qchem::Math::Monomial>& mon, rvec_t norm)
 {
-    return AoLMultiplet{type, c, std::move(norm), off, CartesianRepFactory(std::move(mon))};
+    return {c, SeedKind{kind}, CartesianRepFactory(mon), std::move(norm)};
 }
-static std::vector<AoLMultiplet> WaterLMultiplets()
+static std::vector<StoredSeed> WaterLMultiplets()
 {
     return {
-        Cart(0, O_,  {{0,0,0}},                  {1.0},         0),
-        Cart(1, O_,  {{1,0,0},{0,1,0},{0,0,1}},  {1.0,1.0,1.0}, 1),
-        Cart(2, H1_, {{0,0,0}},                  {1.0},         4),
-        Cart(2, H2_, {{0,0,0}},                  {1.0},         5),
+        Cart(0, O_,  {{0,0,0}},                  {1.0}),
+        Cart(1, O_,  {{1,0,0},{0,1,0},{0,0,1}},  {1.0,1.0,1.0}),
+        Cart(2, H1_, {{0,0,0}},                  {1.0}),
+        Cart(2, H2_, {{0,0,0}},                  {1.0}),
     };
 }
 
@@ -59,15 +59,10 @@ namespace
 struct WholeCase {const char* stated; const char* name; std::vector<SymPoint> pts; std::vector<std::string> irreps;};
 const double kHalf=1/std::sqrt(3.0), kS3=std::sqrt(3.0);
 //! Each with s and p functions on every atom, and d on the first.
-std::vector<AoLMultiplet> SPD(const std::vector<SymPoint>& pts, int highest=2)
+std::vector<StoredSeed> SPD(const std::vector<SymPoint>& pts, int highest=2)
 {
-    std::vector<AoLMultiplet> basis;
-    size_t at=0;
-    auto add=[&](int type, const rvec3_t& c, std::vector<qchem::Math::Monomial> mon, rvec_t norm)
-    {
-        const size_t n=mon.size();
-        basis.push_back(Cart(type, c, std::move(mon), std::move(norm), at)); at+=n;
-    };
+    std::vector<StoredSeed> basis;
+    auto add=[&](int kind, const rvec3_t& c, const std::vector<qchem::Math::Monomial>& mon, rvec_t norm) {basis.push_back(Cart(kind, c, mon, std::move(norm)));};
     for (const SymPoint& p : pts)
     {
         add(3*p.species,   p.r, {{0,0,0}}, {1.0});
@@ -198,13 +193,13 @@ std::vector<SymPoint> Turned(const std::vector<SymPoint>& pts, std::mt19937& g, 
 //! The operations of the named group on some axes.
 std::vector<rmat3_t> Matrices(std::string_view name, const rvec3_t& z, const rvec3_t& x) {std::vector<rmat3_t> W; for (const auto& op : OperationsOnAxes(name,z,x)) W.push_back(op.W); return W;}
 //! One s and one p multiplet on every atom.
-std::vector<AoLMultiplet> SPBasis(const std::vector<SymPoint>& pts)
+std::vector<StoredSeed> SPBasis(const std::vector<SymPoint>& pts)
 {
-    std::vector<AoLMultiplet> b; size_t off=0;
+    std::vector<StoredSeed> b;
     for (const SymPoint& p : pts)
     {
-        b.push_back(Cart(2*p.species,   p.r, {{0,0,0}}, {1.0}, off)); off+=1;
-        b.push_back(Cart(2*p.species+1, p.r, {{1,0,0},{0,1,0},{0,0,1}}, {1.0,1.0,1.0}, off)); off+=3;
+        b.push_back(Cart(2*p.species,   p.r, {{0,0,0}}, {1.0}));
+        b.push_back(Cart(2*p.species+1, p.r, {{1,0,0},{0,1,0},{0,0,1}}, {1.0,1.0,1.0}));
     }
     return b;
 }
@@ -259,8 +254,8 @@ TEST(SortingGroup, ATurnOfARoundoffChangesNoBlock)
             auto turned=[&](const rvec3_t& r){ return r+angle*Cross(u,r); };   // to first order: the second is below roundoff
             std::vector<SymPoint> pts=WaterPts();
             for (auto& p : pts) p.r=turned(p.r);
-            std::vector<AoLMultiplet> basis=WaterLMultiplets();
-            for (auto& b : basis) b.center=turned(b.center);
+            std::vector<StoredSeed> basis=WaterLMultiplets();
+            for (auto& b : basis) b=StoredSeed(turned(b.Centre()), b.Kind(), b.Angular().L()==0 ? SphericalRepFactory(0) : CartesianRepFactory({{1,0,0},{0,1,0},{0,0,1}}), b.Norms());
             const SortingGroup g=Detect(pts, 1e-6);
             EXPECT_EQ(g.Name(), "C2v") << angle;
             EXPECT_EQ(Widths(g, basis), widths) << angle;
@@ -311,7 +306,7 @@ TEST(SortingGroup, TheWholeGroupSortsEveryFunctionOnceForEachPartner)
         EXPECT_EQ(g.Value().Name(), c.name);
         std::vector<std::string> names; for (const auto& i : g.Value().Irreps()) names.push_back(i.name);
         EXPECT_EQ(names, c.irreps) << c.name;
-        const size_t n=basis.back().offset+basis.back().nComponents();
+        const size_t n=SeedList(basis).NumFunctions();
         const auto blocks=g.Value().Sort(basis);
 
         rmat_t F(n,n,0.0);   // any symmetric matrix, averaged over the operations
@@ -363,8 +358,8 @@ TEST(SortingGroup, TheWholeGroupOfALineIsNamedTheSameForEveryBasis)
     for (size_t i=0;i<small.Value().Irreps().size();i++) EXPECT_EQ(small.Value().Irreps()[i].name, large.Value().Irreps()[i].name);
     EXPECT_EQ(large.Value().Irreps().back().name, "Γ");
     EXPECT_EQ(Widths(small.Value(), SPD(co,1)).at("Π"), 2u) << "one p pair on each atom";
-    const auto f=Cart(0, co[0].r, {{3,0,0},{2,1,0},{2,0,1},{1,2,0},{1,1,1},{1,0,2},{0,3,0},{0,2,1},{0,1,2},{0,0,3}}, rvec_t(10,1.0), 0);
-    try {(void)small.Value().Sort({f}); ADD_FAILURE() << "f functions in a group made for p";}
+    const auto f=Cart(0, co[0].r, {{3,0,0},{2,1,0},{2,0,1},{1,2,0},{1,1,1},{1,0,2},{0,3,0},{0,2,1},{0,1,2},{0,0,3}}, rvec_t(10,1.0));
+    try {(void)small.Value().Sort(std::vector{f}); ADD_FAILURE() << "f functions in a group made for p";}
     catch (const std::invalid_argument& e) {EXPECT_NE(std::string(e.what()).find("was made for turns by"), std::string::npos) << e.what();}
 }
 
@@ -449,7 +444,7 @@ TEST(SortingGroup, RoundedCoordinatesNeverRefuseAMolecule)
                 ASSERT_TRUE(sorted) << whole->PointGroupName() << ": " << sorted.Error();
                 size_t n=0; const auto blocks=sorted.Value().Sort(SPD(pts));
                 for (size_t b=0;b<blocks.NumBlocks();b++) n+=blocks.Columns(b).NumPartners()*blocks.Columns(b).NumFunctions();
-                EXPECT_EQ(n, SPD(pts).back().offset+SPD(pts).back().nComponents()) << whole->PointGroupName();
+                EXPECT_EQ(n, SeedList(SPD(pts)).NumFunctions()) << whole->PointGroupName();
             }) << c.name << " to " << c.decimals << " decimals at " << c.tol << ", turn " << turn;
         }
 }

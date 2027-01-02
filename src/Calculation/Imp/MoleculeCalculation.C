@@ -717,7 +717,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
     if (!checked) throw std::logic_error("qchem::MoleculeCalculation: the run's own D does not fit its own blocks: "+checked.Error().details);
     const tBlockedMatrix<double> D=checked->AllReal();
     GridAuditResult R;
-    std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultipletsOf;   // per basis block: its AO LMultiplets, empty for a SALC block
+    std::vector<std::vector<BasisSet::GaussianSeed>> lMultipletsOf;   // per basis block: its AO LMultiplets, empty for a SALC block
     R.reference = referenceName;
     {
         // A REFERENCE RUN: the reference Hamiltonian files its meshes and fit bases as it builds and first evaluates; a nested run keeps
@@ -744,7 +744,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
                 if (lMultipletsOf.size()<=block)   // a block's LMultiplets, once (the spin channels share the blocks); a SALC block is not an AO block
                 {
                     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
-                    lMultipletsOf.push_back(src && !itsSetup->imposed ? src->GetAoLMultiplets() : std::vector<Symmetry::Molecule::AoLMultiplet>{});
+                    lMultipletsOf.push_back(src && !itsSetup->imposed ? src->GetAoLMultiplets() : std::vector<BasisSet::GaussianSeed>{});
                 }
                 ++block;
             }

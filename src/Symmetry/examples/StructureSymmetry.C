@@ -35,6 +35,13 @@ int main()
     const StructureSymmetryPtr onMesh = symmetry->KeepingKMesh(N, {0,0,0});
     const std::size_t          points = onMesh->IrreducibleKPoints(N, {0,0,0}).points.size();
     std::println("{} operations keep the k mesh and leave {} of its {} points", onMesh->NumOps(), points, N.x*N.y*N.z);
+
+    // A subgroup by its name, here with the axes that the group chooses; or the reason why it has none.
+    const auto mirrors = symmetry->Named("C2v");
+    if (mirrors) std::println("{} has {} operations, its second axis is ({},{},{})", mirrors->name, mirrors->symmetry->NumOps(), mirrors->x.x, mirrors->x.y, mirrors->x.z);
+    const auto oblique = symmetry->Named("C2", rvec3_t{1,2,0});
+    if (!oblique) std::println("no C2 about (1,2,0): {}", oblique.Error().reason);
     return water->PointGroupName()=="C2v" && dioxide->WithAxisOrder(6)->NumOps()==24 && DifferentAtoms(*symmetry)==2 && FreeParameters(*symmetry)==3
-        && symmetry->NumOps()==16 && onMesh->NumOps()==8 && points==6 ? 0 : 1;
+        && symmetry->NumOps()==16 && onMesh->NumOps()==8 && points==6
+        && mirrors && mirrors->symmetry->NumOps()==4 && !oblique ? 0 : 1;
 }

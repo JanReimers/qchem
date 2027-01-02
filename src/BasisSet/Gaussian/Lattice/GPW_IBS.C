@@ -105,7 +105,7 @@ public:
     //!@}
     //! \copydoc BasisSet::AoLMultipletSource::GetAoLMultiplets
     //! A Bloch sum per AO keeps the AO's LMultiplet layout, so the molecular block's answer IS this block's.
-    virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override
+    virtual std::vector<GaussianSeed> GetAoLMultiplets() const override
     {
         const auto& src=RequireFace<AoLMultipletSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS::MolecularBlock", "its molecular block");
         return src.GetAoLMultiplets();

@@ -9,37 +9,33 @@ namespace qchem::BasisSet::Gaussian::PG_Spherical
 {
 namespace Cart = ::qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD;
 namespace Sph  = ::qchem::BasisSet::Gaussian::Evaluators::PG_Spherical_MnD;
-using Symmetry::Molecule::AoLMultiplet;
+using Symmetry::SeedKind;
 
 // A center-independent id for an LMultiplet (l + L + exponents + coefficients): symmetry-equivalent LMultiplets on
 // different atoms share it, so the center permutation can match them.  (Same logic as PG_Cart's helper; the
 // radial is the same Cart::GaussianRF type -- kept file-local, a shared bridge helper can wait for S3b.)
-static int LMultipletTypeId(const Cart::GaussianRF* r, int l, std::map<std::string,int>& types)
+static SeedKind KindOf(const Cart::GaussianRF* r, int l, std::map<std::string,SeedKind>& types)
 {
     const std::string key = r->TypeID()+" l="+std::to_string(l);   // the s and the p functions of an SP contraction share the radial
     auto it = types.find(key);
     if (it != types.end()) return it->second;
-    int id = (int)types.size();
-    types[key] = id;
-    return id;
+    const SeedKind kind{int(types.size())};
+    types[key] = kind;
+    return kind;
 }
 
 static int Degree(const Math::CartTerm& t) {return t.p.n+t.p.l+t.p.m;}
 
-std::vector<AoLMultiplet> ExtractAoLMultiplets(const Sph::SphData& sph)
+std::vector<GaussianSeed> ExtractAoLMultiplets(const Sph::SphData& sph)
 {
-    std::vector<AoLMultiplet> lMultiplets;
-    std::map<std::string,int> types;
+    std::vector<GaussianSeed> lMultiplets;
+    std::map<std::string,SeedKind> types;
     const size_t n = sph.size();
     size_t i = 0;
     while (i < n)
     {
         const Cart::GaussianRF* r = sph.comps[i].radial;   // one multiplet: consecutive harmonics of one radial and one l (an SP contraction makes two)
         const int l = Degree(sph.comps[i].terms.front());
-        AoLMultiplet sh;
-        sh.center    = r->GetCenter();
-        sh.offset    = i;
-        sh.lMultipletType = LMultipletTypeId(r, l, types);
         Math::HarmonicC2S          c2s;
         blazem::VecBuilder<double> norm;
         size_t j = i;
@@ -51,10 +47,7 @@ std::vector<AoLMultiplet> ExtractAoLMultiplets(const Sph::SphData& sph)
             c2s.push_back(sph.comps[j].terms);
             norm.Append(sph.ns[j]);                  // per-harmonic normalization (folded into the rep)
         }
-        sh.rep  = Symmetry::Molecule::SphericalRepFactory(c2s);
-        sh.norm = norm.take();
-        sh.exponents=r->GetExponents(); sh.coefficients=r->GetCoeffs();   // the radial, for recognition
-        lMultiplets.push_back(std::move(sh));
+        lMultiplets.emplace_back(r->GetCenter(), KindOf(r, l, types), Symmetry::Molecule::SphericalRepFactory(c2s), norm.take(), i, r->GetExponents(), r->GetCoeffs());
         i = j;
     }
     return lMultiplets;

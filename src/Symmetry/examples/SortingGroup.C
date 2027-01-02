@@ -3,6 +3,7 @@ import std;
 import qchem.Symmetry.Molecule.SortingGroup;
 import qchem.Symmetry.Molecule.LMultipletRep;
 using namespace qchem;
+using namespace qchem::Symmetry;
 using namespace qchem::Symmetry::Molecule;
 
 int main()
@@ -12,13 +13,13 @@ int main()
 
     const lrep_t s = CartesianRepFactory({{0,0,0}});
     const lrep_t p = CartesianRepFactory({{1,0,0},{0,1,0},{0,0,1}});
-    const std::vector<AoLMultiplet> basis
+    const std::vector<StoredSeed> basis
     {
-        {.lMultipletType=0, .center=R[0], .norm={1.0},         .offset=0, .rep=s, .exponents={}, .coefficients={}},    // O 1s
-        {.lMultipletType=1, .center=R[0], .norm={1.0},         .offset=1, .rep=s, .exponents={}, .coefficients={}},    // O 2s
-        {.lMultipletType=2, .center=R[0], .norm={1.0,1.0,1.0}, .offset=2, .rep=p, .exponents={}, .coefficients={}},    // O 2p
-        {.lMultipletType=3, .center=R[1], .norm={1.0},         .offset=5, .rep=s, .exponents={}, .coefficients={}},
-        {.lMultipletType=3, .center=R[2], .norm={1.0},         .offset=6, .rep=s, .exponents={}, .coefficients={}}
+        {R[0], SeedKind{0}, s, {1.0}},            // O 1s
+        {R[0], SeedKind{1}, s, {1.0}},            // O 2s
+        {R[0], SeedKind{2}, p, {1.0,1.0,1.0}},    // O 2p
+        {R[1], SeedKind{3}, s, {1.0}},
+        {R[2], SeedKind{3}, s, {1.0}}
     };
     const SortingGroup group  = SortingGroup::Detect(Z, R, 1e-4);
     const auto         blocks = group.Sort(basis);

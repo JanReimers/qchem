@@ -142,9 +142,8 @@ struct GPWParams
     //! maps \f$+m\f$ sites onto \f$-m\f$ sites and would erase the magnetic order it is supposed to
     //! protect.  Empty (the default) = the historical grey imposition.
     std::vector<int> siteSpins = {};
-    //! A STATED SUBGROUP's linear parts W (ImpositionOptions::subgroupW): the imposed group keeps only those of the detected ops.  Empty = all.
-    std::vector<Matrix3D<double>> subgroupW = {};
-    std::string      subgroupName = {};             //!< its name, for the report
+    //! A STATED SUBGROUP (ImpositionOptions::subgroup): the imposed group keeps only the detected ops with its rotations.  Empty = all.
+    std::optional<Symmetry::NamedSubgroup> subgroup = {};
     //! \brief FREE run only: build the XC mesh INVARIANT under the group detected at THIS geometry (KAxisPlan ruling 1:
     //! symmetric numerics for a free run).  \c false = the plain atom-centred mesh, whatever the geometry's group.
     //! A POTENTIAL ENERGY SURFACE needs \c false (\c qchem::SolidSession): the detected group is re-decided at every

@@ -25,7 +25,7 @@ using namespace qchem;
 
 using namespace qchem::BasisSet::Gaussian::PG_Cart;
 // NB: no `using namespace qchem::Symmetry[::Molecule]` -- the Symmetry::Molecule NAMESPACE would collide with
-// the Structure `Molecule` class used below.  BuildOperationRep resolves by ADL from its Symmetry::Molecule argument types instead.
+// the Structure `Molecule` class used below.  BuildOperationRep is qualified where it is called.
 using SymmetryAdapted_IBS      = ::qchem::BasisSet::SymmetryAdapted_IBS;          // ::BasisSet (the class clashes)
 using SymmetryAdaptedBasisSet  = ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet;
 
@@ -45,7 +45,7 @@ TEST(PGSymmetry, water_extract_and_SALCs)
 
     // nAO = 3 atoms * (2 s-functions + 2 p-LMultiplets * 3) = 3 * 8 = 24.
     size_t nAO = 0;
-    for (const auto& s : lMultiplets) nAO = std::max(nAO, s.offset + s.nComponents());
+    for (const auto& s : lMultiplets) nAO = std::max(nAO, s.First() + s.NumFunctions());
     EXPECT_EQ(nAO, 24u);
 
     const auto group=DetectSortingGroup(h2o, 1e-4);
@@ -55,7 +55,7 @@ TEST(PGSymmetry, water_extract_and_SALCs)
     // Defining property: each column v of irrep Gamma satisfies M(g) v = chi^Gamma(g) v.
     const rvec3_t o=(h2o.Sites()[0].R+h2o.Sites()[1].R+h2o.Sites()[2].R)/3.0;
     std::vector<rmat_t> M;
-    for (const auto& W : group.Symmetry()->Rotations()) M.push_back(BuildOperationRep(lMultiplets, W, o, 1e-4));
+    for (const auto& W : group.Symmetry()->Rotations()) M.push_back(Symmetry::Molecule::BuildOperationRep(lMultiplets, W, o, 1e-4));
     size_t columns=0;
     for (size_t r=0;r<sorted.NumBlocks();++r)
     {
