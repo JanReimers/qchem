@@ -264,7 +264,7 @@ public:
     //!
     //! Taken as a geodesic, that row left PR-CG a <g,Pg> of ~1e-28 to divide the next row's by: beta ~1e23, a direction made of the stored
     //! noise alone, kept or restarted on the noise's sign (Si k222, 12 roundoff nudges: a null second step in 9, 12 to 18 iterations against
-    //! 12; L-BFGS stored the noise step as a curvature pair in 2; none of 24 each with the row diagonalised; lane A 2027-01-01).
+    //! 12; L-BFGS stored the noise step as a curvature pair in 2; none of 12 each with the row diagonalised; lane A 2027-01-01).
     virtual void SeedRow();
 private:
     template <class T> tSCFIrrepAccelerator<T>* CreateT(const LASolver<T>*,const Irrep&, int occ);
