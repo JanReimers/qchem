@@ -1,7 +1,10 @@
 // File: BasisSet/Gaussian/Lattice/ImageWalk.C  The one enumeration of lattice images behind every Gaussian lattice sum.
-//! \file BasisSet/Gaussian/Lattice/ImageWalk.C
-//! \brief The one enumeration of lattice images behind every Gaussian lattice sum.
+
+//! \brief qchem.BasisSet.Gaussian.Lattice.ImageWalk: the one enumeration of lattice images behind every Gaussian lattice sum.
 //! \ingroup qcGaussian_BS
+//!
+//! \par Usage
+//! \include BasisSet/Gaussian/examples/ImageWalk.C
 export module qchem.BasisSet.Gaussian.Lattice.ImageWalk;
 import std.compat;
 import qchem.LatticePoints;   // LatticePointsInSphere
