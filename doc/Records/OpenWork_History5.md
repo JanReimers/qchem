@@ -6389,3 +6389,28 @@ The row as it stood:
 ## D-SEED-EMPTY-CHANNEL (closed 2027-01-01, controller: the fix and its test are on main, and RelChecked is green, 3334 of 3334 on 2027-01-01)
 
 | **D-SEED-EMPTY-CHANNEL: a one-electron doublet's molecular SAD seed aborted on `NumericCD.C:19 assert(totalCharge>0)`** (lane G found it 2026-11-23; red in the RelChecked nightly since ~11-18, ownerless until then) | `GPW_NaBox.Γ_Imp_M2_eqFinite`'s molecular twin (Na q1 LSDA doublet) seeds polarized SAD (de6f78936, 2026-11-16): the whole Hund pair lands in the up channel, so the down count (N−M)/2 is 0, or an ulp below it (M was recomputed as f·planted). User-reachable (any H / Li q1 / Na q1 doublet, any fully polarized molecule), but Release ran past the dead assert and was RIGHT: an empty channel is a density. FIXED on lane-b-runpolicy 4d9615772: M is the stated moment exactly; NumericCD admits 0 and THROWS on a negative or non-finite count; `SADSeed.AOneElectronDoubletSeedsAnEmptyMinorityChannel` (H). RelChecked: the NaBox test passes, [Na finite] −0.14195757 as main | Close when 4d9615772 lands and the next RelChecked nightly is green on NaBox |
+
+## D-GDM-SEED-ROW (closed 2027-01-02, lane A: the fix and its unit tests; the direction ruling's re-measurement stays an OpenWork row)
+
+The row as it stood:
+
+| [G7] **A restored GDM stage's first step can be nearly null, and roundoff decides it** (controller 2027-01-01, from landing land209; DIAGNOSED lane A 2027-01-01, fix not built) | `SolidState.GDMResumeReadsTheRowEnergyItsLineSearchJustBuilt` (Si k222) went from 14 to 17 iterations when S, T and V moved by roundoff.  CAUSE: on an exact resume row 1 reads F[D_in] in its own eigenbasis, so its gradient is roundoff ([F,D] 1.4e-15), yet GDM takes that step and its direction model stores it.  `SeedRow()` announces such a row; DIIS and the Ladder act on it, `SCFAcceleratorGDM` inherits the empty default.  At row 2 PR-CG divides by the stored <g,Pg> ~5e-29: beta ~1e23, so the direction IS the stored noise, and only the sign of <g, noise> decides: positive restarts (the good step), negative keeps it (null step).  12 roundoff nudges of F': PR-CG null 9 of 12 (13-18 iterations against 12); L-BFGS (forced) null 2 of 12 (12 and 14 against 8).  The controller's nudges of the local pseudopotential's integrals (1e-16 to 1e-13 relative) flip it both ways too (null in 5 of 7, 12 to 19 iterations).  With row 1 kept out of the history: null 0 of 24, 11-12 and 8 iterations.  Every exact resume in the land209 sweep reads roundoff on row 1, GDM-saved states included.  Next: `SCFAcceleratorGDM::SeedRow` makes the seed row a diagonalising step (no direction, no history; a saved L-BFGS history then meets the first real gradient), with a unit test on the sign of the noise; then re-measure the "PR-CG when no history is kept" ruling, whose L-BFGS arm could carry the same noise |
+
+**THE FIX.**  `SCFAcceleratorGDM::SeedRow` arms a diagonalising step in every block for the one row an exact resume announces.  No direction is asked for and nothing is stored, so a saved L-BFGS history meets the first real gradient.  A resume that converges ON that row still saves the history its state came with (`MakeGDMHistory` returns the one still waiting).  No default, gate or hub declaration changed.
+
+**UNIT TESTS** (UTSCFAccelerator, suite `SCFAcceleratorGDM`): `ASeedRowsNoiseOfEitherSignLeavesTheNextStepAlone`, `ASavedHistoryWaitsOutTheSeedRowAndMeetsTheFirstRealGradient`, `ASeedRowIsOneUncappedDiagonalisation`.  On the 4-function rig the second step moves D' by 4.07e-2; unannounced, PR-CG moves it 2.8e-4 for noise -1e-14 and L-BFGS 3.9e-15 for noise +1e-14.
+
+**DOES THE DIAGONALISATION STEP FURTHER THAN THE GEODESIC WOULD?**  Not where it runs.  It is uncapped, so away from the answer it would (the rig at trust 0.02: 4.1e-2 against 1.5e-2).  But only `SeedRole::AtSavedState` announces the row, and policy RestoredStart gives that role to an exact resume, or to a warm restore on density mixing alone (accelerator Null).  A changed grid or moved atoms on GDM or the Ladder never gets it: no seed step in 144 warm deck runs.  And where it runs, the row's Fock is F[D_in] in its own eigenbasis, so there is nowhere to go even for a state stopped far from the answer: over 270 block steps the occupied space turned by at most 1.4e-11 on either route.  An exactly degenerate frontier is the one place a diagonalisation could mix freely.  The default fill shares such a level and GDM then declines; with the integer fill stated (singlet O2, gap 0.037 to 0.044 Ha) the turn was below 4e-14.  An exact tie was not met.
+
+**ITERATIONS, before to after** (6 roundoff nudges of F', 1e-15, each): exact resumes of states stopped early, production recipe.
+
+| case | before | after |
+|---|---|---|
+| Si k222 (history kept) | 6 6 6 7 12 6 | 6 each |
+| Si k111 (history kept) | 14 5 5 5 6 10 | 5 each |
+| H2O | 11 8 8 8 12 9 | 8 each |
+| CH4 | 5 8 8 6 8 10 | 5 each |
+| O2 triplet | 12 8 12 6 11 12 | 6 each |
+| B atom | 19 each | 19 20 19 19 20 19 |
+
+Of 41 restart tests run by name both ways, one count moved: `SolidState.GDMResumeReadsTheRowEnergyItsLineSearchJustBuilt`, 15 to 12.  Runs, scripts and the temporary patch: `~/Code/qchem6-runs/Si/laneA-seedrow/`.
