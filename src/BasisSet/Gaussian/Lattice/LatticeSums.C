@@ -13,6 +13,7 @@ export import qchem.BasisSet.Gaussian.IntegralEngine;
 export import qchem.BasisSet.Gaussian.Lattice.KernelBounds;
 import qchem.BasisSet.PairWeights;
 import qchem.Parallel;   // LazyLock
+import qchem.Math.SolidHarmonics;   // CartGaussian
 import qchem.Structure;
 import qchem.UnitCell;
 import qchem.Types;
@@ -27,7 +28,7 @@ export namespace qchem::BasisSet::Gaussian
 // 1 thread: no trend from 2^12 up (0.55 / 1.94 / 2.84).  2^20 integrals are 8 MB.  Lattice step 6 measures libcint and settles the number.
 constexpr size_t kLatticeIntegralsPerCall=size_t(1)<<20;
 
-//! \brief THE ONE-ELECTRON BLOCH MATRICES of one list of Cartesian functions in a crystal:
+//! \brief THE BLOCH MATRICES of one list of Cartesian functions in a crystal, for the one-electron operators and for a pseudopotential in closed form:
 //! \f[ M_{ab}(k)=\sum_n\varphi_k(n)\,\langle a|O|b(\cdot-R_n)\rangle,\qquad\text{norms included.} \f]
 //!
 //! The integrals do not depend on k, so they are asked of the engine once for each operator and cell, kept, and each k only sums phases.  Which
@@ -40,9 +41,11 @@ class LatticeSums
 public:
     //! The Bloch phase of cell n: who knows k gives it, and at Gamma it is 1.
     using cellphase_t=std::function<dcmplx(const ivec3_t&)>;
-    //! \a integrals may be null: a matrix asked for then THROWS, naming the group of integrals.  \a perCall is there for the test that shows that
-    //! the result does not depend on it.
-    LatticeSums(const FunctionList& functions, std::shared_ptr<const LatticeOneElectronIntegrals> integrals, size_t perCall=kLatticeIntegralsPerCall);
+    //! The Gaussian that stands for an atom of charge Z in a field.  Its centre is not read.
+    using field_t=std::function<Math::CartGaussian(int Z)>;
+    //! A handle of \a integrals may be null: a matrix that needs it then THROWS, naming the group of integrals.  \a perCall is there for the test
+    //! that shows that the result does not depend on it.
+    LatticeSums(const FunctionList& functions, const LatticeIntegrals& integrals, size_t perCall=kLatticeIntegralsPerCall);
 
     //! The screen: an image is left out when its integrals are below \a eps.  A new value drops every series kept.
     void   BindScreen(double eps);
@@ -52,35 +55,43 @@ public:
     chmat_t Kinetic(const cellphase_t& phase, const UnitCell& cell) const;   //!< \f$-\nabla^2\f$: no factor ½, which is the Hamiltonian's
     //! The attraction of the nuclei of \a nuclei, as they stand: their images are not added.
     chmat_t Nuclear(const cellphase_t& phase, const UnitCell& cell, const Structure* nuclei) const;
+    //! \brief \f$\langle a|\sum_{An'}g_A(\cdot-R_{n'})|b\rangle_k\f$: the field of \a ofZ on every atom of \a atoms and every image of it.  A term is left
+    //! out when \f$e^{-x}<\varepsilon\f$, x being \c ThreeGaussianExponent of the most diffuse primitives and the field's Gaussian.
+    chmat_t Field  (const cellphase_t& phase, const UnitCell& cell, const Structure* atoms, const field_t& ofZ) const;
+    //! Its FINITE form: the atoms and the functions as they stand, no images.
+    chmat_t Field  (const Structure* atoms, const field_t& ofZ) const;
+    //! \f$\sum_n\varphi_k(n)\langle a|g(\cdot-R_n)\rangle\f$, \a g taken without a norm.  Not kept: each call computes its integrals.
+    cvec_t  Overlap(const cellphase_t& phase, const UnitCell& cell, const Math::CartGaussian& g) const;
+    cvec_t  Overlap(const Math::CartGaussian& g) const;   //!< the finite form
+    //! \f$\sum_n\varphi_k(n)\langle g|h(\cdot-R_n)\rangle\f$, both without a norm.  This list's functions do not enter.
+    dcmplx  Overlap(const cellphase_t& phase, const UnitCell& cell, const Math::CartGaussian& g, const Math::CartGaussian& h) const;
+    double  Overlap(const Math::CartGaussian& g, const Math::CartGaussian& h) const;   //!< the finite form
     //! \f$\sum_{ab}\sum_nw_{ab}(n)\langle a|b(\cdot-R_n)\rangle\f$ over both triangles.  For the weights of one Bloch block it is Re Tr(D† S(k)).
     double  OverlapTrace(const PairWeights& w, const UnitCell& cell) const;
 private:
-    enum class Operator {Overlap, Kinetic, Nuclear};
-    //! Every integral of one operator in one cell, contraction pair by contraction pair (a <= b), image by image.
+    enum class Operator {Overlap, Kinetic, Nuclear, Field};
+    //! Every integral of one operator in one cell, for contraction pairs a <= b.
     struct Series
     {
-        struct Pair { size_t a, b, firstEntry; };   //!< its entries run to the next pair's
-        std::vector<ivec3_t>  cells;                //!< the images that occur
-        std::vector<Pair>     pairs;                //!< one past the end last
-        std::vector<unsigned> entryCell;            //!< each entry's image, in \a cells
-        std::vector<double>   values;               //!< the entries' blocks, in order
+        struct Entry { unsigned a, b, cell; };   //!< \a cell is a number in \a cells
+        std::vector<ivec3_t> cells;              //!< the images that occur
+        std::vector<Entry>   entries;            //!< of one pair: in the order of the walk
+        std::vector<double>  values;             //!< the entries' blocks, in order
     };
-    //! What a series depends on, by value.
-    struct Key
-    {
-        Operator op;
-        std::array<double,9> edges;
-        std::vector<std::array<double,4>> nuclei;
-        auto operator<=>(const Key&) const = default;
-    };
-    const Series& Get  (Operator op, const UnitCell& cell, const Structure* nuclei) const;
+    using Key=std::vector<double>;   //!< what a series depends on, by value
+    //! The images of a walk, numbered as they occur, and the entries still to be asked of an engine.
+    class Collector;
+
+    static Key    KeyOf(Operator op, const UnitCell& cell, const Structure* atoms);
+    const Series& Get  (const Key& key, const std::function<Series()>& build) const;
     Series        Build(Operator op, const UnitCell& cell, const Structure* nuclei) const;
+    Series        BuildField(const UnitCell* cell, const Structure* atoms, const field_t& ofZ) const;   //!< a null \a cell: the finite form
     chmat_t       Sum  (const Series& s, const cellphase_t& phase) const;
-    //! f(pair, entry, its first integral) over every entry of \a s, in order.
+    //! f(entry, its first integral) over every entry of \a s, in order.
     template <class F> void ForEntries(const Series& s, F f) const;
 
     FunctionList                                        itsFunctions;
-    std::shared_ptr<const LatticeOneElectronIntegrals>  itsIntegrals;
+    LatticeIntegrals                                    itsIntegrals;
     size_t                                              itsPerCall;
     double                                              itsEps=ScreenEps(GPWTolerances{});
     KernelBounds                                        itsBounds;

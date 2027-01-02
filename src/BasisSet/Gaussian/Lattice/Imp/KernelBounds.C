@@ -54,12 +54,41 @@ double ReachOf(const std::function<double(double)>& f, double rStar, double eps)
     return hi;
 }
 
+static int Degree(const Math::CartGaussian& g)
+{
+    int L=0;
+    for (const auto& t : g.terms) L=std::max(L, t.p.n+t.p.l+t.p.m);
+    return L;
+}
+//! The bound on \f$\langle x^ny^lz^me^{-ar^2}|h\rangle\f$ at distance \a r.
+static double BoundWith(const Math::Monomial& p, double a, const Math::CartGaussian& h, double r)
+{
+    double v=0.0;
+    for (const auto& t : h.terms) v+=std::abs(t.c)*AxisBound(p.n,t.p.n,a,h.alpha,r)*AxisBound(p.l,t.p.l,a,h.alpha,r)*AxisBound(p.m,t.p.m,a,h.alpha,r);
+    return v*std::exp(-a*h.alpha/(a+h.alpha)*r*r);
+}
+double ReachOf(const Math::CartGaussian& g, const Math::CartGaussian& h, double eps)
+{
+    auto f=[&](double r)
+    {
+        double v=0.0;
+        for (const auto& t : g.terms) v+=std::abs(t.c)*BoundWith(t.p, g.alpha, h, r);
+        return v;
+    };
+    return ReachOf(f, std::sqrt(double(Degree(g)+Degree(h)+2)*(g.alpha+h.alpha)/(2.0*g.alpha*h.alpha)), eps);
+}
+double ThreeGaussianExponent(double a, const rvec3_t& A, double b, const rvec3_t& B, double c, const rvec3_t& C)
+{
+    const rvec3_t AB=A-B, AC=A-C, BC=B-C;
+    return (a*b*(AB*AB) + a*c*(AC*AC) + b*c*(BC*BC))/(a+b+c);
+}
+
 KernelBounds::KernelBounds(const FunctionList& functions) : itsFunctions(functions)
 {
     for (const auto& [k, m] : std::views::enumerate(functions.LMultiplets()))
         if (!m.IsIdentity()) throw std::invalid_argument("KernelBounds: contraction "+std::to_string(k)+" is not Cartesian");
 }
-double KernelBounds::MinExponent(size_t a) const 
+double KernelBounds::MinExponent(size_t a) const
 {
     const rvec_t& e=itsFunctions.Exponents(a);
     double least=e[0];
@@ -120,6 +149,60 @@ double KernelBounds::Reach(SeriesKernel K, size_t a, size_t b, double eps) const
     const double reach=ReachOf([&](double r) {Block(K,a,b,r,block); return std::ranges::max(block);}, DecreasesPast(a,b), eps);
     std::lock_guard<std::mutex> lock(itsLock.m);
     return itsReaches.emplace(std::move(key),reach).first->second;
+}
+double KernelBounds::Reach(size_t a, const Math::CartGaussian& g, double eps) const
+{
+    Key key{2.0, eps, g.alpha};
+    for (const auto& t : g.terms) key.insert(key.end(), {t.c,double(t.p.n),double(t.p.l),double(t.p.m)});
+    key.append_range(TypeOf(a));
+    {
+        std::lock_guard<std::mutex> lock(itsLock.m);
+        if (const auto it=itsReaches.find(key); it!=itsReaches.end()) return it->second;
+    }
+    const LMultiplet& m=itsFunctions.LMultiplets()[a];
+    const rvec_t& e=itsFunctions.Exponents(a);
+    auto f=[&](double r)
+    {
+        double most=0.0;
+        for (size_t i=0;i<m.size();i++)
+        {
+            double s=0.0;
+            for (size_t p=0;p<e.size();p++) s+=std::abs(m.coefficients[p])*BoundWith(m.monomials[i], e[p], g, r);
+            most=std::max(most, itsFunctions.Norms()[m.begin+i]*s);
+        }
+        return most;
+    };
+    const double x=MinExponent(a), mu=x*g.alpha/(x+g.alpha);
+    const double reach=ReachOf(f, std::sqrt(double(m.MaxDegree()+Degree(g)+2)/(2.0*mu)), eps);
+    std::lock_guard<std::mutex> lock(itsLock.m);
+    return itsReaches.emplace(std::move(key),reach).first->second;
+}
+std::vector<KernelBounds::FieldImage> KernelBounds::FieldImages(const Structure& atoms, const std::function<Math::CartGaussian(int)>& ofZ, const UnitCell* cell,
+                                                                double eps) const
+{
+    const size_t n=itsFunctions.LMultiplets().size();
+    const double lne=-std::log(eps);
+    double reach=0.0;   // of the most diffuse function
+    for (size_t a=0;a<n;a++) reach=std::max(reach, std::sqrt(lne/MinExponent(a)));
+    std::vector<FieldImage> out;
+    for (const auto& [site, atom] : std::views::enumerate(atoms.Sites()))
+    {
+        Math::CartGaussian g=ofZ(atom.Z);
+        auto place=[&](const rvec3_t& R) {g.center=R; out.push_back({g,size_t(site)});};
+        if (!cell) {place(atom.R); continue;}
+        // An image matters when it is near a function of the home cell, which is not the same as being near its own atom.  So the walk about the atom is
+        // widened by the farthest function, and the distance to each function decides.
+        const double near=std::sqrt(lne/g.alpha)+reach;
+        double span=0.0;
+        for (size_t a=0;a<n;a++) span=std::max(span, norm(itsFunctions.Centre(a)-atom.R));
+        ForEachImage(*cell, rvec3_t(0,0,0), near+span, [&](const ivec3_t&, const rvec3_t& T)
+        {
+            const rvec3_t R=atom.R+T;
+            const bool isNearAFunction=std::ranges::any_of(std::views::iota(size_t(0),n), [&](size_t a) {return norm(R-itsFunctions.Centre(a))<=near;});
+            if (isNearAFunction) place(R);
+        });
+    }
+    return out;
 }
 double KernelBounds::PrefactorReach(size_t a, size_t b, double eps) const
 {

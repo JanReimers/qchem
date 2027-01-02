@@ -265,7 +265,7 @@ public:
                                               const std::vector<double>& ecut_L, double relFieldSharp=-1.0) const override;
 private:
     std::shared_ptr<const Gaussian::PointCoulombIntegrals> itsPointCoulomb;   //!< null = not provided
-    Gaussian::LatticeSums itsLatticeSums;   //!< the overlap, kinetic and nuclear Bloch matrices, and the bounds behind them
+    Gaussian::LatticeSums itsLatticeSums;   //!< the one-electron and pseudopotential Bloch matrices, and the bounds behind them
 };
 // Use E prefix to avoid name clash with the interface class Fit_IBS
 class EFit_IBS

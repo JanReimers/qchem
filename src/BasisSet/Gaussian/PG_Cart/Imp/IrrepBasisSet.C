@@ -268,16 +268,16 @@ std::string IrrepBasisSet::Name() const
 // Orbital PG basis set.
 //
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, Reader* bsr, const Structure* cl)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,bsr,cl), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.latticeOneElectron)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,bsr,cl), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.ForLattice())
 {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L, const Structure* cl)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L,cl), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.latticeOneElectron)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L,cl), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.ForLattice())
 {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.latticeOneElectron)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.ForLattice())
 {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const std::vector<ContractedLMultiplet>& lMultiplets)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,lMultiplets), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.latticeOneElectron)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,lMultiplets), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.ForLattice())
 {};
     
 // Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A PGData, so it hands its own Cartesian data to the extractor.
@@ -840,12 +840,12 @@ PairProjection<double> Orbital_IBS::MakePointCoulomb(const rvec3vec_t& pts) cons
 
 chmat_t Orbital_IBS::MakeOverlap(const cellphase_t& phase, const UnitCell& A) const {return itsLatticeSums.Overlap(phase,A);}
 cvec_t  Orbital_IBS::MakeOverlap(const cellphase_t& phase, const UnitCell& A,
-                                 const Gaussian::LatticeSum1E::GaussianFunction& g) const {return NR_Evaluator::MakeOverlap(phase,A,g);}
-cvec_t  Orbital_IBS::MakeOverlap(const Gaussian::LatticeSum1E::GaussianFunction& g) const {return NR_Evaluator::MakeOverlap(g);}
+                                 const Gaussian::LatticeSum1E::GaussianFunction& g) const {return itsLatticeSums.Overlap(phase,A,g);}
+cvec_t  Orbital_IBS::MakeOverlap(const Gaussian::LatticeSum1E::GaussianFunction& g) const {return itsLatticeSums.Overlap(g);}
 dcmplx  Orbital_IBS::MakeOverlap(const cellphase_t& phase, const UnitCell& A, const Gaussian::LatticeSum1E::GaussianFunction& g,
-                                 const Gaussian::LatticeSum1E::GaussianFunction& h) const {return NR_Evaluator::MakeOverlap(phase,A,g,h);}
+                                 const Gaussian::LatticeSum1E::GaussianFunction& h) const {return itsLatticeSums.Overlap(phase,A,g,h);}
 double  Orbital_IBS::MakeOverlap(const Gaussian::LatticeSum1E::GaussianFunction& g,
-                                 const Gaussian::LatticeSum1E::GaussianFunction& h) const {return NR_Evaluator::MakeOverlap(g,h);}
+                                 const Gaussian::LatticeSum1E::GaussianFunction& h) const {return itsLatticeSums.Overlap(g,h);}
 chmat_t Orbital_IBS::MakeKinetic(const cellphase_t& phase, const UnitCell& A) const {return itsLatticeSums.Kinetic(phase,A);}
 chmat_t Orbital_IBS::MakeNuclear(const cellphase_t& phase, const UnitCell& A, const Structure* cl) const {return itsLatticeSums.Nuclear(phase,A,cl);}
 
@@ -863,17 +863,17 @@ double Orbital_IBS::MakeLatticeOverlapTrace(const PairWeights& w, const UnitCell
 Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeOverlapPullback(const cellphase_t& phase, const UnitCell& A,
                                                                                  const Gaussian::LatticeSum1E::GaussianFunction& g, size_t gSite,
                                                                                  const cvec_t& ubar, const Structure* st) const
-{   return NR_Evaluator::LatticeOverlapWithPullback(phase, A, g, gSite, ubar, st); }
+{   return NR_Evaluator::LatticeOverlapWithPullback(itsLatticeSums.Bounds(), phase, A, g, gSite, ubar, st); }
 Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeLocalGaussianPullback(const PairWeights& w,
                                                                                        const UnitCell& A, const Structure* cl,
                                                                                        const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
-{   return NR_Evaluator::LatticeLocalGaussianPullback(w, A, cl, opForZ); }
+{   return NR_Evaluator::LatticeLocalGaussianPullback(itsLatticeSums.Bounds(), w, A, cl, opForZ); }
 chmat_t Orbital_IBS::MakeLocalGaussian(const cellphase_t& phase, const UnitCell& A, const Structure* cl,
                                        const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
-{   return NR_Evaluator::MakeLocalGaussian(phase,A,cl,opForZ); }
+{   return itsLatticeSums.Field(phase,A,cl,opForZ); }
 chmat_t Orbital_IBS::MakeLocalGaussian(const Structure* cl,
                                        const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
-{   return NR_Evaluator::MakeLocalGaussian(cl,opForZ); }
+{   return itsLatticeSums.Field(cl,opForZ); }
 double  Orbital_IBS::MaxExponent() const {return NR_Evaluator::MaxExponent();}
 double  Orbital_IBS::MinExponent() const {return NR_Evaluator::MinExponent();}
 const GPWTolerances& Orbital_IBS::Tolerances() const {return NR_Evaluator::Tolerances();}
