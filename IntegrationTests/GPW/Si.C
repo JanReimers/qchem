@@ -2468,7 +2468,7 @@ TEST(GPW_Si, k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long)
 }
 
 // THE GDM SEARCH DIRECTION IS A DECK CHOICE THAT CHANGES THE PATH, NOT THE ANSWER (lane A 2026-12-19, OpenWork §3 [G7] L-BFGS row; the
-// seam qchem.SCFAccelerator.Internal.GDMDirection): the same Si Γ PBE deck under PR-CG (the default) and under gdm.direction LBFGS reaches
+// seam qchem.SCFAccelerator.Internal.GDMDirection): the same Si Γ PBE deck under PR-CG and under gdm.direction LBFGS (the default) reaches
 // one fixed point, and the record names the stated model.  Both stop at Δρ 1e-8 per electron, so their energies agree to that gate's square
 // plus summation roundoff; 1e-9 is that with room.  MEASURED on the race deck (~/Code/qchem6-runs/Si/lane-a-lbfgs): 36 rounds PR-CG, 28 LBFGS,
 // E equal to 1e-11.  The iteration counts are a measurement, not the claim (the race is the record).

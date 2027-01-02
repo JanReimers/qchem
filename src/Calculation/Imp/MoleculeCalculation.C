@@ -287,7 +287,7 @@ void MoleculeCalculation::StartFrom()
 {
     // The setup's accelerator block resolved over the molecular defaults: the TYPED door, as the solid's (V-FACADE-PARITY P0b-1).  Built
     // on the Hamiltonian, as the solid's is (step 3.2: its report row now follows the "hamiltonian" scope, never precedes the basis).
-    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams, itsSetup->acc);   // the asked type, the start's GDM rung, its report row
+    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
     const auto seed = itsSetup->opts.seed;
     {
         // The seed's role, filed one level in; a carry is a RESTORE when PrepareRestart judged one (a session's moved carry files its
@@ -1158,7 +1158,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         // graph, iterate (IterateGraph: the policy rows and the stage's symmetry health), and its OWN result in its round's row.  The run's
         // count is the stage the pilot started from plus the rounds (RunStage's CountPilotIterations), so the stage's shares are put back.
         const SCFIterationShares stage=IterationShares();
-        StartPilotRound();
+        StartNotExact();
         (void)IterateStage(params, SCFStageKind::Carried);
         RestoreIterationShares(stage);
         itsPilotCost.reconvergeIterations+=Iterator()->GetIterationCount();

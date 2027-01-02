@@ -84,12 +84,24 @@ constexpr double kMolecularDIISSVTol    = 0.0;
 constexpr double kMolecularGDMTrust     = 0.1;    // standalone GDM: a molecule descends from further away than a restart
 constexpr double kMolecularLadderGdmGate= 1e10;   // the Ladder's GDM rung always steps once it is the active one
 
+// THE GDM SEARCH DIRECTION, EVERY KIND AND EVERY STAGE: L-BFGS x Joint (user rulings 2026-12-23 cold, 2026-12-24 a kept history, 2026-12-26 a
+// pilot round, 2027-01-02 a restored stage with no kept history, "I agree with your lbfgs recomendation").  A stated direction or partition
+// wins (ResolveAcceleratorParams).  MEASURED against PR-CG x Joint, same energies: fastest on all 23 cold cases GDM drives (O2 triplet PBE0
+// 27 -> 11, H2O HF C2v 37 -> 18); pilot rounds on ten solids, fewer on three, equal on seven; restores with no history, summed iterations
+// PR-CG / L-BFGS 60 / 57 over eleven warm ones (at most 2 more on one, B atom 12 -> 5) and 56 / 39 over six resumes of a state stopped early.
+constexpr SCFAccelerators::GDMParams::Direction kGDMDirection = SCFAccelerators::GDMParams::Direction::LBFGS;
+constexpr SCFAccelerators::GDMParams::Partition kGDMPartition = SCFAccelerators::GDMParams::Partition::Joint;
+static SCFAccelerators::GDMParams GDMDefaults(double gate, double trust)
+{
+    return SCFAccelerators::GDMParams{.EngageBelowFD=gate, .Trust=trust, .DirectionModel=kGDMDirection, .BlockPartition=kGDMPartition};
+}
+
 SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double diisGate, double gdmGate)
 {
     SCFAccelerators::AcceleratorParams p;
     p.diis      = SCFAccelerators::DIISParams{.Nproj=kDIISDepth, .EngageBelowFD=diisGate, .SVTol=kMolecularDIISSVTol, .SVTolRel=1e-4};
-    p.gdm       = SCFAccelerators::GDMParams{.EngageBelowFD=gdmGate, .Trust=kMolecularGDMTrust};
-    p.ladderGdm = SCFAccelerators::GDMParams{.EngageBelowFD=kMolecularLadderGdmGate, .Trust=kLadderGdmTrust};
+    p.gdm       = GDMDefaults(gdmGate, kMolecularGDMTrust);
+    p.ladderGdm = GDMDefaults(kMolecularLadderGdmGate, kLadderGdmTrust);
     p.ladderEThresh=1e-8; p.ladderStall=5; p.ladderFloor=1e-8; p.ladderSwitchAt=1e-6;
     p.ladderSignal=SCFAccelerators::ScheduleSignal::EnergyChange;
     return p;
@@ -109,10 +121,10 @@ SCFAccelerators::AcceleratorParams SolidAcceleratorDefaults()
     // or the [F,D] normalized the same way, then calibrated on both kinds.  Until then: DIIS 0.1, standalone GDM 1.0 (the GPW production
     // recipe, moved verbatim 2026-12-03, provenance unmeasured).
     p.diis = SCFAccelerators::DIISParams{.Nproj=kDIISDepth, .EngageBelowFD=0.1, .SVTol=1e-9, .SVTolRel=1e-4};
-    p.gdm  = SCFAccelerators::GDMParams{.EngageBelowFD=1.0, .Trust=0.1};            // standalone GDM
+    p.gdm  = GDMDefaults(1.0, 0.1);            // standalone GDM
     // The Ladder's GDM rung takes a larger trust radius than standalone, because it is polishing a tail DIIS has already brought
     // close rather than descending from far away.
-    p.ladderGdm = SCFAccelerators::GDMParams{.EngageBelowFD=1.0, .Trust=kLadderGdmTrust};
+    p.ladderGdm = GDMDefaults(1.0, kLadderGdmTrust);
     p.ladderEThresh  = 1e-8;   // STALL trigger: energy still moving by more than this...
     p.ladderStall    = 5;      // ...for this many non-improving steps
     p.ladderFloor    = 1e-8;   // low backstop on the stall trigger

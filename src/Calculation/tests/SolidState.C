@@ -45,6 +45,7 @@ import qchem.Reporting;   // report::Run, GlobalReport
 import qchem.SCFState;    // ReadState (the saved GDM history)
 
 using namespace qchem;
+namespace qchem::testsupport { std::vector<std::string> GDMDirectionsRun(const qchem::report::json& filed); }   // CalculationFacade.C
 namespace {
 
 //! Per PROCESS (ctest runs each case as its own process, in parallel, and the cached saved states are rebuilt in each).
@@ -699,8 +700,8 @@ TEST(SolidState, WarmStart_OtherGrid_StartsAtTheAnswer)
 
 // THE SAVED GDM HISTORY ON A SOLID (OpenWork [G7], user rulings 2026-12-23 "Grid + small moves" and 2026-12-24 "Yes, use L-BFGS"):
 // Si k222 saved by a cold Ladder run (its GDM rung on L-BFGS, the cold recipe) at densityEcut 20, restored at 30 on the DEFAULT direction.
-// The state carries the pairs (format 2.1), policy RestoredGDMHistory KEEPS them (a grid change), so the restored stage runs L-BFGS
-// starting with that curvature (policy row StageGDMDirection says so).  Measured (lane A 2026-12-23): unpolarized PR-CG 4, L-BFGS without the history 6, with it 3; polarized (16 blocks, one
+// The state carries the pairs (format 2.1), policy RestoredGDMHistory KEEPS them (a grid change), so its L-BFGS starts
+// with that curvature.  Measured (lane A 2026-12-23): unpolarized PR-CG 4, L-BFGS without the history 6, with it 3; polarized (16 blocks, one
 // Joint space) PR-CG 4, without 4, with 3.  The budgets are the measured runs, polarized held at PR-CG's 4.
 TEST(SolidState, AGridRestoreOnLBFGSStartsFromTheSavedGDMHistory)
 {
@@ -736,9 +737,7 @@ TEST(SolidState, AGridRestoreOnLBFGSStartsFromTheSavedGDMHistory)
         ASSERT_FALSE(rows.empty()) << c.name << ": the restore files its RestoredGDMHistory row";
         const std::string decided=rows.front()["decided"].get<std::string>();
         EXPECT_EQ(decided.rfind("KEEP", 0), 0u) << c.name << ": " << decided;
-        const auto dir=policy::Rows(*filed, "StageGDMDirection");
-        ASSERT_FALSE(dir.empty()) << c.name;
-        EXPECT_EQ(dir.front()["decided"].get<std::string>(), "L-BFGS x Joint (a restored stage that keeps its saved history)") << c.name;
+        EXPECT_EQ(qchem::testsupport::GDMDirectionsRun(*filed), std::vector<std::string>{"L-BFGS(8) x Joint"}) << c.name;
         EXPECT_LE(iterations, c.budget) << c.name << ": the carried history at or under the budget";
         std::cout << "[gdm history] " << c.name << " Ecut 20->30: " << iterations << " iterations, " << decided << std::endl;
     }

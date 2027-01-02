@@ -1372,7 +1372,7 @@ qchem::SCFIterator::SeedRole SolidCalculation::RestoredRole(const SCFParams& par
 void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
                                  SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool adopt)
 {
-    const bool restored = start!=StageStart::Fresh;   // a pilot round is a restored stage in all but its GDM direction
+    const bool restored = start!=StageStart::Fresh;   // a pilot round is a restored stage, but takes no saved GDM history
     ++itsImp->dGeneration;   // a new seed or a restored D
     itsImp->graphStart = seed ? Imp::GraphStart::Carried : Imp::GraphStart::Seed;   // PrepareRestartAs marks a restore's build after it
     itsImp->graphStartExact = false;
@@ -1724,12 +1724,9 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
         }
     }
     // A restored stage's GDM rung is armed in ao by the one rule (RestoredStartOnGDM) where the restore builds it.
-    // ...and its GDM direction by the one rule every kind shares, on the stage's KIND (a carried stage is cold: it did not restore).
-    // The saved history is judged FIRST, on its own merits (policy RestoredGDMHistory); the direction follows the answer (user ruling
-    // 2026-12-24, "Yes, use L-BFGS": a restored stage that keeps its history runs L-BFGS).
-    // A pilot round takes no history (user ruling 2026-12-26): handing it the standing GDM's pairs was measured and saved little (OpenWork [G7]).
-    const auto kept=start==StageStart::Restored ? KeepStartHistory(itsImp->setup->acc, t, params.SmearingkT) : std::nullopt;
-    ChooseStageGDMDirection(ao, start, kept.has_value(), itsImp->setup->acc, t);
+    // Its GDM direction is the recipe's (L-BFGS x Joint) or the stated one, in ao already.  A restore's saved history is judged against it
+    // (policy RestoredGDMHistory).  A pilot round takes none (user ruling 2026-12-26): handing it the standing GDM's pairs saved little.
+    const auto kept=start==StageStart::Restored ? KeepStartHistory(ao, t, params.SmearingkT) : std::nullopt;
     // A direct minimiser rotates the occupied block into the WHOLE virtual space, which a partial eigensolve never built.
     if (itsImp->setup->opts.solid.numBands>0 && (t==T::GDM || t==T::Ladder))
         throw std::invalid_argument("solid.numBands > 0 (a partial eigensolve) beside the GDM / Ladder accelerator: a direct minimiser needs "

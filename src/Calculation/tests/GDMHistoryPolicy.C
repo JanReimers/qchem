@@ -1,5 +1,5 @@
 // File: Calculation/tests/GDMHistoryPolicy.C  Policy RestoredGDMHistory (qchem.GDMHistoryPolicy, lane A 2026-12-24): keep or drop a restore's
-// saved L-BFGS history, judged against the partition the stage WILL run (the stated one, else the rule's Joint).  The case that earned this
+// saved L-BFGS history, judged against the partition the stage WILL run (the stated one, else the recipe's Joint).  The case that earned this
 // file (controller review 2026-12-24): a PerBlock saver restored with no partition stated was KEPT, the stage ran Joint, and every PerBlock
 // space was refused at the hand-over, so the restore ran L-BFGS cold under rows that said it carried the saved curvature.
 #include <gtest/gtest.h>
@@ -14,7 +14,7 @@ using namespace qchem;
 
 namespace
 {
-//! A kept-by-default restore: 8 pairs, same geometry, kT 0, a GDM to adopt them, nothing stated, the stage runs the rule's Joint.
+//! A kept-by-default restore: 8 pairs, same geometry, kT 0, a GDM to adopt them, nothing stated, the stage runs the recipe's Joint.
 policy::GDMHistoryInputs Kept()
 {
     policy::GDMHistoryInputs in;
@@ -45,7 +45,7 @@ TEST(GDMHistoryPolicy, APerBlockSaverRestoredWithNothingStatedIsDroppedBecauseTh
 TEST(GDMHistoryPolicy, APerBlockSaverRestoredWithPerBlockStatedIsKept)
 {
     policy::GDMHistoryInputs in=Kept();
-    in.savedJoint=false; in.runsJoint=false; in.partitionStated=true;
+    in.savedJoint=false; in.runsJoint=false;
     const auto [keep, decided]=Judge(in);
     EXPECT_TRUE(keep) << decided;
     EXPECT_TRUE(Has(decided, "KEEP: 8 pair(s)")) << decided;
@@ -54,7 +54,7 @@ TEST(GDMHistoryPolicy, APerBlockSaverRestoredWithPerBlockStatedIsKept)
 TEST(GDMHistoryPolicy, AJointSaverRestoredWithPerBlockStatedIsDropped)
 {
     policy::GDMHistoryInputs in=Kept();
-    in.savedJoint=true; in.runsJoint=false; in.partitionStated=true;
+    in.savedJoint=true; in.runsJoint=false;
     const auto [keep, decided]=Judge(in);
     EXPECT_FALSE(keep) << decided;
     EXPECT_TRUE(Has(decided, "DROP: this stage's partition")) << decided;
@@ -74,7 +74,7 @@ TEST(GDMHistoryPolicy, AJointOrSingleBlockSaverRestoredWithNothingStatedIsKept)
 TEST(GDMHistoryPolicy, AStatedPRCGDropsAKeepableHistory)
 {
     policy::GDMHistoryInputs in=Kept();
-    in.statedPRCG=true;
+    in.runsPRCG=true;
     const auto [keep, decided]=Judge(in);
     EXPECT_FALSE(keep) << decided;
     EXPECT_TRUE(Has(decided, "stated PR-CG")) << decided;

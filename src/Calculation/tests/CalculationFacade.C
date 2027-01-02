@@ -1591,12 +1591,29 @@ TEST(CalculationFacade, ASameGeometryWarmRestoreStartsTheLadderOnItsGDMRung)
     EXPECT_EQ(accelAt(rows, 2), "GDM") << "the O atom, radial 30 -> 120: a same-geometry warm restore runs GDM from iteration 2";
 }
 
-// THE STAGE'S GDM DIRECTION (user rulings 2026-12-23, option (c) "L-BFGS cold, PR-CG warm", and 2026-12-24 "Yes, use L-BFGS"): a COLD
-// stage's GDM rung searches with L-BFGS x Joint; a RESTORED stage that KEEPS its saved GDM history (policy RestoredGDMHistory) with L-BFGS
-// x Joint; a restored stage with no history kept with PR-CG x Joint; each filed as policy row StageGDMDirection; a stated direction wins
-// over any of them.  H2O LDA on the Ladder: cold (its state carries the L-BFGS pairs), restored at the same geometry, cold with PR-CG
-// stated (its state carries none), and restored from that one.
-TEST(CalculationFacade, AStageGDMDirectionIsLBFGSColdAndOnAKeptHistoryPRCGOtherwiseAndAStatedOneWins)
+// EVERY STAGE'S GDM SEARCHES WITH L-BFGS x Joint, AND A STATED DIRECTION WINS (user rulings 2026-12-23 to 2027-01-02, "I agree with your lbfgs
+// recomendation").  Read off the run's `accelerators` rows: what each accelerator was built with.  H2O LDA on the Ladder: cold (its state
+// carries the L-BFGS pairs), restored at the same geometry, cold with PR-CG stated (its state carries none), and restored from that one.
+namespace qchem::testsupport
+{
+//! "L-BFGS(8) x Joint" per GDM \a filed records being built (standalone, or a Ladder's rung; a pilot round's sits inside its own round).
+//! SolidSession.C and SolidState.C read a run with it too.
+std::vector<std::string> GDMDirectionsRun(const report::json& filed)
+{
+    std::vector<std::string> out;
+    auto walk=[&](this auto&& self, const report::json& x) -> void
+    {
+        if (x.is_object() && x.contains("type") && x["type"]=="GDM" && x.contains("partition"))
+            out.push_back(x.at("direction").get<std::string>()+" x "+x.at("partition").get<std::string>());
+        if (x.is_structured()) for (const auto& y : x) self(y);
+    };
+    walk(filed);
+    return out;
+}
+}
+using qchem::testsupport::GDMDirectionsRun;
+namespace { const std::string kLBFGSJoint="L-BFGS(8) x Joint"; }
+TEST(CalculationFacade, EveryStagesGDMRunsLBFGSJointAndAStatedDirectionWins)
 {
     using SCFAccelerators::Type;
     using GDMP=SCFAccelerators::GDMParams;
@@ -1613,8 +1630,8 @@ TEST(CalculationFacade, AStageGDMDirectionIsLBFGSColdAndOnAKeptHistoryPRCGOtherw
         const auto& G=report::GlobalReport();
         for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(runName,0)==0) filed=it.value();
         if (!filed) return "(no run filed)";
-        const auto rows=policy::Rows(*filed, "StageGDMDirection");
-        return rows.empty() ? "(no StageGDMDirection row)" : rows.front()["decided"].get<std::string>();
+        const auto directions=GDMDirectionsRun(*filed);
+        return directions.size()==1 ? directions.front() : "("+std::to_string(directions.size())+" GDMs built)";
     };
     {
         report::Run run("stage gdm direction cold");
@@ -1622,14 +1639,14 @@ TEST(CalculationFacade, AStageGDMDirectionIsLBFGSColdAndOnAKeptHistoryPRCGOtherw
         ASSERT_TRUE(calc->Converge());
         calc->SaveState(file);
     }
-    EXPECT_EQ(filedRow("stage gdm direction cold"), "L-BFGS x Joint (a cold stage)");
+    EXPECT_EQ(filedRow("stage gdm direction cold"), kLBFGSJoint);
     {
         report::Run run("stage gdm direction restored");
         auto R=MoleculeCalculation::Restart(file, MoleculeSetup::Resolve(w, o));
         ASSERT_TRUE(R) << R.Error().details;
         ASSERT_TRUE((*R)->IsConverged());
     }
-    EXPECT_EQ(filedRow("stage gdm direction restored"), "L-BFGS x Joint (a restored stage that keeps its saved history)");
+    EXPECT_EQ(filedRow("stage gdm direction restored"), kLBFGSJoint);
     const std::string noHistory=scratch.File("stage_gdm_direction_prcg.h5");
     {
         AcceleratorOptions acc;
@@ -1639,7 +1656,7 @@ TEST(CalculationFacade, AStageGDMDirectionIsLBFGSColdAndOnAKeptHistoryPRCGOtherw
         ASSERT_TRUE(calc->Converge());
         calc->SaveState(noHistory);
     }
-    EXPECT_EQ(filedRow("stage gdm direction stated"), "PR-CG x Joint (a cold stage), the stated part kept");
+    EXPECT_EQ(filedRow("stage gdm direction stated"), "PR-CG x Joint");
     {
         auto saved=ReadState(noHistory);
         ASSERT_TRUE(saved);
@@ -1649,49 +1666,38 @@ TEST(CalculationFacade, AStageGDMDirectionIsLBFGSColdAndOnAKeptHistoryPRCGOtherw
         ASSERT_TRUE(R) << R.Error().details;
         ASSERT_TRUE((*R)->IsConverged());
     }
-    EXPECT_EQ(filedRow("stage gdm direction restored without history"), "PR-CG x Joint (a restored stage with no saved history kept)");
+    EXPECT_EQ(filedRow("stage gdm direction restored without history"), kLBFGSJoint);
 }
 
 // A PILOT ROUND IS ONE RULE IN EVERY KIND (user ruling 2026-12-26, "Yes, L-BFGS"; controller: "One rule in every kind"): on a stated Ladder
-// the entry stage files "(a cold stage)" and every round the grid pilot re-converges files "(a pilot round on changed grids)", the solid's
-// words (its gate: SolidSession.APilotRoundRunsLBFGSByDefaultWithAndWithoutMOM).  An unstated accelerator is DIIS here: no GDM, no row.
+// the entry stage and every round the grid pilot re-converges build a GDM rung on L-BFGS x Joint (the solid's gate:
+// SolidSession.APilotRoundRunsLBFGSByDefaultWithAndWithoutMOM), and no round is offered a saved history.
 namespace
 {
-    void ExpectPilotRoundsFileTheirDirection(const std::string& runPrefix)
+    void ExpectPilotRoundsRunLBFGSJoint(const std::string& runPrefix)
     {
         const auto* filed=FiledRun(runPrefix);
         ASSERT_TRUE(filed);
         ASSERT_TRUE((*filed)["scfTotal"].contains("pilotIterations")) << "the case must raise a grid, or it does not test the pilot";
-        const auto rows=policy::Rows(*filed, "StageGDMDirection");
-        size_t cold=0, pilot=0;
-        for (const auto& r : rows)
-        {
-            const std::string decided=r["decided"].get<std::string>();
-            if (decided=="L-BFGS x Joint (a cold stage)") ++cold;
-            else if (decided=="L-BFGS x Joint (a pilot round on changed grids)")
-            {
-                ++pilot;
-                EXPECT_NE(r["reason"].get<std::string>().find("Measured on solids only"), std::string::npos);
-            }
-            else ADD_FAILURE() << "neither the entry stage nor a pilot round: " << decided;
-        }
         size_t reconverged=0;
         for (const auto& r : (*filed)["gridPilot"]["rounds"]) if (r.contains("scf") && r["scf"].contains("result")) ++reconverged;
-        EXPECT_EQ(cold, 1u) << "the entry stage";
         EXPECT_GT(reconverged, 0u);
-        EXPECT_EQ(pilot, reconverged) << "one row per re-converged round";
+        const auto directions=GDMDirectionsRun(*filed);
+        EXPECT_EQ(directions.size(), 1+reconverged) << "the entry stage's GDM rung and one per re-converged round";
+        for (const std::string& d : directions) EXPECT_EQ(d, kLBFGSJoint);
+        EXPECT_TRUE(policy::Rows(*filed, "RestoredGDMHistory").empty()) << "nothing was restored";
     }
 }
-TEST(CalculationFacade, AMoleculesPilotRoundFilesThePilotRoundDirection)
+TEST(CalculationFacade, AMoleculesPilotRoundsRunLBFGSJoint)
 {
     {
         report::Run run("pilot round direction molecule");
         const RunOptions o{.model=Model::LDA, .accuracy=AccuracyTarget(1e-8), .accelerator=SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}};
         ASSERT_TRUE(MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), o)).TakeValue()->Converge());
     }
-    ExpectPilotRoundsFileTheirDirection("pilot round direction molecule@");
+    ExpectPilotRoundsRunLBFGSJoint("pilot round direction molecule@");
 }
-TEST(CalculationFacade, AnAtomsPilotRoundFilesThePilotRoundDirection)
+TEST(CalculationFacade, AnAtomsPilotRoundsRunLBFGSJoint)
 {
     {
         report::Run run("pilot round direction atom");
@@ -1699,14 +1705,14 @@ TEST(CalculationFacade, AnAtomsPilotRoundFilesThePilotRoundDirection)
                            .atom={.type=AtomType::Gaussian, .basisPool=BasisSetAccuracy::Low}};
         ASSERT_TRUE(AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, o)).TakeValue()->Converge());
     }
-    ExpectPilotRoundsFileTheirDirection("pilot round direction atom@");
+    ExpectPilotRoundsRunLBFGSJoint("pilot round direction atom@");
 }
 
 // THE SAVED GDM HISTORY (OpenWork [G7], user rulings 2026-12-23 "Grid + small moves" and 2026-12-24 "Yes, use L-BFGS"): the warm
 // restores above, on the DEFAULT direction.  The state file carries the producer's L-BFGS pairs (format 2.1) and policy
 // RestoredGDMHistory KEEPS them for a changed grid or a move inside GDMHistoryPolicy's bound, so the restored stage runs L-BFGS starting
 // with that curvature.  Without it L-BFGS took 8 (H2O moved) and 5 (the O atom) where PR-CG took 6 and 4 (lane A 2026-12-23, prototype).
-// A move past the bound DROPS them, says so, and the stage runs PR-CG.  The comparison states PR-CG (which drops the history).
+// A move past the bound DROPS them, says so, and the stage's L-BFGS starts with none.  The comparison states PR-CG (which drops the history).
 TEST(CalculationFacade, AWarmRestoreOnLBFGSStartsFromTheSavedGDMHistory)
 {
     using SCFAccelerators::Type;
@@ -1739,7 +1745,7 @@ TEST(CalculationFacade, AWarmRestoreOnLBFGSStartsFromTheSavedGDMHistory)
         return rows.empty() ? "(no RestoredGDMHistory row)" : rows.front()["decided"].get<std::string>();
     };
     // Each case restores twice from one file: on a stated PR-CG (the comparison) and on the default (the claim: L-BFGS with the kept
-    // history, PR-CG without); a kept history must come in at or under PR-CG.  O2 imposed is the open-shell MULTI-BLOCK case: D2h irreps x two spins in one Joint space.
+    // history, or with none); a kept history must come in at or under PR-CG.  O2 imposed is the open-shell MULTI-BLOCK case: D2h irreps x two spins in one Joint space.
     struct MolCase { const char* name; Molecule save, restore; int mult; bool impose; bool sameGeometry; bool kept; };
     const Molecule o2=StructureData::GetMolecule("O2");
     for (const MolCase& c : std::vector<MolCase>{{"H2O warm (mesh)", water(0.0), water(0.0), 1, false, true, true},
@@ -1772,7 +1778,7 @@ TEST(CalculationFacade, AWarmRestoreOnLBFGSStartsFromTheSavedGDMHistory)
         EXPECT_EQ(row.rfind(c.kept ? "KEEP" : "DROP", 0), 0u) << c.name << ": " << row;
         const std::string statedRow=historyRow(std::string("gdm history PR-CG ")+c.name);
         if (c.kept) EXPECT_EQ(statedRow, "DROP: the restored stage's GDM is stated PR-CG") << c.name << ": a stated direction wins";
-        if (c.kept) EXPECT_LE(iterations, prcg) << c.name << ": the carried history at or under the restored recipe's PR-CG";
+        if (c.kept) EXPECT_LE(iterations, prcg) << c.name << ": the carried history at or under PR-CG";
         std::cout << "[gdm history] " << c.name << ": PR-CG " << prcg << ", default " << iterations << " iterations, " << row << std::endl;
     }
     // THE ATOM: O (open-shell triplet), LDA, Gaussian pool; warm by its radial mesh 30 -> 120.
@@ -1801,10 +1807,10 @@ TEST(CalculationFacade, AWarmRestoreOnLBFGSStartsFromTheSavedGDMHistory)
 }
 
 // A PERBLOCK SAVER RESTORED WITH NOTHING STATED (controller review 2026-12-24): the saved pairs live in one space per block, the restored
-// stage runs the rule's Joint, so the spaces do not map.  Policy RestoredGDMHistory DROPS them at the restart (it judges the partition the
-// stage WILL run, not only a stated one) and the stage runs PR-CG; before, it KEPT them, the stage ran L-BFGS and the hand-over refused every
+// stage runs the recipe's Joint, so the spaces do not map.  Policy RestoredGDMHistory DROPS them at the restart (it judges the partition the
+// stage WILL run, not only a stated one) and its L-BFGS starts with none; before, it KEPT them and the hand-over refused every
 // PerBlock space, so L-BFGS started cold under rows that said it carried the saved curvature.  O2 triplet imposed D2h: irreps x two spins.
-TEST(CalculationFacade, APerBlockSavedGDMHistoryRestoredWithNothingStatedIsDroppedAndTheStageRunsPRCG)
+TEST(CalculationFacade, APerBlockSavedGDMHistoryRestoredWithNothingStatedIsDropped)
 {
     using SCFAccelerators::Type;
     using GDMP=SCFAccelerators::GDMParams;
@@ -1842,9 +1848,7 @@ TEST(CalculationFacade, APerBlockSavedGDMHistoryRestoredWithNothingStatedIsDropp
     const auto history=policy::Rows(*filed, "RestoredGDMHistory");
     ASSERT_FALSE(history.empty());
     EXPECT_EQ(history.front()["decided"].get<std::string>(), "DROP: this stage's partition is not the saving run's");
-    const auto direction=policy::Rows(*filed, "StageGDMDirection");
-    ASSERT_FALSE(direction.empty());
-    EXPECT_EQ(direction.front()["decided"].get<std::string>(), "PR-CG x Joint (a restored stage with no saved history kept)");
+    EXPECT_EQ(GDMDirectionsRun(*filed), std::vector<std::string>{kLBFGSJoint});
 }
 
 // A PREPARED RESTART ARMED AT kT 0, THEN A SMEARED CONVERGE (OpenWork §3H, lane B 2026-12-16).  An atom's or a molecule's PrepareRestart

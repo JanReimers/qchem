@@ -287,13 +287,10 @@ SCFIterator::SeedRole CalculationImp::StartIterator(SCFIterator::SeedRole role, 
     return role;
 }
 
-std::unique_ptr<SCFAccelerators::SCFAccelerator> CalculationImp::MakeGraphAccelerator(SCFAccelerators::AcceleratorParams params,
-                                                                                     const AcceleratorOptions& asked)
+std::unique_ptr<SCFAccelerators::SCFAccelerator> CalculationImp::MakeGraphAccelerator(SCFAccelerators::AcceleratorParams params)
 {
     const bool restored=itsStart==StageStart::Restored;   // a pilot round takes no history
-    // The saved history is judged FIRST, on its own merits; the stage's direction follows the answer (user ruling 2026-12-24).
-    const auto kept=restored ? KeepStartHistory(asked, AskedAccelerator(), itsStartHistoryIn.kT) : std::nullopt;
-    ChooseStageGDMDirection(params, itsStart, kept.has_value(), asked, AskedAccelerator());   // before ConsumeGDMStart: it reads the restore bit
+    const auto kept=restored ? KeepStartHistory(params, AskedAccelerator(), itsStartHistoryIn.kT) : std::nullopt;
     ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the start rule
     std::unique_ptr<SCFAccelerators::SCFAccelerator> a;
     {
@@ -1102,7 +1099,7 @@ void CalculationImp::ArmStartHistory(const SavedState& state, const RestartSumma
     itsStartHistoryIn.maxDisplacement=judged.maxDisplacement;
 }
 
-std::optional<SCFAccelerators::GDMHistory> CalculationImp::KeepStartHistory(const AcceleratorOptions& asked, SCFAccelerators::Type t, double kT)
+std::optional<SCFAccelerators::GDMHistory> CalculationImp::KeepStartHistory(const SCFAccelerators::AcceleratorParams& p, SCFAccelerators::Type t, double kT)
 {
     // CONSUMED AT THE FIRST OFFER (controller review 2026-12-24): the file's pairs describe the state as saved, and this run has learned
     // newer curvature by any later stage.
@@ -1115,10 +1112,11 @@ std::optional<SCFAccelerators::GDMHistory> CalculationImp::KeepStartHistory(cons
     policy::GDMHistoryInputs in=itsStartHistoryIn;
     in.kT=kT;
     in.gdm=t==T::GDM || t==T::Ladder;
-    const AcceleratorOptions::GDM& stated=t==T::GDM ? asked.gdm : asked.ladder.gdm;
-    in.statedPRCG=stated.direction && *stated.direction==GDMP::Direction::PolakRibiereCG;
-    in.partitionStated=stated.partition.has_value();
-    in.runsJoint=stated.partition.value_or(StageGDMPartition)==GDMP::Partition::Joint;   // the partition the stage WILL run
+    if (const std::optional<GDMP>& g=t==T::GDM ? p.gdm : p.ladderGdm; in.gdm && g)   // the GDM the stage WILL run
+    {
+        in.runsPRCG =g->DirectionModel==GDMP::Direction::PolakRibiereCG;
+        in.runsJoint=g->BlockPartition==GDMP::Partition::Joint;
+    }
     if (!policy::KeepGDMHistory(in) || !saved) return std::nullopt;
     return saved;
 }
@@ -1126,7 +1124,7 @@ std::optional<SCFAccelerators::GDMHistory> CalculationImp::KeepStartHistory(cons
 void CalculationImp::AdoptStartHistory(SCFAccelerators::SCFAccelerator& a, const std::optional<SCFAccelerators::GDMHistory>& kept)
 {
     if (kept && !a.AdoptGDMHistory(*kept))
-        throw std::logic_error("AdoptStartHistory: policy kept the history, the direction rule gave the stage L-BFGS, and its GDM did not take it");
+        throw std::logic_error("AdoptStartHistory: policy kept the history for an L-BFGS stage, and its GDM did not take it");
 }
 
 bool CalculationImp::RestoredStartOnGDM(bool sameGeometry, double kT)
@@ -1140,53 +1138,6 @@ bool CalculationImp::RestoredStartOnGDM(bool sameGeometry, double kT)
                         "apply the smearing (Si k222 kT 0.02: 6 mHa off the cold smeared run)";
     policy::Report("RestoredStartRung", gdm ? "a Ladder enters at its GDM rung" : "a Ladder starts on its first rung", policy::Verdict::Choose, why);
     return gdm;
-}
-
-void CalculationImp::ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, StageStart start, bool historyKept,
-                                             const AcceleratorOptions& asked, SCFAccelerators::Type t)
-{
-    using GDMP=SCFAccelerators::GDMParams;
-    const bool fresh=start==StageStart::Fresh, pilotRound=start==StageStart::PilotRound;
-    const bool lbfgs=fresh || pilotRound || historyKept;
-    const GDMP::Direction direction=lbfgs ? GDMP::Direction::LBFGS : GDMP::Direction::PolakRibiereCG;
-    const GDMP::Partition partition=StageGDMPartition;
-    auto apply=[&](std::optional<GDMP>& g, const AcceleratorOptions::GDM& stated)
-    {
-        if (!g) return;
-        if (!stated.direction) g->DirectionModel=direction;
-        if (!stated.partition) g->BlockPartition=partition;
-    };
-    apply(p.gdm, asked.gdm);
-    apply(p.ladderGdm, asked.ladder.gdm);
-    using T=SCFAccelerators::Type;
-    if (t!=T::GDM && t!=T::Ladder) return;   // no GDM in this accelerator: nothing was decided that runs
-    const AcceleratorOptions::GDM& stated=t==T::GDM ? asked.gdm : asked.ladder.gdm;
-    const std::optional<GDMP>& g=t==T::GDM ? p.gdm : p.ladderGdm;
-    if (!g) return;
-    auto name=[](GDMP::Direction d){ return d==GDMP::Direction::LBFGS ? "L-BFGS" : "PR-CG"; };
-    auto part=[](GDMP::Partition q){ return q==GDMP::Partition::Joint ? "Joint" : "PerBlock"; };
-    const std::string decided=std::string(name(g->DirectionModel))+" x "+part(g->BlockPartition)
-                             +(fresh ? " (a cold stage)" : pilotRound  ? " (a pilot round on changed grids)"
-                                                          : historyKept ? " (a restored stage that keeps its saved history)"
-                                                                        : " (a restored stage with no saved history kept)")
-                             +(stated.direction || stated.partition ? ", the stated part kept" : "");
-    const std::string why = fresh
-        ? "a cold stage descends far, where L-BFGS x Joint saves iterations (short tier on main 635f2dd9b: 24 tests fewer, 5 more, summed "
-          "1008 -> 771; panel 33/33); user ruling 2026-12-23, option (c)"
-        : pilotRound
-        ? "the pilot changed the grids, so H moved and the stage re-converges.  Measured on solids only: on ten at kT = 0 L-BFGS without history took fewer "
-          "iterations than PR-CG on three (O2 triplet 159 -> 14, LiCoO2 PBE+U Gamma 32 -> 24, Si k222 15 -> 10), as many on seven, more on "
-          "none (single rounds: 9 fewer, 8 equal, 3 more by 1-2); user ruling 2026-12-26, \"Yes, L-BFGS\""
-        : historyKept
-        ? "policy RestoredGDMHistory kept the saved L-BFGS pairs, so the L-BFGS starts with the saving run's curvature: never more "
-          "iterations than PR-CG on the kept restores measured (H2O, O2, O2 D2h mesh change 3 -> 2; Si k222 Ecut 20 -> 30 unpol and pol "
-          "4 -> 3; O atom, H2O moved 0.02 bohr, LiCoO2 PBE+U Gamma tie, LiCoO2's [F,D] 40x lower at iteration 2); user ruling 2026-12-24, "
-          "\"Yes, use L-BFGS\""
-        : "no saved history kept (policy RestoredGDMHistory says why): a restored stage starts at or next to the answer, where L-BFGS "
-          "without pairs costs iterations (H2O moved restore 6 -> 8, O atom 4 -> 5, Si k222 4 -> 6) and PR-CG keeps them; user rulings "
-          "2026-12-23, option (c), and 2026-12-24";
-    policy::Report("StageGDMDirection", decided, policy::Verdict::Choose,
-                   why+(stated.direction || stated.partition ? "; a stated direction or partition always wins" : ""));
 }
 
 void CalculationImp::ArmStart(bool exact, bool sameGeometry, double kT, SCFAccelerators::Type t)

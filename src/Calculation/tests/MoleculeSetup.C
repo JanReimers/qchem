@@ -140,11 +140,23 @@ TEST(MoleculeSetup, EveryAcceleratorKnobReachesTheFactoryDoor)
     EXPECT_EQ(def.diis->Nproj, 8u) << "every kind's depth (G4, user 2026-12-15)"; EXPECT_EQ(def.diis->EngageBelowFD, 0.3); EXPECT_EQ(def.diis->SVTol, 0.0); EXPECT_EQ(def.diis->SVTolRel, 1e-4);
     EXPECT_EQ(def.gdm->EngageBelowFD, 0.2) << "the standalone GDM gate is its OWN (a DFT molecule's DIIS engages at 100, GDM keeps the Z-scaled gate)";
     EXPECT_EQ(def.gdm->Trust, 0.1); EXPECT_EQ(def.ladderGdm->Trust, 0.5) << "every kind's rung trust (G4)"; EXPECT_EQ(def.ladderGdm->EngageBelowFD, 1e10) << "the Ladder's GDM rung always steps";
+    using GDMP=SCFAccelerators::GDMParams;
+    for (const auto& kind : {def, SolidAcceleratorDefaults()})   // one search direction, every kind (user ruling 2027-01-02)
+        for (const std::optional<GDMP>& g : {kind.gdm, kind.ladderGdm})
+        {
+            ASSERT_TRUE(g);
+            EXPECT_EQ(g->DirectionModel, GDMP::Direction::LBFGS); EXPECT_EQ(g->BlockPartition, GDMP::Partition::Joint);
+        }
     EXPECT_EQ(def.ladderEThresh, 1e-8); EXPECT_EQ(def.ladderStall, 5); EXPECT_EQ(def.ladderFloor, 1e-8); EXPECT_EQ(def.ladderSwitchAt, 1e-6);
     EXPECT_EQ(def.ladderSignal, SCFAccelerators::ScheduleSignal::EnergyChange);
     AcceleratorOptions a; a.diis.nProj=6; a.ladder.gdm.trust=0.25; a.ladder.eThresh=2e-8; a.ladder.stall=7; a.ladder.floor=3e-8; a.ladder.switchAt=1e-6;
     const SCFAccelerators::AcceleratorParams p=ResolveAcceleratorParams(a, MolecularAcceleratorDefaults(0.5, 0.5));
     EXPECT_EQ(p.diis->Nproj, 6u); EXPECT_EQ(p.diis->EngageBelowFD, 0.5); EXPECT_EQ(p.ladderGdm->Trust, 0.25); EXPECT_EQ(p.gdm->Trust, 0.1) << "stated for the rung only";
+    a.ladder.gdm.direction=GDMP::Direction::PolakRibiereCG;
+    const SCFAccelerators::AcceleratorParams cg=ResolveAcceleratorParams(a, SolidAcceleratorDefaults());
+    EXPECT_EQ(cg.ladderGdm->DirectionModel, GDMP::Direction::PolakRibiereCG) << "a stated direction wins";
+    EXPECT_EQ(cg.ladderGdm->BlockPartition, GDMP::Partition::Joint) << "...and only the direction was stated";
+    EXPECT_EQ(cg.gdm->DirectionModel, GDMP::Direction::LBFGS) << "stated for the rung only";
     EXPECT_EQ(p.ladderEThresh, 2e-8); EXPECT_EQ(p.ladderStall, 7); EXPECT_EQ(p.ladderFloor, 3e-8); EXPECT_EQ(p.ladderSwitchAt, 1e-6);
 }
 

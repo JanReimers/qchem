@@ -102,7 +102,8 @@ struct AcceleratorOptions
         std::optional<double> trustBackoff, trustMin, pcFloor, aufbauTol;
         std::optional<int>    aufbauMaxRepicks;
         //! The SEARCH DIRECTION (qchem.SCFAccelerator.Internal.GDMDirection): the model that turns gradients into a direction, the
-        //! partition of the blocks into spaces (one model per space), and L-BFGS's stored (s,y) pairs.  Unstated: PR-CG x PerBlock.
+        //! partition of the blocks into spaces (one model per space), and L-BFGS's stored (s,y) pairs.  Unstated: L-BFGS x Joint, every
+        //! kind and every stage (qchem.SetupDecisions' accelerator recipes).
         std::optional<SCFAccelerators::GDMParams::Direction> direction;
         std::optional<SCFAccelerators::GDMParams::Partition> partition;
         std::optional<size_t> lbfgsDepth;
