@@ -391,7 +391,7 @@ But the faces built now must be able to serve solids later.
 - *The 4-centre integrals of a crystal cannot be stored.*  The new method contracts with the density as it goes and returns J or K blocks.  A direct SCF for molecules needs the same
   (V-DIRECT-SCF), so the two should be designed together.  `Quartets(a)`, the stored form, stays for molecules.
 
-**Built so far** (steps 1 and 2 landed on main as land208 / land209)
+**Built so far** (steps 1 to 3 are on main)
 - *Step 1:* one enumeration of lattice images, `ForEachImage` (`Gaussian/Lattice/ImageWalk.C`).
 - *Step 2:* overlap, kinetic and nuclear.  The face is `LatticeOneElectronIntegrals`, whole lists of blocks a call (`ImageList`).  `LatticeSums` (`Gaussian/Lattice/`) picks the images,
   calls the engine in packages, keeps the integrals and sums the phases; `KernelBounds` holds the reaches and the bound on what is left out.  Neither names an engine.  Our engine is the
@@ -417,7 +417,20 @@ But the faces built now must be able to serve solids later.
   | +U projectors against each other | 0.76 s | 0.35 s | 0.26 s | 0.12 s |
 
   Fastest of three runs each.  The projectors gain from one Hermite table per primitive pair for all components, and from keeping each reach instead of searching for it again.
-- *Still on the MnD evaluator:* every lattice derivative (step 4).
+- *Step 4:* the forces and virials.  Two faces, `LatticeOneElectronGradients` (overlap, kinetic) and `LatticePseudopotentialGradients` (the field, `<a|g>`), take the same
+  lists of blocks with one weight for each integral.  `LatticeSums` walks the images ONCE for a sum and for its derivative: only what it asks the engine differs, so a force
+  reads the energy's images and screens by construction.  It gathers the site gradients and the virial.  Overlap and kinetic now use the pairs a <= b with a factor 2, as the
+  energy does, instead of every ordered pair.  The engine threads the derivatives, which ran on one thread before; the order of the additions does not depend on the thread count.
+  There is no nuclear lattice derivative, as before.
+
+  | NaF k333, force and stress | 1 thread, step 3 | step 4 | 4 threads, step 3 | step 4 |
+  |---|---|---|---|---|
+  | local pseudopotential, short part | 2.27 s | 2.15 s | 2.56 s | 0.71 s |
+  | separable pseudopotential | 0.23 s | 0.25 s | 0.29 s | 0.13 s |
+
+  Fastest of three runs on 1 thread, one run on 4.  The overlap and kinetic derivatives alone, on MnO and 1 thread: 0.15 -> 0.07 s and 0.19 -> 0.09 s.
+  Against step 3's numbers the largest difference in any gradient or virial is 2e-15.
+- *Still on the MnD evaluator:* collocation and its adjoint, which are not engine questions (step 5 moves them to `Gaussian/Lattice/`).
 
 **What must be right from step 1**, because changing it later would touch everything:
 1. **A shifted copy is the same list plus an offset.**  Sets, coefficients, S and norms are shared, not copied, and set membership is the same.  Only the centres move.

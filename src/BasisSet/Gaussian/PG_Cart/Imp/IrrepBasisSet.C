@@ -849,25 +849,18 @@ double  Orbital_IBS::MakeOverlap(const Gaussian::LatticeSum1E::GaussianFunction&
 chmat_t Orbital_IBS::MakeKinetic(const cellphase_t& phase, const UnitCell& A) const {return itsLatticeSums.Kinetic(phase,A);}
 chmat_t Orbital_IBS::MakeNuclear(const cellphase_t& phase, const UnitCell& A, const Structure* cl) const {return itsLatticeSums.Nuclear(phase,A,cl);}
 
-// THE LATTICE PULLBACKS (GeometryOptimizationPlan §13.2; doc/Records/CellHalf_Design.md §5): Enzyme over the MnD kernel, in the MnD block
-// (NR_Evaluator::LatticeOneElectronPullback), so the force differentiates the formula the energy sums (lane B 2026-11-13; the libcint
-// seam of 2026-11-10 is gone, the user's ruling: "libCint and our own MnD code should not be entangled").
-Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeOverlapPullback(const PairWeights& w, const UnitCell& A,
-                                                                                 const Structure* st) const
-{   return NR_Evaluator::LatticeOneElectronPullback(itsLatticeSums.Bounds(), SeriesKernel::Overlap, w, A, st); }
-Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A,
-                                                                                 const Structure* st) const
-{   return NR_Evaluator::LatticeOneElectronPullback(itsLatticeSums.Bounds(), SeriesKernel::Kinetic, w, A, st); }
-double Orbital_IBS::MakeLatticeOverlapTrace(const PairWeights& w, const UnitCell& A) const
-{   return itsLatticeSums.OverlapTrace(w, A); }
+double Orbital_IBS::MakeLatticeOverlapTrace(const PairWeights& w, const UnitCell& A) const {return itsLatticeSums.OverlapTrace(w,A);}
+Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeOverlapPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const
+{   return itsLatticeSums.OverlapPullback(w,A,st); }
+Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const
+{   return itsLatticeSums.KineticPullback(w,A,st); }
 Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeOverlapPullback(const cellphase_t& phase, const UnitCell& A,
                                                                                  const Gaussian::LatticeSum1E::GaussianFunction& g, size_t gSite,
                                                                                  const cvec_t& ubar, const Structure* st) const
-{   return NR_Evaluator::LatticeOverlapWithPullback(itsLatticeSums.Bounds(), phase, A, g, gSite, ubar, st); }
-Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeLocalGaussianPullback(const PairWeights& w,
-                                                                                       const UnitCell& A, const Structure* cl,
+{   return itsLatticeSums.OverlapPullback(phase,A,g,gSite,ubar,st); }
+Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeLocalGaussianPullback(const PairWeights& w, const UnitCell& A, const Structure* cl,
                                                                                        const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
-{   return NR_Evaluator::LatticeLocalGaussianPullback(itsLatticeSums.Bounds(), w, A, cl, opForZ); }
+{   return itsLatticeSums.FieldPullback(w,A,cl,opForZ); }
 chmat_t Orbital_IBS::MakeLocalGaussian(const cellphase_t& phase, const UnitCell& A, const Structure* cl,
                                        const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
 {   return itsLatticeSums.Field(phase,A,cl,opForZ); }

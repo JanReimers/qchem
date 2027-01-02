@@ -28,7 +28,7 @@ enum class IntegralGroup
 {
     OneElectron, TwoCentre, ThreeCentre, FourCentre, Pseudopotential, PointCoulomb,
     OneElectronGradients, TwoCentreGradients, ThreeCentreGradients, FourCentreGradients, PseudopotentialGradients,
-    LatticeOneElectron, LatticePseudopotential
+    LatticeOneElectron, LatticePseudopotential, LatticeOneElectronGradients, LatticePseudopotentialGradients
 };
 //! As a report or a refusal names it: "one-electron", "two-centre Coulomb", ...
 std::string GroupName(IntegralGroup group);
@@ -212,6 +212,33 @@ public:
 };
 //!@}
 
+//! \name THE DERIVATIVES OF THE LATTICE INTEGRALS with respect to the centres, one face beside each group.
+//! Each method takes one weight for each integral, in the order in which the face beside it returns them, and differentiates every entry's
+//! \f$\sum w\,(\text{integral})\f$.  An engine knows of no site and no strain: the caller makes both from these.  THROW when a size does not fit.
+//!@{
+class LatticeOneElectronGradients : public virtual IntegralGradients
+{
+public:
+    static constexpr IntegralGroup Group=IntegralGroup::LatticeOneElectronGradients;
+    //! For each entry, the derivative with respect to where b's contraction stands.  That of a's is its negative.
+    virtual std::vector<rvec3_t> OverlapPullback(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<double>& w) const = 0;
+    virtual std::vector<rvec3_t> KineticPullback(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<double>& w) const = 0;
+};
+//! The derivatives of a field's integrals: with respect to the centre of a's contraction and to where b's stands, for each entry, and with respect to each
+//! Gaussian's centre, summed over the entries.
+struct FieldGradients { std::vector<rvec3_t> a, b, gaussians; };
+class LatticePseudopotentialGradients : public virtual IntegralGradients
+{
+public:
+    static constexpr IntegralGroup Group=IntegralGroup::LatticePseudopotentialGradients;
+    virtual FieldGradients GaussianFieldPullback(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<Math::CartGaussian>& g,
+                                                 const FieldLists& fields, const std::vector<double>& w) const = 0;
+    //! For each entry, the derivative with respect to where the Gaussian stands.  That of a's contraction is its negative.
+    virtual std::vector<rvec3_t> OverlapWithPullback(const FunctionList& a, const std::vector<Math::CartGaussian>& g, const ImageList& which,
+                                                     const std::vector<double>& w) const = 0;
+};
+//!@}
+
 //! \brief THE INTEGRALS A FIT BASIS USES, one handle for each group; null = not provided.
 struct FitIntegrals
 {
@@ -225,6 +252,8 @@ struct LatticeIntegrals
 {
     std::shared_ptr<const LatticeOneElectronIntegrals>     oneElectron;
     std::shared_ptr<const LatticePseudopotentialIntegrals> pseudopotential;
+    std::shared_ptr<const LatticeOneElectronGradients>     oneElectronGradients;
+    std::shared_ptr<const LatticePseudopotentialGradients> pseudopotentialGradients;
 };
 
 //! \brief THE INTEGRALS OF A BASIS SET, one typed handle for each group; null = not provided.
@@ -246,9 +275,14 @@ struct IntegralHandles
     std::shared_ptr<const PseudopotentialGradients> pseudopotentialGradients;
     std::shared_ptr<const LatticeOneElectronIntegrals>     latticeOneElectron;
     std::shared_ptr<const LatticePseudopotentialIntegrals> latticePseudopotential;
+    std::shared_ptr<const LatticeOneElectronGradients>     latticeOneElectronGradients;
+    std::shared_ptr<const LatticePseudopotentialGradients> latticePseudopotentialGradients;
 
     FitIntegrals ForFit() const {return {oneElectron, twoCentre, twoCentreGradients};}
-    LatticeIntegrals ForLattice() const {return {latticeOneElectron, latticePseudopotential};}
+    LatticeIntegrals ForLattice() const
+    {
+        return {latticeOneElectron, latticePseudopotential, latticeOneElectronGradients, latticePseudopotentialGradients};
+    }
     //! The highest l of a Coulomb fit function: the lower of the two-centre and the three-centre limit.  THROWS when either group is missing.
     int MaxCoulombFitL() const;
     //! Take the handle of \a group from \a from, null if it has none there.  This is how a mixed record is made.
@@ -266,6 +300,7 @@ template <std::derived_from<IntegralEngine> E> IntegralHandles HandlesOf(const s
     fill(h.oneElectron);          fill(h.twoCentre);          fill(h.threeCentre);          fill(h.fourCentre);          fill(h.pseudopotential);
     fill(h.oneElectronGradients); fill(h.twoCentreGradients); fill(h.threeCentreGradients); fill(h.fourCentreGradients); fill(h.pseudopotentialGradients);
     fill(h.pointCoulomb);         fill(h.latticeOneElectron);   fill(h.latticePseudopotential);
+    fill(h.latticeOneElectronGradients); fill(h.latticePseudopotentialGradients);
     return h;
 }
 

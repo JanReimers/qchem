@@ -3,6 +3,7 @@
 // - The result does not depend on how many integrals one call returns, nor on the engine behind the handle.
 // - A group of integrals that was not given is refused by name, and so is an engine that returns too few.
 // - The pseudopotential's field and overlaps the same way, and their finite forms against a molecule.
+// - The derivatives the same way.  Those of the sums are held to finite differences of the sums in M_LatticePullback.
 // The sums themselves are gated against an explicit sum per k in M_TransitionCollocation (LatticeSeries.*), the bounds there too.
 #include "gtest/gtest.h"
 #include <array>
@@ -15,6 +16,7 @@
 import qchem.BasisSet.Gaussian.Lattice.LatticeSums;
 import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.LibCint_Engine;
+import qchem.BasisSet.PairWeights;
 import qchem.Blaze;
 import qchem.Math.SolidHarmonics;
 import qchem.NanMax;
@@ -241,6 +243,178 @@ TEST(M_LatticeSums, TheOverlapWithAFunctionOfTheBasisIsAColumnOfTheOverlap)
             EXPECT_NEAR(std::abs(sums.Overlap(phase,cell,function(0,i),function(1,j))-dcmplx(S(i,3+j))), 0.0, 1e-12);
         }
     }
+}
+
+namespace
+{
+//! Weights of no special form, all different.
+std::vector<double> SomeWeights(size_t n)
+{
+    std::vector<double> w(n);
+    for (size_t i=0;i<n;i++) w[i]=std::sin(1.0+2.3*double(i));
+    return w;
+}
+//! \a w[at ...] as the weights of the block (functions of a x functions of b) in a molecule of the two: half on each triangle.
+rsmat_t BlockWeights(const std::vector<double>& w, size_t at, size_t na, size_t nb)
+{
+    rsmat_t D(na+nb);
+    for (size_t i=0;i<na+nb;i++) for (size_t j=i;j<na+nb;j++) D(i,j) = i<na && j>=na ? 0.5*w[at+i*nb+j-na] : 0.0;
+    return D;
+}
+double Distance(const rvec3_t& a, const rvec3_t& b) {return norm(a-b);}
+}
+//! Each derivative against the same one in a molecule, from libcint.
+TEST(M_LatticeSums, EachDerivativeIsTheMoleculesWhereTheImagePutsTheFunctions)
+{
+    const UnitCell cell=Oblique();
+    const std::vector<FunctionList::Input> in=Contractions(cell);
+    const FunctionList f(in);
+    const IntegralHandles ours=MakeMnD_Engine(), reference=MakeLibCint_Engine();
+    const std::vector<Math::CartGaussian> g{Loose({0.3,-0.2,0.5},0.9), Loose({1.0,0.8,-0.4},0.35), Loose({-1.2,0.1,0.2},2.0)};
+    ImageList which;
+    which.offsets={{0.4,0.3,-0.2}, cell.ToCartesian(rvec3_t(-1,0,0)), cell.ToCartesian(rvec3_t(0,1,-1))};   // no two centres in one place
+    FieldLists fields;
+    const std::vector<std::vector<unsigned>> lists{{0,1,2},{2},{},{0,2}};
+    for (const auto& l : lists) fields.Add(l);
+    size_t n=0;
+    for (unsigned R=0;R<3;R++) for (unsigned a=0;a<in.size();a++) for (unsigned b=0;b<in.size();b++)
+    {
+        which.entries.push_back({a,b,R});
+        fields.of.push_back((R+a/2+b/3)%4);
+        n+=in[a].monomials.size()*in[b].monomials.size();
+    }
+    const std::vector<double> w=SomeWeights(n);
+    const std::vector<rvec3_t> dS=ours.latticeOneElectronGradients->OverlapPullback(f,f,which,w), dT=ours.latticeOneElectronGradients->KineticPullback(f,f,which,w);
+    const FieldGradients dV=ours.latticePseudopotentialGradients->GaussianFieldPullback(f,f,which,g,fields,w);
+    ASSERT_EQ(dS.size(), which.entries.size());
+    ASSERT_EQ(dT.size(), which.entries.size());
+    ASSERT_EQ(dV.a.size(), which.entries.size());
+    ASSERT_EQ(dV.b.size(), which.entries.size());
+    ASSERT_EQ(dV.gaussians.size(), g.size());
+    std::vector<rvec3_t> onGaussians(g.size(), rvec3_t(0,0,0));
+    double largest=0.0;
+    size_t at=0;
+    for (size_t k=0;k<which.entries.size();k++)
+    {
+        const auto& e=which.entries[k];
+        FunctionList::Input moved=in[e.b];
+        moved.centre=moved.centre+which.offsets[e.offset];
+        const FunctionList pair({in[e.a],moved});
+        const size_t na=in[e.a].monomials.size(), nb=in[e.b].monomials.size();
+        const rsmat_t D=BlockWeights(w,at,na,nb);
+        const BasisSet::DensePairWeights<double> weights(D);
+        at+=na*nb;
+        Molecule sites;
+        sites.Insert({1,in[e.a].centre});
+        sites.Insert({1,moved.centre});
+        std::vector<Math::CartGaussian> some;
+        std::vector<size_t> on;
+        for (unsigned x : lists[fields.of[k]])
+        {
+            on.push_back(sites.GetNumAtoms());
+            some.push_back(g[x]);
+            sites.Insert({1,g[x].center});
+        }
+        const std::string where="entry "+std::to_string(k);
+        EXPECT_LT(Distance(dS[k], reference.oneElectronGradients->OverlapPullback(pair,weights,&sites)[1]), 1e-11) << where;
+        EXPECT_LT(Distance(dT[k], reference.oneElectronGradients->KineticPullback(pair,weights,&sites)[1]), 1e-11) << where;
+        largest=NanMax(largest, norm(dS[k]));
+        if (some.empty())
+        {
+            EXPECT_EQ(norm(dV.a[k])+norm(dV.b[k]), 0.0) << where;
+            continue;
+        }
+        const rvec3vec_t v=reference.pseudopotentialGradients->GaussianFieldPullback(pair,some,on,rmat_t(D),&sites);
+        EXPECT_LT(Distance(dV.a[k], v[0]), 1e-11) << where;
+        EXPECT_LT(Distance(dV.b[k], v[1]), 1e-11) << where;
+        for (size_t x=0;x<on.size();x++) onGaussians[lists[fields.of[k]][x]]+=v[on[x]];
+    }
+    for (size_t x=0;x<g.size();x++) EXPECT_LT(Distance(dV.gaussians[x], onGaussians[x]), 1e-10) << "Gaussian " << x;
+    EXPECT_GT(largest, 0.1);
+
+    ImageList with;
+    with.offsets=which.offsets;
+    for (unsigned a=0;a<in.size();a++) for (unsigned k=0;k<g.size();k++) for (unsigned R=0;R<3;R++) with.entries.push_back({a,k,R});
+    size_t m=0;
+    for (const auto& e : with.entries) m+=in[e.a].monomials.size();
+    const std::vector<double> u=SomeWeights(m);
+    const std::vector<rvec3_t> dG=ours.latticePseudopotentialGradients->OverlapWithPullback(f,g,with,u);
+    ASSERT_EQ(dG.size(), with.entries.size());
+    at=0;
+    for (size_t k=0;k<with.entries.size();k++)
+    {
+        const auto& e=with.entries[k];
+        Math::CartGaussian moved=g[e.b];
+        moved.center=moved.center+with.offsets[e.offset];
+        Molecule sites;
+        sites.Insert({1,in[e.a].centre});
+        sites.Insert({1,moved.center});
+        rmat_t W(in[e.a].monomials.size(),1);
+        for (size_t i=0;i<W.rows();i++) W(i,0)=u[at++];
+        EXPECT_LT(Distance(dG[k], reference.pseudopotentialGradients->OverlapWithPullback(FunctionList({in[e.a]}),{moved},{1},W,&sites)[1]), 1e-11) << "entry " << k;
+    }
+
+    EXPECT_THROW(ours.latticeOneElectronGradients->OverlapPullback(f,f,which,u), std::invalid_argument) << "weights for other integrals";
+    EXPECT_THROW(ours.latticePseudopotentialGradients->GaussianFieldPullback(f,f,which,g,fields,u), std::invalid_argument);
+    EXPECT_THROW(ours.latticePseudopotentialGradients->OverlapWithPullback(f,g,with,w), std::invalid_argument);
+}
+//! The pullbacks do not depend on the size of a call, and one without a derivative face, a site or the right weights is refused.
+TEST(M_LatticeSums, ThePullbacksTakeAnyCallSizeAndRefuseWhatTheyCannotDo)
+{
+    const UnitCell cell=Oblique();
+    const FunctionList f(Contractions(cell));
+    const LatticeIntegrals integrals=MakeMnD_Engine().ForLattice();
+    const LatticeSums all(f, integrals, size_t(1)<<40), one(f, integrals, 1), some(f, integrals, 100);
+    rsmat_t D(f.size());
+    for (size_t i=0;i<f.size();i++) for (size_t j=i;j<f.size();j++) D(i,j)=std::cos(double(3*i+j));
+    //! The same weight in every cell.
+    class Everywhere : public BasisSet::DensePairWeights<double>
+    {
+    public:
+        using BasisSet::DensePairWeights<double>::DensePairWeights;
+        using BasisSet::DensePairWeights<double>::Fill;
+        virtual void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t&, double* W) const override
+        {
+            BasisSet::DensePairWeights<double>::Fill(i0,ni,j0,nj,ivec3_t(0,0,0),W);
+        }
+    };
+    const Everywhere w(D);
+    const Math::CartGaussian g=Loose({0,0,0},0.8);
+    cvec_t u(f.size());
+    for (size_t i=0;i<u.size();i++) u[i]=dcmplx(std::cos(double(i)),std::sin(2.0*double(i)));
+    auto each=[&](const LatticeSums& s)
+    {
+        return std::array<LatticeSums::GeometryPullback,4>{s.OverlapPullback(w,cell,&cell), s.KineticPullback(w,cell,&cell), s.FieldPullback(w,cell,&cell,FieldOf),
+                                                           s.OverlapPullback(PhaseOf(theGeneralK),cell,g,0,u,&cell)};
+    };
+    const auto reference=each(all);
+    for (const LatticeSums* s : {&one,&some})
+    {
+        const auto got=each(*s);
+        for (size_t k=0;k<got.size();k++)
+        {
+            double scale=0.0, worst=0.0;
+            for (size_t A=0;A<2;A++)
+            {
+                scale=NanMax(scale, norm(reference[k].gradient[A]));
+                worst=NanMax(worst, Distance(got[k].gradient[A], reference[k].gradient[A]));
+            }
+            for (int i=0;i<3;i++) for (int j=0;j<3;j++) worst=NanMax(worst, std::abs(got[k].virial(i,j)-reference[k].virial(i,j)));
+            EXPECT_GT(scale, 1e-2) << k;
+            EXPECT_LT(worst, 1e-12*std::max(1.0,scale)) << k;
+        }
+    }
+
+    LatticeIntegrals valuesOnly=integrals;
+    valuesOnly.oneElectronGradients=nullptr;
+    const LatticeSums noForce(f, valuesOnly);
+    try {noForce.OverlapPullback(w,cell,&cell); FAIL() << "no derivative, and no refusal";}
+    catch (const std::logic_error& e) {EXPECT_NE(std::string(e.what()).find("lattice one-electron gradient"), std::string::npos) << e.what();}
+    EXPECT_THROW(all.FieldPullback(w,cell,nullptr,FieldOf), std::invalid_argument) << "no structure";
+    EXPECT_THROW(all.OverlapPullback(PhaseOf(theGeneralK),cell,g,2,u,&cell), std::invalid_argument) << "two atoms, and the Gaussian on the third";
+    UnitCell elsewhere(Matrix3D<double>(6.0,1.5,-2.0, 0.0,5.0,1.7, 0.0,0.0,7.0));
+    elsewhere.AddAtom(3, {0.5,0.0,0.0});
+    EXPECT_THROW(all.KineticPullback(w,cell,&elsewhere), std::logic_error) << "the functions sit on none of its sites";
 }
 
 //! One integral a call, about a hundred, and everything at once.
