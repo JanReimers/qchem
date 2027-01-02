@@ -62,7 +62,7 @@ constexpr double kFirstIterateMargin = 1.0;
 //! healthy term and 2.9e3 below the defect (near their geometric mean).
 constexpr double kQuotientAllowance = 1e-7;
 
-//! Orbital-integral engine: the in-house MnD recursion (default) or the libcint foreign engine.
+//! Orbital-integral engine: the in-house MnD recursion or the libcint library.  A molecule's choice; a solid's integrals are always MnD's.
 using BasisSet::Gaussian::Engine;   // the library's own axis (one enum, as Angular)
 //! Angular basis convention: Cartesian Gaussians (default) or real solid-harmonic (spherical).  THE library's own axis, shared by the
 //! molecular \c CalcOptions::angular and the periodic \c GaussianBasisRecipe::angular (user, 2026-11-12: "we should strive to make
@@ -377,11 +377,10 @@ struct RunOptions
         //! basis.  Empty (the default) = the shipped file \c basis names, exactly as before.  (V-FACADE-OPTS: the options tree takes it
         //! beside its solid twin.)
         std::string basisFile;
-        //! Basis construction variants (threaded into BasisSet::Gaussian::Factory).  Defaults reproduce
-        //! today's behaviour (in-house MnD, Cartesian).  \c engine is one engine for every group of
-        //! integrals, or one with others stated for some groups; either gives the same numbers to roundoff.  A group the run needs and its engine has not
-        //! is refused (policy IntegralEngines), never taken from another.
-        BasisSet::Gaussian::EngineChoice engine;
+        //! One engine for every group of integrals, or one with others stated for some groups; either gives the same numbers to roundoff.  A group the run
+        //! needs and its engine has not is refused (policy IntegralEngines), never taken from another.  Unstated = \c kMoleculeDefaultEngine.
+        std::optional<BasisSet::Gaussian::EngineChoice> engine;
+        //! The angular form of the basis functions.
         Angular     angular = Angular::Cartesian;
         bool operator==(const Molecule&) const = default;   //!< "is the block stated?" (a periodic kind refuses it)
     } molecule;

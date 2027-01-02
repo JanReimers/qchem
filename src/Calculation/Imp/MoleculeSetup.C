@@ -115,6 +115,11 @@ RunOptions MoleculeOptions(const RunOptions& asked)
         o.quadratureMesh=kMolecularMeshDefault;
         filled.push_back({"mesh", "Becke MHL x Lebedev", "both counts unstated: the mesh climbs to eps from its entry rung"});
     }
+    if (!o.molecule.engine)
+    {
+        o.molecule.engine=kMoleculeDefaultEngine;
+        filled.push_back({"basis.engine", "LibCint", "the faster engine; both give a molecule's energy to roundoff (user ruling 2027-01-01)"});
+    }
     policy::ReportKindDefaults("molecule", filled);
     if (o.quadratureMesh) RefuseUntabulatedAngularRule(*o.quadratureMesh, "molecule");   // policy AngularRule
     ResolveHybrid(o);
@@ -707,11 +712,13 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         sizes.nRadial=s->quadratureMesh.nRadial; sizes.angularDegree=s->quadratureMesh.angularDegree;
         sizes.allElectron=opts.pp->empty();
         ResolveCoulombFit(s->opts.coulomb, *point, dft, sizes);   // policies CoulombFit / CoulombRoute: named here, never in a library
-        RequireStatedEnginesProvide(opts.molecule.engine);
-        s->integrals=BasisSet::Gaussian::MakeIntegrals(opts.molecule.engine);
+        RequireStatedEnginesProvide(*opts.molecule.engine);
+        s->integrals=BasisSet::Gaussian::MakeIntegrals(*opts.molecule.engine);
         ResolveGeneratedCoulombFit(s->opts, s->integrals);
         s->vxcFitFile=ResolveVxcFitFile(s->opts, *point);
-        policy::RequireIntegrals(IntegralsRead(s->opts), s->integrals.Engines());   // policy IntegralEngines
+        const auto needs=IntegralsRead(s->opts);   // policy IntegralEngines, both
+        policy::RequireIntegrals(needs, s->integrals.Engines(), asked.molecule.engine ? policy::EngineOrigin::Stated : policy::EngineOrigin::Default);
+        policy::RequireContractionsFit(needs, s->integrals, LongestContraction(sizes.bsdFile, *point), opts.molecule.basis);
     }
 
     // THE MESHES' SYMMETRY (policy MeshSymmetry): decided per geometry point by MakePoint; the reference's files its row here, and

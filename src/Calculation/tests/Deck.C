@@ -442,13 +442,19 @@ TEST(Deck, TheStructureDecidesTheKindAndEachKindReadsItsOwnKeys)
     EXPECT_EQ(deck::KindOf(read({{"structure","B"}})),          deck::RunKind::Atom) << "a molecules.json entry of ONE atom is the radial atom";
 
     // the molecule's `basis` is the solid's key, read into RunOptions::Molecule; the record reloads to the same spec
-    const deck::RunSpec m=read({{"structure","H2O"},{"basis",{{"data","dzvp"},{"engine","LibCint"}}},{"symmetryTol",1e-3}});
-    EXPECT_EQ(m.opts.molecule.basis,"dzvp"); EXPECT_EQ(m.opts.molecule.engine,Engine::LibCint); EXPECT_EQ(m.opts.symmetryTol,1e-3);
+    const deck::RunSpec m=read({{"structure","H2O"},{"basis",{{"data","dzvp"},{"engine","MnD"}}},{"symmetryTol",1e-3}});
+    EXPECT_EQ(m.opts.molecule.basis,"dzvp"); EXPECT_EQ(m.opts.molecule.engine,Engine::MnD); EXPECT_EQ(m.opts.symmetryTol,1e-3);
     // a stated mix of integral engines: a default, and the groups another engine computes
     const json mixed={{"structure","H2O"},{"basis",{{"data","dzvp"},{"engine",{{"default","MnD"},{"fourCentre","LibCint"}}}}}};
     const BasisSet::Gaussian::EngineChoice fourCentreOnLibcint(Engine::MnD, {{BasisSet::Gaussian::IntegralGroup::FourCentre,Engine::LibCint}});
     EXPECT_EQ(read(mixed).opts.molecule.engine, fourCentreOnLibcint);
     EXPECT_EQ(read(deck::ToJson(read(mixed))).opts.molecule.engine, fourCentreOnLibcint) << "the record states the same mix";
+    const deck::RunSpec unstated=read({{"structure","H2O"},{"basis",{{"data","dzvp"}}}});
+    EXPECT_FALSE(unstated.opts.molecule.engine) << "an engine the deck does not state is not stated";
+    EXPECT_EQ(deck::ToJson(unstated).at("basis").at("engine"), "LibCint") << "the record names the engine the run has";
+    const json oneGroup={{"structure","H2O"},{"basis",{{"data","dzvp"},{"engine",{{"fourCentre","MnD"}}}}}};
+    const BasisSet::Gaussian::EngineChoice fourCentreOnOurs(Engine::LibCint, {{BasisSet::Gaussian::IntegralGroup::FourCentre,Engine::MnD}});
+    EXPECT_EQ(read(oneGroup).opts.molecule.engine, fourCentreOnOurs) << "the other groups have the default engine";
     EXPECT_THROW(read({{"structure","H2O"},{"basis",{{"data","dzvp"},{"engine",{{"fourCenter","LibCint"}}}}}}), std::runtime_error) << "an unknown group";
     const json mj=deck::ToJson(m);
     EXPECT_EQ(mj.at("model"),"PBE0") << "the molecule's record writes ITS default model";

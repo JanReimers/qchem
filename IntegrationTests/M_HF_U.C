@@ -44,21 +44,18 @@ TEST(DZVP_H2O, HF_SAD_eqCoreGuess)
     EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.022903)), 1e-5);  // identical converged E to CoreGuess
 }
 
-// --- The Cartesian basis integrated by libcint through the same SCF --------------------------------
-// engine=LibCint integrates the same functions, in the same order and norms, with the libcint library (element by element in
-// M_IntegralEngine.C), so the converged HF energy must equal the Cartesian anchor -- the end-to-end cross-check of the external engine
-// through a real SCF.
-TEST(DZVP_H2O, LibCint_HF_eqMnD)
+// --- The same run on our own integral engine -------------------------------------------------------
+// A molecule's integrals are libcint's unless the run states an engine.  Our McMurchie-Davidson engine integrates the same functions, in the same order and
+// norms (element by element in M_IntegralEngine.C), so the converged HF energy is the anchor of the default run.
+TEST(DZVP_H2O, MnD_HF_eqLibCint)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
-    EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.022903)), 1e-5);  // same converged E as the M&D path
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::MnD}})).TakeValue(); (void)calc->Converge();
+    EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.022903)), 1e-5);
 }
-
-// The same with real-spherical functions, which libcint integrates in its own order: the block sees its own.
-TEST(DZVP_H2O, LibCint_Sph_HF_eqMnD)
+TEST(DZVP_H2O, MnD_Sph_HF_eqLibCint)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::LibCint, .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
-    EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.020277)), 1e-5);  // == PG_Spherical (M&D) spherical HF
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::MnD, .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
+    EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.020277)), 1e-5);
 }
 
 // --- The spherical-Gaussian (PG_Spherical) basis through the same SCF ------------------------------

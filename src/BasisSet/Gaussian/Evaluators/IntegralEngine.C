@@ -32,7 +32,7 @@ enum class IntegralGroup
 //! As a report or a refusal names it: "one-electron", "two-centre Coulomb", ...
 std::string GroupName(IntegralGroup group);
 
-//! \brief AN INTEGRAL ENGINE, seen from outside: only its name, for a report.
+//! \brief AN INTEGRAL ENGINE, seen from outside: its name, for a report, and the longest contraction it takes, for the setup's check of a basis.
 //!
 //! No engine does everything, so each group of integrals is a face of its own, and a client is given a handle to each face it uses (\c IntegralHandles).
 //! An engine keeps nothing between calls, so one object serves every basis set and every thread.
@@ -41,6 +41,7 @@ class IntegralEngine
 public:
     virtual ~IntegralEngine() = default;
     virtual std::string Name() const = 0;
+    virtual size_t MaxPrimitives() const = 0;   //!< the most primitives one contraction may have; the largest size_t = no limit
 };
 
 //! \brief The primitive pairs of the basis set the functions belong to, which an engine may read and add to.  Its blocks share one, so what one block computed
@@ -199,6 +200,8 @@ struct IntegralHandles
     void Take(IntegralGroup group, const IntegralHandles& from);
     //! The groups provided, each with the name of its engine.
     std::map<IntegralGroup,std::string> Engines() const;
+    //! The groups provided, each with its engine's \c MaxPrimitives.
+    std::map<IntegralGroup,size_t> MaxPrimitives() const;
 };
 //! Every group \a engine provides, decided when this is compiled.
 template <std::derived_from<IntegralEngine> E> IntegralHandles HandlesOf(const std::shared_ptr<const E>& engine)

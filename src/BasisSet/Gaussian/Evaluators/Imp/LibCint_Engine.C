@@ -695,6 +695,7 @@ rmat_t  LibCint_Engine::OverlapWith(const FunctionList& a, const std::vector<Mat
     return s;
 }
 
+size_t     LibCint_Engine::MaxPrimitives() const {return NPRIM_MAX;}
 bool       LibCint_Engine::CanDifferentiate(const FunctionList&) const {return true;}
 rvec3vec_t LibCint_Engine::OverlapPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
 {
