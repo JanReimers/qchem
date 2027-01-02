@@ -44,6 +44,25 @@ Irrep P(Spin ms) {return Irrep(ms, Symmetry::YFactory(1));}
 
 } // anon
 
+// (0) A HELD fill (the direct minimiser's) re-applies the occupations the last fill left, and -TS is a function of the occupations alone: so
+// it keeps that fill's -TS.  It was reset to zero: a smeared, half-filled level read kT ln 4 too high from the first GDM step, and converged.
+TEST(OccupationState, AHeldFillKeepsTheEntropyOfTheFillItHolds)
+{
+    OccupationState st;
+    auto run=MakeOccupationPolicy<double>({}, st);
+    run->BeginFill();
+    run->AccumulateEntropy(-0.25);
+    HeldOccupationPolicy<double> held(*run);
+    for (int trial=0;trial<3;trial++)
+    {
+        held.BeginFill();
+        held.AccumulateEntropy(0.0);   // the held blocks fill by integer count: each reports no entropy of its own
+        EXPECT_DOUBLE_EQ(run->EntropyTerm(), -0.25) << "trial " << trial;
+    }
+    run->BeginFill();
+    EXPECT_DOUBLE_EQ(run->EntropyTerm(), 0.0) << "the next real fill starts a new ledger";
+}
+
 // (1) The ledger is scalar-INDEPENDENT: entropy, fill clock and arming are shared by every policy over
 // one state, whatever scalar each one serves.  This is what makes a mixed mesh's bookkeeping
 // indistinguishable from its all-complex twin's.

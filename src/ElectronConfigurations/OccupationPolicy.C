@@ -348,7 +348,9 @@ public:
     void   CountFill(const Irrep& q)                             {itsState.CountFill(q);}
     bool   CrossIrrepMOMArmed() const                            {return itsState.CrossIrrepMOMArmed();}
     void   ArmCrossIrrepMOM()                                    {if (UseMOM()) itsState.ArmCrossIrrepMOM();}
-    void   BeginFill()                                           {itsState.BeginFill();}
+    //! A composite fill starts: reset the -TS aggregate -- unless this policy HOLDS the stored blocks.  A held fill re-applies the
+    //! occupations the last fill left, and -TS is a function of the occupations alone, so it keeps that fill's -TS.
+    void   BeginFill()                                           {if (!HoldsStoredBlocks()) itsState.BeginFill();}
     void   AccumulateEntropy(double wMinusTS)                    {itsState.AccumulateEntropy(wMinusTS);}
     double EntropyTerm() const                                   {return itsState.EntropyTerm();}
 
@@ -402,8 +404,11 @@ private:
 //! direction was built for; a Fermi μ solved over the whole spectrum, or a MOM overlap ranking, may
 //! occupy a DIFFERENT set, making E(t) discontinuous in t and the line search meaningless (measured on
 //! MnO: the best of 12 backtracks still +14.5 Ha at t=2.4e-4; doc/SymmetryUpgradePlan.md §7 step 7).
-//! Entropy is identically zero -- STRUCTURALLY (SmearingkT()==0), not by documentation -- so a held leg
-//! minimises E, never A=E−TS.
+//! The entropy is HELD with the occupations: −TS is a function of the occupations alone, a held fill changes none of them, so
+//! the last real fill's −TS stands (\c BeginFill does not reset it) and is a constant along every geodesic: minimising E and
+//! minimising A=E−TS are the same search.  It is zero for an integer fill, NOT for every fill GDM accepts: an unpolarized level
+//! holding one electron of two has D'=P, which GDM reads as an integer block of capacity 1, and carries −TS=−kT ln 4.  Until
+//! 2027-01-02 a held fill reset it to zero, so such a run converged kT ln 4 too high.
 //!
 //! It is Integer×Bare with one thing added -- \c HoldsStoredBlocks -- so it is a genuine sibling of the
 //! assembled policy rather than a wrapper: the shared clocks and the −TS aggregate are the STATE's, so a
@@ -419,9 +424,9 @@ public:
     { BlockFill f; f.budget=ne; return f; }   // stored-order integer fill == exactly the geodesic's block
     virtual bool   HoldsStoredBlocks() const override {return true;}
     virtual bool   UseMOM()            const override {return false;}  // never rank a trial by overlap
-    virtual double SmearingkT()        const override {return 0.0;}    // never re-smear a trial; −TS==0
+    virtual double SmearingkT()        const override {return 0.0;}    // never re-smear a trial
     virtual Smearing SmearingFunction() const override {return {};}     // width 0: an integer fill
-    virtual std::optional<SigmaToZeroEstimate> SigmaToZero() const override {return std::nullopt;}   // −TS==0: A is E
+    virtual std::optional<SigmaToZeroEstimate> SigmaToZero() const override {return std::nullopt;}   // the run's policy answers it: the iterator stamps −TS through that one
     virtual double LevelWidth()        const override {return 0.0;}    // a held fill reproduces the stored block: shares nothing
     //! The clock still ticks; the capture never fires (never from a trial state).
     virtual void   OnBlockFilled(const Irrep& q, const OrbitalView<T>&) override {this->itsState.CountFill(q);}

@@ -239,7 +239,7 @@ template <class T> const EnergyLevels& tIrrepWF<T>::FillOrbitals(OccupationPolic
     // (This solves THIS block's OWN μ -- the insulator / Γ path; a metal solves ONE μ across the mesh via
     // the composite's shared-μ reservoir fill -> FillOrbitalsAtMu, doc/GPWPlan1.md item 3.)
     // (No held-fill branch: the direct minimiser passes a HeldOccupationPolicy whose DecideBlockFill IS the
-    //  stored-order fill, whose SmearingkT()==0 makes −TS structurally zero, and whose capture is a no-op --
+    //  stored-order fill, which adds no −TS of its own (the last real fill's stands: OccupationPolicy::BeginFill), and whose capture is a no-op --
     //  V1.11 inc 5.  One flow, the policy decides.)
     const bool haveRef = pol.UseMOM() && pol.HasReference(itsIrrep);
     // MOM SCORE SEPARATION (QCHEM_MOM_SCORES=1): the two MOM paths use the reference DIFFERENTLY, and which

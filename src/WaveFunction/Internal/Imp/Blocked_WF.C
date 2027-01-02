@@ -592,7 +592,7 @@ template <class T> void tBlocked_WF<T>::FillOrbitals(OccupationPolicy<T>& pol, d
     qchem::report::Timed timed("scf: fill orbitals (occupations + smearing)");
     itsELevels.clear();
     itsSpin_ELevels.clear();
-    pol.BeginFill();                      // reset the run's per-fill aggregates (the -TS accumulator)
+    pol.BeginFill();                      // reset the run's per-fill aggregates (the -TS accumulator); a held fill keeps the last one's
     const ReservoirPartition p=itsPartition;
     const bool degrade = pol.HoldsStoredBlocks() || (!p.ranksIntegerFill && pol.SmearingkT()<=0.0);
     // Reservoir key: the spatial symmetry's SequenceIndex (0 when the spatial blocks pool) + the spin

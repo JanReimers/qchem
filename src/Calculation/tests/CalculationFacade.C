@@ -1612,6 +1612,33 @@ std::vector<std::string> GDMDirectionsRun(const report::json& filed)
 }
 }
 using qchem::testsupport::GDMDirectionsRun;
+// A SMEARED, HALF-FILLED LEVEL KEEPS ITS ENTROPY ON GDM (lane A 2027-01-02).  An unpolarized level holding one electron of two is D' = P, which
+// passes GDM's integer-occupation test at capacity 1, so GDM runs on a fill whose -TS is -kT ln 4.  The held fills dropped it: the run
+// converged to the right density with the energy kT ln 4 too high.  The reference is the same run on DIIS, which never holds a fill.
+TEST(CalculationFacade, ASmearedHalfFilledLevelKeepsItsEntropyOnGDM)
+{
+    using SCFAccelerators::Type;
+    const double kT=0.005, minusTS=-kT*std::log(4.0);
+    RunOptions o{.model=Model::LDA};
+    o.scf.NMaxIter=100; o.scf.MinFD=1e-6; o.scf.SmearingkT=kT;
+    auto energies=[&](Type accelerator, const std::string& runName)
+    {
+        o.accelerator=accelerator;
+        qchem::report::Run run(runName);
+        auto c=AtomCalculation::Prepare(AtomSetup::Resolve(5, 0, o)).TakeValue();   // B: 2p^1, unpolarized
+        EXPECT_TRUE(c->Converge()) << runName;
+        return std::pair{c->Energy(), c->EnergyTerms()["MinusTS"]};
+    };
+    const auto diis=energies(Type::DIIS, "B smeared DIIS");
+    EXPECT_NEAR(diis.second, minusTS, 1e-7);
+    for (const auto& [type, name] : {std::pair{Type::Ladder,"B smeared Ladder"}, std::pair{Type::GDM,"B smeared GDM"}})
+    {
+        const auto gdm=energies(type, name);
+        EXPECT_FALSE(GDMDirectionsRun(*FiledRun(name)).empty()) << name << ": this gate is about a run that reaches GDM";
+        EXPECT_NEAR(gdm.second, minusTS,    1e-7) << name;
+        EXPECT_NEAR(gdm.first,  diis.first, 1e-7) << name;
+    }
+}
 namespace { const std::string kLBFGSJoint="L-BFGS(8) x Joint"; }
 TEST(CalculationFacade, EveryStagesGDMRunsLBFGSJointAndAStatedDirectionWins)
 {
