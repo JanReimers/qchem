@@ -182,13 +182,23 @@ std::optional<AxialNumber> AxialNumberOf(const Irrep&);   // empty for the cubic
   4. Selection rules: light polarized along the axis keeps Λ, light polarized across it changes it by 1.
 - **R3 should use the names from the start.**  It is the first run with a whole linear group, so no deck has to change later.  The number itself can come with its step below.
 
+**As built (I3, 2027-01-02).**  R3 did use the names from the start, so clients 1 and 2 were there before this step: the levels of a run with "Dinfh" print as Πu and Σg+, and a deck states `"irrep": "Πu"`.  What was missing was the number:
+the names came from the text "E1u", read back.
+
+- `PointGroupIrreps` now gives each irrep an `AxialNumber`, read from its characters, and `SortingGroup` makes the names and the order of a line from it.
+- **The sign is the mirror's alone.**  The first sketch took the half turn across the axis where there is one.  For a level with u that is the wrong way round: A2u is Σu+.  The mirror that holds the axis is right for g and for u.
+- **No `order` in it.**  Λ is the smallest that fits, and the group knows its n (`TurnsOfALine`).
+- **It is internal, and there is no `AxialNumberOf(const Irrep&)` yet: nobody would call it.**  Client 3, a saved state, is refused for every whole group until R7 (`SymmetryGroupTheory.md` F7); there the label and the place of an irrep already do
+  not depend on n.  Client 4, the selection rules, would be the first caller.
+- **What it does not do**: a linear molecule sorted by D2h or C2v, which is what "impose symmetry" alone takes, still prints B1u.  That is no matter of naming: the half turn cannot tell Λ = 1 from 3, so one block holds Π and Φ.
+
 ## 6. The steps
 
 | | What | Hub change? | Numbers |
 |---|---|---|---|
 | I1 ✅ | The angular factors into qcSymmetry, as they are (built 2027-01-01, end of section 3) | no | none moved |
 | I2 ✅ | `AnalyticSeed` in place of `AoLMultiplet`; the radial function back to qcBasisSet (built 2027-01-01, end of section 2) | no: `AoLMultipletSource` is not a hub | none moved |
-| I3 | The axial number and its clients 1 to 3 | no | none; names of linear molecules |
+| I3 ✅ | The axial number, read from the characters; internal until it has a caller (built 2027-01-02, end of section 5) | no | none move, and no name |
 | I4 | The rename: `Symmetry` to `Irrep`, and today's struct to `IrrepSpaceSpin`, each family's label to its name in section 4 | **yes** | none move |
 | I5 | The Dirac atom as one level, with the exchange of section 3 repaired; `ChannelOf` and `Dimension` in place of `.ms` and the hand-written 2 | maybe | open-shell Dirac atoms can move |
 | I6 | The three bookkeeping questions off the class | maybe | none move |
