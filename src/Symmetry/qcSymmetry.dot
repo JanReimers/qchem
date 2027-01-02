@@ -51,6 +51,7 @@ digraph qcSymmetry {
   "qchem.Symmetry.SymmetricMoves" [URL="\ref SymmetrySymmetricMoves_usage", label="Symmetry.SymmetricMoves", tooltip="qchem.Symmetry.SymmetricMoves"];
   "qchem.Symmetry.SymmetryRelatedAtoms" [URL="\ref SymmetryRelatedAtoms_usage", label="Symmetry.SymmetryRelatedAtoms", tooltip="qchem.Symmetry.SymmetryRelatedAtoms"];
   "qchem.Symmetry.SymmetryRelatedOrbitals" [URL="\ref SymmetryRelatedOrbitals_usage", label="Symmetry.SymmetryRelatedOrbitals", tooltip="qchem.Symmetry.SymmetryRelatedOrbitals"];
+  "qchem.Symmetry.SymmetryRelatedPairs" [URL="\ref SymmetryRelatedPairs_usage", label="Symmetry.SymmetryRelatedPairs", tooltip="qchem.Symmetry.SymmetryRelatedPairs"];
   "qchem.Symmetry.SymmetryRelatedPoints" [URL="\ref SymmetryRelatedPoints_usage", label="Symmetry.SymmetryRelatedPoints", tooltip="qchem.Symmetry.SymmetryRelatedPoints"];
   "qchem.Symmetry.AnalyticSeed" -> "qchem.Symmetry.Molecule.LMultipletRep";
   "qchem.Symmetry.Atom.AngularCoupling" -> "qchem.Symmetry";
@@ -135,10 +136,14 @@ digraph qcSymmetry {
   "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.SymmetricMoves";
   "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.SymmetryRelatedAtoms";
   "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.SymmetryRelatedOrbitals";
+  "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.SymmetryRelatedPairs";
   "qchem.Symmetry.StructureSymmetry" -> "qchem.Symmetry.SymmetryRelatedPoints";
   "qchem.Symmetry.SymmetryRelatedOrbitals" -> "qchem.Symmetry.Irrep";
   "qchem.Symmetry.SymmetryRelatedOrbitals" -> "qchem.Symmetry.Lattice_3D.BlochOperationRep" [style=dashed];
   "qchem.Symmetry.SymmetryRelatedOrbitals" -> "qchem.Symmetry.Lattice_3D.BlochQN" [style=dashed];
   "qchem.Symmetry.SymmetryRelatedOrbitals" -> "qchem.Symmetry.SymOp";
+  "qchem.Symmetry.SymmetryRelatedPairs" -> "qchem.Symmetry.AnalyticSeed";
+  "qchem.Symmetry.SymmetryRelatedPairs" -> "qchem.Symmetry.Lattice_3D.BlochOperationRep" [style=dashed];
+  "qchem.Symmetry.SymmetryRelatedPairs" -> "qchem.Symmetry.SymOp";
   "qchem.Symmetry.SymmetryRelatedPoints" -> "qchem.Symmetry.SymOp";
 }

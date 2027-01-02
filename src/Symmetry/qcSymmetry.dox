@@ -35,6 +35,7 @@ Each name leads to a page that says what the module is for and shows a small pro
 - \ref SymmetryRelatedAtoms_usage "qchem.Symmetry.SymmetryRelatedAtoms": which atom each operation takes each atom to
 - \ref SymmetryRelatedPoints_usage "qchem.Symmetry.SymmetryRelatedPoints": which points of a mesh go into each other, and means over them
 - \ref SymmetryRelatedOrbitals_usage "qchem.Symmetry.SymmetryRelatedOrbitals": which of a crystal's blocks of orbitals go into each other, and with which matrices
+- \ref SymmetryRelatedPairs_usage "qchem.Symmetry.SymmetryRelatedPairs": which products of two functions of a crystal's basis go into each other
 - \ref SymmetrySymmetricMoves_usage "qchem.Symmetry.SymmetricMoves": the moves of the atoms and the cell that keep the symmetry
 - \ref SymmetryGroup_usage "qchem.Symmetry.Group": any group, asked what it contains
 - \ref SymmetrySortingGroup_usage "qchem.Symmetry.Molecule.SortingGroup": the part of a molecule's group that sorts its functions into blocks, and the names of the irreps

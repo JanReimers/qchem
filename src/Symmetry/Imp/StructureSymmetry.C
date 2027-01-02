@@ -69,6 +69,7 @@ public:
     //! No new search: a subgroup moves the atoms as the group does.
     Detected       Subgroup     (const std::vector<size_t>& operations) const override;
     std::shared_ptr<const SymmetryRelatedOrbitals> RelatedOrbitals(const std::vector<SymmetryRelatedOrbitals::Block>& blocks) const override;
+    std::shared_ptr<const SymmetryRelatedPairs> RelatedPairs(const SeedList& functions, const rvec3_t& k, double tol) const override;
     std::string    WhyChanged   (const Representation<double>& functions, const rsmat_t& M, double tol) const override;
 
 protected:
@@ -382,6 +383,12 @@ std::shared_ptr<const SymmetryRelatedOrbitals> StructureSymmetryImp::RelatedOrbi
 {
     RequireCrystal("RelatedOrbitals");
     return std::make_shared<SymmetryRelatedOrbitals>(itsOps, blocks);
+}
+
+std::shared_ptr<const SymmetryRelatedPairs> StructureSymmetryImp::RelatedPairs(const SeedList& functions, const rvec3_t& k, double tol) const
+{
+    RequireCrystal("RelatedPairs");
+    return std::make_shared<SymmetryRelatedPairs>(itsOps, itsA, functions, k, tol);
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------

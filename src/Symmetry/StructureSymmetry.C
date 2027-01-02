@@ -29,6 +29,7 @@ export import qchem.Symmetry.SymmetryRelatedAtoms;
 export import qchem.Symmetry.SymmetricMoves;
 export import qchem.Symmetry.SymmetryRelatedPoints;     // SymmetryRelatedPoints, PointsMissed
 export import qchem.Symmetry.SymmetryRelatedOrbitals;   // SymmetryRelatedOrbitals, OrbitalImageSource
+export import qchem.Symmetry.SymmetryRelatedPairs;      // SymmetryRelatedPairs, SeedList
 export import qchem.Symmetry.StarGroup;                 // StarGroup (MakeStarGroup)
 export import qchem.Symmetry.SpinPairGroup;             // SpinPairGroup (MakeSpinPairGroup)
 export import qchem.Symmetry.Representation;            // Representation (WhyChanged)
@@ -188,6 +189,13 @@ public:
     //!
     //! Throws \c std::logic_error for a molecule.
     virtual std::shared_ptr<const SymmetryRelatedOrbitals> RelatedOrbitals(const std::vector<SymmetryRelatedOrbitals::Block>& blocks) const=0;
+
+    //! \brief The pairs of a crystal's \a functions, those of one cell with those of all cells, sorted into sets that the operations take into each other.
+    //!
+    //! The operations that flip the spin, or take \a k to another point, are not used.  The centres are in bohr, and an image may be \a tol from its function.  Throws
+    //! \c std::invalid_argument for a tolerance that is not positive or that is so close to the error of the centres that only some operations of a group pass, and \c std::logic_error
+    //! for a molecule.
+    virtual std::shared_ptr<const SymmetryRelatedPairs> RelatedPairs(const SeedList& functions, const rvec3_t& k=rvec3_t(0,0,0), double tol=1e-5) const=0;
 
     //! \brief Empty when every operation leaves the matrix \a M over \a functions as it is, to \a tol in each element.  Else which operation does not, and why.
     //!

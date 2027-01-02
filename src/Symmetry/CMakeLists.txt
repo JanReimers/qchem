@@ -15,6 +15,7 @@ target_sources(qcSymmetry PRIVATE
     Imp/SymmetryRelatedAtoms.C   # the mean of one expansion in spherical harmonics per atom
     Imp/SymmetryRelatedPoints.C  # the means over the points a group takes into each other
     Imp/SymmetryRelatedOrbitals.C  # which block of orbitals an operation takes a block to, and its matrix
+    Imp/SymmetryRelatedPairs.C     # the pairs of a crystal's functions in stars, and the matrices over them
     Imp/PointIndex.C   # the nearest point of a set, through a sparse grid of buckets
     Imp/StarGroup.C    # the G-space requests (CountGStars, EvaluateOnGStars)
     Imp/AnalyticSeed.C   # the seed that holds its answers, and the numbering of a list's functions
@@ -69,6 +70,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     PointIndex.C       # the nearest point of a set
     SymmetryRelatedPoints.C  # a mesh's points, sorted into sets, and the means over them
     SymmetryRelatedOrbitals.C  # the same for the blocks of a crystal's orbitals, and the face that gives their matrices
+    SymmetryRelatedPairs.C     # the same for the products of two functions of its basis
     OperationsOf.C           # the list of a group's operations, for one reader (scripts/audit-operations-of)
     StructureSymmetry.C      # a structure's group with its atoms: both faces, and its makers
     StarGroup.C        # StarGroup + StarField: the density star-average (V-SYM-SEQUESTER-OPS, first piece)
