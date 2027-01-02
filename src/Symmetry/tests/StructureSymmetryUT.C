@@ -178,27 +178,105 @@ TEST(StructureSymmetry, EachRulePicksItsOperationsAndTheAtomsFollow)
     EXPECT_EQ(keepSpin->MakeStarGroup()->size(), 4u);
 }
 
-TEST(StructureSymmetry, AStatedSubgroup)
+//! The same atom under other operations lends its rotations.
+TEST(StructureSymmetry, TheOperationsWithTheRotationsOfAnotherGroup)
 {
     const Altermagnet m;
     const auto all=m.Whole();
-    const rmat3_t half=m.ops[2].W, quarter=m.ops[1].W;
-    const auto stated=all->Only({half, kE});
+    auto of=[&](const std::vector<SymOp>& ops) {return StructureSymmetry::Detect(m.A, {14}, {rvec3_t(0,0,0)}, ops, 1e-6).TakeValue();};
+    const auto halfTurns=of({TurnZ(180), TurnZ(0)}), quarterTurns=of({TurnZ(0), TurnZ(90), TurnZ(180), TurnZ(270)});
+    const auto stated=all->WithRotationsOf(*halfTurns);
     ASSERT_TRUE(stated) << stated.Error();
-    EXPECT_EQ(Which(**stated, m.ops), (Numbers{0,2,4,6})) << "with every translation, in the group's order and not in the list's";
+    EXPECT_EQ(Which(**stated, m.ops), (Numbers{0,2,4,6})) << "with every translation, in this group's order and not in the other's";
 
-    const auto flips=all->Only({kE, quarter, half, m.ops[3].W});
+    const auto flips=all->WithRotationsOf(*quarterTurns);
     ASSERT_FALSE(flips) << "the quarter turns flip the spin";
     EXPECT_NE(flips.Error().find("operation #2 is not a spin-preserving operation"), std::string::npos) << flips.Error();
-    const auto mirror=all->SpinPreserving()->Only({kE, half, rmat3_t(1,0,0, 0,-1,0, 0,0,1)});
+    const auto mirror=all->SpinPreserving()->WithRotationsOf(*of({TurnZ(0), {rmat3_t(1,0,0, 0,-1,0, 0,0,1), rvec3_t(0,0,0)}}));
     ASSERT_FALSE(mirror);
-    EXPECT_NE(mirror.Error().find("operation #3 is not an operation of the structure's group"), std::string::npos) << mirror.Error();
+    EXPECT_NE(mirror.Error().find("operation #2 is not an operation of the structure's group"), std::string::npos) << mirror.Error();
+}
 
-    const auto turns=StructureSymmetry::Detect(m.A, {14}, {rvec3_t(0,0,0)}, {TurnZ(0), TurnZ(90), TurnZ(180), TurnZ(270)}, 1e-6);
-    ASSERT_TRUE(turns);
-    EXPECT_FALSE((*turns)->Only({kE, quarter})) << "both are there, and their products are not";
-    EXPECT_EQ((*(*turns)->Only({kE}))->NumOps(), 1u);
-    EXPECT_THROW((void)(*turns)->Only({}), std::invalid_argument);
+namespace
+{
+using Fault=Symmetry::NoSuchSubgroup::Fault;
+//! One atom at the origin has every rotation and reflection of its lattice; along the vectors \a A, in columns.
+Symmetry::StructureSymmetryPtr Bravais(const rmat3_t& A) {return StructureSymmetry::Detect(A, {14}, {rvec3_t(0,0,0)}, 1e-6);}
+const rmat3_t kCube(8,0,0, 0,8,0, 0,0,8);
+void ExpectNone(const Symmetry::StructureSymmetryPtr& s, std::string_view name, const std::optional<rvec3_t>& z, const std::optional<rvec3_t>& x, Fault fault, const std::string& reason)
+{
+    const auto found=s->Named(name, z, x);
+    ASSERT_FALSE(found) << name;
+    EXPECT_TRUE(found.Error().fault==fault) << found.Error().reason;
+    EXPECT_EQ(found.Error().reason, reason);
+}
+}
+
+//! The Cartesian operations of the name on the axes, no more and no fewer, whatever the lattice vectors.
+TEST(StructureSymmetry, ASubgroupByNameOnItsAxes)
+{
+    const rmat3_t fcc(0,4,4, 4,0,4, 4,4,0);
+    for (const rmat3_t& A : {kCube, fcc})
+    {
+        const auto cube=Bravais(A);
+        for (const auto& [name, order] : std::vector<std::pair<std::string,size_t>>{{"C1",1},{"Cs",2},{"Ci",2},{"C2",2},{"C2v",4},{"C2h",4},{"D2",4},{"D2h",8}})
+        {
+            const auto found=cube->Named(name, rvec3_t(0,0,3), rvec3_t(1,1,0));   // of any length
+            ASSERT_TRUE(found) << name << ": " << found.Error().reason;
+            EXPECT_EQ(found->name, name);
+            EXPECT_EQ(found->symmetry->NumOps(), order) << name;
+        }
+        // C2v along x with its second axis along z has the mirrors across y and z, and the half turn about x.
+        const auto c2v=cube->Named("C2v", rvec3_t(1,0,0), rvec3_t(0,0,1));
+        ASSERT_TRUE(c2v) << c2v.Error().reason;
+        for (const rmat3_t& R : {rmat3_t(1,0,0, 0,1,0, 0,0,1), rmat3_t(1,0,0, 0,-1,0, 0,0,-1), rmat3_t(1,0,0, 0,-1,0, 0,0,1), rmat3_t(1,0,0, 0,1,0, 0,0,-1)})
+            EXPECT_TRUE(c2v->symmetry->Contains({Invert(A)*R*A, rvec3_t(0,0,0)}));
+    }
+}
+
+//! An axis that is not stated: z is the third Cartesian one, and x the first across it that suits the lattice.
+TEST(StructureSymmetry, TheAxesOfASubgroupThatAreNotStated)
+{
+    auto axes=[](const rmat3_t& A, const char* name, const std::optional<rvec3_t>& z)
+    {
+        const auto found=Bravais(A)->Named(name, z);
+        EXPECT_TRUE(found);
+        return found ? std::pair(found->z, found->x) : std::pair(rvec3_t(0,0,0), rvec3_t(0,0,0));
+    };
+    using Axes=std::pair<rvec3_t,rvec3_t>;
+    EXPECT_EQ(axes(kCube, "D2h", {}),               Axes({0,0,1}, {1,0,0}));
+    EXPECT_EQ(axes(kCube, "D2h", rvec3_t(1,0,0)),   Axes({1,0,0}, {0,1,0}));
+    EXPECT_EQ(axes(kCube, "D2h", rvec3_t(1,1,0)),   Axes({1,1,0}, {0,0,1})) << "the axes before the diagonals";
+    // The two diagonals of this cell's base are its two-fold axes, and x and y are not.
+    const rmat3_t rhombic(3,3,0, 5,-5,0, 0,0,9), turned(8,2,0, 2,8,0, 0,0,9);
+    EXPECT_EQ(axes(rhombic, "D2h", {}),             Axes({0,0,1}, {1,0,0}));
+    EXPECT_EQ(axes(turned,  "D2h", {}),             Axes({0,0,1}, {1,-1,0}));
+    EXPECT_EQ(axes(kCube,  "C2v", rvec3_t(0,1,-1)), Axes({0,1,-1}, {1,0,0}));
+}
+
+TEST(StructureSymmetry, WhyThereIsNoSuchSubgroup)
+{
+    const auto cube=Bravais(kCube);
+    const rvec3_t none(0,0,0), x(1,0,0), z(0,0,1);
+    ExpectNone(cube, "D2h", none, {},                Fault::Axes, "its axis z is the zero vector");
+    ExpectNone(cube, "D2h", z, none,                 Fault::Axes, "its axis x is the zero vector");
+    ExpectNone(cube, "D2h", z, rvec3_t(1,0,0.01),    Fault::Axes, "its z and x are not perpendicular");
+    EXPECT_TRUE(cube->Named("D2h", z, rvec3_t(1,0,0.0005))) << "nearly is enough: the frame is made exact";
+    ExpectNone(cube, "C2",  rvec3_t(1,2,0), {},      Fault::Lattice, "its operation C2z does not map the lattice onto itself");
+    ExpectNone(cube, "D2h", z, rvec3_t(1,2,0),       Fault::Lattice, "its operation C2y does not map the lattice onto itself");
+    EXPECT_THROW((void)cube->Named("D4h"), std::invalid_argument);
+    EXPECT_THROW((void)StructureSymmetry::Detect({8,1,1}, {{0,0,0.2},{0,1.4,-0.9},{0,-1.4,-0.9}}, 1e-4)->Named("C2v"), std::logic_error) << "a molecule";
+
+    // The atoms have less symmetry than their lattice: a second species above the first takes the inversion away, and not the mirrors along z.
+    const auto polar=StructureSymmetry::Detect(kCube, {22,8}, {rvec3_t(0,0,0), rvec3_t(0,0,0.3)}, 1e-6);
+    EXPECT_TRUE(polar->Named("C2v"));
+    ExpectNone(polar, "Ci", {}, {}, Fault::Atoms, "its operation #2 is not an operation of the structure's group (with any translation)");
+    // With opposite moments on two atoms, the inversion that swaps them flips the spin.
+    const std::vector<rvec3_t> pair{rvec3_t(0,0,0), rvec3_t(0.5,0.25,0)};
+    EXPECT_TRUE(StructureSymmetry::Detect(kCube, {25,25}, pair, 1e-6)->Named("Ci"));
+    const auto opposite=StructureSymmetry::Detect(kCube, {25,25}, pair, 1e-6, {1,-1});
+    EXPECT_TRUE(opposite->Named("Cs"));
+    ExpectNone(opposite, "Ci", {}, {}, Fault::Atoms, "its operation #2 is not a spin-preserving operation of the structure's magnetic group (with any translation)");
 }
 
 //! Whether an operation flips the spin is part of it, for the products and for the question whether the group has it.

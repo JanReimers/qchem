@@ -111,7 +111,7 @@ public:
 
 
     //! This basis's AO LMultiplets in Cartesian-monomial form (delegates to ExtractAoLMultiplets on its own PGData).
-    virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
+    virtual std::vector<GaussianSeed> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
 
     // Gaussian::LatticeSum1E -- forward to the NR_Evaluator base subobject's lattice-sum kernels (it owns the
     // radials/pols/ns and ENUMERATES the offsets internally per LMultiplet pair: there is no cut in R).
@@ -265,7 +265,7 @@ public:
                                               const std::vector<double>& ecut_L, double relFieldSharp=-1.0) const override;
 private:
     std::shared_ptr<const Gaussian::PointCoulombIntegrals> itsPointCoulomb;   //!< null = not provided
-    Gaussian::LatticeSums itsLatticeSums;   //!< the overlap, kinetic and nuclear Bloch matrices, and the bounds behind them
+    Gaussian::LatticeSums itsLatticeSums;   //!< the one-electron and pseudopotential Bloch matrices, and the bounds behind them
 };
 // Use E prefix to avoid name clash with the interface class Fit_IBS
 class EFit_IBS

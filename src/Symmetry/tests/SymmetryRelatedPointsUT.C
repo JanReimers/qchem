@@ -232,8 +232,10 @@ TEST(SymmetryRelatedPoints, SubgroupsOnTheSamePoints)
     ASSERT_EQ(c.ops.size(), 48u);
     auto listed=[&](const std::vector<SymOp>& generators)
     {
-        std::vector<rmat3_t> W; for (const SymOp& op : Group(generators, false)) W.push_back(op.W);
-        return c.symmetry->Only(W).TakeValue();
+        const auto some=Group(generators, false);
+        std::vector<size_t> numbers;
+        for (size_t k=0;k<c.ops.size();k++) if (std::ranges::any_of(some, [&](const SymOp& op) {return Symmetry::SameLinearPart(op.W, c.ops[k].W, 1e-9);})) numbers.push_back(k);
+        return c.symmetry->Subgroup(numbers).TakeValue();
     };
     const SymOp half{{-1,0,0, 0,-1,0, 0,0,1}, {}};
     const std::vector<StructureSymmetryPtr> groups{c.symmetry, c.symmetry->SpinPreserving(), listed({kTurn3d}), listed({half, kInvert}), listed({})};

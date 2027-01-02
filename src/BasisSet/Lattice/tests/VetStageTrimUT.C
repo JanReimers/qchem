@@ -9,7 +9,11 @@
 //    drop in any block -- the ortho path's "shut up and work".
 //  * The cut is the MOST DIFFUSE implicated LMultiplet -- deterministic, unlike a greedy pivot's choice.
 #include "gtest/gtest.h"
+#include <filesystem>
+#include <fstream>
 #include <memory>
+#include <random>
+#include <string>
 #include <vector>
 import qchem.UnitCell;
 import qchem.Lattice_3D;
@@ -107,4 +111,21 @@ TEST(VetStageTrim, CompressedCellTrimsWholeElementMostDiffuseFirstAndLeavesNothi
     EXPECT_EQ(r.mol->GetNumFunctions(), NaBasis(cell)->GetNumFunctions()-removed);
     // And the ortho step now has nothing to drop in ANY k-block.
     EXPECT_EQ(OrthoDrops(lat, r.mol), 0u);
+}
+
+//! A contraction is as diffuse as its SMALLEST exponent: {0.09, 1.2} goes before the single 0.11.
+TEST(VetStageTrim, AContractionIsAsDiffuseAsItsSmallestExponent)
+{
+    const auto file=std::filesystem::temp_directory_path()/("qchem_UT_VetStageTrim_Na_"+std::to_string(std::random_device{}())+".bsd");
+    std::ofstream(file) << "header\n!\nBASIS=\"UT: a contraction beside a single Gaussian\"\n Na   0\n S   2  1.00\n      1.2   0.1\n      0.09   1.0\n S   1  1.00\n      0.11   1.0\n****\n";
+    UnitCell cell=TwoNa(4.0);
+    Lattice_3D lat(cell, ivec3_t(2,2,2));
+    auto make=[&](const LMultipletTrim& t)
+    {
+        return std::shared_ptr<const Real_BS>(BasisSet::Gaussian::FactoryFromFile(file.string(), &cell, BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian, t));
+    };
+    const auto r=BasisSet::Lattice::VetStageTrim(lat, MakeMeshMaker(lat.GetUnitCell()), make, {}, 1e-3);
+    std::filesystem::remove(file);
+    ASSERT_FALSE(r.trim.empty());
+    EXPECT_EQ(r.trim.removed[0].exponents.size(), 2u);
 }

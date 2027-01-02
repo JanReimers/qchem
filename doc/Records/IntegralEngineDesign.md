@@ -391,7 +391,7 @@ But the faces built now must be able to serve solids later.
 - *The 4-centre integrals of a crystal cannot be stored.*  The new method contracts with the density as it goes and returns J or K blocks.  A direct SCF for molecules needs the same
   (V-DIRECT-SCF), so the two should be designed together.  `Quartets(a)`, the stored form, stays for molecules.
 
-**Built so far** (branch `lane-h-lattice-engine`)
+**Built so far** (steps 1 and 2 landed on main as land208 / land209)
 - *Step 1:* one enumeration of lattice images, `ForEachImage` (`Gaussian/Lattice/ImageWalk.C`).
 - *Step 2:* overlap, kinetic and nuclear.  The face is `LatticeOneElectronIntegrals`, whole lists of blocks a call (`ImageList`).  `LatticeSums` (`Gaussian/Lattice/`) picks the images,
   calls the engine in packages, keeps the integrals and sums the phases; `KernelBounds` holds the reaches and the bound on what is left out.  Neither names an engine.  Our engine is the
@@ -404,7 +404,20 @@ But the faces built now must be able to serve solids later.
 
   Fastest of several runs each, on a box that others were using.  Local pseudopotential, separable pseudopotential and +U projectors: no change outside the scatter.
   Package size 2^20 integrals; on 4 threads the time is flat from 2^18 up and 4 times longer at 2^8 (table at `kLatticeIntegralsPerCall`).  Provisional until libcint is behind the face.
-- *Still on the MnD evaluator:* the local pseudopotential, `<a|g>`, `<g|h>`, and every derivative.
+- *Step 3:* the pseudopotential sums.  The face is `LatticePseudopotentialIntegrals`: `GaussianField`, `<a|` field `|b>` with a list of the field's Gaussians for each
+  entry, and `OverlapWith`, `<a|g>`.  `<g|h>` needs no method: g goes in as a list of functions, one contraction for each degree of its polynomial.  `LatticeSums` answers
+  them all, the finite forms (no cell) too.  Our engine computes consecutive entries of one pair of ExponentSets together, so each primitive triple's Hermite table is still
+  built once.  `KernelBounds` now holds the field's images, its screen and the reach of `<a|g>`; the force code reads them there, so energy and force cannot differ.
+
+  | LiCoO₂ PBE+U k222 DZVP, setup | 1 thread, step 2 | step 3 | 4 threads, step 2 | step 3 |
+  |---|---|---|---|---|
+  | local pseudopotential, short part | 26.5 s | 25.4 s | 8.4 s | 7.2 s |
+  | separable pseudopotential | 2.25 s | 0.22 s | 0.63 s | 0.07 s |
+  | +U projectors against the basis | 10.3 s | 0.93 s | 2.9 s | 0.27 s |
+  | +U projectors against each other | 0.76 s | 0.35 s | 0.26 s | 0.12 s |
+
+  Fastest of three runs each.  The projectors gain from one Hermite table per primitive pair for all components, and from keeping each reach instead of searching for it again.
+- *Still on the MnD evaluator:* every lattice derivative (step 4).
 
 **What must be right from step 1**, because changing it later would touch everything:
 1. **A shifted copy is the same list plus an offset.**  Sets, coefficients, S and norms are shared, not copied, and set membership is the same.  Only the centres move.

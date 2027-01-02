@@ -28,7 +28,7 @@ enum class IntegralGroup
 {
     OneElectron, TwoCentre, ThreeCentre, FourCentre, Pseudopotential, PointCoulomb,
     OneElectronGradients, TwoCentreGradients, ThreeCentreGradients, FourCentreGradients, PseudopotentialGradients,
-    LatticeOneElectron
+    LatticeOneElectron, LatticePseudopotential
 };
 //! As a report or a refusal names it: "one-electron", "two-centre Coulomb", ...
 std::string GroupName(IntegralGroup group);
@@ -139,6 +139,30 @@ public:
     virtual std::vector<double> Nuclear(const FunctionList& a, const FunctionList& b, const ImageList& which, const Structure* nuclei) const = 0;
 };
 
+//! \brief Which Gaussians of a field each entry of an image list needs.  Entries that need the same ones share a list.
+struct FieldLists
+{
+    std::vector<unsigned> of;         //!< the list of entry e, for each entry
+    std::vector<size_t>   first{0};   //!< where each list begins in \a gaussians; one past the end last
+    std::vector<unsigned> gaussians;
+
+    //! Adds a list and returns its number.
+    unsigned Add(const std::vector<unsigned>& list) {gaussians.append_range(list); first.push_back(gaussians.size()); return unsigned(first.size()-2);}
+    std::span<const unsigned> List(unsigned l) const [[clang::lifetimebound]] {return std::span(gaussians).subspan(first[l], first[l+1]-first[l]);}
+};
+//! \brief What a pseudopotential in closed form needs in a crystal: \c PseudopotentialIntegrals with functions moved to the images.  The Gaussians are taken
+//! as they stand, without a norm: the caller has put their images in place.  Results as in \c LatticeOneElectronIntegrals.
+class LatticePseudopotentialIntegrals : public virtual IntegralEngine
+{
+public:
+    static constexpr IntegralGroup Group=IntegralGroup::LatticePseudopotential;
+    //! \f$\langle a|\sum_kg_k|b(\cdot-\mathbf R)\rangle\f$, k running over the entry's list in \a fields.
+    virtual std::vector<double> GaussianField(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<Math::CartGaussian>& g,
+                                              const FieldLists& fields) const = 0;
+    //! \f$\langle a|g_k(\cdot-\mathbf R)\rangle\f$: an entry's b is the number k, and its block is one column.
+    virtual std::vector<double> OverlapWith(const FunctionList& a, const std::vector<Math::CartGaussian>& g, const ImageList& which) const = 0;
+};
+
 //! \name THE DERIVATIVES with respect to the sites of a structure, one face beside each group of integrals.
 //! Each method takes the weights of its integrals and returns, for each site, \f$\sum w\,\partial(\text{integral})/\partial\mathbf R\f$, every centre
 //! on the site moving.  A weight matrix is summed over both triangles.  THROW when a function sits on no site or a size does not fit.
@@ -196,6 +220,13 @@ struct FitIntegrals
     std::shared_ptr<const TwoCentreGradients>   twoCentreGradients;
 };
 
+//! \brief THE INTEGRALS THE LATTICE SUMS USE, one handle for each group; null = not provided.
+struct LatticeIntegrals
+{
+    std::shared_ptr<const LatticeOneElectronIntegrals>     oneElectron;
+    std::shared_ptr<const LatticePseudopotentialIntegrals> pseudopotential;
+};
+
 //! \brief THE INTEGRALS OF A BASIS SET, one typed handle for each group; null = not provided.
 //!
 //! A factory fills it once.  Handles may point to one engine or to several, and no client can tell.  CLIENTS: the factories and the basis sets, which hand
@@ -213,9 +244,11 @@ struct IntegralHandles
     std::shared_ptr<const ThreeCentreGradients>     threeCentreGradients;
     std::shared_ptr<const FourCentreGradients>      fourCentreGradients;
     std::shared_ptr<const PseudopotentialGradients> pseudopotentialGradients;
-    std::shared_ptr<const LatticeOneElectronIntegrals> latticeOneElectron;
+    std::shared_ptr<const LatticeOneElectronIntegrals>     latticeOneElectron;
+    std::shared_ptr<const LatticePseudopotentialIntegrals> latticePseudopotential;
 
     FitIntegrals ForFit() const {return {oneElectron, twoCentre, twoCentreGradients};}
+    LatticeIntegrals ForLattice() const {return {latticeOneElectron, latticePseudopotential};}
     //! The highest l of a Coulomb fit function: the lower of the two-centre and the three-centre limit.  THROWS when either group is missing.
     int MaxCoulombFitL() const;
     //! Take the handle of \a group from \a from, null if it has none there.  This is how a mixed record is made.
@@ -232,7 +265,7 @@ template <std::derived_from<IntegralEngine> E> IntegralHandles HandlesOf(const s
     auto fill=[&engine]<class Face>(std::shared_ptr<const Face>& handle) {if constexpr (std::derived_from<E,Face>) handle=engine;};
     fill(h.oneElectron);          fill(h.twoCentre);          fill(h.threeCentre);          fill(h.fourCentre);          fill(h.pseudopotential);
     fill(h.oneElectronGradients); fill(h.twoCentreGradients); fill(h.threeCentreGradients); fill(h.fourCentreGradients); fill(h.pseudopotentialGradients);
-    fill(h.pointCoulomb);         fill(h.latticeOneElectron);
+    fill(h.pointCoulomb);         fill(h.latticeOneElectron);   fill(h.latticePseudopotential);
     return h;
 }
 

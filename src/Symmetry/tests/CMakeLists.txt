@@ -9,6 +9,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    IrrepColumnsUT.C         # up from a block and down again, with several partners
    IrrepBlocksUT.C          # functions sorted into partners and blocks, of molecules and of a crystal
    PointGroupIrrepsUT.C     # the irreps of 40 groups by name
+   AnalyticSeedUT.C         # the functions of a basis as the symmetry sees them: the numbering, and the refusals
    SortingGroupUT.C         # the group that sorts a molecule's functions, its axes, its refusals and its blocks
    OperationOnFunctionsUT.C   # a representation matrix against the functions it moves, of a molecule and of a crystal
    L_SpaceGroup.C

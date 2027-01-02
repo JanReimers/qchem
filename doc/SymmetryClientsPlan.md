@@ -4,7 +4,7 @@ LIVE (lane B, 2026-12-29) for the cases still open; decided case by case with th
 
 **Built**: cases 1 to 5 and 9; steps 1 and 2 of the design below (one object that holds the operations, and its subgroups); landings 3a and 3b of step 3, the mesh; two rounds of clean-ups; the four designs at the end (R1 and R2 among them).
 
-**Open**: cases 12, 14 and 15, landing 3c, and one clean-up; see [What is left](#what-is-left-2027-01-01).  Their row is V-SYM-SEQUESTER-OPS in `OOD-SOLID-Cleanup.md`.  The whole point group in a molecule's run goes on in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (B4; R3's design is part F).
+**Open**: case 12, landing 3c, and one clean-up; see [What is left](#what-is-left-2027-01-01).  Their row is V-SYM-SEQUESTER-OPS in `OOD-SOLID-Cleanup.md`.  The whole point group in a molecule's run goes on in [SymmetryGroupTheory.md](SymmetryGroupTheory.md) (B4; R3's design is part F).
 This file retires to `doc/Records/` when the last case is decided.
 
 **The user's direction** (2026-12-29): *"I suspect we are exposing much more that we need to.  Part of the problem is that we expose SymOps to the client code ... For every client that asks for the SymOps we
@@ -72,7 +72,7 @@ since.  Outside qcSymmetry, production code takes the list of operations out of 
 | 7, 14 | nobody: built 2027-01-01, `SymmetryRelatedOrbitals` (below) | - | done |
 | - | nobody: `SymmetryDefects` and `MagneticSymmetryDefects` are deleted | - | done |
 | 12 | `MakeStreamFold` in the Gaussian evaluator: about 90 lines find, for each operation, which function goes to which, with which sign and into which cell | This is the same question that a seed answers.  After step I2 of [IrrepDesign.md](IrrepDesign.md) qcSymmetry can give the list "function i goes to j, sign, cell" for any basis of seeds, and the evaluator keeps only its fold of the pairs.  Then `directDensity` goes | third, after I2 |
-| 16 | `SolidSetup`, `ResolveStatedSubgroup`: a deck may state a subgroup of a crystal by name and axes ("D2h").  The setup builds its rotations, turns them to the lattice vectors, checks that they fit the lattice and picks an unstated x axis, all with the matrices in hand.  Found 2027-01-01 by a fresh search; the survey had missed it | the group picks its own subgroup by name and axes, or says which operation it lacks; the setup keeps the wording of its refusals | open, the user decides |
+| 16 | nobody: built 2027-01-01, `StructureSymmetry::Named` (below) | - | done |
 | 3c | the mesh's own folded weights | as designed in step 3 | last |
 
 ## Case 15, built: `ListedOperations`
@@ -97,12 +97,26 @@ User: *"All I wanted to was to get a snapshot of AI diagram after the SymOp work
 
 ![qcSymmetry before the Irrep work: abstractness against instability](diagrams/qcSymmetry_before_Irrep_main_sequence.svg)
 
-Drawn after cases 7, 14 and 15 and without step I1, which is on a branch of its own.  This file stays as it is; `qcSymmetry_main_sequence.svg` is the one that is redrawn.  Cases 12, 16 and 3c are still to come: 12 will take nothing off the chart,
+Drawn after cases 7, 14 and 15 and without step I1, which is on a branch of its own.  This file stays as it is; `qcSymmetry_main_sequence.svg` is the one that is redrawn.  Cases 12, 16 and 3c were still to come (16 is built since, and added no class): 12 will take nothing off the chart,
 3c may take `PointIndex` off it.  52 classes; the chart before was of 2026-12-31, when `StructureSymmetry` took over the searches.
 
 - **New since then**: `IrrepColumns` (5, 0), `IrrepBlocks` (4, 1) and `SortingGroup` (10, 4), the blocks of a molecule (R1 to R3); `ListedOperations` (1, 2), the CIF file; `SymmetryRelatedOrbitals` (3, 2) with its face `OrbitalImageSource` (3, 0), the response.
 - **`StructureSymmetry` (29, 10)**, from (26, 7): each question it learns to answer adds a class that it makes.  It is a pure face, so it stays near the line.
 - **The labels are what is left**: `Symmetry` (164, 0) at A = 0.5, `Irrep` (91, 1), `SphericalSpinor` and the two classes named `Irrep`.  That is the subject of [IrrepDesign.md](IrrepDesign.md).
+
+## Case 16, built: a subgroup by name
+
+A deck may state a subgroup of a crystal: `"subgroup": "D2h"`, with its axes if the Cartesian ones are not meant.  The setup built the eight rotations, turned them to the lattice vectors, looked for a second axis and compared matrices.
+Then a list of matrices went through the setup, the basis parameters and the imposition.
+
+- **`StructureSymmetry::Named(name, z, x)`** does all of it, and gives the subgroup with the axes it chose, or the reason why there is none.  The reason has one of three kinds: the axes, the lattice, the atoms.  The setup turns it into its
+  refusal, and the words are the ones it had.
+- **`WithRotationsOf(group)`** replaces `Only(matrices)`: after a step of the geometry, the same rotations in the new structure.  The setup, `GPWParams` and `ImpositionOptions` hold one `NamedSubgroup` in place of matrices and a name.
+- **Deleted with it**: `WhyNotSubgroupOf`.  `OperationsOnAxes` is now asked by qcSymmetry alone, its tests and a sample.
+- **Two changes that can be seen.**  An axis that is the zero vector is refused; it was taken for an axis that is not stated.  The report counts the operations that are kept: in a cell of two primitive ones each rotation counts twice, as in the
+  number of the whole group beside it.
+- **Checked**: nine names on 54 pairs of axes in seven cells, two of them with opposite moments, old code against new: 2631 refusals with the same text, 771 subgroups with the same axes and the same operations.  Only the count
+  differs, in the one cell of two primitive ones.  The silicon box with D2h gives the energy and the iteration counts that it gave.
 
 ## Cases 7 and 14, built: `SymmetryRelatedOrbitals`
 
@@ -835,7 +849,7 @@ public:
     rvec3_t                     AxisZ()    const;
     rvec3_t                     AxisX()    const;
     const StructureSymmetryPtr& Symmetry() const;   // its operations, encapsulated: the mesh, and "does it still hold after this step?"
-    IrrepBlocks<double>         Sort(const std::vector<AoLMultiplet>&) const;
+    IrrepBlocks<double>         Sort(const SeedList&) const;
 };
 
 //! Functions sorted by irrep: for each irrep, one matrix of columns per partner.  It knows no molecule and no group table.

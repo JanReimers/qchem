@@ -227,7 +227,9 @@ TEST(StatedSymmetry, ACellAdmitsASubgroupOfItsGroupAndRefusesTheRest)
     o.subgroup=RunOptions::StatedSubgroup{"D2h"};
     const auto ok=SolidSetup::Admit(lat, b.basis, o);
     ASSERT_TRUE(ok) << ok.Error().reason;
-    EXPECT_EQ((*ok)->subgroupW.size(), 8u) << "D2h's 8 ops, as fractional W";
+    ASSERT_TRUE((*ok)->subgroup);
+    EXPECT_EQ((*ok)->subgroup->symmetry->NumOps(), 8u);
+    EXPECT_EQ((*ok)->KeptSymmetry(lat)->NumOps(), 8u) << "what a geometry step must keep";
     EXPECT_TRUE((*ok)->imposed) << "a stated subgroup imposes";
     o.subgroup=RunOptions::StatedSubgroup{"D2h", rvec3_t(1,1,0), rvec3_t(1,-1,0)};
     EXPECT_TRUE(SolidSetup::Admit(lat, b.basis, o)) << "the face-diagonal D2h is a subgroup of the cube's Oh too";

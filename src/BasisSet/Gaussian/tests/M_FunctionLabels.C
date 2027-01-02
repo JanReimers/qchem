@@ -9,12 +9,11 @@ using namespace qchem;
 // One rule names a function, whichever kind of set it is in: the d function z2 was "Y2" here and "z2" in the +U table.
 TEST(FunctionLabels, AFunctionIsNamedForWhatItIs)
 {
-    using Symmetry::Molecule::AoLMultiplet;
     using Symmetry::Molecule::CartesianRepFactory;
     using Symmetry::Molecule::SphericalRepFactory;
     auto at=[](size_t offset, Symmetry::Molecule::lrep_t rep)
     {
-        return AoLMultiplet{.lMultipletType=0, .center={0,0,1}, .norm=rvec_t(rep->nComponents(),1.0), .offset=offset, .rep=rep, .exponents={0.5}, .coefficients={1.0}};
+        return BasisSet::GaussianSeed({0,0,1}, Symmetry::SeedKind{0}, rep, rvec_t(rep->nComponents(),1.0), offset, {0.5}, {1.0});
     };
     const auto labels=BasisSet::LabelsFromAoLMultiplets({at(0,SphericalRepFactory(0)), at(1,CartesianRepFactory({{1,0,0},{0,1,0},{0,0,1}})), at(4,SphericalRepFactory(2)),
                                                          at(9,CartesianRepFactory({{2,0,0},{1,1,0},{1,0,1},{0,2,0},{0,1,1},{0,0,2}}))});

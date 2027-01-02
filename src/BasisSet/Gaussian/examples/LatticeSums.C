@@ -13,8 +13,8 @@ int main()
     const double a = 0.25, norm = std::pow(2*a/std::numbers::pi, 0.75);
     const FunctionList functions({{{0,0,0}, {a}, {norm}, 0, {{0,0,0}}, {}, {1.0}}, {{4,4,4}, {a}, {norm}, 0, {{0,0,0}}, {}, {1.0}}});
 
-    // The engine is the caller's choice; the sums only know the group of integrals they need.
-    LatticeSums sums(functions, MakeMnD_Engine().latticeOneElectron);
+    // The engine is the caller's choice; the sums only know the groups of integrals they need.
+    LatticeSums sums(functions, MakeMnD_Engine().ForLattice());
     sums.BindScreen(1e-12);   // an image is left out when its integral is below this
 
     auto phase = [](double kx) {return [kx](const ivec3_t& n) {return std::polar(1.0, 2*std::numbers::pi*kx*n.x);};};   // k along x, in fractions

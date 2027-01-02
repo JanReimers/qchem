@@ -286,7 +286,7 @@ struct PrimitivePairClass
 //! \brief The DISTINCT primitive pairs of \a mol's one orbital block, as the pair router seats them (lane H 2026-12-22, for policy
 //! PairRoutingNearNull's per-pair check): over every pair of its atom-centred LMultiplets (any two centres, the level does not read the
 //! distance), every primitive exponent pair, deduplicated on (p, L).  Read through the block's \c AoLMultipletSource face; THROWS if the
-//! block has none or carries no exponents (not Gaussian), or \a mol has more than one orbital block.
+//! block has none, or \a mol has more than one orbital block.
 std::vector<PrimitivePairClass> PrimitivePairSpectrum(const Real_BS& mol);
 
 //! One diagnostic line for any stored grid: FFT divisions, Ecut, nG and the spectral extent |G|min / |G|max (also printed by the fit

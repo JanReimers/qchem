@@ -49,7 +49,7 @@ import qchem.BasisSet.FoldReport;                                  // EmitFold: 
 import qchem.Timing;      // the timing ledger
 import qchem.LatticePoints;   // LatticePointsInSphere (the image counts of the lattice-sum report)
 import qchem.BasisSet.Gaussian.Lattice.ImageWalk;                  // ForEachImage
-import qchem.BasisSet.Gaussian.Lattice.KernelBounds;               // AxisBound, ReachOf; the energy series' reaches, for its pullback
+import qchem.BasisSet.Gaussian.Lattice.KernelBounds;               // the energy sums' images and screens, for their pullbacks
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD;   // RNLM: PointCoulombPass's per-worker scratch (same family; never re-exported)
 
@@ -132,7 +132,7 @@ public:
             throw std::runtime_error("NR_Evaluator::BindTolerances: tolerances changed after this basis computed collocation work "
                                      "(old: "+itsPGTol.Describe()+" ; new: "+t.Describe()+") -- one molecular basis cannot serve two tolerance settings");
         itsPGTol=t; itsRouteReach=ReachPerExponent(itsPGTol);
-        itsBoxTasks.clear(); itsBoxTaskOrder.clear(); itsSetPairGroups={}; itsCP2KRadii={}; itsIntegrateMemos.clear(); itsFieldHistory.clear(); itsSeries.clear();
+        itsBoxTasks.clear(); itsBoxTaskOrder.clear(); itsSetPairGroups={}; itsCP2KRadii={}; itsIntegrateMemos.clear(); itsFieldHistory.clear();
     }
     //! \brief ⛔ THE TOLERANCE POLICY IS NOT DECIDED HERE ANY MORE (doc/OldPlans/ScreeningPlan.md, 2026-09-04).
     //!
@@ -177,65 +177,6 @@ public:
     //! The Bloch phase of an integer cell offset (== Gaussian::LatticeSum1E::cellphase_t -- the same
     //! std::function type; the k-CONVENTION stays with the lattice-side caller, Gamma = the constant 1).
     using cellphase_t = std::function<dcmplx(const ivec3_t& n)>;
-    // The series is summed to eps INTERNALLY per LMultiplet pair (ForImageOffsets -- the SAME exact-threshold
-    // magnitude screen the collocation kernels use): THERE IS NO CUT in r SPACE (doc/Pins.md pin 1).  The caller supplies only the phase oracle + the cell; no radius or translation list exists.
-    // Hermitian: fill the upper triangle (the (i,j) Bloch element); the (i,i) enumeration is inversion-
-    // symmetric so the diagonal is real (projected explicitly against roundoff).
-    // THE PER-k ROUTE: the definition, kept as the reference the R-resolved route is gated against (UTGaussian_BS
-    // LatticeSeries.*).  Production phases the cached series below instead.
-    template <class Kernel, class Images> chmat_t LatticeSumPerK(const cellphase_t& phase, const UnitCell& A, Kernel K, Images images) const
-    {
-        chmat_t S(size());
-        const bool trace=(qchem::Diagnostics::Enabled("rss_trace"));
-        // GEOMETRY-CACHE BOUND (the full-SR OOM, doc/GPWPlan.md): AtCenter mints a fresh clone per (pair, offset) -- a diffuse basis'
-        // ~2k images/pair -- so each image term looks up in a SCRATCH PrimitiveStore that dies with the term (S5; it replaces the
-        // size-0 GeometryCacheBudget): resident is one term's entries, and the parent's store never sees an image's serial.
-        for (auto i:indices())
-        {
-            for (auto j:indices(i))
-            {
-                const rvec3_t cj=radials[j]->GetCenter();
-                dcmplx s(0.0);
-                images(i,j,A,[&](const ivec3_t& n, const rvec3_t& Roff)
-                                { const PrimitiveStore scratch; s += phase(n) * K(i, j, radials[j]->AtCenter(cj+Roff), scratch); });
-                s *= ns[i]*ns[j];
-                S(i,j) = (i==j) ? dcmplx(std::real(s),0.0) : s;   // Hermitian diagonal real; (j,i) auto-set to conj
-            }
-            if (trace)
-            {
-                std::ifstream f("/proc/self/statm"); size_t vm=0, rs=0; f>>vm>>rs;
-                std::cerr<<"[rss row] i="<<i<<" rss="<<(rs*4096/1048576)<<" MB"<<std::endl;
-            }
-        }
-        return S;
-    }
-    // ---- THE R-RESOLVED ROUTE (short-PP lever 2, lane A 2026-11-07; OpenWork §4) ---------------------------------------------
-    // The kernel K_ij(n) = <chi_i|O|chi_j(.-R_n)> does not depend on k: only the phase does.  The per-k route recomputed it for every
-    // k block (the q3 aug Li pilot: 72 IBZ blocks x 6 s for the short PP alone).  So the series {(n, K_ij(n))} is built ONCE per
-    // (operator, cell, structure) -- a pure function of fixed inputs, cached for the life of the basis (CLAUDE.md lazy rule) -- and
-    // each k only sums phase(n) K_ij(n).  Phase() repeats LatticeSumPerK's arithmetic term for term (the same enumeration order,
-    // s += phase(n)*K, then s *= ns_i ns_j), so the two routes agree BIT FOR BIT.  Memory: one (n, K) per screened (pair, offset).
-    struct LatticeSeries
-    {
-        struct Term { ivec3_t n; double K; };
-        std::vector<size_t> start;   //!< per (i, j in indices(i)) pair, in LatticeSumPerK's order: its first term; one past the end last
-        std::vector<Term>   terms;
-    };
-    chmat_t Phase(const LatticeSeries& S, const cellphase_t& phase) const
-    {
-        chmat_t M(size());
-        size_t p=0;
-        for (auto i:indices())
-            for (auto j:indices(i))
-            {
-                dcmplx s(0.0);
-                for (size_t t=S.start[p]; t<S.start[p+1]; ++t) s += phase(S.terms[t].n) * S.terms[t].K;
-                s *= ns[i]*ns[j];
-                M(i,j) = (i==j) ? dcmplx(std::real(s),0.0) : s;
-                ++p;
-            }
-        return M;
-    }
     //! \brief One LMultiplet pair's PAIR WEIGHTS, filled once per image as an image-sum trace asks for them (each pair's offsets repeat across
     //! its LMultiplet pair, so a fill serves them all).  For one call; holds \a w by reference.
     class ChunkWeights
@@ -254,343 +195,7 @@ public:
         size_t itsI0=0, itsNi=0, itsJ0=0, itsNj=0;
         std::unordered_map<long long, std::vector<double>> itsTables;   //!< keyed by the image's packed integer offset (OffKey)
     };
-    // The memo key is CONTENT, never a pointer: the cell's three lattice vectors, the sites (Z, R), and for a local operator the
-    // Gaussian each site's Z maps to.  (screenEps is bound once per basis; BindTolerances drops the memo.)
-    static std::string KeyOf(double x) {return std::format("{:.17g},",x);}
-    static std::string CellKey(const UnitCell& A)
-    {
-        std::string k="cell=";
-        for (const rvec3_t& e : {rvec3_t(1,0,0),rvec3_t(0,1,0),rvec3_t(0,0,1)})
-        {   const rvec3_t a=A.ToCartesian(e); k+=KeyOf(a.x)+KeyOf(a.y)+KeyOf(a.z); }
-        return k;
-    }
-    static std::string SitesKey(const Structure* cl)
-    {
-        std::string k="|sites=";
-        for (const Site& a : cl->Sites()) k+=std::to_string(a.Z)+":"+KeyOf(a.R.x)+KeyOf(a.R.y)+KeyOf(a.R.z);
-        return k;
-    }
-    //! \a make builds the series on a miss only (a hit costs no operator or image setup).
-    template <class Make> const LatticeSeries& GetLatticeSeries(const std::string& key, Make make) const
-    {
-        std::lock_guard<std::mutex> lock(itsSeriesLock.m);   // concurrent k blocks wait for the one build they all need
-        auto it=itsSeries.find(key);
-        if (it==itsSeries.end()) it=itsSeries.emplace(key, std::make_shared<const LatticeSeries>(make())).first;
-        return *it->second;
-    }
-
-    // The image list of the local-Gaussian series: the pair prefactor's (ForImageOffsets).  Its double sum (pair images x operator images) leaves
-    // ~1e3 screenEps per element under ANY per-term screen (OpenWork row, lane B 2026-11-10).
-    auto PairImages() const {return [this](size_t i,size_t j,const UnitCell& A,const auto& cb){ForImageOffsets(i,j,A,cb);};}
-
-    // The 3-centre kernel of the periodic local Gaussian operator (the screen is described in MakeLocalGaussian).  Holds \a ops by
-    // reference: the series it feeds is built before the caller's ops go out of scope.
-    template <class OpTerms> auto LocalGaussianKernel(const OpTerms& ops) const   // OpTerms = std::vector<OpTerm> (declared below)
-    {
-        const double lne=-std::log(kScreenEps());
-        return [this,&ops,lne](size_t i,size_t j,const GaussianRF& cj,const PrimitiveStore& ps)
-        {
-            const rvec3_t Ri=radials[i]->GetCenter(), Rj=cj.GetCenter();   // chi_i home, chi_j imaged
-            const double ai=MinExponent(i), aj=MinExponent(j);            // AtCenter preserves exponents
-            const rvec3_t AB=Ri-Rj; const double AB2=AB*AB;
-            double s=0.0;
-            for (const auto& ot : ops)
-            {
-                const rvec3_t Rc=ot.gr->GetCenter();
-                const double c=ot.gr->GetExponents()[0];                  // op is uncontracted (single g.alpha)
-                const rvec3_t AC=Ri-Rc, BC=Rj-Rc;
-                if ((ai*aj*AB2 + ai*c*(AC*AC) + aj*c*(BC*BC))/(ai+aj+c) > lne) continue;  // prefactor < eps: skip
-                s += ot.c * ot.gr->Overlap3C(ps, *radials[i], cj, pols[i], pols[j], ot.pol);
-            }
-            return s;
-        };
-    }
-    // Gaussian::LatticeSum1E: the analytic 3-centre (Overlap3C) MATRIX of a per-atom LOCAL Gaussian operator --
-    // <chi_i^k | Sum_a g_a | chi_j^k>, the local pseudopotential's short-range assembly (doc/GPWPlan.md 0e-PP).
-    // Each atom's operator g_a = opForZ(Z_a) sits in the OPERATOR (C) slot of Overlap3C, between chi_i and the
-    // lattice-imaged chi_j; a compact operator's image atoms are negligible so only home-cell atoms are placed.
-    // The LatticeSum's chi_i-chi_j magnitude screen suffices: a screened-in pair whose product is disjoint from
-    // g_a gives Overlap3C ~ 0 (the integrand needs all three overlapping), and a screened-OUT pair (chi_i,chi_j
-    // disjoint) has product ~ 0 everywhere, so no significant 3-centre term is dropped.
-    chmat_t MakeLocalGaussian(const cellphase_t& phase, const UnitCell& A, const Structure* cl,
-                              const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
-    {
-        // 3-CENTRE MAGNITUDE SCREEN (the localized-PP anchor).  The chi_i-chi_j pair screen (ForImageOffsets)
-        // enumerates every image a DIFFUSE pair reaches -- but the local PP g is LOCALIZED at its atom, so a
-        // (chi_i, chi_j image) product disjoint from g contributes ~0.  Screen each op by the EXACT 3-Gaussian
-        // leading magnitude exp(-(ab|AB|^2 + ac|AC|^2 + bc|BC|^2)/(a+b+c)) (M&D's Eabc), using each radial's
-        // MOST DIFFUSE primitive (a=MinExponent -> largest reach -> conservative: drops only sub-eps terms), and
-        // SKIP the expensive Overlap3C when it is below eps.  This is the 3-centre analogue of the pair reach
-        // sqrt(-ln eps (1/a_i+1/a_j)): a diffuse orbital no longer forces a huge operator sum, because g anchors
-        // the product to its atom.  (3-centre kernel in each image term's scratch store: each surviving triple's Hermite3 block is
-        // built, used, and dropped with the term -- O(1) resident.)
-        std::string key="G|"+CellKey(A)+SitesKey(cl)+"|op=";
-        for (const Site& a : cl->Sites())
-        {
-            const auto g=opForZ(a.Z); key+=std::to_string(a.Z)+":"+KeyOf(g.alpha);
-            for (const auto& t : g.terms) key+=std::to_string(t.p.n)+std::to_string(t.p.l)+std::to_string(t.p.m)+"*"+KeyOf(t.c);
-        }
-        return Phase(GetLatticeSeries(key, [&]
-        {
-            const std::vector<OpTerm> ops=BuildOpTerms(cl,opForZ,&A);   // periodic: operator over its screened images
-            return MakeLocalGaussianSeries(A, ops);
-        }), phase);
-    }
-    //! \brief THE LOCAL-GAUSSIAN SERIES, BLOCKED BY EXPONENTSET PAIR (lane S 2026-12-07, OpenWork §4 "local-PP SHORT"): the series
-    //! \c LocalGaussianKernel(ops) gives over \c PairImages(), one (n, K) per function pair and image, from ONE
-    //! \c GaussianRF::Overlap3CSetBlock per (ExponentSet pair, image, operator image) instead of one \c Overlap3C per (function pair, image,
-    //! operator monomial).  Measured on LiCoO2 DZVP-MOLOPT-SR before: the per-function kernel spent 38% building Hermite3 and 10.5% in the
-    //! Cache3 map lookup, the same block for every component pair of a contraction pair and every monomial of the operator.  The image list
-    //! is the per-function one (\c ForImageOffsets reads only the radials' exponents and centres, which an ExponentSet shares), and the
-    //! 3-centre screen is the kernel's (each set's most diffuse exponent).  Equal to the per-function series to summation-order roundoff
-    //! (\c M_PrimitiveLevels gate; the per-k route keeps the per-function kernel as the reference).
-    template <class OpTerms> LatticeSeries MakeLocalGaussianSeries(const UnitCell& A, const OpTerms& ops) const   // OpTerms = std::vector<OpTerm> (declared below)
-    {
-        const double lne=-std::log(kScreenEps());
-        const std::vector<LMultiplet>& sh=LMultiplets();
-        const std::vector<std::vector<size_t>>& X=ExponentSets();
-        const size_t n=size();
-        // the canonical pair index of LatticeSumPerK's (i, j >= i) order
-        std::vector<size_t> rowStart(n,0);
-        for (size_t i=1;i<n;i++) rowStart[i]=rowStart[i-1]+(n-(i-1));
-        auto pairIndex=[&](size_t i, size_t j){ return rowStart[i]+(j-i); };
-        std::vector<std::vector<LatticeSeries::Term>> perPair(n*(n+1)/2);
-        // the operator images, each a run of consecutive terms on one radial
-        struct OpGroup { const GaussianRF* gr; std::vector<Polarization> p; std::vector<double> w; };
-        std::vector<OpGroup> og;
-        for (const auto& ot : ops)
-        {
-            if (og.empty() || og.back().gr!=ot.gr.get()) og.push_back({ot.gr.get(),{},{}});
-            og.back().p.push_back(ot.pol); og.back().w.push_back(ot.c);
-        }
-        struct SetSlot { std::vector<const GaussianRF*> r; std::vector<const Polarization*> p; std::vector<size_t> n, f0; size_t N=0, fMin=0, fMax=0; };
-        auto slot=[&](size_t x)
-        {
-            SetSlot S;
-            for (size_t s : X[x])
-            {
-                S.r.push_back(radials[sh[s].begin]); S.p.push_back(&pols[sh[s].begin]);
-                S.n.push_back(sh[s].end-sh[s].begin); S.f0.push_back(sh[s].begin); S.N+=S.n.back();
-            }
-            S.fMin=sh[X[x].front()].begin; S.fMax=sh[X[x].back()].end-1;
-            return S;
-        };
-        const bool census=CollocateCensusOn();
-        std::atomic<size_t> visits{0}, builds{0}, triples{0};   // census (diagnostic): (set pair, image, operator image) visits, Hermite3 builds, primitive triples
-        std::vector<SetSlot> slots; slots.reserve(X.size());
-        for (size_t x=0;x<X.size();x++) slots.push_back(slot(x));
-        // Every ORDERED set pair that holds a function pair j >= i (i in xa, j in xb); the scatter keeps exactly those, so each series
-        // term is the per-function kernel's own (pair, image, operator images).  Sets that are contiguous function ranges in order (every
-        // MOLOPT and segmented file) visit each set pair once; interleaved ones (a site's s and p on shared exponents with another set
-        // between them) are visited in both orders, each keeping its own half.
-        // THREADED over the ordered set pairs (lane S 2026-12-19, OpenWork §4 G9 census: the first build was 34 s serial on LiCoO2 k222 DZVP).
-        // A function pair (i, j) has exactly ONE ordered set pair (i's set, j's set), so each set pair writes only its own pairs' term lists,
-        // in image order: the serial series, bit for bit, at any thread count.
-        const size_t nX=X.size();
-        RunBins(nX*nX, [&](size_t xab)
-            {
-                const size_t xa=xab/nX, xb=xab%nX;
-                const SetSlot &Sa=slots[xa], &Sb=slots[xb];
-                if (Sb.fMax<Sa.fMin) return;   // no j >= i in this orientation
-                std::vector<double> blk;
-                const size_t i0=Sa.f0[0], j0=Sb.f0[0];
-                const GaussianRF& ra=*radials[i0];
-                const rvec3_t Ri=ra.GetCenter(), cj=radials[j0]->GetCenter();
-                const double ai=MinExponent(i0), aj=MinExponent(j0);
-                blk.assign(Sa.N*Sb.N, 0.0);
-                ForImageOffsets(i0,j0,A,[&](const ivec3_t& nimg, const rvec3_t& Roff)
-                {
-                    const rvec3_t Rj=cj+Roff;
-                    std::vector<GaussianRF> imaged; imaged.reserve(Sb.r.size());
-                    std::vector<const GaussianRF*> rb;
-                    for (const GaussianRF* r : Sb.r) imaged.push_back(r->AtCenter(Rj));
-                    for (const GaussianRF& r : imaged) rb.push_back(&r);
-                    std::fill(blk.begin(), blk.end(), 0.0);
-                    const rvec3_t AB=Ri-Rj; const double AB2=AB*AB;
-                    for (const OpGroup& g : og)
-                    {
-                        const rvec3_t Rc=g.gr->GetCenter();
-                        const double c=g.gr->GetExponents()[0];
-                        const rvec3_t AC=Ri-Rc, BC=Rj-Rc;
-                        if ((ai*aj*AB2 + ai*c*(AC*AC) + aj*c*(BC*BC))/(ai+aj+c) > lne) continue;  // LocalGaussianKernel's screen
-                        const size_t built=GaussianRF::Overlap3CSetBlock(Sa.r.data(), Sa.p.data(), Sa.n.data(), Sa.r.size(),
-                                                                         rb.data(), Sb.p.data(), Sb.n.data(), rb.size(),
-                                                                         *g.gr, g.p.data(), g.w.data(), g.p.size(), blk.data());
-                        if (census)
-                        {
-                            ++visits; builds+=built;
-                            triples+=ra.GetExponents().size()*Sb.r[0]->GetExponents().size()*g.gr->GetExponents().size();
-                        }
-                    }
-                    // scatter into the per-function-pair series (j >= i only: a same-set pair's other orientation is its own term)
-                    size_t fa=0;
-                    for (size_t ia=0;ia<Sa.r.size();ia++)
-                        for (size_t a=0;a<Sa.n[ia];a++,fa++)
-                        {
-                            const size_t i=Sa.f0[ia]+a;
-                            size_t fb=0;
-                            for (size_t ib=0;ib<Sb.r.size();ib++)
-                                for (size_t b=0;b<Sb.n[ib];b++,fb++)
-                                {
-                                    const size_t j=Sb.f0[ib]+b;
-                                    if (j<i) continue;
-                                    perPair[pairIndex(i,j)].push_back({nimg, blk[fa*Sb.N+fb]});
-                                }
-                        }
-                });
-            });
-        LatticeSeries S;
-        S.start.reserve(perPair.size()+1);
-        for (const auto& v : perPair) { S.start.push_back(S.terms.size()); S.terms.insert(S.terms.end(), v.begin(), v.end()); }
-        S.start.push_back(S.terms.size());
-        if (census)
-        {
-            std::cout<<"[local-Gaussian census] "<<X.size()<<" ExponentSets over "<<sh.size()<<" contractions; "<<visits.load()
-                     <<" (set pair, image, operator image) visits; "<<builds.load()<<" Hermite3 builds for "<<triples.load()<<" primitive triples; "
-                     <<S.terms.size()<<" series terms"<<std::endl;
-            if (qchem::report::Depth()>0)
-                qchem::report::Set("localGaussianCensus", qchem::report::json{{"exponentSets",(long)X.size()},{"contractions",(long)sh.size()},
-                    {"visits",(long)visits.load()},{"hermite3Builds",(long)builds.load()},{"primitiveTriples",(long)triples.load()},{"terms",(long)S.terms.size()}});
-        }
-        return S;
-    }
-    chmat_t MakeLocalGaussianPerK(const cellphase_t& phase, const UnitCell& A, const Structure* cl,
-                                  const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
-    {
-        const std::vector<OpTerm> ops=BuildOpTerms(cl,opForZ,&A);
-        return LatticeSumPerK(phase,A,LocalGaussianKernel(ops),PairImages());
-    }
-    // The FINITE (home-term-only) <chi_i | Sum_a g_a | chi_j>: the molecule/box limit (no lattice), real symmetric.
-    chmat_t MakeLocalGaussian(const Structure* cl,
-                              const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
-    {
-        const std::vector<OpTerm> ops=BuildOpTerms(cl,opForZ,nullptr);   // finite: home atoms only
-        const double lne=-std::log(kScreenEps());   // SAME 3-centre screen as the periodic form (finite==lattice)
-        const PrimitiveStore scratch;               // the operator's radials are this fill's own: their entries die with it (S5)
-        chmat_t S(size());
-        for (auto i:indices()) for (auto j:indices(i))
-        {
-            const rvec3_t Ri=radials[i]->GetCenter(), Rj=radials[j]->GetCenter();
-            const double ai=MinExponent(i), aj=MinExponent(j);
-            const rvec3_t AB=Ri-Rj; const double AB2=AB*AB;
-            double s=0.0;
-            for (const auto& ot : ops)
-            {
-                const rvec3_t Rc=ot.gr->GetCenter();
-                const double c=ot.gr->GetExponents()[0];
-                const rvec3_t AC=Ri-Rc, BC=Rj-Rc;
-                if ((ai*aj*AB2 + ai*c*(AC*AC) + aj*c*(BC*BC))/(ai+aj+c) > lne) continue;  // prefactor < eps: skip
-                s += ot.c * ot.gr->Overlap3C(scratch, *radials[i], *radials[j], pols[i], pols[j], ot.pol);
-            }
-            S(i,j)=dcmplx(s*ns[i]*ns[j], 0.0);   // finite: real symmetric (upper triangle; chmat_t mirrors)
-        }
-        return S;
-    }
-
-    // Gaussian::LatticeSum1E: the lattice-summed overlap of every basis function with ONE caller-supplied
-    // Cartesian-Gaussian function g -- b_i = Sum_n phase(n) <chi_i | g(.-C-R_n)>.  g stands in the chi_j
-    // slot of the 2-centre kernel: each monomial term is a Polarization on an uncontracted GaussianRF, so
-    // the sum reuses the analytic M&D Overlap2C verbatim.  The offsets are enumerated INTERNALLY per
-    // (chi_i, g) out to GaussReach: the overlap bound (KernelBounds) with g in the chi_j slot (its polynomial included; lane B
-    // 2026-11-10 -- the old prefactor reach sqrt(-ln eps (1/alpha_min_i + 1/alpha_g)) dropped overlap terms up to 4e-8);
-    // chi_i carries ns[i], g is integrated RAW.
-    cvec_t MakeOverlap(const cellphase_t& phase, const UnitCell& A,
-                       const Gaussian::LatticeSum1E::GaussianFunction& g) const
-    {
-        const int Lg=GaussDegree(g);
-        cvec_t b(size(), dcmplx(0.0));
-        double rr=0.0;   // (each image term below looks up in its own scratch store: g's clones stay O(1), see LatticeSumPerK)
-        for (auto i:indices())
-        {
-            if (i==0 || radials[i]!=radials[i-1]) rr=GaussReach(i,g);   // one reach per LMultiplet
-            const rvec3_t ci=radials[i]->GetCenter();
-            dcmplx s(0.0);
-            Gaussian::ForEachImage(A, ci-g.center, rr, [&](const ivec3_t& n, const rvec3_t& Roff)
-            {
-                const PrimitiveStore scratch;
-                s += phase(n)*GaussOverlapTerm(i, g, g.center+Roff, Lg, scratch);
-            });
-            b[i]=ns[i]*s;
-        }
-        return b;
-    }
-    // The FINITE (home-term-only) <chi_i|g>: the molecule/box limit -- no lattice.
-    cvec_t MakeOverlap(const Gaussian::LatticeSum1E::GaussianFunction& g) const
-    {
-        const int Lg=GaussDegree(g);
-        cvec_t b(size(), dcmplx(0.0));
-        const PrimitiveStore scratch;   // g is this call's own function: its entries die with the call
-        for (auto i:indices()) b[i]=ns[i]*GaussOverlapTerm(i, g, g.center, Lg, scratch);
-        return b;
-    }
-    // Gaussian::LatticeSum1E: the lattice-summed <g|h(.-R_n)> of two CALLER functions -- the same kernel
-    // (each monomial a Polarization on an uncontracted GaussianRF) and the same exact pair threshold as
-    // MakeOverlap(g), with g in the chi_i slot.  The basis's own functions do not enter.
-    dcmplx MakeOverlap(const cellphase_t& phase, const UnitCell& A,
-                       const Gaussian::LatticeSum1E::GaussianFunction& g, const Gaussian::LatticeSum1E::GaussianFunction& h) const
-    {
-        // The reach: the overlap bound of the two raw polynomial Gaussians (KernelBounds' axis bound, coefficients |c_g c_h|).
-        auto f=[&](double r)
-        {
-            const double mu=g.alpha*h.alpha/(g.alpha+h.alpha);
-            double v=0.0;
-            for (const auto& tg : g.terms)
-                for (const auto& th : h.terms)
-                    v+=std::abs(tg.c*th.c)*AxisBound(tg.p.n,th.p.n,g.alpha,h.alpha,r)*AxisBound(tg.p.l,th.p.l,g.alpha,h.alpha,r)
-                                          *AxisBound(tg.p.m,th.p.m,g.alpha,h.alpha,r);
-            return v*std::exp(-mu*r*r);
-        };
-        const double rr=ReachOf(f, std::sqrt(double(GaussDegree(g)+GaussDegree(h)+2)*(g.alpha+h.alpha)/(2.0*g.alpha*h.alpha)), kScreenEps());
-        dcmplx s(0.0);
-        Gaussian::ForEachImage(A, g.center-h.center, rr, [&](const ivec3_t& n, const rvec3_t& Roff)
-            { s += phase(n)*GaussPairTerm(g, h, h.center+Roff); });
-        return s;
-    }
-    double MakeOverlap(const Gaussian::LatticeSum1E::GaussianFunction& g, const Gaussian::LatticeSum1E::GaussianFunction& h) const
-    {
-        return GaussPairTerm(g, h, h.center);
-    }
-    //! One raw \f$\langle g|h\,\text{at}\,c\rangle\f$.
-    static double GaussPairTerm(const Gaussian::LatticeSum1E::GaussianFunction& g,
-                                const Gaussian::LatticeSum1E::GaussianFunction& h, const rvec3_t& c)
-    {
-        GaussianRF rg(g.alpha, g.center, GaussDegree(g)), rh(h.alpha, c, GaussDegree(h));
-        const PrimitiveStore scratch;   // two temporaries: nothing outlives the call
-        double s=0.0;
-        for (const auto& tg : g.terms)
-            for (const auto& th : h.terms) s += tg.c*th.c*rg.Overlap2C(scratch, rh, Polarization(tg.p), Polarization(th.p));
-        return s;
-    }
-    //! The reach of the series sum_n <chi_i|g(.-R_n)> for the LMultiplet of i: past it |ns_c <chi_c|g>| < screenEps for every
-    //! component c of the LMultiplet (the overlap bound with the raw g in the chi_j slot, summed over g's terms).
-    double GaussReach(size_t i, const Gaussian::LatticeSum1E::GaussianFunction& g) const
-    {
-        const auto [b,e]=LMultipletRange(i);
-        const rvec_t ea=radials[i]->GetExponents(); const rvec_t& ca=radials[i]->GetCoeffs();
-        auto f=[&](double r)
-        {
-            double m=0.0;
-            for (size_t c=b;c<e;c++)
-            {
-                double s=0.0;
-                for (size_t p=0;p<ea.size();p++)
-                {
-                    double v=0.0;
-                    for (const auto& t : g.terms)
-                        v+=std::abs(t.c)*AxisBound(pols[c].n,t.p.n,ea[p],g.alpha,r)*AxisBound(pols[c].l,t.p.l,ea[p],g.alpha,r)
-                                        *AxisBound(pols[c].m,t.p.m,ea[p],g.alpha,r);
-                    s+=std::abs(ca[p])*v*std::exp(-ea[p]*g.alpha/(ea[p]+g.alpha)*r*r);
-                }
-                m=std::max(m,ns[c]*s);
-            }
-            return m;
-        };
-        int L=0; for (size_t c=b;c<e;c++) L=std::max(L,pols[c].GetTotalL());
-        const double a=MinExponent(i), mu=a*g.alpha/(a+g.alpha);
-        return ReachOf(f, std::sqrt(double(L+GaussDegree(g)+2)/(2.0*mu)), kScreenEps());
-    }
-    //! g's max polynomial degree (Hermite table sizing) and one raw \f$\langle\chi_i|g\,\text{at}\,c\rangle\f$
-    //! term -- shared by the periodic and finite \c MakeOverlap(g) forms.
+    //! g's highest polynomial degree, which sizes a Hermite table.
     static int GaussDegree(const Gaussian::LatticeSum1E::GaussianFunction& g)
     {
         int Lg=0;
@@ -840,11 +445,11 @@ public:
     }
     //! \brief THE LATTICE OVERLAP-WITH-g PULLBACK (LatticeSum1E's doc; the GPW KB force, lane B 2026-11-19): the gradient and the image
     //! virial of \f$E=\mathrm{Re}\sum_i\bar u_i^*b_i\f$, \f$b\f$ = \c MakeOverlap(phase,A,g), g on site \a gSite of \a st.  The SAME walk as
-    //! the energy -- per LMultiplet, its reach (\c GaussReach), the images n of g at \f$C+R_n\f$ -- and per (LMultiplet, image) one Enzyme pass over
+    //! the energy -- per LMultiplet, its reach (\a bounds), the images n of g at \f$C+R_n\f$ -- and per (LMultiplet, image) one Enzyme pass over
     //! the kernel (\c GaussianRF::KetGradient, g's radial in the ket at \f$C+R_n\f$) with \f$W_{pu}=\mathrm{Re}(\bar u_P^*\varphi(n))\,n_Pc_u\f$:
     //! the ket's share goes to g's site, its negative to the LMultiplet's, and the virial over the two unfolded centres is
     //! \f$w\otimes(C+R_n-R_i)\f$.  THROWS on a stray centre, a mis-sized \a ubar or a missing structure.
-    Gaussian::LatticeSum1E::GeometryPullback LatticeOverlapWithPullback(const cellphase_t& phase, const UnitCell& A,
+    Gaussian::LatticeSum1E::GeometryPullback LatticeOverlapWithPullback(const KernelBounds& bounds, const cellphase_t& phase, const UnitCell& A,
                                                                         const Gaussian::LatticeSum1E::GaussianFunction& g, size_t gSite,
                                                                         const cvec_t& ubar, const Structure* st) const
     {
@@ -859,10 +464,10 @@ public:
         Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
         double V[3][3]={{0,0,0},{0,0,0},{0,0,0}};
         std::vector<double> W;
-        for (const LMultiplet& si : LMultiplets())
+        for (const auto& [contraction, si] : std::views::enumerate(Functions().LMultiplets()))
         {
-            const size_t i0=si.begin, ni=si.end-si.begin;
-            const double rr=GaussReach(i0, g);                 // MakeOverlap's per-LMultiplet reach and keep test
+            const size_t i0=si.begin, ni=si.size();
+            const double rr=bounds.Reach(size_t(contraction), g, kScreenEps());   // the energy's
             const rvec3_t ci=radials[i0]->GetCenter();
             W.assign(ni*pt.size(), 0.0);
             Gaussian::ForEachImage(A, ci-g.center, rr, [&](const ivec3_t& n, const rvec3_t& Roff)
@@ -887,25 +492,24 @@ public:
     //! \brief THE LATTICE LOCAL-GAUSSIAN PULLBACK (LatticeSum1E's doc; the GPW short-PP force, lane B 2026-11-19): the gradient and the image
     //! virial of \f$E=\mathrm{Re\,Tr}(\bar A^\dagger M)\f$, M = \c MakeLocalGaussian(phase,A,cl,opForZ).  The energy's series is
     //! \f$M_{ij}=n_in_j\sum_n\varphi(n)\sum_o c_o\langle i|g_o|j(\cdot-R_n)\rangle\f$ over j >= i, the pair images (\c ForImageOffsets), the
-    //! operator images (\c BuildOpTerms) and the 3-centre prefactor screen; this walks the SAME terms per LMultiplet pair (an LMultiplet with itself
+    //! operator images (\c KernelBounds::FieldImages) and the 3-centre prefactor screen; this walks the SAME terms per LMultiplet pair (an LMultiplet with itself
     //! takes its components' j >= i) and image, and per operator image ONE Enzyme pass (\c GaussianRF::ThreeCentreGradient over its
     //! polynomial) with \f$W_{pq}=c_{ij}\mathrm{Re}(\bar A_{ij}^*\varphi(n))\,n_in_j\f$, \f$c\f$ = 1 on the diagonal and 2 off it.  The bra's,
     //! the ket image's and the operator image's shares go to their sites; the virial is \f$\sum_X g_X\otimes X\f$ over the three unfolded
     //! centres.  THROWS on a stray centre, a mis-sized adjoint or a missing structure.
-    Gaussian::LatticeSum1E::GeometryPullback LatticeLocalGaussianPullback(const PairWeights& wts, const UnitCell& A,
+    Gaussian::LatticeSum1E::GeometryPullback LatticeLocalGaussianPullback(const KernelBounds& bounds, const PairWeights& wts, const UnitCell& A,
                                                                           const Structure* cl,
                                                                           const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
     {
         const char* what="the lattice local-Gaussian pullback";
         CheckPullbackArgs(what, wts.NumFunctions(), cl);
         const std::vector<size_t> atom=ComponentSites(cl, what);
-        const std::vector<OpTerm> ops=BuildOpTerms(cl,opForZ,&A);   // as MakeLocalGaussian: the operator over its screened images
-        struct Group { const GaussianRF* gr; size_t site; std::vector<Polarization> pt; std::vector<double> ct; };
-        std::vector<Group> groups;                                  // one per operator image: its polynomial on its shared radial
-        for (const auto& ot : ops)
+        struct Group { std::unique_ptr<const GaussianRF> gr; size_t site; std::vector<Polarization> pt; std::vector<double> ct; };
+        std::vector<Group> groups;                                  // one per image of an atom's Gaussian, as the energy's field
+        for (const KernelBounds::FieldImage& x : bounds.FieldImages(*cl, opForZ, &A, kScreenEps()))
         {
-            if (groups.empty() || groups.back().gr!=ot.gr.get()) groups.push_back({ot.gr.get(), ot.site, {}, {}});
-            groups.back().pt.push_back(ot.pol); groups.back().ct.push_back(ot.c);
+            groups.push_back({std::make_unique<const GaussianRF>(x.g.alpha, x.g.center, GaussDegree(x.g)), x.site, {}, {}});
+            for (const auto& t : x.g.terms) {groups.back().pt.push_back(Polarization(t.p)); groups.back().ct.push_back(t.c);}
         }
         const double lne=-std::log(kScreenEps());
         Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
@@ -940,13 +544,11 @@ public:
                         }
                     if (!any) return;
                     const GaussianRF cj=radials[j0]->AtCenter(Rj+Roff);
-                    const rvec3_t AB=Ri-(Rj+Roff); const double AB2=AB*AB;
                     for (const Group& gp : groups)
                     {
                         const rvec3_t Rc=gp.gr->GetCenter();
                         const double c=gp.gr->GetExponents()[0];
-                        const rvec3_t AC=Ri-Rc, BC=(Rj+Roff)-Rc;
-                        if ((ai*aj*AB2 + ai*c*(AC*AC) + aj*c*(BC*BC))/(ai+aj+c) > lne) continue;   // the energy kernel's screen
+                        if (ThreeGaussianExponent(ai, Ri, aj, Rj+Roff, c, Rc)>lne) continue;   // the energy's screen
                         rvec3_t gA, gB, gC;
                         gp.gr->ThreeCentreGradient(GaussianRF::ThreeCentre::Overlap, *radials[i0], cj, &pols[i0], ni, &pols[j0], nj,
                                                    gp.pt.data(), gp.ct.data(), gp.pt.size(), W.data(), gA, gB, gC);
@@ -4798,7 +4400,7 @@ public:
     //! polarization/l 'shells'").  Read from the basis's \c ExponentSetTable (by content: the centre and the exponents, bit for bit, after
     //! the reader's 0.1 % merge), not from the file's grouping.  Each entry lists its member LMultiplet indices into \c LMultiplets(),
     //! ascending; entries in order of their first member.  Coarser than \c LContractionGroups (one l, consecutive members).
-    //! CLIENTS: \c MakeLocalGaussianSeries (one Hermite3 per set pair's primitive triple), \c SetPairTaskGroups (the GPW set-pair walk).
+    //! CLIENTS: \c SetPairTaskGroups (the GPW set-pair walk).
     const std::vector<std::vector<size_t>>& ExponentSets() const
     { return SetTableOverLMultiplets().Members(); }
     //! The basis's \c ExponentSetTable (PGData builds it at Init: ExponentSet note step S1, lane S 2026-12-08), checked to index the
@@ -5030,58 +4632,6 @@ public:
 
 
 private:
-    // One monomial term of a per-atom local Gaussian operator: the atom's GaussianRF (SHARED across its
-    // polynomial terms -- built once per atom image), the term's Cartesian-monomial Polarization, and its coeff.
-    struct OpTerm { std::shared_ptr<GaussianRF> gr; Polarization pol; double c; size_t site=0; };   // site: the atom (Sites() order) it images
-    // Flatten the structure's per-atom operators (opForZ(Z_a) at R_a) into (gr, pol, c) terms for the 3-centre
-    // Overlap3C loop.  For a PERIODIC cell (\a A non-null) the local potential is the FIXED periodic field, so
-    // each atom is placed at every IMAGE within (operator reach + max orbital reach) of the home atom: an
-    // operator co-located with an imaged chi_j atom that lands near a home orbital contributes, so home-cell
-    // atoms alone under-count (measured: Si Gamma -7.67 vs -7.11).  The operator is compact (Gaussian tail), so
-    // the set of image layers is finite; a far one still lands in the list but Overlap3C screens it to ~0.  \a A null =
-    // the FINITE (molecule/box) limit: home atoms only.  One GaussianRF per atom image, shared by its terms.
-    std::vector<OpTerm> BuildOpTerms(const Structure* cl,
-                                     const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ,
-                                     const UnitCell* A) const
-    {
-        double maxOrbReach=0.0;                              // the product of two orbitals can spread this far
-        for (auto i:indices())
-        {
-            double amin=radials[i]->GetExponents()[0];
-            for (double e:radials[i]->GetExponents()) amin=std::min(amin,e);
-            maxOrbReach=std::max(maxOrbReach, std::sqrt(-std::log(kScreenEps())/amin));
-        }
-        std::vector<OpTerm> ops;
-        for (size_t ia=0; ia<cl->Sites().size(); ia++)
-        {
-            const Site& a=cl->Sites()[ia];
-            Gaussian::LatticeSum1E::GaussianFunction g=opForZ(a.Z);
-            const int Lg=GaussDegree(g);
-            auto place=[&](const rvec3_t& center)
-            {
-                auto gr=std::make_shared<GaussianRF>(g.alpha, center, Lg);
-                for (const auto& t : g.terms) ops.push_back({gr, Polarization(t.p), t.c, ia});
-            };
-            if (!A) { place(a.R); continue; }           // finite: home atom only
-            // The images that matter are those within (operator reach + orbital reach) of a HOME basis centre chi_i (the lattice
-            // sum fixes chi_i in the home cell), NOT of the operator's own home position: the two spheres differ by tau_op - tau_i.
-            // Filtering on |Roff| alone dropped, for each chi_i, the operator images on the far side of its neighbours -- and
-            // DIFFERENT ones for translation-equivalent sites at different tau_i (MnO AFM-II: the two Mn got V_short blocks 2e-3
-            // apart; GPW.VshortIsTranslationInvariant, OpenWork §3 "MnO accuracy", 2026-10-23).  So widen by the farthest home centre.
-            double homeSpan=0.0;
-            for (auto i:indices()) homeSpan=std::max(homeSpan, norm(radials[i]->GetCenter()-a.R));
-            const double rEnum=std::sqrt(-std::log(kScreenEps())/g.alpha)+maxOrbReach;   // operator reach + orbital reach
-            Gaussian::ForEachImage(*A, rvec3_t(0,0,0), rEnum+homeSpan, [&](const ivec3_t&, const rvec3_t& Roff)   // holds every image the test below keeps
-            {
-                const rvec3_t Rc=a.R+Roff;
-                bool near=false;                              // within rEnum of SOME home basis centre
-                for (auto i:indices()) if (norm(Rc-radials[i]->GetCenter())<=rEnum) {near=true; break;}
-                if (near) place(Rc);
-            });
-        }
-        return ops;
-    }
-
     GPWTolerances                      itsPGTol;           //!< the pair-loop tolerances (BindTolerances, by the builder); defaults = historical
     //! \brief The routing reach per unit pair exponent, \c SpectralReach(1, L, PairRoutingEps(itsPGTol)) for L = 0..kMaxDeg: the reach is
     //! LINEAR in p, so the hot routing loops multiply instead of re-solving the degree-L root (~150 ns) per primitive pair.  A pure function
@@ -5117,8 +4667,6 @@ private:
     mutable bool                       itsFoldReported=false;  //!< the [fold] line is emitted once per basis (a diagnostic: the console order)
     mutable std::vector<std::shared_ptr<const IntegrateMemo>> itsIntegrateMemos;  //!< phase-independent B_ij(n) per exact field (LRU)
     qchem::LazyLock                    itsIntegrateMemosLock;   //!< the LRU is read and published from concurrent Fock blocks
-    mutable std::map<std::string, std::shared_ptr<const LatticeSeries>> itsSeries;   //!< the R-resolved 1E series (content-keyed)
-    qchem::LazyLock                    itsSeriesLock;      //!< filled from concurrent k blocks
 };
 
 static_assert(is1E_Evaluator <NR_Evaluator>, "NR_Evaluator must satisfy is1E_Evaluator");

@@ -16,7 +16,7 @@
 #include <vector>
 import qchem.Hamiltonian.Internal.Hubbard;   // LowdinProjector, SlotTable (unit tests may import Internal)
 import qchem.Symmetry.Molecule.LMultipletRep;   // CartesianRepFactory, SphericalRepFactory
-import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet
+import qchem.Symmetry.Molecule.OperationRep;  // StoredSeed, BuildOnSiteRep
 import qchem.Math.SolidHarmonics;                    // Math::SphericalLMultiplet(2)
 import qchem.Types;
 import qchem.Blaze;
@@ -226,18 +226,15 @@ TEST(LowdinProjector, AtomicSet_RefusesABrokenInput)
 //=============================================================================================== increment 2
 namespace
 {
-using Symmetry::Molecule::AoLMultiplet;
+using Symmetry::StoredSeed;
+using Symmetry::SeedKind;
 
-//! ONE d LMultiplet as a basis reports it: the raw real harmonics' rep, and per-component norms N = 1/|chi_m|
+//! Equal d LMultiplets as a basis reports them: the raw real harmonics' rep, and per-component norms N = 1/|chi_m|
 //! (angular norms^2 of xy, yz, z^2-(x^2+y^2)/2, xz, x^2-y^2 are 4pi/15, 4pi/15, 4pi/5, 4pi/15, 16pi/15 --
 //! the ratio 1 : 3 : 4 that makes the RAW rep non-orthogonal and the normalised one orthogonal).
-AoLMultiplet DMultiplet(size_t offset=0)
+std::vector<StoredSeed> DMultiplets(size_t n=1)
 {
-    AoLMultiplet sh;
-    sh.lMultipletType=2; sh.center=rvec3_t(0,0,0); sh.offset=offset;
-    sh.rep=Symmetry::Molecule::SphericalRepFactory(2);
-    sh.norm=rvec_t{1.0, 1.0, 1.0/std::sqrt(3.0), 1.0, 0.5};
-    return sh;
+    return {n, StoredSeed(rvec3_t(0,0,0), SeedKind{2}, Symmetry::Molecule::SphericalRepFactory(2), rvec_t{1.0, 1.0, 1.0/std::sqrt(3.0), 1.0, 0.5})};
 }
 
 //! O_h as the 48 signed permutation matrices.
@@ -269,7 +266,7 @@ double MaxAbs(const rmat_t& A) { double m=0; for (size_t i=0;i<A.rows();i++) for
 
 TEST(SlotTable, AnOhSymmetricOccupationGetsATwoSlotUirrepEnergyAndPotentialByHand)
 {
-    const std::vector<rmat_t> D=Symmetry::Molecule::BuildOnSiteRep({DMultiplet()}, Oh());
+    const std::vector<rmat_t> D=Symmetry::Molecule::BuildOnSiteRep(DMultiplets(), Oh());
     const SlotTable sym(D, D);
     const double b=0.35, a=0.90;                             // e_g and t2g occupations (slot order: e_g first)
     const rsmat_t n=FromProjectors(sym, {b, a});
@@ -313,7 +310,7 @@ double LabelledDudarev(const SlotTable& sym, const rsmat_t& n, const std::vector
 //!            Two U's differentiate along site-symmetric directions, which keep the slots; one U along any.
 TEST(SlotTable, NearlyDegenerateOccupationsGiveThePotentialOfNItself)
 {
-    const std::vector<rmat_t> D=Symmetry::Molecule::BuildOnSiteRep({DMultiplet(0), DMultiplet(5), DMultiplet(10)}, Oh());
+    const std::vector<rmat_t> D=Symmetry::Molecule::BuildOnSiteRep(DMultiplets(3), Oh());
     const SlotTable sym(D, D);
     const size_t m=sym.Size();
     ASSERT_EQ(m, 15u);
@@ -375,7 +372,7 @@ TEST(Hubbard_U, ACartesianDSetIsNoManifold)
         std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get(), BasisSet::Gaussian::Engine::MnD, angular));
         std::vector<size_t> perSet;
         for (auto b : bs->Iterate<BasisSet::Real_OIBS>())
-            for (const auto& set : term.Select(*b).lMultiplets.at(0)) perSet.push_back(set.nComponents());
+            for (const auto& set : term.Select(*b).lMultiplets.at(0)) perSet.push_back(set.NumFunctions());
         return perSet;
     };
     const std::vector<size_t> spherical=select(Angular::Spherical);

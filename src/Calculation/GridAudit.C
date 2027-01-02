@@ -17,8 +17,9 @@
 export module qchem.GridAudit;
 import std.compat;
 export import qchem.Structure;                       // Structure, Site (FunctionName)
-export import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet (FunctionName)
+export import qchem.BasisSet.AoLMultipletSource;     // GaussianSeed (FunctionName)
 import qchem.Types;
+import qchem.Blaze;                                  // min, max
 import qchem.Reporting;
 
 export namespace qchem
@@ -47,7 +48,7 @@ struct GridAuditResult
 
 //! One function of an AO block as a human reads it: its atom, its LMultiplet and l, and the LMultiplet's exponent range.  The LMultiplets' order is the
 //! block's function order (\c AoLMultipletSource).  THROWS when \a f is in no LMultiplet.
-std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const Structure& st, size_t f);
+std::string FunctionName(const std::vector<BasisSet::GaussianSeed>& lMultiplets, const Structure& st, size_t f);
 
 //! \brief THE WRITER: the audit as console rows (prefix \a tag, e.g. "[mesh audit]") and as report fields AT THE CURSOR (the caller opens
 //! the scope: the report nesting rule).  \a run and \a target describe the run's side and the pin-31 target on \a measure ("E" or "H");
@@ -59,21 +60,16 @@ void ReportGridAudit(const GridAuditResult& R, const std::string& tag, const std
 namespace qchem
 {
 
-std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const Structure& st, size_t f)
+std::string FunctionName(const std::vector<BasisSet::GaussianSeed>& lMultiplets, const Structure& st, size_t f)
 {
     for (size_t s=0;s<lMultiplets.size();s++)
     {
         const auto& sh=lMultiplets[s];
-        if (f<sh.offset || f>=sh.offset+sh.nComponents()) continue;
+        if (!sh.Holds(f)) continue;
         size_t atom=0, a=0; int z=0; double best=std::numeric_limits<double>::max();
-        for (const Site& site : st.Sites()) { const double d=norm(site.R-sh.center); if (d<best) {best=d; atom=a; z=site.Z;} a++; }
-        std::ostringstream os; os<<"atom "<<atom<<" Z="<<z<<" LMultiplet "<<s<<" l="<<sh.rep->L()<<" component "<<f-sh.offset;
-        if (sh.exponents.size()>0)
-        {
-            double lo=sh.exponents[0], hi=lo;
-            for (size_t p=1;p<sh.exponents.size();p++) { lo=std::min(lo,sh.exponents[p]); hi=std::max(hi,sh.exponents[p]); }
-            os<<" alpha "<<lo<<".."<<hi;
-        }
+        for (const Site& site : st.Sites()) { const double d=norm(site.R-sh.Centre()); if (d<best) {best=d; atom=a; z=site.Z;} a++; }
+        std::ostringstream os; os<<"atom "<<atom<<" Z="<<z<<" LMultiplet "<<s<<" l="<<sh.L()<<" component "<<f-sh.First();
+        os<<" alpha "<<blazem::min(sh.Exponents())<<".."<<blazem::max(sh.Exponents());
         return os.str();
     }
     throw std::logic_error("GridAudit: function "+std::to_string(f)+" is in no LMultiplet");

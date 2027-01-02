@@ -9,7 +9,9 @@ export module qchem.BasisSet.Gaussian.Lattice.KernelBounds;
 import std.compat;
 export import qchem.BasisSet.Gaussian.FunctionList;
 export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // SeriesKernel, DroppedSeries
+import qchem.Math.SolidHarmonics;   // CartGaussian
 import qchem.Parallel;   // LazyLock
+import qchem.Structure;
 import qchem.UnitCell;
 
 export namespace qchem::BasisSet::Gaussian
@@ -22,6 +24,10 @@ export namespace qchem::BasisSet::Gaussian
 double AxisBound(int l, int m, double a, double b, double r);
 //! The distance past which \a f is below \a eps.  \a f must decrease past \a rStar, which is what is returned when f(rStar) < eps already.
 double ReachOf(const std::function<double(double)>& f, double rStar, double eps);
+//! Past it \f$|\langle g|h(\cdot-\mathbf R)\rangle|\f$ is below \a eps.
+double ReachOf(const Math::CartGaussian& g, const Math::CartGaussian& h, double eps);
+//! \f$(ab\,|AB|^2+ac\,|AC|^2+bc\,|BC|^2)/(a+b+c)\f$: the product of three s Gaussians is no larger than \f$e^{-\text{this}}\f$.
+double ThreeGaussianExponent(double a, const rvec3_t& A, double b, const rvec3_t& B, double c, const rvec3_t& C);
 
 //! \brief THE BOUNDS ON THE ONE-ELECTRON INTEGRALS of one list of Cartesian functions, norms included, and the reaches that follow from them.
 //!
@@ -49,6 +55,15 @@ public:
     //! Past it the Gaussian product's prefactor is below \a eps: NOT a bound on an integral.  The nuclear attraction uses it, for want of a
     //! bound of its own.
     double PrefactorReach(size_t a, size_t b, double eps) const;
+    //! Past it every integral of contraction \a a with an image of \a g is below \a eps.  Kept, as above.
+    double Reach(size_t a, const Math::CartGaussian& g, double eps) const;
+    double MinExponent(size_t a) const;   //!< of the contraction's primitives
+
+    //! One image of one atom's Gaussian.
+    struct FieldImage { Math::CartGaussian g; size_t site; };
+    //! \brief A field of Gaussians, \a ofZ(Z) on every atom of \a atoms and on its images in \a cell: every one near enough to a function of this list,
+    //! in the home cell, to matter in a product of two functions.  By \c PrefactorReach's kind of bound.  A null \a cell: the atoms alone.
+    std::vector<FieldImage> FieldImages(const Structure& atoms, const std::function<Math::CartGaussian(int Z)>& ofZ, const UnitCell* cell, double eps) const;
     //! \brief RIGOROUS: the summed bound of the images that the \a K series leaves out at \a eps (the derivation is at \c DroppedSeries).
     //!
     //! The bound falls monotonically past the reach, so the images left out are counted in radial bins and each bin is charged at its inner
@@ -57,11 +72,10 @@ public:
 private:
     using Key=std::vector<double>;   //!< numbers that say what a contraction, or a pair of them, is: never where it sits
     Key    TypeOf(size_t a) const;
-    double MinExponent(size_t a) const;
     double DecreasesPast(size_t a, size_t b) const;
 
     FunctionList                 itsFunctions;
-    mutable std::map<Key,double> itsReaches;   //!< by (kernel, eps, the two types)
+    mutable std::map<Key,double> itsReaches;   //!< by (kernel or a Gaussian, eps, the types)
     qchem::LazyLock              itsLock;
 };
 } // namespace qchem::BasisSet::Gaussian

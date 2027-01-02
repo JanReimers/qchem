@@ -115,8 +115,8 @@ TEST(GridResolution, AnLMultipletsTailStaysWithinItsPrefactorMargin)
         ASSERT_NE(src, nullptr);
         for (const auto& sh : src->GetAoLMultiplets())
         {
-            const int l=sh.rep->L();
-            for (double a : sh.exponents)
+            const int l=sh.L();
+            for (double a : sh.Exponents())
             {
                 const double rr=std::max(r.radius, std::sqrt(l/(2.0*a)));   // past the peak (the radius always is, for the diffuse end)
                 const double r0=std::sqrt(l/(2.0*a));

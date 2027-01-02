@@ -12,7 +12,7 @@
 export module qchem.BasisSet.FunctionLabels;
 import std.compat;
 export import qchem.Types;                     // rvec3_t
-export import qchem.BasisSet.AoLMultipletSource;    // AoLMultipletSource + Symmetry::Molecule::AoLMultiplet (the LMultiplet-built blocks' labels)
+export import qchem.BasisSet.AoLMultipletSource;    // AoLMultipletSource + GaussianSeed (the LMultiplet-built blocks' labels)
 
 export namespace qchem::BasisSet
 {
@@ -37,7 +37,7 @@ public:
 };
 
 //! The labels of a block built from atom-centred LMultiplets, one per component, in the block's order (each LMultiplet at its \c offset).
-std::vector<FunctionLabel> LabelsFromAoLMultiplets(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets);
+std::vector<FunctionLabel> LabelsFromAoLMultiplets(const std::vector<GaussianSeed>& lMultiplets);
 
 //! \brief THE MIXIN for every block that already answers \c GetAoLMultiplets (the molecular Gaussian blocks, the GPW Bloch blocks over them):
 //! its labels ARE its LMultiplets.  The \c AoLMultipletRepresentation pattern: a data-free face implemented once from the LMultiplets.

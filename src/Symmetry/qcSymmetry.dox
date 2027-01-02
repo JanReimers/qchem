@@ -46,6 +46,7 @@ Each name leads to a page that says what the module is for and shows a small pro
 <b>What an operation does to functions and matrices</b>
 - \ref SymmetryRepresentation_usage "qchem.Symmetry.Representation": to a matrix over any set of functions
 - \ref SymmetryLMultipletRep_usage "qchem.Symmetry.Molecule.LMultipletRep": to the functions of one \f$l\f$ on one atom
+- \ref SymmetryAnalyticSeed_usage "qchem.Symmetry.AnalyticSeed": the functions of a basis as the symmetry sees them: where they sit, how they turn, and which ones may change places
 - \ref SymmetryOperationRep_usage "qchem.Symmetry.Molecule.OperationRep": to a whole basis of a molecule
 - \ref SymmetryBlochOperationRep_usage "qchem.Symmetry.Lattice_3D.BlochOperationRep": to the Bloch orbitals of a crystal
 - \ref SymmetryIrrepColumns_usage "qchem.Symmetry.IrrepColumns": one block's functions, for every partner; takes an operator to the block and a density matrix back

@@ -4,7 +4,7 @@
 #include <array>
 #include <memory>
 import qchem.Symmetry.Molecule.LMultipletRep;   // CartesianRepFactory, SphericalRepFactory
-import qchem.Symmetry.Molecule.OperationRep;   // AoLMultiplet + BuildOperationRep
+import qchem.Symmetry.Molecule.OperationRep;   // StoredSeed + BuildOperationRep
 import qchem.Symmetry.Molecule.Internal.PointGroup;   // SymOp, to obtain operation matrices
 import qchem.Blaze; // matrix operator* in this (non-module) TU
 using namespace qchem;
@@ -62,18 +62,18 @@ TEST(CartesianRep, d_multiplet_C2z_is_identity)
 // --- Full-basis representation on H2O (stage 2b) --------------------------------------
 //
 // AO layout (6 functions): O s [0], O p [1,2,3], H1 s [4], H2 s [5].  C2v with C2 along z.
-static AoLMultiplet Cart(int type, rvec3_t c, std::vector<qchem::Math::Monomial> mon, rvec_t norm, size_t off)
-{   // a Cartesian AoLMultiplet: geometry + norm + a rep built from the monomials
-    return AoLMultiplet{type, c, std::move(norm), off, CartesianRepFactory(std::move(mon))};
+static StoredSeed Cart(int kind, rvec3_t c, const std::vector<qchem::Math::Monomial>& mon, rvec_t norm)
+{
+    return {c, SeedKind{kind}, CartesianRepFactory(mon), std::move(norm)};
 }
-static std::vector<AoLMultiplet> WaterLMultiplets()
+static std::vector<StoredSeed> WaterLMultiplets()
 {
     rvec3_t O(0,0,0.117), H1(0,0.757,-0.467), H2(0,-0.757,-0.467);
     return {
-        Cart(0, O,  {{0,0,0}},                  {1.0},         0),
-        Cart(1, O,  {{1,0,0},{0,1,0},{0,0,1}},  {1.0,1.0,1.0}, 1),
-        Cart(2, H1, {{0,0,0}},                  {1.0},         4),
-        Cart(2, H2, {{0,0,0}},                  {1.0},         5),
+        Cart(0, O,  {{0,0,0}},                  {1.0}),
+        Cart(1, O,  {{1,0,0},{0,1,0},{0,0,1}},  {1.0,1.0,1.0}),
+        Cart(2, H1, {{0,0,0}},                  {1.0}),
+        Cart(2, H2, {{0,0,0}},                  {1.0}),
     };
 }
 static rvec3_t WaterOrigin()
@@ -136,7 +136,7 @@ TEST(OperationRep, spherical_d_multiplet_dispatch)
 {
     rvec3_t z(0,0,1);
     Matrix3D<double> R = Op::Cn(z,4).W;           // 90 deg about z
-    std::vector<AoLMultiplet> lMultiplets = { {0, rvec3_t(0,0,0), rvec_t{1.,1.,1.,1.,1.}, 0, SphericalRepFactory(Dsph())} };
+    std::vector<StoredSeed> lMultiplets = { {rvec3_t(0,0,0), SeedKind{0}, SphericalRepFactory(Dsph()), rvec_t{1.,1.,1.,1.,1.}} };
     rmat_t M = BuildOperationRep(lMultiplets, R, rvec3_t(0,0,0), 1e-9);
     rmat_t D = SphericalRepFactory(Dsph())->Rep(R);
     ASSERT_EQ(M.rows(), 5u);

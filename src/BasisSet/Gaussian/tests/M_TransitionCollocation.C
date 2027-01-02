@@ -22,11 +22,13 @@
 import qchem.BasisSet.Gaussian.Point.Factory;     // Factory(BasisSetData, cell, engine, angular)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;     // LatticeCollocation, TransitionCollocation
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;  // the image clones' kernels and their PrimitiveStore
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;   // NR_Evaluator (SeriesEqualsPerK: unit tests may cast to the concrete evaluator)
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
 import qchem.LatticePoints;   // LatticePointsInSphere (the bound gate walks images past the reach)
 import qchem.BasisSet.Gaussian.Lattice.ImageWalk;        // ForEachImage (the per-k reference)
 import qchem.BasisSet.Gaussian.Lattice.KernelBounds;     // the bounds the gates check
+import qchem.BasisSet.Gaussian.Lattice.LatticeSums;      // field_t
 import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;  // GeometryOnlyScreener, CollocationEps
 import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;   // MakeSphericalLatticeView (the GPW_SPHERICAL block)
 import qchem.BasisSet;
@@ -442,6 +444,28 @@ chmat_t PerK(const Evaluators::PG_Cart_MnD::NR_Evaluator& ev, const LatticeSum1E
         }
     return S;
 }
+//! The same for a field: \a ofZ on every atom of the cell and its images, one function pair, image, Gaussian and monomial at a time.
+chmat_t PerKField(const Evaluators::PG_Cart_MnD::NR_Evaluator& ev, const LatticeSum1E::cellphase_t& phase, const UnitCell& cell, const LatticeSums::field_t& ofZ)
+{
+    using namespace Evaluators::PG_Cart_MnD;
+    const KernelBounds bounds(ev.Functions());
+    const double eps=ScreenEps(ev.Tolerances()), lne=-std::log(eps);
+    struct Image { double alpha; rvec3_t C; std::unique_ptr<GaussianRF> radial; std::vector<Math::CartTerm> terms; };
+    std::vector<Image> field;
+    for (const auto& x : bounds.FieldImages(cell, ofZ, &cell, eps))
+        field.push_back({x.g.alpha, x.g.center, std::make_unique<GaussianRF>(x.g.alpha, x.g.center, 2), x.g.terms});
+    auto least=[](const GaussianRF& r) {double a=r.GetExponents()[0]; for (double e : r.GetExponents()) a=std::min(a,e); return a;};
+    return PerK(ev, phase, cell, [&](const auto& ps, const auto& ri, const auto& rj, const auto& pi, const auto& pj)
+    {
+        double s=0.0;
+        for (const Image& x : field)
+        {
+            if (ThreeGaussianExponent(least(ri), ri.GetCenter(), least(rj), rj.GetCenter(), x.alpha, x.C)>lne) continue;
+            for (const auto& t : x.terms) s+=t.c*x.radial->Overlap3C(ps, ri, rj, pi, pj, Polarization(t.p));
+        }
+        return s;
+    }, [&](size_t a, size_t b) {return bounds.PrefactorReach(a,b,eps);});
+}
 //! \a file: a basis FILE to read instead of \a data (the MOLOPT case, whose ExponentSets span several l).
 void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what, const std::string& file="")
 {
@@ -485,7 +509,7 @@ void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what,
             {"nuclear", sums->MakeNuclear(phase,cell,&cell), PerK(*ev, phase, cell,
                 [&](const auto& ps, const auto& ri, const auto& rj, const auto& pi, const auto& pj) {return ri.Nuclear(ps,rj,pi,pj,&cell);},
                 [&](size_t a, size_t b) {return bounds.PrefactorReach(a,b,eps);})},
-            {"local Gaussian", ev->MakeLocalGaussian(phase,cell,&cell,opForZ), ev->MakeLocalGaussianPerK(phase,cell,&cell,opForZ)}};
+            {"local Gaussian", sums->MakeLocalGaussian(phase,cell,&cell,opForZ), PerKField(*ev,phase,cell,opForZ)}};
         for (const Op& o : ops)
         {
             double scale=0;
@@ -501,7 +525,7 @@ void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what,
     // The memo is a function of its inputs: a second call at another k reads the same series and still matches.
     const auto phase=PhaseOf(rvec3_t(0.375,-0.125,0.25));
     double scale=0;
-    EXPECT_LE(maxDiff(ev->MakeLocalGaussian(phase,cell,&cell,opForZ), ev->MakeLocalGaussianPerK(phase,cell,&cell,opForZ), scale), 1e-13*scale);
+    EXPECT_LE(maxDiff(sums->MakeLocalGaussian(phase,cell,&cell,opForZ), PerKField(*ev,phase,cell,opForZ), scale), 1e-13*scale);
 }
 } // namespace
 
@@ -549,9 +573,10 @@ TEST(LatticeSeries, TheSetBlockedLocalGaussianEqualsThePerFunctionKernel_WaterMo
     cell.AddAtom(1, {0.565,0.555,0.50});
     cell.AddAtom(1, {0.45,0.56,0.50});
     std::shared_ptr<const BasisSet::Real_BS> bs(FactoryFromFile("dzvp_molopt_gth.bsd", &cell, Engine::MnD, Angular::Cartesian));
-    const NR_Evaluator* ev=nullptr; size_t n=0;
-    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { ev=dynamic_cast<const NR_Evaluator*>(ibs); n=ibs->GetNumFunctions(); break; }
-    ASSERT_NE(ev, nullptr);
+    const NR_Evaluator* ev=nullptr; const LatticeSum1E* sums=nullptr; size_t n=0;
+    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>())
+    {   ev=dynamic_cast<const NR_Evaluator*>(ibs); sums=dynamic_cast<const LatticeSum1E*>(ibs); n=ibs->GetNumFunctions(); break; }
+    ASSERT_TRUE(ev && sums);
     auto opForZ=[](int)
     {
         LatticeSum1E::GaussianFunction g; g.alpha=0.9;
@@ -561,7 +586,7 @@ TEST(LatticeSeries, TheSetBlockedLocalGaussianEqualsThePerFunctionKernel_WaterMo
     };
     for (const rvec3_t& k : {rvec3_t(0,0,0), rvec3_t(0.25,0.0,0.125)})
     {
-        const chmat_t a=ev->MakeLocalGaussian(PhaseOf(k),cell,&cell,opForZ), b=ev->MakeLocalGaussianPerK(PhaseOf(k),cell,&cell,opForZ);
+        const chmat_t a=sums->MakeLocalGaussian(PhaseOf(k),cell,&cell,opForZ), b=PerKField(*ev,PhaseOf(k),cell,opForZ);
         double d=0, scale=0;
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
         {   d=qchem::NanMax(d,std::abs(dcmplx(a(i,j))-dcmplx(b(i,j)))); scale=qchem::NanMax(scale,std::abs(dcmplx(b(i,j)))); }
@@ -932,18 +957,18 @@ TEST(M_PrimitiveLevels, TheReferenceWalkRoutesEachPrimitivePair)
     EXPECT_LT(dr, 1e-9*sr) << "the routed walk and the kernel collocate different densities";
     EXPECT_LT(dg, 1e-9*sg) << "the routed jet walk and the kernel's jets pull back different gradients";
 }
-//! THE SET-BLOCKED LOCAL GAUSSIAN BUILDS ONE HERMITE3 PER (ExponentSet pair, image, operator image, primitive triple) (user 2026-12-07: "as
-//! much sharing of exponents as possible, across polarization/l 'shells'").  MOLOPT water: O's five contractions (s s p p d) are ONE set,
-//! each H's three (s s p) one more, so 3 sets over 11 contractions; the census (collocate_census) counts the builds against the triples the
-//! visits hold.  The per-function kernel built (or looked one up in Cache3) once per component pair and operator monomial.
+//! THE LOCAL GAUSSIAN BUILDS ONE HERMITE3 PER (ExponentSet pair, image, Gaussian, primitive triple) (user 2026-12-07: "as much sharing of exponents
+//! as possible, across polarization/l 'shells'").  MOLOPT water: O's five contractions (s s p p d) are ONE set, each H's three (s s p) one more, so 11
+//! contractions have 66 pairs but 6 pairs of sets.  The census (collocate_census) counts what the engine built.
 TEST(LatticeSeries, TheLocalGaussianBuildsOneHermite3PerExponentSetTriple)
 {
     using Evaluators::PG_Cart_MnD::NR_Evaluator;
     const UnitCell cell=WaterBox();
     std::shared_ptr<const BasisSet::Real_BS> bs(FactoryFromFile("dzvp_molopt_gth.bsd", &cell, Engine::MnD, Angular::Cartesian));
-    const NR_Evaluator* ev=nullptr;
-    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { ev=dynamic_cast<const NR_Evaluator*>(ibs); break; }
-    ASSERT_NE(ev, nullptr);
+    const NR_Evaluator* ev=nullptr; const LatticeSum1E* sums=nullptr;
+    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>())
+    {   ev=dynamic_cast<const NR_Evaluator*>(ibs); sums=dynamic_cast<const LatticeSum1E*>(ibs); break; }
+    ASSERT_TRUE(ev && sums);
     auto opForZ=[](int)
     {
         LatticeSum1E::GaussianFunction g; g.alpha=0.9;
@@ -951,17 +976,23 @@ TEST(LatticeSeries, TheLocalGaussianBuildsOneHermite3PerExponentSetTriple)
         g.terms.push_back({{2,0,0},0.4}); g.terms.push_back({{0,2,0},0.4}); g.terms.push_back({{0,0,2},0.4});
         return g;
     };
+    const FunctionList f=ev->Functions();
+    ASSERT_EQ(f.Sets().NumSets(), 3u) << "O's s s p p d and each H's s s p share one exponent list: one set per atom";
+    ASSERT_EQ(f.LMultiplets().size(), 11u);
     Diagnostics::Scoped on("collocate_census");
     report::Run run("LatticeSeries local Gaussian census");
-    (void)ev->MakeLocalGaussian(PhaseOf(rvec3_t(0,0,0)), cell, &cell, opForZ);
-    const report::json& r=report::CurrentRunReport();
-    ASSERT_TRUE(r.contains("localGaussianCensus")) << "the census did not report";
-    const report::json& c=r.at("localGaussianCensus");
-    EXPECT_EQ(c.at("exponentSets").get<long>(), 3) << "O's s s p p d and each H's s s p share one exponent list: one set per atom";
-    EXPECT_EQ(c.at("contractions").get<long>(), 11);
-    EXPECT_GT(c.at("visits").get<long>(), 0);
-    EXPECT_EQ(c.at("hermite3Builds").get<long>(), c.at("primitiveTriples").get<long>())
-        << "one Hermite3 per (ExponentSet pair, image, operator image, primitive triple)";
+    // The finite form has one image and, in this small molecule, every Gaussian in reach of every pair.
+    (void)sums->MakeLocalGaussian(&cell, opForZ);
+    report::json c=report::CurrentRunReport().at("localGaussianCensus");
+    EXPECT_EQ(c.at("blocks").get<long>(), 66);
+    EXPECT_EQ(c.at("runs").get<long>(), 6) << "the contractions of a pair of sets are computed together";
+    EXPECT_EQ(c.at("visits").get<long>(), 18);
+    EXPECT_EQ(c.at("hermite3Builds").get<long>(), c.at("primitiveTriples").get<long>());
+    // In the crystal as well.
+    (void)sums->MakeLocalGaussian(PhaseOf(rvec3_t(0,0,0)), cell, &cell, opForZ);
+    c=report::CurrentRunReport().at("localGaussianCensus");
+    EXPECT_LT(5*c.at("runs").get<long>(), c.at("blocks").get<long>());
+    EXPECT_EQ(c.at("hermite3Builds").get<long>(), c.at("primitiveTriples").get<long>());
 }
 
 //! THE MOLOPT ROUTING GATE at FIXED D (lane S 2026-12-07; controller: the short-tier twin of the long SCF gate

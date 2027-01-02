@@ -57,7 +57,8 @@ import qchem.BasisSet.BareCoulombSource;         // ERI4Block (ManifoldIntegrals
 import qchem.Mesh.Integrator;                   // qcMesh::MatrixForward / MatrixAdjoint
 import qchem.Symmetry;                          // sym_t
 import qchem.SlotMap;                           // InstanceSlotMap: the per-block projectors
-import qchem.Symmetry.Molecule.OperationRep;    // AoLMultiplet (rep + per-component norm), BuildOnSiteRep -- the site group on a manifold
+import qchem.BasisSet.AoLMultipletSource;       // GaussianSeed: what a manifold is on a block
+import qchem.Symmetry.Molecule.OperationRep;    // SeedList, BuildOnSiteRep -- the site group on a manifold
 export import qchem.Symmetry.IsotypicDecomposition;   // the slot table IS its branches (V1.40)
 import qchem.Symmetry.Irrep;                    // Spin, SpinGroup, SpinIrreps
 import qchem.Structure;
@@ -239,8 +240,8 @@ public:
     //! d) and the LMultiplets that carry its angular rep (ALL the selected ones: a LOWDIN manifold is every l LMultiplet).
     struct Selection
     {
-        std::vector<std::vector<size_t>>                      cols;
-        std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultiplets;
+        std::vector<std::vector<size_t>>                 cols;
+        std::vector<std::vector<BasisSet::GaussianSeed>> lMultiplets;
     };
     Selection Select(const BasisSet::Orbital_1E_IBS<double>&) const;
     Selection Select(const BasisSet::Orbital_1E_IBS<dcmplx>&) const;
@@ -344,11 +345,11 @@ private:
 
     //! \name THE PSEUDO-ATOMIC ROUTE (doc/HubbardProjectorPlan.md D4/D6): the manifolds' functions are an
     //! atom-centred set, not basis functions.  The pair comes from the block's overlaps with the set; the site
-    //! group acts on the set's own real harmonics (one synthetic LMultiplet per manifold).
+    //! group acts on the set's own real harmonics (one seed per manifold).
     //!@{
     bool PseudoAtomic() const {return bool(itsSet);}
     template <class U> LowdinProjector<U> AtomicProjector(const BasisSet::Orbital_DFT_IBS<U,dcmplx>&) const;
-    std::vector<Symmetry::Molecule::AoLMultiplet> SetLMultiplets(size_t M) const;
+    Symmetry::StoredSeed SetSeed(size_t M) const;
     //!@}
     //! \name The derivative's pieces (Imp/Hubbard_Forces.C)
     //!@{
@@ -356,9 +357,9 @@ private:
     template <class U> mat_t<U> DerivativeWeight(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D) const;   //!< \f$G=2DBW\f$
     std::vector<size_t> CentreAtoms() const;   //!< per manifold, the atom its projector rides (the manifold's site)
     //!@}
-    //! Build \c itsSym[M] from the manifold's LMultiplets and its \c siteOps / \c greyOps (once, in BuildBlocks),
+    //! Build \c itsSym[M] from the manifold's seeds and its \c siteOps / \c greyOps (once, in BuildBlocks),
     //! and say the slot table once (pin 17).
-    void BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets) const;
+    void BuildSymmetry(size_t M, const Symmetry::SeedList& seeds) const;
 
     std::shared_ptr<const Structure> itsSt;
     std::vector<HubbardManifold>     itsManifolds;
