@@ -440,7 +440,11 @@ But the faces built now must be able to serve solids later.
   | LiCoO₂ LDA+U k222 DZVP, 4 threads | not finished after 65 minutes | 94 s |
 
   One run each, on a box that others were using.
-- *Still on the MnD evaluator:* collocation and its adjoint, which are not engine questions (step 5 moves them to `Gaussian/Lattice/`).
+- *Step 5:* collocation and its adjoint, a pure move.  They integrate on rasters, so no engine is involved, and they left the MnD evaluator for `Collocation`
+  (`Gaussian/Lattice/Collocation.C`).  A Cartesian block holds one beside its `LatticeSums`; the faces above (`LatticeCollocation` and its neighbours) did not change, so
+  neither did GPW.  The MnD evaluator now imports nothing of `Lattice/`.  `Collocation` still reads the block's functions as `PGData`, the MnD family's flat arrays:
+  reading the engine-free `FunctionList` instead would change the kernels' inputs, which a pure move does not.
+  NaF k333 on 1 thread, two runs each, before and after: a gather 0.141 -> 0.137 s, a scatter 0.284 -> 0.274 s; the same total energy.
 
 **What must be right from step 1**, because changing it later would touch everything:
 1. **A shifted copy is the same list plus an offset.**  Sets, coefficients, S and norms are shared, not copied, and set membership is the same.  Only the centres move.
