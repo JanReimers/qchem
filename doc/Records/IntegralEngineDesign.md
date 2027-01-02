@@ -380,6 +380,8 @@ But the faces built now must be able to serve solids later.
 **Can the faces of section 2 grow to that by adding?  Yes.**  No method in the table of section 2 would change.  Each solid use is a new small face, which an engine has or has not:
 - *Shifted partners are new methods.*  Today's methods take one list and return symmetric matrices.  A block against its shifted copy is not symmetric, so its result is another type
   in any case.  The new methods take the lists and a list of image offsets.
+- *One call takes a whole list of (pair, offset) blocks* (user 2027-01-01: *"Yes, whole lists"*, instead of the one virtual call per block that was approved on 2026-11-21).  An engine keeps
+  nothing between calls, so libcint would otherwise build its tables again for every image; and contractions that share exponents are computed together.
 - *They return real blocks, one per offset.*  The caller multiplies by the Bloch phases and sums, as the lattice series does today (`LatticeSeries`).  So the engine never sees k, and never
   needs complex numbers.
 - *The caller chooses the offsets* from an ε bound, never from a radius (`doc/Pins.md` pin 1).  For the Coulomb integrals the engine must add a method for the Schwarz bounds, (ab|ab) per
