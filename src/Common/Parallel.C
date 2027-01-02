@@ -1,6 +1,6 @@
 // File: Common/Parallel.C  The ONE opt-in worker-thread count, shared by every parallel region.
 //
-// HISTORY.  The GPW pair loops (PG_Cart_MnD::NR_Evaluator::PairThreads) established the policy: SERIAL BY DEFAULT, opted into with
+// HISTORY.  The GPW pair loops (Gaussian::Collocation::PairThreads) established the policy: SERIAL BY DEFAULT, opted into with
 // QCHEM_OPENMP_THREADS (the old name GPW_OMP_THREADS is a deprecated alias), or per run with a ScopedWorkerThreads (a deck's `threads`).
 // This module is that knob, lifted out of the one evaluator that owned it (doc/GPWPlan1.md item 1: "OMP coverage beyond the pair loops"), so
 // the other hot sites read the SAME number instead of each growing its own getenv.  Serial by default is not timidity: a threaded reduction

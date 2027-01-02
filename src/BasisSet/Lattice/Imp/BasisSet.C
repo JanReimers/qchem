@@ -279,7 +279,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     // orbit-REPRESENTATIVE D elements -- i.e. it SAMPLED the orbit and thereby asserted D symmetric, which a
     // DEGENERATE OPEN SHELL at integer fill breaks permanently (measured: the imposed Si pseudo-atom-in-a-box
     // p² run flipped from the benign rotating-ρ mode into charge-transfer sloshing, ~0.26 Ha off).  The
-    // replay now reads the ORBIT-PROJECTED D instead (NR_Evaluator::FoldProjectedD), and since collocation is
+    // replay now reads the ORBIT-PROJECTED D instead (Collocation::FoldProjectedD), and since collocation is
     // linear and equivariant that makes P ρ_red[D] == ρ[P D] == P ρ_full[D] for ANY iterate: the folded and
     // the unfolded imposed run compute the SAME density, so arming is a pure COST decision and needs no
     // auto-arm criterion.  policy.streamFold=false is the opt-OUT, resolved by the run's setup with the other

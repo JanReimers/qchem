@@ -276,7 +276,7 @@ std::shared_ptr<const GpwRasterLadder> MakeRasterLadder(const UnitCell& cell, co
 RasterLadderSizes PredictRasterLadderSizes(const UnitCell& cell, const Real_BS& mol, const RasterLadderInputs& in);
 
 //! \brief One primitive pair as the router sees it: p = alpha_i + alpha_j (bohr^-2) and its routing degree L (each side's ExponentSet's
-//! largest l: a set pair walks one cube for all its members, so its level is the set pair's, \c NR_Evaluator::RoutingDegrees).
+//! largest l: a set pair walks one cube for all its members, so its level is the set pair's, \c Collocation::RoutingDegrees).
 struct PrimitivePairClass
 {
     double p = 0.0;

@@ -15,6 +15,7 @@ target_sources(qcGaussian_BS PRIVATE
     Imp/LocalPPLongStore.C
     Imp/KernelBounds.C
     Imp/LatticeSums.C
+    Imp/Collocation.C
 )
 target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     LatticeSum1E.C

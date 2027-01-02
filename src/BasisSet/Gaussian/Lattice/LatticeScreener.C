@@ -113,7 +113,7 @@ public:
 
     //! \brief The global floor: no \c Screen may return a tolerance below it, so the STATICALLY screened
     //! (LMultiplet pair, offset) task list stays a strict SUPERSET of every iteration's live set.  Asserted at
-    //! the walk (see \c NR_Evaluator::BoxTasks, whose list is built at this floor).
+    //! the walk (see \c Collocation::BoxTasks, whose list is built at this floor).
     virtual double Floor() const = 0;
 };
 

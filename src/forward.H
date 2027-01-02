@@ -23,7 +23,7 @@ class CentreJetsTests;          // src/BasisSet/Gaussian/tests/M_GeometryDerivat
                                 // jets, ρ's jet and the density pullback against finite differences, before any family's Forward exists
                                 // (GeometryOptimizationPlan §13.2: Forward's gradient source awaits the user's ruling).
 class CollocationRouteTests;    // src/BasisSet/Gaussian/tests/M_TransitionCollocation.C + M_CollocationPullback.C -- the collocation
-                                // KERNEL A/B (separable cube vs box walk, exp recurrence vs direct exp) sets the MnD evaluator's private route.
+                                // KERNEL A/B (separable cube vs box walk, exp recurrence vs direct exp) sets Gaussian::Collocation's private route.
 class BlockedDensityTests;    // src/Calculation/tests/RunPolicyLeak.C -- WHICH ρ route built a converged composite's blocks (factored or
                                 // direct): the composite's face never names its blocks' realization (D-MUTABLE-STATICS-RUNPOLICY leak).
 class FixedDCanaryTests;        // src/Calculation/tests/FixedDCanary.C -- a restored D on a point built only up to its Hamiltonian, no iterator
