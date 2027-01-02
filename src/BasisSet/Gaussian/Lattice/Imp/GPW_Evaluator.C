@@ -190,10 +190,10 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
         if (src)
             for (const auto& sh : src->GetAoLMultiplets())
             {
-                double amin=1e300; for (double a : sh.exponents) amin=std::min(amin,a);
+                double amin=1e300; for (double a : sh.Exponents()) amin=std::min(amin,a);
                 const double reach=std::max(std::sqrt(-std::log(1e-10)/amin), screenReach);
-                size_t c=0; while (c<itsCentre.size() && norm(itsCentre[c]-sh.center)>1e-10) c++;
-                if (c==itsCentre.size()) { itsCentre.push_back(sh.center); itsCentreReach.push_back(reach); }
+                size_t c=0; while (c<itsCentre.size() && norm(itsCentre[c]-sh.Centre())>1e-10) c++;
+                if (c==itsCentre.size()) { itsCentre.push_back(sh.Centre()); itsCentreReach.push_back(reach); }
                 else itsCentreReach[c]=std::max(itsCentreReach[c], reach);
             }
         else                                         // no LMultiplet table: every atom at the global reach (the old screen)
@@ -239,7 +239,7 @@ int GPW_Evaluator::OrbitalTopL() const
 {
     int l=0;
     const auto& src=RequireFace<AoLMultipletSource>(*itsOrb, "GPW_Evaluator::OrbitalTopL (a grid sized from the orbitals' top l)", "the molecular block");
-    for (const auto& sh : src.GetAoLMultiplets()) l=std::max(l, sh.rep->L());
+    for (const auto& sh : src.GetAoLMultiplets()) l=std::max(l, sh.L());
     return l;
 }
 

@@ -17,6 +17,7 @@ target_sources(qcSymmetry PRIVATE
     Imp/SymmetryRelatedOrbitals.C  # which block of orbitals an operation takes a block to, and its matrix
     Imp/PointIndex.C   # the nearest point of a set, through a sparse grid of buckets
     Imp/StarGroup.C    # the G-space requests (CountGStars, EvaluateOnGStars)
+    Imp/AnalyticSeed.C   # the seed that holds its answers, and the numbering of a list's functions
     Imp/Representation.C  # the stabiliser, and the images over plane waves
     Imp/SpinPairGroup.C   # the mean of the two spins' density matrices
     Imp/IrrepColumns.C           # the sums over an irrep's partners
@@ -57,6 +58,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Spin.C
     Internal/Labels.C  # the angular labels: LLabel, JLabel, Superscript (moved from qcCommon's qchem.Strings, 2026-12-22)
     SymOp.C
+    AnalyticSeed.C     # functions on one centre that turn among themselves, as the symmetry sees them
     Representation.C   # Representation<T>: Image / AdjointImage, Identity / Dense / Monomial (V-BS-SYMMETRY S3)
     IrrepColumns.C            # one block's functions, for every partner
     IrrepBlocks.C             # the irreps in a list of matrices, and functions sorted by them

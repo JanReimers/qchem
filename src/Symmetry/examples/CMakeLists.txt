@@ -2,5 +2,5 @@
 qchem_add_examples(qcSymmetry
     Symmetry Spin Factory Irrep Orbital Spherical AngularCoupling SelectionRule BlockedMatrix
     SymOp StructureSymmetry OperationsOf SymmetryRelatedAtoms SymmetryRelatedPoints SymmetryRelatedOrbitals SymmetricMoves PointIndex Group Representation StarGroup SpinPairGroup Imposition IsotypicDecomposition IrrepColumns IrrepBlocks
-    SortingGroup SymmetryAxes MoleculeIrrep LMultipletRep OperationRep
+    SortingGroup SymmetryAxes MoleculeIrrep LMultipletRep AnalyticSeed OperationRep
     IBZMesh BlochQN BlochOperationRep CrystalIdentifier ListedOperations BandPathHPKOT)

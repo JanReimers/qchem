@@ -58,7 +58,8 @@ public:
     StructureSymmetryPtr SpinPreserving    () const override;
     StructureSymmetryPtr WithoutTranslation() const override;
     StructureSymmetryPtr KeepingKMesh      (const ivec3_t& N, const rvec3_t& shift) const override;
-    Detected             Only              (const std::vector<rmat3_t>& matrices) const override;
+    Outcome<NamedSubgroup,NoSuchSubgroup> Named(std::string_view name, const std::optional<rvec3_t>& z, const std::optional<rvec3_t>& x) const override;
+    Detected             WithRotationsOf   (const StructureSymmetry& group) const override;
     bool                 Contains          (const SymOp& op) const override;
     std::shared_ptr<const StarGroup> MakeStarGroup() const override {return std::make_shared<const StarGroup>(itsOps);}
     std::shared_ptr<const SpinPairGroup> MakeSpinPairGroup() const override {return std::make_shared<const SpinPairGroup>(itsOps);}
@@ -76,6 +77,10 @@ private:
     //! The operations that \a keeps accepts, by a rule that picks a subgroup of any group.  Throws when it does not.
     StructureSymmetryPtr Subgroup(const char* which, const std::function<bool(const SymOp&)>& keeps) const;
     void                 RequireCrystal(const char* who) const;
+    //! Another group as the one class that there is.  Throws for any other.
+    static const StructureSymmetryImp& OneOfOurs(const StructureSymmetry& other, const char* who);
+    //! The operations that keep the spin and whose matrix is one of \a matrices, or which of these is missing.
+    Detected             WithMatrices(const std::vector<rmat3_t>& matrices) const;
     std::string FindRelatedAtoms();                       //!< from the images; empty, or the reason why the operations are not a group
     rvec3_t NearestTranslation(const rvec3_t& d) const;   //!< the lattice vector nearest to d, in whole numbers; zero in a molecule
     bool    IsClosed() const;                             //!< is the product of any two operations one of them?
@@ -197,11 +202,17 @@ StructureSymmetry::Detected StructureSymmetryImp::At(const rmat3_t& A, const std
     return itsPeriodic ? Detect(A, species, positions, itsOps, tol) : Detect(species, positions, itsOps, tol);
 }
 
-bool StructureSymmetryImp::SameOperations(const StructureSymmetry& other) const
+const StructureSymmetryImp& StructureSymmetryImp::OneOfOurs(const StructureSymmetry& other, const char* who)
 {
     const auto* o=dynamic_cast<const StructureSymmetryImp*>(&other);
-    if (!o) throw std::logic_error("StructureSymmetry::SameOperations: a group that qcSymmetry did not make");
-    return o==this || std::ranges::equal(itsOps, o->itsOps, [](const SymOp& a, const SymOp& b) {return a.sigma==b.sigma && SameSpatial(a, b);});
+    if (!o) throw std::logic_error(std::string("StructureSymmetry::")+who+": a group that qcSymmetry did not make");
+    return *o;
+}
+
+bool StructureSymmetryImp::SameOperations(const StructureSymmetry& other) const
+{
+    const StructureSymmetryImp& o=OneOfOurs(other, "SameOperations");
+    return &o==this || std::ranges::equal(itsOps, o.itsOps, [](const SymOp& a, const SymOp& b) {return a.sigma==b.sigma && SameSpatial(a, b);});
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------
@@ -235,7 +246,7 @@ StructureSymmetryPtr StructureSymmetryImp::Subgroup(const char* which, const std
 
 void StructureSymmetryImp::RequireCrystal(const char* who) const
 {
-    if (!itsPeriodic) throw std::logic_error(std::string("StructureSymmetry::")+who+": a molecule has no k points");
+    if (!itsPeriodic) throw std::logic_error(std::string("StructureSymmetry::")+who+": for a crystal only");
 }
 
 StructureSymmetryPtr StructureSymmetryImp::SpinPreserving() const
@@ -263,9 +274,68 @@ StructureSymmetryPtr StructureSymmetryImp::KeepingKMesh(const ivec3_t& N, const 
     return Subgroup("that keep the k mesh", [&](const SymOp& op) {return Lattice_3D::MapsMeshOntoItself(Transpose(op.W), N, shift);});
 }
 
-StructureSymmetry::Detected StructureSymmetryImp::Only(const std::vector<rmat3_t>& matrices) const
+bool NamedSubgroup::operator==(const NamedSubgroup& other) const {return name==other.name && symmetry->SameOperations(*other.symmetry);}
+
+namespace
 {
-    if (matrices.empty()) throw std::invalid_argument("StructureSymmetry::Only: no operations are listed");
+bool IsZero(const rvec3_t& a) {return a*a==0.0;}
+bool IsAcross(const rvec3_t& a, const rvec3_t& b) {return std::fabs(a*b)<=1e-3*std::sqrt((a*a)*(b*b));}
+
+//! Is \a W, along the lattice vectors, a matrix of whole numbers?
+bool MapsTheLattice(const rmat3_t& W)
+{
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) if (std::fabs(W(i,j)-std::round(W(i,j)))>1e-6) return false;
+    return true;
+}
+} //anon
+
+Outcome<NamedSubgroup,NoSuchSubgroup> StructureSymmetryImp::Named(std::string_view name, const std::optional<rvec3_t>& statedZ, const std::optional<rvec3_t>& statedX) const
+{
+    RequireCrystal("Named");
+    using Found=Outcome<NamedSubgroup,NoSuchSubgroup>;
+    using Fault=NoSuchSubgroup::Fault;
+    const rmat3_t Ainv=Invert(itsA);
+    const rvec3_t z=statedZ.value_or(rvec3_t(0,0,1));
+    auto alongTheLattice=[&](const rvec3_t& x)
+    {
+        std::vector<Molecule::NamedOperation> ops=Molecule::OperationsOnAxes(name, z, x);
+        for (auto& op : ops) op.W=Ainv*op.W*itsA;
+        return ops;
+    };
+    auto across=[&]() -> rvec3_t
+    {
+        const std::vector<rvec3_t> axes{{1,0,0},{0,1,0},{0,0,1}}, diagonals{{1,-1,0},{1,1,0},{0,1,-1},{0,1,1},{1,0,-1},{1,0,1}};
+        for (const auto* some : {&axes, &diagonals})
+            for (const rvec3_t& x : *some)
+                if (IsAcross(z,x) && std::ranges::all_of(alongTheLattice(x), MapsTheLattice, &Molecule::NamedOperation::W)) return x;
+        // None suits.  Any axis across z names the operation that fails: when the one of z holds, the two others fail together, one being the other times it.
+        return Cross(z, std::fabs(z.x)<0.9*std::sqrt(z*z) ? rvec3_t(1,0,0) : rvec3_t(0,1,0));
+    };
+    if (IsZero(z))                   return Found::Fail({Fault::Axes, "its axis z is the zero vector"});
+    if (statedX && IsZero(*statedX)) return Found::Fail({Fault::Axes, "its axis x is the zero vector"});
+    const rvec3_t x=statedX ? *statedX : across();
+    if (!IsAcross(z,x))              return Found::Fail({Fault::Axes, "its z and x are not perpendicular"});
+
+    std::vector<rmat3_t> matrices;
+    for (const Molecule::NamedOperation& op : alongTheLattice(x))
+    {
+        if (!MapsTheLattice(op.W)) return Found::Fail({Fault::Lattice, "its operation "+op.name+" does not map the lattice onto itself"});
+        matrices.push_back(op.W);
+    }
+    auto symmetry=WithMatrices(matrices);
+    if (!symmetry) return Found::Fail({Fault::Atoms, symmetry.Error()});
+    return Found::Ok({std::string(name), symmetry.TakeValue(), z, x});
+}
+
+StructureSymmetry::Detected StructureSymmetryImp::WithRotationsOf(const StructureSymmetry& group) const
+{
+    std::vector<rmat3_t> matrices;
+    for (const SymOp& op : OneOfOurs(group, "WithRotationsOf").itsOps) matrices.push_back(op.W);
+    return WithMatrices(matrices);
+}
+
+StructureSymmetry::Detected StructureSymmetryImp::WithMatrices(const std::vector<rmat3_t>& matrices) const
+{
     std::vector<size_t> keep;
     std::vector<char> have(matrices.size(), false);
     for (size_t k=0; k<NumOps(); k++)

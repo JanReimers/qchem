@@ -2,6 +2,7 @@
 digraph qcSymmetry {
   rankdir=TB; nodesep=0.15; node [shape=box, fontname="Helvetica", fontsize=10, style=filled, fillcolor="#e8eef8"];
   "qchem.Symmetry" [URL="\ref SymmetryLabel_usage", label="Symmetry", tooltip="qchem.Symmetry"];
+  "qchem.Symmetry.AnalyticSeed" [URL="\ref SymmetryAnalyticSeed_usage", label="Symmetry.AnalyticSeed", tooltip="qchem.Symmetry.AnalyticSeed"];
   "qchem.Symmetry.Atom.AngularCoupling" [URL="\ref SymmetryAngularCoupling_usage", label="Symmetry.Atom.AngularCoupling", tooltip="qchem.Symmetry.Atom.AngularCoupling"];
   "qchem.Symmetry.Atom.Internal.AngularIntegrals" [label="Symmetry.Atom.Internal.AngularIntegrals", tooltip="qchem.Symmetry.Atom.Internal.AngularIntegrals"];
   "qchem.Symmetry.Atom.Internal.RelAngularIntegrals" [label="Symmetry.Atom.Internal.RelAngularIntegrals", tooltip="qchem.Symmetry.Atom.Internal.RelAngularIntegrals"];
@@ -51,6 +52,7 @@ digraph qcSymmetry {
   "qchem.Symmetry.SymmetryRelatedAtoms" [URL="\ref SymmetryRelatedAtoms_usage", label="Symmetry.SymmetryRelatedAtoms", tooltip="qchem.Symmetry.SymmetryRelatedAtoms"];
   "qchem.Symmetry.SymmetryRelatedOrbitals" [URL="\ref SymmetryRelatedOrbitals_usage", label="Symmetry.SymmetryRelatedOrbitals", tooltip="qchem.Symmetry.SymmetryRelatedOrbitals"];
   "qchem.Symmetry.SymmetryRelatedPoints" [URL="\ref SymmetryRelatedPoints_usage", label="Symmetry.SymmetryRelatedPoints", tooltip="qchem.Symmetry.SymmetryRelatedPoints"];
+  "qchem.Symmetry.AnalyticSeed" -> "qchem.Symmetry.Molecule.LMultipletRep";
   "qchem.Symmetry.Atom.AngularCoupling" -> "qchem.Symmetry";
   "qchem.Symmetry.Atom.AngularCoupling" -> "qchem.Symmetry.Atom.Internal.AngularIntegrals" [style=dashed];
   "qchem.Symmetry.Atom.AngularCoupling" -> "qchem.Symmetry.Atom.Internal.RelAngularIntegrals" [style=dashed];
@@ -100,7 +102,7 @@ digraph qcSymmetry {
   "qchem.Symmetry.Molecule.Internal.PointGroupIrreps" -> "qchem.Symmetry.Molecule.Internal.PointGroup" [style=dashed];
   "qchem.Symmetry.Molecule.Irrep" -> "qchem.Symmetry";
   "qchem.Symmetry.Molecule.LMultipletRep" -> "qchem.Symmetry.Molecule.Internal.LMultipletRep" [style=dashed];
-  "qchem.Symmetry.Molecule.OperationRep" -> "qchem.Symmetry.Molecule.LMultipletRep";
+  "qchem.Symmetry.Molecule.OperationRep" -> "qchem.Symmetry.AnalyticSeed";
   "qchem.Symmetry.Molecule.OperationRep" -> "qchem.Symmetry.SymOp";
   "qchem.Symmetry.Molecule.SortingGroup" -> "qchem.Symmetry.IrrepBlocks";
   "qchem.Symmetry.Molecule.SortingGroup" -> "qchem.Symmetry.Molecule.Internal.PointGroup" [style=dashed];

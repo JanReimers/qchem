@@ -140,27 +140,39 @@ TEST(Imposition, TheFoldIsTheSymmorphicGroupAboutABondCentredOrigin)
     }
 }
 
-//! A STATED SUBGROUP ON A SUPERCELL.  The subgroup lists linear parts W, and a cell holding two primitive cells carries each W with two
-//! translations: both belong to the imposed group, so {E, inversion} is four operations there and two on the primitive cell.  A listed W the
-//! cell does not have is refused.
+//! A STATED SUBGROUP ON A SUPERCELL.  A cell holding two primitive cells carries each rotation with two translations: both belong to the
+//! imposed group, so {E, inversion} is four operations there and two on the primitive cell.  A subgroup the cell does not have is refused.
 TEST(Imposition, AStatedSubgroupKeepsEveryTranslationOfItsOperations)
 {
     const Matrix3D<double> E(1,0,0, 0,1,0, 0,0,1);
-    const std::vector<Matrix3D<double>> Ci={E, -1.0*E};
+    const Lattice_3D primitive(SiDiamond(), ivec3_t(1,1,1));
+    const Symmetry::NamedSubgroup Ci=primitive.DetectSymmetry()->Named("Ci").TakeValue();
     for (const int n : {1, 2})
     {
         const Lattice_3D lat(Supercell(SiDiamond(), ivec3_t(1,1,n)), ivec3_t(1,1,1));
-        ASSERT_EQ(WhyNotSubgroupOf(lat, Ci, {}), "");
-        const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .subgroupW=Ci, .subgroupName="Ci"});
+        ASSERT_TRUE(lat.DetectSymmetry()->Named("Ci"));
+        const CrystalImposition imp=ResolveImposition(lat, {.imposeSymmetry=true, .subgroup=Ci});
         EXPECT_EQ(imp.directDensity.size(), size_t(2*n)) << "a cell of " << n << " primitive cells";
-        for (const auto& op : imp.directDensity) EXPECT_TRUE(Same(op.W, Ci[0]) || Same(op.W, Ci[1]));
+        for (const auto& op : imp.directDensity) EXPECT_TRUE(Same(op.W, E) || Same(op.W, -1.0*E));
         EXPECT_EQ(imp.kFold->NumOps(), 1u) << "the inversion of silicon is about the bond, not about the atom at the origin";
     }
-    // Four-fold about z is no operation of the cell stretched along one fcc vector.
+    // Silicon has the half turns about the cube's axes; the cell stretched along one fcc vector has lost two of them.
     const Lattice_3D lat(Supercell(SiDiamond(), ivec3_t(1,1,2)), ivec3_t(1,1,1));
-    const std::vector<Matrix3D<double>> notHere={E, Matrix3D<double>(0,1,0, 1,0,0, 1,0,1)};
-    EXPECT_NE(WhyNotSubgroupOf(lat, notHere, {}).find("operation #2 is not"), std::string::npos) << WhyNotSubgroupOf(lat, notHere, {});
-    EXPECT_THROW(ResolveImposition(lat, {.imposeSymmetry=true, .subgroupW=notHere, .subgroupName="X"}), std::invalid_argument);
+    const Symmetry::NamedSubgroup D2=primitive.DetectSymmetry()->Named("D2").TakeValue();
+    EXPECT_FALSE(lat.DetectSymmetry()->Named("D2"));
+    EXPECT_THROW(ResolveImposition(lat, {.imposeSymmetry=true, .subgroup=D2}), std::invalid_argument);
+}
+
+//! A basis that is handed an imposition checks that it was resolved from its own options: two subgroups are equal by name and operations, not by object.
+TEST(Imposition, OptionsAreEqualByTheSubgroupsContent)
+{
+    const Lattice_3D one(SiDiamond(), ivec3_t(1,1,1)), two(SiDiamond(), ivec3_t(1,1,1));
+    auto stated=[](const Lattice_3D& lat, const char* name, rvec3_t z) {return ImpositionOptions{.imposeSymmetry=true, .subgroup=lat.DetectSymmetry()->Named(name, z).TakeValue()};};
+    const rvec3_t z(0,0,1), x(1,0,0);
+    EXPECT_TRUE (stated(one,"C2",z)==stated(two,"C2",z));
+    EXPECT_FALSE(stated(one,"C2",z)==stated(one,"C2",x)) << "the same name about another axis";
+    EXPECT_FALSE(stated(one,"C2",z)==stated(one,"Ci",z));
+    EXPECT_FALSE(stated(one,"C2",z)==ImpositionOptions{.imposeSymmetry=true});
 }
 
 //! Magnetic imposition: the Shubnikov group of the decoration, closed; the density faces are its σ=None subgroup (a sublattice

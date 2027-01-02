@@ -25,12 +25,6 @@ void ReportOffMesh(const ivec3_t& N, const rvec3_t& kShift, const char* group, s
 }
 } //anon
 
-std::string WhyNotSubgroupOf(const Lattice_3D& lat, const std::vector<Matrix3D<double>>& W, const std::vector<int>& siteSpins)
-{
-    const auto stated=lat.DetectSymmetry(siteSpins)->Only(W);
-    return stated ? std::string() : stated.Error();
-}
-
 CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptions& o)
 {
     CrystalImposition imp;
@@ -49,18 +43,17 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
     const bool magnetic=IsMagnetic(o.siteSpins);
     const Symmetry::StructureSymmetryPtr detected=lat.DetectSymmetry(o.siteSpins);
 
-    // A STATED SUBGROUP (user ruling 2026-12-17): the detected ops whose W it lists, and no others -- the density, the fold and the mesh all see the subgroup only, so levels
+    // A STATED SUBGROUP (user ruling 2026-12-17): the detected ops with its rotations, and no others -- the density, the fold and the mesh all see the subgroup only, so levels
     // the whole group would hold degenerate may split.  With moments its spin-flip ops leave too: a stated subgroup is spatial.
     Symmetry::StructureSymmetryPtr stated=detected;
-    if (!o.subgroupW.empty())
+    if (o.subgroup)
     {
-        auto only=detected->Only(o.subgroupW);
-        if (!only) throw std::invalid_argument("ResolveImposition: the stated subgroup "+o.subgroupName+" is none (WhyNotSubgroupOf first): "+only.Error());
+        auto only=detected->WithRotationsOf(*o.subgroup->symmetry);
+        if (!only) throw std::invalid_argument("ResolveImposition: the stated subgroup "+o.subgroup->name+" is none of this lattice: "+only.Error());
         stated=only.TakeValue();
-        // The count is not the list's: a cell of N primitive cells carries each W with N translations, and the imposed group holds them all.
-        std::cout << "[symmetry] IMPOSING the STATED SUBGROUP " << o.subgroupName << ": " << stated->NumOps() << " of the "
+        std::cout << "[symmetry] IMPOSING the STATED SUBGROUP " << o.subgroup->name << ": " << stated->NumOps() << " of the "
                   << detected->NumOps() << " detected ops" << std::endl;
-        report::Set("subgroup", report::json{{"group",o.subgroupName},{"detected",detected->NumOps()},{"kept",stated->NumOps()}});
+        report::Set("subgroup", report::json{{"group",o.subgroup->name},{"detected",detected->NumOps()},{"kept",stated->NumOps()}});
     }
 
     // THE INTERSECTION RULE (R1.0r, user ruling 2026-10-29): the imposed group is INTERSECTED with the ops that map the k mesh onto itself.  The k-sum only samples the mesh, so

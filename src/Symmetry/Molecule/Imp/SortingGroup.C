@@ -356,15 +356,15 @@ SortingGroup::Detected SortingGroup::Whole(const StatedGroup& stated, const Stru
     return Detected::Ok(SortingGroup(symbol, frame.Value().ez, frame.Value().ex, o, 2.0*tol, std::move(symmetry), turns));
 }
 
-IrrepBlocks<double> SortingGroup::Sort(const std::vector<AoLMultiplet>& lMultiplets) const
+IrrepBlocks<double> SortingGroup::Sort(const SeedList& seeds) const
 {
     if (itsTurns)
-        for (const AoLMultiplet& m : lMultiplets)
-            if (2*m.rep->L()>=*itsTurns)
-                throw std::invalid_argument("SortingGroup: functions of l="+std::to_string(m.rep->L())+" in the group "+itsName+", which was made for turns by 2pi/"
+        for (size_t i=0;i<seeds.NumSeeds();i++)
+            if (const int l=seeds[i].Angular().L(); 2*l>=*itsTurns)
+                throw std::invalid_argument("SortingGroup: functions of l="+std::to_string(l)+" in the group "+itsName+", which was made for turns by 2pi/"
                                             +std::to_string(*itsTurns)+" and holds only for l below "+std::to_string(*itsTurns/2));
     std::vector<rmat_t> M;
-    for (const rmat3_t& W : itsSymmetry->Rotations()) M.push_back(BuildOperationRep(lMultiplets, W, itsCentre, itsTol));
+    for (const rmat3_t& W : itsSymmetry->Rotations()) M.push_back(BuildOperationRep(seeds, W, itsCentre, itsTol));
     return IrrepBlocks<double>(M, itsMatrices);
 }
 

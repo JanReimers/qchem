@@ -26,8 +26,7 @@ import qchem.BasisTrimPolicy;                  // JudgeStatedTrim, JudgeAutoTrim
 import qchem.BasisKindPolicy;                  // JudgeBasisKind: the KIND the basis file states, judged against the run
 import qchem.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4); kMeshGeometryTol
 import qchem.Lattice_3D.SymmetrySnap; // SnapToSpaceGroup: the symmetry snap policy
-import qchem.Lattice_3D.Imposition;    // WhyNotSubgroupOf: a stated subgroup (policy ImposedGroup)
-import qchem.Symmetry.Molecule.SortingGroup;   // IsSortingGroup, OperationsOnAxes, IrrepsOf: a stated subgroup by name
+import qchem.Symmetry.Molecule.SortingGroup;   // IsSortingGroup, IrrepsOf: a stated subgroup by name
 
 namespace qchem
 {
@@ -94,10 +93,9 @@ void RequireStatedMagneticOrdering(const RunOptions& o, const Structure& st)
                                     " all zeros for a non-magnetic cell");
 }
 
-// POLICY ImposedGroup on a SOLID (user ruling 2026-12-17, "(A) build both keys, for all kinds"): a STATED abelian subgroup, built in the
-// Cartesian frame (z = (0,0,1), x = (1,0,0) unless stated), must be a subgroup of the cell's detected group -- every op's linear part a
-// detected op's (the spin-preserving ones under a magnetic decoration) -- or the run is REFUSED, naming the op.  Its fractional W are what
-// the imposition keeps.  Reports the imposed group, stated or detected.
+// POLICY ImposedGroup on a SOLID (user ruling 2026-12-17, "(A) build both keys, for all kinds"): a STATED abelian subgroup, by name and
+// optionally its axes, is asked of the cell's detected group (the spin-preserving operations under a magnetic decoration), which finds it or
+// says what it lacks; then the run is REFUSED.  Reports the imposed group, stated or detected.
 static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
 {
     const RunOptions& o=s.opts;
@@ -120,52 +118,22 @@ static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
         policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+" on a cell",
                        "\""+o.subgroup->group+"\" is not one of the abelian groups C1, Ci, Cs, C2, C2h, C2v, D2, D2h (the groups whose irreps have blocks) "
                        "-- To fix this, please state an abelian subgroup (D2h, C2v, ...), with its axes z and x when the Cartesian frame is not the one meant");
-    const rvec3_t z=o.subgroup->z.value_or(rvec3_t(0,0,1));
-    // An unstated x: the first of the cell's axes and face diagonals perpendicular to z whose frame gives a lattice symmetry (the
-    // checks below refuse a stated frame that does not).
-    const Matrix3D<double> A0=lat.GetUnitCell().GetCellMatrix(), A0i=Invert(A0);
-    auto latticeFrame=[&](const rvec3_t& xx)
+    const std::string stated="the stated subgroup "+o.subgroup->group, cellGroup="the cell's space group ("+std::to_string(lat.DetectSymmetry()->NumOps())+" ops)";
+    auto found=lat.DetectSymmetry(s.spins)->Named(o.subgroup->group, o.subgroup->z, o.subgroup->x);
+    if (!found)
     {
-        for (const auto& op : SM::OperationsOnAxes(o.subgroup->group, z, xx))
-        {
-            const Matrix3D<double> w=A0i*op.W*A0;
-            for (int a=0;a<3;a++) for (int b=0;b<3;b++) if (std::fabs(w(a,b)-std::round(w(a,b)))>1e-6) return false;
-        }
-        return true;
-    };
-    rvec3_t x=o.subgroup->x.value_or(rvec3_t(0,0,0));
-    if (!o.subgroup->x)
-    {
-        for (const rvec3_t& c : {rvec3_t(1,0,0),rvec3_t(0,1,0),rvec3_t(0,0,1),rvec3_t(1,-1,0),rvec3_t(1,1,0),rvec3_t(0,1,-1),rvec3_t(0,1,1),
-                                 rvec3_t(1,0,-1),rvec3_t(1,0,1)})
-            if (std::fabs(z*c)<=1e-3*std::sqrt((z*z)*(c*c)) && latticeFrame(c)) { x=c; break; }
-        if (x*x==0.0)   // none: the first perpendicular candidate, so the refusal below names the op that fails
-            for (const rvec3_t& c : {rvec3_t(1,0,0),rvec3_t(0,1,0),rvec3_t(0,0,1)}) if (std::fabs(z*c)<=1e-3*std::sqrt((z*z)*(c*c))) { x=c; break; }
-        if (x*x==0.0) x=Cross(z, std::fabs(z.x)<0.9*std::sqrt(z*z) ? rvec3_t(1,0,0) : rvec3_t(0,1,0));
+        using Fault=Symmetry::NoSuchSubgroup::Fault;
+        const Symmetry::NoSuchSubgroup& why=found.Error();
+        if (why.fault==Fault::Axes)
+            policy::Refuse("ImposedGroup", stated+"'s axes", why.reason+" -- To fix this, please state perpendicular axes (z the principal axis, x the secondary one)");
+        policy::Refuse("ImposedGroup", stated+(why.fault==Fault::Lattice ? " on this cell" : " is not a subgroup of "+cellGroup),
+                       why.reason+" -- To fix this, please state a subgroup of "+cellGroup+", with its axes z and x along the cell's symmetry axes");
     }
-    if (std::fabs(z*x)>1e-3*std::sqrt((z*z)*(x*x)))
-        policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+"'s axes", "its z and x are not perpendicular -- To fix this, please "
-                       "state perpendicular axes (z the principal axis, x the secondary one)");
-    const std::vector<SM::NamedOperation> ops=SM::OperationsOnAxes(o.subgroup->group, z, x);
-    const std::string cellGroup="the cell's space group ("+std::to_string(lat.DetectSymmetry()->NumOps())+" ops)";
-    const Matrix3D<double> A=lat.GetUnitCell().GetCellMatrix(), Ai=Invert(A);
-    std::vector<Matrix3D<double>> W;
-    for (const auto& op : ops) W.push_back(Ai*op.W*A);   // fractional: W_f = A^-1 R A
-    for (size_t i=0;i<W.size();i++)
-        for (int a=0;a<3;a++) for (int b=0;b<3;b++)
-            if (std::fabs(W[i](a,b)-std::round(W[i](a,b)))>1e-6)
-                policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+" on this cell",
-                               "its operation "+ops[i].name+" does not map the lattice onto itself -- To fix this, please state a subgroup of "
-                               +cellGroup+", with its axes z and x along the cell's symmetry axes");
-    for (auto& w : W) for (int a=0;a<3;a++) for (int b=0;b<3;b++) w(a,b)=std::round(w(a,b));
-    if (const std::string why=WhyNotSubgroupOf(lat, W, s.spins); !why.empty())
-        policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+" is not a subgroup of "+cellGroup,
-                       why+" -- To fix this, please state a subgroup of "+cellGroup+", with its axes z and x along the cell's symmetry axes");
-    s.subgroupW=W;
-    s.subgroupName=o.subgroup->group;
+    s.subgroup=found.TakeValue();
+    const rvec3_t z=s.subgroup->z, x=s.subgroup->x;
     std::string irreps; for (const auto& i : SM::IrrepsOf(o.subgroup->group)) irreps+=(irreps.empty()?"":", ")+i.name;
     policy::Report("ImposedGroup", "impose the STATED subgroup "+o.subgroup->group+std::format(" (frame z=({:.4g},{:.4g},{:.4g}) x=({:.4g},{:.4g},{:.4g}))",
-                   z.x,z.y,z.z,x.x,x.y,x.z)+", "+std::to_string(W.size())+" of "+cellGroup,
+                   z.x,z.y,z.z,x.x,x.y,x.z)+", "+std::to_string(s.subgroup->symmetry->NumOps())+" of "+cellGroup,
                    policy::Verdict::Choose, "a stated subgroup lets levels the whole group holds degenerate split (its irreps: "+irreps+")");
 }
 
@@ -1593,9 +1561,9 @@ Symmetry::StructureSymmetryPtr SolidSetup::KeptSymmetry(const Lattice_3D& at) co
 Symmetry::StructureSymmetryPtr SolidSetup::DetectedSymmetry(const Lattice_3D& at) const
 {
     const Symmetry::StructureSymmetryPtr detected=at.DetectSymmetry(spins);
-    if (subgroupW.empty()) return detected;
-    auto stated=detected->Only(subgroupW);   // as every imposition keeps
-    if (!stated) throw std::invalid_argument("SolidSetup::DetectedSymmetry: this geometry does not have the stated subgroup "+subgroupName+": "+stated.Error());
+    if (!subgroup) return detected;
+    auto stated=detected->WithRotationsOf(*subgroup->symmetry);   // as every imposition keeps
+    if (!stated) throw std::invalid_argument("SolidSetup::DetectedSymmetry: this geometry does not have the stated subgroup "+subgroup->name+": "+stated.Error());
     return stated.TakeValue();
 }
 

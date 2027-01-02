@@ -23,7 +23,7 @@ export module qchem.Symmetry.Molecule.SortingGroup;
 import std.compat;
 export import qchem.Symmetry.IrrepBlocks;
 export import qchem.Symmetry.StructureSymmetry;
-export import qchem.Symmetry.Molecule.OperationRep;   // AoLMultiplet
+export import qchem.Symmetry.Molecule.OperationRep;   // SeedList
 export import qchem.Symmetry.Representation;          // Stabiliser
 export import qchem.Outcome;
 
@@ -102,7 +102,7 @@ public:
     //! \brief The functions \a lMultiplets, sorted: block \f$i\f$ belongs to irrep \f$i\f$ of \c Irreps, and has no columns when no function does.
     //!
     //! Throws when an operation takes a set of functions to a place where there is no equal one, and for an \f$l\f$ above the one that the group of a linear molecule was made for.
-    IrrepBlocks<double> Sort(const std::vector<AoLMultiplet>& lMultiplets) const;
+    IrrepBlocks<double> Sort(const SeedList& seeds) const;
     //! The operations that leave the matrices of a block as they are: this group's.
     const Stabiliser& KeepsTheBlocks() const [[clang::lifetimebound]] {return itsStabiliser;}
 

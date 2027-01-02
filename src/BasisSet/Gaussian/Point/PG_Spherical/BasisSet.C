@@ -80,7 +80,7 @@ public:
     //! \c HermiteDensity's tables stop at l = 4.
     virtual bool CanExpandHartree() const override;
     //! This basis's AO LMultiplets in real-solid-harmonic form (delegates to ExtractAoLMultiplets on its own SphData).
-    virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
+    virtual std::vector<GaussianSeed> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
 };
 // The spherical fit (auxiliary) basis: same IBS tree, exposing the Coulomb-fit metric + charges.  E prefix
 // to avoid the clash with the interface class Fit_IBS (as in PG_Cart).

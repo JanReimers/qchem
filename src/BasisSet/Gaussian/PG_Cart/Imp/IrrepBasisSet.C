@@ -281,7 +281,7 @@ Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const Integra
 {};
     
 // Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A PGData, so it hands its own Cartesian data to the extractor.
-std::vector<Symmetry::Molecule::AoLMultiplet> Orbital_IBS::GetAoLMultiplets() const {return ExtractAoLMultiplets(*this);}
+std::vector<GaussianSeed> Orbital_IBS::GetAoLMultiplets() const {return ExtractAoLMultiplets(*this);}
 
 // Gaussian::LatticeSum1E: the orbital IBS IS-A NR_Evaluator, which owns the radials/pols/ns and the shifted
 // two-centre kernels; forward the lattice sums straight to it (the GPW periodic-1E seam; the offsets are

@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <vector>
 import qchem.MoleculeCalculation;
+import qchem.GridAudit;           // FunctionName
 import qchem.StructureData;
 import qchem.Structure;
 import qchem.SCFParams;
@@ -119,6 +120,22 @@ TEST(MeshAudit, TheDunlapHartreeIsMeshFreeAtAFixedD)
     }
     EXPECT_TRUE(sawEee && sawExc);
 }
+
+//! How an audit names a function of a block: the nearest atom, the LMultiplet that holds the function, its place there, and the range of the exponents.
+TEST(MeshAudit, AFunctionIsNamedByItsAtomItsLMultipletAndItsExponents)
+{
+    using BasisSet::GaussianSeed;
+    const auto s=Symmetry::Molecule::SphericalRepFactory(0), p=Symmetry::Molecule::SphericalRepFactory(1);
+    Molecule hf; hf.Insert(Site{9, {0,0,0}}); hf.Insert(Site{1, {0,0,1.7}});
+    const std::vector<GaussianSeed> block{{{0,0,0},   Symmetry::SeedKind{0}, s, {1.0},         0, {0.5,8.0,2.0}, {1,1,1}},
+                                          {{0,0,0},   Symmetry::SeedKind{1}, p, {1.0,1.0,1.0}, 1, {0.25},        {1}},
+                                          {{0,0,1.7}, Symmetry::SeedKind{2}, s, {1.0},         4, {3.0,0.1},     {1,1}}};
+    EXPECT_EQ(FunctionName(block, hf, 0), "atom 0 Z=9 LMultiplet 0 l=0 component 0 alpha 0.5..8");
+    EXPECT_EQ(FunctionName(block, hf, 3), "atom 0 Z=9 LMultiplet 1 l=1 component 2 alpha 0.25..0.25");
+    EXPECT_EQ(FunctionName(block, hf, 4), "atom 1 Z=1 LMultiplet 2 l=0 component 0 alpha 0.1..3");
+    EXPECT_THROW(FunctionName(block, hf, 5), std::logic_error);
+}
+
 
 TEST(MeshAudit, BeforeAConvergeItThrows)
 {

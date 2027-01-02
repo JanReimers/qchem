@@ -111,7 +111,7 @@ public:
 
 
     //! This basis's AO LMultiplets in Cartesian-monomial form (delegates to ExtractAoLMultiplets on its own PGData).
-    virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
+    virtual std::vector<GaussianSeed> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
 
     // Gaussian::LatticeSum1E -- forward to the NR_Evaluator base subobject's lattice-sum kernels (it owns the
     // radials/pols/ns and ENUMERATES the offsets internally per LMultiplet pair: there is no cut in R).

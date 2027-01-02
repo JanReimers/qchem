@@ -215,12 +215,12 @@ TEST(BasisSaveBlock, TheLMultipletsWriteThemselvesFlatAndInOrder)
     size_t p=0, pc=0;
     for (size_t i=0;i<lms.size();i++)
     {
-        EXPECT_EQ(L[i],  double(lms[i].rep->L()));
-        EXPECT_EQ(nc[i], double(lms[i].nComponents()));
-        EXPECT_EQ(np[i], double(lms[i].exponents.size()));
-        EXPECT_EQ(R[3*i], lms[i].center.x); EXPECT_EQ(R[3*i+1], lms[i].center.y); EXPECT_EQ(R[3*i+2], lms[i].center.z);
-        for (double x : lms[i].exponents)    EXPECT_EQ(e[p++],  x);
-        for (double x : lms[i].coefficients) EXPECT_EQ(c[pc++], x);
+        EXPECT_EQ(L[i],  double(lms[i].L()));
+        EXPECT_EQ(nc[i], double(lms[i].NumFunctions()));
+        EXPECT_EQ(np[i], double(lms[i].Exponents().size()));
+        EXPECT_EQ(R[3*i], lms[i].Centre().x); EXPECT_EQ(R[3*i+1], lms[i].Centre().y); EXPECT_EQ(R[3*i+2], lms[i].Centre().z);
+        for (double x : lms[i].Exponents())    EXPECT_EQ(e[p++],  x);
+        for (double x : lms[i].Coefficients()) EXPECT_EQ(c[pc++], x);
     }
     EXPECT_EQ(p, e.size());
     EXPECT_EQ(pc, c.size());

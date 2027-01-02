@@ -15,18 +15,37 @@
 // carries that.  A consumer that needs a PARTICULAR convention checks the rep, never the count.
 export module qchem.BasisSet.AoLMultipletSource;
 import std.compat;
-export import qchem.Symmetry.Molecule.OperationRep;   // Symmetry::Molecule::AoLMultiplet (+ LMultipletRep::L)
+export import qchem.Symmetry.AnalyticSeed;            // StoredSeed: what GaussianSeed is to the symmetry
 import qchem.StateSink;                               // where the LMultiplets describe themselves (SaveLMultiplets)
 
 export namespace qchem::BasisSet
 {
+//! \brief A SEED OF A GAUSSIAN BASIS: the functions of one \f$l\f$ and one contraction on one atom.  The symmetry asks the base class where they sit and how they turn;
+//! the radial function \f$\sum_k c_k\,r^l e^{-\alpha_k r^2}\f$ and the functions' numbers in the block are for the basis's other clients.
+class GaussianSeed : public Symmetry::StoredSeed
+{
+public:
+    //! Throws \c std::invalid_argument unless there is one coefficient for each exponent, and at least one.
+    GaussianSeed(const rvec3_t& centre, Symmetry::SeedKind kind, Symmetry::Molecule::lrep_t angular, rvec_t norms, size_t first, rvec_t exponents, rvec_t coefficients);
+
+    int           L           () const {return Angular().L();}
+    size_t        First       () const {return itsFirst;}                     //!< the first function's number in the block
+    bool          Holds       (size_t f) const {return f>=itsFirst && f<itsFirst+NumFunctions();}   //!< is function \a f of the block one of these?
+    const rvec_t& Exponents   () const {return itsExponents;}
+    const rvec_t& Coefficients() const {return itsCoefficients;}
+    //! The same functions in another block, where the first has the number \a first.
+    GaussianSeed At(size_t first) const {GaussianSeed s(*this); s.itsFirst=first; return s;}
+private:
+    size_t itsFirst;
+    rvec_t itsExponents, itsCoefficients;
+};
+
 class AoLMultipletSource
 {
 public:
     virtual ~AoLMultipletSource() = default;
-    //! \brief This block's LMultiplets: centre, angular rep (which knows its \f$l\f$), per-component normalisation,
-    //! and the OFFSET of each LMultiplet's first component in this block's function ordering.
-    virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const = 0;
+    //! \brief This block's LMultiplets, in the order of its functions: \c First() of each is the number of functions before it.
+    virtual std::vector<GaussianSeed> GetAoLMultiplets() const = 0;
     //! \brief THIS BLOCK'S LMULTIPLETS AS A SAVED STATE DESCRIBES THEM, flat and in order, one level into \a scope (doc/StateSinkDesign.md
     //! §4): the datasets "shellL", "shellComponents", "shellPrimitives" (one entry per LMultiplet), "shellCenters" (x, y, z of each) and
     //! "exponents", "coefficients" (every primitive in turn).  What a saved D is a matrix over; which of them must match on a restart is
