@@ -16,6 +16,7 @@ add_executable(UTGaussian_BS ../../Radial/tests/gtestmain.C
    M_ThreeCParity.C          # the 3-centre Coulomb's fit side skips the parity-zero Hermite terms: exact, scalar and derivative (stage C)
    M_LatticeScreener.C
    M_ImageWalk.C             # the one enumeration of lattice images vs a count over a cube, on oblique cells
+   M_LatticeSums.C           # the Bloch matrices on the engine interface: block by block, any call size, any engine
    M_PG_MeshIntegrals.C
    M_Gaussian94Import.C   # an Exchange gaussian94 basis translated, built, and its unrepresentables refused (BSE row, 2026-11-10)
    M_Gaussian94Reader.C   # a missing element THROWS naming element + file (was a garbage-byte parse, 2026-10-21)

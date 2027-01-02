@@ -268,16 +268,16 @@ std::string IrrepBasisSet::Name() const
 // Orbital PG basis set.
 //
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, Reader* bsr, const Structure* cl)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,bsr,cl), itsPointCoulomb(integrals.pointCoulomb)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,bsr,cl), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.latticeOneElectron)
 {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L, const Structure* cl)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L,cl), itsPointCoulomb(integrals.pointCoulomb)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L,cl), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.latticeOneElectron)
 {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L), itsPointCoulomb(integrals.pointCoulomb)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.latticeOneElectron)
 {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const std::vector<ContractedLMultiplet>& lMultiplets)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,lMultiplets), itsPointCoulomb(integrals.pointCoulomb)
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,lMultiplets), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.latticeOneElectron)
 {};
     
 // Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A PGData, so it hands its own Cartesian data to the extractor.
@@ -838,7 +838,7 @@ PairProjection<double> Orbital_IBS::MakePointCoulomb(const rvec3vec_t& pts) cons
     return Provided(itsPointCoulomb, "PG_Cart Orbital_IBS::MakePointCoulomb").PointCoulomb(Functions(), Pairs(), pts);
 }
 
-chmat_t Orbital_IBS::MakeOverlap(const cellphase_t& phase, const UnitCell& A) const {return NR_Evaluator::MakeOverlap(phase,A);}
+chmat_t Orbital_IBS::MakeOverlap(const cellphase_t& phase, const UnitCell& A) const {return itsLatticeSums.Overlap(phase,A);}
 cvec_t  Orbital_IBS::MakeOverlap(const cellphase_t& phase, const UnitCell& A,
                                  const Gaussian::LatticeSum1E::GaussianFunction& g) const {return NR_Evaluator::MakeOverlap(phase,A,g);}
 cvec_t  Orbital_IBS::MakeOverlap(const Gaussian::LatticeSum1E::GaussianFunction& g) const {return NR_Evaluator::MakeOverlap(g);}
@@ -846,20 +846,20 @@ dcmplx  Orbital_IBS::MakeOverlap(const cellphase_t& phase, const UnitCell& A, co
                                  const Gaussian::LatticeSum1E::GaussianFunction& h) const {return NR_Evaluator::MakeOverlap(phase,A,g,h);}
 double  Orbital_IBS::MakeOverlap(const Gaussian::LatticeSum1E::GaussianFunction& g,
                                  const Gaussian::LatticeSum1E::GaussianFunction& h) const {return NR_Evaluator::MakeOverlap(g,h);}
-chmat_t Orbital_IBS::MakeKinetic(const cellphase_t& phase, const UnitCell& A) const {return NR_Evaluator::MakeKinetic(phase,A);}
-chmat_t Orbital_IBS::MakeNuclear(const cellphase_t& phase, const UnitCell& A, const Structure* cl) const {return NR_Evaluator::MakeNuclear(phase,A,cl);}
+chmat_t Orbital_IBS::MakeKinetic(const cellphase_t& phase, const UnitCell& A) const {return itsLatticeSums.Kinetic(phase,A);}
+chmat_t Orbital_IBS::MakeNuclear(const cellphase_t& phase, const UnitCell& A, const Structure* cl) const {return itsLatticeSums.Nuclear(phase,A,cl);}
 
 // THE LATTICE PULLBACKS (GeometryOptimizationPlan §13.2; doc/Records/CellHalf_Design.md §5): Enzyme over the MnD kernel, in the MnD block
 // (NR_Evaluator::LatticeOneElectronPullback), so the force differentiates the formula the energy sums (lane B 2026-11-13; the libcint
 // seam of 2026-11-10 is gone, the user's ruling: "libCint and our own MnD code should not be entangled").
 Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeOverlapPullback(const PairWeights& w, const UnitCell& A,
                                                                                  const Structure* st) const
-{   return NR_Evaluator::LatticeOneElectronPullback(SeriesKernel::Overlap, w, A, st); }
+{   return NR_Evaluator::LatticeOneElectronPullback(itsLatticeSums.Bounds(), SeriesKernel::Overlap, w, A, st); }
 Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A,
                                                                                  const Structure* st) const
-{   return NR_Evaluator::LatticeOneElectronPullback(SeriesKernel::Kinetic, w, A, st); }
+{   return NR_Evaluator::LatticeOneElectronPullback(itsLatticeSums.Bounds(), SeriesKernel::Kinetic, w, A, st); }
 double Orbital_IBS::MakeLatticeOverlapTrace(const PairWeights& w, const UnitCell& A) const
-{   return NR_Evaluator::LatticeOverlapTrace(w, A); }
+{   return itsLatticeSums.OverlapTrace(w, A); }
 Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeOverlapPullback(const cellphase_t& phase, const UnitCell& A,
                                                                                  const Gaussian::LatticeSum1E::GaussianFunction& g, size_t gSite,
                                                                                  const cvec_t& ubar, const Structure* st) const
@@ -877,7 +877,7 @@ chmat_t Orbital_IBS::MakeLocalGaussian(const Structure* cl,
 double  Orbital_IBS::MaxExponent() const {return NR_Evaluator::MaxExponent();}
 double  Orbital_IBS::MinExponent() const {return NR_Evaluator::MinExponent();}
 const GPWTolerances& Orbital_IBS::Tolerances() const {return NR_Evaluator::Tolerances();}
-void    Orbital_IBS::BindTolerances(const GPWTolerances& t) {NR_Evaluator::BindTolerances(t);}
+void    Orbital_IBS::BindTolerances(const GPWTolerances& t) {NR_Evaluator::BindTolerances(t); itsLatticeSums.BindScreen(ScreenEps(t));}
 double Orbital_IBS::ImageScreenReach() const {return PGData::ScreenTau()>0.0 ? PGData::MaxReach() : 0.0;}
 double Orbital_IBS::EnumerationReach() const
 {
@@ -963,7 +963,7 @@ mat_t<dcmplx> Orbital_IBS::IntegrateTransition(const std::vector<cvec_t>& v_L, c
 std::vector<size_t> Orbital_IBS::DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const
 {   return NR_Evaluator::DensityPairLevels(ecut_L,relFieldSharp); }
 DroppedSeries Orbital_IBS::DroppedSeriesBound(SeriesKernel K, const UnitCell& A, double eps) const
-{   return NR_Evaluator::DroppedSeriesBound(K,A,eps); }
+{   return itsLatticeSums.Bounds().Dropped(K,A,eps); }
 void Orbital_IBS::EmitLatticeSumReport(const UnitCell& A) const
 {   NR_Evaluator::EmitLatticeSumReport(A); }
 std::shared_ptr<const StreamFold> Orbital_IBS::MakeStreamFold(const std::vector<Symmetry::SymOp>& ops,

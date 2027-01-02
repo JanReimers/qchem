@@ -27,7 +27,8 @@ export namespace qchem::BasisSet::Gaussian
 enum class IntegralGroup
 {
     OneElectron, TwoCentre, ThreeCentre, FourCentre, Pseudopotential, PointCoulomb,
-    OneElectronGradients, TwoCentreGradients, ThreeCentreGradients, FourCentreGradients, PseudopotentialGradients
+    OneElectronGradients, TwoCentreGradients, ThreeCentreGradients, FourCentreGradients, PseudopotentialGradients,
+    LatticeOneElectron
 };
 //! As a report or a refusal names it: "one-electron", "two-centre Coulomb", ...
 std::string GroupName(IntegralGroup group);
@@ -118,6 +119,26 @@ public:
     virtual PairProjection<double> PointCoulomb(const FunctionList& a, const PairTable& pairs, const rvec3vec_t& points) const = 0;
 };
 
+//! \brief Which integrals of a lattice sum an engine is to compute: one block for each entry, and no others.  An engine knows of no cell, phase or screen.
+struct ImageList
+{
+    struct Entry { unsigned a, b, offset; };   //!< contraction a of the first list with contraction b of the second, moved by offsets[offset]
+    std::vector<rvec3_t> offsets;
+    std::vector<Entry>   entries;              //!< best with equal pairs (a, b) next to each other, which an engine may compute together
+};
+//! \brief The one-electron integrals between functions of two lists, the second list's moved to the images of a crystal, norms included.
+//!
+//! A result holds the entries' blocks one after the other, each functions of a x functions of b, row by row.
+class LatticeOneElectronIntegrals : public virtual IntegralEngine
+{
+public:
+    static constexpr IntegralGroup Group=IntegralGroup::LatticeOneElectron;
+    virtual std::vector<double> Overlap(const FunctionList& a, const FunctionList& b, const ImageList& which) const = 0;
+    virtual std::vector<double> Kinetic(const FunctionList& a, const FunctionList& b, const ImageList& which) const = 0;   //!< \f$-\nabla^2\f$: no factor ½
+    //! The attraction of the nuclei of \a nuclei, which are not moved.
+    virtual std::vector<double> Nuclear(const FunctionList& a, const FunctionList& b, const ImageList& which, const Structure* nuclei) const = 0;
+};
+
 //! \name THE DERIVATIVES with respect to the sites of a structure, one face beside each group of integrals.
 //! Each method takes the weights of its integrals and returns, for each site, \f$\sum w\,\partial(\text{integral})/\partial\mathbf R\f$, every centre
 //! on the site moving.  A weight matrix is summed over both triangles.  THROW when a function sits on no site or a size does not fit.
@@ -192,6 +213,7 @@ struct IntegralHandles
     std::shared_ptr<const ThreeCentreGradients>     threeCentreGradients;
     std::shared_ptr<const FourCentreGradients>      fourCentreGradients;
     std::shared_ptr<const PseudopotentialGradients> pseudopotentialGradients;
+    std::shared_ptr<const LatticeOneElectronIntegrals> latticeOneElectron;
 
     FitIntegrals ForFit() const {return {oneElectron, twoCentre, twoCentreGradients};}
     //! The highest l of a Coulomb fit function: the lower of the two-centre and the three-centre limit.  THROWS when either group is missing.
@@ -210,7 +232,7 @@ template <std::derived_from<IntegralEngine> E> IntegralHandles HandlesOf(const s
     auto fill=[&engine]<class Face>(std::shared_ptr<const Face>& handle) {if constexpr (std::derived_from<E,Face>) handle=engine;};
     fill(h.oneElectron);          fill(h.twoCentre);          fill(h.threeCentre);          fill(h.fourCentre);          fill(h.pseudopotential);
     fill(h.oneElectronGradients); fill(h.twoCentreGradients); fill(h.threeCentreGradients); fill(h.fourCentreGradients); fill(h.pseudopotentialGradients);
-    fill(h.pointCoulomb);
+    fill(h.pointCoulomb);         fill(h.latticeOneElectron);
     return h;
 }
 

@@ -391,6 +391,21 @@ But the faces built now must be able to serve solids later.
 - *The 4-centre integrals of a crystal cannot be stored.*  The new method contracts with the density as it goes and returns J or K blocks.  A direct SCF for molecules needs the same
   (V-DIRECT-SCF), so the two should be designed together.  `Quartets(a)`, the stored form, stays for molecules.
 
+**Built so far** (branch `lane-h-lattice-engine`)
+- *Step 1:* one enumeration of lattice images, `ForEachImage` (`Gaussian/Lattice/ImageWalk.C`).
+- *Step 2:* overlap, kinetic and nuclear.  The face is `LatticeOneElectronIntegrals`, whole lists of blocks a call (`ImageList`).  `LatticeSums` (`Gaussian/Lattice/`) picks the images,
+  calls the engine in packages, keeps the integrals and sums the phases; `KernelBounds` holds the reaches and the bound on what is left out.  Neither names an engine.  Our engine is the
+  only one behind the face; libcint has none, and a use of it is refused by name.  The same step builds each primitive pair's Hermite table once for all components.
+
+  | LiCoO₂ PBE+U k222 DZVP, setup of S, T and V | before | after |
+  |---|---|---|
+  | 1 thread | 25.1 s | 2.1 s |
+  | 4 threads | 7.1 s | 0.7 s |
+
+  Fastest of several runs each, on a box that others were using.  Local pseudopotential, separable pseudopotential and +U projectors: no change outside the scatter.
+  Package size 2^20 integrals; on 4 threads the time is flat from 2^18 up and 4 times longer at 2^8 (table at `kLatticeIntegralsPerCall`).  Provisional until libcint is behind the face.
+- *Still on the MnD evaluator:* the local pseudopotential, `<a|g>`, `<g|h>`, and every derivative.
+
 **What must be right from step 1**, because changing it later would touch everything:
 1. **A shifted copy is the same list plus an offset.**  Sets, coefficients, S and norms are shared, not copied, and set membership is the same.  Only the centres move.
 2. **So an engine reads every centre from the LIST, never from the radial.**  Today each MnD radial holds its own centre in every primitive (`GaussianRF::AtCenter` makes a moved clone).
