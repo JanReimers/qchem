@@ -71,9 +71,35 @@ since.  Outside qcSymmetry, production code takes the list of operations out of 
 | 15 | nobody: built 2027-01-01, `ListedOperations` (below) | - | done |
 | 7, 14 | nobody: built 2027-01-01, `SymmetryRelatedOrbitals` (below) | - | done |
 | - | nobody: `SymmetryDefects` and `MagneticSymmetryDefects` are deleted | - | done |
-| 12 | `MakeStreamFold` in the Gaussian evaluator: about 90 lines find, for each operation, which function goes to which, with which sign and into which cell | This is the same question that a seed answers.  After step I2 of [IrrepDesign.md](IrrepDesign.md) qcSymmetry can give the list "function i goes to j, sign, cell" for any basis of seeds, and the evaluator keeps only its fold of the pairs.  Then `directDensity` goes | third, after I2 |
+| 12 | `MakeStreamFold` in the Gaussian collocation | `SymmetryRelatedPairs` (below): the first half, in qcSymmetry, is built 2027-01-02; the second, its use, waits for lane H's move of the collocation (step 5 of the lattice sums).  Then `directDensity` and `OperationsOf` go | third |
 | 16 | nobody: built 2027-01-01, `StructureSymmetry::Named` (below) | - | done |
 | 3c | the mesh's own folded weights | as designed in step 3 | last |
+
+## Case 12, the first half built: `SymmetryRelatedPairs`
+
+Written and built 2027-01-02, after the user's *"If we can, finish symop work first."*
+
+**What does the collocation do with the operations?**  The density is a sum over pairs of functions, one of each pair in any cell.  With the symmetry imposed it computes one pair of each star and counts it as
+often as the star is large.  For that it worked out from the list, for each operation, which function goes to which, with which sign and into which cell; then it sorted the pairs; then it filled in the rest.
+
+**What it asks now.**  The table above said that qcSymmetry gives the list "function i goes to j, sign, cell" and the evaluator keeps the sorting of the pairs.  Built is one step more: the sorting is group theory too
+(the signs and phases, the elements that vanish, the exchange of the two functions), and with it the client never sees an operation.  `StructureSymmetry::RelatedPairs(functions, k)` gives the object:
+
+| question | for |
+|---|---|
+| `Represents(i,j)`, `StarSize(i,j)` | which pairs to compute, and how often each counts |
+| `CellsLike(i,j,n)` | the same for the cells of one pair; the list of cells that matter stays the collocation's |
+| `Average(D)` | one element per star is right only for a density matrix with the symmetry, and a step of the SCF need not have it |
+| `Largest(M)` | the screen must treat the pairs of a star alike |
+| `Complete(M)` | the matrix elements that were not computed |
+| `Key()`, `NumOps()` | the cache of evaluators; the report |
+
+- **Which operations**: those that take each function to one function or to minus one, measured on the representation matrices of the seeds.  The collocation asked instead whether the Cartesian rotation is a signed
+  permutation of the axes.  The two agree, except that a basis of s functions alone now uses every operation, as on a hexagonal cell.
+- **Functions**: a `SeedList`, as for every other question about a basis.  So it is not tied to Cartesian Gaussians.
+- **Centres that are symmetric only to about the tolerance** are refused with a message: some operations pass then and others do not, what is left is no group, and the stars would be wrong.  `MakeStreamFold`
+  does not notice this.  The second half must pass a tolerance at which ordinary runs do not meet it (the one the group was detected with).
+- **At another k than 0** the exchange of the two functions fixes a phase that is not used, as before: the stars are then smaller than they could be, and nothing is wrong.
 
 ## Case 15, built: `ListedOperations`
 
