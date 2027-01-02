@@ -250,7 +250,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     // handed-in one must have been resolved from THESE options -- two disagreeing statements of the policy are refused, never
     // silently reconciled.
     const ImpositionOptions want{.imposeSymmetry=p.imposeSymmetry, .siteSpins=p.siteSpins,
-                                 .freeMeshInvariant=p.freeMeshInvariant, .kShift=p.kShift, .subgroupW=p.subgroupW, .subgroupName=p.subgroupName};
+                                 .freeMeshInvariant=p.freeMeshInvariant, .kShift=p.kShift, .subgroup=p.subgroup};
     if (p.imposition && !(p.imposition->options==want))
         throw std::invalid_argument("GPW_BasisSet: GPWParams::imposition was resolved from other options than this GPWParams states "
                                     "(imposeSymmetry / siteSpins / freeMeshInvariant / kShift)");
