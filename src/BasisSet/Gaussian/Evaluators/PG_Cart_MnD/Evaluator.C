@@ -49,7 +49,6 @@ import qchem.BasisSet.FoldReport;                                  // EmitFold: 
 import qchem.Timing;      // the timing ledger
 import qchem.LatticePoints;   // LatticePointsInSphere (the image counts of the lattice-sum report)
 import qchem.BasisSet.Gaussian.Lattice.ImageWalk;                  // ForEachImage
-import qchem.BasisSet.Gaussian.Lattice.KernelBounds;               // the energy sums' images and screens, for their pullbacks
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD;   // RNLM: PointCoulombPass's per-worker scratch (same family; never re-exported)
 
@@ -301,8 +300,7 @@ public:
     }
 
     // Enumerate the screened cross-cell offsets R for the ordered pair (i,j): chi_i (home, at R_i) vs chi_j at
-    // R_j+R.  Included when the centres are within reach_i+reach_j (reach = sqrt(-ln eps / alpha_min)); this is
-    // the SAME magnitude screen the 1E lattice sums use (consistency = correctness for H psi = eps S psi).
+    // R_j+R.  Included when the Gaussian product's prefactor can be above eps.
     // The callback receives the INTEGER cell index n (for the caller-supplied Bloch phase e^{ik.R_n} -- the
     // k-convention stays lattice-side) plus its Cartesian translation Roff.
     template <class F>
@@ -332,40 +330,9 @@ public:
         }
         return atom;
     }
-    //! \brief THE LATTICE S / T GEOMETRY PULLBACK (LatticeSum1E's doc; GeometryOptimizationPlan §13.2): the gradient and the image virial
-    //! of \f$E=\mathrm{Re\,Tr}(\bar A^\dagger M)\f$, M = \c MakeOverlap(phase,A) (\a K Overlap) or \c MakeKinetic(phase,A) (\a K Kinetic).
-    //!
-    //! The series is \f$M_{ij}=n_in_j\sum_n \varphi(n)K_{ij}(n)\f$, \f$K_{ij}(n)=\langle i|O|j(\cdot-R_n)\rangle\f$, i on site a at
-    //! \f$R_i\f$, j on site b at \f$R_j\f$.  Over the FULL Hermitian matrix \f$E=\sum_{ij}\mathrm{Re}(\bar A_{ij}^*M_{ij})\f$ (the series
-    //! fills the upper triangle; the lower is its conjugate, the ordered pair (j,i) walking −n over its own list).  Per ordered LMultiplet pair
-    //! and image, \f$w=\partial_B\sum_{pq}W_{pq}K_{pq}\f$ with \f$W_{pq}=\mathrm{Re}(\bar A_{pq}^*\varphi(n))\,n_pn_q\f$ and B the ket
-    //! centre \f$R_j+R_n\f$ is Enzyme's reverse mode over THIS kernel (\c GaussianRF::KetGradient), the same formula the energy sums.
-    //! K depends on \f$R_i-B\f$ alone, so \f$\partial/\partial R_a=-w\f$: \f$g_a\mathrel{-}=w\f$, \f$g_b\mathrel{+}=w\f$, and the virial over the
-    //! two unfolded centres is \f$-w\otimes R_i+w\otimes(R_j+R_n)=-w\otimes d\f$, \f$d=R_i-R_j-R_n\f$ (no origin; \f$\sum g=0\f$ term by term).
-    //! The images are the energy series' own list (\a bounds, those of these functions: one list serves an LMultiplet pair, its radials shared), never a second
-    //! screen (doc/Pins.md pin 1).  Gated by tests/M_LatticePullback.C against the central difference of the energy path.
-    //! THROWS on a missing structure, a mis-sized adjoint or a stray centre.
-    //! THE DENSITY ENTERS AS PAIR WEIGHTS (V-BLOCK-DENSITY-SEAL, user rulings 2026-12-19): \a w gives \f$\mathrm{Re}(\bar A_{pq}^*\varphi(n))\f$
-    //! for a Bloch block (its fold phase), the sum over the blocks of a fold; the walk never sees a D or a k.
-    Gaussian::LatticeSum1E::GeometryPullback LatticeOneElectronPullback(const KernelBounds& bounds, SeriesKernel K, const PairWeights& w,
-                                                                        const UnitCell& A, const Structure* st) const
-    {
-        const char* what = K==SeriesKernel::Overlap ? "the lattice overlap pullback" : "the lattice kinetic pullback";
-        CheckPullbackArgs(what, w.NumFunctions(), st);
-        Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
-        double V[3][3]={{0,0,0},{0,0,0},{0,0,0}};
-        std::vector<size_t> contraction(size());   // of each function
-        for (const auto& [c, m] : std::views::enumerate(Functions().LMultiplets())) std::fill(contraction.begin()+m.begin, contraction.begin()+m.end, size_t(c));
-        OneElectronPullbackWalk(TwoCentreOf(K), ComponentSites(st, what),
-            [&](size_t i0, size_t j0, const auto& cb)
-            { ForEachImage(A, radials[i0]->GetCenter()-radials[j0]->GetCenter(), bounds.Reach(K, contraction[i0], contraction[j0], kScreenEps()), cb); },
-            w, r.gradient, V);
-        r.virial=rmat3_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
-        return r;
-    }
     //! \brief THE MOLECULAR S / T GEOMETRY PULLBACK: per atom, \f$\sum_{ij}A_{ij}\,\partial M_{ij}/\partial R_{atom}\f$, M = the overlap
     //! (\a K Overlap) or the \f$\langle p^2\rangle\f$ block (\a K Kinetic) of this molecular block, over the full symmetric adjoint \a A.
-    //! The lattice walk at its one image, n = 0 with phase 1 (\c OneElectronPullbackWalk): Enzyme over the MnD kernel
+    //! Enzyme over the MnD kernel
     //! (\c GaussianRF::KetGradient), so the force differentiates the formula the energy sums.  CLIENT: Gaussian::EOrbital_1E_IBS (PG_Cart).
     //! THROWS on a missing structure, a mis-sized adjoint or a stray centre.
     rvec3vec_t MolecularOneElectronPullback(SeriesKernel K, const PairWeights& w, const Structure* st) const
@@ -373,8 +340,7 @@ public:
         const char* what = K==SeriesKernel::Overlap ? "the overlap pullback" : "the kinetic pullback";
         CheckPullbackArgs(what, w.NumFunctions(), st);
         rvec3vec_t g(st->GetNumAtoms(), rvec3_t(0,0,0));
-        OneElectronPullbackWalk(TwoCentreOf(K), ComponentSites(st, what),
-            [](size_t, size_t, const auto& cb){ cb(ivec3_t(0,0,0), rvec3_t(0,0,0)); }, w, g, nullptr);
+        TwoCentrePullbackWalk(TwoCentreOf(K), ComponentSites(st, what), w, g);
         return g;
     }
     //! \brief THE MOLECULAR NUCLEAR-ATTRACTION GEOMETRY PULLBACK, every centre moving: per site, \f$\sum_{ij}A_{ij}\,\partial V_{ij}/\partial R\f$,
@@ -443,125 +409,6 @@ public:
         for (const auto& t : g.terms) { pt.push_back(Polarization(t.p)); ct.push_back(t.c); }
         return ThreeCentrePullback(GaussianRF::ThreeCentre::Overlap, gr, pt, ct, gAtom, D, st, "the local-field (short) pullback");
     }
-    //! \brief THE LATTICE OVERLAP-WITH-g PULLBACK (LatticeSum1E's doc; the GPW KB force, lane B 2026-11-19): the gradient and the image
-    //! virial of \f$E=\mathrm{Re}\sum_i\bar u_i^*b_i\f$, \f$b\f$ = \c MakeOverlap(phase,A,g), g on site \a gSite of \a st.  The SAME walk as
-    //! the energy -- per LMultiplet, its reach (\a bounds), the images n of g at \f$C+R_n\f$ -- and per (LMultiplet, image) one Enzyme pass over
-    //! the kernel (\c GaussianRF::KetGradient, g's radial in the ket at \f$C+R_n\f$) with \f$W_{pu}=\mathrm{Re}(\bar u_P^*\varphi(n))\,n_Pc_u\f$:
-    //! the ket's share goes to g's site, its negative to the LMultiplet's, and the virial over the two unfolded centres is
-    //! \f$w\otimes(C+R_n-R_i)\f$.  THROWS on a stray centre, a mis-sized \a ubar or a missing structure.
-    Gaussian::LatticeSum1E::GeometryPullback LatticeOverlapWithPullback(const KernelBounds& bounds, const cellphase_t& phase, const UnitCell& A,
-                                                                        const Gaussian::LatticeSum1E::GaussianFunction& g, size_t gSite,
-                                                                        const cvec_t& ubar, const Structure* st) const
-    {
-        const char* what="the lattice projector pullback";
-        CheckPullbackArgs(what, ubar.size(), st);
-        if (gSite>=st->GetNumAtoms()) throw std::invalid_argument(std::string(what)+": g's site is not in the structure");
-        const std::vector<size_t> atom=ComponentSites(st, what);
-        const int Lg=GaussDegree(g);
-        const GaussianRF gr(g.alpha, g.center, Lg);   // as GaussOverlapTerm (KetGradient places it at B)
-        std::vector<Polarization> pt; std::vector<double> ct;
-        for (const auto& t : g.terms) { pt.push_back(Polarization(t.p)); ct.push_back(t.c); }
-        Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
-        double V[3][3]={{0,0,0},{0,0,0},{0,0,0}};
-        std::vector<double> W;
-        for (const auto& [contraction, si] : std::views::enumerate(Functions().LMultiplets()))
-        {
-            const size_t i0=si.begin, ni=si.size();
-            const double rr=bounds.Reach(size_t(contraction), g, kScreenEps());   // the energy's
-            const rvec3_t ci=radials[i0]->GetCenter();
-            W.assign(ni*pt.size(), 0.0);
-            Gaussian::ForEachImage(A, ci-g.center, rr, [&](const ivec3_t& n, const rvec3_t& Roff)
-            {
-                const dcmplx ph=phase(n);
-                for (size_t p=0;p<ni;p++)
-                {
-                    const double wp=std::real(std::conj(dcmplx(ubar[i0+p]))*ph)*ns[i0+p];
-                    for (size_t u=0;u<pt.size();u++) W[p*pt.size()+u]=wp*ct[u];
-                }
-                const rvec3_t gk=radials[i0]->KetGradient(GaussianRF::TwoCentre::Overlap, gr, g.center+Roff, &pols[i0], ni, pt.data(), pt.size(), W.data());
-                r.gradient[atom[i0]]-=gk;
-                r.gradient[gSite]   +=gk;
-                const rvec3_t x=g.center+Roff-ci;
-                const double ww[3]={gk.x,gk.y,gk.z}, xx[3]={x.x,x.y,x.z};
-                for (int a=0;a<3;a++) for (int b=0;b<3;b++) V[a][b]+=ww[a]*xx[b];
-            });
-        }
-        r.virial=rmat3_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
-        return r;
-    }
-    //! \brief THE LATTICE LOCAL-GAUSSIAN PULLBACK (LatticeSum1E's doc; the GPW short-PP force, lane B 2026-11-19): the gradient and the image
-    //! virial of \f$E=\mathrm{Re\,Tr}(\bar A^\dagger M)\f$, M = \c MakeLocalGaussian(phase,A,cl,opForZ).  The energy's series is
-    //! \f$M_{ij}=n_in_j\sum_n\varphi(n)\sum_o c_o\langle i|g_o|j(\cdot-R_n)\rangle\f$ over j >= i, the pair images (\c ForImageOffsets), the
-    //! operator images (\c KernelBounds::FieldImages) and the 3-centre prefactor screen; this walks the SAME terms per LMultiplet pair (an LMultiplet with itself
-    //! takes its components' j >= i) and image, and per operator image ONE Enzyme pass (\c GaussianRF::ThreeCentreGradient over its
-    //! polynomial) with \f$W_{pq}=c_{ij}\mathrm{Re}(\bar A_{ij}^*\varphi(n))\,n_in_j\f$, \f$c\f$ = 1 on the diagonal and 2 off it.  The bra's,
-    //! the ket image's and the operator image's shares go to their sites; the virial is \f$\sum_X g_X\otimes X\f$ over the three unfolded
-    //! centres.  THROWS on a stray centre, a mis-sized adjoint or a missing structure.
-    Gaussian::LatticeSum1E::GeometryPullback LatticeLocalGaussianPullback(const KernelBounds& bounds, const PairWeights& wts, const UnitCell& A,
-                                                                          const Structure* cl,
-                                                                          const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
-    {
-        const char* what="the lattice local-Gaussian pullback";
-        CheckPullbackArgs(what, wts.NumFunctions(), cl);
-        const std::vector<size_t> atom=ComponentSites(cl, what);
-        struct Group { std::unique_ptr<const GaussianRF> gr; size_t site; std::vector<Polarization> pt; std::vector<double> ct; };
-        std::vector<Group> groups;                                  // one per image of an atom's Gaussian, as the energy's field
-        for (const KernelBounds::FieldImage& x : bounds.FieldImages(*cl, opForZ, &A, kScreenEps()))
-        {
-            groups.push_back({std::make_unique<const GaussianRF>(x.g.alpha, x.g.center, GaussDegree(x.g)), x.site, {}, {}});
-            for (const auto& t : x.g.terms) {groups.back().pt.push_back(Polarization(t.p)); groups.back().ct.push_back(t.c);}
-        }
-        const double lne=-std::log(kScreenEps());
-        Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3_t(0,0,0, 0,0,0, 0,0,0)};
-        double V[3][3]={{0,0,0},{0,0,0},{0,0,0}};
-        auto addV=[&](const rvec3_t& g, const rvec3_t& X)
-        {
-            const double gg[3]={g.x,g.y,g.z}, xx[3]={X.x,X.y,X.z};
-            for (int a=0;a<3;a++) for (int b=0;b<3;b++) V[a][b]+=gg[a]*xx[b];
-        };
-        const std::vector<LMultiplet>& lMultiplets=LMultiplets();
-        std::vector<double> W, Wd;
-        for (size_t s=0;s<lMultiplets.size();s++)
-            for (size_t t=s;t<lMultiplets.size();t++)
-            {
-                const LMultiplet& si=lMultiplets[s]; const LMultiplet& sj=lMultiplets[t];
-                const size_t i0=si.begin, j0=sj.begin, ni=si.end-si.begin, nj=sj.end-sj.begin;
-                const rvec3_t Ri=radials[i0]->GetCenter(), Rj=radials[j0]->GetCenter();
-                const double ai=MinExponent(i0), aj=MinExponent(j0);
-                W.assign(ni*nj, 0.0);
-                Wd.assign(ni*nj, 0.0);
-                ForImageOffsets(i0, j0, A, [&](const ivec3_t& n, const rvec3_t& Roff)
-                {
-                    wts.Fill(i0, ni, j0, nj, n, Wd.data());   // the density's weights (V-BLOCK-DENSITY-SEAL)
-                    bool any=false;
-                    for (size_t p=0;p<ni;p++)
-                        for (size_t q=0;q<nj;q++)
-                        {
-                            const size_t i=i0+p, j=j0+q;
-                            double w=0.0;
-                            if (j>=i) w=(i==j ? 1.0 : 2.0)*Wd[p*nj+q]*ns[i]*ns[j];
-                            W[p*nj+q]=w; any|=(w!=0.0);
-                        }
-                    if (!any) return;
-                    const GaussianRF cj=radials[j0]->AtCenter(Rj+Roff);
-                    for (const Group& gp : groups)
-                    {
-                        const rvec3_t Rc=gp.gr->GetCenter();
-                        const double c=gp.gr->GetExponents()[0];
-                        if (ThreeGaussianExponent(ai, Ri, aj, Rj+Roff, c, Rc)>lne) continue;   // the energy's screen
-                        rvec3_t gA, gB, gC;
-                        gp.gr->ThreeCentreGradient(GaussianRF::ThreeCentre::Overlap, *radials[i0], cj, &pols[i0], ni, &pols[j0], nj,
-                                                   gp.pt.data(), gp.ct.data(), gp.pt.size(), W.data(), gA, gB, gC);
-                        r.gradient[atom[i0]]+=gA;
-                        r.gradient[atom[j0]]+=gB;
-                        r.gradient[gp.site] +=gC;
-                        addV(gA, Ri); addV(gB, Rj+Roff); addV(gC, Rc);
-                    }
-                });
-            }
-        r.virial=rmat3_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
-        return r;
-    }
     //! \f$\sum_{ij}D_{ij}\,\partial(ij|e^{-\alpha|r-R_{gAtom}|^2})/\partial R\f$ = \c RepulsionThreeC (the local field's long part).
     rvec3vec_t GaussianRepulsionPullback(size_t gAtom, double alpha, const rmat_t& D, const Structure* st) const
     {
@@ -595,7 +442,7 @@ public:
         return F;
     }
     //! \brief THE COULOMB METRIC'S GEOMETRY PULLBACK (the Dunlap force's 2-centre piece): per site, \f$\sum_{kl}A_{kl}\,\partial(k|l)/\partial R\f$,
-    //! (k|l) = this (fit) block's \c Repulsion2C with its norms, over the full symmetric \a A.  The molecular walk at its one image over
+    //! (k|l) = this (fit) block's \c Repulsion2C with its norms, over the full symmetric \a A.  The one-electron walk over
     //! \c GaussianRF::TwoCentre::Repulsion (Enzyme over the cache-free twin of PrimGaussian::Repulsion2C).  CLIENT: PG_Cart::EFit_IBS.
     //! THROWS on a missing structure, a mis-sized adjoint or a stray centre.
     rvec3vec_t RepulsionTwoCPullback(const rsmat_t& A, const Structure* st) const
@@ -603,9 +450,7 @@ public:
         const char* what="the Coulomb-metric pullback";
         CheckPullbackArgs(what, A.rows(), st);
         rvec3vec_t g(st->GetNumAtoms(), rvec3_t(0,0,0));
-        OneElectronPullbackWalk(GaussianRF::TwoCentre::Repulsion, ComponentSites(st, what),
-            [](size_t, size_t, const auto& cb){ cb(ivec3_t(0,0,0), rvec3_t(0,0,0)); },
-            DensePairWeights<double>(A), g, nullptr);   // a fit block is its own parent: its weights are A
+        TwoCentrePullbackWalk(GaussianRF::TwoCentre::Repulsion, ComponentSites(st, what), DensePairWeights<double>(A), g);   // a fit block is its own parent: its weights are A
         return g;
     }
     //! \brief THE HF ERI4 GEOMETRY PULLBACK, every centre moving: per site, the derivative of
@@ -733,38 +578,24 @@ private:
                 F[gAtom]+=gC;
             }
     }
-    //! The one walk both pullbacks share: per ORDERED LMultiplet pair (i0, j0) and image (n, R_n) of \a images, the weights
-    //! \f$W_{pq}=w_{PQ}(n)\,n_Pn_Q\f$ (\a weight, the density's pair weights), \f$w=\partial_B\sum_{pq}W_{pq}K_{pq}\f$ at the ket centre \f$B=R_j+R_n\f$ (Enzyme,
-    //! \c GaussianRF::KetGradient), then \f$g_a\mathrel{-}=w\f$, \f$g_b\mathrel{+}=w\f$ and, when \a V is given, \f$V\mathrel{-}=w\otimes d\f$ with
-    //! \f$d=R_i-R_j-R_n\f$ (LatticeOneElectronPullback's doc has the derivation).
-    template <class Images>
-    void OneElectronPullbackWalk(GaussianRF::TwoCentre kernel, const std::vector<size_t>& atom, Images images, const PairWeights& weight,
-                                 rvec3vec_t& g, double (*V)[3]) const
+    //! The one walk the two-centre pullbacks share: per ORDERED LMultiplet pair (i0, j0), the weights \f$W_{pq}=w_{PQ}\,n_Pn_Q\f$ (\a weight, the
+    //! density's pair weights), \f$w=\partial_B\sum_{pq}W_{pq}K_{pq}\f$ at the ket centre (Enzyme, \c GaussianRF::KetGradient), then
+    //! \f$g_a\mathrel{-}=w\f$, \f$g_b\mathrel{+}=w\f$: K depends on the two centres' difference alone.
+    void TwoCentrePullbackWalk(GaussianRF::TwoCentre kernel, const std::vector<size_t>& atom, const PairWeights& weight, rvec3vec_t& g) const
     {
         std::vector<double> W;
         for (const LMultiplet& si : LMultiplets())
             for (const LMultiplet& sj : LMultiplets())
             {
                 const size_t i0=si.begin, j0=sj.begin, ni=si.end-si.begin, nj=sj.end-sj.begin;
-                const size_t a=atom[i0], b=atom[j0];
-                const rvec3_t Ri=radials[i0]->GetCenter(), Rj=radials[j0]->GetCenter();
                 W.assign(ni*nj, 0.0);
-                images(i0, j0, [&](const ivec3_t& n, const rvec3_t& Roff)
-                {
-                    weight.Fill(i0, ni, j0, nj, n, W.data());   // the density's weights (V-BLOCK-DENSITY-SEAL)
-                    for (size_t p=0;p<ni;p++)
-                        for (size_t q=0;q<nj;q++)
-                            W[p*nj+q]=W[p*nj+q]*ns[i0+p]*ns[j0+q];
-                    const rvec3_t w=radials[i0]->KetGradient(kernel, *radials[j0], Rj+Roff, &pols[i0], ni, &pols[j0], nj, W.data());
-                    g[a]-=w;
-                    g[b]+=w;
-                    if (V)
-                    {
-                        const rvec3_t d=Ri-Rj-Roff;
-                        const double ww[3]={w.x,w.y,w.z}, dd[3]={d.x,d.y,d.z};
-                        for (int u=0;u<3;u++) for (int v=0;v<3;v++) V[u][v]-=ww[u]*dd[v];
-                    }
-                });
+                weight.Fill(i0, ni, j0, nj, ivec3_t(0,0,0), W.data());   // the density's weights (V-BLOCK-DENSITY-SEAL)
+                for (size_t p=0;p<ni;p++)
+                    for (size_t q=0;q<nj;q++)
+                        W[p*nj+q]=W[p*nj+q]*ns[i0+p]*ns[j0+q];
+                const rvec3_t w=radials[i0]->KetGradient(kernel, *radials[j0], radials[j0]->GetCenter(), &pols[i0], ni, &pols[j0], nj, W.data());
+                g[atom[i0]]-=w;
+                g[atom[j0]]+=w;
             }
     }
 public:
@@ -807,14 +638,6 @@ public:
         }
         itsRoutingDegrees=std::move(d);
         return itsRoutingDegrees;
-    }
-    // The radial's MOST DIFFUSE primitive (smallest exponent = longest reach): the conservative exponent for a
-    // magnitude screen (screening on it drops only sub-eps terms).  Used by the 3-centre local-PP screen.
-    double MinExponent(size_t i) const
-    {
-        double a=radials[i]->GetExponents()[0];
-        for (double e:radials[i]->GetExponents()) a=std::min(a,e);
-        return a;
     }
     // REL_CUTOFF pair->level assignment (CP2K gaussian_gridlevel): the COARSEST level (largest l) whose cutoff
     // still resolves the pair's TIGHTEST product term alpha_i+alpha_j, req = s x the fine grid's own relative

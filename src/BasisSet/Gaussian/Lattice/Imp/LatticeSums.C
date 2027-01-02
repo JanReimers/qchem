@@ -37,86 +37,69 @@ const LatticeSums::Series& LatticeSums::Get(const Key& key, const std::function<
     return *it->second;
 }
 
+struct LatticeSums::Package
+{
+    ImageList            which;
+    std::vector<ivec3_t> cells;        //!< of which.offsets, number by number.  Both only grow from one package to the next
+    size_t               integrals=0;
+};
 class LatticeSums::Collector
 {
 public:
-    //! \a ask(images) computes the blocks of the images' entries; \a who is asked, for a message.
-    Collector(size_t perCall, std::string who, std::function<std::vector<double>(const ImageList&)> ask)
-        : itsPerCall(perCall), itsWho(std::move(who)), itsAsk(std::move(ask)) {}
+    Collector(size_t perCall, std::function<void(const Package&)> compute) : itsPerCall(perCall), itsCompute(std::move(compute)) {}
     //! The number of cell \a n, moved by \a R.
     unsigned Cell(const ivec3_t& n, const rvec3_t& R)
     {
-        const auto [it,isNew]=itsNumber.try_emplace({n.x,n.y,n.z}, unsigned(itsSeries.cells.size()));
-        if (isNew) {itsSeries.cells.push_back(n); itsWhich.offsets.push_back(R);}
+        const auto [it,isNew]=itsNumber.try_emplace({n.x,n.y,n.z}, unsigned(itsPackage.cells.size()));
+        if (isNew) {itsPackage.cells.push_back(n); itsPackage.which.offsets.push_back(R);}
         return it->second;
     }
     //! One entry more, of \a block integrals.  True when enough are waiting for a call.
     bool Add(unsigned a, unsigned b, unsigned cell, size_t block)
     {
-        itsSeries.entries.push_back({a,b,cell});
-        itsWhich.entries.push_back({a,b,cell});
-        itsWaiting+=block;
-        return itsWaiting>=itsPerCall;
+        itsPackage.which.entries.push_back({a,b,cell});
+        itsPackage.integrals+=block;
+        return itsPackage.integrals>=itsPerCall;
     }
-    void Ask()
+    void Compute()
     {
-        if (itsWhich.entries.empty()) return;
-        const std::vector<double> v=itsAsk(itsWhich);
-        if (v.size()!=itsWaiting)
-            throw std::logic_error("LatticeSums: "+itsWho+" returned "+std::to_string(v.size())+" integrals for "+std::to_string(itsWaiting));
-        itsSeries.values.append_range(v);
-        itsWhich.entries.clear();
-        itsWaiting=0;
+        if (itsPackage.which.entries.empty()) return;
+        itsCompute(itsPackage);
+        itsPackage.which.entries.clear();
+        itsPackage.integrals=0;
     }
-    //! The last call, and everything collected.
-    Series Finish() {Ask(); return std::move(itsSeries);}
 private:
-    size_t      itsPerCall, itsWaiting=0;
-    std::string itsWho;
-    std::function<std::vector<double>(const ImageList&)> itsAsk;
+    size_t                               itsPerCall;
+    std::function<void(const Package&)>  itsCompute;
     std::map<std::array<int,3>,unsigned> itsNumber;
-    ImageList   itsWhich;
-    Series      itsSeries;
+    Package                              itsPackage;
 };
 
-LatticeSums::Series LatticeSums::Build(Operator op, const UnitCell& cell, const Structure* nuclei) const
+void LatticeSums::EachPackage(Operator op, const UnitCell& cell, const std::function<void(const Package&)>& compute) const
 {
-    const LatticeOneElectronIntegrals& engine=Provided(itsIntegrals.oneElectron, "LatticeSums");
     const auto& M=itsFunctions.LMultiplets();
-    Collector c(itsPerCall, engine.Name(), [&](const ImageList& which)
-    {
-        return op==Operator::Overlap ? engine.Overlap(itsFunctions,itsFunctions,which)
-             : op==Operator::Kinetic ? engine.Kinetic(itsFunctions,itsFunctions,which) : engine.Nuclear(itsFunctions,itsFunctions,which,nuclei);
-    });
+    Collector c(itsPerCall, compute);
     for (size_t a=0;a<M.size();a++) for (size_t b=a;b<M.size();b++)
     {
         const double reach = op==Operator::Overlap ? itsBounds.Reach(SeriesKernel::Overlap,a,b,itsEps)
                            : op==Operator::Kinetic ? itsBounds.Reach(SeriesKernel::Kinetic,a,b,itsEps) : itsBounds.PrefactorReach(a,b,itsEps);
         ForEachImage(cell, itsFunctions.Centre(a)-itsFunctions.Centre(b), reach, [&](const ivec3_t& n, const rvec3_t& R)
         {
-            if (c.Add(unsigned(a), unsigned(b), c.Cell(n,R), M[a].size()*M[b].size())) c.Ask();
+            if (c.Add(unsigned(a), unsigned(b), c.Cell(n,R), M[a].size()*M[b].size())) c.Compute();
         });
     }
-    return c.Finish();
+    c.Compute();
 }
-
 // The walk goes by pairs of ExponentSets: the contractions of a pair of sets reach the same images of each other and of the field, and an engine computes
 // them together when they stand next to each other in the list.
-LatticeSums::Series LatticeSums::BuildField(const UnitCell* cell, const Structure* atoms, const field_t& ofZ) const
+void LatticeSums::EachFieldPackage(const UnitCell* cell, const std::vector<Math::CartGaussian>& field,
+                                   const std::function<void(const Package&, const FieldLists&)>& compute) const
 {
-    const LatticePseudopotentialIntegrals& engine=Provided(itsIntegrals.pseudopotential, "LatticeSums");
     const auto& M=itsFunctions.LMultiplets();
     const auto& sets=itsFunctions.Sets();
     const double lne=-std::log(itsEps);
-    std::vector<Math::CartGaussian> field;
-    for (KernelBounds::FieldImage& x : itsBounds.FieldImages(*atoms, ofZ, cell, itsEps)) field.push_back(std::move(x.g));
     FieldLists lists;
-    Collector c(itsPerCall, engine.Name(), [&](const ImageList& which)
-    {
-        std::vector<double> v=engine.GaussianField(itsFunctions,itsFunctions,which,field,lists);
-        lists=FieldLists{};
-        return v;
-    });
+    Collector c(itsPerCall, [&](const Package& p) {compute(p,lists); lists=FieldLists{};});
     std::vector<unsigned> near;
     for (size_t x=0;x<sets.NumSets();x++) for (size_t y=0;y<sets.NumSets();y++)
     {
@@ -138,19 +121,56 @@ LatticeSums::Series LatticeSums::BuildField(const UnitCell* cell, const Structur
                 lists.of.push_back(list);
                 isFull=c.Add(unsigned(a), unsigned(b), number, M[a].size()*M[b].size());
             }
-            if (isFull) c.Ask();
+            if (isFull) c.Compute();
         };
         if (cell) ForEachImage(*cell, Ra-Rb, itsBounds.PrefactorReach(X.front(),Y.front(),itsEps), image);
         else      image(ivec3_t(0,0,0), rvec3_t(0,0,0));
     }
-    return c.Finish();
+    c.Compute();
+}
+
+static void RequireAll(size_t got, size_t due, const IntegralEngine& engine)
+{
+    if (got!=due) throw std::logic_error("LatticeSums: "+engine.Name()+" returned "+std::to_string(got)+" results for "+std::to_string(due));
+}
+LatticeSums::Series LatticeSums::Build(Operator op, const UnitCell& cell, const Structure* nuclei) const
+{
+    const LatticeOneElectronIntegrals& engine=Provided(itsIntegrals.oneElectron, "LatticeSums");
+    Series s;
+    EachPackage(op, cell, [&](const Package& p)
+    {
+        const std::vector<double> v = op==Operator::Overlap ? engine.Overlap(itsFunctions,itsFunctions,p.which)
+                                    : op==Operator::Kinetic ? engine.Kinetic(itsFunctions,itsFunctions,p.which)
+                                    :                         engine.Nuclear(itsFunctions,itsFunctions,p.which,nuclei);
+        RequireAll(v.size(), p.integrals, engine);
+        s.cells=p.cells;
+        s.entries.append_range(p.which.entries);
+        s.values.append_range(v);
+    });
+    return s;
+}
+LatticeSums::Series LatticeSums::BuildField(const UnitCell* cell, const Structure* atoms, const field_t& ofZ) const
+{
+    const LatticePseudopotentialIntegrals& engine=Provided(itsIntegrals.pseudopotential, "LatticeSums");
+    std::vector<Math::CartGaussian> field;
+    for (KernelBounds::FieldImage& x : itsBounds.FieldImages(*atoms, ofZ, cell, itsEps)) field.push_back(std::move(x.g));
+    Series s;
+    EachFieldPackage(cell, field, [&](const Package& p, const FieldLists& lists)
+    {
+        const std::vector<double> v=engine.GaussianField(itsFunctions,itsFunctions,p.which,field,lists);
+        RequireAll(v.size(), p.integrals, engine);
+        s.cells=p.cells;
+        s.entries.append_range(p.which.entries);
+        s.values.append_range(v);
+    });
+    return s;
 }
 
 template <class F> void LatticeSums::ForEntries(const Series& s, F f) const
 {
     const auto& M=itsFunctions.LMultiplets();
     const double* v=s.values.data();
-    for (const Series::Entry& e : s.entries) {f(e,v); v+=M[e.a].size()*M[e.b].size();}
+    for (const ImageList::Entry& e : s.entries) {f(e,v); v+=M[e.a].size()*M[e.b].size();}
 }
 chmat_t LatticeSums::Sum(const Series& s, const cellphase_t& phase) const
 {
@@ -160,9 +180,9 @@ chmat_t LatticeSums::Sum(const Series& s, const cellphase_t& phase) const
     for (const ivec3_t& n : s.cells) phases.push_back(phase(n));
     const size_t N=itsFunctions.size();
     mat_t<dcmplx> full(N,N,dcmplx(0.0));
-    ForEntries(s, [&](const Series::Entry& p, const double* v)
+    ForEntries(s, [&](const ImageList::Entry& p, const double* v)
     {
-        const dcmplx f=phases[p.cell];
+        const dcmplx f=phases[p.offset];
         for (size_t i=M[p.a].begin;i<M[p.a].end;i++) for (size_t j=M[p.b].begin;j<M[p.b].end;j++) full(i,j)+=f*(*v++);
     });
     chmat_t out(N);
@@ -206,32 +226,53 @@ chmat_t LatticeSums::Field(const Structure* atoms, const field_t& ofZ) const
     return Sum(BuildField(nullptr,atoms,ofZ), AtHome);
 }
 
-//! \f$\sum_n\varphi(n)\langle a|g(\cdot-R_n)\rangle\f$ for every function of \a f.  \a images(contraction, c) gives c each image of \a g to take.
-template <class Images> static cvec_t SumWith(const LatticePseudopotentialIntegrals& engine, const FunctionList& f, const Math::CartGaussian& g,
-                                              const LatticeSums::cellphase_t& phase, Images images)
+namespace
 {
-    ImageList which;
-    std::vector<dcmplx> phases;
+//! The images of one Gaussian that the contractions of a list reach.
+struct GaussianImages { ImageList which; std::vector<ivec3_t> cells; };
+//! \a images(contraction, c) gives c each image to take.
+template <class Images> GaussianImages CollectImages(const FunctionList& f, Images images)
+{
+    GaussianImages r;
     std::map<std::array<int,3>,unsigned> number;
     for (size_t a=0;a<f.LMultiplets().size();a++) images(a, [&](const ivec3_t& n, const rvec3_t& R)
     {
-        const auto [it,isNew]=number.try_emplace({n.x,n.y,n.z}, unsigned(phases.size()));
-        if (isNew) {phases.push_back(phase(n)); which.offsets.push_back(R);}
-        which.entries.push_back({unsigned(a),0u,it->second});
+        const auto [it,isNew]=number.try_emplace({n.x,n.y,n.z}, unsigned(r.cells.size()));
+        if (isNew) {r.cells.push_back(n); r.which.offsets.push_back(R);}
+        r.which.entries.push_back({unsigned(a),0u,it->second});
     });
-    const std::vector<double> v=engine.OverlapWith(f,{g},which);
+    return r;
+}
+//! Those of \a g in a crystal, as far as the overlap's bound reaches.
+GaussianImages ImagesOf(const Math::CartGaussian& g, const FunctionList& f, const UnitCell& cell, const KernelBounds& bounds, double eps)
+{
+    return CollectImages(f, [&](size_t a, const auto& c) {ForEachImage(cell, f.Centre(a)-g.center, bounds.Reach(a,g,eps), c);});
+}
+std::vector<dcmplx> Phases(const LatticeSums::cellphase_t& phase, const std::vector<ivec3_t>& cells)
+{
+    std::vector<dcmplx> r;
+    for (const ivec3_t& n : cells) r.push_back(phase(n));
+    return r;
+}
+//! \f$\sum_n\varphi(n)\langle a|g(\cdot-R_n)\rangle\f$ for every function of \a f, over \a images.
+cvec_t SumWith(const LatticePseudopotentialIntegrals& engine, const FunctionList& f, const Math::CartGaussian& g, const LatticeSums::cellphase_t& phase,
+               const GaussianImages& images)
+{
+    const std::vector<dcmplx> phases=Phases(phase, images.cells);
+    const std::vector<double> v=engine.OverlapWith(f,{g},images.which);
     size_t due=0, at=0;
-    for (const auto& e : which.entries) due+=f.LMultiplets()[e.a].size();
-    if (v.size()!=due) throw std::logic_error("LatticeSums: "+engine.Name()+" returned "+std::to_string(v.size())+" integrals for "+std::to_string(due));
+    for (const auto& e : images.which.entries) due+=f.LMultiplets()[e.a].size();
+    RequireAll(v.size(), due, engine);
     cvec_t b(f.size(), dcmplx(0.0));
-    for (const auto& e : which.entries)
+    for (const auto& e : images.which.entries)
     {
         const LMultiplet& m=f.LMultiplets()[e.a];
         for (size_t i=m.begin;i<m.end;i++) b[i]+=phases[e.offset]*v[at++];
     }
     return b;
 }
-static const auto theHomeCell=[](size_t, const auto& c) {c(ivec3_t(0,0,0), rvec3_t(0,0,0));};
+}
+static GaussianImages AtHomeOnly(const FunctionList& f) {return CollectImages(f, [](size_t, const auto& c) {c(ivec3_t(0,0,0), rvec3_t(0,0,0));});}
 //! \a g as functions: one contraction for each degree of its polynomial, the coefficients as the norms.
 static FunctionList AsFunctions(const Math::CartGaussian& g)
 {
@@ -258,14 +299,12 @@ static FunctionList AsFunctions(const Math::CartGaussian& g)
 }
 cvec_t LatticeSums::Overlap(const cellphase_t& phase, const UnitCell& cell, const Math::CartGaussian& g) const
 {
-    return SumWith(Provided(itsIntegrals.pseudopotential, "LatticeSums"), itsFunctions, g, phase, [&](size_t a, const auto& c)
-    {
-        ForEachImage(cell, itsFunctions.Centre(a)-g.center, itsBounds.Reach(a,g,itsEps), c);
-    });
+    return SumWith(Provided(itsIntegrals.pseudopotential, "LatticeSums"), itsFunctions, g, phase,
+                   ImagesOf(g, itsFunctions, cell, itsBounds, itsEps));
 }
 cvec_t LatticeSums::Overlap(const Math::CartGaussian& g) const
 {
-    return SumWith(Provided(itsIntegrals.pseudopotential, "LatticeSums"), itsFunctions, g, AtHome, theHomeCell);
+    return SumWith(Provided(itsIntegrals.pseudopotential, "LatticeSums"), itsFunctions, g, AtHome, AtHomeOnly(itsFunctions));
 }
 static dcmplx Total(const cvec_t& b)
 {
@@ -276,30 +315,172 @@ static dcmplx Total(const cvec_t& b)
 dcmplx LatticeSums::Overlap(const cellphase_t& phase, const UnitCell& cell, const Math::CartGaussian& g, const Math::CartGaussian& h) const
 {
     const double reach=ReachOf(g,h,itsEps);
-    return Total(SumWith(Provided(itsIntegrals.pseudopotential, "LatticeSums"), AsFunctions(g), h, phase,
-                         [&](size_t, const auto& c) {ForEachImage(cell, g.center-h.center, reach, c);}));
+    const FunctionList f=AsFunctions(g);
+    return Total(SumWith(Provided(itsIntegrals.pseudopotential, "LatticeSums"), f, h, phase,
+                         CollectImages(f, [&](size_t, const auto& c) {ForEachImage(cell, g.center-h.center, reach, c);})));
 }
 double LatticeSums::Overlap(const Math::CartGaussian& g, const Math::CartGaussian& h) const
 {
-    return std::real(Total(SumWith(Provided(itsIntegrals.pseudopotential, "LatticeSums"), AsFunctions(g), h, AtHome, theHomeCell)));
+    const FunctionList f=AsFunctions(g);
+    return std::real(Total(SumWith(Provided(itsIntegrals.pseudopotential, "LatticeSums"), f, h, AtHome, AtHomeOnly(f))));
+}
+void LatticeSums::CheckWeights(const PairWeights& w, const char* who) const
+{
+    if (w.NumFunctions()!=itsFunctions.size())
+        throw std::invalid_argument(std::string("LatticeSums::")+who+": pair weights on "+std::to_string(w.NumFunctions())+" functions for "
+                                    +std::to_string(itsFunctions.size()));
+}
+//! The weights of one block, \a w's as they are: twice off the diagonal, none below it.
+static void UpperOnly(size_t i0, size_t ni, size_t j0, size_t nj, double* W)
+{
+    for (size_t i=0;i<ni;i++) for (size_t j=0;j<nj;j++) W[i*nj+j]*= j0+j<i0+i ? 0.0 : i0+i==j0+j ? 1.0 : 2.0;
 }
 double LatticeSums::OverlapTrace(const PairWeights& w, const UnitCell& cell) const
 {
-    if (w.NumFunctions()!=itsFunctions.size())
-        throw std::invalid_argument("LatticeSums::OverlapTrace: pair weights on "+std::to_string(w.NumFunctions())+" functions for "+std::to_string(itsFunctions.size()));
+    CheckWeights(w, "OverlapTrace");
     const Series& s=Get(KeyOf(Operator::Overlap,cell,nullptr), [&]{return Build(Operator::Overlap,cell,nullptr);});
     const auto& M=itsFunctions.LMultiplets();
     std::vector<double> W;
     double tr=0.0;
-    ForEntries(s, [&](const Series::Entry& p, const double* v)
+    ForEntries(s, [&](const ImageList::Entry& p, const double* v)
     {
         const size_t i0=M[p.a].begin, ni=M[p.a].size(), j0=M[p.b].begin, nj=M[p.b].size();
         W.resize(ni*nj);
-        w.Fill(i0, ni, j0, nj, s.cells[p.cell], W.data());
+        w.Fill(i0, ni, j0, nj, s.cells[p.offset], W.data());
+        UpperOnly(i0, ni, j0, nj, W.data());
         double t=0.0;
-        for (size_t i=0;i<ni;i++) for (size_t j=0;j<nj;j++) if (j0+j>=i0+i) t+=(i0+i==j0+j ? 1.0 : 2.0)*W[i*nj+j]*v[i*nj+j];
+        for (size_t k=0;k<ni*nj;k++) t+=W[k]*v[k];
         tr+=t;
     });
     return tr;
+}
+
+// THE DERIVATIVES.
+std::vector<double> LatticeSums::Weights(const Package& p, const PairWeights& w) const
+{
+    const auto& M=itsFunctions.LMultiplets();
+    std::vector<double> W(p.integrals);
+    size_t at=0;
+    for (const ImageList::Entry& e : p.which.entries)
+    {
+        const LMultiplet &a=M[e.a], &b=M[e.b];
+        w.Fill(a.begin, a.size(), b.begin, b.size(), p.cells[e.offset], &W[at]);
+        UpperOnly(a.begin, a.size(), b.begin, b.size(), &W[at]);
+        at+=a.size()*b.size();
+    }
+    return W;
+}
+std::vector<size_t> LatticeSums::SitesOf(const Structure* sites, const char* who) const
+{
+    if (!sites) throw std::invalid_argument(std::string("LatticeSums::")+who+": no structure");
+    std::vector<size_t> r;
+    for (size_t c=0;c<itsFunctions.LMultiplets().size();c++)
+    {
+        const rvec3_t R=itsFunctions.Centre(c);
+        std::optional<size_t> site;
+        for (const auto& [A, s] : std::views::enumerate(sites->Sites())) if (const rvec3_t d=s.R-R; !site && d*d<=1e-20) site=size_t(A);
+        if (!site) throw std::logic_error(std::string("LatticeSums::")+who+": contraction "+std::to_string(c)+" sits on no site of the structure");
+        r.push_back(*site);
+    }
+    return r;
+}
+namespace
+{
+//! Gathers the derivatives of the centres, each from where it stands.
+class Gatherer
+{
+public:
+    explicit Gatherer(const Structure& sites) : itsGradient(sites.GetNumAtoms(), rvec3_t(0,0,0)) {}
+    //! \a d: the derivative with respect to a centre of site \a site that stands at \a X.
+    void Add(size_t site, const rvec3_t& d, const rvec3_t& X) {itsGradient[site]+=d; AddVirial(d,X);}
+    //! Two centres with opposite derivatives, \a d that of the second, which stands at \a x from the first.
+    void AddPair(size_t first, size_t second, const rvec3_t& d, const rvec3_t& x) {itsGradient[first]-=d; itsGradient[second]+=d; AddVirial(d,x);}
+    LatticeSums::GeometryPullback Result() const
+    {
+        const auto& V=itsVirial;
+        return {itsGradient, rmat3_t(V[0],V[1],V[2], V[3],V[4],V[5], V[6],V[7],V[8])};
+    }
+private:
+    void AddVirial(const rvec3_t& d, const rvec3_t& X)
+    {
+        const std::array<double,3> dd{d.x,d.y,d.z}, xx{X.x,X.y,X.z};
+        for (size_t u=0;u<3;u++) for (size_t v=0;v<3;v++) itsVirial[3*u+v]+=dd[u]*xx[v];
+    }
+    rvec3vec_t           itsGradient;
+    std::array<double,9> itsVirial{};
+};
+}
+LatticeSums::GeometryPullback LatticeSums::OneElectronPullback(Operator op, const PairWeights& w, const UnitCell& cell, const Structure* sites) const
+{
+    const char* who = op==Operator::Overlap ? "OverlapPullback" : "KineticPullback";
+    CheckWeights(w, who);
+    const std::vector<size_t> on=SitesOf(sites, who);
+    const LatticeOneElectronGradients& engine=Provided(itsIntegrals.oneElectronGradients, "LatticeSums");
+    Gatherer sum(*sites);
+    EachPackage(op, cell, [&](const Package& p)
+    {
+        const std::vector<double>  W=Weights(p,w);
+        const std::vector<rvec3_t> d = op==Operator::Overlap ? engine.OverlapPullback(itsFunctions,itsFunctions,p.which,W)
+                                                             : engine.KineticPullback(itsFunctions,itsFunctions,p.which,W);
+        RequireAll(d.size(), p.which.entries.size(), engine);
+        for (const auto& [e, x] : std::views::zip(p.which.entries, d))
+            sum.AddPair(on[e.a], on[e.b], x, itsFunctions.Centre(e.b)+p.which.offsets[e.offset]-itsFunctions.Centre(e.a));
+    });
+    return sum.Result();
+}
+LatticeSums::GeometryPullback LatticeSums::OverlapPullback(const PairWeights& w, const UnitCell& cell, const Structure* sites) const
+{
+    return OneElectronPullback(Operator::Overlap, w, cell, sites);
+}
+LatticeSums::GeometryPullback LatticeSums::KineticPullback(const PairWeights& w, const UnitCell& cell, const Structure* sites) const
+{
+    return OneElectronPullback(Operator::Kinetic, w, cell, sites);
+}
+LatticeSums::GeometryPullback LatticeSums::FieldPullback(const PairWeights& w, const UnitCell& cell, const Structure* atoms, const field_t& ofZ) const
+{
+    CheckWeights(w, "FieldPullback");
+    const std::vector<size_t> on=SitesOf(atoms, "FieldPullback");
+    const LatticePseudopotentialGradients& engine=Provided(itsIntegrals.pseudopotentialGradients, "LatticeSums");
+    std::vector<Math::CartGaussian> field;
+    std::vector<size_t> fieldSite;
+    for (KernelBounds::FieldImage& x : itsBounds.FieldImages(*atoms, ofZ, &cell, itsEps)) {field.push_back(std::move(x.g)); fieldSite.push_back(x.site);}
+    Gatherer sum(*atoms);
+    EachFieldPackage(&cell, field, [&](const Package& p, const FieldLists& lists)
+    {
+        const FieldGradients d=engine.GaussianFieldPullback(itsFunctions,itsFunctions,p.which,field,lists,Weights(p,w));
+        RequireAll(d.a.size(), p.which.entries.size(), engine);
+        RequireAll(d.b.size(), p.which.entries.size(), engine);
+        RequireAll(d.gaussians.size(), field.size(), engine);
+        for (const auto& [e, da, db] : std::views::zip(p.which.entries, d.a, d.b))
+        {
+            sum.Add(on[e.a], da, itsFunctions.Centre(e.a));
+            sum.Add(on[e.b], db, itsFunctions.Centre(e.b)+p.which.offsets[e.offset]);
+        }
+        for (size_t k=0;k<field.size();k++) sum.Add(fieldSite[k], d.gaussians[k], field[k].center);
+    });
+    return sum.Result();
+}
+LatticeSums::GeometryPullback LatticeSums::OverlapPullback(const cellphase_t& phase, const UnitCell& cell, const Math::CartGaussian& g, size_t on,
+                                                           const cvec_t& ubar, const Structure* sites) const
+{
+    const std::vector<size_t> site=SitesOf(sites, "OverlapPullback");
+    if (ubar.size()!=itsFunctions.size())
+        throw std::invalid_argument("LatticeSums::OverlapPullback: "+std::to_string(ubar.size())+" weights for "+std::to_string(itsFunctions.size())+" functions");
+    if (on>=sites->GetNumAtoms()) throw std::invalid_argument("LatticeSums::OverlapPullback: the Gaussian's site is not in the structure");
+    const LatticePseudopotentialGradients& engine=Provided(itsIntegrals.pseudopotentialGradients, "LatticeSums");
+    const GaussianImages images=ImagesOf(g, itsFunctions, cell, itsBounds, itsEps);
+    const std::vector<dcmplx> phases=Phases(phase, images.cells);
+    std::vector<double> W;
+    for (const ImageList::Entry& e : images.which.entries)
+    {
+        const LMultiplet& m=itsFunctions.LMultiplets()[e.a];
+        for (size_t i=m.begin;i<m.end;i++) W.push_back(std::real(std::conj(ubar[i])*phases[e.offset]));
+    }
+    const std::vector<rvec3_t> d=engine.OverlapWithPullback(itsFunctions,{g},images.which,W);
+    RequireAll(d.size(), images.which.entries.size(), engine);
+    Gatherer sum(*sites);
+    for (const auto& [e, x] : std::views::zip(images.which.entries, d))
+        sum.AddPair(site[e.a], on, x, g.center+images.which.offsets[e.offset]-itsFunctions.Centre(e.a));
+    return sum.Result();
 }
 } // namespace qchem::BasisSet::Gaussian
