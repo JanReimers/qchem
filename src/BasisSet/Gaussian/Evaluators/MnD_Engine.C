@@ -35,6 +35,7 @@ class MnD_Engine
     , public virtual FourCentreGradients
     , public virtual PseudopotentialGradients
     , public virtual LatticeOneElectronIntegrals
+    , public virtual LatticePseudopotentialIntegrals
 {
 public:
     virtual std::string Name() const override {return "McMurchie-Davidson";}
@@ -65,6 +66,9 @@ public:
     virtual std::vector<double> Overlap(const FunctionList& a, const FunctionList& b, const ImageList& which) const override;
     virtual std::vector<double> Kinetic(const FunctionList& a, const FunctionList& b, const ImageList& which) const override;
     virtual std::vector<double> Nuclear(const FunctionList& a, const FunctionList& b, const ImageList& which, const Structure* nuclei) const override;
+    virtual std::vector<double> GaussianField(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<Math::CartGaussian>& g,
+                                              const FieldLists& fields) const override;
+    virtual std::vector<double> OverlapWith(const FunctionList& a, const std::vector<Math::CartGaussian>& g, const ImageList& which) const override;
 
     virtual bool       CanDifferentiate(const FunctionList& a) const override;
     virtual rvec3vec_t OverlapPullback  (const FunctionList& a, const PairWeights& w, const Structure* sites) const override;
