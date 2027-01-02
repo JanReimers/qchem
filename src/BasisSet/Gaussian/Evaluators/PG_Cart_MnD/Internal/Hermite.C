@@ -209,7 +209,7 @@ struct Hermite2Heap
 class HeapHermite2 : private Hermite2Heap, public Hermite2
 {
 public:
-    inline HeapHermite2(double αₚ, const rvec3_t& PA, const rvec3_t& PB, int LA, int LB)   // INLINE: the 2- and 3-centre AD kernels build one
+    inline HeapHermite2(double αₚ, const rvec3_t& PA, const rvec3_t& PB, int LA, int LB)   // INLINE: the 2-centre AD kernels build one
         : Hermite2Heap{std::vector<double>(StorageSize(LA,LB))}, Hermite2(αₚ, PA, PB, LA, LB, itsStorage.data()) {}
     //! Heap bytes owned (the d/e/f arrays) -- for the Cache2 RAM accounting; the fixed sizeof is added by the owner (Ω).
     size_t HeapBytes() const {return itsStorage.size()*sizeof(double);}
@@ -225,8 +225,6 @@ class Hermite3
 {
 public:
     Hermite3();
-    //! Constructor and evaluator INLINE (a module's out-of-line body is not importable): the cache-free 3-centre overlap twin Enzyme
-    //! differentiates (GaussianRF::ThreeCentreGradient) builds one per primitive triple.
     inline Hermite3(double αₚ, const rvec3_t& PA, const rvec3_t& PB, const rvec3_t& PC, int LA, int LB, int LC, double Scale=1.0);
 
     inline double operator()(const Polarization& Pa,const Polarization& Pb,const Polarization& Pc) const;

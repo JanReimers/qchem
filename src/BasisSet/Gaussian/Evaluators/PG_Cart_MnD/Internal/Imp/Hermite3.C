@@ -22,7 +22,7 @@ Hermite3::Hermite3()
     , itsScale(-1.0)
 {};
 
-// The constructor, GetAny and operator() are INLINE in the module interface (the 3-centre twin Enzyme differentiates builds them).
+// The constructor, GetAny and operator() are INLINE in the module interface.
 
 std::ostream& operator<<(std::ostream& os,const Hermite3& h3)
 {

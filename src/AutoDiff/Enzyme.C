@@ -123,6 +123,12 @@ void Gradient(Active<X> x, Active<Y> y, const C& c)
 {
     __enzyme_autodiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_dup, y.value, y.d, enzyme_const, ContextPointer<F>(&c));
 }
+//! \brief The same with three arrays, for \c void \a F(const double* x, double* y, const double* z, const C* c).  Any of them may be an output.
+template <auto F, class X, class Y, class Z, class C> requires Takes<F,void,X*,Y*,Z*,const C*>
+void Gradient(Active<X> x, Active<Y> y, Active<Z> z, const C& c)
+{
+    __enzyme_autodiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_dup, y.value, y.d, enzyme_dup, z.value, z.d, enzyme_const, ContextPointer<F>(&c));
+}
 //! \brief The same with four arrays, for \c void \a F(const double* x, double* y, const double* z, const double* u, const C* c).  Any of them may be an output.
 template <auto F, class X, class Y, class Z, class U, class C> requires Takes<F,void,X*,Y*,Z*,U*,const C*>
 void Gradient(Active<X> x, Active<Y> y, Active<Z> z, Active<U> u, const C& c)

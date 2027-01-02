@@ -307,98 +307,154 @@ void GaussianRF::NuclearGradient(rf_t& rb, const Polarization* pa, size_t na, co
 }
 
 
-// THE 3-CENTRE KERNELS' GEOMETRY DERIVATIVE, every centre moving (lane B 2026-11-13; it replaced libcint's int3c1e_ip / int3c2e_ip1/_ip2
-// for the molecular PP field pullbacks).  The cache-free twins of PrimGaussian::Overlap3C (a Hermite3 built from the shared
-// MakeThreeCentreProduct per primitive triple) and PrimGaussian::Repulsion3C (the pair's Hermite2, the triple's Hermite-Coulomb table on a
-// flat store, the shared PairRepulsion3C).  c's Hermite1 coefficients depend on its exponent alone, so they are tabulated OUTSIDE the
-// differentiated function (hc: per primitive k, term t, a box over NLM' <= p_t) and read as constants.  x = [A, B, C].
-struct ThreeCCtx
+//! The doubles of a Hermite-Coulomb table of order \a m, layers j = 0..m of tri(m-j) each: C(m+4, 4).
+constexpr size_t TetrahedralCount(int m) {return m<0 ? 0 : size_t(m+1)*(m+2)*(m+3)*(m+4)/24;}
+//! One primitive pair's Hermite block (as Ω builds it) into \p out, from its two centres \p x = [A, B].
+struct HermiteCtx { double a, b; int LA, LB; };
+void HermiteAt(const double* x, double* out, const HermiteCtx* c)
 {
-    GaussianRF::ThreeCentre K;
-    const double* ea; const double* ca; size_t nA; int LA;
-    const double* eb; const double* cb; size_t nB; int LB;
-    const double* ec; const double* cc; size_t nCp; int LC;
+    const GaussProduct gp(c->a,rvec3_t(x[0],x[1],x[2]),c->b,rvec3_t(x[3],x[4],x[5]));
+    const Hermite2 built(gp.p,gp.PA,gp.PB,c->LA,c->LB,out);
+    (void)built;   // the block IS its storage: \p out
+}
+
+
+// THE 3-CENTRE KERNELS' GEOMETRY DERIVATIVE, every centre moving.  x = [A, B, C].  Each kernel is differentiated per primitive triple, on the
+// caller's scratch, and the triple's contraction coefficient is a constant factor, so the gradients sum (Enzyme ADDS into the shadow of x).
+// No heap inside the reverse pass: a table built in a std::vector inside the differentiated function makes Enzyme keep a heap tape of it.
+
+//! One primitive triple: the exponents and L of a, b, c, their components, the weights and the contraction coefficient.
+struct TripleCtx
+{
+    double e[3]; int L[3];
     const Polarization* pa; size_t na; const Polarization* pb; size_t nb;
     const Polarization* pt; const double* ct; size_t nt;
-    const double* W;
-    const std::vector<Polarization>* NLMs; const Internal::Boys::AuxillaryFJ* Fj;
-    const double* hc; const size_t* hcOff;   // hc[hcOff[k*nt+t] + (n*(p_t.l+1)+l)*(p_t.m+1)+m]
+    const double* W;      // na x nb, row-major
+    double coef;
 };
-double ThreeCAt(const double* x, const ThreeCCtx* c)
+//! \f$S(i,j,k)=\langle(x-A)^i(x-B)^j(x-C)^k\rangle\f$ over the normalized product Gaussian on one axis, for every i <= LA, j <= LB, k <= LC, into \p S.
+//! \p QA, \p QB, \p QC: the product's centre from A, B, C; \p h = 1/(2 alpha).  Each power is raised by the recursion of Obara and Saika
+//! (J. Chem. Phys. 84, 3963 (1986)).  These are McMurchie and Davidson's N = 0 coefficients, the only ones an overlap reads, without the table
+//! over N.  Every entry is written once and read only after that.
+inline void OverlapPowers(double QA, double QB, double QC, double h, int LA, int LB, int LC, double* S)
 {
-    using Internal::MnD::Triangle3D;
-    const rvec3_t A(x[0],x[1],x[2]), B(x[3],x[4],x[5]), C(x[6],x[7],x[8]);
-    double s=0.0;
-    if (c->K==GaussianRF::ThreeCentre::Overlap)
-    {
-        for (size_t i=0;i<c->nA;i++)
-            for (size_t j=0;j<c->nB;j++)
-                for (size_t k=0;k<c->nCp;k++)
-                {
-                    const ThreeCentreProduct tp=MakeThreeCentreProduct(c->ea[i],A,c->eb[j],B,c->ec[k],C);
-                    const Hermite3 H3(tp.alphaQ,tp.QA,tp.QB,tp.QC,c->LA,c->LB,c->LC,tp.Eabc);
-                    double t=0.0;
-                    for (size_t p=0;p<c->na;p++)
-                        for (size_t q=0;q<c->nb;q++)
-                        {
-                            const double w=c->W[p*c->nb+q];
-                            if (w==0.0) continue;   // a constant weight
-                            for (size_t u=0;u<c->nt;u++) t += w*c->ct[u]*H3(c->pa[p],c->pb[q],c->pt[u]);
-                        }
-                    s += c->ca[i]*c->cb[j]*c->cc[k]*t;
-                }
-        return s;
-    }
-    const int Lab=c->LA+c->LB, Lr=Lab+c->LC;
-    auto tri=[](int n){return size_t(n+1)*(n+2)*(n+3)/6;};
-    std::vector<size_t> off(Lr+2,0);
-    for (int j=0;j<=Lr;j++) off[j+1]=off[j]+tri(Lr-j);
-    std::vector<double> store(off[Lr+1],0.0), Fj(Lr+1,0.0);
-    auto at=[&store,&off,Lr](int j, int N, int L, int M) -> double&
-    {   const int n=Lr-j; return store[off[j]+Triangle3D::Layer(n-N)+Triangle3D::Row(n-N-L)+size_t(n-N-L-M)]; };
-    auto Rof=[&store,Lr](const Polarization& m){ return store[Triangle3D::Layer(Lr-m.n)+Triangle3D::Row(Lr-m.n-m.l)+size_t(Lr-m.n-m.l-m.m)]; };
-    for (size_t i=0;i<c->nA;i++)
-        for (size_t j=0;j<c->nB;j++)
-        {
-            const GaussProduct gp(c->ea[i],A,c->eb[j],B);
-            const HeapHermite2 H2(gp.p,gp.PA,gp.PB,c->LA+1,c->LB+1);   // as Ω's
-            for (size_t k=0;k<c->nCp;k++)
+    const int sb=LC+1, sa=(LB+1)*sb;
+    S[0]=1.0;
+    for (int i=0;i<=LA;i++)
+        for (int j=0;j<=LB;j++)
+            for (int k=0;k<=LC;k++)
             {
-                const double alpha=gp.p*c->ec[k]/(gp.p+c->ec[k]);   // as findRNLM
-                const rvec3_t dR=gp.P-C;
-                c->Fj->GetFjAt(alpha*dR*dR, Fj);
-                Internal::MnD::HermiteCoulomb(Lr, alpha, dR, Fj, at);
-                double t=0.0;
-                for (size_t p=0;p<c->na;p++)
-                    for (size_t q=0;q<c->nb;q++)
-                    {
-                        const double w=c->W[p*c->nb+q];
-                        if (w==0.0) continue;
-                        for (size_t u=0;u<c->nt;u++)
-                        {
-                            const Polarization pu=c->pt[u];
-                            const double* h=c->hc+c->hcOff[k*c->nt+u];
-                            auto Hc=[h,pu](const Polarization& q3){ return h[(size_t(q3.n)*(pu.l+1)+q3.l)*(pu.m+1)+q3.m]; };
-                            t += w*c->ct[u]*PairRepulsion3C(H2,gp.p,gp.Eij,c->ec[k],c->pa[p],c->pb[q],pu,*c->NLMs,Hc,Rof);
-                        }
-                    }
-                s += c->ca[i]*c->cb[j]*c->cc[k]*t;
+                if (i+j+k==0) continue;
+                // Lower the first power that is not zero.  A term that does not exist reads entry 0, which is 1, with the factor 0.
+                const double Q  = i>0 ? QA : j>0 ? QB : QC;
+                const int    at = i*sa+j*sb+k-(i>0 ? sa : j>0 ? sb : 1);
+                const int    fa = i>0 ? i-1 : 0;
+                const int    fb = i>0 ? j : j>0 ? j-1 : 0;
+                const int    fc = i+j>0 ? k : k-1;
+                S[i*sa+j*sb+k]=Q*S[at]+h*(fa*S[fa>0 ? at-sa : 0]+fb*S[fb>0 ? at-sb : 0]+fc*S[fc>0 ? at-1 : 0]);
+            }
+}
+//! The doubles of one axis's table.
+constexpr size_t OverlapPowersSize(const int* L) {return size_t(L[0]+1)*(L[1]+1)*(L[2]+1);}
+//! The cache-free twin of PrimGaussian::Overlap3C; \p s: three tables of \c OverlapPowers.
+double Overlap3CAt(const double* x, double* s, const TripleCtx* c)
+{
+    const ThreeCentreProduct tp=MakeThreeCentreProduct(c->e[0],rvec3_t(x[0],x[1],x[2]),c->e[1],rvec3_t(x[3],x[4],x[5]),c->e[2],rvec3_t(x[6],x[7],x[8]));
+    const int LA=c->L[0], LB=c->L[1], LC=c->L[2];
+    const size_t n=OverlapPowersSize(c->L);
+    const double h=1.0/(2*tp.alphaQ);
+    OverlapPowers(tp.QA.x, tp.QB.x, tp.QC.x, h, LA, LB, LC, s);
+    OverlapPowers(tp.QA.y, tp.QB.y, tp.QC.y, h, LA, LB, LC, s+n);
+    OverlapPowers(tp.QA.z, tp.QB.z, tp.QC.z, h, LA, LB, LC, s+2*n);
+    double t=0.0;
+    for (size_t p=0;p<c->na;p++)
+        for (size_t q=0;q<c->nb;q++)
+        {
+            const double w=c->W[p*c->nb+q];
+            if (w==0.0) continue;   // a constant weight
+            const Polarization a=c->pa[p], b=c->pb[q];
+            for (size_t u=0;u<c->nt;u++)
+            {
+                const Polarization g=c->pt[u];
+                t += w*c->ct[u]*s[(a.n*(LB+1)+b.n)*(LC+1)+g.n]*s[n+(a.l*(LB+1)+b.l)*(LC+1)+g.l]*s[2*n+(a.m*(LB+1)+b.m)*(LC+1)+g.m];
             }
         }
-    return s;
+    return c->coef*tp.Eabc*t;
+}
+//! The cache-free twin of PrimGaussian::Repulsion3C, \c FourCAt's stage 1 with one function on the right: \p hab is the pair's Hermite block,
+//! an INPUT built by \c HermiteAt, and \p s holds the R table and F_j.  c's Hermite1 coefficients depend on its exponent alone, so they
+//! are tabulated outside (\c hc: per term t, a box over NLM' <= p_t) and read as constants.
+struct Repulsion3CCtx
+{
+    TripleCtx t;
+    const std::vector<Polarization>* NLMs; const Internal::Boys::AuxillaryFJ* Fj;
+    const double* hc; const size_t* hcOff;   // hc[hcOff[t] + (n*(p_t.l+1)+l)*(p_t.m+1)+m]
+    size_t rTable;                           // the scratch layout: [R table | F_j]
+};
+double Repulsion3CAt(const double* x, double* s, double* hab, const Repulsion3CCtx* k)
+{
+    using Internal::MnD::Triangle3D;
+    const TripleCtx* const c=&k->t;
+    const GaussProduct gp(c->e[0],rvec3_t(x[0],x[1],x[2]),c->e[1],rvec3_t(x[3],x[4],x[5]));
+    const Hermite2 Hab(Hermite2::Built{},c->L[0]+1,c->L[1]+1,hab);   // as Ω's
+    const int Lr=c->L[0]+c->L[1]+c->L[2];
+    double* const R0=s;
+    double* const fj=s+k->rTable;
+    auto at=[R0,Lr](int j, int N, int L, int M) -> double&
+    {   const int n=Lr-j; return R0[TetrahedralCount(Lr)-TetrahedralCount(n)+Triangle3D::Layer(n-N)+Triangle3D::Row(n-N-L)+size_t(n-N-L-M)]; };
+    auto R=[R0,Lr](const Polarization& m){ return R0[Triangle3D::Layer(Lr-m.n)+Triangle3D::Row(Lr-m.n-m.l)+size_t(Lr-m.n-m.l-m.m)]; };
+    struct Span { double* v; size_t n; size_t size() const {return n;} double& operator[](size_t i) const {return v[i];} } Fj{fj, size_t(Lr+1)};
+    const double alpha=gp.p*c->e[2]/(gp.p+c->e[2]);   // as findRNLM
+    const rvec3_t dR=gp.P-rvec3_t(x[6],x[7],x[8]);
+    k->Fj->GetFjAt(alpha*(dR*dR), Fj);
+    Internal::MnD::HermiteCoulomb(Lr, alpha, dR, Fj, at);
+    double t=0.0;
+    for (size_t p=0;p<c->na;p++)
+        for (size_t q=0;q<c->nb;q++)
+        {
+            const double w=c->W[p*c->nb+q];
+            if (w==0.0) continue;
+            for (size_t u=0;u<c->nt;u++)
+            {
+                const Polarization pu=c->pt[u];
+                const double* h=k->hc+k->hcOff[u];
+                auto Hc=[h,pu](const Polarization& q3){ return h[(size_t(q3.n)*(pu.l+1)+q3.l)*(pu.m+1)+q3.m]; };
+                t += w*c->ct[u]*PairRepulsion3C(Hab,gp.p,gp.Eij,c->e[2],c->pa[p],c->pb[q],pu,*k->NLMs,Hc,R);
+            }
+        }
+    return c->coef*t;
 }
 
 void GaussianRF::ThreeCentreGradient(ThreeCentre K, rf_t& ra, rf_t& rb, const Polarization* pa, size_t na, const Polarization* pb,
                                      size_t nb, const Polarization* pt, const double* ct, size_t nt, const double* W,
                                      rvec3_t& gA, rvec3_t& gB, rvec3_t& gC) const
 {
-    auto exps=[](const GaussianRF& r){ std::vector<double> e(r.itsPrims.size()); for (size_t i=0;i<e.size();i++) e[i]=r.itsPrims[i]->GetExponent(); return e; };
-    const std::vector<double> ea=exps(ra), eb=exps(rb), ec=exps(*this);
-    std::vector<double> hc; std::vector<size_t> hcOff;
-    std::unique_ptr<Internal::Boys::AuxillaryFJ> Fj;
-    if (K==ThreeCentre::Repulsion)
+    const size_t nA=ra.itsPrims.size(), nB=rb.itsPrims.size(), nC=itsPrims.size();
+    TripleCtx t{{0,0,0}, {ra.itsL,rb.itsL,itsL}, pa, na, pb, nb, pt, ct, nt, W, 0.0};
+    auto load=[&](size_t i, size_t j, size_t k)
     {
-        for (size_t k=0;k<itsPrims.size();k++)
+        t.e[0]=ra.itsPrims[i]->GetExponent(); t.e[1]=rb.itsPrims[j]->GetExponent(); t.e[2]=itsPrims[k]->GetExponent();
+        t.coef=ra.itsCoeff[i]*rb.itsCoeff[j]*itsCoeff[k];
+    };
+    double x[9]={ra.itsCenter.x,ra.itsCenter.y,ra.itsCenter.z, rb.itsCenter.x,rb.itsCenter.y,rb.itsCenter.z, itsCenter.x,itsCenter.y,itsCenter.z};
+    double g[9]={0,0,0,0,0,0,0,0,0};
+    if (K==ThreeCentre::Overlap)
+    {
+        std::vector<double> s(3*OverlapPowersSize(t.L), 0.0), ds(s.size());
+        for (size_t i=0;i<nA;i++) for (size_t j=0;j<nB;j++) for (size_t k=0;k<nC;k++)
+        {
+            load(i,j,k);
+            std::fill(ds.begin(), ds.end(), 0.0);
+            AutoDiff::Gradient<Overlap3CAt>(AutoDiff::Active{x,g}, AutoDiff::Active{s.data(),ds.data()}, t);
+        }
+    }
+    else
+    {
+        const int Lr=ra.itsL+rb.itsL+itsL;
+        const Internal::Boys::AuxillaryFJ Fj(Lr);   // throws past the Boys table, before the AD call
+        // c's Hermite1 tables, one set per primitive k.
+        std::vector<double> hc; std::vector<size_t> hcOff;
+        for (size_t k=0;k<nC;k++)
         {
             const Hermite1& H1=itsPrims[k]->GetH1();
             for (size_t u=0;u<nt;u++)
@@ -408,14 +464,24 @@ void GaussianRF::ThreeCentreGradient(ThreeCentre K, rf_t& ra, rf_t& rb, const Po
                     hc.push_back(H1(Polarization(n,l,m),pt[u]));
             }
         }
-        Fj=std::make_unique<Internal::Boys::AuxillaryFJ>(ra.itsL+rb.itsL+itsL);   // throws past the Boys table, before the AD call
+        Repulsion3CCtx c{t, &Ω::GetNMLs(ra.itsL+rb.itsL), &Fj, hc.data(), nullptr, TetrahedralCount(Lr)};
+        std::vector<double> s(c.rTable+size_t(Lr+1), 0.0), ds(s.size());
+        std::vector<double> H(Hermite2::StorageSize(ra.itsL+1,rb.itsL+1)), dH(H.size());
+        for (size_t i=0;i<nA;i++) for (size_t j=0;j<nB;j++)
+        {
+            const HermiteCtx h{ra.itsPrims[i]->GetExponent(), rb.itsPrims[j]->GetExponent(), ra.itsL+1, rb.itsL+1};
+            HermiteAt(x, H.data(), &h);
+            std::fill(dH.begin(), dH.end(), 0.0);
+            for (size_t k=0;k<nC;k++)
+            {
+                load(i,j,k);
+                c.t=t; c.hcOff=&hcOff[k*nt];
+                std::fill(ds.begin(), ds.end(), 0.0);
+                AutoDiff::Gradient<Repulsion3CAt>(AutoDiff::Active{x,g}, AutoDiff::Active{s.data(),ds.data()}, AutoDiff::Active{H.data(),dH.data()}, c);
+            }
+            AutoDiff::Gradient<HermiteAt>(AutoDiff::Active{x,g}, AutoDiff::Active{H.data(),dH.data()}, h);   // the pair's block back to A and B
+        }
     }
-    const ThreeCCtx c{K, ea.data(), ra.itsCoeff.data(), ea.size(), ra.itsL, eb.data(), rb.itsCoeff.data(), eb.size(), rb.itsL,
-                      ec.data(), itsCoeff.data(), ec.size(), itsL, pa, na, pb, nb, pt, ct, nt, W,
-                      &Ω::GetNMLs(ra.itsL+rb.itsL), Fj.get(), hc.data(), hcOff.data()};
-    double x[9]={ra.itsCenter.x,ra.itsCenter.y,ra.itsCenter.z, rb.itsCenter.x,rb.itsCenter.y,rb.itsCenter.z, itsCenter.x,itsCenter.y,itsCenter.z};
-    double g[9]={0,0,0,0,0,0,0,0,0};
-    AutoDiff::Gradient<ThreeCAt>(AutoDiff::Active{x,g}, c);
     gA=rvec3_t(g[0],g[1],g[2]); gB=rvec3_t(g[3],g[4],g[5]); gC=rvec3_t(g[6],g[7],g[8]);
 }
 
@@ -436,7 +502,7 @@ void GaussianRF::ThreeCentreGradient(ThreeCentre K, rf_t& ra, rf_t& rb, const Po
 //   any quartet, into a table the caller owns, passed with an adjoint table beside it), and writes only its own R table and F_j into
 //   scratch \p s, each entry once.  Its reverse pass gives the quartet's explicit dE/dx (P, Q, E_ab, E_cd) and ADDS dE/dH into the
 //   adjoint tables, so they collect every quartet's share.
-//   STAGE 2, per primitive pair: \c HermiteAt rebuilds the pair's block, and its reverse pass, seeded by the summed adjoint, adds
+//   STAGE 2, per primitive pair: \c HermiteAt (above) rebuilds the pair's block, and its reverse pass, seeded by the summed adjoint, adds
 //   dH/dx . dE/dH to the centres.  Each Hermite recursion is differentiated once per PAIR, not once per quartet.
 // x = [A, B, C, D]: the quartet's contraction coefficient is a constant factor, so the stages' gradients sum (Enzyme ADDS into the
 // shadow of x, and into a shadow table).
@@ -449,8 +515,6 @@ struct FourCCtx
     const Internal::Boys::AuxillaryFJ* Fj;
     size_t rTable;                                 // the scratch layout: [R table | F_j]
 };
-//! The doubles of a Hermite-Coulomb table of order \a m, layers j = 0..m of tri(m-j) each: C(m+4, 4) (\c FourCAt's layout).
-constexpr size_t TetrahedralCount(int m) {return m<0 ? 0 : size_t(m+1)*(m+2)*(m+3)*(m+4)/24;}
 double FourCAt(const double* x, double* s, double* hab, double* hcd, const FourCCtx* c)
 {
     using Internal::MnD::Triangle3D;
@@ -485,15 +549,6 @@ double FourCAt(const double* x, double* s, double* hab, double* hcd, const FourC
                 }
     return c->coef*t;
 }
-//! STAGE 2's function: one primitive pair's Hermite block (as Ω builds it) into \p out, from its two centres \p x = [A, B].
-struct HermiteCtx { double a, b; int LA, LB; };
-void HermiteAt(const double* x, double* out, const HermiteCtx* c)
-{
-    const GaussProduct gp(c->a,rvec3_t(x[0],x[1],x[2]),c->b,rvec3_t(x[3],x[4],x[5]));
-    const Hermite2 built(gp.p,gp.PA,gp.PB,c->LA,c->LB,out);
-    (void)built;   // the block IS its storage: \p out
-}
-
 void GaussianRF::FourCentreGradient(rf_t& ra, rf_t& rb, rf_t& rc, const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
                                     const Polarization* pc, size_t nc, const Polarization* pd, size_t nd, const double* W,
                                     rvec3_t& gA, rvec3_t& gB, rvec3_t& gC, rvec3_t& gD) const
