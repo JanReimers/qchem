@@ -21,7 +21,7 @@ import qchem.Types;
 export namespace qchem::BasisSet::Gaussian
 {
 //! \brief The McMurchie-Davidson engine.  When every list of a call is Cartesian it uses the Cartesian kernels as they are; otherwise it runs them on the
-//! monomials and transforms.  Its derivatives and its point charges take Cartesian lists only.
+//! monomials and transforms.  Its derivatives, its point charges and its lattice integrals take Cartesian lists only.
 class MnD_Engine
     : public virtual OneElectronIntegrals
     , public virtual TwoCentreIntegrals
@@ -34,6 +34,7 @@ class MnD_Engine
     , public virtual ThreeCentreGradients
     , public virtual FourCentreGradients
     , public virtual PseudopotentialGradients
+    , public virtual LatticeOneElectronIntegrals
 {
 public:
     virtual std::string Name() const override {return "McMurchie-Davidson";}
@@ -60,6 +61,10 @@ public:
 
     virtual bool                   CanPointCoulomb(const FunctionList& a) const override;
     virtual PairProjection<double> PointCoulomb   (const FunctionList& a, const PairTable& pairs, const rvec3vec_t& points) const override;
+
+    virtual std::vector<double> Overlap(const FunctionList& a, const FunctionList& b, const ImageList& which) const override;
+    virtual std::vector<double> Kinetic(const FunctionList& a, const FunctionList& b, const ImageList& which) const override;
+    virtual std::vector<double> Nuclear(const FunctionList& a, const FunctionList& b, const ImageList& which, const Structure* nuclei) const override;
 
     virtual bool       CanDifferentiate(const FunctionList& a) const override;
     virtual rvec3vec_t OverlapPullback  (const FunctionList& a, const PairWeights& w, const Structure* sites) const override;

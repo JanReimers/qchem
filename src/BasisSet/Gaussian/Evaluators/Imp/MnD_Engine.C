@@ -10,6 +10,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1::LMax
 import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;
+import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // SeriesKernel
 
 namespace qchem::BasisSet::Gaussian
 {
@@ -315,6 +316,37 @@ template <class Pullback> rvec3vec_t SumOver(size_t n, const std::vector<size_t>
     }
     return F;
 }
+//! \a kernel(A, i, image of b's radial, b's component) for every function pair of every entry of \a which, the norms applied here.  A chunk of entries
+//! writes its own blocks: the same bits at any thread count.
+template <class Kernel> std::vector<double> ImageBlocks(const FunctionList& a, const FunctionList& b, const ImageList& which, Kernel kernel)
+{
+    const Cartesian A=CartesianOnly(a, MakePairTable(), "a lattice sum"), B=CartesianOnly(b, MakePairTable(), "a lattice sum");
+    const auto &MA=a.LMultiplets(), &MB=b.LMultiplets();
+    std::vector<size_t> first{0};   // of each entry's block; one past the end last
+    first.reserve(which.entries.size()+1);
+    for (const auto& e : which.entries)
+    {
+        if (e.a>=MA.size() || e.b>=MB.size() || e.offset>=which.offsets.size())
+            throw std::out_of_range("McMurchie-Davidson engine: an entry of an image list names no contraction or no offset");
+        first.push_back(first.back()+MA[e.a].size()*MB[e.b].size());
+    }
+    std::vector<double> out(first.back());
+    constexpr size_t chunk=64;   // entries for one thread at a time
+    std::vector<size_t> tasks;
+    for (size_t t=0;t<which.entries.size();t+=chunk) tasks.push_back(t);
+    RunTasks(tasks, Cartesian::GroupBlockThreads(), [&](size_t t, std::vector<double>&)
+    {
+        for (size_t k=t;k<std::min(t+chunk,which.entries.size());k++)
+        {
+            const auto& e=which.entries[k];
+            const LMultiplet &ma=MA[e.a], &mb=MB[e.b];
+            const auto image=B.radials[mb.begin]->AtCenter(b.Centre(e.b)+which.offsets[e.offset]);
+            double* v=&out[first[k]];
+            for (size_t i=ma.begin;i<ma.end;i++) for (size_t j=mb.begin;j<mb.end;j++) *v++=kernel(A,i,image,B.pols[j])*(A.ns[i]*B.ns[j]);
+        }
+    });
+    return out;
+}
 } // anonymous namespace
 
 rsmat_t MnD_Engine::Overlap(const FunctionList& a, const PairTable& pairs) const
@@ -328,6 +360,32 @@ rsmat_t MnD_Engine::Kinetic(const FunctionList& a, const PairTable& pairs) const
 rsmat_t MnD_Engine::Nuclear(const FunctionList& a, const PairTable& pairs, const Structure* nuclei) const
 {
     return ByElement(a, pairs, [nuclei](const auto& e, size_t i, size_t j) {return e.Nuclear(i,j,nuclei);});
+}
+
+std::vector<double> MnD_Engine::Overlap(const FunctionList& a, const FunctionList& b, const ImageList& which) const
+{
+    return ImageBlocks(a, b, which, [](const Cartesian& A, size_t i, const auto& image, const auto& pb)
+    {
+        const PrimitiveStore pairs;   // an image belongs to no basis set, so its pairs die with the integral
+        return A.radials[i]->Overlap2C(pairs, image, A.pols[i], pb);
+    });
+}
+std::vector<double> MnD_Engine::Kinetic(const FunctionList& a, const FunctionList& b, const ImageList& which) const
+{
+    return ImageBlocks(a, b, which, [](const Cartesian& A, size_t i, const auto& image, const auto& pb)
+    {
+        const PrimitiveStore pairs;   // an image belongs to no basis set, so its pairs die with the integral
+        return A.radials[i]->Grad2(pairs, image, A.pols[i], pb);
+    });
+}
+std::vector<double> MnD_Engine::Nuclear(const FunctionList& a, const FunctionList& b, const ImageList& which, const Structure* nuclei) const
+{
+    if (!nuclei) throw std::invalid_argument("McMurchie-Davidson engine: a nuclear attraction needs nuclei");
+    return ImageBlocks(a, b, which, [nuclei](const Cartesian& A, size_t i, const auto& image, const auto& pb)
+    {
+        const PrimitiveStore pairs;   // an image belongs to no basis set, so its pairs die with the integral
+        return A.radials[i]->Nuclear(pairs, image, A.pols[i], pb, nuclei);
+    });
 }
 
 rsmat_t MnD_Engine::Coulomb2C(const FunctionList& f) const
@@ -449,11 +507,11 @@ PairProjection<double> MnD_Engine::PointCoulomb(const FunctionList& a, const Pai
 bool MnD_Engine::CanDifferentiate(const FunctionList& a) const {return IsCartesian(a);}
 rvec3vec_t MnD_Engine::OverlapPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
 {
-    return ToDifferentiate(a).MolecularOneElectronPullback(Cartesian::SeriesKernel::Overlap, w, sites);
+    return ToDifferentiate(a).MolecularOneElectronPullback(SeriesKernel::Overlap, w, sites);
 }
 rvec3vec_t MnD_Engine::KineticPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
 {
-    return ToDifferentiate(a).MolecularOneElectronPullback(Cartesian::SeriesKernel::Kinetic, w, sites);
+    return ToDifferentiate(a).MolecularOneElectronPullback(SeriesKernel::Kinetic, w, sites);
 }
 rvec3vec_t MnD_Engine::NuclearPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
 {

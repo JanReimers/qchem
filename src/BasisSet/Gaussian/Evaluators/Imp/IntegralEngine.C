@@ -20,6 +20,7 @@ std::string GroupName(IntegralGroup group)
         case IntegralGroup::ThreeCentreGradients:     return "three-centre gradient";
         case IntegralGroup::FourCentreGradients:      return "four-centre gradient";
         case IntegralGroup::PseudopotentialGradients: return "pseudopotential gradient";
+        case IntegralGroup::LatticeOneElectron:       return "lattice one-electron";
     }
     throw std::invalid_argument("GroupName: an unknown IntegralGroup");
 }
@@ -39,7 +40,7 @@ void IntegralHandles::Take(IntegralGroup group, const IntegralHandles& from)
     take(threeCentre, from.threeCentre);         take(threeCentreGradients, from.threeCentreGradients);
     take(fourCentre, from.fourCentre);           take(fourCentreGradients, from.fourCentreGradients);
     take(pseudopotential, from.pseudopotential); take(pseudopotentialGradients, from.pseudopotentialGradients);
-    take(pointCoulomb, from.pointCoulomb);
+    take(pointCoulomb, from.pointCoulomb);       take(latticeOneElectron, from.latticeOneElectron);
 }
 //! \a of(engine) for each group \a h provides.
 template <class Of> static auto ForEachGroup(const IntegralHandles& h, Of of)
@@ -48,7 +49,7 @@ template <class Of> static auto ForEachGroup(const IntegralHandles& h, Of of)
     auto add=[&]<class Face>(const std::shared_ptr<const Face>& handle) {if (handle) r[Face::Group]=of(*handle);};
     add(h.oneElectron);          add(h.twoCentre);          add(h.threeCentre);          add(h.fourCentre);          add(h.pseudopotential);
     add(h.oneElectronGradients); add(h.twoCentreGradients); add(h.threeCentreGradients); add(h.fourCentreGradients); add(h.pseudopotentialGradients);
-    add(h.pointCoulomb);
+    add(h.pointCoulomb);         add(h.latticeOneElectron);
     return r;
 }
 std::map<IntegralGroup,std::string> IntegralHandles::Engines()       const {return ForEachGroup(*this, [](const IntegralEngine& e){return e.Name();});}
