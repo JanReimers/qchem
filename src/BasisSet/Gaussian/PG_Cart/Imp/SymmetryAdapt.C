@@ -34,7 +34,7 @@ SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBas
     // cast, and because Orbital_1E_IBS IS-A Real_OIBS we also get the raw IBS for the decorator with no
     // cast-back.  No client dynamic_cast, no PGData/SphData knowledge, no per-delivery branch.
     const ::qchem::BasisSet::Real_OIBS*  rawIBS = nullptr;
-    std::vector<Symmetry::Molecule::AoLMultiplet>       lMultiplets;
+    std::vector<GaussianSeed> lMultiplets;
     for (auto src : rawBasis->Iterate<const Gaussian::Orbital_1E_IBS>())
         { rawIBS = src; lMultiplets = src->GetAoLMultiplets(); break; }   // src IS-A Real_OIBS: plain upcast
 

@@ -14,7 +14,7 @@ import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;  // the periodic capability
 import qchem.BasisSet.Internal.BasisSetImp;   // the one-block Real_BS container
 import qchem.BasisSet.Internal.IrrepBasisSetImp;   // the view block's cache, index and token (S3a)
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
-import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet (+ LMultipletRep: Harmonics, SphericalRepFactory)
+import qchem.Symmetry.Molecule.LMultipletRep;  // Harmonics, SphericalRepFactory
 import qchem.BasisSet.AoLMultipletSource;          // the face the inner block answers and this view forwards
 import qchem.BasisSet.BareCoulombSource;      // idem, TRANSFORMED through T (ACBN0, +U increment 3)
 import qchem.Structure;
@@ -24,7 +24,6 @@ import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing na
 
 namespace qchem::BasisSet::Gaussian::PG_Spherical
 {
-using Symmetry::Molecule::AoLMultiplet;
 
 //--------------------------------------------------------------------------------------------------
 // The cart->sphere transform T (nCart x nSph), block-diagonal per LMultiplet.  An LMultiplet whose monomial
@@ -33,34 +32,34 @@ using Symmetry::Molecule::AoLMultiplet;
 // 2L+1 real solid harmonics: column coefficients c_t/N_c, with c_t the RAW ones of LMultipletRep::Harmonics
 // (Math::SphericalLMultiplet's, the code's single source of truth for the order of m_l), then each column is normalised against
 // the INNER LMultiplet's own overlap block -- so the normalisation convention is measured, not re-derived.
-// \a colNorm receives each view column's normalisation N in the AoLMultiplet convention (AO = N x raw):
-// the inner N_c for a pass-through s/p component, 1/nrm for a harmonic -- what the view's OWN AoLMultiplet
-// table reports, so BuildOperationRep's N_a/N_b ratio turns the RAW harmonic rep into the rep on the
+// \a colNorm receives each view column's normalisation N in a seed's convention (AO = N x raw):
+// the inner N_c for a pass-through s/p component, 1/nrm for a harmonic -- what the view's OWN seeds
+// report, so BuildOperationRep's N_a/N_b ratio turns the RAW harmonic rep into the rep on the
 // view's unit-normalised functions.  (2026-09-21: the table used to say "all ones", which is false for the
 // raw harmonics -- their angular norms differ 1 : 3 : 4 across m -- and made the +U site-group rep
 // non-orthogonal: a d LMultiplet under O_h came out as THREE irreps.)
-static rmat_t BuildCartToSphere(const std::vector<AoLMultiplet>& lMultiplets, const hmat_t<double>& S, size_t nCart, rvec_t& colNorm)
+static rmat_t BuildCartToSphere(const std::vector<GaussianSeed>& lMultiplets, const hmat_t<double>& S, size_t nCart, rvec_t& colNorm)
 {
     size_t nSph=0;
-    for (const AoLMultiplet& sh : lMultiplets) nSph+= sh.rep->L()<=1 ? sh.nComponents() : size_t(2*sh.rep->L()+1);
+    for (const GaussianSeed& sh : lMultiplets) nSph+= sh.L()<=1 ? sh.NumFunctions() : size_t(2*sh.L()+1);
 
     rmat_t T(nCart,nSph,0.0);
     colNorm=rvec_t(nSph,0.0);
     size_t col=0;
-    for (const AoLMultiplet& sh : lMultiplets)
+    for (const GaussianSeed& sh : lMultiplets)
     {
-        const size_t nc=sh.nComponents(), off=sh.offset;
-        if (sh.rep->L()<=1)
+        const size_t nc=sh.NumFunctions(), off=sh.First();
+        if (sh.L()<=1)
         {
-            for (size_t c=0;c<nc;c++) { T(off+c,col+c)=1.0; colNorm[col+c]=sh.norm[c]; }
+            for (size_t c=0;c<nc;c++) { T(off+c,col+c)=1.0; colNorm[col+c]=sh.Norms()[c]; }
             col+=nc;
             continue;
         }
-        const rmat_t H=sh.rep->Harmonics();                        // 2L+1 harmonics, RAW relative weights
+        const rmat_t H=sh.Angular().Harmonics();                   // 2L+1 harmonics, RAW relative weights
         for (size_t m=0;m<H.columns();m++)
         {
             rvec_t v(nc,0.0);
-            for (size_t c=0;c<nc;c++) v[c]=H(c,m)/sh.norm[c];      // AO_c = N_c (function_c radial)  =>  function_c radial = AO_c/N_c
+            for (size_t c=0;c<nc;c++) v[c]=H(c,m)/sh.Norms()[c];   // AO_c = N_c (function_c radial)  =>  function_c radial = AO_c/N_c
             double nrm2=0.0;                                       // S-block normalisation: nrm^2 = v^T S_block v
             for (size_t a=0;a<nc;a++)
                 for (size_t b=0;b<nc;b++) nrm2+=v[a]*S(off+a,off+b)*v[b];
@@ -118,12 +117,12 @@ public:
     virtual const sym_t& GetSymt  () const override {return itsObs->GetSymt();}
     virtual Irrep GetIrrep(const Spin& s) const override {return itsObs->GetIrrep(s);}
     virtual size_t GetNumFunctions() const override {return itsT.columns();}
-    //! SALC over the view is doc/SphericalLatticePlan.md I4 (needs spherical AoLMultiplets); loud until then.
+    //! SALC over the view is doc/SphericalLatticePlan.md I4 (needs spherical LMultiplets); loud until then.
     //! The view's OWN LMultiplet table (2026-09-19 -- it used to throw "plan I4"): one LMultiplet per inner LMultiplet, same
-    //! centre and lMultipletType, offset in the VIEW's column order (the order BuildCartToSphere assigns), and the
+    //! centre and kind, \c First in the VIEW's column order (the order BuildCartToSphere assigns), and the
     //! rep that describes what the view's functions ARE -- the inner Cartesian rep for \f$l\le1\f$ (those
     //! columns are the inner functions unchanged) and the \f$2l+1\f$ real solid harmonics above it.  Every
-    //! view function is unit-normalised (T's columns are S-normalised), and \c norm says so IN THE AoLMultiplet
+    //! view function is unit-normalised (T's columns are S-normalised), and \c Norms says so IN THE SEED'S
     //! CONVENTION (AO = N x raw component): the inner N for a pass-through s/p, 1/nrm for a harmonic -- the
     //! raw harmonics' angular norms differ across m, so "all ones" would hand a NON-orthogonal rep to
     //! BuildOperationRep and to +U's site-group table.  What a +U manifold selection reads; what a
@@ -143,24 +142,23 @@ public:
                 for (size_t i=0;i<cart.size();i++) if (cart[i]==c) Tsub(i,n)=t;
         return src.BareCoulomb(cart).Transform(Tsub);
     }
-    virtual std::vector<AoLMultiplet> GetAoLMultiplets() const override
+    virtual std::vector<GaussianSeed> GetAoLMultiplets() const override
     {
         const auto& src=RequireFace<::qchem::BasisSet::AoLMultipletSource>(*itsObs, "SphericalLatticeView", "the viewed orbital block");
-        const std::vector<AoLMultiplet> inner=src.GetAoLMultiplets();
-        std::vector<AoLMultiplet> out; out.reserve(inner.size());
+        const std::vector<GaussianSeed> inner=src.GetAoLMultiplets();
+        std::vector<GaussianSeed> out; out.reserve(inner.size());
         size_t col=0;
-        for (const AoLMultiplet& sh : inner)
+        for (const GaussianSeed& sh : inner)
         {
-            const int L=sh.rep->L();
-            AoLMultiplet v;
-            v.lMultipletType=sh.lMultipletType; v.center=sh.center; v.offset=col;
-            v.exponents=sh.exponents; v.coefficients=sh.coefficients;          // the same radial
-            if (L<=1) { v.rep=sh.rep; }
-            else       { v.rep=Symmetry::Molecule::SphericalRepFactory(L); }
-            v.norm=rvec_t(v.rep->nComponents());
-            for (size_t c=0;c<v.norm.size();c++) v.norm[c]=itsColNorm[col+c];
-            col+=v.rep->nComponents();
-            out.push_back(std::move(v));
+            const int L=sh.L();
+            if (L<=1) out.push_back(sh.At(col));                               // the inner functions, unchanged
+            else
+            {
+                rvec_t N(size_t(2*L+1));
+                for (size_t c=0;c<N.size();c++) N[c]=itsColNorm[col+c];
+                out.emplace_back(sh.Centre(), sh.Kind(), Symmetry::Molecule::SphericalRepFactory(L), std::move(N), col, sh.Exponents(), sh.Coefficients());   // the same radial
+            }
+            col+=out.back().NumFunctions();
         }
         assert(col==GetNumFunctions());
         return out;
@@ -559,7 +557,7 @@ private:
     const Gaussian::Orbital_1E_IBS* itsObs;     //!< the inner orbital faces (abstract)
     const Gaussian::Periodic_Gaussian_IBS* itsLat;   //!< the inner periodic capability (abstract, all four faces)
     rmat_t        itsT;                         //!< cart->sphere, nCart x nSph
-    rvec_t        itsColNorm;                   //!< per view column: its normalisation N (AoLMultiplet convention)
+    rvec_t        itsColNorm;                   //!< per view column: its normalisation N (a seed's convention)
     mat_t<dcmplx> itsTc;                        //!< the same T, complex, for the chmat congruences
     //! T's nonzeros per spherical function: (cartesian index, coefficient), ascending index.  The
     //! POINTWISE path only -- the matrix congruences keep the dense form, where blaze's blocked kernels

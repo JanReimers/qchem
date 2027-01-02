@@ -23,6 +23,7 @@ import qchem.BasisSet;                                          // Real_BS / Rea
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.BareCoulombSource;
 import qchem.BasisSet.AoLMultipletSource;                        // the face under test (+ ERI4Block)
+import qchem.Symmetry.Molecule.OperationRep;                     // BuildOperationRep: the seeds' norms against the overlap matrix
 import qchem.BasisSet.AtomCentredSet;                       // the pseudo-atomic set's own one-centre integrals (HubbardProjectorPlan inc 4)
 import qchem.BasisSet.Gaussian.PG_Cart;                         // the Cartesian family
 import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;    // MakeSphericalLatticeView
@@ -64,7 +65,7 @@ std::vector<size_t> LMultipletColumns(const BasisSet::Real_OIBS& blk, int L)
 {
     std::vector<size_t> c;
     for (const auto& sh : dynamic_cast<const BasisSet::AoLMultipletSource&>(blk).GetAoLMultiplets())
-        if (sh.rep->L()==L) for (size_t k=0;k<sh.nComponents();k++) c.push_back(sh.offset+k);
+        if (sh.L()==L) for (size_t k=0;k<sh.NumFunctions();k++) c.push_back(sh.First()+k);
     return c;
 }
 }
@@ -150,10 +151,10 @@ std::shared_ptr<const BasisSet::Real_BS> EngineView(const rvec_t& exps, int LMax
 std::vector<size_t> ViewLMultiplet(const BasisSet::Real_OIBS& blk, int L, double alpha)
 {
     for (const auto& sh : dynamic_cast<const BasisSet::AoLMultipletSource&>(blk).GetAoLMultiplets())
-        if (sh.rep->L()==L && sh.exponents.size()==1 && std::fabs(sh.exponents[0]-alpha)<1e-12)
+        if (sh.L()==L && sh.Exponents().size()==1 && std::fabs(sh.Exponents()[0]-alpha)<1e-12)
         {
             std::vector<size_t> c;
-            for (size_t k=0;k<sh.nComponents();k++) c.push_back(sh.offset+k);
+            for (size_t k=0;k<sh.NumFunctions();k++) c.push_back(sh.First()+k);
             if (L==1) c={c[1],c[2],c[0]};
             return c;
         }
@@ -216,7 +217,7 @@ TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOverTheContractedLMultipletIt
     const auto& blk=FirstBlock(view);
     std::vector<size_t> cols;
     for (const auto& sh : dynamic_cast<const BasisSet::AoLMultipletSource&>(blk).GetAoLMultiplets())
-        if (sh.rep->L()==2) for (size_t k=0;k<sh.nComponents();k++) cols.push_back(sh.offset+k);
+        if (sh.L()==2) for (size_t k=0;k<sh.NumFunctions();k++) cols.push_back(sh.First()+k);
     ASSERT_EQ(cols.size(), 5u);
     const BasisSet::ERI4Block eng=dynamic_cast<const BasisSet::BareCoulombSource&>(blk).BareCoulomb(cols);
     ExpectSameTensor(set.BareCoulomb({0,1,2,3,4}), eng, 1e-12);
@@ -253,4 +254,56 @@ TEST(BareCoulomb, TheAtomCentredSetRefusesTwoCentres)
     set.Add(rvec3_t{0,0,2}, 2, {Math::Gaussian{1.0,0,0.9}});
     EXPECT_THROW(set.BareCoulomb({0,5}), std::invalid_argument);
     EXPECT_NO_THROW(set.BareCoulomb({5,6,7}));
+}
+
+//================================================================================================ the seeds (BasisSet::GaussianSeed)
+TEST(GaussianSeed, GivesWhatItWasGivenAndKeepsItInAnotherBlock)
+{
+    const auto p=Symmetry::Molecule::SphericalRepFactory(1);
+    const BasisSet::GaussianSeed s({0,0,1}, Symmetry::SeedKind{4}, p, {1,2,3}, 5, {0.5,0.1}, {0.7,0.4}), moved=s.At(9);
+    for (const auto* q : {&s, &moved})
+    {
+        EXPECT_EQ(q->Centre(), rvec3_t(0,0,1));           EXPECT_EQ(q->Kind(), Symmetry::SeedKind{4});
+        EXPECT_EQ(q->L(), 1);                             EXPECT_EQ(q->Norms(), (rvec_t{1,2,3}));
+        EXPECT_EQ(q->Exponents(), (rvec_t{0.5,0.1}));     EXPECT_EQ(q->Coefficients(), (rvec_t{0.7,0.4}));
+        const size_t f=q->First();
+        EXPECT_FALSE(q->Holds(f-1)); EXPECT_TRUE(q->Holds(f)); EXPECT_TRUE(q->Holds(f+2)); EXPECT_FALSE(q->Holds(f+3));
+    }
+    EXPECT_EQ(s.First(), 5u); EXPECT_EQ(moved.First(), 9u);
+    EXPECT_THROW(BasisSet::GaussianSeed({0,0,1}, Symmetry::SeedKind{4}, p, {1,2,3}, 5, {}, {}), std::invalid_argument);
+    EXPECT_THROW(BasisSet::GaussianSeed({0,0,1}, Symmetry::SeedKind{4}, p, {1,2,3}, 5, {0.5,0.1}, {0.7}), std::invalid_argument);
+}
+
+//! Two numberings that must agree: a block says where its seeds begin, and the symmetry counts them in the order given.
+TEST(GaussianSeed, ABlockListsItsSeedsInTheOrderOfItsFunctions)
+{
+    Molecule h2o;
+    h2o.Insert(Site{8,{0,0,0.2217}}); h2o.Insert(Site{1,{0,1.4309,-0.8867}}); h2o.Insert(Site{1,{0,-1.4309,-0.8867}});
+    const rvec_t exps{0.3,1.1};
+    auto check=[&](const BasisSet::Real_BS& bs, size_t d, const char* what)
+    {
+        SCOPED_TRACE(what);
+        for (auto b : const_cast<BasisSet::Real_BS&>(bs).Iterate<BasisSet::Real_OIBS>())
+        {
+            const auto seeds=dynamic_cast<const BasisSet::AoLMultipletSource&>(*b).GetAoLMultiplets();
+            const Symmetry::SeedList list(seeds);
+            ASSERT_EQ(list.NumSeeds(), 3*exps.size()*3);
+            EXPECT_EQ(list.NumFunctions(), b->GetNumFunctions());
+            size_t numD=0;
+            for (size_t i=0;i<seeds.size();i++) {EXPECT_EQ(seeds[i].First(), list.First(i)) << i; if (seeds[i].L()==2) {EXPECT_EQ(seeds[i].NumFunctions(), d) << i; numD++;}}
+            EXPECT_EQ(numD, 3*exps.size());
+            // The norms: a symmetry of the molecule keeps its overlap matrix, M^T S M = S.  Not so when the norms of a seed's functions are wrong relative to each other.
+            const rsmat_t S=dynamic_cast<const BasisSet::Orbital_1E_IBS<double>&>(*b).MakeOverlap();
+            for (const rmat3_t& W : {rmat3_t(-1.0,0,0, 0,-1.0,0, 0,0,1.0), rmat3_t(1.0,0,0, 0,-1.0,0, 0,0,1.0)})
+            {
+                const rmat_t M=Symmetry::Molecule::BuildOperationRep(list, W, rvec3_t(0,0,0), 1e-6), D=blazem::trans(M)*S*M-S;
+                EXPECT_LT(blazem::max(blazem::abs(D)), 1e-12);
+            }
+        }
+    };
+    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet(MakeMnD_Engine());
+    const std::shared_ptr<const BasisSet::Real_BS> bs(cart);
+    cart->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), MakeMnD_Engine(), exps, size_t(2), &h2o));
+    check(*bs, 6, "x^a y^b z^c");
+    check(*BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(bs), 5, "the harmonics made of them");
 }

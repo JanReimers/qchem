@@ -484,21 +484,20 @@ std::vector<PrimitivePairClass> PrimitivePairSpectrum(const Real_BS& mol)
     if (nOrb!=1) throw std::logic_error("PrimitivePairSpectrum: a molecular basis with "+std::to_string(nOrb)+" orbital blocks (one expected)");
     const auto* src=dynamic_cast<const AoLMultipletSource*>(orb);   // abstract -> abstract
     if (!src) throw std::logic_error("PrimitivePairSpectrum: the orbital block has no AoLMultipletSource face");
-    const std::vector<Symmetry::Molecule::AoLMultiplet> lm=src->GetAoLMultiplets();
+    const std::vector<GaussianSeed> lm=src->GetAoLMultiplets();
     // Each LMultiplet's routing degree: the largest l over the LMultiplets on its centre with the same exponent list (its ExponentSet).
     std::vector<int> deg(lm.size(), 0);
     for (size_t a=0; a<lm.size(); a++)
     {
-        if (lm[a].exponents.size()==0) throw std::logic_error("PrimitivePairSpectrum: LMultiplet "+std::to_string(a)+" carries no exponents (not Gaussian)");
         for (size_t b=0; b<lm.size(); b++)
-            if (lm[b].center==lm[a].center && lm[b].exponents.size()==lm[a].exponents.size()
-             && std::ranges::equal(lm[b].exponents, lm[a].exponents)) deg[a]=std::max(deg[a], lm[b].rep->L());
+            if (lm[b].Centre()==lm[a].Centre() && lm[b].Exponents().size()==lm[a].Exponents().size()
+             && std::ranges::equal(lm[b].Exponents(), lm[a].Exponents())) deg[a]=std::max(deg[a], lm[b].L());
     }
     std::vector<PrimitivePairClass> out;
     for (size_t a=0; a<lm.size(); a++)
         for (size_t b=a; b<lm.size(); b++)
-            for (double ea : lm[a].exponents)
-                for (double eb : lm[b].exponents)
+            for (double ea : lm[a].Exponents())
+                for (double eb : lm[b].Exponents())
                 {
                     const PrimitivePairClass c{ea+eb, deg[a]+deg[b]};
                     if (std::ranges::find(out, c)==out.end()) out.push_back(c);

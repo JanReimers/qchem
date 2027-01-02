@@ -102,7 +102,7 @@ Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const Integra
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& es, size_t L, const Structure* cl) : EOrbital_IBS(integrals), IrrepBasisSet(cache,es,L,cl) {};
 
 // Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A SphData, so it hands its own spherical data to the extractor.
-std::vector<Symmetry::Molecule::AoLMultiplet> Orbital_IBS::GetAoLMultiplets() const {return ExtractAoLMultiplets(*this);}
+std::vector<GaussianSeed> Orbital_IBS::GetAoLMultiplets() const {return ExtractAoLMultiplets(*this);}
 
 //----------------------------------------------------------------
 //

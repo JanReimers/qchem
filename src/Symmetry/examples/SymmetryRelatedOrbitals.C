@@ -12,7 +12,7 @@ struct OneS : OrbitalImageSource
     OneS(const rmat3_t& A, const rvec3_t& k) : cell(A), k(k) {}
     mat_t<dcmplx> OrbitalImage(const SymOp& g) const override
     {
-        const std::vector<Molecule::AoLMultiplet> s{{.lMultipletType=0, .center={0,0,0}, .norm={1.0}, .offset=0, .rep=Molecule::SphericalRepFactory(0), .exponents={}, .coefficients={}}};
+        const std::vector<StoredSeed> s{{{0,0,0}, SeedKind{0}, Molecule::SphericalRepFactory(0), {1.0}}};
         return Lattice_3D::BuildBlochOperationRep(s, cell, g, k);
     }
     rmat3_t cell; rvec3_t k;

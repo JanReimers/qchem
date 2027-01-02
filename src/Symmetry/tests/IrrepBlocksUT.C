@@ -64,12 +64,12 @@ template <class T> Misses Check(const std::vector<mat_t<T>>& M, const IrrepBlock
 }
 
 //! s, p and the six Cartesian d functions on each atom, where x^2 and y^2 are not orthogonal and no operation's matrix is.
-std::vector<AoLMultiplet> SPD(const std::vector<int>& Z, const std::vector<rvec3_t>& R)
+std::vector<StoredSeed> SPD(const std::vector<int>& Z, const std::vector<rvec3_t>& R)
 {
-    std::vector<AoLMultiplet> b; size_t at=0;
+    std::vector<StoredSeed> b;
     for (size_t a=0;a<Z.size();a++)
     {
-        auto add=[&](int l, std::vector<qchem::Math::Monomial> m, rvec_t norm) {const size_t n=m.size(); b.push_back({3*Z[a]+l, R[a], std::move(norm), at, CartesianRepFactory(std::move(m))}); at+=n;};
+        auto add=[&](int l, std::vector<qchem::Math::Monomial> m, rvec_t norm) {b.emplace_back(R[a], SeedKind{3*Z[a]+l}, CartesianRepFactory(m), std::move(norm));};
         add(0, {{0,0,0}}, {1.0});
         add(1, {{1,0,0},{0,1,0},{0,0,1}}, {1.0,1.0,1.0});
         add(2, {{2,0,0},{0,2,0},{0,0,2},{1,1,0},{1,0,1},{0,1,1}}, {1,1,1,std::sqrt(3.0),std::sqrt(3.0),std::sqrt(3.0)});
@@ -139,7 +139,7 @@ TEST(IrrepBlocks, TheIrrepsGivenDecideTheBlocks)
     const std::vector<rvec3_t> R{{0,0,0.2217},{0,1.4309,-0.8867},{0,-1.4309,-0.8867}};
     const rvec3_t x(1,0,0), y(0,1,0), z(0,0,1), o=(R[0]+R[1]+R[2])/3.0;
     const lrep_t s=CartesianRepFactory({{0,0,0}}), p=CartesianRepFactory({{1,0,0},{0,1,0},{0,0,1}});
-    const std::vector<AoLMultiplet> basis{{0,R[0],{1.0},0,s},{1,R[0],{1.0},1,s},{2,R[0],{1.0,1.0,1.0},2,p},{3,R[1],{1.0},5,s},{3,R[2],{1.0},6,s}};
+    const std::vector<StoredSeed> basis{{R[0],SeedKind{0},s,{1.0}},{R[0],SeedKind{1},s,{1.0}},{R[0],SeedKind{2},p,{1.0,1.0,1.0}},{R[1],SeedKind{3},s,{1.0}},{R[2],SeedKind{3},s,{1.0}}};
     std::vector<rmat_t> M;
     for (const SymOp& g : {Op::E(), Op::Cn(z,2), Op::Sigma(y), Op::Sigma(x)}) M.push_back(BuildOperationRep(basis, g.W, o, 1e-6));
 
@@ -168,9 +168,9 @@ TEST(IrrepBlocks, ACrystalsBlochFunctionsAtSeveralK)
     const auto ops=OperationsOf(*StructureSymmetry::Detect(A, {6,6}, atoms, 1e-6));
     ASSERT_EQ(ops.size(), 48u);
     const lrep_t s=CartesianRepFactory({{0,0,0}}), p=CartesianRepFactory({{1,0,0},{0,1,0},{0,0,1}});
-    std::vector<AoLMultiplet> basis; size_t at=0;
-    for (const auto& f : atoms) {basis.push_back({0,A*f,{1.0},at,s}); basis.push_back({1,A*f,{1.0,1.0,1.0},at+1,p}); at+=4;}
-    for (const auto& f : bonds) basis.push_back({2,A*f,{1.0},at++,s});
+    std::vector<StoredSeed> basis;
+    for (const auto& f : atoms) {basis.push_back({A*f,SeedKind{0},s,{1.0}}); basis.push_back({A*f,SeedKind{1},p,{1.0,1.0,1.0}});}
+    for (const auto& f : bonds) basis.push_back({A*f,SeedKind{2},s,{1.0}});
 
     struct Case {const char* name; rvec3_t k; size_t ops; std::vector<std::pair<size_t,size_t>> blocks;};   // partners x columns
     for (const Case& c : {Case{"Gamma",{0,0,0},48,{{1,2},{1,1},{3,1},{3,2}}}, Case{"X",{0,0.5,0.5},16,{{2,3},{2,1},{2,2}}},

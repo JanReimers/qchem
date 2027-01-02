@@ -997,25 +997,25 @@ TEST(GPW, TRIM_RealBlockMatchesComplexBitwise)
 
 // (c4) THE ATOM-CENTRED OVERLAP (doc/HubbardProjectorPlan.md D2): B_{i,(M,m)} = <chi_i^k | R_M Y_lm>.  The
 // brute-force oracle is a set whose functions ARE basis functions: build one manifold per LMultiplet from the
-// LMultiplet's own raw radial (AoLMultiplet exponents/coefficients), and every column of B must be +-ONE column of S
+// LMultiplet's own raw radial (GaussianSeed exponents/coefficients), and every column of B must be +-ONE column of S
 // (Hermitian-consistent with MakeOverlap: chi_{M,m} = chi_j => B[:,c] = S[:,j]) -- the sign is the harmonic
 // table's, the column the LMultiplet's ordering of the same component.  s and p on a Cartesian basis (the
 // Cartesian p IS the real l=1 set), d on the spherical view; Gamma and a complex k=(1/4,0,0); the real TRIM
 // block is the complex block's real part bitwise.
 namespace
 {
-qchem::BasisSet::GaussianAtomCentredSet SetFromLMultiplets(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets,
+qchem::BasisSet::GaussianAtomCentredSet SetFromLMultiplets(const std::vector<qchem::BasisSet::GaussianSeed>& lMultiplets,
                                                       int lmax, std::vector<size_t>& picked)
 {
     qchem::BasisSet::GaussianAtomCentredSet set;
     for (size_t s=0;s<lMultiplets.size();s++)
     {
         const auto& sh=lMultiplets[s];
-        const int l=sh.rep->L();
-        if (l>lmax || sh.rep->nComponents()!=size_t(2*l+1)) continue;   // a Cartesian d is 6 functions: not one manifold
+        const int l=sh.L();
+        if (l>lmax || sh.NumFunctions()!=size_t(2*l+1)) continue;   // a Cartesian d is 6 functions: not one manifold
         std::vector<qchem::Math::Gaussian> radial;
-        for (size_t t=0;t<sh.exponents.size();t++) radial.push_back({sh.coefficients[t], 0, sh.exponents[t]});
-        set.Add(sh.center, l, radial);
+        for (size_t t=0;t<sh.Exponents().size();t++) radial.push_back({sh.Coefficients()[t], 0, sh.Exponents()[t]});
+        set.Add(sh.Centre(), l, radial);
         picked.push_back(s);
     }
     return set;
@@ -1023,7 +1023,7 @@ qchem::BasisSet::GaussianAtomCentredSet SetFromLMultiplets(const std::vector<Sym
 // Max over the set's columns of min over the LMultiplet's columns j and signs of |B[:,c] -+ S[:,j]|, relative to
 // |S[:,j]|; \a match receives each column's best (j, sign).
 template <class T> double WorstColumnMatch(const mat_t<T>& B, const hmat_t<T>& S, const qchem::BasisSet::AtomCentredSet& set,
-                                           const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const std::vector<size_t>& picked,
+                                           const std::vector<qchem::BasisSet::GaussianSeed>& lMultiplets, const std::vector<size_t>& picked,
                                            std::vector<std::pair<size_t,double>>* match=nullptr)
 {
     double worst=0.0;
@@ -1034,7 +1034,7 @@ template <class T> double WorstColumnMatch(const mat_t<T>& B, const hmat_t<T>& S
         for (size_t c=0;c<set.Size(M);c++)
         {
             double best=1e300;
-            for (size_t j=sh.offset;j<sh.offset+sh.nComponents();j++)
+            for (size_t j=sh.First();j<sh.First()+sh.NumFunctions();j++)
                 for (double sg : {1.0,-1.0})
                 {
                     double num=0.0, den=0.0;

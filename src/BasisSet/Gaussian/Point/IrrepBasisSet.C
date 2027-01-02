@@ -17,7 +17,7 @@ import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the fami
 import qchem.BasisSet.Internal.ERI4;
 import qchem.BasisSet.Gaussian.Internal.UniqueQuartets;
 export import qchem.BasisSet.Gaussian.IntegralEngine;   // the integral handles
-export import qchem.BasisSet.AoLMultipletSource;              // the GetAoLMultiplets face (+ Symmetry::Molecule::AoLMultiplet)
+export import qchem.BasisSet.AoLMultipletSource;              // the GetAoLMultiplets face (+ GaussianSeed)
 export import qchem.BasisSet.FunctionLabels;             // AoLMultipletLabels: the blocks' function labels, from their LMultiplets
 export import qchem.BasisSet.BareCoulombSource;          // the BareCoulomb face (+ ERI4Block) -- ACBN0 (+U increment 3)
 import qchem.Structure;

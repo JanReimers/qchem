@@ -16,7 +16,8 @@ import qchem.NanMax;   // NanMax / NanMin: a gate or pilot distance must not dro
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;   // tGPW_IBS<double>: the real Gamma block over it
 import qchem.BasisSet.Fit_Types;                  // BasisSet::Forces: what the A1 family forces in the cell's frame
-import qchem.BasisSet.AoLMultipletSource;           // FunctionName: the audit's largest element, by atom, LMultiplet and l
+import qchem.BasisSet.AoLMultipletSource;           // the LMultiplets of a block, for the audit's largest element
+import qchem.GridAudit;                       // FunctionName: that element's two functions, by atom, LMultiplet and l
 import qchem.BasisSet.Conditioning;            // ReportConditioning, MinOverlapEigenvalue
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform: the XC sampler audit evaluates rho[D] at L0's own voxels
 import qchem.RasterPilotXC;                    // UniformXCDemand: the uniform XC term's two-arm demand (L0 / rho)
@@ -2698,26 +2699,6 @@ qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, doub
     else   // the uniform route, sized: under accuracy 0 an unstated mesh is the point-count selector's (no pilot), which may pick Becke (selector A)
         j["mesh"]={{"cellKind","Uniform"},{"eCut",m.eCut}};
     return j;
-}
-//! One function of a block as a human reads it: its atom, its LMultiplet and l.  The LMultiplets' order is the block's function order (\c AoLMultipletSource).
-std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const Structure& st, size_t f)
-{
-    for (size_t s=0;s<lMultiplets.size();s++)
-    {
-        const auto& sh=lMultiplets[s];
-        if (f<sh.offset || f>=sh.offset+sh.nComponents()) continue;
-        size_t atom=0, a=0; int z=0; double best=std::numeric_limits<double>::max();
-        for (const Site& site : st.Sites()) { const double d=norm(site.R-sh.center); if (d<best) {best=d; atom=a; z=site.Z;} a++; }
-        std::ostringstream os; os<<"atom "<<atom<<" Z="<<z<<" LMultiplet "<<s<<" l="<<sh.rep->L()<<" component "<<f-sh.offset;
-        if (sh.exponents.size()>0)
-        {
-            double lo=sh.exponents[0], hi=lo;
-            for (size_t p=1;p<sh.exponents.size();p++) { lo=std::min(lo,sh.exponents[p]); hi=std::max(hi,sh.exponents[p]); }
-            os<<" alpha "<<lo<<".."<<hi;
-        }
-        return os.str();
-    }
-    throw std::logic_error("GridAudit: function "+std::to_string(f)+" is in no LMultiplet");
 }
 //! The channel's D in the run's orthonormal frame: V⁻¹ D V⁻† = V†(S D S)V (V†SV = 1), the D' the SCF's [F,D] reads.
 hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const LASolver<dcmplx>& frame)

@@ -2,18 +2,17 @@
 import std;
 import qchem.Symmetry.Molecule.OperationRep;
 using namespace qchem;
+using namespace qchem::Symmetry;
 using namespace qchem::Symmetry::Molecule;
 
 int main()
 {
     const lrep_t s = SphericalRepFactory(0), p = CartesianRepFactory({{1,0,0},{0,1,0},{0,0,1}});
     const rvec3_t left(0,0,-0.7), right(0,0,0.7);
-    const std::vector<AoLMultiplet> basis                    // kind, centre, norms, position in the basis, how it turns
+    const std::vector<StoredSeed> basis                      // centre, kind, how it turns, norms
     {
-        {.lMultipletType=0, .center=left,  .norm={1.0},         .offset=0, .rep=s, .exponents={}, .coefficients={}},
-        {.lMultipletType=1, .center=left,  .norm={1.0,1.0,1.0}, .offset=1, .rep=p, .exponents={}, .coefficients={}},
-        {.lMultipletType=0, .center=right, .norm={1.0},         .offset=4, .rep=s, .exponents={}, .coefficients={}},
-        {.lMultipletType=1, .center=right, .norm={1.0,1.0,1.0}, .offset=5, .rep=p, .exponents={}, .coefficients={}}
+        {left,  SeedKind{0}, s, {1.0}}, {left,  SeedKind{1}, p, {1.0,1.0,1.0}},
+        {right, SeedKind{0}, s, {1.0}}, {right, SeedKind{1}, p, {1.0,1.0,1.0}}
     };
     const rmat_t M = BuildOperationRep(basis, {{1,0,0, 0,1,0, 0,0,-1}, {0,0,0}}, 1e-6);      // z -> -z
     for (int i=0; i<8; i++)

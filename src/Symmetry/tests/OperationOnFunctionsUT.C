@@ -18,6 +18,9 @@ import qchem.Blaze;
 
 using namespace qchem;
 using namespace qchem::Symmetry::Molecule;
+using qchem::Symmetry::SeedKind;
+using qchem::Symmetry::SeedList;
+using qchem::Symmetry::StoredSeed;
 using qchem::Symmetry::SymOp;
 namespace SL=qchem::Symmetry::Lattice_3D;
 
@@ -50,15 +53,11 @@ std::shared_ptr<const LMultipletRep> RepOf(size_t kind)
     return CartesianRepFactory(e);
 }
 //! Every multiplet of kFunctions on every centre.
-std::vector<AoLMultiplet> Basis(const std::vector<rvec3_t>& centres)
+std::vector<StoredSeed> Basis(const std::vector<rvec3_t>& centres)
 {
-    std::vector<AoLMultiplet> b; size_t at=0;
+    std::vector<StoredSeed> b;
     for (const rvec3_t& c : centres)
-        for (size_t k=0;k<kFunctions.size();k++)
-        {
-            b.push_back({int(k), c, kFunctions[k].N, at, RepOf(k)});
-            at+=b.back().nComponents();
-        }
+        for (size_t k=0;k<kFunctions.size();k++) b.push_back({c, SeedKind{int(k)}, RepOf(k), kFunctions[k].N});
     return b;
 }
 const std::vector<rvec3_t> kPoints={{0.31,-0.42,0.77}, {1.13,0.58,-0.36}, {-0.64,1.21,0.49}, {0.05,0.93,1.68}, {2.2,1.7,3.4}};
@@ -70,7 +69,8 @@ TEST(OperationOnFunctions, AMoleculesMatrixMovesItsFunctions)
     const auto C3=Op::Cn(axis,3).W;
     rvec3_t arm=Cross(axis,rvec3_t(0,0,1)); arm=arm/std::sqrt(arm*arm);
     const std::vector<rvec3_t> ring={o+1.2*arm, o+1.2*(C3*arm), o+1.2*(C3*(C3*arm))};   // a flat triangle: C3, S3 and the mirrors hold
-    const auto basis=Basis(ring);
+    const auto functions=Basis(ring);
+    const SeedList basis(functions);
     for (const auto& W : {C3, Op::Sn(axis,3).W, Op::Sigma(axis).W, Op::Sigma(Cross(axis,arm)).W})
     {
         const rmat_t M=BuildOperationRep(basis, W, o, 1e-9), same=BuildOperationRep(basis, SymOp{W, o-W*o}, 1e-9);
@@ -79,11 +79,11 @@ TEST(OperationOnFunctions, AMoleculesMatrixMovesItsFunctions)
         for (const rvec3_t& r0 : kPoints)
         {
             const rvec3_t r=o+0.7*r0, back=o+Transpose(W)*(r-o);
-            for (const auto& A : basis) for (size_t a=0;a<A.nComponents();a++)
+            for (size_t j=0;j<basis.NumSeeds();j++) for (size_t a=0;a<basis[j].NumFunctions();a++)
             {
                 double sum=0;
-                for (const auto& B : basis) for (size_t b=0;b<B.nComponents();b++) sum+=M(B.offset+b,A.offset+a)*kFunctions[size_t(B.lMultipletType)](b,r-B.center);
-                worst=NanMax(worst, std::fabs(sum-kFunctions[size_t(A.lMultipletType)](a,back-A.center)));
+                for (size_t i=0;i<basis.NumSeeds();i++) for (size_t b=0;b<basis[i].NumFunctions();b++) sum+=M(basis.First(i)+b,basis.First(j)+a)*kFunctions[size_t(basis[i].Kind())](b,r-basis[i].Centre());
+                worst=NanMax(worst, std::fabs(sum-kFunctions[size_t(basis[j].Kind())](a,back-basis[j].Centre())));
             }
         }
         EXPECT_LT(worst, 1e-13);
@@ -99,8 +99,9 @@ TEST(OperationOnFunctions, ACrystalsMatrixMovesItsBlochOrbitals)
     const std::vector<rvec3_t> f={{1.0/3,2.0/3,0.25}, {2.0/3,1.0/3,0.75}};
     const auto ops=OperationsOf(*qchem::Symmetry::StructureSymmetry::Detect(A, {12,12}, {f[0],f[1]}, 1e-6));
     ASSERT_EQ(ops.size(), 24u);
-    const auto basis=Basis({A*f[0], A*f[1]});
-    size_t nAO=0; for (const auto& m : basis) nAO+=m.nComponents();
+    const auto functions=Basis({A*f[0], A*f[1]});
+    const SeedList basis(functions);
+    const size_t nAO=basis.NumFunctions();
     auto bloch=[&](const rvec3_t& k, const rvec3_t& r)                                  // every orbital at r
     {
         std::vector<dcmplx> v(nAO, dcmplx(0.0));
@@ -108,7 +109,7 @@ TEST(OperationOnFunctions, ACrystalsMatrixMovesItsBlochOrbitals)
         {
             const rvec3_t n(x,y,z), d=r-A*n;
             const dcmplx phase=std::polar(1.0, 2.0*π*(k*n));
-            for (const auto& m : basis) for (size_t i=0;i<m.nComponents();i++) v[m.offset+i]+=phase*kFunctions[size_t(m.lMultipletType)](i, d-m.center);
+            for (size_t s=0;s<basis.NumSeeds();s++) for (size_t i=0;i<basis[s].NumFunctions();i++) v[basis.First(s)+i]+=phase*kFunctions[size_t(basis[s].Kind())](i, d-basis[s].Centre());
         }
         return v;
     };
