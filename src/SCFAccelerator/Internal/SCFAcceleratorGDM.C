@@ -64,6 +64,8 @@ public:
     virtual GDMHistory::Block Identity() const=0;
     //! RejectStep's per-block half: break the history and shrink the trust radius; false = EXHAUSTED (a diagonalize is armed).
     virtual bool         ShrinkTrust()=0;
+    //! The block's next step is a diagonalisation of F', whatever it holds: no direction, no history (SCFAcceleratorGDM::SeedRow).
+    virtual void         ArmDiagonalise()=0;
     //! \brief The FIRST-ORDER change in the energy of the trial at line-search fraction \a t: this block's dE/dt at t = 0 times the
     //! fraction of its direction it actually moves at \a t (the trust cap applied).  0 for a passive block.
     //!
@@ -147,6 +149,7 @@ private:
     virtual BlockTangent CarryFrom(const BlockTangent& x, const BlockTangent& frame) const;
     virtual GDMHistory::Block Identity() const;
     virtual bool         ShrinkTrust();
+    virtual void         ArmDiagonalise() {itsForceDiag=true;}
     virtual double       LinearΔE(double t) const;
     //! The fraction of the direction the trial at line-search \a t moves: t, or Trust/max Σ once the largest principal angle
     //! t·max Σ passes the trust radius (one rule for \c OrbitalsAt and \c LinearΔE).
@@ -171,7 +174,7 @@ private:
     double                  itsTrust;      //LIVE trust radius (starts at itsParams.Trust; RejectStep shrinks
                                            //  it, an ACCEPTED step restores it -- the backoff is per-step
                                            //  recovery, not a permanent ratchet).
-    bool                    itsForceDiag=false; //EXHAUSTED: force a diagonalizing step (see Ready()).
+    bool                    itsForceDiag=false; //EXHAUSTED, or a seed row: force a diagonalizing step (see Ready()).
     //! GDM's UNSTATED PRECONDITION, now checked (see UseFD).  Every block below -- Cocc, Cvir, the o-v
     //! gradient, the geodesic -- is carved out of itsCp BY INDEX, i.e. GDM assumes the occupied states are
     //! the LEADING itsNocc columns.  Aufbau makes that true.  MOM (which occupies by overlap, deliberately
@@ -256,6 +259,13 @@ public:
     //! Kept until the first direction phase, which hands each model its space's pairs (\c GDM_DirectionModel::Adopt).  FALSE when the
     //! models keep no history (PR-CG); THROWS there when \a h's blocks are not this run's.
     virtual bool AdoptGDMHistory(const GDMHistory& h);
+    //! \brief The next step starts from a gradient that is roundoff by construction (an exact resume's first row): every block
+    //! diagonalises F' and NOTHING IS STORED, so a saved history meets the first real gradient instead.
+    //!
+    //! Taken as a geodesic, that row left PR-CG a <g,Pg> of ~1e-28 to divide the next row's by: beta ~1e23, a direction made of the stored
+    //! noise alone, kept or restarted on the noise's sign (Si k222, 12 roundoff nudges: a null second step in 9, 12 to 18 iterations against
+    //! 12; L-BFGS stored the noise step as a curvature pair in 2; none of 24 each with the row diagonalised; lane A 2027-01-01).
+    virtual void SeedRow();
 private:
     template <class T> tSCFIrrepAccelerator<T>* CreateT(const LASolver<T>*,const Irrep&, int occ);
     void           Directions();          //every model Steps over its space (fresh after a reset)
@@ -271,6 +281,7 @@ private:
     std::unique_ptr<GDM_DirectionModel>              itsJointModel;    // Joint only
     std::optional<GDMHistory>                        itsAdopted;       // a saved history, handed to the models at the first direction phase
     void HandOverAdopted();                                            // ...that hand-over (Directions)
+    bool                                             itsSeeded=false;  // a seed row was taken: a history still waiting is this state's own (MakeGDMHistory)
 };
 
 using SCFIrrepAcceleratorGDM  = tSCFIrrepAcceleratorGDM<double>;  using cSCFIrrepAcceleratorGDM = tSCFIrrepAcceleratorGDM<dcmplx>;

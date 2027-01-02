@@ -599,8 +599,17 @@ OccupiedNorm SCFAcceleratorGDM::GetOccupiedNorm() const
 // are all passive diagonalizes, so its model resets.
 void SCFAcceleratorGDM::ComputeDirection() {Directions();}
 
+void SCFAcceleratorGDM::SeedRow()
+{
+    itsSeeded=true;
+    for (auto* k : itsIrreps) k->ArmDiagonalise();
+}
+
 std::optional<GDMHistory> SCFAcceleratorGDM::MakeGDMHistory() const
 {
+    // An exact resume that converged on its seed row never handed the saved history over: the state is still the one it was saved with.
+    // (Without a seed row a waiting history is not returned: another rung may have moved the density since.)
+    if (itsSeeded && itsAdopted) return itsAdopted;
     GDMHistory h;
     for (const auto* k : itsIrreps) h.blocks.push_back(k->Identity());
     auto add=[&](const GDM_DirectionModel& m, std::vector<size_t> blocks)

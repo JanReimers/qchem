@@ -313,6 +313,138 @@ TEST(SCFAcceleratorGDM, AnAcceptedStepRestoresTheTrustRadius)
         << "an accepted step must restore the full trust radius (backoff is recovery, not a ratchet)";
 }
 
+//=== THE SEED ROW (SCFAccelerator::SeedRow; OpenWork "A restored GDM stage's first step can be nearly null") ============================
+namespace
+{
+using Direction=GDMParams::Direction;
+GDM_ModelFactory Model(Direction d)
+{
+    return [d]{ return d==Direction::LBFGS ? std::unique_ptr<GDM_DirectionModel>(new LBFGS(8)) : std::unique_ptr<GDM_DirectionModel>(new PolakRibiereCG()); };
+}
+// An exact resume in small: the orbitals are F1's own, and row 1 reads F1 again but for a roundoff-sized occupied-virtual element
+// (`noise`, signed).  Row 2 reads F2, the first real gradient.
+struct ResumeRig
+{
+    GDMParams                     params;
+    std::unique_ptr<LASolver<double>> las{LASolver<double>::Factory(qchem::Cholesky)};
+    SCFAcceleratorGDM             acc;
+    tSCFIrrepAccelerator<double>* irrep=nullptr;
+    rmat_t                        C;     // the current orbitals
+    ResumeRig(Direction d, double trust=0.4)
+        : params{ .EngageBelowFD=1e30, .Trust=trust, .TrustBackoff=0.25, .TrustMin=1e-4, .DirectionModel=d }, acc{params, GDMParams::Partition::Joint, Model(d)}
+    {
+        las->SetBasisOverlap(Identity(N));
+        irrep=acc.Create(las.get(), UnitIrrep(), (int)NOCC);
+        irrep->UseFD(MakeFock(), MakeDPrime(rmat_t(Identity(N))));
+        C=std::get<1>(irrep->NextOrbitals());
+    }
+    static rsmat_t Nudged(double noise) { rsmat_t F=MakeFock(); F(1,2)+=noise; return F; }
+    // One fixed-point step as tBlocked_WF::DoSCFIteration takes it: the direction phase runs only when the block steps itself.
+    void Step(const rsmat_t& F)
+    {
+        irrep->UseFD(F, MakeDPrime(C));
+        if (const auto Fd=irrep->DiagonalisingFock())
+        {
+            const auto t=las->SolveOrtho(*Fd);
+            irrep->AdoptDiagonalised(t);
+            C=std::get<1>(t);
+        }
+        else { acc.ComputeDirection(); C=std::get<1>(irrep->SelfStep()); }
+    }
+};
+// The largest element of D' - D'0: how far a step moved the density.
+double Moved(const rmat_t& C, const rmat_t& C0)
+{
+    const rsmat_t D=MakeDPrime(C), D0=MakeDPrime(C0);
+    double m=0.0; for (size_t i=0;i<N;i++) for (size_t j=0;j<=i;j++) m=std::max(m, std::abs(D(i,j)-D0(i,j)));
+    return m;
+}
+} //anon
+
+// Row 2's step must not depend on the SIGN of row 1's roundoff, for either model.  The premise is checked in the same test: PR-CG without
+// the announcement takes two different second steps for the two signs.
+TEST(SCFAcceleratorGDM, ASeedRowsNoiseOfEitherSignLeavesTheNextStepAlone)
+{
+    auto secondStep=[](Direction d, double noise, bool announce)
+    {
+        ResumeRig r(d);
+        const rmat_t C0=r.C;
+        if (announce) r.acc.SeedRow();
+        r.Step(ResumeRig::Nudged(noise));
+        EXPECT_LT(Moved(r.C,C0), 1e-13) << "row 1 starts at its own orbitals: nowhere to go";
+        const rmat_t C1=r.C;
+        r.Step(MakeFock2());
+        return Moved(r.C,C1);
+    };
+    const double noise=1e-14;
+    for (Direction d : {Direction::PolakRibiereCG, Direction::LBFGS})
+    {
+        const char* name=d==Direction::LBFGS ? "L-BFGS" : "PR-CG";
+        ResumeRig fresh(d);
+        const rmat_t C0=fresh.C;
+        fresh.Step(MakeFock2());                       // the step with no row 1 behind it
+        const double want=Moved(fresh.C,C0);
+        ASSERT_GT(want, 1e-3) << "the rig is at a stationary point: the test would be vacuous";
+        for (double s : {+noise,-noise})
+        {
+            EXPECT_NEAR(secondStep(d,s,true), want, 1e-10) << name << ", noise " << s;
+            std::printf("[seed row] %s noise %+.0e: second step moves D' by %.3e announced, %.3e unannounced (no row 1: %.3e)\n", name, s,
+                        secondStep(d,s,true), secondStep(d,s,false), want);
+        }
+    }
+    EXPECT_GT(std::abs(secondStep(Direction::PolakRibiereCG,noise,false)-secondStep(Direction::PolakRibiereCG,-noise,false)), 1e-4)
+        << "the premise: unannounced, the sign of row 1's roundoff decides PR-CG's second step";
+}
+
+// A saved L-BFGS history waits out the seed row and meets the first REAL gradient: the second step is the one the history gives when that
+// gradient is the run's first.  And a resume that stops on its seed row still saves the history it was given.
+TEST(SCFAcceleratorGDM, ASavedHistoryWaitsOutTheSeedRowAndMeetsTheFirstRealGradient)
+{
+    auto third=[]{ rsmat_t F=MakeFock2(); F(0,2)+=0.10; F(1,3)+=0.12; return F; };
+    ResumeRig producer(Direction::LBFGS);
+    producer.Step(MakeFock2()); producer.Step(third()); producer.Step(MakeFock());
+    const auto h=producer.acc.MakeGDMHistory();
+    ASSERT_TRUE(h);
+    ASSERT_GT(h->Pairs(), 0u) << "the producer stored no pair: the test would be vacuous";
+
+    ResumeRig direct(Direction::LBFGS);                // the history, then the real gradient at once
+    const rmat_t C0=direct.C;
+    ASSERT_TRUE(direct.acc.AdoptGDMHistory(*h));
+    direct.Step(MakeFock2());
+    ResumeRig plain(Direction::LBFGS);                 // no history at all
+    plain.Step(MakeFock2());
+    ASSERT_GT(Moved(direct.C,plain.C), 1e-5) << "the history changes nothing here: the test would be vacuous";
+
+    for (double s : {+1e-14,-1e-14})
+    {
+        ResumeRig r(Direction::LBFGS);
+        ASSERT_TRUE(r.acc.AdoptGDMHistory(*h));
+        r.acc.SeedRow();
+        r.Step(ResumeRig::Nudged(s));
+        const auto kept=r.acc.MakeGDMHistory();
+        ASSERT_TRUE(kept) << "a resume that stops here must not lose the history its state came with";
+        EXPECT_EQ(kept->Pairs(), h->Pairs());
+        r.Step(MakeFock2());
+        EXPECT_LT(Moved(r.C,direct.C), 1e-10) << "noise " << s << ": the history met the seed row's roundoff instead";
+        EXPECT_GT(Moved(r.C,C0), 1e-3);
+    }
+}
+
+// The announcement holds for ONE step, and it is a diagonalisation: uncapped by the trust radius, so it belongs only to a row that starts at
+// F's own orbitals.  On any other row it goes further than the geodesic would (the numbers are printed).
+TEST(SCFAcceleratorGDM, ASeedRowIsOneUncappedDiagonalisation)
+{
+    ResumeRig geo(Direction::PolakRibiereCG, 0.02), diag(Direction::PolakRibiereCG, 0.02);
+    const rmat_t C0=geo.C;
+    geo.Step(MakeFock2());
+    diag.acc.SeedRow();
+    diag.Step(MakeFock2());
+    std::printf("[seed row] away from the answer, trust 0.02: the diagonalisation moves D' by %.3e, the capped geodesic by %.3e\n", Moved(diag.C,C0), Moved(geo.C,C0));
+    EXPECT_GT(Moved(diag.C,C0), Moved(geo.C,C0));
+    diag.irrep->UseFD(MakeFock(), MakeDPrime(diag.C));
+    EXPECT_TRUE(diag.irrep->ComputeStep()) << "the next row steps on the manifold again";
+}
+
 // Every non-minimizer inherits the base default: nothing to reject, no retry to offer.  That default is what
 // makes the caller's fallback trivially safe for DIIS/Null (their ComputeStep() is false to begin with).
 TEST(SCFAccelerator, NonMinimizersDeclineToRetryByDefault)
