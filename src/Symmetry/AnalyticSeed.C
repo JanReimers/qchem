@@ -59,7 +59,7 @@ class SeedList
 {
 public:
     //! Throws \c std::invalid_argument when a seed has not one norm for each function, or two of one kind differ in how many functions they have.
-    template <std::derived_from<AnalyticSeed> S> SeedList(const std::vector<S>& seeds) {for (const S& s : seeds) Append(s);}
+    template <std::derived_from<AnalyticSeed> S> SeedList(const std::vector<S>& seeds [[clang::lifetimebound]]) {for (const S& s : seeds) Append(s);}
 
     size_t              NumSeeds    ()         const {return itsSeeds.size();}
     size_t              NumFunctions()         const {return itsNumFunctions;}
