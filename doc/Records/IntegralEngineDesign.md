@@ -391,7 +391,7 @@ But the faces built now must be able to serve solids later.
 - *The 4-centre integrals of a crystal cannot be stored.*  The new method contracts with the density as it goes and returns J or K blocks.  A direct SCF for molecules needs the same
   (V-DIRECT-SCF), so the two should be designed together.  `Quartets(a)`, the stored form, stays for molecules.
 
-**Built so far** (steps 1 to 3 are on main)
+**Built so far** (steps 1 to 4 are on main)
 - *Step 1:* one enumeration of lattice images, `ForEachImage` (`Gaussian/Lattice/ImageWalk.C`).
 - *Step 2:* overlap, kinetic and nuclear.  The face is `LatticeOneElectronIntegrals`, whole lists of blocks a call (`ImageList`).  `LatticeSums` (`Gaussian/Lattice/`) picks the images,
   calls the engine in packages, keeps the integrals and sums the phases; `KernelBounds` holds the reaches and the bound on what is left out.  Neither names an engine.  Our engine is the
@@ -430,6 +430,16 @@ But the faces built now must be able to serve solids later.
 
   Fastest of three runs on 1 thread, one run on 4.  The overlap and kinetic derivatives alone, on MnO and 1 thread: 0.15 -> 0.07 s and 0.19 -> 0.09 s.
   Against step 3's numbers the largest difference in any gradient or virial is 2e-15.
+- *After step 4:* the three-centre derivative kernels allocate nothing inside the differentiated function (`GaussianRF_AD.C`).  The overlap kernel needs only the N = 0
+  coefficients, so it fills three small tables of powers by Obara and Saika's recursion.  Largest change in a gradient or virial: 2e-16.
+
+  | short-range local pseudopotential, force and stress | before | after |
+  |---|---|---|
+  | NaF k333, 1 thread | 2.79 s | 0.24 s |
+  | NaF k333, 4 threads | 1.09 s | 0.17 s |
+  | LiCoO₂ LDA+U k222 DZVP, 4 threads | not finished after 65 minutes | 94 s |
+
+  One run each, on a box that others were using.
 - *Still on the MnD evaluator:* collocation and its adjoint, which are not engine questions (step 5 moves them to `Gaussian/Lattice/`).
 
 **What must be right from step 1**, because changing it later would touch everything:
