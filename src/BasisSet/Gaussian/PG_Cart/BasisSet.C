@@ -128,8 +128,7 @@ public:
                                 const Gaussian::LatticeSum1E::GaussianFunction& h) const override;
     virtual double  MakeOverlap(const Gaussian::LatticeSum1E::GaussianFunction& g, const Gaussian::LatticeSum1E::GaussianFunction& h) const override;
     virtual chmat_t MakeKinetic(const cellphase_t& phase, const UnitCell& A) const override;
-    //! Their derivatives (LatticeSum1E's doc), the gradient and the image virial in one walk: Enzyme over the MnD kernel
-    //! (NR_Evaluator::LatticeOneElectronPullback).
+    //! Their derivatives (LatticeSum1E's doc), the gradient and the image virial in one walk.
     virtual GeometryPullback MakeLatticeOverlapPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const override;
     virtual GeometryPullback MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const override;
     virtual double           MakeLatticeOverlapTrace   (const PairWeights& w, const UnitCell& A) const override;
@@ -188,8 +187,7 @@ public:
                                       const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const override;
     virtual chmat_t MakeLocalGaussian(const Structure* cl,
                                       const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const override;
-    //! The derivatives of the lattice MakeOverlap(g) vector and MakeLocalGaussian matrix (LatticeSum1E's doc): Enzyme over the MnD kernels
-    //! (NR_Evaluator::LatticeOverlapWithPullback / LatticeLocalGaussianPullback), the GPW PP force and virial.
+    //! The derivatives of the lattice MakeOverlap(g) vector and MakeLocalGaussian matrix (LatticeSum1E's doc): the GPW PP force and virial.
     virtual GeometryPullback MakeLatticeOverlapPullback(const cellphase_t& phase, const UnitCell& A, const Gaussian::LatticeSum1E::GaussianFunction& g,
                                                         size_t gSite, const cvec_t& ubar, const Structure* st) const override;
     virtual GeometryPullback MakeLatticeLocalGaussianPullback(const PairWeights& w, const UnitCell& A, const Structure* cl,

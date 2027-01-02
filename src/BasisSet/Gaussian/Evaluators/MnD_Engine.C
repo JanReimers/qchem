@@ -36,6 +36,8 @@ class MnD_Engine
     , public virtual PseudopotentialGradients
     , public virtual LatticeOneElectronIntegrals
     , public virtual LatticePseudopotentialIntegrals
+    , public virtual LatticeOneElectronGradients
+    , public virtual LatticePseudopotentialGradients
 {
 public:
     virtual std::string Name() const override {return "McMurchie-Davidson";}
@@ -81,6 +83,13 @@ public:
     virtual rvec3vec_t GaussianFieldPullback  (const FunctionList& a, const std::vector<Math::CartGaussian>& g, const std::vector<size_t>& on, const rmat_t& D, const Structure* sites) const override;
     virtual rvec3vec_t GaussianChargesPullback(const FunctionList& a, const std::vector<CentredCharge>&      q, const std::vector<size_t>& on, const rmat_t& D, const Structure* sites) const override;
     virtual rvec3vec_t OverlapWithPullback    (const FunctionList& a, const std::vector<Math::CartGaussian>& g, const std::vector<size_t>& on, const rmat_t& w, const Structure* sites) const override;
+
+    virtual std::vector<rvec3_t> OverlapPullback(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<double>& w) const override;
+    virtual std::vector<rvec3_t> KineticPullback(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<double>& w) const override;
+    virtual FieldGradients GaussianFieldPullback(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<Math::CartGaussian>& g,
+                                                 const FieldLists& fields, const std::vector<double>& w) const override;
+    virtual std::vector<rvec3_t> OverlapWithPullback(const FunctionList& a, const std::vector<Math::CartGaussian>& g, const ImageList& which,
+                                                     const std::vector<double>& w) const override;
 };
 //! One, as a basis set takes it: every handle filled.
 IntegralHandles MakeMnD_Engine();

@@ -379,6 +379,42 @@ std::vector<LooseGaussian> Loose(const std::vector<Math::CartGaussian>& gs)
     }
     return r;
 }
+//! Where each run of a field's entries begins; one past the end last.  A run is consecutive entries with one offset, one field list and one pair of
+//! ExponentSets.  THROWS when the lists do not fit the entries or the \a numG Gaussians.
+std::vector<size_t> FieldRuns(const FunctionList& a, const FunctionList& b, const ImageList& which, const FieldLists& fields, size_t numG)
+{
+    const auto& E=which.entries;
+    const bool listsFit = fields.of.size()==E.size() && std::ranges::all_of(fields.of, [&fields](unsigned l) {return l+1<fields.first.size();})
+                       && std::ranges::all_of(fields.gaussians, [numG](unsigned k) {return k<numG;});
+    if (!listsFit) throw std::out_of_range("McMurchie-Davidson engine: the field lists do not fit the image list or the Gaussians");
+    std::vector<size_t> runs;
+    for (size_t k=0;k<E.size();k++)
+    {
+        const bool sameRun = k>0 && E[k].offset==E[k-1].offset && fields.of[k]==fields.of[k-1]
+                          && a.Sets().SetOf(E[k].a)==a.Sets().SetOf(E[k-1].a) && b.Sets().SetOf(E[k].b)==b.Sets().SetOf(E[k-1].b);
+        if (!sameRun) runs.push_back(k);
+    }
+    runs.push_back(E.size());
+    return runs;
+}
+void RequireOneWeightEach(size_t weights, size_t integrals)
+{
+    if (weights!=integrals)
+        throw std::invalid_argument("McMurchie-Davidson engine: "+std::to_string(weights)+" weights for "+std::to_string(integrals)+" lattice integrals");
+}
+//! The weights of one entry with the functions' norms in them.  False when all are zero.
+bool WithNorms(const double* w, const double* na, size_t ni, const double* nb, size_t nj, std::vector<double>& W)
+{
+    W.resize(ni*nj);
+    bool any=false;
+    for (size_t i=0;i<ni;i++) for (size_t j=0;j<nj;j++)
+    {
+        const double x=w[i*nj+j];
+        W[i*nj+j]=x*na[i]*nb[j];
+        any = any || x!=0.0;
+    }
+    return any;
+}
 } // anonymous namespace
 
 rsmat_t MnD_Engine::Overlap(const FunctionList& a, const PairTable& pairs) const
@@ -412,8 +448,7 @@ std::vector<double> MnD_Engine::Nuclear(const FunctionList& a, const FunctionLis
     return ImageBlocks(a, b, which, [nuclei](const auto& ra, const auto& rb, const rvec3_t& B, auto&&... rest) {ra.NuclearBlockAt(*nuclei, rb, B, rest...);});
 }
 
-// Consecutive entries with one offset, one field list and one pair of ExponentSets are computed together: each primitive triple's Hermite table is built
-// once for all of their contractions.
+// A run is computed together: each primitive triple's Hermite table is built once for all of its contractions.
 std::vector<double> MnD_Engine::GaussianField(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<Math::CartGaussian>& g,
                                               const FieldLists& fields) const
 {
@@ -423,19 +458,9 @@ std::vector<double> MnD_Engine::GaussianField(const FunctionList& a, const Funct
     const auto &MA=a.LMultiplets(), &MB=b.LMultiplets();
     const auto& E=which.entries;
     const std::vector<size_t> first=BlockStarts(a, MB.size(), [&MB](size_t n) {return MB[n].size();}, which);
-    const bool listsFit = fields.of.size()==E.size() && std::ranges::all_of(fields.of, [&fields](unsigned l) {return l+1<fields.first.size();})
-                       && std::ranges::all_of(fields.gaussians, [&g](unsigned k) {return k<g.size();});
-    if (!listsFit) throw std::out_of_range("McMurchie-Davidson engine: the field lists do not fit the image list or the Gaussians");
+    const std::vector<size_t> runs=FieldRuns(a, b, which, fields, g.size());
+    const size_t numRuns=runs.size()-1;
     const std::vector<LooseGaussian> G=Loose(g);
-    std::vector<size_t> runs;   // where each begins; one past the end last
-    for (size_t k=0;k<E.size();k++)
-    {
-        const bool sameRun = k>0 && E[k].offset==E[k-1].offset && fields.of[k]==fields.of[k-1]
-                          && a.Sets().SetOf(E[k].a)==a.Sets().SetOf(E[k-1].a) && b.Sets().SetOf(E[k].b)==b.Sets().SetOf(E[k-1].b);
-        if (!sameRun) runs.push_back(k);
-    }
-    const size_t numRuns=runs.size();
-    runs.push_back(E.size());
     const bool census=qchem::Diagnostics::Enabled("collocate_census");
     std::atomic<size_t> visits{0}, builds{0}, triples{0};
     //! The contractions of one side of a run, as Overlap3CSetBlock takes them.
@@ -696,6 +721,99 @@ rvec3vec_t MnD_Engine::OverlapWithPullback(const FunctionList& a, const std::vec
         for (size_t i=0;i<wk.size();i++) wk[i]=w(i,k);
         return e.OverlapWithPullback(g[k], on[k], wk, sites);
     });
+}
+
+static std::vector<rvec3_t> ImagePullback(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<double>& w,
+                                          Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre kernel)
+{
+    const Cartesian A=ToDifferentiate(a), B=ToDifferentiate(b);
+    const auto &MA=a.LMultiplets(), &MB=b.LMultiplets();
+    const std::vector<size_t> first=BlockStarts(a, MB.size(), [&MB](size_t n) {return MB[n].size();}, which);
+    RequireOneWeightEach(w.size(), first.back());
+    std::vector<rvec3_t> out(which.entries.size(), rvec3_t(0,0,0));
+    InChunks(which.entries.size(), 64, [&](size_t k, std::vector<double>& W)
+    {
+        const auto& e=which.entries[k];
+        const LMultiplet &ma=MA[e.a], &mb=MB[e.b];
+        if (!WithNorms(&w[first[k]], &A.ns[ma.begin], ma.size(), &B.ns[mb.begin], mb.size(), W)) return;
+        out[k]=A.radials[ma.begin]->KetGradient(kernel, *B.radials[mb.begin], b.Centre(e.b)+which.offsets[e.offset], &A.pols[ma.begin], ma.size(),
+                                                &B.pols[mb.begin], mb.size(), W.data());
+    });
+    return out;
+}
+std::vector<rvec3_t> MnD_Engine::OverlapPullback(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<double>& w) const
+{
+    return ImagePullback(a, b, which, w, Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre::Overlap);
+}
+std::vector<rvec3_t> MnD_Engine::KineticPullback(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<double>& w) const
+{
+    return ImagePullback(a, b, which, w, Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre::Grad2);
+}
+std::vector<rvec3_t> MnD_Engine::OverlapWithPullback(const FunctionList& a, const std::vector<Math::CartGaussian>& g, const ImageList& which,
+                                                     const std::vector<double>& w) const
+{
+    const Cartesian A=ToDifferentiate(a);
+    const auto& MA=a.LMultiplets();
+    const std::vector<size_t> first=BlockStarts(a, g.size(), [](size_t) {return size_t(1);}, which);
+    RequireOneWeightEach(w.size(), first.back());
+    const std::vector<LooseGaussian> G=Loose(g);
+    std::vector<rvec3_t> out(which.entries.size(), rvec3_t(0,0,0));
+    InChunks(which.entries.size(), 64, [&](size_t k, std::vector<double>& W)
+    {
+        const auto& e=which.entries[k];
+        const LMultiplet& m=MA[e.a];
+        const LooseGaussian& x=G[e.b];
+        const size_t nt=x.c.size();
+        W.resize(m.size()*nt);
+        for (size_t i=0;i<m.size();i++) for (size_t t=0;t<nt;t++) W[i*nt+t]=w[first[k]+i]*A.ns[m.begin+i]*x.c[t];
+        out[k]=A.radials[m.begin]->KetGradient(Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre::Overlap, *x.radial, g[e.b].center+which.offsets[e.offset],
+                                               &A.pols[m.begin], m.size(), x.pols.data(), nt, W.data());
+    });
+    return out;
+}
+// Each run keeps its own sums for its Gaussians, and they are added in order afterwards: the same bits at any thread count.
+FieldGradients MnD_Engine::GaussianFieldPullback(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<Math::CartGaussian>& g,
+                                                 const FieldLists& fields, const std::vector<double>& w) const
+{
+    using Evaluators::PG_Cart_MnD::GaussianRF;
+    const Cartesian A=ToDifferentiate(a), B=ToDifferentiate(b);
+    const auto &MA=a.LMultiplets(), &MB=b.LMultiplets();
+    const auto& E=which.entries;
+    const std::vector<size_t> first=BlockStarts(a, MB.size(), [&MB](size_t n) {return MB[n].size();}, which);
+    RequireOneWeightEach(w.size(), first.back());
+    const std::vector<size_t> runs=FieldRuns(a, b, which, fields, g.size());
+    const size_t numRuns=runs.size()-1;
+    const std::vector<LooseGaussian> G=Loose(g);
+    std::vector<size_t> at{0};   // where each run's Gaussians begin in ofRun
+    for (size_t r=0;r<numRuns;r++) at.push_back(at.back()+fields.List(fields.of[runs[r]]).size());
+    std::vector<rvec3_t> ofRun(at.back(), rvec3_t(0,0,0));
+    FieldGradients out{std::vector<rvec3_t>(E.size(),rvec3_t(0,0,0)), std::vector<rvec3_t>(E.size(),rvec3_t(0,0,0)), std::vector<rvec3_t>(g.size(),rvec3_t(0,0,0))};
+    InChunks(numRuns, 4, [&](size_t r, std::vector<double>& W)
+    {
+        const auto list=fields.List(fields.of[runs[r]]);
+        for (size_t k=runs[r];k<runs[r+1];k++)
+        {
+            const LMultiplet &ma=MA[E[k].a], &mb=MB[E[k].b];
+            if (!WithNorms(&w[first[k]], &A.ns[ma.begin], ma.size(), &B.ns[mb.begin], mb.size(), W)) continue;
+            const GaussianRF image=B.radials[mb.begin]->AtCenter(b.Centre(E[k].b)+which.offsets[E[k].offset]);
+            for (size_t x=0;x<list.size();x++)
+            {
+                const LooseGaussian& h=G[list[x]];
+                rvec3_t da, db, dg;
+                h.radial->ThreeCentreGradient(GaussianRF::ThreeCentre::Overlap, *A.radials[ma.begin], image, &A.pols[ma.begin], ma.size(),
+                                              &B.pols[mb.begin], mb.size(), h.pols.data(), h.c.data(), h.c.size(), W.data(), da, db, dg);
+                out.a[k]+=da;
+                out.b[k]+=db;
+                ofRun[at[r]+x]+=dg;
+            }
+        }
+    });
+    for (size_t r=0;r<numRuns;r++)
+    {
+        const auto list=fields.List(fields.of[runs[r]]);
+        for (size_t x=0;x<list.size();x++) out.gaussians[list[x]]+=ofRun[at[r]+x];
+    }
+    return out;
 }
 
 } // namespace qchem::BasisSet::Gaussian
