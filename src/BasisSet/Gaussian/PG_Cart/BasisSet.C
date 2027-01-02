@@ -12,6 +12,7 @@ import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;  // NR_Evaluator: the IBS IS-A evaluator (base subobject)
 import qchem.BasisSet.Gaussian.Point.IBS;                     // what every Gaussian block has in common
 export import qchem.BasisSet.Gaussian.IntegralEngine;         // what a block is given to compute its integrals with
+import qchem.BasisSet.Gaussian.Lattice.LatticeSums;             // what answers its overlap, kinetic and nuclear matrices
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;            // Gaussian::LatticeSum1E (the GPW periodic-1E seam)
 import qchem.UnitCell;                                 // UnitCell (CollocateDensity grid<->cell map)
 
@@ -89,8 +90,8 @@ class IrrepBasisSet
         bv_t         itsBlocks;
     protected:
     };
-// The integrals over these functions come from the block's engine, through the classes it derives from (qchem.BasisSet.Gaussian.Point.IBS).  The
-// lattice sums below are still this block's own evaluator's.
+// The integrals over these functions come from the block's engine, through the classes it derives from (qchem.BasisSet.Gaussian.Point.IBS).  So do the
+// overlap, kinetic and nuclear lattice sums (qchem.BasisSet.Gaussian.Lattice.LatticeSums); the other lattice sums below are still this block's own evaluator's.
 class Orbital_IBS
     : public Gaussian::EOrbital_IBS
     , public virtual Gaussian::Periodic_Gaussian_IBS   // the GPW periodic seam: all four faces (ISP split 2026-09-08)
@@ -264,6 +265,7 @@ public:
                                               const std::vector<double>& ecut_L, double relFieldSharp=-1.0) const override;
 private:
     std::shared_ptr<const Gaussian::PointCoulombIntegrals> itsPointCoulomb;   //!< null = not provided
+    Gaussian::LatticeSums itsLatticeSums;   //!< the one-electron and pseudopotential Bloch matrices, and the bounds behind them
 };
 // Use E prefix to avoid name clash with the interface class Fit_IBS
 class EFit_IBS

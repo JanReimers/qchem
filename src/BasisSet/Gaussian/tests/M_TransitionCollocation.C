@@ -22,9 +22,13 @@
 import qchem.BasisSet.Gaussian.Point.Factory;     // Factory(BasisSetData, cell, engine, angular)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;     // LatticeCollocation, TransitionCollocation
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;  // the image clones' kernels and their PrimitiveStore
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;   // NR_Evaluator (SeriesEqualsPerK: unit tests may cast to the concrete evaluator)
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
 import qchem.LatticePoints;   // LatticePointsInSphere (the bound gate walks images past the reach)
+import qchem.BasisSet.Gaussian.Lattice.ImageWalk;        // ForEachImage (the per-k reference)
+import qchem.BasisSet.Gaussian.Lattice.KernelBounds;     // the bounds the gates check
+import qchem.BasisSet.Gaussian.Lattice.LatticeSums;      // field_t
 import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;  // GeometryOnlyScreener, CollocationEps
 import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;   // MakeSphericalLatticeView (the GPW_SPHERICAL block)
 import qchem.BasisSet;
@@ -415,10 +419,53 @@ TEST(GPWTolerances, TheExpRecurrenceIsUlpLevelAndTheRouteIsPerBasis)
 }
 
 // ---- THE R-RESOLVED 1E SERIES (short-PP lever 2, lane A 2026-11-07) -------------------------------------------------------------
-// The MnD evaluator now builds each lattice-summed 1E operator's series {(n, K_ij(n))} once and phases it per k.  The gate: at
-// several k (Gamma, a TRIM, two generic) on a two-atom cell, the series route equals the per-k definition block by block.  The
-// series repeats the per-k arithmetic term for term, so the two agree to the last bit; the bound allows a roundoff ulp.
+// Each lattice-summed 1E operator's integrals {K_ij(n)} are computed once and phased per k (LatticeSums; the local Gaussian still in the MnD
+// evaluator).  The gate: at several k (Gamma, a TRIM, two generic) on a two-atom cell, that equals the definition, summed afresh at each k,
+// to summation roundoff.
 namespace {
+//! The definition of S, T and the nuclear matrix, one function pair and image at a time.  \a reach(contraction, contraction) = how far the images go.
+template <class Kernel, class Reach>
+chmat_t PerK(const Evaluators::PG_Cart_MnD::NR_Evaluator& ev, const LatticeSum1E::cellphase_t& phase, const UnitCell& cell, Kernel K, Reach reach)
+{
+    const auto& M=ev.Functions().LMultiplets();
+    chmat_t S(ev.size());
+    for (size_t a=0;a<M.size();a++) for (size_t b=a;b<M.size();b++)
+        for (size_t i=M[a].begin;i<M[a].end;i++) for (size_t j=std::max(i,M[b].begin);j<M[b].end;j++)
+        {
+            const rvec3_t cj=ev.radials[j]->GetCenter();
+            dcmplx s(0.0);
+            ForEachImage(cell, ev.radials[i]->GetCenter()-cj, reach(a,b), [&](const ivec3_t& n, const rvec3_t& R)
+            {
+                const BasisSet::PrimitiveStore scratch;
+                s+=phase(n)*K(scratch, *ev.radials[i], ev.radials[j]->AtCenter(cj+R), ev.pols[i], ev.pols[j]);
+            });
+            s*=ev.ns[i]*ev.ns[j];
+            S(i,j) = i==j ? dcmplx(std::real(s),0.0) : s;
+        }
+    return S;
+}
+//! The same for a field: \a ofZ on every atom of the cell and its images, one function pair, image, Gaussian and monomial at a time.
+chmat_t PerKField(const Evaluators::PG_Cart_MnD::NR_Evaluator& ev, const LatticeSum1E::cellphase_t& phase, const UnitCell& cell, const LatticeSums::field_t& ofZ)
+{
+    using namespace Evaluators::PG_Cart_MnD;
+    const KernelBounds bounds(ev.Functions());
+    const double eps=ScreenEps(ev.Tolerances()), lne=-std::log(eps);
+    struct Image { double alpha; rvec3_t C; std::unique_ptr<GaussianRF> radial; std::vector<Math::CartTerm> terms; };
+    std::vector<Image> field;
+    for (const auto& x : bounds.FieldImages(cell, ofZ, &cell, eps))
+        field.push_back({x.g.alpha, x.g.center, std::make_unique<GaussianRF>(x.g.alpha, x.g.center, 2), x.g.terms});
+    auto least=[](const GaussianRF& r) {double a=r.GetExponents()[0]; for (double e : r.GetExponents()) a=std::min(a,e); return a;};
+    return PerK(ev, phase, cell, [&](const auto& ps, const auto& ri, const auto& rj, const auto& pi, const auto& pj)
+    {
+        double s=0.0;
+        for (const Image& x : field)
+        {
+            if (ThreeGaussianExponent(least(ri), ri.GetCenter(), least(rj), rj.GetCenter(), x.alpha, x.C)>lne) continue;
+            for (const auto& t : x.terms) s+=t.c*x.radial->Overlap3C(ps, ri, rj, pi, pj, Polarization(t.p));
+        }
+        return s;
+    }, [&](size_t a, size_t b) {return bounds.PrefactorReach(a,b,eps);});
+}
 //! \a file: a basis FILE to read instead of \a data (the MOLOPT case, whose ExponentSets span several l).
 void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what, const std::string& file="")
 {
@@ -426,10 +473,13 @@ void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what,
     std::shared_ptr<const BasisSet::Real_BS> bs(file.empty() ? Factory(data, &cell, Engine::MnD, Angular::Cartesian)
                                                              : FactoryFromFile(file, &cell, Engine::MnD, Angular::Cartesian));
     const NR_Evaluator* ev=nullptr;
+    const LatticeSum1E* sums=nullptr;
     size_t n=0;
     for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>())
-    {   ev=dynamic_cast<const NR_Evaluator*>(ibs); n=ibs->GetNumFunctions(); break; }   // unit tests may cast to the concrete
-    ASSERT_NE(ev, nullptr) << what;
+    {   ev=dynamic_cast<const NR_Evaluator*>(ibs); sums=dynamic_cast<const LatticeSum1E*>(ibs); n=ibs->GetNumFunctions(); break; }   // unit tests may cast to the concrete
+    ASSERT_TRUE(ev && sums) << what;
+    const KernelBounds bounds(ev->Functions());
+    const double eps=ScreenEps(ev->Tolerances());
     // A local Gaussian operator with a polynomial part, as the GTH short PP: g(r) = (-1.3 + 0.4 r^2) e^{-0.9 r^2}, same at every Z.
     auto opForZ=[](int)
     {
@@ -450,17 +500,21 @@ void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what,
         const auto phase=PhaseOf(k);
         struct Op { const char* name; chmat_t series, perK; };
         const Op ops[]={
-            {"overlap", ev->MakeOverlap(phase,cell),            ev->MakeOverlapPerK(phase,cell)},
-            {"kinetic", ev->MakeKinetic(phase,cell),            ev->MakeKineticPerK(phase,cell)},
-            {"nuclear", ev->MakeNuclear(phase,cell,&cell),      ev->MakeNuclearPerK(phase,cell,&cell)},
-            {"local Gaussian", ev->MakeLocalGaussian(phase,cell,&cell,opForZ), ev->MakeLocalGaussianPerK(phase,cell,&cell,opForZ)}};
+            {"overlap", sums->MakeOverlap(phase,cell), PerK(*ev, phase, cell,
+                [](const auto& ps, const auto& ri, const auto& rj, const auto& pi, const auto& pj) {return ri.Overlap2C(ps,rj,pi,pj);},
+                [&](size_t a, size_t b) {return bounds.Reach(SeriesKernel::Overlap,a,b,eps);})},
+            {"kinetic", sums->MakeKinetic(phase,cell), PerK(*ev, phase, cell,
+                [](const auto& ps, const auto& ri, const auto& rj, const auto& pi, const auto& pj) {return ri.Grad2(ps,rj,pi,pj);},
+                [&](size_t a, size_t b) {return bounds.Reach(SeriesKernel::Kinetic,a,b,eps);})},
+            {"nuclear", sums->MakeNuclear(phase,cell,&cell), PerK(*ev, phase, cell,
+                [&](const auto& ps, const auto& ri, const auto& rj, const auto& pi, const auto& pj) {return ri.Nuclear(ps,rj,pi,pj,&cell);},
+                [&](size_t a, size_t b) {return bounds.PrefactorReach(a,b,eps);})},
+            {"local Gaussian", sums->MakeLocalGaussian(phase,cell,&cell,opForZ), PerKField(*ev,phase,cell,opForZ)}};
         for (const Op& o : ops)
         {
             double scale=0;
             const double d=maxDiff(o.series, o.perK, scale);
-            // The local Gaussian's series is built by ExponentSet pair (MakeLocalGaussianSeries: one Hermite3 per primitive triple, the
-            // operator's monomials summed inside), the per-k reference by function pair, term by term: the same terms in another order, so
-            // its gate is summation roundoff (a few hundred terms per element at ~1e-16 each), not the bit-identity of the other three.
+            // Summation roundoff: a few hundred terms per element at ~1e-16 each, in another order than the reference's for the local Gaussian.
             const double tol = std::string(o.name)=="local Gaussian" ? 1e-13 : 1e-14;
             EXPECT_GT(scale, 0.0) << what << " " << o.name;
             EXPECT_LE(d, tol*scale) << what << " " << o.name << " at k=(" << k.x << "," << k.y << "," << k.z << ")";
@@ -471,7 +525,7 @@ void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what,
     // The memo is a function of its inputs: a second call at another k reads the same series and still matches.
     const auto phase=PhaseOf(rvec3_t(0.375,-0.125,0.25));
     double scale=0;
-    EXPECT_LE(maxDiff(ev->MakeLocalGaussian(phase,cell,&cell,opForZ), ev->MakeLocalGaussianPerK(phase,cell,&cell,opForZ), scale), 1e-13*scale);
+    EXPECT_LE(maxDiff(sums->MakeLocalGaussian(phase,cell,&cell,opForZ), PerKField(*ev,phase,cell,opForZ), scale), 1e-13*scale);
 }
 } // namespace
 
@@ -480,7 +534,6 @@ void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what,
 //! from a FRESH basis (the series is cached per basis) at 1 and at 4 threads are bit-identical, at a non-TRIM k.
 TEST(LatticeSeries, TheSeriesAreBitIdenticalAcrossThreads_MnO)
 {
-    using Evaluators::PG_Cart_MnD::NR_Evaluator;
     const UnitCell cell=MnOCell();
     auto opForZ=[](int)
     {
@@ -493,9 +546,9 @@ TEST(LatticeSeries, TheSeriesAreBitIdenticalAcrossThreads_MnO)
     auto build=[&](int threads)
     {
         std::shared_ptr<const BasisSet::Real_BS> bs(Factory(BasisSetData::VALENCE_LOWQ_VA, &cell, Engine::MnD, Angular::Cartesian));
-        const NR_Evaluator* ev=nullptr;
-        for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { ev=dynamic_cast<const NR_Evaluator*>(ibs); break; }
-        if (!ev) throw std::logic_error("TheSeriesAreBitIdenticalAcrossThreads: not a MnD block");
+        const LatticeSum1E* ev=nullptr;
+        for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { ev=dynamic_cast<const LatticeSum1E*>(ibs); break; }
+        if (!ev) throw std::logic_error("TheSeriesAreBitIdenticalAcrossThreads: no lattice sums");
         const ScopedWorkerThreads t(threads);
         return std::vector<chmat_t>{ev->MakeOverlap(phase,cell), ev->MakeKinetic(phase,cell), ev->MakeNuclear(phase,cell,&cell),
                                     ev->MakeLocalGaussian(phase,cell,&cell,opForZ)};
@@ -520,9 +573,10 @@ TEST(LatticeSeries, TheSetBlockedLocalGaussianEqualsThePerFunctionKernel_WaterMo
     cell.AddAtom(1, {0.565,0.555,0.50});
     cell.AddAtom(1, {0.45,0.56,0.50});
     std::shared_ptr<const BasisSet::Real_BS> bs(FactoryFromFile("dzvp_molopt_gth.bsd", &cell, Engine::MnD, Angular::Cartesian));
-    const NR_Evaluator* ev=nullptr; size_t n=0;
-    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { ev=dynamic_cast<const NR_Evaluator*>(ibs); n=ibs->GetNumFunctions(); break; }
-    ASSERT_NE(ev, nullptr);
+    const NR_Evaluator* ev=nullptr; const LatticeSum1E* sums=nullptr; size_t n=0;
+    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>())
+    {   ev=dynamic_cast<const NR_Evaluator*>(ibs); sums=dynamic_cast<const LatticeSum1E*>(ibs); n=ibs->GetNumFunctions(); break; }
+    ASSERT_TRUE(ev && sums);
     auto opForZ=[](int)
     {
         LatticeSum1E::GaussianFunction g; g.alpha=0.9;
@@ -532,7 +586,7 @@ TEST(LatticeSeries, TheSetBlockedLocalGaussianEqualsThePerFunctionKernel_WaterMo
     };
     for (const rvec3_t& k : {rvec3_t(0,0,0), rvec3_t(0.25,0.0,0.125)})
     {
-        const chmat_t a=ev->MakeLocalGaussian(PhaseOf(k),cell,&cell,opForZ), b=ev->MakeLocalGaussianPerK(PhaseOf(k),cell,&cell,opForZ);
+        const chmat_t a=sums->MakeLocalGaussian(PhaseOf(k),cell,&cell,opForZ), b=PerKField(*ev,PhaseOf(k),cell,opForZ);
         double d=0, scale=0;
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
         {   d=qchem::NanMax(d,std::abs(dcmplx(a(i,j))-dcmplx(b(i,j)))); scale=qchem::NanMax(scale,std::abs(dcmplx(b(i,j)))); }
@@ -542,21 +596,21 @@ TEST(LatticeSeries, TheSetBlockedLocalGaussianEqualsThePerFunctionKernel_WaterMo
     }
 }
 
-// ---- THE PER-KERNEL 1E SERIES SCREEN (lane B 2026-11-10; NR_Evaluator::KernelBound, doc/Pins.md pin 1) ---------------------------
+// ---- THE PER-KERNEL 1E SERIES SCREEN (lane B 2026-11-10; KernelBounds, doc/Pins.md pin 1) ---------------------------
 // The overlap and kinetic series used to screen on the pair prefactor exp(-mu d^2) alone, and so dropped kinetic terms up to 1.9e-6 Ha
 // on MnO at screenEps 1e-10.  Each is now screened on a rigorous bound of its own kernel.  Two gates:
-//   1. the bound HOLDS: |ns_i ns_j K_ij(n)| <= KernelBound(r = |d|) for every component pair and every image out to past the reach
+//   1. the bound HOLDS: |ns_i ns_j K_ij(n)| <= KernelBounds::Block(r = |d|) for every component pair and every image out to past the reach
 //      (Si sp, MnO with d LMultiplets, the contracted water dzvp), and the reach is where the bound falls below screenEps;
 //   2. the screened series at the production screenEps CONVERGES to the eps -> 0 series: every element within 30 screenEps (the
 //      per-term contract's remainder; the measurement is at the gate).
 namespace {
-struct SeriesFixture { std::shared_ptr<const BasisSet::Real_BS> bs; const Evaluators::PG_Cart_MnD::NR_Evaluator* ev=nullptr; };
+struct SeriesFixture { std::shared_ptr<const BasisSet::Real_BS> bs; const Evaluators::PG_Cart_MnD::NR_Evaluator* ev=nullptr; const LatticeSum1E* sums=nullptr; };
 SeriesFixture MakeSeries(BasisSetData data, const UnitCell& cell)
 {
     SeriesFixture f;
     f.bs.reset(Factory(data, &cell, Engine::MnD, Angular::Cartesian));
     for (auto ibs : const_cast<BasisSet::Real_BS&>(*f.bs).Iterate<BasisSet::Real_OIBS>())
-    {   f.ev=dynamic_cast<const Evaluators::PG_Cart_MnD::NR_Evaluator*>(ibs); break; }   // unit tests may cast to the concrete
+    {   f.ev=dynamic_cast<const Evaluators::PG_Cart_MnD::NR_Evaluator*>(ibs); f.sums=dynamic_cast<const LatticeSum1E*>(ibs); break; }   // unit tests may cast to the concrete
     return f;
 }
 void KernelBoundHolds(BasisSetData data, const UnitCell& cell, const char* what)
@@ -566,17 +620,22 @@ void KernelBoundHolds(BasisSetData data, const UnitCell& cell, const char* what)
     ASSERT_NE(f.ev, nullptr) << what;
     const NR& ev=*f.ev;
     const double eps=ScreenEps(ev.Tolerances());
+    const KernelBounds bounds(ev.Functions());
+    const auto& M=ev.Functions().LMultiplets();
+    std::vector<double> block;
     for (SeriesKernel K : {SeriesKernel::Overlap, SeriesKernel::Kinetic})
     {
         const char* kn= K==SeriesKernel::Overlap ? "overlap" : "kinetic";
         double worst=0.0;      // max |K| / bound (must be <= 1)
         double maxOut=0.0;     // max |K| beyond the reach (must be < eps)
         size_t checked=0;
-        for (size_t i=0;i<ev.size();i++)
-            for (size_t j=0;j<ev.size();j++)
+        for (size_t a=0;a<M.size();a++) for (size_t b=0;b<M.size();b++) for (size_t i=M[a].begin;i<M[a].end;i++)
+            for (size_t j=M[b].begin;j<M[b].end;j++)
             {
-                const double reach=ev.SeriesReach(K,i,j);
-                EXPECT_LT(ev.KernelBound(K,i,j,reach*(1.0+1e-9)), eps) << what << " " << kn << " (" << i << "," << j << ")";
+                const double reach=bounds.Reach(K,a,b,eps);
+                const size_t at=(i-M[a].begin)*M[b].size()+(j-M[b].begin);
+                bounds.Block(K,a,b,reach*(1.0+1e-9),block);
+                EXPECT_LT(block[at], eps) << what << " " << kn << " (" << i << "," << j << ")";
                 const rvec3_t cj=ev.radials[j]->GetCenter(), dij=ev.radials[i]->GetCenter()-cj;
                 const double rTest=1.25*reach;
                 for (const auto& n : LatticePointsInSphere(cell, rTest+norm(dij)))
@@ -588,8 +647,8 @@ void KernelBoundHolds(BasisSetData data, const UnitCell& cell, const char* what)
                     const BasisSet::PrimitiveStore scratch;   // the image clone's lookups die with the term, as the evaluator's own (S5)
                     const double k=ev.ns[i]*ev.ns[j]*(K==SeriesKernel::Overlap ? ev.radials[i]->Overlap2C(scratch,img,ev.pols[i],ev.pols[j])
                                                                                     : ev.radials[i]->Grad2   (scratch,img,ev.pols[i],ev.pols[j]));
-                    const double b=ev.KernelBound(K,i,j,r);
-                    if (std::abs(k)>1e-300) worst=qchem::NanMax(worst,std::abs(k)/b);
+                    bounds.Block(K,a,b,r,block);
+                    if (std::abs(k)>1e-300) worst=qchem::NanMax(worst,std::abs(k)/block[at]);
                     if (r>reach) maxOut=qchem::NanMax(maxOut,std::abs(k));
                     checked++;
                 }
@@ -615,8 +674,8 @@ void ScreenedSeriesConverges(BasisSetData data, const UnitCell& cell, const char
     {
         const auto phase=PhaseOf(k);
         struct Op { const char* name; chmat_t a, b; };
-        const Op ops[]={{"overlap", prod.ev->MakeOverlap(phase,cell), exact.ev->MakeOverlap(phase,cell)},
-                        {"kinetic", prod.ev->MakeKinetic(phase,cell), exact.ev->MakeKinetic(phase,cell)}};
+        const Op ops[]={{"overlap", prod.sums->MakeOverlap(phase,cell), exact.sums->MakeOverlap(phase,cell)},
+                        {"kinetic", prod.sums->MakeKinetic(phase,cell), exact.sums->MakeKinetic(phase,cell)}};
         for (const Op& o : ops)
         {
             double d=0;
@@ -898,18 +957,18 @@ TEST(M_PrimitiveLevels, TheReferenceWalkRoutesEachPrimitivePair)
     EXPECT_LT(dr, 1e-9*sr) << "the routed walk and the kernel collocate different densities";
     EXPECT_LT(dg, 1e-9*sg) << "the routed jet walk and the kernel's jets pull back different gradients";
 }
-//! THE SET-BLOCKED LOCAL GAUSSIAN BUILDS ONE HERMITE3 PER (ExponentSet pair, image, operator image, primitive triple) (user 2026-12-07: "as
-//! much sharing of exponents as possible, across polarization/l 'shells'").  MOLOPT water: O's five contractions (s s p p d) are ONE set,
-//! each H's three (s s p) one more, so 3 sets over 11 contractions; the census (collocate_census) counts the builds against the triples the
-//! visits hold.  The per-function kernel built (or looked one up in Cache3) once per component pair and operator monomial.
+//! THE LOCAL GAUSSIAN BUILDS ONE HERMITE3 PER (ExponentSet pair, image, Gaussian, primitive triple) (user 2026-12-07: "as much sharing of exponents
+//! as possible, across polarization/l 'shells'").  MOLOPT water: O's five contractions (s s p p d) are ONE set, each H's three (s s p) one more, so 11
+//! contractions have 66 pairs but 6 pairs of sets.  The census (collocate_census) counts what the engine built.
 TEST(LatticeSeries, TheLocalGaussianBuildsOneHermite3PerExponentSetTriple)
 {
     using Evaluators::PG_Cart_MnD::NR_Evaluator;
     const UnitCell cell=WaterBox();
     std::shared_ptr<const BasisSet::Real_BS> bs(FactoryFromFile("dzvp_molopt_gth.bsd", &cell, Engine::MnD, Angular::Cartesian));
-    const NR_Evaluator* ev=nullptr;
-    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { ev=dynamic_cast<const NR_Evaluator*>(ibs); break; }
-    ASSERT_NE(ev, nullptr);
+    const NR_Evaluator* ev=nullptr; const LatticeSum1E* sums=nullptr;
+    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>())
+    {   ev=dynamic_cast<const NR_Evaluator*>(ibs); sums=dynamic_cast<const LatticeSum1E*>(ibs); break; }
+    ASSERT_TRUE(ev && sums);
     auto opForZ=[](int)
     {
         LatticeSum1E::GaussianFunction g; g.alpha=0.9;
@@ -917,17 +976,23 @@ TEST(LatticeSeries, TheLocalGaussianBuildsOneHermite3PerExponentSetTriple)
         g.terms.push_back({{2,0,0},0.4}); g.terms.push_back({{0,2,0},0.4}); g.terms.push_back({{0,0,2},0.4});
         return g;
     };
+    const FunctionList f=ev->Functions();
+    ASSERT_EQ(f.Sets().NumSets(), 3u) << "O's s s p p d and each H's s s p share one exponent list: one set per atom";
+    ASSERT_EQ(f.LMultiplets().size(), 11u);
     Diagnostics::Scoped on("collocate_census");
     report::Run run("LatticeSeries local Gaussian census");
-    (void)ev->MakeLocalGaussian(PhaseOf(rvec3_t(0,0,0)), cell, &cell, opForZ);
-    const report::json& r=report::CurrentRunReport();
-    ASSERT_TRUE(r.contains("localGaussianCensus")) << "the census did not report";
-    const report::json& c=r.at("localGaussianCensus");
-    EXPECT_EQ(c.at("exponentSets").get<long>(), 3) << "O's s s p p d and each H's s s p share one exponent list: one set per atom";
-    EXPECT_EQ(c.at("contractions").get<long>(), 11);
-    EXPECT_GT(c.at("visits").get<long>(), 0);
-    EXPECT_EQ(c.at("hermite3Builds").get<long>(), c.at("primitiveTriples").get<long>())
-        << "one Hermite3 per (ExponentSet pair, image, operator image, primitive triple)";
+    // The finite form has one image and, in this small molecule, every Gaussian in reach of every pair.
+    (void)sums->MakeLocalGaussian(&cell, opForZ);
+    report::json c=report::CurrentRunReport().at("localGaussianCensus");
+    EXPECT_EQ(c.at("blocks").get<long>(), 66);
+    EXPECT_EQ(c.at("runs").get<long>(), 6) << "the contractions of a pair of sets are computed together";
+    EXPECT_EQ(c.at("visits").get<long>(), 18);
+    EXPECT_EQ(c.at("hermite3Builds").get<long>(), c.at("primitiveTriples").get<long>());
+    // In the crystal as well.
+    (void)sums->MakeLocalGaussian(PhaseOf(rvec3_t(0,0,0)), cell, &cell, opForZ);
+    c=report::CurrentRunReport().at("localGaussianCensus");
+    EXPECT_LT(5*c.at("runs").get<long>(), c.at("blocks").get<long>());
+    EXPECT_EQ(c.at("hermite3Builds").get<long>(), c.at("primitiveTriples").get<long>());
 }
 
 //! THE MOLOPT ROUTING GATE at FIXED D (lane S 2026-12-07; controller: the short-tier twin of the long SCF gate

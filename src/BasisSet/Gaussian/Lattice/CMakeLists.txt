@@ -13,11 +13,15 @@ target_sources(qcGaussian_BS PRIVATE
     Imp/GPW_OrbitalCore.C
     Imp/GpwRasterFit.C
     Imp/LocalPPLongStore.C
+    Imp/KernelBounds.C
+    Imp/LatticeSums.C
 )
 target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     LatticeSum1E.C
     LatticeScreener.C
     ImageWalk.C          # the one enumeration of lattice images behind every Gaussian lattice sum
+    KernelBounds.C       # how far a lattice sum's images reach, from a bound on its integrals
+    LatticeSums.C        # the Bloch matrices, on any integral engine
     GPWTolerances.C
     SphericalLatticeView.C
     GPW_Evaluator.C

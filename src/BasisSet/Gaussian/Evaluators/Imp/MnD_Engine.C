@@ -2,14 +2,18 @@
 module qchem.BasisSet.Gaussian.MnD_Engine;
 import std.compat;
 import qchem.Blaze;
+import qchem.Diagnostics;
+import qchem.Reporting;
 import qchem.Parallel;   // OuterFor: the metric's rows.  InnerThreads: the point charges' chunks
 import qchem.BasisSet.Internal.PrimitiveStore;
 import qchem.BasisSet.Internal.ERI4;
 import qchem.BasisSet.Gaussian.Evaluators;                                 // the concepts
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1::LMax
 import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;
+import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // SeriesKernel
 
 namespace qchem::BasisSet::Gaussian
 {
@@ -315,6 +319,66 @@ template <class Pullback> rvec3vec_t SumOver(size_t n, const std::vector<size_t>
     }
     return F;
 }
+//! Where each entry's block begins; one past the end last.  \a nb functions stand behind number b of the second list.  THROWS on an entry that names nothing.
+template <class Count> std::vector<size_t> BlockStarts(const FunctionList& a, size_t numB, Count nb, const ImageList& which)
+{
+    const auto& MA=a.LMultiplets();
+    std::vector<size_t> first{0};
+    first.reserve(which.entries.size()+1);
+    for (const auto& e : which.entries)
+    {
+        if (e.a>=MA.size() || e.b>=numB || e.offset>=which.offsets.size())
+            throw std::out_of_range("McMurchie-Davidson engine: an entry of an image list names no contraction or no offset");
+        first.push_back(first.back()+MA[e.a].size()*nb(e.b));
+    }
+    return first;
+}
+//! f(k, scratch) for k = 0..n-1, in chunks of \a chunk, each on one thread.
+template <class F> void InChunks(size_t n, size_t chunk, F f)
+{
+    std::vector<size_t> tasks;
+    for (size_t t=0;t<n;t+=chunk) tasks.push_back(t);
+    RunTasks(tasks, Cartesian::GroupBlockThreads(), [&](size_t t, std::vector<double>& scratch) {for (size_t k=t;k<std::min(t+chunk,n);k++) f(k,scratch);});
+}
+//! \a kernel(a's radial, b's radial, where the image puts it, a's components, their number, b's, their number, scratch, out) for every entry of \a which,
+//! the norms applied here.  An entry writes its own block: the same bits at any thread count.
+template <class Kernel> std::vector<double> ImageBlocks(const FunctionList& a, const FunctionList& b, const ImageList& which, Kernel kernel)
+{
+    const Cartesian A=CartesianOnly(a, MakePairTable(), "a lattice sum"), B=CartesianOnly(b, MakePairTable(), "a lattice sum");
+    const auto &MA=a.LMultiplets(), &MB=b.LMultiplets();
+    const std::vector<size_t> first=BlockStarts(a, MB.size(), [&MB](size_t n) {return MB[n].size();}, which);
+    std::vector<double> out(first.back());
+    InChunks(which.entries.size(), 64, [&](size_t k, std::vector<double>& scratch)
+    {
+        const auto& e=which.entries[k];
+        const LMultiplet &ma=MA[e.a], &mb=MB[e.b];
+        double* v=&out[first[k]];
+        kernel(*A.radials[ma.begin], *B.radials[mb.begin], b.Centre(e.b)+which.offsets[e.offset], &A.pols[ma.begin], ma.size(), &B.pols[mb.begin], mb.size(),
+               scratch, v);
+        for (size_t i=ma.begin;i<ma.end;i++) for (size_t j=mb.begin;j<mb.end;j++) *v++ *= A.ns[i]*B.ns[j];
+    });
+    return out;
+}
+//! A Gaussian that belongs to no basis, as the kernels take it: a radial and its polynomial.
+struct LooseGaussian
+{
+    std::unique_ptr<const Evaluators::PG_Cart_MnD::GaussianRF> radial;
+    std::vector<Evaluators::PG_Cart_MnD::Polarization>         pols;
+    std::vector<double>                                        c;
+};
+std::vector<LooseGaussian> Loose(const std::vector<Math::CartGaussian>& gs)
+{
+    std::vector<LooseGaussian> r;
+    for (const auto& g : gs)
+    {
+        LooseGaussian x;
+        int L=0;
+        for (const auto& t : g.terms) {x.pols.emplace_back(t.p); x.c.push_back(t.c); L=std::max(L, t.p.n+t.p.l+t.p.m);}
+        x.radial=std::make_unique<const Evaluators::PG_Cart_MnD::GaussianRF>(g.alpha, g.center, L);
+        r.push_back(std::move(x));
+    }
+    return r;
+}
 } // anonymous namespace
 
 rsmat_t MnD_Engine::Overlap(const FunctionList& a, const PairTable& pairs) const
@@ -328,6 +392,126 @@ rsmat_t MnD_Engine::Kinetic(const FunctionList& a, const PairTable& pairs) const
 rsmat_t MnD_Engine::Nuclear(const FunctionList& a, const PairTable& pairs, const Structure* nuclei) const
 {
     return ByElement(a, pairs, [nuclei](const auto& e, size_t i, size_t j) {return e.Nuclear(i,j,nuclei);});
+}
+
+static auto TwoCentreAt(Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre K)
+{
+    return [K](const auto& ra, const auto& rb, const rvec3_t& B, auto&&... rest) {ra.TwoCentreBlockAt(K, rb, B, rest...);};
+}
+std::vector<double> MnD_Engine::Overlap(const FunctionList& a, const FunctionList& b, const ImageList& which) const
+{
+    return ImageBlocks(a, b, which, TwoCentreAt(Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre::Overlap));
+}
+std::vector<double> MnD_Engine::Kinetic(const FunctionList& a, const FunctionList& b, const ImageList& which) const
+{
+    return ImageBlocks(a, b, which, TwoCentreAt(Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre::Grad2));
+}
+std::vector<double> MnD_Engine::Nuclear(const FunctionList& a, const FunctionList& b, const ImageList& which, const Structure* nuclei) const
+{
+    if (!nuclei) throw std::invalid_argument("McMurchie-Davidson engine: a nuclear attraction needs nuclei");
+    return ImageBlocks(a, b, which, [nuclei](const auto& ra, const auto& rb, const rvec3_t& B, auto&&... rest) {ra.NuclearBlockAt(*nuclei, rb, B, rest...);});
+}
+
+// Consecutive entries with one offset, one field list and one pair of ExponentSets are computed together: each primitive triple's Hermite table is built
+// once for all of their contractions.
+std::vector<double> MnD_Engine::GaussianField(const FunctionList& a, const FunctionList& b, const ImageList& which, const std::vector<Math::CartGaussian>& g,
+                                              const FieldLists& fields) const
+{
+    using Evaluators::PG_Cart_MnD::GaussianRF;
+    using Evaluators::PG_Cart_MnD::Polarization;
+    const Cartesian A=CartesianOnly(a, MakePairTable(), "a lattice sum"), B=CartesianOnly(b, MakePairTable(), "a lattice sum");
+    const auto &MA=a.LMultiplets(), &MB=b.LMultiplets();
+    const auto& E=which.entries;
+    const std::vector<size_t> first=BlockStarts(a, MB.size(), [&MB](size_t n) {return MB[n].size();}, which);
+    const bool listsFit = fields.of.size()==E.size() && std::ranges::all_of(fields.of, [&fields](unsigned l) {return l+1<fields.first.size();})
+                       && std::ranges::all_of(fields.gaussians, [&g](unsigned k) {return k<g.size();});
+    if (!listsFit) throw std::out_of_range("McMurchie-Davidson engine: the field lists do not fit the image list or the Gaussians");
+    const std::vector<LooseGaussian> G=Loose(g);
+    std::vector<size_t> runs;   // where each begins; one past the end last
+    for (size_t k=0;k<E.size();k++)
+    {
+        const bool sameRun = k>0 && E[k].offset==E[k-1].offset && fields.of[k]==fields.of[k-1]
+                          && a.Sets().SetOf(E[k].a)==a.Sets().SetOf(E[k-1].a) && b.Sets().SetOf(E[k].b)==b.Sets().SetOf(E[k-1].b);
+        if (!sameRun) runs.push_back(k);
+    }
+    const size_t numRuns=runs.size();
+    runs.push_back(E.size());
+    const bool census=qchem::Diagnostics::Enabled("collocate_census");
+    std::atomic<size_t> visits{0}, builds{0}, triples{0};
+    //! The contractions of one side of a run, as Overlap3CSetBlock takes them.
+    struct Side
+    {
+        std::vector<unsigned> member;
+        std::vector<const GaussianRF*> radials;
+        std::vector<const Polarization*> pols;
+        std::vector<size_t> n, start;
+        size_t N=0;
+        size_t Find(unsigned c) const {return size_t(std::ranges::find(member,c)-member.begin());}
+        void Add(unsigned c, const LMultiplet& m, const Cartesian& e)
+        {
+            if (Find(c)<member.size()) return;
+            member.push_back(c); radials.push_back(e.radials[m.begin]); pols.push_back(&e.pols[m.begin]); n.push_back(m.size()); start.push_back(N);
+            N+=m.size();
+        }
+    };
+    std::vector<double> out(first.back());
+    InChunks(numRuns, 4, [&](size_t r, std::vector<double>& block)
+    {
+        Side sa, sb;
+        for (size_t k=runs[r];k<runs[r+1];k++) {sa.Add(E[k].a, MA[E[k].a], A); sb.Add(E[k].b, MB[E[k].b], B);}
+        const rvec3_t Rb=b.Centre(E[runs[r]].b)+which.offsets[E[runs[r]].offset];
+        std::vector<GaussianRF> image;
+        image.reserve(sb.radials.size());
+        for (const GaussianRF*& x : sb.radials) {image.push_back(x->AtCenter(Rb)); x=&image.back();}
+        block.assign(sa.N*sb.N, 0.0);
+        for (unsigned k : fields.List(fields.of[runs[r]]))
+        {
+            const size_t built=GaussianRF::Overlap3CSetBlock(sa.radials.data(), sa.pols.data(), sa.n.data(), sa.radials.size(),
+                                                             sb.radials.data(), sb.pols.data(), sb.n.data(), sb.radials.size(),
+                                                             *G[k].radial, G[k].pols.data(), G[k].c.data(), G[k].c.size(), block.data());
+            if (census) {++visits; builds+=built; triples+=sa.radials[0]->GetExponents().size()*sb.radials[0]->GetExponents().size();}
+        }
+        for (size_t k=runs[r];k<runs[r+1];k++)
+        {
+            const LMultiplet &ma=MA[E[k].a], &mb=MB[E[k].b];
+            const size_t a0=sa.start[sa.Find(E[k].a)], b0=sb.start[sb.Find(E[k].b)];
+            double* v=&out[first[k]];
+            for (size_t i=0;i<ma.size();i++) for (size_t j=0;j<mb.size();j++) *v++=block[(a0+i)*sb.N+b0+j]*(A.ns[ma.begin+i]*B.ns[mb.begin+j]);
+        }
+    });
+    if (census)
+    {
+        std::cout<<"[local-Gaussian census] "<<numRuns<<" runs of "<<E.size()<<" blocks; "<<visits.load()<<" (run, Gaussian) visits; "<<builds.load()
+                 <<" Hermite3 builds for "<<triples.load()<<" primitive triples"<<std::endl;
+        if (qchem::report::Depth()>0)
+            qchem::report::Set("localGaussianCensus", qchem::report::json{{"runs",(long)numRuns},{"blocks",(long)E.size()},{"visits",(long)visits.load()},
+                {"hermite3Builds",(long)builds.load()},{"primitiveTriples",(long)triples.load()}});
+    }
+    return out;
+}
+std::vector<double> MnD_Engine::OverlapWith(const FunctionList& a, const std::vector<Math::CartGaussian>& g, const ImageList& which) const
+{
+    const Cartesian A=CartesianOnly(a, MakePairTable(), "a lattice sum");
+    const auto& MA=a.LMultiplets();
+    const std::vector<size_t> first=BlockStarts(a, g.size(), [](size_t) {return size_t(1);}, which);
+    const std::vector<LooseGaussian> G=Loose(g);
+    std::vector<double> out(first.back());
+    InChunks(which.entries.size(), 64, [&](size_t k, std::vector<double>& scratch)
+    {
+        const auto& e=which.entries[k];
+        const LMultiplet& m=MA[e.a];
+        const LooseGaussian& x=G[e.b];
+        std::vector<double> block(m.size()*x.c.size());
+        A.radials[m.begin]->TwoCentreBlockAt(Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre::Overlap, *x.radial, g[e.b].center+which.offsets[e.offset],
+                                             &A.pols[m.begin], m.size(), x.pols.data(), x.pols.size(), scratch, block.data());
+        for (size_t i=0;i<m.size();i++)
+        {
+            double s=0.0;
+            for (size_t t=0;t<x.c.size();t++) s+=block[i*x.c.size()+t]*x.c[t];
+            out[first[k]+i]=s*A.ns[m.begin+i];
+        }
+    });
+    return out;
 }
 
 rsmat_t MnD_Engine::Coulomb2C(const FunctionList& f) const
@@ -449,11 +633,11 @@ PairProjection<double> MnD_Engine::PointCoulomb(const FunctionList& a, const Pai
 bool MnD_Engine::CanDifferentiate(const FunctionList& a) const {return IsCartesian(a);}
 rvec3vec_t MnD_Engine::OverlapPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
 {
-    return ToDifferentiate(a).MolecularOneElectronPullback(Cartesian::SeriesKernel::Overlap, w, sites);
+    return ToDifferentiate(a).MolecularOneElectronPullback(SeriesKernel::Overlap, w, sites);
 }
 rvec3vec_t MnD_Engine::KineticPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
 {
-    return ToDifferentiate(a).MolecularOneElectronPullback(Cartesian::SeriesKernel::Kinetic, w, sites);
+    return ToDifferentiate(a).MolecularOneElectronPullback(SeriesKernel::Kinetic, w, sites);
 }
 rvec3vec_t MnD_Engine::NuclearPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
 {
