@@ -244,27 +244,20 @@ Outcome<AxisFrame,std::string> FrameOf(const std::vector<rmat3_t>& W, const std:
 
 //! \brief The irreps of D_nh or C_nv as those of the line that it stands for, in the order Σ, Π, Δ, ...: a place in this order does not depend on n.
 //!
-//! B1 and B2 are left out: they belong to l = n/2, and the functions stop below that.
-std::vector<NamedIrrep> OfTheLine(std::vector<NamedIrrep> irreps)
+//! Those of Λ = n/2 are left out: the functions stop below that.
+std::vector<NamedIrrep> OfTheLine(std::vector<NamedIrrep> irreps, int turns)
 {
     static constexpr std::array<std::string_view,6> letter{"Σ","Π","Δ","Φ","Γ","H"};
-    std::vector<std::tuple<int,bool,bool,NamedIrrep>> placed;   // Λ, u, and Σ-
+    std::erase_if(irreps, [&](const NamedIrrep& i) {return 2*i.axial.value().Λ==turns;});
     for (NamedIrrep& irrep : irreps)
     {
-        const std::string name=irrep.name;
-        if (name[0]=='B') continue;
-        const bool u=name.back()=='u', g=name.back()=='g';
-        int  Λ=0;
-        if (name[0]=='E') std::from_chars(name.data()+1, name.data()+name.size(), Λ);
-        // A1g is Σg+ and A2g Σg-.  The half turn across the line also exchanges its ends, so for u it is the other way round: A2u is Σu+.
-        const bool minus= Λ==0 && (name[1]=='2')!=u;
-        irrep.name= (Λ<int(letter.size()) ? std::string(letter[Λ]) : "Λ="+std::to_string(Λ))+(g ? "g" : u ? "u" : "")+(Λ>0 ? "" : minus ? "-" : "+");
-        placed.emplace_back(Λ, u, minus, std::move(irrep));
+        const AxialNumber& a=*irrep.axial;
+        irrep.name= a.Λ<int(letter.size()) ? std::string(letter[a.Λ]) : "Λ="+std::to_string(a.Λ);
+        if (a.even)    irrep.name+= *a.even    ? "g" : "u";
+        if (a.mirrors) irrep.name+= *a.mirrors ? "+" : "-";
     }
-    std::ranges::sort(placed, {}, [](const auto& p) {return std::tuple(std::get<0>(p), std::get<1>(p), std::get<2>(p));});
-    std::vector<NamedIrrep> line;
-    for (auto& p : placed) line.push_back(std::move(std::get<3>(p)));
-    return line;
+    std::ranges::sort(irreps, {}, [](const NamedIrrep& i) {return std::tuple(i.axial->Λ, !i.axial->even.value_or(true), !i.axial->mirrors.value_or(true));});
+    return irreps;
 }
 } // namespace
 
@@ -286,7 +279,7 @@ SortingGroup::SortingGroup(std::string_view name, const rvec3_t& z, const rvec3_
     : itsName(name), itsZ(z), itsX(x), itsCentre(centre), itsTol(tol), itsTurns(turns), itsSymmetry(std::move(symmetry))
 {
     std::vector<NamedIrrep> irreps=PointGroupIrreps(itsSymmetry->Rotations(), itsZ, itsX);
-    if (itsTurns) irreps=OfTheLine(std::move(irreps));
+    if (itsTurns) irreps=OfTheLine(std::move(irreps), *itsTurns);
     for (NamedIrrep& irrep : irreps)
     {
         itsIrreps.push_back(NameOf(irrep));

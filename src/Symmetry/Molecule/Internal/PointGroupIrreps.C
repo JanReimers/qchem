@@ -13,10 +13,22 @@ export import qchem.Symmetry.IrrepBlocks;   // IrrepMatrices
 export namespace qchem::Symmetry::Molecule
 {
 
+//! \brief What the functions of an irrep do about the group's main axis: under a turn by \f$\phi\f$ they change as \f$e^{\pm i\Lambda\phi}\f$.
+//!
+//! When the group turns by no less than \f$2\pi/n\f$, it cannot tell \f$\Lambda\f$ from \f$n-\Lambda\f$ and from \f$n+\Lambda\f$: this is the smallest.  Where the main axis
+//! turns only together with a reflection, S4 for example, the number counts that operation.
+struct AxialNumber
+{
+    int                 Λ=0;      //!< \f$|m_l|\f$ about the axis
+    std::optional<bool> even;     //!< g or u, of a group with an inversion
+    std::optional<bool> mirrors;  //!< of an irrep with one partner: does the mirror that holds both axes leave its functions as they are, or reverse them?  Σ+ or Σ-.  Empty without such a mirror
+};
+
 struct NamedIrrep
 {
-    std::string           name;
-    IrrepMatrices<double> matrices;
+    std::string                name;
+    IrrepMatrices<double>      matrices;
+    std::optional<AxialNumber> axial;   //!< empty for the cubic and icosahedral groups, which have no main axis
 };
 
 //! \brief The irreps of the group \a ops of Cartesian rotations and reflections, in the order of the usual tables: g before u, ' before '', then A, B, E, T, G, H.

@@ -62,9 +62,11 @@ class Names
 public:
     Names(const std::vector<rmat3_t>& ops, const Lookup& find, const rvec3_t& z, const rvec3_t& x);
     std::string operator()(const IrrepMatrices<double>& irrep) const;
+    std::optional<AxialNumber> Axis(const IrrepMatrices<double>& irrep) const;
 private:
     std::string Cubic(size_t d, const rvec_t& chi) const;
     std::string Axial(size_t d, const rvec_t& chi) const;
+    int         Λ    (size_t d, const rvec_t& chi) const;
 
     std::optional<size_t> itsInversion, itsMirrorAcross;   //!< g or u; ' or ''
     bool                  itsCubic=false, itsIcosahedral=false;
@@ -72,6 +74,7 @@ private:
     std::vector<size_t>   itsHalfTurns;    //!< D2 and D2h: the half turns about z, y and x, which give B1, B2 and B3
     std::optional<size_t> itsAlternating;  //!< a turn about z, with or without a reflection, of even order: A keeps its sign and B does not
     std::optional<size_t> itsSecond;       //!< a half turn about x, or else the mirror that holds x: 1 or 2
+    std::optional<size_t> itsMirror;       //!< the mirror that holds z and x
     std::optional<size_t> itsTurn;         //!< the turn that numbers E1, E2, ...
     int                   itsTurnOrder=1;
 };
@@ -101,8 +104,9 @@ Names::Names(const std::vector<rmat3_t>& ops, const Lookup& find, const rvec3_t&
     int n=1;
     for (int m=2; m<=int(ops.size()); m++) if (find(Op::Cn(z,m))) n=m;
     const auto turn=find(Op::Cn(z,n)), improper=itsMirrorAcross ? std::nullopt : find(Op::Sn(z,2*n));   // S_2n of a group S_2n or D_nd
-    const auto halfTurn=find(Op::Cn(x,2)), mirror=find(Op::Sigma(y));
-    itsSecond= halfTurn ? halfTurn : mirror;
+    const auto halfTurn=find(Op::Cn(x,2));
+    itsMirror=find(Op::Sigma(y));
+    itsSecond= halfTurn ? halfTurn : itsMirror;
     if (n==2 && halfTurn && !improper) itsHalfTurns={turn.value(), find(Op::Cn(y,2)).value(), *halfTurn};
     if (n%2==0) itsAlternating= improper ? improper : turn;
     // With an inversion and n odd, S_2n is the inversion times a turn: g and u say that already.
@@ -119,14 +123,26 @@ std::string Names::Cubic(size_t d, const rvec_t& chi) const
     return numbered ? name+(chi[*itsKey]>0 ? "1" : "2") : name;
 }
 
+int Names::Λ(size_t d, const rvec_t& chi) const   // chi = d cos(2 pi Λ / n) on the turn
+{
+    for (int k=0; 2*k<=itsTurnOrder; k++)
+        if (std::fabs(chi[itsTurn.value()]-double(d)*std::cos(2.0*π*k/itsTurnOrder))<kSame) return k;
+    throw std::logic_error("PointGroupIrreps: z is not the group's axis");
+}
+
+std::optional<AxialNumber> Names::Axis(const IrrepMatrices<double>& irrep) const
+{
+    if (itsCubic) return std::nullopt;
+    const rvec_t& chi=irrep.characters;
+    AxialNumber a{.Λ=Λ(irrep.Dimension(), chi), .even={}, .mirrors={}};
+    if (itsInversion)                         a.even   =chi[*itsInversion]>0;
+    if (itsMirror && irrep.Dimension()==1)    a.mirrors=chi[*itsMirror]>0;
+    return a;
+}
+
 std::string Names::Axial(size_t d, const rvec_t& chi) const
 {
-    if (d==2)   // chi = 2 cos(2 pi k / n) on the turn
-    {
-        for (int k=1; 2*k<=itsTurnOrder; k++)
-            if (std::fabs(chi[itsTurn.value()]-2.0*std::cos(2.0*π*k/itsTurnOrder))<kSame) return "E"+std::to_string(k);
-        throw std::logic_error("PointGroupIrreps: z is not the group's axis");
-    }
+    if (d==2) return "E"+std::to_string(Λ(d, chi));
     if (d!=1) throw std::logic_error("PointGroupIrreps: a group with one axis has an irrep of dimension "+std::to_string(d));
     if (!itsHalfTurns.empty())
     {
@@ -163,7 +179,8 @@ std::vector<NamedIrrep> PointGroupIrreps(const std::vector<rmat3_t>& ops, const 
     for (auto& irrep : irreps)
     {
         std::string name=nameOf(irrep);
-        named.push_back({std::move(name), std::move(irrep)});
+        const auto  axial=nameOf.Axis(irrep);
+        named.push_back({std::move(name), std::move(irrep), axial});
     }
     // A number that would be 1 for every E is left out.
     const bool numbered=std::ranges::any_of(named, [](const NamedIrrep& i) {return i.name.size()>1 && i.name[0]=='E' && i.name[1]>'1' && i.name[1]<='9';});

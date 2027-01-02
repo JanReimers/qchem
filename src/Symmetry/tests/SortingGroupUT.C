@@ -357,6 +357,7 @@ TEST(SortingGroup, TheWholeGroupOfALineIsNamedTheSameForEveryBasis)
     ASSERT_LT(small.Value().Irreps().size(), large.Value().Irreps().size());
     for (size_t i=0;i<small.Value().Irreps().size();i++) EXPECT_EQ(small.Value().Irreps()[i].name, large.Value().Irreps()[i].name);
     EXPECT_EQ(large.Value().Irreps().back().name, "Γ");
+    EXPECT_EQ(Stated({"Cinfv",{},{},6}, co, 1e-6).Value().Irreps().back().name, "Λ=6") << "the letters in use stop at H, for 5";
     EXPECT_EQ(Widths(small.Value(), SPD(co,1)).at("Π"), 2u) << "one p pair on each atom";
     const auto f=Cart(0, co[0].r, {{3,0,0},{2,1,0},{2,0,1},{1,2,0},{1,1,1},{1,0,2},{0,3,0},{0,2,1},{0,1,2},{0,0,3}}, rvec_t(10,1.0));
     try {(void)small.Value().Sort(std::vector{f}); ADD_FAILURE() << "f functions in a group made for p";}

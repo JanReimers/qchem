@@ -1,6 +1,8 @@
 // File: Symmetry/tests/PointGroupIrrepsUT.C  The irreps of a point group, against the usual tables' names and the rules every irrep obeys.
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
+#include <complex>
 #include <map>
 #include <sstream>
 #include <string>
@@ -92,6 +94,63 @@ TEST(PointGroupIrreps, TheNamesOfTheUsualTables)
         for (const NamedIrrep& i : PointGroupIrreps(Group(group,a), a.z, a.x)) names+=(names.empty() ? "" : " ")+i.name+(i.matrices.conjugatePair ? "*" : "");
         EXPECT_EQ(names, expected) << group;
     }
+}
+
+//! \brief The number about the main axis, against functions whose \f$m_l\f$ is known: \f$\cos m\phi\f$ and \f$\sin m\phi\f$, even or odd in z.
+//!
+//! Projected on an irrep, such a function is zero unless \f$m\f$ is Λ, n-Λ or n+Λ, and unless the inversion and the mirror do to it what the numbers say.
+TEST(PointGroupIrreps, TheAxialNumberIsTheFunctionsOwn)
+{
+    const Axes a=Tilted();
+    auto f=[&](int m, bool odd, bool sine, const rvec3_t& r)   // r^m cos or sin of m phi, times z or not
+    {
+        const std::complex<double> w=std::pow(std::complex<double>(r*a.x, r*a.y), m);
+        return (sine ? w.imag() : w.real())*(odd ? r*a.z : 1.0);
+    };
+    const std::vector<std::pair<std::string,int>> groups={{"C1",1},{"Ci",1},{"C2v",2},{"C3v",3},{"C4v",4},{"C5",5},{"C6",6},{"C6h",6},{"D3",3},{"D3d",3},{"D6h",6},{"D10h",10},{"C12v",12}};
+    for (const auto& [group, n] : groups)
+    {
+        const std::vector<rmat3_t> G=Group(group,a);
+        const auto irreps=PointGroupIrreps(G, a.z, a.x);
+        const bool AMirrorHoldsX= group.ends_with("v") || (group.starts_with("D") && group.ends_with("h"));   // in D3d x is a two-fold axis between the mirrors
+        std::vector<bool> met(irreps.size());
+        for (int m=0;m<=n;m++) for (const bool odd : {false,true}) for (const bool sine : {false,true})
+        {
+            if (m==0 && sine) continue;
+            const rvec3_t r=0.3*a.x+0.5*a.y+0.7*a.z;
+            for (size_t i=0;i<irreps.size();i++)
+            {
+                double size=0;   // how much of the function belongs to the irrep, at three points
+                for (const rvec3_t& p : {r, rvec3_t(0.9*a.x-0.2*a.y+0.4*a.z), rvec3_t(-0.1*a.x+0.8*a.y+0.6*a.z)})
+                {
+                    double part=0;
+                    for (size_t g=0;g<G.size();g++) part+=irreps[i].matrices.characters[g]*f(m, odd, sine, G[g]*p);
+                    size=std::max(size, std::fabs(part)/double(G.size()));
+                }
+                if (size<1e-9) continue;
+                met[i]=true;
+                ASSERT_TRUE(irreps[i].axial);
+                const AxialNumber& x=*irreps[i].axial;
+                EXPECT_TRUE((m-x.Λ)%n==0 || (m+x.Λ)%n==0) << group << " " << irreps[i].name << ": Λ=" << x.Λ << " holds m=" << m;
+                EXPECT_LE(2*x.Λ, n) << group << " " << irreps[i].name;
+                EXPECT_EQ(x.even.has_value(), group.ends_with("h") || group=="Ci" || group=="D3d") << group;
+                if (x.even) EXPECT_EQ(*x.even, (m+odd)%2==0) << group << " " << irreps[i].name;
+                EXPECT_EQ(x.mirrors.has_value(), AMirrorHoldsX && irreps[i].matrices.Dimension()==1) << group << " " << irreps[i].name;
+                if (x.mirrors) EXPECT_EQ(*x.mirrors, !sine) << group << " " << irreps[i].name << ": the mirror through x keeps the cosine";
+            }
+        }
+        for (size_t i=0;i<irreps.size();i++) EXPECT_TRUE(met[i]) << group << " " << irreps[i].name << " holds none of the functions";
+    }
+    for (const std::string group : {"T","Td","Oh","Ih"}) for (const NamedIrrep& i : PointGroupIrreps(Group(group,a), a.z, a.x)) EXPECT_FALSE(i.axial) << group << " has no main axis";
+}
+
+//! S4 turns only together with a reflection.  The number counts that operation: z is reversed by it, so z has Λ = 2, and x and y still have 1.
+TEST(PointGroupIrreps, TheAxialNumberOfAnAxisThatAlsoReflects)
+{
+    const Axes a=Tilted();
+    for (const std::string group : {"S4","D2d"})
+        for (const NamedIrrep& i : PointGroupIrreps(Group(group,a), a.z, a.x))
+            EXPECT_EQ(i.axial.value().Λ, i.name[0]=='A' ? 0 : i.name[0]=='B' ? 2 : 1) << group << " " << i.name;
 }
 
 //! The matrices multiply as the operations do, different irreps have orthogonal characters, and the squares of the dimensions add up to the number of operations.
