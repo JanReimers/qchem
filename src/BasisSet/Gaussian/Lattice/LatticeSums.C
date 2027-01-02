@@ -20,7 +20,11 @@ import qchem.Types;
 export namespace qchem::BasisSet::Gaussian
 {
 //! \brief How many integrals one call to an engine returns, about: one size for every engine.  It bounds the memory of a call, and an engine shares
-//! out one call's work among its threads.  PROVISIONAL: KPACKAGE_RECORD
+//! out one call's work among its threads.  PROVISIONAL, measured on one engine only.
+// MEASURED 2027-01-01 (lane H) on our own engine, LiCoO2 in DZVP-MOLOPT-SR, eps 1e-10, overlap / kinetic / nuclear in seconds.  4 threads:
+//   2^8  0.69 / 2.04 / 2.87     2^12 0.29 / 0.97 / 1.40     2^14 0.20 / 0.67 / 0.91     2^16 0.18 / 0.58 / 0.79
+//   2^18 0.17 / 0.56 / 0.78     2^20 0.17 / 0.56 / 0.76     everything in one call 0.17 / 0.56 / 0.76
+// 1 thread: no trend from 2^12 up (0.55 / 1.94 / 2.84).  2^20 integrals are 8 MB.  Lattice step 6 measures libcint and settles the number.
 constexpr size_t kLatticeIntegralsPerCall=size_t(1)<<20;
 
 //! \brief THE ONE-ELECTRON BLOCH MATRICES of one list of Cartesian functions in a crystal:

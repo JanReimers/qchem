@@ -513,6 +513,15 @@ public:
     double Grad2      (const PrimitiveStore& s, rf_t& rb, po_t& pa, po_t& pb                ) const;   // <p^2> block, no 1/2
     //! The three 2-centre kernels \c KetGradient differentiates: Overlap2C, Grad2 and Repulsion2C.
     enum class TwoCentre {Overlap, Grad2, Repulsion};
+    //! \brief The component blocks of \c Overlap2C, \c Grad2 and \c Nuclear with \a rb's primitives placed at \a B (rb's own centre is not read):
+    //! \a out[p*nb+q] for this radial's component \a pa[p] and \a rb's \a pb[q], radial coefficients applied and norms not.  Each primitive pair's
+    //! Hermite coefficients, and the nuclei's table, are built ONCE for all components; nothing is kept.  Equal to the per-component kernels to
+    //! roundoff.  \a scratch is rewritten before every use.  Worker-safe.  \a K: Overlap or Grad2; THROWS on another.
+    //! CLIENT: the lattice one-electron integrals (\c MnD_Engine), one call per contraction pair and image.
+    void TwoCentreBlockAt(TwoCentre K, rf_t& rb, const rvec3_t& B, const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
+                          std::vector<double>& scratch, double* out) const;
+    void NuclearBlockAt  (const Structure& nuclei, rf_t& rb, const rvec3_t& B, const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
+                          std::vector<double>& scratch, double* out) const;
     //! \brief The derivative w.r.t. the KET CENTRE \a B of a weighted LMultiplet-pair block of the 2-centre kernel \a K:
     //! \f$\partial_B \sum_{p<n_a,\,q<n_b} W_{pq}\,K(\text{this}, p_a[p];\ rb@B, p_b[q])\f$, \a W row-major \a na x \a nb, the bra at this
     //! radial's centre and the ket on \a rb's primitives placed at \a B (rb's own centre is not read).  Enzyme's reverse mode over the

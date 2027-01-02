@@ -498,6 +498,52 @@ double GaussianRF::Nuclear(const PrimitiveStore& store, rf_t& rb, po_t& pa, po_t
     return s;
 }
 
+// --- the component blocks with the ket's primitives placed at B ---
+void GaussianRF::TwoCentreBlockAt(TwoCentre K, rf_t& rb, const rvec3_t& B, const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
+                                  std::vector<double>& scratch, double* out) const
+{
+    if (K==TwoCentre::Repulsion) throw std::invalid_argument("GaussianRF::TwoCentreBlockAt: the overlap and Grad2 only");
+    const bool grad = K==TwoCentre::Grad2;
+    const int La=itsL+grad, Lb=rb.itsL+grad;   // one order up for <p^2>
+    scratch.resize(Hermite2::StorageSize(La,Lb));
+    std::fill(out, out+na*nb, 0.0);
+    for (size_t i=0;i<itsPrims.size();++i)
+        for (size_t j=0;j<rb.itsPrims.size();++j)
+        {
+            const GaussProduct ab(itsPrims[i]->GetExponent(), itsCenter, rb.itsPrims[j]->GetExponent(), B);
+            const Hermite2 H2(ab.p, ab.PA, ab.PB, La, Lb, scratch.data());
+            const double c=itsCoeff[i]*rb.itsCoeff[j];
+            double* o=out;
+            for (size_t p=0;p<na;p++) for (size_t q=0;q<nb;q++)
+                *o++ += c*(grad ? PairGrad2(ab.p, ab.Eij, ab.a, ab.b, ab.ab, H2, pa[p], pb[q]) : PairOverlap(ab.p, ab.Eij, H2, pa[p], pb[q]));
+        }
+}
+void GaussianRF::NuclearBlockAt(const Structure& nuclei, rf_t& rb, const rvec3_t& B, const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
+                                std::vector<double>& scratch, double* out) const
+{
+    scratch.resize(Hermite2::StorageSize(itsL,rb.itsL));
+    std::fill(out, out+na*nb, 0.0);
+    const int Ltotal=itsL+rb.itsL;
+    const std::vector<Polarization>& NLMs=Ω::GetNMLs(Ltotal);
+    RNLM one;   // rebuilt per nucleus
+    for (size_t i=0;i<itsPrims.size();++i)
+        for (size_t j=0;j<rb.itsPrims.size();++j)
+        {
+            const GaussProduct ab(itsPrims[i]->GetExponent(), itsCenter, rb.itsPrims[j]->GetExponent(), B);
+            const Hermite2 H2(ab.p, ab.PA, ab.PB, itsL, rb.itsL, scratch.data());
+            RNLM R;
+            for (const Site& atom : nuclei.Sites())
+            {
+                one.Build(Ltotal, ab.p, ab.P-atom.R);
+                R.Add(one, -1.0*atom.Z);
+            }
+            const double c=itsCoeff[i]*rb.itsCoeff[j];
+            double* o=out;
+            for (size_t p=0;p<na;p++) for (size_t q=0;q<nb;q++)
+                *o++ += c*PairNuclear(ab.p, ab.Eij, H2, pa[p], pb[q], NLMs, [&R](const Polarization& n){return R(n);});
+        }
+}
+
 // --- 3-centre <ab|c> (this is centre C) -------------------------------------------------------------
 double GaussianRF::Overlap3C(const PrimitiveStore& store, rf_t& ra, rf_t& rb, po_t& pa, po_t& pb, po_t& pc) const
 {

@@ -316,8 +316,8 @@ template <class Pullback> rvec3vec_t SumOver(size_t n, const std::vector<size_t>
     }
     return F;
 }
-//! \a kernel(A, i, image of b's radial, b's component) for every function pair of every entry of \a which, the norms applied here.  A chunk of entries
-//! writes its own blocks: the same bits at any thread count.
+//! \a kernel(a's radial, b's radial, where the image puts it, a's components, their number, b's, their number, scratch, out) for every entry of \a which,
+//! the norms applied here.  A chunk of entries writes its own blocks: the same bits at any thread count.
 template <class Kernel> std::vector<double> ImageBlocks(const FunctionList& a, const FunctionList& b, const ImageList& which, Kernel kernel)
 {
     const Cartesian A=CartesianOnly(a, MakePairTable(), "a lattice sum"), B=CartesianOnly(b, MakePairTable(), "a lattice sum");
@@ -334,15 +334,16 @@ template <class Kernel> std::vector<double> ImageBlocks(const FunctionList& a, c
     constexpr size_t chunk=64;   // entries for one thread at a time
     std::vector<size_t> tasks;
     for (size_t t=0;t<which.entries.size();t+=chunk) tasks.push_back(t);
-    RunTasks(tasks, Cartesian::GroupBlockThreads(), [&](size_t t, std::vector<double>&)
+    RunTasks(tasks, Cartesian::GroupBlockThreads(), [&](size_t t, std::vector<double>& scratch)
     {
         for (size_t k=t;k<std::min(t+chunk,which.entries.size());k++)
         {
             const auto& e=which.entries[k];
             const LMultiplet &ma=MA[e.a], &mb=MB[e.b];
-            const auto image=B.radials[mb.begin]->AtCenter(b.Centre(e.b)+which.offsets[e.offset]);
             double* v=&out[first[k]];
-            for (size_t i=ma.begin;i<ma.end;i++) for (size_t j=mb.begin;j<mb.end;j++) *v++=kernel(A,i,image,B.pols[j])*(A.ns[i]*B.ns[j]);
+            kernel(*A.radials[ma.begin], *B.radials[mb.begin], b.Centre(e.b)+which.offsets[e.offset], &A.pols[ma.begin], ma.size(), &B.pols[mb.begin], mb.size(),
+                   scratch, v);
+            for (size_t i=ma.begin;i<ma.end;i++) for (size_t j=mb.begin;j<mb.end;j++) *v++ *= A.ns[i]*B.ns[j];
         }
     });
     return out;
@@ -362,30 +363,22 @@ rsmat_t MnD_Engine::Nuclear(const FunctionList& a, const PairTable& pairs, const
     return ByElement(a, pairs, [nuclei](const auto& e, size_t i, size_t j) {return e.Nuclear(i,j,nuclei);});
 }
 
+static auto TwoCentreAt(Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre K)
+{
+    return [K](const auto& ra, const auto& rb, const rvec3_t& B, auto&&... rest) {ra.TwoCentreBlockAt(K, rb, B, rest...);};
+}
 std::vector<double> MnD_Engine::Overlap(const FunctionList& a, const FunctionList& b, const ImageList& which) const
 {
-    return ImageBlocks(a, b, which, [](const Cartesian& A, size_t i, const auto& image, const auto& pb)
-    {
-        const PrimitiveStore pairs;   // an image belongs to no basis set, so its pairs die with the integral
-        return A.radials[i]->Overlap2C(pairs, image, A.pols[i], pb);
-    });
+    return ImageBlocks(a, b, which, TwoCentreAt(Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre::Overlap));
 }
 std::vector<double> MnD_Engine::Kinetic(const FunctionList& a, const FunctionList& b, const ImageList& which) const
 {
-    return ImageBlocks(a, b, which, [](const Cartesian& A, size_t i, const auto& image, const auto& pb)
-    {
-        const PrimitiveStore pairs;   // an image belongs to no basis set, so its pairs die with the integral
-        return A.radials[i]->Grad2(pairs, image, A.pols[i], pb);
-    });
+    return ImageBlocks(a, b, which, TwoCentreAt(Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre::Grad2));
 }
 std::vector<double> MnD_Engine::Nuclear(const FunctionList& a, const FunctionList& b, const ImageList& which, const Structure* nuclei) const
 {
     if (!nuclei) throw std::invalid_argument("McMurchie-Davidson engine: a nuclear attraction needs nuclei");
-    return ImageBlocks(a, b, which, [nuclei](const Cartesian& A, size_t i, const auto& image, const auto& pb)
-    {
-        const PrimitiveStore pairs;   // an image belongs to no basis set, so its pairs die with the integral
-        return A.radials[i]->Nuclear(pairs, image, A.pols[i], pb, nuclei);
-    });
+    return ImageBlocks(a, b, which, [nuclei](const auto& ra, const auto& rb, const rvec3_t& B, auto&&... rest) {ra.NuclearBlockAt(*nuclei, rb, B, rest...);});
 }
 
 rsmat_t MnD_Engine::Coulomb2C(const FunctionList& f) const
