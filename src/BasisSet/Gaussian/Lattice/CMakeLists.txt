@@ -22,6 +22,7 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     ImageWalk.C          # the one enumeration of lattice images behind every Gaussian lattice sum
     KernelBounds.C       # how far a lattice sum's images reach, from a bound on its integrals
     LatticeSums.C        # the Bloch matrices, on any integral engine
+    Collocation.C        # the density on the rasters and its adjoint
     GPWTolerances.C
     SphericalLatticeView.C
     GPW_Evaluator.C

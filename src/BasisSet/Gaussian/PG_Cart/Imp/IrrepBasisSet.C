@@ -268,16 +268,16 @@ std::string IrrepBasisSet::Name() const
 // Orbital PG basis set.
 //
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, Reader* bsr, const Structure* cl)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,bsr,cl), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.ForLattice())
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,bsr,cl), itsPointCoulomb(integrals.pointCoulomb), itsCollocation(*this), itsLatticeSums(Functions(),integrals.ForLattice())
 {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L, const Structure* cl)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L,cl), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.ForLattice())
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L,cl), itsPointCoulomb(integrals.pointCoulomb), itsCollocation(*this), itsLatticeSums(Functions(),integrals.ForLattice())
 {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const rvec_t& exponents, size_t L)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.ForLattice())
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,exponents,L), itsPointCoulomb(integrals.pointCoulomb), itsCollocation(*this), itsLatticeSums(Functions(),integrals.ForLattice())
 {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const IntegralHandles& integrals, const std::vector<ContractedLMultiplet>& lMultiplets)
-    : EOrbital_IBS(integrals), IrrepBasisSet(cache,lMultiplets), itsPointCoulomb(integrals.pointCoulomb), itsLatticeSums(Functions(),integrals.ForLattice())
+    : EOrbital_IBS(integrals), IrrepBasisSet(cache,lMultiplets), itsPointCoulomb(integrals.pointCoulomb), itsCollocation(*this), itsLatticeSums(Functions(),integrals.ForLattice())
 {};
     
 // Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A PGData, so it hands its own Cartesian data to the extractor.
@@ -867,10 +867,10 @@ chmat_t Orbital_IBS::MakeLocalGaussian(const cellphase_t& phase, const UnitCell&
 chmat_t Orbital_IBS::MakeLocalGaussian(const Structure* cl,
                                        const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
 {   return itsLatticeSums.Field(cl,opForZ); }
-double  Orbital_IBS::MaxExponent() const {return NR_Evaluator::MaxExponent();}
-double  Orbital_IBS::MinExponent() const {return NR_Evaluator::MinExponent();}
-const GPWTolerances& Orbital_IBS::Tolerances() const {return NR_Evaluator::Tolerances();}
-void    Orbital_IBS::BindTolerances(const GPWTolerances& t) {NR_Evaluator::BindTolerances(t); itsLatticeSums.BindScreen(ScreenEps(t));}
+double  Orbital_IBS::MaxExponent() const {return itsCollocation.MaxExponent();}
+double  Orbital_IBS::MinExponent() const {return itsCollocation.MinExponent();}
+const GPWTolerances& Orbital_IBS::Tolerances() const {return itsCollocation.Tolerances();}
+void    Orbital_IBS::BindTolerances(const GPWTolerances& t) {itsCollocation.BindTolerances(t); itsLatticeSums.BindScreen(ScreenEps(t));}
 double Orbital_IBS::ImageScreenReach() const {return PGData::ScreenTau()>0.0 ? PGData::MaxReach() : 0.0;}
 double Orbital_IBS::EnumerationReach() const
 {
@@ -898,70 +898,70 @@ std::vector<rvec_t> Orbital_IBS::CollocateDensity(const chmat_t& D, const cellph
                                                   const std::vector<ivec3_t>& N_L,
                                                   const std::vector<double>& ecut_L,
                                                   const LatticeScreener& screener, double relFieldSharp, const StreamFold* fold) const
-{   return NR_Evaluator::CollocateDensity(D,phase,A,N_L,ecut_L,screener,relFieldSharp,fold); }
+{   return itsCollocation.CollocateDensity(D,phase,A,N_L,ecut_L,screener,relFieldSharp,fold); }
 std::vector<rvec_t> Orbital_IBS::CollocateDensityFolded(const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms, const UnitCell& A,
                                                         const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                                         const LatticeScreener& screener, double relFieldSharp, const StreamFold* fold) const
-{   return NR_Evaluator::CollocateDensityFolded(terms,A,N_L,ecut_L,screener,relFieldSharp,fold); }
+{   return itsCollocation.CollocateDensityFolded(terms,A,N_L,ecut_L,screener,relFieldSharp,fold); }
 chmat_t Orbital_IBS::IntegratePotential(const std::vector<rvec_t>& V_L, const cellphase_t& phase, const UnitCell& A,
                                         const std::vector<ivec3_t>& N_L,
                                         const std::vector<double>& ecut_L,
                                         const LatticeScreener& screener, double relCutoffScale,
                                         const chmat_t* screenD, double fieldSharpness, double relFieldSharp,
                                         const StaticFieldRoute* staticField, const StreamFold* fold) const
-{   return NR_Evaluator::IntegratePotential(V_L,phase,A,N_L,ecut_L,screener,relCutoffScale,screenD,fieldSharpness,relFieldSharp,staticField,fold); }
+{   return itsCollocation.IntegratePotential(V_L,phase,A,N_L,ecut_L,screener,relCutoffScale,screenD,fieldSharpness,relFieldSharp,staticField,fold); }
 rvec3vec_t Orbital_IBS::IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                                    const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                    const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                    double relFieldSharp, const Structure* st, const StaticFieldRoute* staticField) const
-{   return NR_Evaluator::IntegratePotentialPullback(V_L,D,phase,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
+{   return itsCollocation.IntegratePotentialPullback(V_L,D,phase,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
 rmat3_t Orbital_IBS::IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                                const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                double relFieldSharp, const StaticFieldRoute* staticField) const
-{   return NR_Evaluator::IntegratePotentialVirial(V_L,D,phase,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
+{   return itsCollocation.IntegratePotentialVirial(V_L,D,phase,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
 rvec3vec_t Orbital_IBS::IntegratePotentialPullbackFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                          const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                          const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                          double relFieldSharp, const Structure* st, const StaticFieldRoute* staticField) const
-{   return NR_Evaluator::IntegratePotentialPullbackFolded(V_L,terms,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
+{   return itsCollocation.IntegratePotentialPullbackFolded(V_L,terms,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
 rmat3_t Orbital_IBS::IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                      const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                      const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                      double relFieldSharp, const StaticFieldRoute* staticField) const
-{   return NR_Evaluator::IntegratePotentialVirialFolded(V_L,terms,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
+{   return itsCollocation.IntegratePotentialVirialFolded(V_L,terms,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
 rvec3vec_t Orbital_IBS::IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const PairWeights& w,
                                                    const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                    const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                    double relFieldSharp, const Structure* st, const StaticFieldRoute* staticField) const
-{   return NR_Evaluator::IntegratePotentialPullback(V_L,w,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
+{   return itsCollocation.IntegratePotentialPullback(V_L,w,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
 rmat3_t Orbital_IBS::IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
                                                const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                double relFieldSharp, const StaticFieldRoute* staticField) const
-{   return NR_Evaluator::IntegratePotentialVirial(V_L,w,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
+{   return itsCollocation.IntegratePotentialVirial(V_L,w,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
 double Orbital_IBS::IntegratePotentialTrace(const std::vector<rvec_t>& V_L, const PairWeights& w,
                                             const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                             const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                             double relFieldSharp, const StaticFieldRoute* staticField) const
-{   return NR_Evaluator::IntegratePotentialTrace(V_L,w,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
+{   return itsCollocation.IntegratePotentialTrace(V_L,w,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
 std::vector<cvec_t> Orbital_IBS::CollocateTransition(const mat_t<dcmplx>& dD, const cellphase_t& ketPhase, const rvec3_t& q,
                                                      const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                      const std::vector<double>& ecut_L, double relFieldSharp) const
-{   return NR_Evaluator::CollocateTransition(dD,ketPhase,q,A,N_L,ecut_L,relFieldSharp); }
+{   return itsCollocation.CollocateTransition(dD,ketPhase,q,A,N_L,ecut_L,relFieldSharp); }
 mat_t<dcmplx> Orbital_IBS::IntegrateTransition(const std::vector<cvec_t>& v_L, const cellphase_t& ketPhase, const rvec3_t& q,
                                                const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                const std::vector<double>& ecut_L, double relFieldSharp) const
-{   return NR_Evaluator::IntegrateTransition(v_L,ketPhase,q,A,N_L,ecut_L,relFieldSharp); }
+{   return itsCollocation.IntegrateTransition(v_L,ketPhase,q,A,N_L,ecut_L,relFieldSharp); }
 std::vector<size_t> Orbital_IBS::DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const
-{   return NR_Evaluator::DensityPairLevels(ecut_L,relFieldSharp); }
+{   return itsCollocation.DensityPairLevels(ecut_L,relFieldSharp); }
 DroppedSeries Orbital_IBS::DroppedSeriesBound(SeriesKernel K, const UnitCell& A, double eps) const
 {   return itsLatticeSums.Bounds().Dropped(K,A,eps); }
 void Orbital_IBS::EmitLatticeSumReport(const UnitCell& A) const
-{   NR_Evaluator::EmitLatticeSumReport(A); }
+{   itsCollocation.EmitLatticeSumReport(A); }
 std::shared_ptr<const StreamFold> Orbital_IBS::MakeStreamFold(const std::vector<Symmetry::SymOp>& ops,
                                                               const UnitCell& A, const rvec3_t& kFrac) const
-{   return NR_Evaluator::MakeStreamFold(ops,A,kFrac); }
+{   return itsCollocation.MakeStreamFold(ops,A,kFrac); }
 
 //----------------------------------------------------------------
 //

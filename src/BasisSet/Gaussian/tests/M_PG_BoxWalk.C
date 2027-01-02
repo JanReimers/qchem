@@ -2,7 +2,7 @@
 //
 // THE COLLOCATION BOX WALK, AT THE UNIT LEVEL (doc/CollocationRewritePlan.md steps 0-1).
 //
-// Until 2026-08-27 the hottest loop in the project -- NR_Evaluator::ForLMultipletPairBox and the two lambdas
+// Until 2026-08-27 the hottest loop in the project -- Collocation::ForLMultipletPairBox and the two lambdas
 // that consume it -- had NO unit coverage at all: every scrap of evidence about it came from a full SCF in
 // IntegrationTests/, so the edit-measure loop ran at 3 minutes (NaF) to 9 minutes (MnO) per cycle and
 // "bit-identical" was evidenced by an end-to-end printed energy, which is an INTEGRATED proxy for what is
@@ -45,7 +45,9 @@
 
 import qchem.BasisSet.Gaussian.MnD_Engine;
 import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;     // CollocationEps (the default collocation floor)
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;            // NR_Evaluator (ForLMultipletPairBox is public)
+import qchem.BasisSet.Gaussian.Lattice.Collocation;                // the pair loops (ForLMultipletPairBox is public)
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;     // the functions the reference walks read (tests may cheat)
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.PG_Cart;                           // Orbital_IBS
 import qchem.Structure;
 import qchem.UnitCell;
@@ -54,10 +56,21 @@ import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-
 using qchem::BasisSet::Gaussian::MakeMnD_Engine;
 
 using namespace qchem;
-using BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator;
 using BasisSet::Gaussian::PG_Cart::Orbital_IBS;
+using BasisSet::Gaussian::LMultiplet;
 
 namespace {
+
+//! The production pair loops over a block, with the block's own functions beside them for the reference walks.
+class Walk : public BasisSet::Gaussian::Collocation
+{
+    using PGData=BasisSet::Gaussian::Evaluators::PG_Cart_MnD::PGData;
+public:
+    explicit Walk(const PGData& d) : Collocation(d), radials(d.radials), pols(d.pols), ns(d.ns) {}
+    const decltype(PGData::radials)& radials;
+    const decltype(PGData::pols)&    pols;
+    const rvec_t&                    ns;
+};
 
 //--------------------------------------------------------------------------------------------------------
 // THE CLOCK OF THIS FILE'S SPEED ASSERTIONS (CleanCode D-TIMING-GATE): the calling thread's CPU time, not the wall.
@@ -119,7 +132,7 @@ struct SeparableCube
 
     //! Collapse one LMultiplet pair (weights `w[a*nJ+b]`) into (p, P, Eij, c).  Uncontracted LMultiplets only --
     //! asserted, because a contracted LMultiplet needs one cube per PRIMITIVE pair (plan 5, open question 2).
-    SeparableCube(const NR_Evaluator& ev, size_t i0, size_t nI, size_t j0, size_t nJ,
+    SeparableCube(const Walk& ev, size_t i0, size_t nI, size_t j0, size_t nJ,
                   const rvec3_t& Roff, const std::vector<double>& w)
     {
         const rvec_t ei=ev.radials[i0]->GetExponents(), gi=ev.radials[i0]->GetCoeffs();
@@ -418,7 +431,7 @@ void ContractSkew(const SeparableCube& sc, const SkewGrid& g, const long c0[3], 
 //! The cube geometry both paths agree on: the reach sphere and its index bounding box.
 struct CubeGeom { long lo[3], hi[3]; double rad2; };
 
-CubeGeom MakeCubeGeom(const NR_Evaluator& ev, size_t i0, size_t j0, const rvec3_t& Roff,
+CubeGeom MakeCubeGeom(const Walk& ev, size_t i0, size_t j0, const rvec3_t& Roff,
                       const Grid& G, double eps)
 {
     const double a=ev.radials[i0]->GetExponents()[0], b=ev.radials[j0]->GetExponents()[0];
@@ -441,7 +454,7 @@ CubeGeom MakeCubeGeom(const NR_Evaluator& ev, size_t i0, size_t j0, const rvec3_
 
 //! The REFERENCE contribution: the existing walk, assembling the whole LMultiplet pair per point exactly as
 //! CollocateDensity's LMultiplet-pair scatter does.
-void WalkInto(const NR_Evaluator& ev, size_t i0, size_t nI, size_t j0, size_t nJ,
+void WalkInto(const Walk& ev, size_t i0, size_t nI, size_t j0, size_t nJ,
               const rvec3_t& Roff, const UnitCell& cell, const ivec3_t& N,
               const std::vector<double>& w, double eps, rvec_t& rho)
 {
@@ -470,12 +483,14 @@ struct Fixture
         mol.Insert(Site{25, rvec3_t(7.0, 8.0, 8.0)});
         mol.Insert(Site{8, rvec3_t(11.0, 8.0, 8.0)});   // 4.0 a.u. ~ 2.1 A
         ibs=std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{aExp,bExp}, 2, &mol);
+        walk=std::make_unique<const Walk>(*ibs);
     }
-    const NR_Evaluator& Ev() const {return *ibs;}
+    std::unique_ptr<const Walk>  walk;
+    const Walk& Ev() const {return *walk;}
 };
 
 //! Find the first LMultiplet whose radial sits on centre `atom` with the given exponent and total L.
-bool FindLMultiplet(const NR_Evaluator& ev, const rvec3_t& centre, double exponent, int L,
+bool FindLMultiplet(const Walk& ev, const rvec3_t& centre, double exponent, int L,
                size_t& begin, size_t& count)
 {
     for (const auto& sh : ev.LMultiplets())
@@ -494,7 +509,7 @@ bool FindLMultiplet(const NR_Evaluator& ev, const rvec3_t& centre, double expone
 //! fractional centre in grid units, and the chord radius^2 (in Cartesian a.u.).
 struct SkewGeom { long c0[3]; int hw[3]; double f[3]; double rad2; };
 
-SkewGeom MakeSkewGeom(const NR_Evaluator& ev, size_t i0, size_t j0, const rvec3_t& Roff,
+SkewGeom MakeSkewGeom(const Walk& ev, size_t i0, size_t j0, const rvec3_t& Roff,
                       const UnitCell& A, const ivec3_t& N, double eps)
 {
     const double a=ev.radials[i0]->GetExponents()[0], b=ev.radials[j0]->GetExponents()[0];
@@ -541,8 +556,10 @@ struct SkewFixture
         mol.Insert(Site{25, a0});
         mol.Insert(Site{8, b0});
         ibs=std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{aExp,bExp}, 2, &mol);
+        walk=std::make_unique<const Walk>(*ibs);
     }
-    const NR_Evaluator& Ev() const {return *ibs;}
+    std::unique_ptr<const Walk>  walk;
+    const Walk& Ev() const {return *walk;}
 };
 
 } // anonymous namespace
@@ -556,7 +573,7 @@ TEST(M_PG_BoxWalk, SeparableCollapseMatchesTheWalkPointwise)
         for (double bExp : {0.46, 2.0})
         {
             Fixture fx(aExp,bExp);
-            const NR_Evaluator& ev=fx.Ev();
+            const Walk& ev=fx.Ev();
             for (int La=0; La<=2; La++)
                 for (int Lb=0; Lb<=2; Lb++)
                 {
@@ -606,7 +623,7 @@ TEST(M_PG_BoxWalk, SeparableCollapseMatchesTheWalkPointwise)
 TEST(M_PG_BoxWalk, ContractionMatchesTheWalkOverTheCube)
 {
     Fixture fx(1.2, 2.0);
-    const NR_Evaluator& ev=fx.Ev();
+    const Walk& ev=fx.Ev();
     size_t i0,nI,j0,nJ;
     ASSERT_TRUE(FindLMultiplet(ev, rvec3_t(7.0,8.0,8.0),  1.2, 2, i0, nI));   // Mn-like d
     ASSERT_TRUE(FindLMultiplet(ev, rvec3_t(11.0,8.0,8.0), 2.0, 1, j0, nJ));   // O-like p
@@ -648,7 +665,7 @@ TEST(M_PG_BoxWalk, SeparableContractionGate)
     for (const Case& C : cases)
     {
         Fixture fx(C.a,C.b);
-        const NR_Evaluator& ev=fx.Ev();
+        const Walk& ev=fx.Ev();
         size_t i0,nI,j0,nJ;
         ASSERT_TRUE(FindLMultiplet(ev, rvec3_t(7.0,8.0,8.0),  C.a, C.La, i0, nI));
         ASSERT_TRUE(FindLMultiplet(ev, rvec3_t(11.0,8.0,8.0), C.b, C.Lb, j0, nJ));
@@ -711,7 +728,7 @@ TEST(M_PG_BoxWalk, SkewContractionMatchesTheWalk)
     const FCCUnitCell cell(10.26);
     const ivec3_t     N(24,24,24);
     SkewFixture fx(cell, N, rvec3_t(0,0,0), rvec3_t(2.565,2.565,2.565), 1.2, 2.0);
-    const NR_Evaluator& ev=fx.Ev();
+    const Walk& ev=fx.Ev();
     size_t i0,nI,j0,nJ;
     ASSERT_TRUE(FindLMultiplet(ev, fx.cA, 1.2, 2, i0, nI));
     ASSERT_TRUE(FindLMultiplet(ev, fx.cB, 2.0, 1, j0, nJ));
@@ -779,7 +796,7 @@ TEST(M_PG_BoxWalk, SkewSeparableContractionGate)
     for (const Case& C : cases)
     {
         SkewFixture fx(C.cell, C.N, C.A, C.B, C.a, C.b);
-        const NR_Evaluator& ev=fx.Ev();
+        const Walk& ev=fx.Ev();
         size_t i0,nI,j0,nJ;
         ASSERT_TRUE(FindLMultiplet(ev, C.A, C.a, C.La, i0, nI)) << C.name;
         ASSERT_TRUE(FindLMultiplet(ev, C.B, C.b, C.Lb, j0, nJ)) << C.name;
@@ -839,7 +856,7 @@ TEST(M_PG_BoxWalk, PerComponentScreenDropsSubEpsOnly)
     const FCCUnitCell cell(10.26);
     const ivec3_t     N(24,24,24);
     SkewFixture fx(cell, N, rvec3_t(0,0,0), rvec3_t(2.565,2.565,2.565), 1.2, 2.0);
-    const NR_Evaluator& ev=fx.Ev();
+    const Walk& ev=fx.Ev();
     size_t i0,nI,j0,nJ;
     ASSERT_TRUE(FindLMultiplet(ev, fx.cA, 1.2, 2, i0, nI));
     ASSERT_TRUE(FindLMultiplet(ev, fx.cB, 2.0, 1, j0, nJ));
@@ -908,7 +925,7 @@ TEST(M_PG_BoxWalk, ContractedCubeReproducesThePairIntegrals)
     const FCCUnitCell cell(10.26);
     const ivec3_t     N(24,24,24);
     SkewFixture fx(cell, N, rvec3_t(0,0,0), rvec3_t(2.565,2.565,2.565), 1.2, 2.0);
-    const NR_Evaluator& ev=fx.Ev();
+    const Walk& ev=fx.Ev();
     size_t i0,nI,j0,nJ;
     ASSERT_TRUE(FindLMultiplet(ev, fx.cA, 1.2, 2, i0, nI));
     ASSERT_TRUE(FindLMultiplet(ev, fx.cB, 2.0, 1, j0, nJ));
@@ -992,8 +1009,8 @@ TEST(M_PG_BoxWalk, OffsetEnumerationIsNotTheCost)
     mol.Insert(Site{8, rvec3_t(2.4249,2.4249,2.4249)});
     mol.Insert(Site{8, rvec3_t(6.20,6.20,6.20)});
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{0.38,1.2,4.0}, 2, &mol);
-    const NR_Evaluator& ev=ibs;
-    const std::vector<NR_Evaluator::LMultiplet>& lMultiplets=ev.LMultiplets();
+    const Walk ev(ibs);
+    const std::vector<LMultiplet>& lMultiplets=ev.LMultiplets();
     ASSERT_GT(lMultiplets.size(), 20u) << "the fixture must have a realistic LMultiplet count";
 
     // (a) enumeration + the pair prefactor screen ONLY -- what a task list hoists.
@@ -1010,7 +1027,7 @@ TEST(M_PG_BoxWalk, OffsetEnumerationIsNotTheCost)
     for (size_t a=0;a<lMultiplets.size();a++)
         for (size_t b=a;b<lMultiplets.size();b++)
         {
-            const NR_Evaluator::LMultiplet& si=lMultiplets[a]; const NR_Evaluator::LMultiplet& sj=lMultiplets[b];
+            const LMultiplet& si=lMultiplets[a]; const LMultiplet& sj=lMultiplets[b];
             ev.ForImageOffsets(si.begin, sj.begin, cell, [&](const ivec3_t&, const rvec3_t& Roff)
             {
                 ev.ForLMultipletPairBox(si.begin, si.end-si.begin, sj.begin, sj.end-sj.begin, Roff, cell, N,
@@ -1050,9 +1067,9 @@ TEST(M_PG_BoxWalk, TaskListIsExactlyTheEnumerationItReplaces)
     mol.Insert(Site{8, rvec3_t(2.4249,2.4249,2.4249)});
     mol.Insert(Site{8, rvec3_t(6.20,6.20,6.20)});
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), MakeMnD_Engine(), rvec_t{0.38,1.2,4.0}, 2, &mol);
-    const NR_Evaluator& ev=ibs;
-    const std::vector<NR_Evaluator::LMultiplet>& lMultiplets=ev.LMultiplets();
-    const std::vector<NR_Evaluator::LMultipletPairTasks>& tl=ev.BoxTasks(cell);
+    const Walk ev(ibs);
+    const std::vector<LMultiplet>& lMultiplets=ev.LMultiplets();
+    const std::vector<Walk::LMultipletPairTasks>& tl=ev.BoxTasks(cell);
 
     // The list is indexed exactly as the (a<=b) LMultiplet-pair loops enumerate the pairs.
     size_t nSP=0;
@@ -1064,7 +1081,7 @@ TEST(M_PG_BoxWalk, TaskListIsExactlyTheEnumerationItReplaces)
     for (size_t a=0;a<lMultiplets.size();a++)
         for (size_t b=a;b<lMultiplets.size();b++, sp++)
         {
-            std::vector<NR_Evaluator::BoxTask> want;
+            std::vector<Walk::BoxTask> want;
             ev.ForImageOffsets(lMultiplets[a].begin, lMultiplets[b].begin, cell,
                                [&](const ivec3_t& n, const rvec3_t& Roff)
             {
@@ -1074,7 +1091,7 @@ TEST(M_PG_BoxWalk, TaskListIsExactlyTheEnumerationItReplaces)
             ASSERT_EQ(tl[sp].tasks.size(), want.size()) << "LMultiplet pair " << sp;
             for (size_t t=0;t<want.size();t++)
             {
-                const NR_Evaluator::BoxTask& g=tl[sp].tasks[t];
+                const Walk::BoxTask& g=tl[sp].tasks[t];
                 EXPECT_EQ(g.n.x,want[t].n.x); EXPECT_EQ(g.n.y,want[t].n.y); EXPECT_EQ(g.n.z,want[t].n.z);
                 EXPECT_EQ(g.Roff.x,want[t].Roff.x);          // the SAME expression, so bitwise
                 EXPECT_EQ(g.Roff.y,want[t].Roff.y);
@@ -1102,7 +1119,7 @@ TEST(M_PG_BoxWalk, TaskListIsExactlyTheEnumerationItReplaces)
         EXPECT_LE(live, nTasks) << "a per-iteration weight must never ADD a task";
     }
     std::printf("\n  [task list] %zu LMultiplet pairs, %zu tasks kept, %zu offsets screened out, %.3f MB\n\n",
-                tl.size(), nTasks, nScreened, double(nTasks*sizeof(NR_Evaluator::BoxTask))/1048576.0);
+                tl.size(), nTasks, nScreened, double(nTasks*sizeof(Walk::BoxTask))/1048576.0);
 }
 
 //========================================================================================================
@@ -1154,7 +1171,7 @@ TEST(M_PG_BoxWalk, WhereTheContractionSpendsItsTime)
     // ---- (1) THE lp SWEEP, exponents held FIXED so the box, the tables and the chord are identical ----
     const ivec3_t N(32,32,32);
     SkewFixture fx(mno, N, A0, B0, 1.2, 1.5);
-    const NR_Evaluator& ev=fx.Ev();
+    const Walk& ev=fx.Ev();
     rvec_t dst(size_t(N.x)*N.y*N.z, 0.0);
     std::printf("\n  %-3s %-3s %-4s %-6s %10s %10s %10s %8s\n",
                 "La","Lb","lp","nIxnJ","coef us","gridpoly","contract","setup %");
@@ -1171,16 +1188,16 @@ TEST(M_PG_BoxWalk, WhereTheContractionSpendsItsTime)
             ASSERT_TRUE(FindLMultiplet(ev, B0, 1.5, Lb, j0, nJ));
             std::vector<double> w(nI*nJ);
             for (size_t t=0;t<w.size();t++) w[t]=0.25+0.5*double((t*7)%5);
-            const NR_Evaluator::BoxGeom bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
+            const Walk::BoxGeom bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
             ASSERT_TRUE(bg.live);
             boxPts=long(2*bg.hw[0]+1)*long(2*bg.hw[1]+1)*long(2*bg.hw[2]+1);
-            const NR_Evaluator::PairPoly q=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
+            const Walk::PairPoly q=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
             ASSERT_TRUE(q.live) << "the kernel declined La="<<La<<" Lb="<<Lb;
 
             volatile double sink=0.0;
             const double coef=best([&]{ const auto p=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
                                        sink=sink+p.Eij; }, 20000, 3);
-            const double poly=best([&]{ const auto gp=NR_Evaluator::ToGridPoly(q,bg);
+            const double poly=best([&]{ const auto gp=Walk::ToGridPoly(q,bg);
                                        sink=sink+gp.q[0][0][0]; }, 20000, 3);
             const double contract=best([&]{ ev.ContractCube(bg,q,N,dst); }, 300, 3);
             const double share=100.0*(coef+poly)/(coef+contract);   // contract runs its OWN ToGridPoly
@@ -1207,9 +1224,9 @@ TEST(M_PG_BoxWalk, WhereTheContractionSpendsItsTime)
         ASSERT_TRUE(FindLMultiplet(ev, A0, 1.2, 1, i0, nI));
         ASSERT_TRUE(FindLMultiplet(ev, B0, 1.5, 1, j0, nJ));
         std::vector<double> w(nI*nJ, 0.5);
-        const NR_Evaluator::BoxGeom bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
+        const Walk::BoxGeom bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
         ASSERT_TRUE(bg.live);
-        const NR_Evaluator::PairPoly q=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
+        const Walk::PairPoly q=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
         ASSERT_TRUE(q.live);
         const int nx[3]={2*bg.hw[0]+1, 2*bg.hw[1]+1, 2*bg.hw[2]+1};
         const rvec3_t sv[3]={bg.sx,bg.sy,bg.sz};
@@ -1252,14 +1269,14 @@ TEST(M_PG_BoxWalk, WhereTheContractionSpendsItsTime)
     {
         const ivec3_t Nl(Ndiv,Ndiv,Ndiv);
         SkewFixture f2(mno, Nl, A0, B0, 1.2, 1.5);
-        const NR_Evaluator& e2=f2.Ev();
+        const Walk& e2=f2.Ev();
         size_t i0,nI,j0,nJ;
         EXPECT_TRUE(FindLMultiplet(e2, A0, 1.2, 1, i0, nI));
         EXPECT_TRUE(FindLMultiplet(e2, B0, 1.5, 1, j0, nJ));
         std::vector<double> w(nI*nJ, 0.5);
-        const NR_Evaluator::BoxGeom bg=e2.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),f2.cell,Nl,1e-10);
+        const Walk::BoxGeom bg=e2.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),f2.cell,Nl,1e-10);
         EXPECT_TRUE(bg.live);
-        const NR_Evaluator::PairPoly q=e2.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
+        const Walk::PairPoly q=e2.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
         EXPECT_TRUE(q.live);
         rvec_t d2(size_t(Ndiv)*Ndiv*Ndiv, 0.0);
         return best([&]{ e2.ContractCube(bg,q,Nl,d2); }, 120, 3);
@@ -1268,7 +1285,7 @@ TEST(M_PG_BoxWalk, WhereTheContractionSpendsItsTime)
     {   size_t i0,nI,j0,nJ;
         EXPECT_TRUE(FindLMultiplet(ev, A0, 1.2, 1, i0, nI));
         EXPECT_TRUE(FindLMultiplet(ev, B0, 1.5, 1, j0, nJ));
-        const NR_Evaluator::BoxGeom bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
+        const Walk::BoxGeom bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
         for (int d=0;d<3;d++) nAx[d]=2*bg.hw[d]+1;
     }
     const double c32=contractAt(32), c48=contractAt(48);
@@ -1325,12 +1342,12 @@ TEST(M_PG_BoxWalk, WhereTheContractionSpendsItsTime)
         ASSERT_TRUE(FindLMultiplet(ev, B0, 1.5, worstLb, j0, nJ));
         std::vector<double> w(nI*nJ);
         for (size_t t=0;t<w.size();t++) w[t]=0.25+0.5*double((t*7)%5);
-        const NR_Evaluator::BoxGeom bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
-        const NR_Evaluator::PairPoly q=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
+        const Walk::BoxGeom bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
+        const Walk::PairPoly q=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
         ASSERT_TRUE(bg.live && q.live);
         volatile double sink=0.0;
         const double coef=best([&]{ const auto p=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data()); sink=sink+p.Eij; }, 20000, 15);
-        const double poly=best([&]{ const auto gp=NR_Evaluator::ToGridPoly(q,bg); sink=sink+gp.q[0][0][0]; }, 20000, 15);
+        const double poly=best([&]{ const auto gp=Walk::ToGridPoly(q,bg); sink=sink+gp.q[0][0][0]; }, 20000, 15);
         const double contract=best([&]{ ev.ContractCube(bg,q,N,dst); }, 300, 15);
         worstSetupShare=(coef+poly)/(coef+contract);
         std::printf("  [retry %d] La=%d Lb=%d setup share %.2f%%\n", attempt+1, worstLa, worstLb, 100.0*worstSetupShare);
@@ -1340,7 +1357,7 @@ TEST(M_PG_BoxWalk, WhereTheContractionSpendsItsTime)
 }
 
 //========================================================================================================
-// THE PRODUCTION KERNEL (NR_Evaluator::MakePairPoly + ContractCube), against the walk it replaces.
+// THE PRODUCTION KERNEL (Collocation::MakePairPoly + ContractCube), against the walk it replaces.
 // The prototype above proved the ALGEBRA; this proves the code that will actually run it.
 //========================================================================================================
 TEST(M_PG_BoxWalk, ProductionContractCubeMatchesTheWalk)
@@ -1359,7 +1376,7 @@ TEST(M_PG_BoxWalk, ProductionContractCubeMatchesTheWalk)
         for (int Lb=0; Lb<=2; Lb++)
         {
             SkewFixture fx(mno, N, A0, B0, 1.2, 1.5);
-            const NR_Evaluator& ev=fx.Ev();
+            const Walk& ev=fx.Ev();
             size_t i0,nI,j0,nJ;
             ASSERT_TRUE(FindLMultiplet(ev, A0, 1.2, La, i0, nI));
             ASSERT_TRUE(FindLMultiplet(ev, B0, 1.5, Lb, j0, nJ));
@@ -1378,9 +1395,9 @@ TEST(M_PG_BoxWalk, ProductionContractCubeMatchesTheWalk)
                     ref[idx]+=v; visited[idx]=1;
                 }, 1e-10);
 
-            const NR_Evaluator::BoxGeom  bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
+            const Walk::BoxGeom  bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
             ASSERT_TRUE(bg.live);
-            const NR_Evaluator::PairPoly q =ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
+            const Walk::PairPoly q =ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
             ASSERT_TRUE(q.live) << "the kernel declined La="<<La<<" Lb="<<Lb;
             ev.ContractCube(bg,q,N,got);
 
@@ -1444,7 +1461,7 @@ TEST(M_PG_BoxWalk, ContractionAccuracyBudgetVsTheWalk)
     for (const Case& C : cases)
     {
         SkewFixture fx(mno, N, A0, B0, C.a, C.b);
-        const NR_Evaluator& ev=fx.Ev();
+        const Walk& ev=fx.Ev();
         size_t i0,nI,j0,nJ;
         ASSERT_TRUE(FindLMultiplet(ev, A0, C.a, C.La, i0, nI));
         ASSERT_TRUE(FindLMultiplet(ev, B0, C.b, C.Lb, j0, nJ));
@@ -1463,8 +1480,8 @@ TEST(M_PG_BoxWalk, ContractionAccuracyBudgetVsTheWalk)
                 walk[idx]+=v; visited[idx]=1;
             }, 1e-10);
 
-        const NR_Evaluator::BoxGeom  bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
-        const NR_Evaluator::PairPoly q =ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
+        const Walk::BoxGeom  bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
+        const Walk::PairPoly q =ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
         ASSERT_TRUE(bg.live) << "prefactor screen killed the box for a="<<C.a<<" b="<<C.b;
         ASSERT_TRUE(q.live)  << "the kernel declined a="<<C.a<<" b="<<C.b;
         ev.ContractCube(bg,q,N,cube);
@@ -1526,7 +1543,7 @@ TEST(M_PG_BoxWalk, CollocateIntegrateAreExactAdjoints)
     const ivec3_t  N(32,32,32);
     const rvec3_t  A0(0,0,0), B0(2.4249,2.4249,2.4249);
     SkewFixture fx(mno, N, A0, B0, 1.2, 1.5);
-    const NR_Evaluator& ev=fx.Ev();
+    const Walk& ev=fx.Ev();
     size_t i0,nI,j0,nJ;
     ASSERT_TRUE(FindLMultiplet(ev, A0, 1.2, 2, i0, nI));
     ASSERT_TRUE(FindLMultiplet(ev, B0, 1.5, 1, j0, nJ));
@@ -1553,14 +1570,14 @@ TEST(M_PG_BoxWalk, CollocateIntegrateAreExactAdjoints)
         }, 1e-10);
 
     // --- the CONTRACTION, both directions
-    const NR_Evaluator::BoxGeom  bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
+    const Walk::BoxGeom  bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
     ASSERT_TRUE(bg.live);
-    const NR_Evaluator::PairPoly qw=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
-    const NR_Evaluator::PairPoly qg=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),nullptr);
+    const Walk::PairPoly qw=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
+    const Walk::PairPoly qg=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),nullptr);
     ASSERT_TRUE(qw.live && qg.live);
     rvec_t rhoCube(npts,0.0);
     ev.ContractCube(bg,qw,N,rhoCube);
-    NR_Evaluator::GridPoly W;
+    Walk::GridPoly W;
     ev.GatherCube(bg,qg,N,V,W);
     std::vector<double> hCube(nI*nJ,0.0);
     ev.MomentsToPairs(bg,qg,W,i0,nI,j0,nJ,hCube.data());
@@ -1604,7 +1621,7 @@ TEST(M_PG_BoxWalk, WhatTheGeometryHoistWouldBuy)
     const rvec3_t  A0(0,0,0), B0(2.4249,2.4249,2.4249);
     const ivec3_t  N(40,40,40);                       // the raster the CP2K_COMPAT MnO row actually runs
     SkewFixture fx(mno, N, A0, B0, 1.2, 1.5);
-    const NR_Evaluator& ev=fx.Ev();
+    const Walk& ev=fx.Ev();
 
     auto best=[](auto&& body, int reps, int trials)   // warm up, take the MIN of thread CPU -- see WhereTheContraction...
     {
@@ -1623,9 +1640,9 @@ TEST(M_PG_BoxWalk, WhatTheGeometryHoistWouldBuy)
     ASSERT_TRUE(FindLMultiplet(ev, A0, 1.2, 1, i0, nI));
     ASSERT_TRUE(FindLMultiplet(ev, B0, 1.5, 1, j0, nJ));
     std::vector<double> w(nI*nJ, 0.5);
-    const NR_Evaluator::BoxGeom bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
+    const Walk::BoxGeom bg=ev.MakeBoxGeom(i0,j0,rvec3_t(0,0,0),fx.cell,N,1e-10);
     ASSERT_TRUE(bg.live);
-    const NR_Evaluator::PairPoly q=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
+    const Walk::PairPoly q=ev.MakePairPoly(i0,nI,j0,nJ,rvec3_t(0,0,0),w.data());
     ASSERT_TRUE(q.live);
 
     const int n[3]={2*bg.hw[0]+1, 2*bg.hw[1]+1, 2*bg.hw[2]+1};
@@ -1734,13 +1751,13 @@ TEST(M_PG_BoxWalk, WhatTheGeometryHoistWouldBuy)
     for (double aE : {0.35, 0.7, 1.2, 2.5, 6.0})
     {
         SkewFixture f2(mno, N, A0, B0, aE, aE*1.25);
-        const NR_Evaluator& e2=f2.Ev();
+        const Walk& e2=f2.Ev();
         size_t k0,kI,l0,lJ;
         if (!FindLMultiplet(e2, A0, aE, 1, k0, kI) || !FindLMultiplet(e2, B0, aE*1.25, 1, l0, lJ)) continue;
         std::vector<double> w2(kI*lJ, 0.5);
-        const NR_Evaluator::BoxGeom b2=e2.MakeBoxGeom(k0,l0,rvec3_t(0,0,0),f2.cell,N,1e-10);
+        const Walk::BoxGeom b2=e2.MakeBoxGeom(k0,l0,rvec3_t(0,0,0),f2.cell,N,1e-10);
         if (!b2.live) continue;
-        const NR_Evaluator::PairPoly q2=e2.MakePairPoly(k0,kI,l0,lJ,rvec3_t(0,0,0),w2.data());
+        const Walk::PairPoly q2=e2.MakePairPoly(k0,kI,l0,lJ,rvec3_t(0,0,0),w2.data());
         if (!q2.live) continue;
         const int m[3]={2*b2.hw[0]+1, 2*b2.hw[1]+1, 2*b2.hw[2]+1};
         const rvec3_t s2[3]={b2.sx,b2.sy,b2.sz};

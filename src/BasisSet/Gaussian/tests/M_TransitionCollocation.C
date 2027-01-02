@@ -24,6 +24,8 @@ import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;     // LatticeCollocation, 
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;  // the image clones' kernels and their PrimitiveStore
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;   // NR_Evaluator (SeriesEqualsPerK: unit tests may cast to the concrete evaluator)
+import qchem.BasisSet.Gaussian.Lattice.Collocation;      // the pair loops, whose kernel the friend sets
+import qchem.BasisSet.Gaussian.PG_Cart;                  // the block that holds them
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
 import qchem.LatticePoints;   // LatticePointsInSphere (the bound gate walks images past the reach)
 import qchem.BasisSet.Gaussian.Lattice.ImageWalk;        // ForEachImage (the per-k reference)
@@ -42,8 +44,8 @@ import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
 #include "forward.H"
-//! THE FRIEND of NR_Evaluator (src/forward.H): sets the collocation kernel on every block of a fresh Cartesian MnD basis, before any work.
-//! The route is the evaluator's private implementation detail (D-MUTABLE-STATICS-RUNPOLICY E-b); tests may cheat: abstract -> concrete.
+//! THE FRIEND of Collocation and of the block that holds it (src/forward.H): sets the collocation kernel on every block of a fresh Cartesian MnD basis, before any work.
+//! The route is the class's private implementation detail (D-MUTABLE-STATICS-RUNPOLICY E-b); tests may cheat: abstract -> concrete.
 class CollocationRouteTests
 {
 public:
@@ -51,9 +53,10 @@ public:
     {
         for (auto ibs : bs.Iterate<::qchem::BasisSet::Real_OIBS>())
         {
-            using NR=::qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator;
-            auto* ev=const_cast<NR*>(dynamic_cast<const NR*>(ibs));   // a fresh basis the test owns
-            if (!ev) throw std::logic_error("CollocationRouteTests: not a MnD block");
+            using Block=::qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS;
+            auto* block=const_cast<Block*>(dynamic_cast<const Block*>(ibs));   // a fresh basis the test owns
+            if (!block) throw std::logic_error("CollocationRouteTests: not a Cartesian Gaussian block");
+            auto* ev=&block->itsCollocation;
             if (!ev->itsBoxTasks.empty() || !ev->itsIntegrateMemos.empty())
                 throw std::logic_error("CollocationRouteTests: the route changes only on a fresh basis, before any collocation work");
             ev->itsRoute=r;
@@ -418,6 +421,8 @@ TEST(GPWTolerances, TheExpRecurrenceIsUlpLevelAndTheRouteIsPerBasis)
     EXPECT_LT(d, 1e-12*sc) << "the exp recurrence is a ~n*eps accurate rebuild of the same tables";
 }
 
+//! The pair-loop tolerances of the block \a ev belongs to.
+const GPWTolerances& TolerancesOf(const Evaluators::PG_Cart_MnD::NR_Evaluator& ev) {return dynamic_cast<const GaussianSharpness&>(ev).Tolerances();}
 // ---- THE R-RESOLVED 1E SERIES (short-PP lever 2, lane A 2026-11-07) -------------------------------------------------------------
 // Each lattice-summed 1E operator's integrals {K_ij(n)} are computed once and phased per k (LatticeSums; the local Gaussian still in the MnD
 // evaluator).  The gate: at several k (Gamma, a TRIM, two generic) on a two-atom cell, that equals the definition, summed afresh at each k,
@@ -449,7 +454,7 @@ chmat_t PerKField(const Evaluators::PG_Cart_MnD::NR_Evaluator& ev, const Lattice
 {
     using namespace Evaluators::PG_Cart_MnD;
     const KernelBounds bounds(ev.Functions());
-    const double eps=ScreenEps(ev.Tolerances()), lne=-std::log(eps);
+    const double eps=ScreenEps(TolerancesOf(ev)), lne=-std::log(eps);
     struct Image { double alpha; rvec3_t C; std::unique_ptr<GaussianRF> radial; std::vector<Math::CartTerm> terms; };
     std::vector<Image> field;
     for (const auto& x : bounds.FieldImages(cell, ofZ, &cell, eps))
@@ -479,7 +484,7 @@ void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what,
     {   ev=dynamic_cast<const NR_Evaluator*>(ibs); sums=dynamic_cast<const LatticeSum1E*>(ibs); n=ibs->GetNumFunctions(); break; }   // unit tests may cast to the concrete
     ASSERT_TRUE(ev && sums) << what;
     const KernelBounds bounds(ev->Functions());
-    const double eps=ScreenEps(ev->Tolerances());
+    const double eps=ScreenEps(TolerancesOf(*ev));
     // A local Gaussian operator with a polynomial part, as the GTH short PP: g(r) = (-1.3 + 0.4 r^2) e^{-0.9 r^2}, same at every Z.
     auto opForZ=[](int)
     {
@@ -619,7 +624,7 @@ void KernelBoundHolds(BasisSetData data, const UnitCell& cell, const char* what)
     const SeriesFixture f=MakeSeries(data, cell);
     ASSERT_NE(f.ev, nullptr) << what;
     const NR& ev=*f.ev;
-    const double eps=ScreenEps(ev.Tolerances());
+    const double eps=ScreenEps(TolerancesOf(ev));
     const KernelBounds bounds(ev.Functions());
     const auto& M=ev.Functions().LMultiplets();
     std::vector<double> block;
@@ -668,7 +673,7 @@ void ScreenedSeriesConverges(BasisSetData data, const UnitCell& cell, const char
     ASSERT_NE(bind, nullptr);
     GPWTolerances tight; tight.screenEps=1e-16;
     bind->BindTolerances(tight);
-    const double eps=ScreenEps(prod.ev->Tolerances());
+    const double eps=ScreenEps(TolerancesOf(*prod.ev));
     const size_t n=prod.ev->size();
     for (const rvec3_t& k : {rvec3_t(0,0,0), rvec3_t(0.25,0.0,0.125)})
     {

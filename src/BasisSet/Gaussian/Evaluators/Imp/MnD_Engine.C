@@ -13,7 +13,6 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1::LMax
 import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;
-import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // SeriesKernel
 
 namespace qchem::BasisSet::Gaussian
 {
@@ -658,11 +657,11 @@ PairProjection<double> MnD_Engine::PointCoulomb(const FunctionList& a, const Pai
 bool MnD_Engine::CanDifferentiate(const FunctionList& a) const {return IsCartesian(a);}
 rvec3vec_t MnD_Engine::OverlapPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
 {
-    return ToDifferentiate(a).MolecularOneElectronPullback(SeriesKernel::Overlap, w, sites);
+    return ToDifferentiate(a).MolecularOneElectronPullback(Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre::Overlap, w, sites);
 }
 rvec3vec_t MnD_Engine::KineticPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
 {
-    return ToDifferentiate(a).MolecularOneElectronPullback(SeriesKernel::Kinetic, w, sites);
+    return ToDifferentiate(a).MolecularOneElectronPullback(Evaluators::PG_Cart_MnD::GaussianRF::TwoCentre::Grad2, w, sites);
 }
 rvec3vec_t MnD_Engine::NuclearPullback(const FunctionList& a, const PairWeights& w, const Structure* sites) const
 {

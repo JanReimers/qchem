@@ -7,6 +7,7 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
+import qchem.Structure;
 import qchem.Types;
 export import qchem.BasisSet.Gaussian.FunctionList;   // the list PGData builds (engine-free, so re-exported to the engines)
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
@@ -32,6 +33,8 @@ struct PGData
     rvec_t                             ns;      //Norm constants
 
     size_t size() const {return radials.size();}
+    //! The site of \a st each function sits on (its centre equals the site's position to 1e-10 bohr).  THROWS on a stray centre.
+    std::vector<size_t> ComponentSites(const Structure* st, const char* who) const;
 
     //! \brief Per-function SCREENING RADIUS: beyond it \f$|\chi_i(r)|<\varepsilon\f$ everywhere.
     //!

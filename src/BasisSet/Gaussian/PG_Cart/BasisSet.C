@@ -1,6 +1,8 @@
 //! \file BasisSet/Gaussian/PG_Cart/BasisSet.C
 //! \ingroup qcGaussian_BS
 // File BasisSet/Gaussian/PG_Cart/BasisSet.C
+module;
+#include "forward.H"    // CollocationRouteTests: sets the collocation kernel of a fresh block
 export module qchem.BasisSet.Gaussian.PG_Cart;
 import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
@@ -13,6 +15,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;  // NR_Evaluator: the IBS
 import qchem.BasisSet.Gaussian.Point.IBS;                     // what every Gaussian block has in common
 export import qchem.BasisSet.Gaussian.IntegralEngine;         // what a block is given to compute its integrals with
 import qchem.BasisSet.Gaussian.Lattice.LatticeSums;             // what answers its overlap, kinetic and nuclear matrices
+import qchem.BasisSet.Gaussian.Lattice.Collocation;   // the density on the rasters
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;            // Gaussian::LatticeSum1E (the GPW periodic-1E seam)
 import qchem.UnitCell;                                 // UnitCell (CollocateDensity grid<->cell map)
 
@@ -263,6 +266,8 @@ public:
                                               const std::vector<double>& ecut_L, double relFieldSharp=-1.0) const override;
 private:
     std::shared_ptr<const Gaussian::PointCoulombIntegrals> itsPointCoulomb;   //!< null = not provided
+    Gaussian::Collocation itsCollocation;   //!< the density on the rasters, and its adjoint
+    friend class ::CollocationRouteTests;
     Gaussian::LatticeSums itsLatticeSums;   //!< the one-electron and pseudopotential Bloch matrices, and the bounds behind them
 };
 // Use E prefix to avoid name clash with the interface class Fit_IBS

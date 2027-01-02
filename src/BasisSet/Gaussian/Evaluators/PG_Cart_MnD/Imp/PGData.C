@@ -199,4 +199,20 @@ std::string PGData::BasisSetID() const
     return os.str();
 }
 
+std::vector<size_t> PGData::ComponentSites(const Structure* st, const char* who) const
+{
+    std::vector<rvec3_t> R; st->ForEachSite([&](int, const rvec3_t& r, bool){ R.push_back(r); });
+    std::vector<size_t> atom(size());
+    for (size_t i=0;i<size();i++)
+    {
+        const rvec3_t c=radials[i]->GetCenter();
+        size_t best=R.size(); double d2=0.0;
+        for (size_t a=0;a<R.size();a++) { const rvec3_t d=R[a]-c; const double e=d*d; if (best==R.size() || e<d2) {best=a; d2=e;} }
+        if (best==R.size() || d2>1e-20)
+            throw std::logic_error(std::string(who)+": function "+std::to_string(i)+" sits on no site of the structure");
+        atom[i]=best;
+    }
+    return atom;
+}
+
 }

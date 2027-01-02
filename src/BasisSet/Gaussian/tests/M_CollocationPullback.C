@@ -35,14 +35,15 @@ import qchem.UnitCell;
 import qchem.Structure;
 import qchem.Types;
 import qchem.Blaze;
-import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;   // NR_Evaluator (the route's friend reaches it)
+import qchem.BasisSet.Gaussian.Lattice.Collocation;      // the pair loops, whose kernel the friend sets
+import qchem.BasisSet.Gaussian.PG_Cart;                  // the block that holds them
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
 #include "forward.H"
-//! THE FRIEND of NR_Evaluator (src/forward.H): sets the collocation kernel on every block of a fresh Cartesian MnD basis, before any work.
-//! The route is the evaluator's private implementation detail (D-MUTABLE-STATICS-RUNPOLICY E-b); tests may cheat: abstract -> concrete.
+//! THE FRIEND of Collocation and of the block that holds it (src/forward.H): sets the collocation kernel on every block of a fresh Cartesian MnD basis, before any work.
+//! The route is the class's private implementation detail (D-MUTABLE-STATICS-RUNPOLICY E-b); tests may cheat: abstract -> concrete.
 class CollocationRouteTests
 {
 public:
@@ -50,9 +51,10 @@ public:
     {
         for (auto ibs : bs.Iterate<::qchem::BasisSet::Real_OIBS>())
         {
-            using NR=::qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator;
-            auto* ev=const_cast<NR*>(dynamic_cast<const NR*>(ibs));   // a fresh basis the test owns
-            if (!ev) throw std::logic_error("CollocationRouteTests: not a MnD block");
+            using Block=::qchem::BasisSet::Gaussian::PG_Cart::Orbital_IBS;
+            auto* block=const_cast<Block*>(dynamic_cast<const Block*>(ibs));   // a fresh basis the test owns
+            if (!block) throw std::logic_error("CollocationRouteTests: not a Cartesian Gaussian block");
+            auto* ev=&block->itsCollocation;
             if (!ev->itsBoxTasks.empty() || !ev->itsIntegrateMemos.empty())
                 throw std::logic_error("CollocationRouteTests: the route changes only on a fresh basis, before any collocation work");
             ev->itsRoute=r;
