@@ -849,7 +849,7 @@ public:
     rvec3_t                     AxisZ()    const;
     rvec3_t                     AxisX()    const;
     const StructureSymmetryPtr& Symmetry() const;   // its operations, encapsulated: the mesh, and "does it still hold after this step?"
-    IrrepBlocks<double>         Sort(const std::vector<AoLMultiplet>&) const;
+    IrrepBlocks<double>         Sort(const SeedList&) const;
 };
 
 //! Functions sorted by irrep: for each irrep, one matrix of columns per partner.  It knows no molecule and no group table.

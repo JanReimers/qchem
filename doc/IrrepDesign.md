@@ -61,6 +61,15 @@ ladder and the saved state, which get at the radial function through a symmetry 
   question.  This is the one part of the idea I would leave out.
 - **Plane waves and the delta functions of a mesh.**  A plane wave has no centre, and an operation takes each one to one other.  They answer through `Representation` already.
 
+**As built (step I2, 2027-01-01).**  The module is `qchem.Symmetry.AnalyticSeed`, with the face as above and two more classes:
+
+- `SeedList` is what the functions of qcSymmetry take.  Any list of seeds converts to it, whatever their class.  It numbers the functions in the order of the seeds, so a seed no longer carries its position.  It refuses a seed whose
+  norms and functions differ in number, and two seeds of one kind with different numbers of functions.
+- `StoredSeed` holds its four answers.  A +U manifold on pseudo-atomic orbitals, the samples and the tests use it.
+
+`BasisSet::GaussianSeed` derives from `StoredSeed` and adds what the basis's own clients ask: the exponents, the coefficients and the number of its first function in the block.  A seed without exponents is refused, so three checks for
+one are gone.  The face `AoLMultipletSource` and `GetAoLMultiplets` keep their names; they return these seeds.
+
 **The cast behind the scenes** that the user describes does occur, one level down: in the coupling of two irreps (section 3).
 
 ## 3. The angular factors
@@ -178,7 +187,7 @@ std::optional<AxialNumber> AxialNumberOf(const Irrep&);   // empty for the cubic
 | | What | Hub change? | Numbers |
 |---|---|---|---|
 | I1 ✅ | The angular factors into qcSymmetry, as they are (built 2027-01-01, end of section 3) | no | none moved |
-| I2 | `AnalyticSeed` in place of `AoLMultiplet`; the radial function back to qcBasisSet | no: `AoLMultipletSource` is not a hub | none move |
+| I2 ✅ | `AnalyticSeed` in place of `AoLMultiplet`; the radial function back to qcBasisSet (built 2027-01-01, end of section 2) | no: `AoLMultipletSource` is not a hub | none moved |
 | I3 | The axial number and its clients 1 to 3 | no | none; names of linear molecules |
 | I4 | The rename: `Symmetry` to `Irrep`, and today's struct to `IrrepSpaceSpin`, each family's label to its name in section 4 | **yes** | none move |
 | I5 | The Dirac atom as one level, with the exchange of section 3 repaired; `ChannelOf` and `Dimension` in place of `.ms` and the hand-written 2 | maybe | open-shell Dirac atoms can move |
